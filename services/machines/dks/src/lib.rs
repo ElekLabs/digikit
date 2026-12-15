@@ -16,6 +16,7 @@ pub mod glyph;
 mod guard;
 mod hooks;
 pub mod native;
+pub mod source_pages;
 
 #[cfg(not(feature = "peer-audio"))]
 dkrt_svc_rt::service!(
@@ -54,11 +55,20 @@ dkrt_svc_rt::service!(
     parts = [Records, Processor, Tick, Describe, State],
     hooks = [
         ("cf.page.hook.source_draw", hooks::mf_draw_hook),
+        ("cf.page.hook.source_code", hooks::mf_code_hook),
         ("cf.page.hook.source_key", hooks::mf_key_hook),
         ("cf.page.hook.source_turn", hooks::mf_turn_hook),
+        ("cf.page.hook.source_multi", hooks::mf_multi_hook),
     ],
     fills = [],
-    patches = [("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word)],
+    patches = [
+        ("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word),
+        (
+            "cf.page.hook.source_pages.capacity",
+            1,
+            source_pages::capacity
+        ),
+    ],
     exports = gen_exports::exports(),
     tick = fw::tick
 );

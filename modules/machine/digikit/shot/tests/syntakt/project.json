@@ -18,6 +18,8 @@
         "files": [
           "peer-load-rate.device.test.ts",
           "overlay.device.test.ts",
+          "second-page.device.test.ts",
+          "second-page-lfo.device.test.ts",
           "peer-store-sample.device.test.ts",
           "smp-click.device.test.ts",
           "smp-turn.device.test.ts"

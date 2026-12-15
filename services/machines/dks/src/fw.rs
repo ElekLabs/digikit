@@ -127,6 +127,7 @@ impl Fw for DkFw {
 /// The hook entry of the machine page's key event: the click detector of the owner. Without an owner (before `init` made it, after `fini`) the event passes.
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_key(view: *const u8, ev: *const u8) {
+    crate::source_pages::sync(view);
     page_key(DkFw::new, view, ev);
 }
 

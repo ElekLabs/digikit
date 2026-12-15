@@ -17,18 +17,18 @@ use dkrt_svc_machines::native_page::{
 use dkrt_svc_rt::Outside;
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
-const VIEW_PAGE: usize = 0x90;
-const VIEW_PAGES_BEGIN: usize = 0x7c;
-const VIEW_PAGES_END: usize = 0x80;
+pub(crate) const VIEW_PAGE: usize = 0x90;
+pub(crate) const VIEW_PAGES_BEGIN: usize = 0x7c;
+pub(crate) const VIEW_PAGES_END: usize = 0x80;
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
-const VIEW_SOUNDS: usize = 0x78;
+pub(crate) const VIEW_SOUNDS: usize = 0x78;
 /// Offsets in the encoder event: the 1-based encoder, the detents and the coarse byte.
 const EV_CONTROL: usize = 0xc;
 const EV_DELTA: usize = 0x10;
 const EV_COARSE: usize = 0x14;
 
-unsafe fn word(base: *const u8, off: usize) -> u32 {
+pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)
 }
 
@@ -116,7 +116,7 @@ mod fwcall {
 /// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
 /// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). Where that handler is not
 /// bound, every view is taken for it, as before.
-unsafe fn is_source_page(view: *const u8) -> bool {
+pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
     const VT_KEY: usize = 4 * 2;
     let key = fwcall::source_key();
     key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
@@ -124,7 +124,7 @@ unsafe fn is_source_page(view: *const u8) -> bool {
 
 /// The machine type of the selected sound of the view, as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
 /// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function.
-unsafe fn machine_type(view: *const u8) -> i32 {
+pub(crate) unsafe fn machine_type(view: *const u8) -> i32 {
     let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
     if reader == 0 {
         return fwcall::machine_type_slotmap(view);
@@ -320,6 +320,7 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 /// The draw hook (`mf_draw_hook`): 0 resumes the stock draw, 1 the page is drawn, 2 asks for the stock draw first and `dks_native_overlay` after it.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
+    crate::source_pages::sync(view);
     let Some((v, Some(page))) = fw_page(view) else {
         return Draw::Stock as u32;
     };
@@ -365,6 +366,10 @@ pub fn code(view: &impl View, encoder: u32) -> i32 {
 /// The parameter code of an encoder (`mf_code_hook`): -1 resumes the stock mapper.
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_code(view: *const u8, encoder: u32) -> i32 {
+    // a view whose page count is set live (`source_pages.rs`) answers for the pages after its first
+    if crate::source_pages::live() {
+        return crate::source_pages::code(view, encoder);
+    }
     match fw_page(view) {
         Some((_, Some(page))) => page.encoder_code(encoder),
         _ => -1,

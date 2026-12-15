@@ -1,4 +1,4 @@
-//! Every hook of the machines service as assembler (ColdFire, GNU syntax): `hooks-common.s` (the page entries, one routine for both devices), `hooks-dt2.s`, `hooks-dn2.s` and `hooks-click.s` (the page key and turn entries) and `hooks-draw.s` (the page draw entry), the last two also in the peer-audio file, in one
+//! Every hook of the machines service as assembler (ColdFire, GNU syntax): `hooks-common.s` (the page entries, one routine for both devices), `hooks-dt2.s`, `hooks-dn2.s` and `hooks-click.s` (the page key and turn entries), `hooks-draw.s` (the page draw entry), the last two also in the peer-audio file, and `hooks-pages.s` (the peer-audio file's own code entries), in one
 //! object (a hook is declared for its device only, `module.toml` `devices` and the `service!` call). The files are plain `.s`, included here only, so that the host tests of core/rows
 //! assemble them as they are (`tests/test_pk_machines_fw.py`). They read the table `DKRT_MF_TAB` (`lib.rs`) and call `dks_page_key` and `dks_page_turn` (`fw.rs`).
 #[cfg(target_arch = "m68k")]
@@ -12,6 +12,8 @@ global_asm!(include_str!("hooks-common.s"));
 global_asm!(include_str!("hooks-dt2.s"));
 #[cfg(all(target_arch = "m68k", not(feature = "peer-audio")))]
 global_asm!(include_str!("hooks-dn2.s"));
+#[cfg(all(target_arch = "m68k", feature = "peer-audio"))]
+global_asm!(include_str!("hooks-pages.s"));
 #[cfg(target_arch = "m68k")]
 global_asm!(include_str!("hooks-click.s"));
 #[cfg(target_arch = "m68k")]
@@ -38,6 +40,8 @@ entries! {
     mf_code_hook,
     mf_key_hook,
     mf_turn_hook,
+    // the peer-audio file: the multi-track edit's code lookup
+    mf_multi_hook,
     // both devices: the machine list getter
     mf_list_getter,
     // Digitakt II

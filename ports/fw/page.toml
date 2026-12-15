@@ -330,9 +330,10 @@ name = "cf.page.fn.source_code"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "f5736035a2ca339c2b0b70fbd543c4b7", offset = 0, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "57a209993d906e049bd7d59e8e451b4f", offset = 0, len = 8 }
+rule.st = { kind = "cf_func", hash = "3f5fa3a6d5ffbb487d791baa42c32b4e", offset = 0, len = 8 }
 mark = "D"
-users = ["core/rows"]
-doc = "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged."
+users = ["core/rows", "core/services/machines"]
+doc = "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged. On the Syntakt (1.42, 0x40044c54, `SourcePageView::vfunc_47`; `lea -0x14(SP),SP; movem.l ...`, 8 bytes) every code of a knob comes from it (turn, held-trig p-lock, value readout, knob draw; finding 200), and it ignores the page index: the service answers for the pages after the first."
 
 [[fn]]
 name = "cf.page.fn.native_sound_index"
@@ -395,7 +396,7 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 context = "ui"
 users = ["core/services/machines"]
@@ -460,3 +461,49 @@ mark = "D"
 context = "ui"
 users = ["core/services/fx"]
 doc = "A patch site of four bytes: the knob method of the Fx class, as for the Sound class, for the glyphs of the effect knobs of core/fx."
+
+# The pages of the machine's SRC view where the page count is set live (the Syntakt: one view serves every track, so its page vector cannot hold a count per type; finding 200).
+[[site]]
+name = "cf.page.site.source_pages.capacity"
+cpu = "cf"
+devices = ["st"]
+bind = "static"
+rule.st = { kind = "cf_func", hash = "c54fe8d34dfcbefd378e92087010c5cc", offset = 0x4c5, len = 1 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 200), so the count is capacity only."
+
+[[hook]]
+name = "cf.page.hook.source_pages.capacity"
+site = "cf.page.site.source_pages.capacity"
+cpu = "cf"
+mode = "replace"
+patch = 1
+regs = { in = [], clobbers = [] }
+devices = ["st"]
+mark = "D"
+context = "ui"
+users = ["core/services/machines"]
+doc = "A patch site of one byte: the capacity of the SRC view's page vector. The service writes the most pages a machine can have (its native page pair); the loader restores the stock byte at unload."
+
+[[fn]]
+name = "cf.page.fn.source_multi_code"
+cpu = "cf"
+devices = ["st"]
+rule.st = { kind = "cf_func", hash = "9425c20e654c2dbdb9ae8f5cca439c58", offset = 0, len = 8 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "Syntakt 1.42 (0x40038dae, `ParameterPageView` slot 28): `u32 f(view, track, fallback, knob)`, the code of knob `knob` for the multi-track edit of track `track`. It reads the track's machine row directly (`FUN_4007ba62(FUN_4000f692(view+0x78, track))`, index = knob) and returns `fallback` when its first check (`FUN_400a61f0(fallback)`) is zero. Entry `link.w A6,-0x3c; movem.l ...`, 8 bytes."
+
+[[hook]]
+name = "cf.page.hook.source_multi"
+site = "cf.page.fn.source_multi_code"
+cpu = "cf"
+mode = "replace"
+tail = true
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # view, track, fallback, knob at 4(sp)..16(sp)
+devices = ["st"]
+mark = "D"
+context = "ui"
+users = ["core/services/machines"]
+doc = "Entry of the multi-track edit's code lookup: for a page after the first of a module's machine the hook answers the code of that page for the other track (a stock track resumes the stock lookup)."

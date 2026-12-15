@@ -657,6 +657,8 @@ pub mod page {
         pub fn source_key(view: *mut u8, event: *mut u8);
     }
 
+    // cf.page.fn.source_multi_code: no sig yet
+
     // cf.page.fn.source_turn: no sig yet
 
     unsafe extern "C" {
@@ -681,6 +683,12 @@ pub mod page {
         /// Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa).
         #[link_name = "cf.page.data.native_font_operand"]
         pub static NATIVE_FONT_OPERAND: u8;
+    }
+
+    unsafe extern "C" {
+        /// Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 200), so the count is capacity only.
+        #[link_name = "cf.page.site.source_pages.capacity"]
+        pub static SOURCE_PAGES_CAPACITY: u8;
     }
 }
 

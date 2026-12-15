@@ -1,0 +1,88 @@
+import fs from 'node:fs';
+import { afterAll } from 'vitest';
+import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
+import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
+import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { dynamicRange } from '@digi/regression/runtime/synth.ts';
+import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
+import { storeSampleCard } from '../store-sample-card.ts';
+
+// The set-up the second-page tests share: a Syntakt booted with SHOT on one or two tracks. SHOT's wave page is the second page of its SRC view (the module's second native page);
+// the page logic (count per track, codes per page) is a host test of `SourcePages`, and only the firmware shows that the page key, the knob codes of the view and the multi-track
+// edit follow it, so these tests read the screen and the stored knob words.
+
+export const shot = 'digikit/shot';
+const debug = 'digikit/debug';
+export const device = 'st' as const;
+/** Tracks (1 based) with SHOT, and one left stock. */
+export const SHOT_TRACK = 3;
+export const OTHER_SHOT_TRACK = 4;
+export const STOCK_TRACK = 1;
+export const tap = { holdMs: 40, until: { drained: true } } as const;
+
+/** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page, and the encoder its wave page binds it to (src/module.c). */
+const profile = deviceProfile(device);
+const slots = profile.modules!.knobs!.param_slots!;
+export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play: slots[3]! } as const;
+export const WAVE_ENCODER = { start: 4, end: 7 } as const;
+export const enc = (position: number) => `ENC ${'ABCDEFGH'[position]}`;
+
+export function secondPageRig(name: string) {
+  let dir: string | undefined;
+  afterAll(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    handle.runtime.session.keepDiagnostics();
+  });
+  const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
+  const shotPack = pack(shot);
+  const debugPack = pack(debug);
+  const handle = runtimeRig(device, name, {
+    lifecycle: 'fresh',
+    image: { kind: 'daemon' },
+    fresh: true,
+    dsp: 'cold',
+    safety: { policy: 'off' },
+    cards: {
+      async cardImage() {
+        const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack });
+        dir = made.dir;
+        return made.card;
+      },
+    },
+  }).fresh();
+
+  /** Boots, gives SHOT to `tracks` and runs `body` with the view observer. */
+  async function withShot(
+    tracks: number[],
+    body: (ctx: { rt: typeof handle.runtime; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
+  ) {
+    const rt = handle.runtime;
+    const { dk, session } = rt;
+    await expectRuntimeBoot(rt);
+    const events: RuntimeEvents = await rt.listen({ fromBoot: true });
+    const assigned = await events.until(
+      'MACHINE_TYPE_ASSIGNED',
+      (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'),
+      { withinMs: 1000 },
+    );
+    const setup = trackSetup(dk, events, {
+      ready: { clock: rt.clock, withinMs: 30_000 },
+      runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+    });
+    for (const track of tracks) await setup.setMachine(track - 1, assigned.args[1]!);
+    await withViewObserver(dk, events, async (base, generation) => {
+      await body({
+        rt,
+        watch: viewWatch(dk, generation),
+        base,
+        word: async (track, position) => (await storedKnobWord(rt, device, track, position)) >> 8,
+      });
+    });
+    for (const m of await dk.modules()) if (m.faults !== 0) throw new Error(`${m.name} has ${m.faults} faults`);
+    await session.expectNoFault(name);
+  }
+  return { handle, withShot };
+}

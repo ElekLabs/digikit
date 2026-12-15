@@ -19,6 +19,7 @@ void dk_fw_page_param_set_knob(uint8_t *this, uint32_t code, int32_t value, uint
 /* cf.page.fn.source_draw: no sig yet */
 /* Key handler (vfunc_2) of the machine's parameter page: `SourcePageView::vfunc_2` on the Digitakt II, `MultiSourcePageView::vfunc_2` on the Digitone II, and on the Syntakt the 6-byte `jmp.l` thunk 0x4004488e of `SourcePageView` slot 2 (it jumps to the shared `MachineParameterPageView::vfunc_2` 0x400311d4, which the AMP page also uses, so the thunk is the site that only the SRC page reaches; finding 183). Its address is also the word of slot 2 in the vtable of the SRC page's view, which is how the machines service tells that view from the AMP and MIDI views that share the draw and turn routines. Stack: 4(sp) = the view, 8(sp) = the key event (code at +0xc, flags at +0x10: 0x01 press, 0x02 chord, 0x08 repeat, 0x10 release; encoder clicks are codes 0x29 to 0x30). Entry: `link.w A6,-0x34; movem.l ...` (DT2) or `lea -0x24(SP),SP; movem.l ...` (DN2), 8 bytes (the hook displaces both instructions). */
 void dk_fw_page_source_key(uint8_t *view, uint8_t *event) __asm__("cf.page.fn.source_key");
+/* cf.page.fn.source_multi_code: no sig yet */
 /* cf.page.fn.source_turn: no sig yet */
 /* The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe). */
 uint32_t dk_fw_page_view_track(const uint8_t *track_ref) __asm__("cf.page.fn.view_track");
@@ -28,5 +29,7 @@ extern const uint8_t dk_fw_page_fx_key_list __asm__("cf.page.data.fx_key_list");
 extern const uint8_t dk_fw_page_fx_view_list __asm__("cf.page.data.fx_view_list");
 /* Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa). */
 extern const uint8_t dk_fw_page_native_font_operand __asm__("cf.page.data.native_font_operand");
+/* Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 200), so the count is capacity only. */
+extern const uint8_t dk_fw_page_source_pages_capacity __asm__("cf.page.site.source_pages.capacity");
 
 #endif
