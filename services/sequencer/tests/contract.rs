@@ -222,12 +222,14 @@ fn rests_step_1(init: &mut Init) {
     answered(init, |s, c, me| {
         let mut mask = [0u8; MASK_BYTES];
         mask[0] = 1;
-        s.shape_mask(c, me, 1, 5, mask)
+        s.shape_mask::<_, SetPattern>(c, me, 1, 5, mask)
     });
 }
 /// The module that publishes a step mask for a track it does not own.
 fn masks_a_track_it_lacks(init: &mut Init) {
-    answered(init, |s, c, me| s.shape_mask(c, me, 1, 5, [0; MASK_BYTES]));
+    answered(init, |s, c, me| {
+        s.shape_mask::<_, SetPattern>(c, me, 1, 5, [0; MASK_BYTES])
+    });
 }
 
 /// The ownership cases run on the first profile that has track 1.
