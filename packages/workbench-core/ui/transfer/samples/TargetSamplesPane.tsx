@@ -75,7 +75,7 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
   };
   const up = () => {
     if (sampleFolder()) open(parentOf(sampleFolder()));
-    else if (multiple()) props.openLocation();
+    else if (multiple()) void props.openLocation();
   };
   const createFolder = () => {
     if (!props.createFolder(newName().trim())) return;
@@ -162,7 +162,7 @@ export default function TargetSamplesPane(props: Props): JSX.Element {
                   onSelect={(event) => dsel.click(item.kind, event)}
                   name={item.label}
                   title={item.unavailable ?? item.description}
-                  folder={{ disabled: writing(busy()), onOpen: () => props.openLocation(item.kind) }}
+                  folder={{ disabled: writing(busy()), onOpen: () => void props.openLocation(item.kind) }}
                 />
               )}
             </For>
