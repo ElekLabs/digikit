@@ -83,7 +83,8 @@ pub const PLATFORM: RealPlatform = RealPlatform;
 
 /// Host tests: the info tables of the test image, `None` for a name the tests have no table for. A test setup gives it once (`test_lock`).
 #[cfg(test)]
-pub(crate) static TEST_INFO: std::sync::OnceLock<unsafe fn(u32) -> Option<*const u32>> = std::sync::OnceLock::new();
+pub(crate) static TEST_INFO: std::sync::OnceLock<unsafe fn(u32) -> Option<*const u32>> =
+    std::sync::OnceLock::new();
 
 #[cfg(test)]
 thread_local! {
@@ -167,9 +168,13 @@ impl Platform for RealPlatform {
                 dyn_type_first: dev::dyn_type_first(),
                 dyn_types: dev::dyn_types(),
                 // a build-time fact of the device file, not a word of the device object: the table of profiles has it
-                stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id))).map_or(0, |p| p.stock_machine_types),
+                stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.stock_machine_types),
                 tracks: dev::tracks(),
                 key_codes: dev::key_codes(),
+                // a build-time fact of the device's keys file, like `stock_machine_types`: the table of profiles has it
+                key_groups: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(&[], |p| p.key_groups),
                 key_flags: dev::key_flags(),
             }
         }
@@ -177,7 +182,9 @@ impl Platform for RealPlatform {
     /// A host test runs as the first device file's device, or as the profile `with_profile` sets.
     #[cfg(test)]
     fn profile(&self) -> DeviceProfile {
-        TEST_PROFILE.with(|p| p.get()).unwrap_or(dkrt_abi::profiles::DT2)
+        TEST_PROFILE
+            .with(|p| p.get())
+            .unwrap_or(dkrt_abi::profiles::DT2)
     }
 
     // The facts one word each: a caller that needs one fact does not read the others (the reads are volatile and stay).
@@ -314,13 +321,22 @@ impl Platform for RealPlatform {
         if let Some(t) = TEST_INFO.get().and_then(|f| f(name_hash)) {
             return t;
         }
-        dkrt_abi::platform::info_find(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash)
+        dkrt_abi::platform::info_find(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        )
     }
     unsafe fn info_slot(&self, name_hash: u32) -> dkrt_abi::dev_addr::DevAddr {
-        dkrt_abi::dev_addr::DevAddr::of_ptr(dkrt_abi::platform::info_find_slot(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash))
+        dkrt_abi::dev_addr::DevAddr::of_ptr(dkrt_abi::platform::info_find_slot(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        ))
     }
     unsafe fn info_dsp_slot(&self, name_hash: u32) -> Option<u32> {
-        dkrt_abi::platform::info_find_dsp_slot(dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32, name_hash)
+        dkrt_abi::platform::info_find_dsp_slot(
+            dkrt_abi::dev_addr::fn_addr(dkrt_info_table) as *const u32,
+            name_hash,
+        )
     }
 
     unsafe fn block_read(&self, sector: u32, bytes: u32, buf: *mut u8) -> i32 {
@@ -358,7 +374,9 @@ impl Platform for RealPlatform {
     /// anchor does not point at a DDR object, so the caller then acts as before.
     #[cfg(not(test))]
     fn os_upgrade_active(&self) -> bool {
-        unsafe { matches!(word_at_literal(addr_of!(dkfw::midi::OS_UPGRADE_STATE_LIT) as *const u32), Some(w) if w >> 24 != 0) }
+        unsafe {
+            matches!(word_at_literal(addr_of!(dkfw::midi::OS_UPGRADE_STATE_LIT) as *const u32), Some(w) if w >> 24 != 0)
+        }
     }
     #[cfg(test)]
     fn os_upgrade_active(&self) -> bool {
@@ -374,7 +392,10 @@ impl Platform for RealPlatform {
         if track >= 16 {
             return Some(-1);
         }
-        Some(dkfw::project::track_type(dkfw::project::active_kit(p), track as i32))
+        Some(dkfw::project::track_type(
+            dkfw::project::active_kit(p),
+            track as i32,
+        ))
     }
     /// The KitActive commits of the machine chooser and the filter chooser (finding 150): `(KitActive *, track, type, 1, 1)`. The track object is the Sound value
     /// object of `native_track_sound`; the filter getter reads the type back from it. The commits are optional anchors (a device without them answers `E_STATE`).
@@ -390,9 +411,15 @@ impl Platform for RealPlatform {
                 return E_STATE;
             }
             dkfw::machine::set_kit(kit, t, want, 1, 1);
-            return if dkfw::project::track_type(kit, t) == want { 0 } else { E_STATE };
+            return if dkfw::project::track_type(kit, t) == want {
+                0
+            } else {
+                E_STATE
+            };
         }
-        if core::hint::black_box(dkfw::filter::set_kit as usize) == 0 || core::hint::black_box(dkfw::filter::get as usize) == 0 {
+        if core::hint::black_box(dkfw::filter::set_kit as usize) == 0
+            || core::hint::black_box(dkfw::filter::get as usize) == 0
+        {
             return E_STATE;
         }
         dkfw::filter::set_kit(kit, t, want, 1, 1);
@@ -448,7 +475,14 @@ impl Tasking for RealPlatform {
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
-    unsafe fn task_create(&self, tcb: u32, entry: u32, priority: u32, stack: u32, stack_bytes: u32) -> bool {
+    unsafe fn task_create(
+        &self,
+        tcb: u32,
+        entry: u32,
+        priority: u32,
+        stack: u32,
+        stack_bytes: u32,
+    ) -> bool {
         dkfw::rtos::task_create(tcb, entry, priority, stack, stack_bytes) == 1
     }
     unsafe fn task_start(&self, tcb: u32) {
@@ -476,19 +510,34 @@ impl SamplePool for RealPlatform {
                     && core::hint::black_box(dkpool_release as *const () as usize) != 0
                     && core::hint::black_box(dkpool_check as *const () as usize) != 0
                     && core::hint::black_box(dkpool_free_frames as *const () as usize) != 0;
-                write_volatile(addr_of_mut!(POOL_STATE), if here && dkpool_version() == DKPOOL_VERSION { 1 } else { 2 });
+                write_volatile(
+                    addr_of_mut!(POOL_STATE),
+                    if here && dkpool_version() == DKPOOL_VERSION {
+                        1
+                    } else {
+                        2
+                    },
+                );
             }
             read_volatile(addr_of!(POOL_STATE)) == 1
         }
     }
     unsafe fn worker(&self) -> u32 {
         // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there): nothing is queued
-        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0 || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0 {
+        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0
+            || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0
+        {
             return 0;
         }
         dkfw::samples::worker_get()
     }
-    unsafe fn worker_queue(&self, worker: u32, name: *const u8, job: *mut c_void, done: *mut c_void) {
+    unsafe fn worker_queue(
+        &self,
+        worker: u32,
+        name: *const u8,
+        job: *mut c_void,
+        done: *mut c_void,
+    ) {
         dkfw::samples::worker_queue(worker, name, job, done);
     }
 }
@@ -496,7 +545,10 @@ impl SamplePool for RealPlatform {
 impl RealPlatform {
     /// The profile facts the storage routes need.
     fn storage_facts(&self) -> crate::storage::route::Facts {
-        crate::storage::route::Facts { in_store: Platform::samples_in_store(self), sample_path_max: Platform::sample_path_max(self) }
+        crate::storage::route::Facts {
+            in_store: Platform::samples_in_store(self),
+            sample_path_max: Platform::sample_path_max(self),
+        }
     }
 }
 
@@ -512,7 +564,12 @@ impl dkrt_abi::storage::Storage for RealPlatform {
     unsafe fn stat(&self, root: u32, path: &[u8]) -> Result<dkrt_abi::storage::Stat, i32> {
         crate::storage_adapter::stat(root, &self.storage_facts(), path)
     }
-    unsafe fn stat_head(&self, root: u32, path: &[u8], out: &mut [u8; 64]) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
+    unsafe fn stat_head(
+        &self,
+        root: u32,
+        path: &[u8],
+        out: &mut [u8; 64],
+    ) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
         crate::storage_adapter::stat_head(root, &self.storage_facts(), path, out)
     }
     unsafe fn read_all(&self, root: u32, path: &[u8], dst: *mut u8, cap: u32) -> Result<u32, i32> {
@@ -524,7 +581,11 @@ impl dkrt_abi::storage::Storage for RealPlatform {
     unsafe fn list_open(&self, root: u32, dir: &[u8], state: *mut u8) -> Result<(), i32> {
         crate::storage_adapter::list_open(root, &self.storage_facts(), dir, state)
     }
-    unsafe fn list_next(&self, state: *mut u8, out: &mut dkrt_abi::storage::DirEntry) -> Result<dkrt_abi::storage::ListStep, i32> {
+    unsafe fn list_next(
+        &self,
+        state: *mut u8,
+        out: &mut dkrt_abi::storage::DirEntry,
+    ) -> Result<dkrt_abi::storage::ListStep, i32> {
         crate::storage_adapter::list_next(state, out)
     }
 }
@@ -543,7 +604,14 @@ impl StagedWriter for RealPlatform {
                     && core::hint::black_box(dkpw_commit as *const () as usize) != 0
                     && core::hint::black_box(dkpw_version as *const () as usize) != 0
                     && core::hint::black_box(dkpw_staging as *const () as usize) != 0;
-                write_volatile(addr_of_mut!(PD_STATE), if here && dkpw_version() == DKPW_VERSION { 1 } else { 2 });
+                write_volatile(
+                    addr_of_mut!(PD_STATE),
+                    if here && dkpw_version() == DKPW_VERSION {
+                        1
+                    } else {
+                        2
+                    },
+                );
             }
             read_volatile(addr_of!(PD_STATE)) == 1
         }
@@ -581,7 +649,8 @@ pub unsafe fn selected_sound() -> Option<(u32, u32)> {
         return None;
     }
     let track = dkfw::page::view_track(dkfw::project::settings(p) as *const u8).min(15);
-    let sound = dkfw::page::native_track_sound(dkfw::project::active_kit(p) as *mut u8, track) as u32;
+    let sound =
+        dkfw::page::native_track_sound(dkfw::project::active_kit(p) as *mut u8, track) as u32;
     Some((track, sound))
 }
 
@@ -606,14 +675,16 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     if view != 0 {
         let mgr = view.wrapping_add(offset_of!(ViewStackBrain, controller) as u32);
         let list = mgr.wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
-        let Some(top) = firmware_view_word(list.wrapping_add(offset_of!(ViewStackNode, prev) as u32))
+        let Some(top) =
+            firmware_view_word(list.wrapping_add(offset_of!(ViewStackNode, prev) as u32))
         else {
             return E_AGAIN;
         };
         if top == list {
             view = 0;
         } else {
-            let Some(object) = firmware_view_word(top.wrapping_add(offset_of!(ViewStackNode, view) as u32))
+            let Some(object) =
+                firmware_view_word(top.wrapping_add(offset_of!(ViewStackNode, view) as u32))
             else {
                 return E_AGAIN;
             };
