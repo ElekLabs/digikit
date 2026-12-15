@@ -186,7 +186,7 @@ One PR per step. Each PR carries: the facet trait, the impl per device, the cont
 | Step | Scope | Estimate | Confidence |
 | --- | --- | --- | --- |
 | 1. machines | `SourcePage`, `ParamStore`, `Rows`, `Voices`, `MachineTypes`, `Draw`; remove `call_if_bound`, `peer-audio` cfgs in `machines.rs`; the #1220 fixes already follow the rules, so they are the first impls | 3 to 4 days | medium: the service has the most instances and two `service!` files |
-| 2. samples | `SamplePool` with `peaks_window` on the Store backing; E_CHANGED, E_CONTRACT, E_NOT_FOUND and E_PEER_NOT_READY fixes (R4) with the SDK declaration and chooser changes | 3 days | medium: the SDK status change touches the C chooser (`sdk/src/chooser/logic.c`) and modules |
+| 2. samples | `SamplePool` with `peaks_window` on the Store backing; E_CHANGED, E_CONTRACT, E_NOT_FOUND and E_PEER_NOT_READY fixes (R4) with the SDK declaration and chooser changes; the sample view (peak fetch, retry on a transient status, zoom window, the NO DETAIL state) moves out of shot into one waveform component of the digikit design system's SDK, so no module re-implements the retry rules | 3 days | medium: the SDK status change touches the C chooser (`sdk/src/chooser/logic.c`) and modules |
 | 3. fx with the FX host model | `FxSlots`, `FxHost`, the st question | 3 days, **[open]** | low until the host model is designed |
 | 4. sequencer, project, lfo, shortcuts | `Tracks` first (small, fixes the 16 against 12), then `LfoWaves`, `PanelKeys`, project statuses | 2 days | high for `Tracks`, medium for the rest |
 | 5. tests and tooling | `ALL_DEVICES` from device data, 53 test comparisons, `no-device-branch` on tests, merge of the per-device copies | 2 to 3 days | medium |
