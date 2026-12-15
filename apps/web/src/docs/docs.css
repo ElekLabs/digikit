@@ -18,7 +18,8 @@
   cursor: pointer;
   color: var(--ink-2);
 }
-.docs-menu-fold > summary {
+.docs-menu-toggle,
+.docs-menu-label {
   display: none;
 }
 .docs-menu ul,
@@ -151,9 +152,13 @@
     position: static;
     max-height: none;
   }
-  .docs-menu-fold > summary {
+  .docs-menu-label {
     display: block;
     padding: 8px 0;
     font-weight: 600;
+    cursor: pointer;
+  }
+  .docs-menu-toggle:not(:checked) ~ .docs-menu-body {
+    display: none;
   }
 }

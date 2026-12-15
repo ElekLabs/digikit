@@ -5,47 +5,56 @@ export interface MenuPage {
   id: string;
   title: string;
 }
-/** A folder of pages: its own index page (when it has one) and its pages. */
+/** A folder of pages: its own index page (when it has one), its pages and its subfolders (`gen/imports` is a group of `gen`). */
 export interface MenuGroup {
   name: string;
-  /** The order of the group's index page (folders in path order). */
-  order: number;
+  /** The folder's path, the tie-break of the ordering. */
+  path: string;
+  /** The order of the folder's index page; none without an index. */
+  order?: number;
   index?: MenuPage;
   pages: MenuPage[];
-}
-/** An area (`platform`) with the pages directly in it and its tiers (`gen/imports` is the tier `imports` of `gen`). */
-export interface MenuArea extends MenuGroup {
-  tiers: MenuGroup[];
+  groups: MenuGroup[];
 }
 
-const byOrder = (a: CollectionEntry<'sdkDocs'>, b: CollectionEntry<'sdkDocs'>) => a.data.order - b.data.order;
-const pageOf = (e: CollectionEntry<'sdkDocs'>): MenuPage => ({
+type Entry = Pick<CollectionEntry<'sdkDocs'>, 'id' | 'data'>;
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byPage = (a: Entry, b: Entry) => a.data.order - b.data.order || byText(a.id, b.id);
+/** Total order: folders with an index by its order, then those without by path; ties by path. */
+const byGroup = (a: MenuGroup, b: MenuGroup) =>
+  a.order === undefined && b.order === undefined
+    ? byText(a.path, b.path)
+    : a.order === undefined
+      ? 1
+      : b.order === undefined
+        ? -1
+        : a.order - b.order || byText(a.path, b.path);
+const pageOf = (e: Entry): MenuPage => ({
   id: e.id,
   title: e.data.kind === 'header' ? (e.data.header ?? e.data.title).split('/').pop()! : e.data.title,
 });
 
-/** The menu of the SDK pages from their front matter: areas, then tiers, then pages, each level in `order`. */
-export function sdkMenu(entries: readonly CollectionEntry<'sdkDocs'>[]): { overview?: MenuPage; areas: MenuArea[] } {
-  const sorted = [...entries].sort(byOrder);
-  const areas = new Map<string, MenuArea>();
-  const area = (name: string) => {
-    if (!areas.has(name)) areas.set(name, { name, order: Infinity, pages: [], tiers: [] });
-    return areas.get(name)!;
-  };
+/** The menu of the SDK pages from their front matter: areas, then tiers, then pages, each level in `order` (then by path). */
+export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas: MenuGroup[] } {
+  const sorted = [...entries].sort(byPage);
+  const areas = new Map<string, MenuGroup>();
+  const group = (name: string, path: string): MenuGroup => ({ name, path, pages: [], groups: [] });
   for (const e of sorted) {
     if (e.data.kind === 'overview' || !e.data.area) continue;
-    const a = area(e.data.area);
-    const group = e.data.tier
-      ? (a.tiers.find((t) => t.name === e.data.tier) ??
-        a.tiers[a.tiers.push({ name: e.data.tier, order: Infinity, pages: [] }) - 1]!)
-      : a;
+    const area = areas.get(e.data.area) ?? areas.set(e.data.area, group(e.data.area, e.data.area)).get(e.data.area)!;
+    const tier = e.data.tier;
+    const target = tier
+      ? (area.groups.find((t) => t.name === tier) ??
+        area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1]!)
+      : area;
     if (e.data.kind === 'index') {
-      group.index = pageOf(e);
-      group.order = e.data.order;
-    } else group.pages.push(pageOf(e));
+      target.index = pageOf(e);
+      target.order = e.data.order;
+    } else target.pages.push(pageOf(e));
   }
   const overview = sorted.find((e) => e.data.kind === 'overview');
-  const result = [...areas.values()].sort((x, y) => x.order - y.order);
-  for (const a of result) a.tiers.sort((x, y) => x.order - y.order);
+  const result = [...areas.values()].sort(byGroup);
+  for (const a of result) a.groups.sort(byGroup);
   return { overview: overview && pageOf(overview), areas: result };
 }

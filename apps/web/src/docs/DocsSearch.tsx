@@ -19,7 +19,7 @@ const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html
 /** The documentation search box: Pagefind's index, written beside the built pages, is loaded on first use. */
 export default function DocsSearch(props: { base: string }) {
   const [hits, setHits] = createSignal<Hit[]>([]);
-  const [state, setState] = createSignal<'idle' | 'ready' | 'unavailable'>('idle');
+  const [state, setState] = createSignal<'idle' | 'ready' | 'no-index' | 'error'>('idle');
   let pagefind: Promise<Pagefind> | undefined;
   // The index lists pages by site path; the site may sit under a base path.
   const load = () =>
@@ -29,7 +29,10 @@ export default function DocsSearch(props: { base: string }) {
     }));
 
   async function run(query: string) {
-    if (query.trim() === '') return setHits([]);
+    if (query.trim() === '') {
+      setHits([]);
+      return setState('idle');
+    }
     try {
       const found = await (await load()).search(query);
       const top = await Promise.all(found.results.slice(0, 8).map((r) => r.data()));
@@ -37,7 +40,8 @@ export default function DocsSearch(props: { base: string }) {
       setState('ready');
     } catch {
       pagefind = undefined;
-      setState('unavailable');
+      // the dev server writes no index; a built site that fails to load or search it is an error
+      setState(import.meta.env.DEV ? 'no-index' : 'error');
     }
   }
 
@@ -49,9 +53,17 @@ export default function DocsSearch(props: { base: string }) {
         aria-label="Search the documentation"
         onInput={(e) => void run(e.currentTarget.value)}
       />
-      <Show when={state() === 'unavailable'}>
-        <p class="docs-search-note">Search needs the built site (it has no index in the dev server).</p>
-      </Show>
+      <p class="docs-search-note" role="status" aria-live="polite">
+        {state() === 'no-index'
+          ? 'Search needs the built site: the dev server has no search index.'
+          : state() === 'error'
+            ? 'Search failed to load. Reload the page to try again.'
+            : state() === 'ready'
+              ? hits().length === 0
+                ? 'No results'
+                : `${hits().length} ${hits().length === 1 ? 'result' : 'results'}`
+              : ''}
+      </p>
       <Show when={hits().length > 0}>
         <ul class="docs-hits">
           <For each={hits()}>

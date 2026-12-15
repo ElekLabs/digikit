@@ -4,7 +4,9 @@
 import { getCollection } from 'astro:content';
 import type { MarkdownHeading } from 'astro';
 import DocsSearch from '../docs/DocsSearch';
-import { sdkMenu, type MenuGroup } from '../docs/sdk-tree';
+import SdkMenuGroup from '../docs/SdkMenuGroup.astro';
+import { sdkHref } from '../docs/sdk-route.mjs';
+import { sdkMenu } from '../docs/sdk-tree';
 import '../docs/docs.css';
 import Base from './Base.astro';
 
@@ -17,22 +19,20 @@ interface Props {
 }
 const { title, description, current, headings = [] } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const sdk = `${base}docs/sdk/`;
-const href = (id: string) => (id === 'index' ? sdk : `${sdk}${id}/`);
+const sdk = sdkHref(base, 'index');
 const menu = sdkMenu(await getCollection('sdkDocs'));
 const inSdk = current !== undefined;
-const holds = (g: MenuGroup) =>
-  g.index?.id === current ||
-  g.pages.some((p) => p.id === current) ||
-  ('tiers' in g && (g.tiers as MenuGroup[]).some(holds));
 const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
 ---
 
 <Base title={title} description={description} active="docs">
   <div class="wrap docs">
     <aside class="docs-menu" data-pagefind-ignore>
-      <details class="docs-menu-fold" open={!inSdk}>
-        <summary>Menu</summary>
+      <input type="checkbox" id="docs-menu-toggle" class="docs-menu-toggle" checked={!inSdk} />
+      <label for="docs-menu-toggle" class="docs-menu-label">
+        Menu
+      </label>
+      <div class="docs-menu-body">
         <DocsSearch client:load base={base} />
         <nav aria-label="Documentation">
           <ul class="docs-sections">
@@ -44,63 +44,14 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
               {inSdk && (
                 <ul class="docs-tree">
                   {menu.areas.map((area) => (
-                    <li>
-                      <details open={holds(area)}>
-                        <summary>{area.name}</summary>
-                        <ul>
-                          {area.index && (
-                            <li>
-                              <a
-                                href={href(area.index.id)}
-                                aria-current={current === area.index.id ? 'page' : undefined}
-                              >
-                                Overview
-                              </a>
-                            </li>
-                          )}
-                          {area.pages.map((p) => (
-                            <li>
-                              <a href={href(p.id)} aria-current={current === p.id ? 'page' : undefined}>
-                                {p.title}
-                              </a>
-                            </li>
-                          ))}
-                          {area.tiers.map((tier) => (
-                            <li>
-                              <details open={holds(tier)}>
-                                <summary>{tier.name}</summary>
-                                <ul>
-                                  {tier.index && (
-                                    <li>
-                                      <a
-                                        href={href(tier.index.id)}
-                                        aria-current={current === tier.index.id ? 'page' : undefined}
-                                      >
-                                        Overview
-                                      </a>
-                                    </li>
-                                  )}
-                                  {tier.pages.map((p) => (
-                                    <li>
-                                      <a href={href(p.id)} aria-current={current === p.id ? 'page' : undefined}>
-                                        {p.title}
-                                      </a>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </details>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
+                    <SdkMenuGroup group={area} base={base} current={current} />
                   ))}
                 </ul>
               )}
             </li>
           </ul>
         </nav>
-      </details>
+      </div>
     </aside>
     <main class="docs-body">
       <article data-pagefind-body>
@@ -113,7 +64,7 @@ const outline = headings.filter((h) => h.depth === 2 || h.depth === 3);
         <ul>
           {outline.map((h) => (
             <li class={`d${h.depth}`}>
-              <a href={`#${h.slug}`} set:html={h.text} />
+              <a href={`#${h.slug}`}>{h.text}</a>
             </li>
           ))}
         </ul>
