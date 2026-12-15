@@ -542,6 +542,30 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     assert_eq!(fw.stored.get(), None);
 }
 
+/// The coarse byte of the event reaches the row's motion (the placeholder curve steps a coarse turn as a normal one), and the file's tick settles the knobs without a stamp armed.
+#[test]
+fn a_coarse_turn_of_a_module_row_reaches_the_motion_and_the_tick_settles_quietly() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| m.set_range_for_test(3, 0, 127 << 8))
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    // encoder 2, 5 counts, the coarse byte (word 5) set: the page's value (18) plus two units
+    let turn = [0u32, 0, 0, 3, 5, 1];
+    let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
+    assert!(consumed);
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1200 + (2 << 8)));
+    assert_eq!(
+        DK_SVC_OWNER.with(|m| m.settle_knobs()),
+        Some(false),
+        "the placeholder arms no turning-ended countdown"
+    );
+}
+
 /// A tune-role parameter is a row of the stock TUNE slot: the turn steps the stock word by the stock row's range (the one the lowering gives it), however the voice reads its own word (pinned
 /// to the default), so the knob turns as the stock TUNE knob does.
 #[test]

@@ -208,6 +208,29 @@ impl Machines {
         self.steps.range(k)
     }
 
+    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) from `value`, stepped by the row's curve and clamped to
+    /// its range; `None` when no loaded module owns that row.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_turn<C: CoreApi>(
+        &mut self,
+        core: &C,
+        code: u32,
+        counts: i32,
+        coarse: bool,
+        value: i32,
+    ) -> Option<i32> {
+        self.row_range(core, code)?;
+        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
+        self.steps.turn(k, counts, coarse, value)
+    }
+
+    /// One settle tick of the knob motions (the service file's tick calls it once per UI pass).
+    pub fn settle_knobs(&mut self) -> bool {
+        self.steps.settle()
+    }
+
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
     pub fn clicks(&mut self) -> &mut Slots {
         &mut self.clicks
