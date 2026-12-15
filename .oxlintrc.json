@@ -11,9 +11,9 @@
     "typescript/no-base-to-string": "off",
     "typescript/no-meaningless-void-operator": "off",
     "typescript/no-misused-spread": "off",
-    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-redundant-type-constituents": "error",
     "typescript/no-unsafe-unary-minus": "off",
-    "typescript/no-useless-default-assignment": "off",
+    "typescript/no-useless-default-assignment": "error",
     "typescript/require-array-sort-compare": "off",
     "typescript/restrict-template-expressions": "off",
     "typescript/unbound-method": "off",
@@ -36,6 +36,12 @@
     "solid/imports": "error"
   },
   "overrides": [
+    {
+      "files": ["{modules,runtime,services}/**/tests/**/*.ts"],
+      "rules": {
+        "typescript/no-redundant-type-constituents": "off"
+      }
+    },
     {
       "files": ["apps/desktop/ui/src/**/*.{ts,tsx}", "packages/workbench-core/{src,ui}/**/*.{ts,tsx}"],
       "rules": {

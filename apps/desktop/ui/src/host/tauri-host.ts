@@ -85,11 +85,12 @@ export function createTauriHost(): Host {
         let deciding = false;
         const fallback = () => invoke('workspace_quit_fallback').catch(() => {});
         return listen('workbench-quit-requested', async () => {
-          // a failed acknowledgement, like a failed decision or quit, never traps the user: the host's fallback persists the tracked document and exits
+          // a failed acknowledgement, like a failed decision or quit, never traps the user: the host's fallback persists the tracked document and exits;
+          // while a decision is pending the fallback is the decision's to take, so a repeated request does nothing
           try {
             await invoke('workspace_quit_ack');
           } catch {
-            await fallback();
+            if (!deciding) await fallback();
             return;
           }
           if (deciding) return;
