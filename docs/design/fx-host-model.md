@@ -1,8 +1,8 @@
 # FX host model: the fx service on the machines service's model
 
-Status: proposal for Em's review (2026-12-16). Nothing is built. Marks: **[read]** read in the tree at origin/main (6c3d092c2), **[inferred]** concluded from what was read, **[open]** undecided or unmeasured.
+Status: agreed (2026-12-16): Em took every recommendation in section 10. Nothing is built. Marks: **[read]** read in the tree at origin/main (6c3d092c2), **[inferred]** concluded from what was read, **[open]** undecided or unmeasured.
 
-Sources read: AGENTS.md, docs/ARCHITECTURE.md, docs/ENGINEERING.md, docs/design/device-data.md, the agreed `docs/design/device-facets.md` (PR #1224, not yet on main; "device-facets" below), `services/fx`, `services/machines`, `packages/dkcontrols`, `sdk/decl/fx.toml`, `sdk/include/dk/gen/imports/fx.h`, `modules/fx/digikit/ascend`, `devices/*.toml`, `docs/plans/signal-chain-model.md`, and `docs/plans/module-value-labels.md` (value-labels, on the design-system lane, not on main). Every `file:line` was re-read on this branch.
+Sources read: AGENTS.md, docs/ARCHITECTURE.md, docs/ENGINEERING.md, docs/design/device-data.md, the agreed `docs/design/device-facets.md` (merged in #1224; "device-facets" below), `services/fx`, `services/machines`, `packages/dkcontrols`, `sdk/decl/fx.toml`, `sdk/include/dk/gen/imports/fx.h`, `modules/fx/digikit/ascend`, `devices/*.toml`, `docs/plans/signal-chain-model.md`, and `docs/plans/module-value-labels.md` (value-labels, on the design-system lane, not on main). Every `file:line` was re-read on this branch.
 
 Device-facets step 3 (its section 6) waits on this document. The machines service is the model: its module rows are stock rows used only for storage (`services/machines/src/steps.rs:1-2` [read]), and the service owns the turn (`steps.rs`, `machines.rs:221`, `dks/src/fw.rs:177-240`, rule in `dkcontrols`) and the page draw (`native_page/paint.rs:67`). This document asks what the fx service needs to be the same.
 
@@ -116,7 +116,9 @@ One PR per step; device proof once per PR at the end (device-facets section 6).
 
 About 10 to 11 days without step 5. Payoff: the class of faults in section 1 (silent drop, late failure, two value kinds) goes, FX knobs can have times, levels and labels, and the Syntakt state is one capability. Confidence in the payoff is medium: the draw and turn halves depend on the reads in step 0. Recommendation: do steps 0 and 1 and stop for a review; step 1 is the part device-facets step 3 needs.
 
-## 10. Decisions for Em
+## 10. Decisions (agreed 2026-12-16)
+
+Each recommendation below is the decision.
 
 1. **Own turn and draw in the fx service, like machines.** Recommend yes, draw first (step 3, via the value-labels formatter) and turn after the anchor is found (step 4). If the turn anchor cannot be found, keep the stock turn and own the text only.
 2. **Value kinds: `Percent`, `Bipolar`, `Level`, `Time`, `Choice`, with the raw s16 0..0x7f00 storage kept.** Recommend yes: no kit migration, no DSP change; a kind is a curve and a formatter.
