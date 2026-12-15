@@ -1,4 +1,5 @@
 #include "../src/peer/frame.h"
+#include "../src/main/peer_link.h"
 #include "../src/main/transport.h"
 #include "square-voice.h"
 #include <dk/core/status.h>
@@ -19,7 +20,7 @@ static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
 static PeerRecord records[PEER_AUDIO_TRACKS];
-static PeerAudioStats stats;
+static PeerAudioEvents events;
 static volatile uint32_t timer;
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
 
@@ -63,11 +64,41 @@ void *peer_voice_entry(const uint8_t *code, uint32_t offset)
 
 static volatile const uint32_t *timer_in_use = &timer;
 
+/* MAIN's link to the peer (peer_link.c) is real here: the runtime's block clock is a counter that each frame advances, and `tick` is the UI pass that polls the link. The reconcile
+ * of the owners is a stub that is done at once (it has tests of its own). */
+static uint32_t fake_blocks;
+uint32_t dkrt_blocks(void)
+{
+    return fake_blocks;
+}
+void peer_reconcile_begin(void)
+{
+}
+int32_t peer_reconcile_step(void)
+{
+    return 0;
+}
+
+static void tick(void)
+{
+    ++fake_blocks;
+    peer_link_poll();
+}
+
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
-                     records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+                     &events);
+    tick();
+}
+
+/* Frames until MAIN's link runs (the counter has to move after the link saw the peer). */
+static void link_up(void)
+{
+    for (unsigned i = 0; i < 8 && peer_link_state() != PEER_LINK_RUNNING; ++i)
+        frame();
+    assert(peer_link_state() == PEER_LINK_RUNNING);
 }
 
 /* A frame whose lanes the stock render has filled with STOCK_MARK. */
@@ -75,8 +106,8 @@ static void stock_frame(void)
 {
     for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
         audio[i] = STOCK_MARK;
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena,
-                     records);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+                     &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -98,20 +129,22 @@ static void reset(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     memset(&stock, 0, sizeof(stock));
-    memset(&stats, 0, sizeof(stats));
+    memset(&events, 0, sizeof(events));
+    events.generation = 7; /* what entry.s counts up at each boot */
     memset(arena, 0, sizeof(arena));
     memset(seen_params, 0, sizeof(seen_params));
     timer = 0;
     timer_in_use = &timer;
     calls_note_on = calls_render = 0;
     frame();
+    link_up();
 }
 
 /* The commands of the two PCM banks are gone (wire version 6): the peer answers them as it answers any number it does not know. */
 static void test_removed_commands(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V7);
+    assert(wire.version == PEER_AUDIO_V9);
     wire.pcm[0] = 7;
     for (unsigned command = 1; command <= 4; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
@@ -775,13 +808,13 @@ static void test_guard(void)
         start_frame(track);
         expect_lane(track, 0);
         assert(state.voices.voice[track].running == 0);
-        assert(stats.type[0].faults == fault);
+        assert(state.stats.type[0].faults == fault);
         assert(wire.voice_starts == fault);
         assert(state.voices.type[0].disabled == (fault == PEER_VOICE_FAULT_LIMIT));
     }
-    assert(stats.disabled == 1);
+    assert(state.stats.disabled == 1);
     start_frame(track);
-    assert(wire.voice_starts == PEER_VOICE_FAULT_LIMIT && stats.type[0].faults == 8);
+    assert(wire.voice_starts == PEER_VOICE_FAULT_LIMIT && state.stats.type[0].faults == 8);
     expect_lane(track, 0);
 
     /* Another type is not affected, and a new install brings the type back. */
@@ -795,7 +828,7 @@ static void test_guard(void)
     start_frame(1);
     assert(lane(1)[0] == 100 * (1 << 19));
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(stats.disabled == 0 && stats.type[0].faults == 0);
+    assert(state.stats.disabled == 0 && state.stats.type[0].faults == 0);
     assert(install(1, &spec) == PEER_AUDIO_OK);
     bind(track, 1);
     stock.voice[track].word[3] = 0x1000;
@@ -809,7 +842,7 @@ static void test_guard(void)
     start_frame(track);
     assert(calls_render == renders && state.voices.voice[track].running == 0);
     expect_lane(track, 0);
-    assert(stats.type[0].faults == 1);
+    assert(state.stats.type[0].faults == 1);
 
     /* Faults that are further apart than the window do not add up. */
     reset();
@@ -820,7 +853,8 @@ static void test_guard(void)
     stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i)
         start_frame(track);
-    assert(stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 && !state.voices.type[0].disabled);
+    assert(state.stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 &&
+           !state.voices.type[0].disabled);
     for (unsigned i = 0; i <= PEER_VOICE_FAULT_WINDOW; ++i)
         stock_frame();
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i) {
@@ -828,7 +862,8 @@ static void test_guard(void)
         assert(!state.voices.type[0].disabled);
     }
     start_frame(track);
-    assert(state.voices.type[0].disabled && stats.type[0].faults == 2 * PEER_VOICE_FAULT_LIMIT - 1);
+    assert(state.voices.type[0].disabled &&
+           state.stats.type[0].faults == 2 * PEER_VOICE_FAULT_LIMIT - 1);
 }
 
 static void test_counters(void)
@@ -845,7 +880,8 @@ static void test_counters(void)
     start_frame(track);
     stock_frame();
     assert(calls_note_on == 1 && calls_render == 2);
-    assert(stats.frames == 0 && stats.type[0].calls == 0 && stats.type[0].sum == 0);
+    assert(state.stats.frames == 0 && state.stats.type[0].calls == 0 &&
+           state.stats.type[0].sum == 0);
     stock.kill = 3; /* no voice runs when the counters start */
     timer_in_use = 0;
     stock_frame();
@@ -854,47 +890,62 @@ static void test_counters(void)
 
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 2) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 105, 1) == PEER_AUDIO_OK);
-    assert(state.voices.counting && stats.type[0].calls == 0);
-    uint32_t frames = stats.frames;
+    assert(state.voices.counting && state.stats.type[0].calls == 0);
+    uint32_t frames = state.stats.frames;
     start_frame(track);
-    assert(stats.frames == frames + 1);
-    assert(stats.type[0].calls == 2 && stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
-    assert(stats.type[0].max_call == TIMED_RENDER);
-    assert(stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER);
-    assert(stats.type[0].overruns == 1 && stats.type[0].faults == 0);
+    assert(state.stats.frames == frames + 1);
+    assert(state.stats.type[0].calls == 2 &&
+           state.stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
+    assert(state.stats.type[0].max_call == TIMED_RENDER);
+    assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER);
+    assert(state.stats.type[0].overruns == 1 && state.stats.type[0].faults == 0);
     stock_frame();
-    assert(stats.type[0].calls == 3 && stats.type[0].sum == TIMED_NOTE_ON + 2 * TIMED_RENDER);
-    assert(stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER && stats.type[0].overruns == 1);
-    assert(stats.type[1].calls == 0);
+    assert(state.stats.type[0].calls == 3 &&
+           state.stats.type[0].sum == TIMED_NOTE_ON + 2 * TIMED_RENDER);
+    assert(state.stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER &&
+           state.stats.type[0].overruns == 1);
+    assert(state.stats.type[1].calls == 0);
 
     /* Two voices of a type in one frame add up to the block. */
     stock.start = 3;
     stock_frame();
     stock.start = 0;
-    assert(stats.type[0].max_block == 2 * (TIMED_NOTE_ON + TIMED_RENDER) &&
-           stats.type[0].overruns == 2);
+    assert(state.stats.type[0].max_block == 2 * (TIMED_NOTE_ON + TIMED_RENDER) &&
+           state.stats.type[0].overruns == 2);
 
     /* Stopping freezes the counters; starting again clears them. */
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    uint32_t calls = stats.type[0].calls;
+    uint32_t calls = state.stats.type[0].calls;
     timer_in_use = 0;
     stock_frame();
-    assert(stats.type[0].calls == calls);
+    assert(state.stats.type[0].calls == calls);
     stock.kill = 3;
     stock_frame();
     stock.kill = 0;
     timer_in_use = &timer;
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 1) == PEER_AUDIO_OK);
-    assert(stats.type[0].calls == 0 && stats.type[0].sum == 0 && stats.type[0].max_block == 0);
+    assert(state.stats.type[0].calls == 0 && state.stats.type[0].sum == 0 &&
+           state.stats.type[0].max_block == 0);
 
     /* Faults count with the counters off, and retire clears them. */
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
     stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
     timer_in_use = 0;
     start_frame(track);
-    assert(stats.type[0].faults == 1);
+    assert(state.stats.type[0].faults == 1);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(stats.type[0].faults == 0);
+    assert(state.stats.type[0].faults == 0);
+
+    /* STATS answers the block as the peer holds it, as big-endian words in pcm[], and the reply leaves the counters as they were. */
+    state.stats = (PeerAudioStats){.frames = 7, .disabled = 2};
+    state.stats.type[0] = (PeerVoiceCounters){11, 22, 33, 44, 55, 66};
+    state.stats.type[PEER_AUDIO_VOICE_TYPES - 1].faults = 77;
+    const PeerAudioStats before = state.stats;
+    assert(send(PEER_AUDIO_STATS, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    PeerAudioStats reply;
+    memcpy(&reply, wire.pcm, sizeof(reply));
+    assert(memcmp(&reply, &before, sizeof(reply)) == 0);
+    assert(memcmp(&state.stats, &before, sizeof(before)) == 0);
 }
 
 static void test_retire_returns_tracks_to_the_stock_machine(void)
@@ -985,10 +1036,13 @@ static void test_transport(void)
 
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
+    tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V7 - 1;
+    wire.version = PEER_AUDIO_V9 - 1;
+    tick();
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
+    link_up();
     assert(peer->submit(&write, bytes, sizeof(bytes) - 1, &ticket) == DK_E_FORMAT);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == 0);
     memset(bytes, 0, sizeof(bytes));
@@ -1017,6 +1071,60 @@ static void test_transport(void)
     assert(peer->poll(ticket) == DK_E_FORMAT);
 }
 
+/* The version word of a window the peer has not started yet is "not started" (the caller tries again); only another version of this protocol is incompatible. */
+static void test_a_window_that_is_not_ours_yet_is_busy_not_incompatible(void)
+{
+    const PeerAudioInfo *peer = &peer_audio_info;
+    PeerAudioRequest count = {.command = PEER_AUDIO_VOICE_COUNT};
+    uint32_t ticket = 0;
+    const uint32_t not_ours[] = {0,           0xBEEFBEEFu, 0xAAAAAAAAu,
+                                 0x55555555u, 0x44504000u, 0x45504107u};
+    for (size_t i = 0; i < sizeof(not_ours) / sizeof(not_ours[0]); ++i) {
+        memset(&wire, 0, sizeof(wire));
+        wire.version = not_ours[i];
+        tick();
+        assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
+    }
+    const uint32_t other_versions[] = {PEER_AUDIO_V9 - 1, PEER_AUDIO_V9 + 1, PEER_AUDIO_MAGIC};
+    for (size_t i = 0; i < sizeof(other_versions) / sizeof(other_versions[0]); ++i) {
+        memset(&wire, 0, sizeof(wire));
+        wire.version = other_versions[i];
+        tick();
+        assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_CONTRACT);
+    }
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    frame();
+    link_up();
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    frame();
+    assert(peer->poll(ticket) == PEER_AUDIO_OK);
+}
+
+/* The peer restarts with a request outstanding: the window is busy until the peer is back, the poll then says the command is gone (the epoch changed; the owner submits again), and the
+ * next command goes through. */
+static void test_a_request_outstanding_across_a_peer_restart_is_retryable(void)
+{
+    const PeerAudioInfo *peer = &peer_audio_info;
+    PeerAudioRequest count = {.command = PEER_AUDIO_VOICE_COUNT};
+    uint32_t ticket = 0;
+    reset();
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    wire.version = 0xBEEFBEEFu; /* the peer restarts; the stock firmware fills the window */
+    tick();
+    assert(peer->submit(&count, NULL, 0, &ticket) == DK_E_BUSY);
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    events.generation = 8; /* entry.s counts the next boot */
+    frame();               /* the peer is back and writes the version and a new epoch */
+    link_up();
+    assert(peer->poll(ticket) == PEER_AUDIO_RESTARTED);
+    assert(peer->submit(&count, NULL, 0, &ticket) == 0);
+    frame();
+    assert(peer->poll(ticket) == PEER_AUDIO_OK);
+    events.generation = 7;
+}
+
 static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
@@ -1026,6 +1134,7 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     frame();
+    link_up();
     assert(peer->submit(&request, NULL, 0, &first) == 0);
     peer->abandon(first);
     assert(peer->submit(&request, NULL, 0, &next) == DK_E_BUSY);
@@ -1234,20 +1343,23 @@ static void test_pool_heap(void)
     pool_install(1);
     assert(PEER_AUDIO_HEAP_BYTES % 4 == 0);
     unsigned half = PEER_AUDIO_HEAP_BYTES / 2; /* frames */
+    unsigned unit = half / 15; /* the sizes below are multiples of it, whatever the heap */
+    assert(unit >= 100);
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, half + 1) == PEER_AUDIO_NO_SPACE);
-    pool_reserve(1, 0, 1000000);
-    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 1, 44100, 0, 600000) == PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 0, 10 * unit);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 1, 44100, 0, 6 * unit) == PEER_AUDIO_NO_SPACE);
     assert(state.pool.used == 1 && state.pool.entry[1].state == PEER_POOL_FREE);
-    pool_reserve(1, 1, half - 1000000);
+    pool_reserve(1, 1, half - 10 * unit);
     /* the heap is full */
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1) == PEER_AUDIO_NO_SPACE);
     /* a freed hole is used first-fit, and what does not fit stays refused */
     assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1000001) == PEER_AUDIO_NO_SPACE);
-    pool_reserve(1, 2, 400000);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 10 * unit + 1) ==
+           PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 2, 4 * unit);
     assert(state.pool.entry[2].start == 0);
-    pool_reserve(1, 3, 600000);
-    assert(state.pool.entry[3].start == 800000 && state.pool.used == 3);
+    pool_reserve(1, 3, 6 * unit);
+    assert(state.pool.entry[3].start == 8 * unit && state.pool.used == 3);
 }
 
 /* POOL_FREE answers the largest run first-fit could place, in mono frames, whoever asks and whatever the state. */
@@ -1258,20 +1370,26 @@ static void test_pool_free_is_the_largest_run(void)
     /* no voice type needs to be installed: the heap is shared */
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == half);
     pool_install(1);
-    pool_reserve(1, 0, 1000000);
+    /* the sizes below are multiples of it, whatever the heap; a multiple of 4 frames keeps
+       every size, unit / 2 included, on the pool's 4-byte rounding */
+    unsigned unit = (half / 15) & ~3u;
+    unsigned first = 10 * unit, hole = unit + unit / 2, mid = unit;
+    unsigned tail = half - first - hole - mid;
+    assert(tail > hole);
+    pool_reserve(1, 0, first);
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK &&
-           wire.generation == half - 1000000);
+           wire.generation == half - first);
     /* a hole in the middle that is smaller than the tail: the tail is the answer */
-    pool_reserve(1, 1, 150000);
-    pool_reserve(1, 2, 100000);
+    pool_reserve(1, 1, hole);
+    pool_reserve(1, 2, mid);
     assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 250000);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == tail);
     /* the hole is the largest run once the tail is taken */
-    pool_reserve(1, 3, 250000);
-    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 150000);
+    pool_reserve(1, 3, tail);
+    assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == hole);
     /* it changes nothing: the reserve that asks for exactly that run is placed in the hole */
-    pool_reserve(1, 1, 150000);
-    assert(state.pool.entry[1].start == 2000000);
+    pool_reserve(1, 1, hole);
+    assert(state.pool.entry[1].start == 2 * first);
     assert(send(PEER_AUDIO_POOL_FREE, 0, 0, 0, 0) == PEER_AUDIO_OK && wire.generation == 0);
 }
 
@@ -1512,6 +1630,53 @@ static void test_pool_needs_a_voice_with_a_pool(void)
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
 }
 
+/* The boot epoch and the frame counter (wire version 9): the epoch is the events generation of the boot, set before the version word; the counter advances in every frame. */
+static void test_epoch_and_heartbeat(void)
+{
+    reset();
+    assert(wire.version == PEER_AUDIO_V9 && wire.epoch == 7);
+    uint32_t beat = wire.heartbeat;
+    assert(beat >= 1);
+    frame();
+    frame();
+    assert(wire.heartbeat == beat + 2);
+}
+
+/* The peer events (wire.h): the receiver's boot steps are written once, whatever `enable` says; its ring records only while MAIN has set `enable`. */
+static void test_peer_events(void)
+{
+    reset(); /* runs the first frame: steps 5 and 6 are in, with the mailbox address and the version read back */
+    assert(events.step == PEER_STEP_READY);
+    assert(events.detail[PEER_STEP_FIRST_RENDER - 1] == (uint32_t)(uintptr_t)&wire);
+    assert(events.detail[PEER_STEP_READY - 1] == PEER_AUDIO_V9);
+    frame();
+    assert(events.step == PEER_STEP_READY && events.head == 0);
+
+    /* enable is 0: the guard counts its faults and writes no record. */
+    const unsigned track = 0;
+    one_voice(track);
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT; ++i)
+        start_frame(track);
+    assert(state.stats.type[0].faults == PEER_VOICE_FAULT_LIMIT && state.voices.type[0].disabled);
+    assert(events.head == 0 && events.ring[0].code == 0 &&
+           events.ring[PEER_EVENT_SLOTS - 1].code == 0);
+
+    /* enable is set: each fault is a record {guard, type, faults in the window, silenced}; the ring keeps the newest and head counts all. */
+    one_voice(track);
+    events.enable = 1;
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned i = 1; i <= PEER_VOICE_FAULT_LIMIT; ++i) {
+        start_frame(track);
+        assert(events.head == i);
+        volatile const PeerEventRecord *r = &events.ring[(i - 1) & (PEER_EVENT_SLOTS - 1)];
+        assert(r->code == PEER_EVENT_GUARD && r->arg[0] == 1 && r->arg[1] == i);
+        assert(r->arg[2] == (i == PEER_VOICE_FAULT_LIMIT));
+    }
+    /* the boot record is not touched by the ring */
+    assert(events.step == PEER_STEP_READY);
+}
+
 int main(void)
 {
     test_removed_commands();
@@ -1525,11 +1690,15 @@ int main(void)
     test_each_track_plays_the_voice_of_its_machine_type();
     test_pitch_and_velocity();
     test_guard();
+    test_epoch_and_heartbeat();
+    test_peer_events();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
     test_an_unbound_run_time_type_plays_silence();
     test_only_a_run_time_kit_mutes_after_a_retire();
     test_transport();
+    test_a_window_that_is_not_ours_yet_is_busy_not_incompatible();
+    test_a_request_outstanding_across_a_peer_restart_is_retryable();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     test_an_unpolled_answer_does_not_hold_the_mailbox();
     test_pool_lifecycle();

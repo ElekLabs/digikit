@@ -48,6 +48,8 @@ pub struct NativePage {
     bindings: [[u32; 3]; ENCODERS],
     word_count: u32,
     word_codes: [u32; 8],
+    /// The display step of each word of the tune role (eighths of a semitone for each unit of the value), 0 for any other word.
+    word_steps: [u8; 8],
     name: Rep,
     descriptor: [u32; 11],
 }
@@ -62,6 +64,7 @@ impl NativePage {
             bindings: [[0; 3]; ENCODERS],
             word_count: 0,
             word_codes: [0; 8],
+            word_steps: [0; 8],
             name: Rep::empty(),
             descriptor: [0; 11],
         }
@@ -136,6 +139,17 @@ impl NativePage {
     }
     pub fn word_codes(&self) -> &[u32] {
         &self.word_codes[..self.word_count as usize]
+    }
+    /// The words of parameter `code` have the display step `step`.
+    pub(super) fn set_word_step(&mut self, code: u32, step: u8) {
+        for i in 0..self.word_count as usize {
+            if self.word_codes[i] == code {
+                self.word_steps[i] = step;
+            }
+        }
+    }
+    pub(super) fn word_step(&self, i: usize) -> u8 {
+        self.word_steps[i]
     }
     pub fn level_code(&self) -> u32 {
         self.descriptor[10]

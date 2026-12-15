@@ -35,15 +35,21 @@ pub(crate) struct Spec {
 }
 
 impl Spec {
-    /// The host reads the voice description from the payload header. The request holds no parameter ranges of the machine: each
-    /// range is the widest the host accepts for a knob word (0..=KNOB_MAX; the host refuses a negative minimum or a maximum above
-    /// 0xffff), so the host clamps nothing. The machine's real [[param]] ranges come with the runtime session's machines switch.
+    /// The host reads the voice description from the payload header. The ranges are the widest the host accepts for a knob word (0..=KNOB_MAX; the host refuses a negative minimum or a
+    /// maximum above 0xffff), so the host clamps nothing, until the machine's own are declared (`declare`).
     /// The cost is 0, unknown here: the module's `dsp_cost_voice` is not reachable either.
     pub(crate) fn new(owner: u32) -> Self {
         Self {
             ranges: [(0, KNOB_MAX); RANGES],
             cost: 0,
             owner,
+        }
+    }
+
+    /// The ranges the machine's words are read in (from the commit; a tune-role word is pinned to its default there): the host clamps each word to its range. `None` keeps what the spec has.
+    pub(crate) fn declare(&mut self, declared: Option<[(i32, i32); RANGES]>) {
+        if let Some(ranges) = declared {
+            self.ranges = ranges;
         }
     }
 }

@@ -1264,6 +1264,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkchain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
 name = "dkdecl"
 version = "0.1.0"
 dependencies = [
@@ -3792,6 +3800,7 @@ dependencies = [
 name = "patchkit-gen"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkheader",
  "dkprof",
  "dkrt-abi",

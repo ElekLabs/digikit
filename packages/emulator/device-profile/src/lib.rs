@@ -60,6 +60,8 @@ pub struct DeviceProfile {
     pub calibration_record: Option<CalibrationRecord>,
     /// `[emulator] peer`: the model that stands in for the second CPU's mailbox, when the device has one.
     pub peer: Option<PeerModel>,
+    /// `[emulator] peer_window_fill`: the stock firmware's fill of the shared window, which stays until the peer's own program writes its words.
+    pub peer_window_fill: Option<PeerWindowFill>,
     /// `[emulator.peer_audio]`: where MAIN's own mixed output of the peer's voices is found, when the device has audio from its peer.
     pub peer_audio: Option<PeerAudio>,
     /// `[emulator] led_protocol`: how the panel UART carries LED state. `Indexed` when absent.
@@ -95,6 +97,17 @@ pub enum CalibrationRecord {
 pub enum PeerModel {
     MailboxResponder,
     Coldfire,
+}
+
+/// `[emulator] peer_window_fill`: `words` words of `word` at `offset` of the shared window, stored when the peer has booted (IRQ4 #1). The stock
+/// firmware leaves such a fill (0xBEEFBEEF) in the mailbox area until our peer program starts, so a MAIN-side reader sees a word that is not
+/// the peer's version for a while (finding 198).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeerWindowFill {
+    pub offset: u32,
+    pub words: u32,
+    pub word: u32,
 }
 
 /// `[emulator.peer_audio]`: MAIN mixes the peer's voices itself and streams the result to the converter by eDMA. The channel's TCD names the
@@ -336,6 +349,7 @@ struct SourceEmulator {
     board_revision: Option<u8>,
     calibration_record: Option<CalibrationRecord>,
     peer: Option<PeerModel>,
+    peer_window_fill: Option<PeerWindowFill>,
     peer_audio: Option<PeerAudio>,
     #[serde(default)]
     led_protocol: LedProtocol,
@@ -485,6 +499,7 @@ impl Registry {
                 board_revision: None,
                 calibration_record: None,
                 peer: None,
+                peer_window_fill: None,
                 peer_audio: None,
                 led_protocol: LedProtocol::default(),
                 instructions_per_second: None,
@@ -555,6 +570,7 @@ impl Registry {
                 board_revision: emulator.board_revision,
                 calibration_record: emulator.calibration_record,
                 peer: emulator.peer,
+                peer_window_fill: emulator.peer_window_fill,
                 peer_audio: emulator.peer_audio,
                 led_protocol: emulator.led_protocol,
                 instructions_per_second: emulator.instructions_per_second,

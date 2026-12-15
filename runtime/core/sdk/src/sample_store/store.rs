@@ -1,5 +1,6 @@
 use super::table::{
-    ClearFn, FreeFn, PublishFn, ReserveFn, Table, WriteFn, FLAG_STEREO, MAGIC, MAJOR, MINOR,
+    ClearFn, EpochFn, FreeFn, PublishFn, ReserveFn, Table, WriteFn, FLAG_STEREO, MAGIC, MAJOR,
+    MINOR,
 };
 use crate::voice_host::Step;
 use crate::{E_CONTRACT, E_FORMAT, E_MISSING};
@@ -18,6 +19,7 @@ pub struct SampleStore {
     publish: PublishFn,
     clear: ClearFn,
     free: FreeFn,
+    epoch: EpochFn,
 }
 
 impl SampleStore {
@@ -52,19 +54,22 @@ impl SampleStore {
         if t.entries == 0 || t.heap_bytes == 0 || t.chunk_frames == 0 {
             return Err(E_FORMAT);
         }
-        match (t.reserve, t.write, t.publish, t.clear, t.free) {
-            (Some(reserve), Some(write), Some(publish), Some(clear), Some(free)) => Ok(Self {
-                entries: t.entries,
-                flags: t.flags,
-                heap_bytes: t.heap_bytes,
-                chunk_frames: t.chunk_frames,
-                ctx: t.ctx,
-                reserve,
-                write,
-                publish,
-                clear,
-                free,
-            }),
+        match (t.reserve, t.write, t.publish, t.clear, t.free, t.epoch) {
+            (Some(reserve), Some(write), Some(publish), Some(clear), Some(free), Some(epoch)) => {
+                Ok(Self {
+                    entries: t.entries,
+                    flags: t.flags,
+                    heap_bytes: t.heap_bytes,
+                    chunk_frames: t.chunk_frames,
+                    ctx: t.ctx,
+                    reserve,
+                    write,
+                    publish,
+                    clear,
+                    free,
+                    epoch,
+                })
+            }
             _ => Err(E_FORMAT),
         }
     }
@@ -84,6 +89,13 @@ impl SampleStore {
     /// The host keeps stereo; without it a write folds stereo to mono.
     pub fn stereo(&self) -> bool {
         self.flags & FLAG_STEREO != 0
+    }
+
+    /// Which start of the host the pool is in: 0 while the host cannot hold samples, otherwise a number that only changes when the host starts again. A new number means the pool is empty:
+    /// every sample the caller published has to be loaded again.
+    pub fn epoch(&self) -> u32 {
+        // SAFETY: as in `reserve`.
+        unsafe { (self.epoch)(self.ctx) }
     }
 
     /// Claims heap space for the sample (`owner`, `index`) and gives its token. `Loading`: call again with the same arguments (the host may be

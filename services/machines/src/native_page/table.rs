@@ -57,6 +57,15 @@ impl PageTable {
         let at = ty.checked_sub(self.first)? as usize;
         (at < TYPES).then_some(at)
     }
+    /// Parameter `code` has the display step `step` on every page of the table that holds it as a word.
+    pub fn set_word_step(&mut self, code: u32, step: u8) {
+        for pages in self.pages.iter_mut() {
+            for page in pages.iter_mut() {
+                page.set_word_step(code, step);
+            }
+        }
+    }
+
     /// Registers a page. `Err(())` is the C adapter's -1.
     #[allow(clippy::too_many_arguments)]
     pub fn register(

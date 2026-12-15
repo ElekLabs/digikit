@@ -180,4 +180,8 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_CLAIMED",
         "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it",
     ),
+    -95: (
+        "E_PEER_NOT_READY",
+        "peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)",
+    ),
 }

@@ -220,18 +220,24 @@ def write_if_changed(path: Path, text: str) -> None:
 
 def stale_key_files(present: list[str], produced: set[str]) -> list[str]:
     """Names of per-device key files in `present` whose device is not in `produced`."""
-    keep = {f"daemon-{kind}-{d}.key" for d in produced for kind in ("test", "guest")}
+    keep = {
+        f"daemon-{kind}-{d}.key"
+        for d in produced
+        for kind in ("test", "guest", "build")
+    }
     return [n for n in present if n not in keep]
 
 
 def build_daemons(
     devices: list[str],
-) -> tuple[dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     """Provide the daemons of DEVICES from the store: the paths for downstream consumers (with the core libraries, see
-    `core_env`), and the key of each device's tests (from the files the build read, see `guest-key` of tools/nx/emud-key.mjs, and the key of the
-    device's core library)."""
+    `core_env`), the key of each device's tests (from the files the build read, see `guest-key` of tools/nx/emud-key.mjs, and the guest key of the
+    device's core library: what it computes, not its profile or flags) and the build key of each device (`build-key`: profile, rustc, flags, recipe, and
+    the store key of the core library), which only the guard set of device runs follows."""
     env: dict[str, str] = {}
     guest_keys: dict[str, str] = {}
+    build_keys: dict[str, str] = {}
     root = store_root()
     for device in devices:
         cell = emu_session.Cell(device, FIRMWARE[device])
@@ -254,10 +260,23 @@ def build_daemons(
                 str(binary.parent),
                 "--keep",
                 device,
+                *(
+                    ["--core-key", core_store.current(device)[1].guest]
+                    if device in keys
+                    else []
+                ),
+            ],
+        )
+        build_keys[device] = emud_key.ask(
+            "emud-key",
+            [
+                "build-key",
+                "--device",
+                device,
                 *(["--core-key", keys[device]] if device in keys else []),
             ],
         )
-    return env, guest_keys
+    return env, guest_keys, build_keys
 
 
 def build_profile_daemon(device: str) -> Path:
@@ -361,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
             args.env_out.write_text(json.dumps(built, indent=2) + "\n")
         return 0
     try:
-        env, guest_keys = build_daemons(devices)
+        env, guest_keys, build_keys = build_daemons(devices)
     except emu_session.HarnessError as exc:
         print(f"verify_build: {exc}", file=sys.stderr)
         return 1
@@ -384,7 +403,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         present = [
             f.name
-            for pattern in ("daemon-test-*.key", "daemon-guest-*.key")
+            for pattern in (
+                "daemon-test-*.key",
+                "daemon-guest-*.key",
+                "daemon-build-*.key",
+            )
             for f in key_file.parent.glob(pattern)
         ]
         for name in stale_key_files(present, set(guest_keys)):
@@ -392,6 +415,9 @@ def main(argv: list[str] | None = None) -> int:
         for d, k in guest_keys.items():
             write_if_changed(key_file.parent / f"daemon-test-{d}.key", f"{k}\n")
             write_if_changed(key_file.parent / f"daemon-guest-{d}.key", f"{k}\n")
+        # the build key: profile, rustc, flags and recipe, which the guest key leaves out; only the guard set of device runs lists it as an input
+        for d, k in build_keys.items():
+            write_if_changed(key_file.parent / f"daemon-build-{d}.key", f"{k}\n")
     return 0
 
 

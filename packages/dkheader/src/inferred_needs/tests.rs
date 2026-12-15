@@ -738,3 +738,23 @@ fn a_service_file_takes_no_record() {
     put(&mut f, H_ROLE as usize, 1);
     assert_eq!(of(&f).unwrap().arena, 32 + ARENA_HDR);
 }
+
+#[test]
+fn the_actions_and_key_bindings_of_a_header_change_no_need_but_the_file_size() {
+    use crate::{action_kind, ActionItem, KeyBindingItem, Table};
+    let plain = crate::table_fixtures::written(&Table::default());
+    let rich = crate::table_fixtures::written(&Table {
+        actions: &[ActionItem::new(1, 0x40, "Open", action_kind::TRIGGER, 0, 0).unwrap()],
+        key_bindings: &[KeyBindingItem::new(1, 0x80, 12, 16)],
+        ..Table::default()
+    });
+    let (a, b) = (
+        of(&dkm(64, 0, &plain, &[])).unwrap(),
+        of(&dkm(64, 0, &rich, &[])).unwrap(),
+    );
+    assert_eq!(
+        (a.arena, a.arena_xfer, a.dsp_area, a.claims().len()),
+        (b.arena, b.arena_xfer, b.dsp_area, b.claims().len())
+    );
+    assert!(b.file_size > a.file_size);
+}

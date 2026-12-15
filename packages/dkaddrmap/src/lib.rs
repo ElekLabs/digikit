@@ -55,6 +55,8 @@ pub struct Key {
 pub enum Cpu {
     Cf,
     Sharc,
+    /// The peer CPU's ColdFire program (a two-CPU device): it shares MAIN's address range, so an address alone does not say which image it is in.
+    Peer,
 }
 
 impl Cpu {
@@ -62,6 +64,7 @@ impl Cpu {
         match s {
             "cf" => Some(Cpu::Cf),
             "sharc" => Some(Cpu::Sharc),
+            "peer" => Some(Cpu::Peer),
             _ => None,
         }
     }
@@ -272,6 +275,8 @@ impl Resolver {
                             (Cpu::Cf, _) => l.base + e.addr,
                             (Cpu::Sharc, Some(b)) => b + e.addr,
                             (Cpu::Sharc, None) => continue,
+                            // the peer program is not loaded at run time: an entry of it has no module
+                            (Cpu::Peer, _) => continue,
                         },
                         None => {
                             if !unloaded.contains(id) {

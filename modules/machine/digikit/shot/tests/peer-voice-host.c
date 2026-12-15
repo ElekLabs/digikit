@@ -74,6 +74,22 @@ static void fake_abandon(uint32_t ticket)
         abandoned_ticket = ticket;
 }
 
+/* PeerLink is a fake that always says the peer runs (its own tests: runtime/platform/peer-audio/tests/peer-link-host.c). */
+int32_t peer_link_acquire(void)
+{
+    return DK_OK;
+}
+uint32_t peer_link_ready_epoch(void)
+{
+    return 1;
+}
+bool peer_audio_send_chunk(const PeerAudioRequest *r, const int16_t *words)
+{
+    (void)r;
+    (void)words;
+    return false;
+}
+
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
     .version = PEER_AUDIO_INFO_VERSION,
@@ -89,8 +105,17 @@ uint32_t peer_audio_reply_token(void)
     return 0;
 }
 
+/* The peer's counters: what a STATS reply carries. `reply_lost` is a reply that the mailbox no longer holds. */
 static PeerAudioStats window;
-volatile const PeerAudioStats *const peer_audio_stats = &window;
+static bool reply_lost;
+
+bool peer_audio_reply_words(uint32_t *out, uint32_t words)
+{
+    if (reply_lost)
+        return false;
+    memcpy(out, &window, words * 4);
+    return true;
+}
 
 static VoiceHostState *const host = &voice_host_state;
 
@@ -106,6 +131,7 @@ static void reset(void)
     memset(log_, 0, sizeof(log_));
     memset(&window, 0, sizeof(window));
     logged = abandons = polled_foreign = 0;
+    reply_lost = false;
     outstanding = abandoned_ticket = foreign_ticket = 0;
     peer_acks = false;
     reply = DK_OK;
@@ -237,7 +263,7 @@ static void test_install_streams_the_payload_and_copies_it_on_the_first_call(voi
     v.req.payload = 0;
     unsigned calls;
     assert(install_until_done(&v.req, &type, &calls) == DK_OK);
-    assert(type == K(1) && host->op == VH_OP_NONE && !host->have_ticket);
+    assert(type == K(1) && host->call.op == VH_OP_NONE && !host->call.have_ticket);
 
     assert(logged == 4);
     uint32_t offset = 0;
@@ -280,12 +306,12 @@ static void test_the_type_is_the_machine_type_exact_or_refused(void)
     assert(install_first(&v.req, &type) == DK_E_TYPE_RANGE);
     type = 256;
     assert(install_first(&v.req, &type) == DK_E_TYPE_RANGE);
-    assert(logged == before && host->op == VH_OP_NONE);
+    assert(logged == before && host->call.op == VH_OP_NONE);
     /* as many machine types as slots */
     for (unsigned n = 1; n < PA_VOICE_TYPES; ++n)
         assert(install_ok(&v, K(10 + n)) == (int32_t)K(10 + n));
     type = K(20);
-    assert(install_first(&v.req, &type) == DK_E_NOMEM && host->op == VH_OP_NONE);
+    assert(install_first(&v.req, &type) == DK_E_NOMEM && host->call.op == VH_OP_NONE);
     /* a retired machine type frees its slot */
     assert(voice_host_retire(host, K(3)) == DK_VH_LOADING);
     peer_acks = true;
@@ -463,7 +489,7 @@ static void test_refusals_send_nothing(void)
         v.bytes[damage[i].offset] = damage[i].value;
         type = K(1);
         assert(install_first(&v.req, &type) == DK_E_FORMAT);
-        assert(logged == 0 && host->op == VH_OP_NONE);
+        assert(logged == 0 && host->call.op == VH_OP_NONE);
     }
     /* The pool table must lie in the state after the cleared bytes (state 16, cleared 8). */
     memcpy(v.bytes, good, sizeof(good));
@@ -474,7 +500,7 @@ static void test_refusals_send_nothing(void)
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
     v.bytes[51] = 10; /* unaligned */
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
-    assert(logged == 0 && host->op == VH_OP_NONE);
+    assert(logged == 0 && host->call.op == VH_OP_NONE);
     memcpy(v.bytes, good, sizeof(good));
     v.req.payload_bytes -= 2; /* shorter than the header says */
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
@@ -486,7 +512,7 @@ static void test_refusals_send_nothing(void)
     v.req.range_min[3] = 0;
     v.req.payload_bytes = 0; /* a payload pointer with no bytes */
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
-    assert(logged == 0 && host->op == VH_OP_NONE);
+    assert(logged == 0 && host->call.op == VH_OP_NONE);
 
     /* A table that fits: the voice has 64 bytes of state, 32 of them cleared, and one entry after them. */
     reset();
@@ -520,7 +546,7 @@ static void test_a_refusal_of_the_peer_frees_the_type_and_the_host(void)
     reply = DK_E_FORMAT; /* the peer says INVALID */
     v.req.payload = 0;
     assert(install_until_done(&v.req, &type, &calls) == DK_E_FORMAT);
-    assert(host->op == VH_OP_NONE && host->type_state[0] == VH_FREE);
+    assert(host->call.op == VH_OP_NONE && host->type_state[0] == VH_FREE);
     reply = DK_OK;
     v.req.payload = v.bytes;
     assert(install_ok(&v, K(1)) == (int32_t)K(1)); /* the type and the host are usable again */
@@ -540,7 +566,7 @@ static void test_retire_is_loading_until_the_peer_answers_and_then_frees(void)
     assert(logged == 1 && log_[0].command == PEER_AUDIO_VOICE_RETIRE && log_[0].bank == 1);
     peer_acks = true;
     assert(voice_host_retire(host, K(1)) == DK_OK);
-    assert(host->type_state[0] == VH_FREE && host->kit[0] == 0 && host->op == VH_OP_NONE);
+    assert(host->type_state[0] == VH_FREE && host->kit[0] == 0 && host->call.op == VH_OP_NONE);
     assert(voice_host_retire(host, K(1)) == DK_E_NOT_FOUND);
     assert(voice_host_retire(host, 0) == DK_E_TYPE_RANGE);
     dk_voice_stats stats;
@@ -553,7 +579,7 @@ static void test_retire_is_loading_until_the_peer_answers_and_then_frees(void)
     assert(voice_host_retire(host, K(2)) == DK_VH_LOADING);
     peer_acks = true;
     assert(voice_host_retire(host, K(2)) == DK_E_FORMAT);
-    assert(host->type_state[0] == VH_VOICE && host->op == VH_OP_NONE);
+    assert(host->type_state[0] == VH_VOICE && host->call.op == VH_OP_NONE);
 }
 
 /* The one published table: ready (magic set), a peer, and the two parts the readers check themselves. */
@@ -582,7 +608,15 @@ static void test_bind_checks_and_sends_nothing(void)
            DK_E_FORMAT); /* the voice index is the track: 3 voices */
     assert(voice_host_bind(host, 2, K(1)) == DK_OK);
     assert(voice_host_bind(host, 2, 0) == DK_OK); /* the stock machine */
-    assert(logged == 0 && host->op == VH_OP_NONE);
+    assert(logged == 0 && host->call.op == VH_OP_NONE);
+}
+
+static int32_t until_stats(uint32_t kit, dk_voice_stats *out)
+{
+    int32_t status = DK_VH_LOADING;
+    for (int i = 0; i < 8 && status == DK_VH_LOADING; ++i)
+        status = voice_host_stats(host, kit, out);
+    return status;
 }
 
 static void test_stats_and_counting(void)
@@ -595,12 +629,29 @@ static void test_stats_and_counting(void)
     window.type[1] = (PeerVoiceCounters){11, 22, 33, 44, 55, 66};
     window.type[0] = (PeerVoiceCounters){1, 2, 3, 4, 5, 6};
     dk_voice_stats stats;
-    assert(voice_host_stats(host, K(2), &stats) == DK_OK);
+    /* The counters come from the peer in a STATS reply: LOADING until it answers, then the type's row. */
+    logged = 0;
+    peer_acks = false;
+    assert(voice_host_stats(host, K(2), &stats) == DK_VH_LOADING);
+    assert(logged == 1 && log_[0].command == PEER_AUDIO_STATS && host->call.op == VH_OP_STATS);
+    assert(voice_host_stats(host, K(2), &stats) == DK_VH_LOADING && logged == 1);
+    peer_acks = true;
+    assert(voice_host_stats(host, K(2), &stats) == DK_OK && host->call.op == VH_OP_NONE);
     assert(stats.calls == 11 && stats.sum == 22 && stats.max_call == 33);
     assert(stats.max_block == 44 && stats.overruns == 55 && stats.faults == 66);
     assert(voice_host_stats(host, K(3), &stats) == DK_E_NOT_FOUND);
     assert(voice_host_stats(host, 0, &stats) == DK_E_TYPE_RANGE);
-    assert(voice_host_stats(host, K(1), &stats) == DK_OK && stats.calls == 1 && stats.faults == 6);
+    assert(until_stats(K(1), &stats) == DK_OK && stats.calls == 1 && stats.faults == 6);
+    /* A reply that the mailbox no longer holds is asked for again. */
+    reply_lost = true;
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING);
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING && host->call.op == VH_OP_STATS);
+    reply_lost = false;
+    assert(until_stats(K(1), &stats) == DK_OK && stats.calls == 1);
+    /* Another call in progress keeps the mailbox: stats waits. */
+    host->call.op = VH_OP_RETIRE;
+    assert(voice_host_stats(host, K(1), &stats) == DK_VH_LOADING);
+    host->call.op = VH_OP_NONE;
 
     logged = 0;
     assert(until_done(voice_host_count, 1, 5000) == DK_OK);
@@ -624,13 +675,13 @@ static void test_a_busy_mailbox_answers_loading_and_leaves_the_other_ticket_alon
         v.req.payload = 0;
     }
     v.req.payload = v.bytes;
-    assert(logged == 0 && polled_foreign == 0 && outstanding == 7 && !host->have_ticket);
-    assert(host->op == VH_OP_INSTALL);
+    assert(logged == 0 && polled_foreign == 0 && outstanding == 7 && !host->call.have_ticket);
+    assert(host->call.op == VH_OP_INSTALL);
     /* The install in progress holds the host: other calls answer LOADING, and send nothing. */
     assert(voice_host_retire(host, K(4)) == DK_VH_LOADING);
     uint32_t other = K(3);
     dk_voice_install silent = {0};
-    assert(voice_host_install(host, &silent, &other) == DK_VH_LOADING && host->type == 1);
+    assert(voice_host_install(host, &silent, &other) == DK_VH_LOADING && host->call.type == 1);
     assert(other == 0 && logged == 0);
     /* The other client finishes; the install goes on. */
     foreign_ticket = outstanding = 0;
@@ -651,7 +702,7 @@ static void test_the_host_ticket_holds_the_mailbox_against_other_clients(void)
     PeerAudioRequest other = {PEER_AUDIO_POOL_CLEAR, 1 << 16, 0, 0, 0};
     uint32_t ticket;
     assert(peer_audio_info.submit(&other, 0, 0, &ticket) == DK_E_BUSY);
-    assert(host->have_ticket && outstanding == host->ticket);
+    assert(host->call.have_ticket && outstanding == host->call.ticket);
 }
 
 static void test_retire_gives_up_an_install_in_progress(void)
@@ -663,7 +714,7 @@ static void test_retire_gives_up_an_install_in_progress(void)
     assert(install_first(&v.req, &type) == DK_VH_LOADING && type == K(1));
     peer_acks = false;
     assert(voice_host_retire(host, K(1)) == DK_VH_LOADING); /* the install's command is abandoned */
-    assert(abandons == 1 && host->op == VH_OP_RETIRE);
+    assert(abandons == 1 && host->call.op == VH_OP_RETIRE);
     peer_acks = true;
     assert(voice_host_retire(host, K(1)) ==
            DK_VH_LOADING); /* the abandoned command answered, retire sent */
@@ -683,13 +734,13 @@ static void test_identical_calls_of_two_clients_do_not_share_an_install(void)
     uint32_t second = K(1);
     assert(install_first(&v.req, &second) == DK_VH_LOADING);
     assert(second == 0 && logged == commands &&
-           host->type == 1); /* it does not get the type in flight */
-    second = K(1);           /* the same type, with a payload: still not the install in progress */
+           host->call.type == 1); /* it does not get the type in flight */
+    second = K(1); /* the same type, with a payload: still not the install in progress */
     assert(install_first(&v.req, &second) == DK_VH_LOADING && second == 0 && logged == commands);
     second = K(2); /* a payload-less call of another type waits too */
     dk_voice_install silent = {0};
     assert(install_first(&silent, &second) == DK_VH_LOADING && second == 0);
-    assert(logged == commands && host->type == 1);
+    assert(logged == commands && host->call.type == 1);
     /* The first client continues by its type and finishes. */
     dk_voice_install again = v.req;
     again.payload = 0;
@@ -712,11 +763,11 @@ static void test_retire_cancels_an_install_and_frees_the_staging(void)
     assert(install_first(&v.req, &other) == DK_VH_LOADING && other == 0);
     peer_acks = true;
     assert(voice_host_retire(host, K(1)) == DK_VH_LOADING);
-    for (unsigned i = 0; i < 10 && host->op != VH_OP_NONE; ++i) {
+    for (unsigned i = 0; i < 10 && host->call.op != VH_OP_NONE; ++i) {
         peer_acks = i & 1;
         (void)voice_host_retire(host, K(1));
     }
-    assert(host->op == VH_OP_NONE && host->type_state[0] == VH_FREE);
+    assert(host->call.op == VH_OP_NONE && host->type_state[0] == VH_FREE);
     other = K(2);
     assert(install_first(&v.req, &other) == DK_VH_LOADING && other == K(2));
 }
@@ -959,7 +1010,7 @@ static void test_a_pool_table_outside_the_state_of_the_real_voice_is_refused(voi
     put32(real_voice.bytes + 4 * PEER_VOICE_W_POOL_OFFSET, (state_bytes + 4) & ~3u);
     uint32_t type = K(1);
     assert(install_first(&real_voice.req, &type) == DK_E_FORMAT);
-    assert(logged == 0 && host->op == VH_OP_NONE);
+    assert(logged == 0 && host->call.op == VH_OP_NONE);
 }
 
 int main(int argc, char **argv)

@@ -93,7 +93,9 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
     c->fill_rect(c, 0, 0, 22, 19, 0);
-    dk_page_tune(c, 0, 0, ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * 3);
+    /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
+    dk_page_tune(c, 0, 0,
+                 ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH]);
     c->fill_rect(c, 24, 0, 47, 19, 0);
     dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
     c->fill_rect(c, 76, 0, 98, 19, 0);

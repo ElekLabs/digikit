@@ -22,12 +22,22 @@ path = "build/gen/layout.h"
 
 [[object]]
 path = "build/peer-audio.dko.json"
-sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c"]
+sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c", "src/main/events.c", "src/main/pump.c", "src/main/pump_hook.s", "src/main/peer_link.c", "src/main/peer_heartbeat.c", "src/main/peer_reconcile.c", "src/main/voice_job.c", "src/main/voice_payload.c", "src/main/voice_reconcile.c"]
 place = "cf.expansion"
 
 [object.externs]
 stock_machine_render = "cf.peer.fn.machine_render"
 stock_machine_render_operand = "cf.peer.site.machine_render_operand"
+peer_audio_pump_next = "hook.cf.link.site.block_isr.pump.tail"
+
+# The sample pump (src/main/pump.h): the block interrupt of MAIN, once for each audio frame, posts one queued chunk of a sample write to the peer's mailbox.
+[[op]]
+op = "hook"
+hook = "cf.link.hook.block_isr.pump"
+to = "peer_audio_pump_hook"
+
+[[claim]]
+resource = "cf.link.site.block_isr.pump"
 
 [[info]]
 name = "dsp_host"

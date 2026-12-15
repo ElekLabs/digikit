@@ -15,7 +15,7 @@ import type { RpcPort } from './rpcfiles.ts';
 import { SlotSamples } from './slot-samples.ts';
 
 export type SamplesKind = 'stock-rpc' | 'digikit' | 'stock-slots';
-export { sampleLocations, type SampleLocation } from './sample-locations.ts';
+export { sampleLocations, resolveSamplePath, type SampleLocation, type SamplePathIntent } from './sample-locations.ts';
 
 /** The converter a backend uses when it was opened without one: `prepare` refuses. */
 const noConverter: SampleConverter = {

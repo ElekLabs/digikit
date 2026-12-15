@@ -50,6 +50,15 @@
       },
       {
         "files": [
+          "coverage-restore.device.test.ts"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the code the restored firmware runs after a snapshot load with coverage ranges set"
+      },
+      {
+        "files": [
           "card-mirror.device.test.ts"
         ],
         "dsp": "zero",

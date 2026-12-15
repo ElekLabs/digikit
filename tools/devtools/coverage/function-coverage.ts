@@ -16,7 +16,7 @@ export interface Overlap {
 
 export interface DeviceCoverage {
   modules: ModuleCoverage[];
-  tests: { file: string; test: string; hit: number }[];
+  tests: { file: string; test: string; hit: number; startUsed: string }[];
   /** Tests whose window did not start from a cold boot: the never-hit lists of this device are not to be trusted. */
   notCold: number;
   /** Tests with a replaced runtime that had no load table. */
@@ -60,6 +60,7 @@ export function aggregate(cases: CoverageCase[], totals: FunctionTotals, minTest
         file: c.file,
         test: c.test,
         hit: [...c.hit.values()].reduce((n, names) => n + new Set(names).size, 0),
+        startUsed: c.startUsed,
       })),
       notCold: mine.filter((c) => !c.cold).length,
       withLostGenerations: mine.filter((c) => c.lostGenerations > 0).length,
@@ -80,7 +81,7 @@ export function markdown(report: CoverageReport, topNever = 30): string {
       '',
       ...(d.notCold > 0
         ? [
-            `WARNING: ${d.notCold} of ${d.tests.length} windows did not start from a cold boot; init functions show as never hit.`,
+            `WARNING: ${d.notCold} of ${d.tests.length} windows restored a snapshot instead of booting (boot and init are recorded only on a snapshot miss); init functions show as never hit, and a cold CI run is not comparable with a warm local one.`,
             '',
           ]
         : []),
@@ -102,8 +103,8 @@ export function markdown(report: CoverageReport, topNever = 30): string {
       out.push(...m.neverHit.slice(0, topNever).map((f) => `- \`${f}\``));
       if (m.neverHit.length > topNever) out.push(`- ... ${m.neverHit.length - topNever} more (see the JSON)`);
     }
-    out.push('', '### Tests', '', '| file | test | functions hit |', '| --- | --- | ---: |');
-    for (const t of d.tests) out.push(`| ${t.file} | ${t.test} | ${t.hit} |`);
+    out.push('', '### Tests', '', '| file | test | start | functions hit |', '| --- | --- | --- | ---: |');
+    for (const t of d.tests) out.push(`| ${t.file} | ${t.test} | ${t.startUsed} | ${t.hit} |`);
     out.push(
       '',
       `### Functions hit by ${report.minTests} or more tests (${d.overlaps.length})`,

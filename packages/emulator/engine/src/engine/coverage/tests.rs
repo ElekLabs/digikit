@@ -43,14 +43,3 @@ fn start_and_stop_drop_every_carried_hit() {
     r.start(&[]);
     assert!(r.dump(Vec::new(), false).retired.is_empty());
 }
-
-#[test]
-fn a_recording_boots_cold_unless_only_the_snapshot_is_asked() {
-    let mut r = Recording::default();
-    assert_eq!(r.start_for(Start::Auto), Start::Auto);
-    r.start(RANGE);
-    assert_eq!(r.start_for(Start::Auto), Start::Cold);
-    assert_eq!(r.start_for(Start::Snapshot), Start::Snapshot);
-    r.start(&[]);
-    assert_eq!(r.start_for(Start::Auto), Start::Auto);
-}

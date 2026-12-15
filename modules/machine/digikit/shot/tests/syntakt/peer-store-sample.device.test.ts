@@ -6,7 +6,7 @@ import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
-import { storeSampleCard } from './store-sample-card.ts';
+import { storeSampleCard } from '../store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, soundWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';

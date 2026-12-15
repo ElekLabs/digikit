@@ -84,6 +84,7 @@ order = [
     "dk_machine_param_set_row",
     "dk_machine_param_set_glyph",
     "dk_machine_param_set_latched",
+    "dk_machine_param_set_role",
     "dk_machine_param_on_click",
     "dk_machine_page_set_canvas",
     "dk_machine_page_bind",

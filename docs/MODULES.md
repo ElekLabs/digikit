@@ -94,6 +94,17 @@ Some services are provided by a patched-in module, not by the runtime: `core/ui`
 - `dk_<service>_open` returns `DK_E_MISSING`. The module decides what to do. A module that can run without the service records nothing.
 - If `init` returns `DK_E_MISSING`, the load fails with `E_IMPORT`. The runtime keeps the provider of the last stub that answered `DK_E_MISSING`, and DIGIKIT shows it as the module's need.
 
+An `[[import]]` in `sdk/decl/imports/<service>.toml` may also carry words for the public header, which `patchkit gen` writes as a Doxygen comment above the prototype in `sdk/include/dk/gen/imports/<service>.h` (`mise run gen:modules`):
+
+```toml
+doc = "Fill and show a menu on top of the current view."          # the brief: what it does, not what it returns
+params = { m = "a menu from dk_ui_menu_new" }                  # one line per parameter: meaning, unit, range
+returns = "0 when the menu is open, -1 when it cannot be shown" # @return: every value, from the code
+example = "dk_ui_menu_open(menu);"                             # @code (optional)
+```
+
+A fact is written once: the return values only in `returns`, not also in `doc`. Texts hold no `*/`; `<` and `>` outside backticks are escaped for Doxygen by the generator. `params` keys must be parameters of `sig` (the check fails otherwise); a parameter without a line gets a bare `@param name`. `@since` and the `@note` (context, the provider an import needs and what its stub does) come from `since`, `context`, `requires` and `absent`. These keys are prose: they are not part of the contract's ABI, and `mise run sdk:docs:check` counts what is still undocumented.
+
 Today the `runtime`, `samples`, `machines` and `fx` imports resolve to code in the runtime image. The runtime's import table holds the imports without `requires`.
 
 ### Registry: built (R7 to R11, R12-1) and planned (R12)

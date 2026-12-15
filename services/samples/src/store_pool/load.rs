@@ -13,6 +13,10 @@ use dkrt_sdk::{E_FORMAT, E_NOT_FOUND};
 /// Most frames of one staged chunk (stereo needs twice the samples).
 const STAGE_FRAMES: usize = 256;
 
+/// Most chunks one step hands to the store. The store queues them (the pump of `core/peer-audio` posts one for each audio frame, 1500 a second), and the UI pass that runs the step
+/// must stay short: each chunk is one to two sectors of the card. A step that finds the store full stops there and offers the same chunk next time.
+const CHUNKS_PER_STEP: usize = 32;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Clear,
@@ -143,50 +147,58 @@ impl Load {
         buffer: &mut Sector,
         overview: &mut Overview,
     ) -> Result<(), i32> {
-        if self.staged == 0 {
-            self.stage(buffer)?;
-        }
-        let samples = (self.staged * self.channels) as usize;
-        let chunk = &self.pcm[..samples];
-        let step = store.write(
-            self.owner,
-            self.index,
-            self.token,
-            self.cursor,
-            chunk,
-            self.channels,
-        )?;
-        if let Step::Done(()) = step {
+        for _ in 0..CHUNKS_PER_STEP {
+            if self.staged == 0 {
+                self.stage(buffer)?;
+            }
+            let samples = (self.staged * self.channels) as usize;
+            let chunk = &self.pcm[..samples];
+            let step = store.write(
+                self.owner,
+                self.index,
+                self.token,
+                self.cursor,
+                chunk,
+                self.channels,
+            )?;
+            let Step::Done(()) = step else {
+                break;
+            };
             overview.feed(self.cursor, chunk, self.channels as usize);
             self.cursor += self.staged;
             self.staged = 0;
             if self.cursor == self.frames {
                 self.phase = Phase::Publish;
+                break;
             }
         }
         Ok(())
     }
 
-    /// Read the next chunk from the card into `pcm`: at most `chunk_frames`, and not past the end of the sector it starts in (a frame never straddles two).
+    /// Read the next chunk from the card into `pcm`: at most `chunk_frames`, across sector ends (a frame never straddles two sectors, so the chunk is whole frames).
     fn stage(&mut self, buffer: &mut Sector) -> Result<(), i32> {
-        let stride = 2 * self.channels as usize;
-        let position = HEADER_BYTES + stride * self.cursor as usize;
+        let channels = self.channels as usize;
+        let stride = 2 * channels;
         let sector_bytes = buffer.bytes().len();
-        let sector = (position / sector_bytes) as u32;
-        let offset = position % sector_bytes;
-        if sector != self.sector {
-            self.file.read(sector, buffer)?;
-            self.sector = sector;
+        let want = ((self.frames - self.cursor) as usize).min(self.chunk_frames as usize);
+        let mut done = 0;
+        while done < want {
+            let position = HEADER_BYTES + stride * (self.cursor as usize + done);
+            let sector = (position / sector_bytes) as u32;
+            let offset = position % sector_bytes;
+            if sector != self.sector {
+                self.file.read(sector, buffer)?;
+                self.sector = sector;
+            }
+            let frames = (want - done).min((sector_bytes - offset) / stride);
+            let data = &buffer.bytes()[offset..offset + frames * stride];
+            let (pairs, _) = data.as_chunks::<2>();
+            for (value, bytes) in self.pcm[done * channels..].iter_mut().zip(pairs) {
+                *value = i16::from_be_bytes(*bytes);
+            }
+            done += frames;
         }
-        let frames = ((self.frames - self.cursor) as usize)
-            .min(self.chunk_frames as usize)
-            .min((sector_bytes - offset) / stride);
-        let data = &buffer.bytes()[offset..offset + frames * stride];
-        let (pairs, _) = data.as_chunks::<2>();
-        for (value, bytes) in self.pcm.iter_mut().zip(pairs) {
-            *value = i16::from_be_bytes(*bytes);
-        }
-        self.staged = frames as u32;
+        self.staged = want as u32;
         Ok(())
     }
 }

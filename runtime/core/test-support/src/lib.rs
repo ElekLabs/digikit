@@ -985,6 +985,9 @@ impl Fw for FakeFw {
     fn mode_key_held(&self) -> bool {
         self.held
     }
+    fn leaves_turn_to_stock(&self) -> bool {
+        false
+    }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         self.rec(FwCall::PageValue { view, code });
         self.page_value
