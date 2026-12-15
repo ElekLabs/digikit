@@ -24,6 +24,11 @@ impl PeerImage {
         Some(PeerImage::new(sec.data.clone(), u64::from(c.cf2_base?)))
     }
 
+    /// Where the program is: its load address and its length in bytes.
+    pub(super) fn extent(&self) -> (u64, u64) {
+        (self.base, self.bytes.len() as u64)
+    }
+
     pub(super) fn read(&self, addr: u64, len: u64) -> Result<Vec<u8>> {
         let end = addr.checked_add(len);
         match (addr.checked_sub(self.base), end) {

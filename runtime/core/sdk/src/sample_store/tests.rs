@@ -25,7 +25,8 @@ fn the_layout_follows_the_c_header() {
     assert_eq!(offset_of!(Table, publish), 24 + 3 * P);
     assert_eq!(offset_of!(Table, clear), 24 + 4 * P);
     assert_eq!(offset_of!(Table, free), 24 + 5 * P);
-    assert_eq!(size_of::<Table>(), 24 + 6 * P);
+    assert_eq!(offset_of!(Table, epoch), 24 + 6 * P);
+    assert_eq!(size_of::<Table>(), 24 + 7 * P);
     assert_eq!(align_of::<Table>(), P);
 }
 
@@ -78,6 +79,10 @@ unsafe extern "C" fn fake_free(ctx: *mut c_void, frames: *mut u32) -> i32 {
     (*(ctx as *const Fake)).status
 }
 
+unsafe extern "C" fn fake_epoch(_: *mut c_void) -> u32 {
+    7
+}
+
 fn fake(status: i32) -> Box<Fake> {
     let mut f = Box::new(Fake {
         table: super::table::Table {
@@ -95,6 +100,7 @@ fn fake(status: i32) -> Box<Fake> {
             publish: Some(fake_publish),
             clear: Some(fake_clear),
             free: Some(fake_free),
+            epoch: Some(fake_epoch),
         },
         status,
     });

@@ -135,13 +135,13 @@ impl<H: Host> PeerVoices<H> {
         true
     }
 
-    /// Copies the packed voice into the installation's own buffer and makes the first install call when no older payload waits for
-    /// the host: it refuses only on real limits (a voice per module, a free slot). `ty` is the machine type the module's machine has
-    /// in the firmware's tables.
+    /// Copies the packed voice into the installation's own buffer: it refuses only on real limits (a voice per module, a free slot). `ty` is the machine type the module's machine has in
+    /// the firmware's tables, `key` its machine key. The host is not asked yet: the ranges the host clamps the machine's words with come from the module's commit, which runs after the
+    /// stage, so the first install call is `activate`'s.
     pub(crate) fn stage(
         &mut self,
         owner: ConsumerId,
-        _key: u32,
+        key: u32,
         ty: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
@@ -163,28 +163,28 @@ impl<H: Host> PeerVoices<H> {
         self.next_order = order.wrapping_add(1);
         self.installations[free] = Some(Installation {
             owner,
+            key,
             ty,
             phase: Phase::Staged,
             spec: Spec::new(u32::from(owner.get())),
             held: false,
             order,
         });
-        if self.first_waiting(free) {
-            // a refusal frees the slot: the loader fails this load
-            let mut n = self.installations[free].ok_or(dkrt_sdk::E_NOT_FOUND)?;
-            let host = self.host.as_mut().ok_or(dkrt_sdk::E_NO_DSP)?;
-            if let Err(error) = n.install(host, self.payloads.get(free)) {
-                self.installations[free] = None;
-                return Err(error);
-            }
-            self.installations[free] = Some(n);
-        }
         Ok(())
     }
 
-    pub(crate) fn activate(&mut self, owner: ConsumerId) -> Result<bool, Status> {
+    /// One step of the activation of `owner`'s voice. `declared` gives the ranges the machine of a key reads its words in (the commit's, by word); the install request that the host has
+    /// not taken yet carries them.
+    pub(crate) fn activate(
+        &mut self,
+        owner: ConsumerId,
+        declared: impl Fn(u32) -> Option<[(i32, i32); dkrt_sdk::voice_host::RANGES]>,
+    ) -> Result<bool, Status> {
         let at = self.index_of(owner).ok_or(dkrt_sdk::E_NOT_FOUND)?;
         let mut n = self.installations[at].ok_or(dkrt_sdk::E_NOT_FOUND)?;
+        if n.phase == Phase::Staged {
+            n.spec.declare(declared(n.key));
+        }
         // An `if` chain: a `match` on the phase compiles to a jump table of data words, which the object check refuses in code.
         if n.phase == Phase::Retiring {
             return Err(E_BUSY);

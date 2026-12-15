@@ -10,6 +10,8 @@ consts = [
     { name = "DK_ROW_ONOFF", value = 3, doc = "Row template: an on/off switch, values 0 .. 1." },
     { name = "DK_ROW_TUNE", value = 4, doc = "Row template: a tune knob, values 4 .. 124 (centre 64, one unit = one semitone)." },
     { name = "DK_ROW_PLAY", value = 5, doc = "Row template: a play-mode knob, values 0 .. 3 (REV, REV.L, FWD.L, FWD on the Digitakt II; the Digitone II shows 0 .. 3)." },
+    { name = "DK_ROLE_NONE", value = 0, doc = "Parameter role: none, an ordinary knob (the default)." },
+    { name = "DK_ROLE_TUNE", value = 1, doc = "Parameter role: the pitch offset of the machine in semitones around 64. On a device whose machine page has a stock TUNE knob the service maps the parameter onto that knob (no knob of its own; the voice sees the parameter in its declared units: 3/8 of a semitone for each unit, neutral 64; a page frame gives the display step of the word in `word_steps`: 8 eighths of a semitone for each unit on the stock TUNE knob, 3 on the parameter's own knob); elsewhere it is an ordinary knob." },
     { name = "DK_PERCENT", value = 1, doc = "A knob shown as 0 .. 127 (the default)." },
     { name = "DK_BIPOLAR", value = 2, doc = "A knob shown as -64 .. +63." },
     { name = "DK_ROUTE_MASTER", value = 1, doc = "The effect runs on the master block." },

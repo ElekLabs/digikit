@@ -821,6 +821,11 @@ pub static dkrt_device_id: u32 = 0;
 pub extern "C" fn health_read() {}
 #[no_mangle]
 pub extern "C" fn health_heap() {}
+/// core/peer-audio is not in the host fixture: its event drain gives nothing.
+#[no_mangle]
+pub extern "C" fn peer_audio_events_next(_listening: u32, _out: *mut u8) -> u32 {
+    0
+}
 /// The device object of a device with a DSP, a store and an eSDHC (the host fixture's board).
 #[no_mangle]
 pub static dkrt_dev: dkrt_sdk::DkrtDevice = dkrt_sdk::DkrtDevice {

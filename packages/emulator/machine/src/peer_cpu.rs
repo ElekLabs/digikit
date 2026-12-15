@@ -153,6 +153,20 @@ impl PeerMem {
         }
     }
 
+    /// Writes `bytes` at `addr` of the peer's SDRAM or SRAM without bus side effects; false when the range is not inside one of them.
+    pub fn write_private(&mut self, addr: u32, bytes: &[u8]) -> bool {
+        let Ok(len) = u32::try_from(bytes.len()) else {
+            return false;
+        };
+        match self.mem_mut(addr, len) {
+            Some(dest) => {
+                dest.copy_from_slice(bytes);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn mem_mut(&mut self, addr: u32, len: u32) -> Option<&mut [u8]> {
         let end = addr.checked_add(len)?;
         if addr >= SDRAM_BASE && end <= SDRAM_BASE + SDRAM_BYTES as u32 {
@@ -874,6 +888,19 @@ mod tests {
         let mut v = vec![0x10, 0x3c, 0x00, imm, 0x13, 0xc0];
         v.extend_from_slice(&abs.to_be_bytes());
         v
+    }
+
+    #[test]
+    fn a_private_write_lands_only_inside_the_sdram_or_sram() {
+        let mut mem = PeerMem::new();
+        let end = SDRAM_BASE + SDRAM_BYTES as u32;
+        assert!(mem.write_private(end - 2, &[1, 2]));
+        assert_eq!(&mem.sdram()[SDRAM_BYTES - 2..], &[1, 2]);
+        assert!(!mem.write_private(end - 2, &[1, 2, 3]), "straddles the end");
+        assert!(!mem.write_private(SDRAM_BASE - 1, &[1]));
+        assert!(!mem.write_private(0xffff_fffe, &[1, 2, 3, 4]), "wraps");
+        assert!(mem.write_private(SRAM_BASE, &[9]));
+        assert_eq!(mem.sram()[0], 9);
     }
 
     #[test]
