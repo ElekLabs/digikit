@@ -1,3 +1,4 @@
+export { SDK_DOCS_DIR } from './sdk-docs-dir.ts';
 export { checkDocs, type DocCheck, type MissingDoc, type ParamMismatch } from './check-docs.ts';
 export { createCParser } from './c-parser.ts';
 export type { Callable, Param } from './callable.ts';
