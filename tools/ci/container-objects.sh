@@ -1,20 +1,11 @@
 #!/usr/bin/env bash
-# Inside the container of tools/ci/local-objects.sh (also what a Linux runner can run): the packages and tools the Pages workflow
-# installs (apt list of .github/workflows/pages.yml, mise rust and node, uv), then tools/nx/ci-objects.mjs in /work.
-# Expects /work (the checkout) and /cache (DIGI_CI_CACHE and the tool homes).
+# The CI object build inside the toolchain image (tools/ci/toolchain.Dockerfile): the project's Rust and Node through mise, then
+# tools/nx/ci-objects.mjs, which finds the m68k GCC, the nightly and codegen-gcc in the image ($DIGI_CI_CACHE/tools) and builds every core
+# object with DIGI_OBJECT_STORE=off. Run from the checkout (CI) or from tools/ci/local-objects.sh (a local container). Extra arguments go to
+# ci-objects.mjs. The build fails when a sidecar the sources produce differs from the committed one.
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-if ! command -v gcc >/dev/null || ! command -v flex >/dev/null; then
-  apt-get update -qq
-  apt-get install -y -qq libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev libasound2-dev pkg-config flex bison texinfo clang make xz-utils \
-    build-essential curl ca-certificates git python3 unzip
-fi
-export MISE_DATA_DIR=/cache/mise CARGO_HOME=/cache/cargo RUSTUP_HOME=/cache/rustup DIGI_CI_CACHE=/cache/digikit
-export PATH="/cache/bin:$MISE_DATA_DIR/shims:$CARGO_HOME/bin:$PATH"
-mkdir -p /cache/bin
-[ -x /cache/bin/mise ] || curl -fsSL https://mise.run | MISE_INSTALL_PATH=/cache/bin/mise sh
-[ -x /cache/bin/uv ] || curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR=/cache/bin UV_NO_MODIFY_PATH=1 sh
-cd /work
+cd "$(dirname "$0")/../.."
+export DIGI_CI_CACHE="${DIGI_CI_CACHE:-/opt/digikit/out}"
 mise trust -q mise.toml
 mise install rust node
 eval "$(mise env -s bash 2>/dev/null | grep -E '^export (PATH|CARGO|RUSTUP)' || true)"
