@@ -12,12 +12,14 @@ Em's standing constraints, which every part below answers to:
 
 ## Diagrams
 
-Four editable Excalidraw diagrams sit beside this document; open them at excalidraw.com (menu, Open) or with the VS Code Excalidraw extension:
+Six editable Excalidraw diagrams sit beside this document; open them at excalidraw.com (menu, Open) or with the VS Code Excalidraw extension. Each carries a badge at the top right: TODAY (drawn from the code on this branch), PROPOSED, or TODAY + PROPOSED. The layers are unchanged; the proposal changes the inside of each service.
 
-- [`diagrams/architecture-layers.excalidraw`](diagrams/architecture-layers.excalidraw): L0 to L4, their components and interfaces A, B and C (Part A1).
-- [`diagrams/service-parts-machines.excalidraw`](diagrams/service-parts-machines.excalidraw): the parts inside the machines service and who calls whom (Part A2).
-- [`diagrams/modules-and-dependencies.excalidraw`](diagrams/modules-and-dependencies.excalidraw): module kinds, owning services, shared libraries and service imports (Part A3).
-- [`diagrams/lifecycle-place-machine.excalidraw`](diagrams/lifecycle-place-machine.excalidraw): load, place on a track, knob turn, unload (Part A5).
+- [`diagrams/architecture-layers.excalidraw`](diagrams/architecture-layers.excalidraw) (TODAY): L0 to L4, their components and interfaces A, B and C (Part A1). The layers are the same in the proposal.
+- [`diagrams/modules-and-dependencies.excalidraw`](diagrams/modules-and-dependencies.excalidraw) (TODAY + PROPOSED): module kinds, owning services, shared libraries; the dashed red import is the proposed part (Part A3).
+- [`diagrams/service-machines-today.excalidraw`](diagrams/service-machines-today.excalidraw) (TODAY): the machines service as it is: one owner, loose statics, direct calls into module code (Part B1).
+- [`diagrams/service-parts-machines.excalidraw`](diagrams/service-parts-machines.excalidraw) (PROPOSED): the proposed parts inside the machines service and who calls whom (Part A2).
+- [`diagrams/lifecycle-place-machine-today.excalidraw`](diagrams/lifecycle-place-machine-today.excalidraw) (TODAY): load, place on a track, knob turn, unload, as the code does them (Part A5).
+- [`diagrams/lifecycle-place-machine.excalidraw`](diagrams/lifecycle-place-machine.excalidraw) (PROPOSED): the same four rows in the proposal; dashed is new (Part A5).
 
 ## How to read this
 
