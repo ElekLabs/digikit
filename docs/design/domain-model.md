@@ -1,28 +1,1181 @@
-# Domain model: what we own, what we view, and where each noun lives
+# digikit architecture: domain, services and modules
 
-Status: proposed, for Em's review (2026-12-16). Nothing is built. Marks: **[read]** read in the tree at 38d450911 (this branch), **[inferred]** concluded from what was read, **[open]** undecided or unmeasured.
+Status: proposed, for Em's review (2026-12-16). Nothing is built. Marks: **[read]** read in the tree on this branch (head `ea085a058`, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
 
-Sources read: AGENTS.md, docs/ARCHITECTURE.md (service roles table), `docs/design/device-facets.md`, `docs/design/fx-host-model.md`, `docs/design/device-data.md`, `docs/plans/signal-chain-model.md`, `docs/plans/sequencer-change.md`, `docs/plans/extension-model.md`, and four working notes: two device and code studies, and two architect passes (pass 2 corrects pass 1 where they differ). The device facts come from the manuals and findings; the DT2 manual in the tree is OS 1.03A, the device is analysed on 1.17. Every `file:line` below was re-read on this branch.
+Sources read: AGENTS.md; `docs/ARCHITECTURE.md` (layers, interfaces A/B/C, ownership table, "Calling module code", "Choosing a site", roles, rules); `docs/TESTING.md` (levels, rules, service contract suite, assembly tests, move procedure); `docs/design/device-facets.md`; `docs/design/fx-host-model.md`; `docs/design/device-data.md`; `docs/plans/signal-chain-model.md`; `docs/plans/sequencer-change.md`; `docs/plans/shortcuts.md` (8.8b); the code of `services/{machines,fx,lfo,samples,sequencer}`, `runtime/core/abi` (`provider`, `module_callback`, `core_api`, `fw`), `packages/{chain,dkcontrols}`, `services/rows`. Working notes by earlier passes (two architect passes, two domain studies, one map per service group) supply the problem evidence. The service maps were read at `cdbb8953f` (main), a few commits after this branch's base; every `file:line` below was re-read on this branch, and where a map's line differs the branch's line is cited. The DT2 manual in the tree is OS 1.03A; the device is analysed on 1.17 (DN2 1.12).
 
-The architect's decisions are written up here as settled content. The decisions for Em are in section 11.
+Em's standing constraints, which every part below answers to:
 
-## 1. Problem
+1. No speculative architecture: only what existing code or agreed plans need.
+2. No tangible change to firmware size, in-memory size or performance.
+3. One path on every device; device specifics behind abstractions; a missing device implementation fails at compile time or loudly at run time.
 
-digikit patches a running Elektron firmware. The firmware owns the project, bank, pattern, trig, p-lock, kit and Sound; our code owns what digikit adds: modules, machine types and rows, effect records, chain placements, LFO shapes, shortcuts, the sample pool, `.dkp` data, the card store and the device facts [read, code study s0]. But our code is organised by firmware seam (hook, anchor, record kind), not by noun. Three results:
+## How to read this
 
-1. **Hotspots mix responsibilities.** `services/machines` holds the registry, parameter rows, DSP voice rows, the turn rule, held keys, native page composition and drawing, and firmware glue in one owner (`services/machines/src/machines.rs:39`) [read]. `services/fx` mixes the route decision with the settings key `fx/route/<id>` and a UI list (`services/fx/src/fxsend/route.rs:11-48`, `services/fx/src/routing.rs:1-7`) [read]. `DkSession` carries about 85 methods from framing to calibration (`packages/dk-session/src/dkupload-core.ts`, 2395 lines) [read, code study]. Others: `services/project` engine, `services/samples`, `services/lfo/src/graph.rs`, `packages/patchkit-module`.
-2. **The same noun is modelled several times.**
-   - *Route* has six spellings: `dkchain::Route`, the fx flags and constants (`fxsend/layout.rs:4-6`, `fxsend/route.rs:11-48`), `sdk/decl/page.toml` `DK_ROUTE_*`, `DkEffectRow` masks (`dkupload-core.ts:834-843`), `packages/sharc-rig-kit/src/fx.ts:66-67`, and `workbench-core/src/calibration/effects.ts:4`. `services/fx` does not link `dkchain` (`services/fx/Cargo.toml:11-16`; adopting it is chain P3).
-   - *Kit and Sound layout*: read by core (`runtime/core/src/rs/src/stock_kit.rs:11-28`), the fx service (generated `kit_ptr`, `array_off`, `services/fx/src/fxpage/tables.rs:7-20`), a regression test (`tests/regression/runtime/fx-track-ui.ts:45-65`) and a Python helper with DT2-only literals (`tools/control/emu_session.py:919-920`).
-   - *Track count*: `[digikit] tracks` is the data (`devices/syntakt.toml:211`), yet `TRACKS = 16` sits in `packages/sharc-rig-kit/src/fx.ts:51` and the send layout in `fxsend/layout.rs:10`.
-   - *Device facts* have four readers that share no validator (`docs/design/device-data.md:36-49`).
-3. **Names collide.** *Track* is a sequencer lane, a sample-pool entry (`runtime/core/sdk/src/sample_tracks.rs:1`: "the code still says track for an entry"), and a signal-chain bus. *Machine* is a voice type and the emulator's board model. *Kit* is an Elektron kit and the `-kit` packages. *Project* is the Elektron project and Nx `project.json`. *Transport* is the USB SysEx upload (`runtime/core/src/rs/src/transport.rs`) and play state. *Bank* is addressing and a hardware bank in `dksharc` [read, code study s5].
+| If you want to | Read |
+| --- | --- |
+| see the whole thing on one page | "The architecture on a page", below |
+| see the layers and what lives in each | Part A1 |
+| see what a service is made of, with its interfaces | Part A2 |
+| see who may call whom, and how modules and services connect | Part A3 |
+| see what we own and what we only view | Part A4 |
+| follow a code path or a lifecycle | Part A5 |
+| know why this design, and what it does not do | Part B |
+| know how we get there, in what order and at what cost | Part C |
+| know how we prove each step without extensive device tests | Part D |
+| decide | Part E |
+| look up the domain nouns, the per-device differences and signal paths | Appendix |
 
-The question is how much of the Elektron domain we should model. The answer of this document: model what we own, view what we do not, and name the owner of each duplicate.
+## The architecture on a page
 
-## 2. The domain
+```text
+  HOST SIDE (outside the device stack)   apps/desktop, apps/web, workbench-core, dk-session ---SysEx/USB--> device
+  ----------------------------------------------------------------------------------------------------------------
+  L4  CONTENT MODULES (.dkm)   machine | fx | lfo-shape | tool (mantra, track-solo)        APPS: digikit-menu
+         |  A  SDK imports (dk_machine_*, dk_fx_*, ...), declared service-local imports   (module -> service)
+         |  ^  ModuleCallback: a service keeps it, the core enters the module                  (service -> module)
+  L3  SERVICES (.dks)     samples 100  machines 200  fx 300  lfo 400  shortcuts 500  project 600  sequencer 700
+         |                each: ROOT + PARTS WITHIN A SERVICE
+         |                      Collection . Registry . Instance . Parameter model . Composition . Adapters (facets)
+         |  A  declared imports, service -> service (hard or soft; never hooks, statics or anchors)
+         |  C  CoreApi (dkrt-abi)                                    ^  B  ProviderRow part tables (declared callbacks)
+  L2  RUNTIME CORE        boot, package graph + admission, loader, registry, relay/hooks, DSP load + link,
+         |                settings broker, store, ModuleCall (the one place module code is entered), tick
+         |  platform interface
+  L1  INSTALLER + PLATFORM  reset installer, UI/MIDI/boot hooks, DSP slots, tables services use instead of patching
+         |                  sites (rows, input keys, LFO waves), ports/bindings (generated), the port file
+  L0  STOCK FIRMWARE + HARDWARE (ColdFire, SHARC, card, USB)
 
-### 2.1 Glossary
+  Beside the layers:  DATA   devices/*.toml . ports/fw . sdk/decl   (one reader per language)
+                      STATIC LIBRARIES compiled into L3 (no identity, no lifetime): dkcontrols . dkchain . services/rows .
+                                       services/bitmap . dksample
+  Inside an L3 crate: per-device impls of the facet traits (NOT a layer). They use C and L1 tables only.
+```
+
+Three sentences carry the design:
+
+1. **Layers do not change.** L0 to L4 and the interfaces A, B and C stay as `docs/ARCHITECTURE.md` has them; this document adds structure inside L3 and says which direction each call may go.
+2. **Each service is one root with the same six kinds of part,** so a reader who knows one service can read another, and a new device or ownership change touches one part.
+3. **We own what we add, we view what the firmware owns.** An owned object has one owner type with private state and verb methods; a view is a narrow typed read over stock state, one impl per device, and keeps no state.
+
+# Part A: the proposed architecture
+
+## A1. The layers
+
+L0 to L4 are unchanged (`docs/ARCHITECTURE.md:5-30`). The interfaces between them are the three the architecture file defines (`:32-34`):
+
+| Interface | Direction | What crosses | Real type or file |
+| --- | --- | --- | --- |
+| **A** | consumer to service | SDK imports, or declared service-local imports (`[[service_import]]`: provider, minimum version, symbols). A consumer is a module or **another service** | `sdk/decl`, `services/*/dks/surface.toml` |
+| **B** | runtime to service | the `ProviderRow` of part tables: lifecycle, records, DSP, tick, query, describe, state; declared callbacks | `dkrt_abi::provider` (`runtime/core/abi/src/provider/`) |
+| **C** | service to runtime | `CoreApi`: the only way a service reaches settings, rows, the DSP link, the registry, module calls | `runtime/core/abi/src/core_api.rs`; `FakeCore` in tests (`runtime/core/test-support/src/lib.rs:165`) |
+
+```text
+ L4  module .dkm  ----A---->  L3 service  ----C---->  L2 core  ----platform---->  L1  ----bindings---->  L0
+     (init: builder calls)      ^  ^  |                 |  ^
+                                |  |  +--A (declared)-->service        (ModuleCall: the one place
+                      B (rows)--+  +-- parts within the service          module code is entered)
+                                         (not layers)       <----------- ModuleCallback::call -------- L3 keeps it
+```
+
+### What each layer contains, owns and never owns
+
+| Layer | Components | Owns | Never owns |
+| --- | --- | --- | --- |
+| **L4 Modules and apps** | Content modules by kind: **machine** (voice and parameter pages), **fx** (effect and its page), **lfo-shape**, **tool** (mantra, track-solo; they extend through surfaces, not records). Apps: `digikit-menu` | Policy and behaviour: what a machine sounds like, which trigs a generator emits. Their own state and settings | Firmware addresses, sites, other modules' state (`docs/ARCHITECTURE.md:132-142`). They never see a device: what a device lacks is declared in data |
+| **L3 Services** | `samples` (100), `machines` (200), `fx` (300), `lfo` (400), `shortcuts` (500), `project` (600), `sequencer` (700), from `callback_order` in each `dks/module.toml`. Each is a crate `dkrt-svc-NAME` (`services/NAME`) and a `.dks` built per device | One firmware concept turned into nouns, plus the mechanism: registry, records, composition between consumers, each consumer's lifecycle (a service removes what a module registered when the module leaves) | Product policy (what a key does, which trigs to drop). A firmware address (they hold none: a `.dks` names firmware through `dk_fw_*` imports, `docs/ARCHITECTURE.md:37`). The entry into module code |
+| **L2 Runtime core** | `boot` (`runtime/core/src/rs/src/boot.rs:182`), the package manager and graph (`dkrt-lifecycle`), the loader (`package/loader/`), the record-kind registry walker, sites and the relay, DSP load and link, the settings broker, the store, `ModuleCall` (`module_call.rs`), the tick, `RealCore` (the `CoreApi` implementation) | Sites and the relay, loading and unloading, memory, the lifecycle of services and modules, safe mode | A firmware concept (trig, key, page). The meaning of a service's records |
+| **L1 Installer and platform** | `core/expansion` (reset-time installer), platform adapters `runtime/platform/*` (UI, MIDI and boot hooks; `dsp-voice`, `fx`, `dynfx`; tables `rows`, `input`, `lfo-table`), `ports/bindings` (generated), the port file | The firmware sites and stock fallbacks, the tables services fill instead of patching, the device's facts at the metal | A domain decision. A service name (rule 10, `de-naming`) |
+| **L0 Firmware and hardware** | stock ColdFire firmware, SHARC, card, USB | The project, bank, pattern, trig, p-lock, kit, Sound and everything else the vendor owns | Nothing of ours |
+
+Beside the layers:
+
+- **Data** (`devices/*.toml`, `ports/fw`, `sdk/decl`) with one reader per language (`docs/design/device-data.md:36-49`). Code branches on `[capabilities]`, never on a device name (`tools/lint/rules/no-device-branch.yml`).
+- **Static libraries** (`dkcontrols`, `dkchain`, `services/rows`, `services/bitmap`, `dksample`): code compiled into the L3 crate that links it. They have no provider identity and no managed lifetime (`docs/ARCHITECTURE.md:36`). Shared live state, such as reserved descriptor rows, still needs a named owner. A library never imports a repo crate other than a pure leaf.
+- **Host side** (apps, `workbench-core`, `dk-session`): talks to the device over SysEx. It holds no stock layout; it asks the device-side view (decision 5).
+
+### What "facets are not a layer" means
+
+A per-device implementation of a facet trait lives **inside** an L3 service crate. It is built from port bindings and device data, and it reaches firmware only through `CoreApi` and L1 tables, as all service code does. It adds no tier between L3 and L2 and no new dependency direction. The older domain draft ordered "data, glue, facets, domain, UI, app"; that was an ordering of code inside a service or app, so it is renamed **parts within a service** (A2) and the word "layer" is kept for L0 to L4 alone.
+
+### The two enforcement points that exist now
+
+- `layercheck` (`mise run check:layers`): roles, sources, objects, the arrows inside the runtime, the resident/package boundary, de-naming (`docs/ARCHITECTURE.md:229-259`). `LEAF_CRATES` (`tools/nx/layercheck/leaf-crates.mjs:7`) holds `dkchain`; each new leaf joins it.
+- The ast-grep rule `no-device-branch`, plus device-facets E1 to E5 as the facet lint.
+
+This document needs one change to the architecture file: the roles table sentence "Never another service" (`docs/ARCHITECTURE.md:221`) becomes the service-surface rule of A3. That is decision 8.
+
+## A2. Inside a service: the parts
+
+Every L3 service is one **root** plus up to six kinds of **part**. The word "part" is deliberate: parts are not layers. They sit inside one crate and obey the call rules below, and no part is a separate artifact. Today's services have most of the parts already, mixed together in the root (the maps found 11 mixed files in `machines`, 13 of 48 in `fx`); the proposal names them, gives each an interface and moves code so each file holds one.
+
+| Part | Job | One question it answers |
+| --- | --- | --- |
+| **Service root** | Implements the provider parts (`Provider`, `Records`, `DspPart`, `Ticker`, `Describe`, `State`); holds the other parts; owns the lifecycle | "When does the service start, load a module, tick, stop?" |
+| **Collection** | An ordered set of members, each backed by stock or owned | "What is in the list, in what order, and who backs each member?" |
+| **Registry** | Decides which candidates become members: settle, check, mint, retire, park | "May this module's record become a member, and as which number or row?" |
+| **Instance** | One live member (a `Machine`, an `Effect`): attach, detach, tick, read and write its values | "What does this member do while it is loaded?" |
+| **Parameter model** | The kind, range, default, role, turn and text of a parameter. Pure | "How does a knob step, show and store?" |
+| **Composition** | Pages: layout and drawing built from UI components over narrow traits | "What does this page look like and how does it take an event?" |
+| **Adapters** | The device facets: one trait per concern, one impl per device, firmware glue only | "How is it done on this device?" |
+
+### Where today's code stands
+
+`[read]` unless marked; "none" means no type or file owns the job and its code is spread over the files named.
+
+| Part | machines | fx | lfo | samples | sequencer |
+| --- | --- | --- | --- | --- | --- |
+| Root | `Machines` with 13 fields (`machines.rs:39-63`) | `Fx` with 4 fields: builder, guard, routing, ui (`fx.rs:15-21`) | `Lfo`: sticky map, selection, waves (`lfo.rs:24-36`) | `Samples` (`samples.rs:22`) | `Sequencer<P, T>` (`sequencer.rs:33`): claims only |
+| Collection | the list order `list::order` (`list.rs:16`); `PageTable` (`native_page/table.rs:25`) | none: 4 rows, `MAX_FX` | `SHAPES` (`shapes.rs:30`) | `PoolTable` entries (`table.rs:69`) | none: the count is a facet fact |
+| Registry | `RegState`, sticky numbers `assign.rs`, `Parking` (`parking.rs:26`), `check.rs`, `Carry` | none: `RowWants` (`wants.rs:10`) counts claims, `dsp/mod.rs` claims rows | the sticky map in `Lfo`, the lease in `Waves` (`waves.rs`) | `PoolTable` slot, status, token | `SkipClaims` (`skip_claims.rs:24`), `TrackOwners` (`track_owners.rs:53`) |
+| Instance | none: `Applied` (`apply.rs:24`) and `unload.rs` take 7 to 9 sibling parts | none: column `k` of `FxpState`, `SendState`, `FxRows`, `VIEW` | none: a shape is data plus a lease plus a graph slot | `Tracks` per client, `PeakWindows`, `StorePool` | `PassClock` (`pass_clock.rs:112`) per owner |
+| Parameter model | `Steps` over `dkcontrols` (`steps.rs:25`), `validate.rs`, `build/lower.rs` | none: kinds, ranges, raw to float in 6 files | none | none | none |
+| Composition | `native_page/` (well shaped), `build/` pages | stock rows by template (`fxpage/apply.rs:54-58`) | tiles in `graph.rs` | none (the waveform is a UI component) | none (the trig pipeline is a producer) |
+| Adapters | `Fw` trait (`runtime/core/abi/src/fw.rs`), `DkFw` (`dks/src/fw.rs:14`), `FwView`, `FwSurface`, `FwStock` (`dks/src/native.rs`), peer `Host` | `DeviceFacts` (`fxpage/facts.rs:6`), generated `DEVICES`, `Ui` (`routing.rs:36`) | `Waves`, `Wave`, hooks | `Backing` enum (`backing.rs:17`), `Pool` (`pool.rs:42`), `Device` (`tracks.rs:347`) | `TracksFacet` (`tracks_facet.rs:16`), `PatternFields` (`pattern_fields.rs:21`), `PassCounters` (`pass_counters.rs:5`) |
+
+The sequencer is the shape the others move toward: a root that holds claims and delegates each verb to a named owner, two facets over generics, and a pipeline whose stages are pure functions over statics (`services/sequencer/src/lib.rs:1-16`).
+
+### The service root
+
+**Job.** Implement the provider parts, hold the parts, own start, attach, detach, tick and stop. **Rule:** no logic. A provider method is a call to one part. State is private; no `*_for_test` accessor (the six in `machines.rs:140-184` go); no device `cfg` field (`machines.rs:61,82,361,365,383,493,517` go behind facets).
+
+```rust
+// [read] runtime/core/abi/src/provider/contract.rs:9 and parts.rs:15,56,136,153,170 (abridged)
+pub trait Provider<C: CoreApi>: Sized {
+    fn declare(&self, d: &mut Declarations) {}
+    fn start_in(core: &C, slot: &mut MaybeUninit<Self>) -> Result<(), Status>;      // state is made in place; it never moves
+    fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> { Ok(()) }
+    fn detach(&mut self, core: &C, consumer: ConsumerId) {}                          // idempotent; frees everything the consumer owns
+    fn can_stop(&self, core: &C) -> Result<(), Status> { Ok(()) }
+    fn stop(&mut self, core: &C) {}
+    fn settle(&mut self, core: &C, s: &SettleCtx) {}                                 // once per boot, no module loaded yet
+    fn reload_done(&mut self, core: &C) {}
+}
+pub trait Records<C: CoreApi>: Sized { fn validate(..); fn scratch_bytes(..); fn begin(..); fn commit(..); fn check(..); fn apply(..); }
+pub trait DspPart<C: CoreApi>: Sized { fn check_sections(..); fn check_rows(..); fn check_types(..); fn admit(..); fn claim(..);
+                                       fn release(..); fn clear(..); fn row_step(..); fn loaded(..); fn attribute(..); fn diag(..); }
+pub trait Ticker<C: CoreApi> { fn tick(&mut self, core: &C, phase: u32); fn pre_tick(core: &C, phase: u32) {} }
+pub trait State<C: CoreApi>: Sized { const VERSION: u16; const ACCEPTS_FROM: u16; fn export(..); fn import(..); }
+```
+
+```rust
+// [proposed] machines after M1-M4 and facet step 1; today's fields grouped by part (A2 table)
+pub struct Machines<D: MachineFacets> {
+    registry: Registry,        // reg, parking, carry, sticky map
+    instances: Instances,      // applied, declared, clicks
+    params: ParamModel,        // steps, settle_at, settle_clock, glyphs
+    pages: PageTable,          // composition, exists
+    builder: Builder,          // declare side, exists (build/)
+    device: D,                 // the facets, one impl per device build; replaces the peer-audio cfg fields
+}
+impl<C: CoreApi, D: MachineFacets> Provider<C> for Machines<D> {
+    fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> {
+        self.instances.attach(core, &mut self.registry, &mut self.params, &mut self.pages, &mut self.device, consumer)
+    }
+    fn detach(&mut self, core: &C, consumer: ConsumerId) { /* one call: Instances::detach */ }
+}
+```
+
+**May call.** Its parts. Nothing else of its own crate. Across layers: `CoreApi` only (interface C). **Called by:** L2 through the `ProviderRow` part tables (interface B), at most one entry at a time: the `Owner<T>` guard refuses a nested call and counts it (`runtime/core/svc-rt/src/owner/`), and `Owner::step(input, decide, act)` (`owner/step.rs:20`) runs `decide` on the object with no firmware handle and `act` after the owner is idle, so a firmware function that calls back finds it free.
+
+### Collection
+
+**Job.** The members of one list, their displayed order, and for each member **who backs it**: stock (the firmware's n-th) or owned (our slot). A collection is the place where ownership can change without its users noticing (A4).
+
+```rust
+// [proposed] a convention, not a trait (B5): each service writes the same verbs over its own member type
+pub enum Source { Stock(u16), Owned(Slot) }       // two words; Slot(u8) indexes the owner's table: a handle, not a pointer
+impl MachineList /* FxSlots, Shapes, Entries, Tracks, PageList */ {
+    pub fn len(&self) -> usize;
+    pub fn source(&self, at: usize) -> Option<Source>;            // who backs the member shown at position `at`
+    pub fn order(&self, out: &mut [u16]) -> usize;                // pure; machines already has it:
+    pub fn insert(&mut self, at: usize, s: Source) -> Result<(), Refusal>;
+    pub fn remove(&mut self, at: usize);                          // idempotent
+}
+// [read] services/machines/src/list.rs:16
+pub fn order(stock: &[u32], positions: &[u32], first: u32, list: &mut [u32]) -> usize
+```
+
+| Service | Collection | Stock-backed members | Owned members |
+| --- | --- | --- | --- |
+| machines | machine list; page list per machine | the firmware's types (DT2 7, DN2 5, Syntakt 45) and its parameter pages | module machines (`first + k` in `order`); native pages (`PageTable`); the Syntakt SRC pages already take this form [inferred from device-facets s1.1] |
+| fx | effect slots (`MAX_FX = 4`) | the stock FX rows used as storage templates (`fxpage/apply.rs:54-58`) [inferred] | module effects |
+| lfo | shapes (`MAX_SHAPES`, `services/lfo/src/records.rs:30`); the LFO slots of a track (later) | the firmware's waves; the 3 LFOs per track (2 on Syntakt) [inferred] | module shapes; the extra LFO 4 (A5.9) |
+| samples | pool entries (16 per client, `ENTRIES`) | the +Drive pool on the card backing | the store backing (`StorePool`), the peer store on the Syntakt |
+| sequencer | tracks | all of them: the count comes from `TracksFacet`; ownership is an overlay on a stock member (`TrackOwners`, `StepMasks`) | none |
+
+**May call:** nothing. It is data and order, pure and host-tested. **Called by:** Registry (insert, remove), Composition (read order), Instance (look up its member).
+
+### Registry
+
+**Job.** Turn a module's candidate into a member, or refuse it. Four verbs plus settle. Today this job is split between `assign.rs` (sticky type numbers; a static `DKRT_ASSIGN`, `assign.rs:46`), `parking.rs` (a MISSING placeholder holds a number while a module is away), `check.rs` (seven load-check steps) and `registry.rs`.
+
+```rust
+// [proposed] machines Registry; fx and lfo write the same verbs
+impl Registry {
+    pub fn settle<C: CoreApi>(&mut self, core: &C, s: &SettleCtx);                 // numbers planned once per boot (machines.rs:456)
+    pub fn check(&self, cand: &Candidate<'_>) -> Result<(), Refusal>;              // pure: record rules and fit; the host tool runs it too
+    pub fn mint(&mut self, rec: &MachineRecord) -> Result<Slot, Refusal>;          // a number and a row; the same key returns the same Slot
+    pub fn retire(&mut self, slot: Slot);                                           // rows back to reserved; idempotent
+    pub fn park(&mut self, slot: Slot);                                             // MISSING placeholder keeps the number (parking.rs)
+}
+// `Refusal` is a plain enum per service; the root maps it to the codes of sdk/decl/runtime.toml
+```
+
+**May call:** Collection; its device adapter for the row write (`Rows`, a facet). **Never** Instance. **Across layers:** `CoreApi::settings_get` and `settings_put` for the sticky map (key `machines.types`); the platform tables through `RowTable` (`services/rows/src/row_table.rs:12-178`: `open`, `add`, `add_at`, `hold`, `park`, `release`, `consumer`).
+
+### Instance
+
+**Job.** One loaded member's behaviour: attach, detach, tick, values. Today it has no type: machines passes seven to nine sibling parts into `fill_rows` (`apply.rs:59-69`) and `unload::remove` (`machines.rs:428-441`), and fx keeps "this effect" as column `k` of four statics (`fxpage/state.rs:9-54`).
+
+A `Machine` and an `Effect` are **typed handles over the existing tables**: a `Slot` or a row index, with the tables the assembly reads at pinned offsets left exactly where they are (the `ASM_OFFSETS` test pins them, `fxpage/table.rs:65-76`). No array of structs, no layout change.
+
+```rust
+// [proposed] fx (F2, F3); machines writes the same shape
+pub struct Effect(u8);                                  // row k: MAX_FX = 4; the storage stays the statics
+impl Effect {
+    pub fn attach<C: CoreApi, F: FxFacets>(&mut self, core: &C, f: &mut F, rec: &EffectRecord, at: &Placement)
+        -> Result<(), Refusal>;                         // plan, claim, publish (below); idempotent for the same Placement
+    pub fn detach<C: CoreApi, F: FxFacets>(&mut self, core: &C, f: &mut F);   // idempotent; always leaves the row zeroed
+    pub fn tick<C: CoreApi, F: FxFacets>(&mut self, core: &C, f: &mut F, phase: u32);   // today fxpage/tick.rs
+    pub fn value<F: FxFacets>(&self, f: &F, word: u8) -> i16;
+    pub fn set_value<F: FxFacets>(&mut self, f: &mut F, word: u8, raw: i16) -> Result<(), Refusal>;
+}
+```
+
+**Transactional apply.** An attach has three steps and a refusal anywhere leaves the state as it was:
+
+```rust
+// [proposed] M3 (machines fill_rows) and F3 (fx apply)
+fn plan(&self, rec: &Record) -> Result<Plan, Refusal>;                        // reads only, writes nothing; the same answer twice
+fn claim<C: CoreApi>(&mut self, core: &C, p: &Plan) -> Result<Claimed, Refusal>;
+    // each step takes one resource (a row, a cell, a lease) and pushes its undo into `Claimed`, a fixed array (N <= 8, no heap);
+    // on Err the undos already pushed run in reverse and the state equals the state before `plan`
+fn publish<C: CoreApi>(&mut self, core: &C, c: Claimed);                       // infallible; makes it visible; the owner word is written LAST
+```
+
+Today fx does the reverse: `fxpage::apply` sets `s.owner[k] = owner`, then calls `rebuild_list` and `fxsend::apply` (`fxpage/apply.rs:118-120`), so a failure there cannot roll back; the earlier steps undo by hand (`give_back_knob_rows`, `:82`). `fxsend::apply_row` on a refused row sets `s.cell[k] = 0`, `s.route[k] = 0` and leaves the effect on the master with nothing shown (`fxsend/apply.rs:126-133`): a silent downgrade (A5.8, decision 15).
+
+**May call:** the Parameter model, Composition (register a page), the Adapters, Registry lookup for its own slot. **Never** the root, never a sibling Instance. It keeps `ModuleCallback`s for its module's callbacks and fires them from its tick (A3, A5.3). **Across layers:** `CoreApi`; module code only through `ModuleCallback::call`.
+
+### Parameter model
+
+**Job.** Everything about a parameter that is not where its value is stored: kind, range, default, role, the turn rule and the text. Pure and `no_std`. Machines and fx each build it today (the fx map's overlap table has 16 rows: builder collection types, sizing, lowering, record rule, text checks, range, glyph, row lease, parking), and only machines owns a turn (`steps.rs`, rule in `dkcontrols`).
+
+```rust
+// [read] services/machines/src/steps.rs:25-67 and packages/dkcontrols/src/lib.rs:10-13
+pub struct Steps { ranges: [(i32, i32); PARAM_ROWS], curves: [TurnCurve; PARAM_ROWS], motions: [KnobMotion; PARAM_ROWS] }
+impl Steps { pub fn set(&mut self, k: usize, min: i32, max: i32);  pub fn range(&self, k: usize) -> Option<(i32, i32)>;
+             pub fn turn(&mut self, k: usize, counts: i32, coarse: bool, value: i32) -> Option<i32>;  pub fn settle(&mut self) -> bool; }
+pub use knob_motion::KnobMotion;  pub use turn_curve::TurnCurve;  pub use turn_step::TurnStep;  pub use settle_clock::SettleClock;
+
+// [proposed] M4 and F6: the same, shared by machines and fx; no new crate
+pub enum ValueKind { Percent, Bipolar, Level, Time, Choice }                    // fx-host-model s5; raw storage unchanged
+pub enum Role { None, Mix, Send }                                               // fx-host-model decision 3
+pub struct ParamSpec { pub kind: ValueKind, pub min: i32, pub max: i32, pub default: i32, pub role: Role }
+pub struct TurnInput { pub counts: i32, pub coarse: bool }                      // decoded from the firmware event by the adapter
+impl ParamModel {
+    pub fn declare(&mut self, code: u32, spec: ParamSpec);
+    pub fn spec(&self, code: u32) -> Option<&ParamSpec>;
+    pub fn turn(&mut self, code: u32, t: TurnInput, now: i32) -> Option<i32>;   // the rule of dkcontrols; None: nothing moves
+    pub fn format(&self, code: u32, raw: i32, out: &mut [u8]) -> usize;
+}
+```
+
+It lives in `packages/dkcontrols` (pure behaviour) and `dkrt_svc_rows::builder` (the declare-side helpers `Gate`, `fail`, `find`, `put_text`, `len_of`): no new crate (decision 12). **May call:** only `dkcontrols`. **Called by:** Instance, Composition, the builder. It cannot reach firmware, so a host test runs it with no core.
+
+### Composition
+
+**Job.** Pages: what a page shows, how it takes an event. App-level code built from UI components over narrow traits, so the firmware is reached only through traits and the draw runs over a fake. `native_page/` is the one well-shaped sub-area today (one file per noun, `fake_firmware.rs`, tests beside the code).
+
+```rust
+// [read] services/machines/src/native_page/view.rs, surface.rs, table.rs
+pub trait View { fn page_index(&self) -> u32; fn page_count(&self) -> u32; fn native_type(&self) -> i32; fn track(&self) -> u32;
+                 fn value(&self, code: u32) -> i32; fn invalidate(&self); }
+pub trait Surface: GlyphStock { fn text(&mut self, x: i32, y: i32, text: &[u8]); fn text_large(..); fn box_height(&mut self, font: u32) -> i32;
+                                fn text_width(&mut self, font: u32, text: &[u8]) -> i32; fn fill_rect(..); fn invert_rect(..); }
+pub trait Content<S: Surface> { fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, S>);
+                                fn event(&mut self, page: &NativePage, track: u32, control: u32, delta: i32, coarse: bool); }
+impl PageTable { pub fn register(..);  pub fn remove(&mut self, ty: u32);  pub fn page_count(&self, ty: u32, ordinary: u32) -> u32;
+                 pub fn page(&self, ty: u32, index: u32) -> Option<&NativePage>;  pub fn selected(&self, view: &impl View) -> Option<&NativePage>;
+                 pub fn code(&self, view: &impl View, encoder: u32) -> i32; }
+```
+
+Composition stays a named part of the machines service in any split (the design-system plan phase 5 has machines own and generate machine pages). For fx it arrives at fx-host step 3 (draw), through the same traits. The waveform is a draw-only UI component plus pure fetch and retry behaviour that lives in the samples domain, with the zoom feel in `dkcontrols` (device-facets s6.1). **May call:** Parameter model (format, glyph), Adapters through `View`, `Surface`, `Stock`. **Never** `CoreApi` directly.
+
+### Adapters (the device facets)
+
+**Job.** The one place a device difference lives. A facet is the smallest trait that names what differs: not "the device", but "how a source page is laid out and turned". One impl per device, firmware glue only: an anchor call, a table read, a peer message. If two impls repeat a rule, the rule moves up into the service.
+
+The rules are device-facets R1 to R6: no device `cfg` in behaviour; no default methods; static dispatch; a capability declared for what a device cannot do and a typed `Unsupported` for it; a contract suite per facet run against every impl.
+
+```rust
+// [read] services/sequencer: the facet that exists, and how the owner is generic over it
+pub trait TracksFacet { fn device_id() -> u32; fn count() -> u32; }                         // tracks_facet.rs:16; impls Dt2Tracks, Dn2Tracks, StTracks
+pub trait PatternFields { fn read(track: u32) -> Result<TrackFields, Status>; }              // pattern_fields.rs:21
+pub trait PassCounters { fn pass(track: u32) -> u32; }                                       // pass_counters.rs:5
+pub struct Sequencer<P: PassCounters, T: TracksFacet> { claims: SkipClaims, _device: PhantomData<(P, T)> }   // sequencer.rs:33
+
+// [proposed] the catalogue of device-facets s4, one trait per concern
+pub trait ParamStore { fn read(&self, track: u32, code: u32) -> Result<i32, Unsupported>;
+                       fn write(&self, track: u32, code: u32, raw: i32) -> Result<(), Unsupported>; }      // narrows today's `Fw`
+pub trait SamplePool { fn load(..); fn check(..); fn peaks(..); fn peaks_window(..); fn play(..); fn free_frames(..);
+                       fn tick(..); fn cancel(..); fn limit(..); fn detach(..); fn release(..); }          // replaces `Backing`
+pub trait FxSlotsFacet { /* rows, claim, release, publish_page, retract_page, page_list_rebuild */ }        // fx-host-model s3
+pub trait FxParamStoreFacet; pub trait FxRoutesFacet; pub trait FxLinkFacet;                                // combined in `FxFacets`
+```
+
+A declared service import is an adapter too: the caller sees a trait (`ProjectSink`), the `dks` glue implements it over the `[[service_import]]` symbols, the tests implement it over a fake. A **soft** import whose provider is absent returns a typed `Err(NoProvider)` the caller shows; it never skips silently [inferred].
+
+**May call:** `CoreApi` (interface C) and the L1 tables it names (`rows_info`, `RowTable`, the DSP link). **Calls nothing of the service**; it is called. **Selected by:** the build (a `#[cfg(feature)] mod st;` line in the file that owns the facet, `dks/src/device_tracks.rs`), never at run time. **Cost:** a generic parameter, monomorphised for the one device a `.dks` is built for.
+
+### The call rules inside a service
+
+| Caller \ callee | Collection | Registry | Instance | Parameter model | Composition | Adapters |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Root** | yes | yes | yes | yes | yes | owns |
+| **Collection** | | | | | | |
+| **Registry** | yes | | | | | yes (rows) |
+| **Instance** | | slot lookup | | yes | register a page | yes |
+| **Parameter model** | | | | | | |
+| **Composition** | read order | | | format | | through `View`, `Surface` |
+| **Adapters** | | | | | | |
+
+An empty cell is a call that must not exist. Nothing calls the root. Parts do not hold each other: the root passes them in (`attach(core, &mut registry, &mut params, ...)`), so the borrow checker, not a convention, shows what an operation touches.
+
+| Part | `CoreApi` (C) | L1 tables | Module code (L4) | Another service (A) |
+| --- | --- | --- | --- | --- |
+| Root | yes | no | no | no |
+| Collection, Parameter model | no | no | no | no |
+| Registry | settings only | through an adapter | no | no |
+| Instance | yes | through an adapter | `ModuleCallback::call` only | through an adapter |
+| Composition | no | no | `ModuleCallback::call` only | no |
+| Adapters | yes | yes | no | the import, as a trait |
+
+### One component diagram per service
+
+Drawing conventions: `[Part]` is a part; `->` is a call; `=>` crosses a layer; `(today)` marks code that exists, `(new)` a part or file the proposal adds.
+
+**machines**
+
+```text
+ L4 machine module   init: dk_machine_add / _add_page / _page_add_param      callbacks: click action, page draw/event
+        |  A (builder imports, dks/src/builder.rs)                                ^ ModuleCallback (M5, decision 18)
+ +------v--------------------------------------------------------------------------+--------------------------------+
+ | Machines<D>   root: Provider . Records . DspPart . Ticker . Describe . State     |  called by L2 through B        |
+ |    |                                                                             |                                |
+ |    +-> [Builder]      declare side: collection, lower, commit            build/   | (today, well shaped)           |
+ |    +-> [Registry]     settle . check . mint . retire . park     assign.rs parking.rs check.rs carry.rs (M2)      |
+ |    |       '-> [Collection] MachineList (Stock(n) | Owned(slot)), PageList          list.rs native_page/table.rs  |
+ |    +-> [Instances]    Machine(Slot): attach . detach . tick   (new) apply.rs unload.rs slots.rs declared.rs (M2,M3)|
+ |    |       '-> plan / claim / publish (M3)                                                                        |
+ |    +-> [ParamModel]   declare . spec . turn . format          steps.rs validate.rs + dkcontrols (M4)            |
+ |    +-> [Composition]  PageTable . NativePage . Canvas . View . Surface . Content            native_page/ (today)  |
+ |    '-> [Adapters D]   ParamStore . SourcePage . Rows . MachineTypes . Voices . Draw       dks/src/{fw,native,hooks}.rs|
+ +----------------------------------------------------------------------------------------------------------------+
+        |  C CoreApi: settings, rows_info, RowTable, DSP link, call_module                                    D = Dt2 | Dn2 | St
+ L2 core / L1 tables (machine_types, page_rows) / L0 firmware (machine list getter, page draw, encoder turn)
+```
+
+**fx**
+
+```text
+ L4 fx module   init: dk_fx_add . dk_fx_set_routes (a Wish) . dk_fx_add_page . dk_fx_page_add_param(kind, role) . dk_fx_set_mix
+        |  A
+ +------v-----------------------------------------------------------------------------------------------------------+
+ | Fx<D>   root: Provider . Records . DspPart . Ticker . Reentry . Describe          fx.rs (today, 115 lines)          |
+ |    +-> [Builder]      CFx . CPage . CParam . Gate . lower . commit              builder.rs 695 -> 3 files (F1)     |
+ |    +-> [Registry]     claim rows . wants . table check                            wants.rs dsp/mod.rs (F1)          |
+ |    |       '-> [Collection] FxSlots (4 rows)                                                                         |
+ |    +-> [Effects]      Effect(k): attach . detach . tick . value . set_value      (new, F2) over the 4 statics       |
+ |    |       |-> Attachment(Placement) <- dkchain::Planner::place / swap  (static library)  routes: one spelling (F5) |
+ |    |       '-> plan / claim / publish, undo in reverse (F3)                                                          |
+ |    +-> [ParamModel]   shared with machines (F6)                                                                      |
+ |    +-> [Composition]  FX page: stock rows by template today; native draw later (fx-host step 3)                      |
+ |    +-> [Routing]      popup + reload wait state                                  routing.rs 504 -> 2 files (F1)     |
+ |    '-> [Adapters D]   FxSlotsFacet . FxParamStoreFacet . FxRoutesFacet . FxLinkFacet    Sharc (dt2, dn2) | Peer later |
+ +-----------------------------------------------------------------------------------------------------------------+
+ L2 core (settings: fx/route/ID, fx/send/ID; dsp-link) / L1 tables (fx_param_rows, send_param_rows) / L0 kit array
+```
+
+**lfo, with the mod matrix as the later root**
+
+```text
+ L4 lfo-shape module  (one record: 32 samples)                                          L4 module  (a value action as a source, later)
+        |  A                                                                                   |  A
+ +------v------------------------------------------+       +----------------------------------v------------------------+
+ | Lfo   (today, shapes only)                        |       | ModMatrix   (new root, later, A5.9; the one owner)         |
+ |  +-> [Registry]   settle . check . mint . retire  |       |  +-> [Collection] LFO slots: Stock(0..2) | Owned(3)         |
+ |  |     '-> sticky key -> wave number (settle)     |       |  +-> [Registry]   Assignments (source -> track, param code) |
+ |  +-> [Collection] Shapes (32, install/retire = L2)|       |  +-> [Instances]  Modulator: phase, rate, sync, depth       |
+ |  +-> [Composition] tiles.rs (pure raster, L1)     |       |  |     '-> LFO collection is the SOURCE part, owns Modulators|
+ |  |      '-> graph store (28x15 tiles, slots)      |       |  '-> [Adapters]  ModClock (tick) . ParamSink (offset) .     |
+ |  '-> [Adapters] Waves (lfo_waves) . Wave (WAVE max)|      |                  ModStore (project data)                    |
+ +---------------------------------------------------+       +-------------------------------------------------------------+
+ shape math (interp) stays pure, shared by Shapes and the later Modulator                        [open] reads decide the sink
+```
+
+**samples**
+
+```text
+ L4 module (shot, ...)   dk_sample_pool_add . open . peaks . window . play ...
+        |  A  (answer-at-once calls take the lock-free path; the rest enter the owner)
+ +------v-----------------------------------------------------------------------------------------------------------+
+ | Samples<D>  root: Provider . DspPart . Ticker                                   samples.rs                          |
+ |    +-> [PoolTable]   lock-free cell: entries, status, path, token             table.rs 1-390 (today); exports -> exports.rs (S1)|
+ |    +-> [Registry]    open_first . add . check . free                                                                  |
+ |    |       '-> [Collection] Entries (16 per client)  (renamed from Tracks, S1)                                        |
+ |    +-> [Instances]   Entry: tracks per client . PeakWindows . load phases       tracks.rs peakwin.rs store_pool/      |
+ |    '-> [Adapters D]  SamplePool: Card | Store | Peer      (replaces `Backing` and `match` in 7 methods, S2)            |
+ |                      Device (tracks.rs:347 -> own file, S1) . Writes (DSP link table writes)                            |
+ +-----------------------------------------------------------------------------------------------------------------------+
+ L2 core / L1 sample_pool_info (card adapter table) / L0 stock pool (DT2) | store on the card | peer (Syntakt)
+```
+
+**sequencer, with the overlays and the views**
+
+```text
+ L4 tool modules (mantra, track-solo)   dk_sequencer_skip_tracks . shape_claim . shape_mask . shape_release . on_pass(ModuleCallback)
+        |  A
+ +------v----------------------------------------------------------------------------------------------------------------+
+ | Sequencer<P, T>   root: Provider . Ticker (pre_tick: PassClock::poll)                              sequencer.rs (today) |
+ |   OWNED OVERLAYS (our state, never written into the pattern)                                                              |
+ |    +-> SkipClaims -> Silence (Shared static, interrupt reads in a masked section)                                        |
+ |    +-> TrackOwners . StepMasks (Shared static) . PassClock -> PassCounters   . ShapeLog                                  |
+ |   PRODUCER (runs in the interrupt over statics; never enters the owner)                                                   |
+ |    '-> TrigPipeline::run(core, &TrigBuild) -> Verdict:   [1 Silence] -> [2 Change::admit] -> [3 Repeat] -> [4 Create]    |
+ |   VIEWS onto stock (no state beyond one snapshot)                                                                         |
+ |    +-> TrigBuild  one builder call, decoded from the SiteFrame           (a view of the stock builder call)              |
+ |    +-> PatternFields (read once) -> TrackLength      . TracksFacet (count)                                                |
+ |    '-> later, as consumers arrive: TrigView (note records, M2) . Locks (a Change edit) . Transport                         |
+ |   soft import (bake, 12.10):  ProjectSink -> project service       [open] first consumer of the service-surface rule      |
+ +----------------------------------------------------------------------------------------------------------------------------+
+ relay site (core) = the audio-track trig builder call, in the per-tick interrupt          L0 stock builder; Verdict::action
+```
+
+## A3. Modules and dependencies
+
+### Module kinds and their owning service
+
+A module kind is a **record kind owned by exactly one service** (`docs/plans/extension-model.md:39-40`). A new kind is one record kind plus one owner. Tool modules extend through surfaces (masks, shortcuts, claims), not records.
+
+| Module kind | Records it writes | Owning service | What the owner does with them | Callbacks the module gives |
+| --- | --- | --- | --- | --- |
+| machine | PARAM, MACHINE, PAGE (native pages) | `machines` | mints a type number and rows, builds the page, assigns a voice row (DSP part) | click action, page draw and event |
+| fx | EFFECT | `fx` | claims a page row, a send cell and a DSP row; owns the route | none today |
+| lfo-shape | LFO_SHAPE | `lfo` | installs a shape in the wave table, draws its tile | none |
+| shortcut or action provider | ACTION and key-binding records | `shortcuts`, the one action registry (shortcuts.md 8.8b; 8.17 [open]: a later plan section, not on this branch) | registers actions; binders map inputs to them | action command (`on`, `off`) |
+| tool (mantra, track-solo) | none; builder calls | `sequencer` through its imports | claims tracks, publishes masks | `on_pass` |
+| any module with samples | sample-pool calls | `samples` | pool entries, peaks, windows | pool completion fills |
+| any module with project data | `.dkp` section | `project` | stores and restores project-scoped settings | none |
+
+An action is not machines-owned. There is ONE action registry owner (in `shortcuts` today, moving out when a second binder arrives): a **binder** owns the bindings of one input kind (key chord now; MIDI CC, NRPN, note, encoder turn later) and maps an input to an action; a module offers actions through its header items and never calls a binder. A binder invokes an action on the UI task through one dispatch path; action ids are stable because user bindings name them. [inferred from the shortcuts session's review notes; the 8.17 section and `header_items` are not in this branch's `docs/plans/shortcuts.md` [open].]
+
+### The three ways code connects
+
+```text
+ module -> service     interface A   SDK import (dk_machine_add ...) or a declared service-local import
+ service -> service    interface A   declared import, hard or soft; the surface only
+ service -> module     ModuleCallback kept by the service; the CORE enters the module
+```
+
+**Module to service (A).** A module's `init` calls builder imports resolved by the loader to a service export (`dk_machine_*`, `dk_fx_*`, `dk_sequencer_*`). The builder collects into scratch the loader lends for one load (`Records::scratch_bytes`, `begin`, `commit`, A5.2). A module that needs a service the SDK does not export declares `[[service_import]]` with the provider name, a minimum version and the symbols; the packer records a hard need and the loader links only to the matching provider (`docs/ARCHITECTURE.md:122`). The shipped user is the `local-ping` fixture and its consumer; the roles table also names fx's import of `dk_machine_glyph_set`, which is not in this branch's `services/fx` [open: it is on the design-system lane].
+
+**Service to service (A), the service-surface rule.** Interface A already allows declared imports for cross-service calls (`docs/ARCHITECTURE.md:32`); the roles table says "never another service" (`:221`). The rule that reconciles them: **a service may import another service's declared, versioned surface (`[[service_import]]`, `surface.toml`), never its hooks, statics or anchors.** Two kinds of declared import:
+
+| Kind | Behaviour | Mechanism | First user |
+| --- | --- | --- | --- |
+| **Hard** | the service refuses to load without the provider, at a minimum version | `[[service_import]]` today; the key-binding needs patchkit writes (shortcuts.md 8.8b) | fx to machines (`dk_machine_glyph_set`): the one exception the roles table records (`docs/ARCHITECTURE.md:221`), removed by design-system s11 |
+| **Soft** | never refuses; used if loaded; a missing provider is a typed refusal the caller shows | optional imports, **positional**: appended at the end of the import list | the sequencer's bake through the project service (sequencer-change 12.10): the sequencer and mantra work without `project` |
+
+Provided imports bind by name (order free); optional imports are positional. Bake is the first user and is not speculative. In code the import is an **adapter**: the logic crate sees a trait, the `dks` glue implements it over the symbols, tests give a fake (A2).
+
+**Service to module (callbacks).** "Services decide when and which module callback runs; only the runtime core enters module code" (`docs/ARCHITECTURE.md:144-148`). A service keeps a `ModuleCallback` (`runtime/core/abi/src/module_callback.rs:13`) and calls it with `call(core, index)`, which goes through `CoreApi::call_module(owner, generation, f, arg, index)` and nothing else. The core (`ModuleCall`, `runtime/core/src/rs/src/module_call.rs`) makes the module the running source for the call (its logs and builder calls carry its name; a crash is blamed on it) and restores the earlier source afterwards. A callback holds the load generation of its owner's record, so a module that took the slot of the one that gave it never runs the earlier module's code. Callbacks run on a task, never in an interrupt hook (a hook queues, the service's tick fires). A service drops a module's queued calls and state in `detach`, before the module's image goes.
+
+Two services use it (`shortcuts`, `sequencer`: `sequencer/src/pass_clock.rs`, `sequencer.rs:129-137`). **`machines` does not** [read]: a click runs `core::mem::transmute(self.callback as usize)` then `call(arg, track)` (`services/machines/src/slots.rs:48-62`) and a native page calls the module's `draw` and `event` through `transmute(page.draw() as usize)` (`services/machines/dks/src/native.rs:398-433`). Those calls enter module code from the service, not the core, and bypass the running-source and generation checks. The proposal adds the move M5 (C1); it is a behaviour change on a safety path, so it goes to Em as decision 18.
+
+### Shared static libraries
+
+| Library | What it holds | Linked by | Rule |
+| --- | --- | --- | --- |
+| `packages/dkcontrols` | `TurnCurve`, `TurnStep`, `KnobMotion`, `SettleClock`; later the design system's pure interaction behaviours (`ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent`, draft PR #1232) | `machines` now; `fx` at F6; UI callers | no dependencies (`packages/dkcontrols/Cargo.toml:13-14`); knows no canvas or UI type |
+| `packages/chain` (`dkchain`) | `Route`, `Wish`, `Placement`, `Planner`, `Chain`, `Slots`, `Refusal`, loader | `fx` from F5 | the only `LEAF_CRATES` entry (`tools/nx/layercheck/leaf-crates.mjs:7`); imports no repo crate |
+| `services/rows` (`dkrt-svc-rows`) | `RowTable`, `rows_info`, builder helpers `Gate`, `fail`, `find`, `put_text`, `len_of` | `machines`, `fx`, `lfo` | holds no live state of its own; shared live state (reserved rows) has one named owner per table |
+| `services/bitmap` (`dkrt-svc-bitmap`) | glyph table, blit, graph publish | `machines`, `fx`, `lfo` | one drawing implementation |
+| `packages/dksample` | WAV, native sample format, hashing | `samples`, host tools | one implementation per format |
+
+A leaf crate is created at the second real use, never before (decision 2). Its home is "compiled into L3"; it has no provider identity and no lifetime.
+
+### Who may call whom
+
+| Caller \ callee | Module (L4) | Service (L3) | Core (L2) | L1 tables | Firmware (L0) | Static library |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Module** | no (a module never calls another module; it goes through a service) | A: SDK or declared import | A: core imports of the SDK | no | no (never names an anchor, layercheck rule 3) | linked statically, the SDK |
+| **Service** | `ModuleCallback::call` via the core only | A: declared import, hard or soft; never hooks, statics, anchors | C: `CoreApi` only | through an adapter (`RowTable`, `rows_info`) | via `dk_fw_*` imports in the `dks` glue; never in the logic crate | link |
+| **Core** | `ModuleCall::run` (the one entry) | B: `ProviderRow` parts, hooks and fills | itself | platform interface | via `platform.rs` and `fw.rs` only | link |
+| **L1 platform** | optional `dk_app_*` symbols for apps | none (rule 10: names no service) | exports | itself | hooks, anchors | link |
+
+Layercheck checks the rows it can see (`docs/ARCHITECTURE.md:229-259`: roles, sources, objects, arrows inside the runtime, the boundary, de-naming). The rows it cannot see today, and that this document asks to be checked when the move that creates them lands: a service logic crate imports no `dk_fw_*` symbol; a service crate that links a facet impl for a device it is not built for fails the build (device-facets E1 to E5); a module never enters module code from a service (M5).
+
+## A4. Owned objects and views onto stock
+
+The firmware owns the project, bank, pattern, trig, p-lock, kit and Sound. Our code owns what digikit adds: modules, machine types and rows, effect records, chain placements, LFO shapes, shortcuts, the sample pool, `.dkp` data, the card store and the device facts [read, code study]. Every noun is one of two kinds.
+
+- **Owned by us.** One owner type holds the state, private, with verb methods: a `Registry`, a `Collection` member, an `Instance`, a pool entry.
+- **View onto stock.** A facet trait with narrow typed reads, implemented per device over port values. It keeps no state beyond one snapshot and writes only through stock setters.
+
+The pattern already works. `PatternFields::read` takes the pattern pointer once and reads four fields from that one record, so a pattern swap between two reads cannot give a torn answer (`services/sequencer/src/pattern_fields.rs:21`, implemented in `services/sequencer/dks/src/pattern.rs:36-61`), and `TracksFacet` is the same shape (`tracks_facet.rs:16`, #1235). Where the rule is missing, each consumer repeats the kit and Sound address arithmetic: core (`runtime/core/src/rs/src/stock_kit.rs:11-28`), the fx service (generated `kit_ptr` and `array_off`, `services/fx/src/fxpage/tables.rs:7-20`, plus `fxsend/layout.rs:17` with a firmware constant), a regression test (`tests/regression/runtime/fx-track-ui.ts:45-65`) and a Python helper with DT2-only literals (`tools/control/emu_session.py:919-920`).
+
+**Rejected: a full domain model** (Pattern, Trig and Kit types in our code). It would be a second copy of stock state with no consumer, and the DN2 and Syntakt layouts are mostly unread [open]. What would change this: a feature that must hold stock state across a pattern swap, or own a serializer.
+
+### Who owns what
+
+| Noun | Owner type | Crate | Kind | Part |
+| --- | --- | --- | --- | --- |
+| Module registry, record kinds | registry walker; one owning service per kind | `runtime/core`; services | owned | L2 mechanism, L3 meaning |
+| Machine, parameter, page | `Machines`, `RowTable` | `services/machines`, `services/rows` | owned | Registry, Instance, Composition |
+| Effect record, attachment | `Fx`; `Effect`, `Attachment` (new) | `services/fx` | owned | Instance |
+| Route, placement, wish, planner | `dkchain::{Route, Placement, Wish, Planner}` | `packages/chain` | owned (pure) | static library |
+| Knob turn rule, UI interaction behaviours | `TurnCurve`, `KnobMotion`; `ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent` (draft PR #1232) | `packages/dkcontrols` | owned (pure) | Parameter model |
+| Machine page composition | part of `Machines` (app-level, built from UI components) | `services/machines` | owned | Composition |
+| Waveform fetch and retry rule | status classes in, actions out (ask for window, show NO DETAIL, show peaks) | `services/samples` logic, a leaf crate at the second use | owned | Registry/Instance of samples |
+| Waveform zoom feel | `KnobMotion` with a device-data curve | `packages/dkcontrols` | owned (pure) | Parameter model |
+| LFO shape | `Lfo` (shapes) | `services/lfo` | owned | Collection, Registry |
+| Mod matrix (`Modulator`, `Assignment`) | one owner: the mod matrix (shortcuts.md 8.17 [open]); parts new | `services/lfo` or a successor [open] | owned | root of a new service |
+| Trig pipeline, step masks, pass clock, track owners | `TrigPipeline`, `StepMasks`, `PassClock`, `TrackOwners` | `services/sequencer` | owned overlays | producer, Registry |
+| Shortcut, action | the action registry owner (one) | `services/shortcuts` | owned | Registry |
+| Pool entry | `Samples` (`Tracks` renamed `Entries`) | `services/samples` | owned | Collection, Instance |
+| `.dkp` data | `ProjectService` | `services/project` | owned | root |
+| Card store | store format | `dkrt_sdk::store` | owned | L2 |
+| Device facts | data files; one reader per language | `devices/*.toml` | data | data |
+| Pattern fields, track record | `PatternFields`, `TracksFacet` | `services/sequencer` | **view** | Adapters |
+| Trig, p-lock, condition, play state | views, arriving with a consumer | `services/sequencer` | **view** | Adapters |
+| Kit, Sound | `KitView`, `SoundView` over `ParamStore`, `FxParamStoreFacet` | one generated layout beside `DeviceProfile` in `dkrt-abi` | **view** | Adapters |
+| Project, bank, song, tempo | no type; an index type or a port anchor at first use | none | none | none |
+
+### The collections principle
+
+Most of what a service shows is a **list whose members some come from the firmware and some from us**: the machine list, the FX slots, the LFOs of a track, the pages of a machine, the pool entries. The principle: *each such list is a Collection with one interface; each member is backed by stock or owned; changing who owns a member swaps its backing and nothing above the Collection changes.*
+
+| Case | Backing today | Backing after | What callers see |
+| --- | --- | --- | --- |
+| machines (module machines among stock types) | `Source::Owned` members inserted by `order(stock, positions, first, list)` (`list.rs:16`) | the same | the same list |
+| Syntakt SRC pages beside the DT2 and DN2 native pages | two code paths (the `source_key` click against the `native_page` hooks, `services/machines/dks/module.toml:105-226`) | one `PageList`, two impls of one facet | one page list |
+| FX slot: a stock effect replaced by an owned one | the effect is column `k` of four statics | `Effect(k)` over `Source::Owned`; the stock slot is `Source::Stock(n)` | `slot.attach`, `value`, the same |
+| LFO 4 beside the stock 3 | does not exist | `Source::Owned(slot)` in the LFO collection | the page asks for "the LFOs of a track" |
+| Sample entry: card pool against the store | `Backing::{Card, Store}` with a `match` in 7 methods (`backing.rs:17-148`) | `SamplePool` facet, one impl per backing | the module's `dk_sample_pool_*` calls |
+| Tracks | all stock | all stock, with owned overlays | unchanged |
+
+This is why the design is **versatile**: adding an owned LFO or moving an effect from stock to owned is a backing change plus the parts that already exist, not a new path through the service. It is also why it is **cohesive**: the interface of a collection is one place a reader learns.
+
+### Producers
+
+An LFO, an envelope, a generator and the trig pipeline have one shape. Each is an **owned producer**:
+
+| Part | Meaning |
+| --- | --- |
+| Function | a pure rule over a phase or step: shape math, generator pattern, a trig pipeline stage |
+| State | owned: phase, depth, pass counters, per-track claims |
+| Clock facet | where the tick comes from: the UI loop, the sequencer pass, a DSP block |
+| Sink | where the value goes: a parameter view (`ParamStore`) or a pipeline stage |
+
+The sequencer follows it. `TrigBuild` is a **view** of one stock builder call (`services/sequencer/src/trig_build.rs:28-46`), not a producer; the producer is `TrigPipeline`'s stages. The owned parts are `TrigPipeline` and the overlays `StepMasks`, `TrackOwners` and `PassClock`. "Overlay only" (sequencer-change decision 5: rules never write the pattern) is the owned-versus-view rule. Data reaches resident code the way mantra does it: written from a task, applied by resident code. Trig and lock views have planned consumers (M2 note edits, bake 12.10, the LEDs 12.5), so they arrive as views in `services/sequencer` at that time, still not a domain crate.
+
+Agreed with the sequencer session: the Syntakt track length becomes a declared `[capabilities]` entry at facet step 4, with `E_NOT_FOUND` only as a guard and 16 as the fallback from device data (the values are declared for dt2 and dn2 only, `ports/fw/sequencer.toml:148,211`; plan 12.1 chose `E_NOT_FOUND`, which conflicts with device-facets R3). The Syntakt FX track is `TracksFacet` data. Repeat and Create anchors are dt2-only (`ports/fw/sequencer.toml:74-90`): one capability per Repeat and Create stage.
+
+### Room for what we do not own yet
+
+| Concept | Future slot | Through | Avoid now |
+| --- | --- | --- | --- |
+| Bank | none (addressing) | an index type in the pattern view | keying our data by pattern RAM address |
+| P-lock | sequencer `Locks`, part of Change edits (M2), not its own pipeline stage (overlay; writes via bake) | `PatternWriteFacet`; parameter identity by code | identifying parameters by page position |
+| Trig condition | sequencer `Change` rule words | stock state as a read-only view | calling the stock evaluator (sequencer-change 2.3, pass counting) |
+| Kit contents | `KitView`, `SoundView` | `ParamStore`, `FxParamStoreFacet` | new raw `kit_ptr` walkers; undeclared use of kit spare bytes |
+| Play state, tempo | sequencer `Transport` view | port anchors (dt2-only today) | "transport" meaning upload in new code |
+
+### One owner for each duplicate
+
+| Duplicate | Owner | Note |
+| --- | --- | --- |
+| Route (six spellings: `dkchain::Route`; fx flags and constants `fxsend/layout.rs:4-6`, `fxsend/route.rs:11-48`; `sdk/decl/page.toml` `DK_ROUTE_*`; `DkEffectRow` masks `dkupload-core.ts:834-843`; `sharc-rig-kit/src/fx.ts:66-67`; `workbench-core/src/calibration/effects.ts:4`) | `dkchain::Route`; fx links `dkchain` (chain P3); TS constants generated into each consuming package | `sharc-rig-kit` depends only on `@digi/signal`, so it gets a generated file; no `chain.gen.ts` exists yet |
+| Kit and Sound layout | one generated layout plus one `locate` beside `DeviceProfile` in `dkrt-abi`; a leaf crate at the first consumer outside the runtime | TS reads through the parameter observer, not memory walks |
+| Track count | `[digikit] tracks` only | remove the literals `fx.ts:51` and `fxsend/layout.rs:10` |
+| "Track" for a pool entry (`runtime/core/sdk/src/sample_tracks.rs:1`: "the code still says track for an entry") | rename the Rust internals to `Entry`; no SDK symbol changes | S1 |
+| Device-facts readers (four, no shared validator, `docs/design/device-data.md:36-49`) | one Rust reader crate (the `dkports` pattern) for patchkit and the emulator; `@digi/devices` the one TS reader; Python RE-only | `workbench-devices.ts:1-3` keeps workbench facts out of `devices/*.toml` on purpose (every device test keys on those files): leave it |
+| Parameter model (kinds, range, turn, text) in `machines` and `fx` | `dkcontrols` + `dkrt_svc_rows::builder` | F6 |
+
+The glossary, the per-device difference table and the signal paths are in the Appendix.
+
+## A5. Code paths and lifecycles
+
+Notation: `A -> B: fn()` is a call; indented lines are inside the callee. `[read]` names a function that exists on this branch with its file; `(new)` is a function or part this proposal adds; `(today)` marks the code the new step replaces. The participants are `L1`, `L2`, the service root `S`, its parts (`Registry`, `Instance`, `Param`, `Comp`, `Adapter`), `M` (a module) and `FW` (stock firmware).
+
+### A5.1 Boot and service start
+
+```text
+ L1 installer (core/expansion)   at reset: copies patched-in code, installs the platform hooks (boot, UI loop, MIDI)
+ FW  ui_loop hook -> L2 boot::run(env)                                   [read] runtime/core/src/rs/src/boot.rs:182
+   L2: reads the selection, decides the level (safe mode: no package loads, entries keep their stock fallback)
+   L2: stage 1 (system package) -> load_package, start_package           [read] ARCHITECTURE s"Stage 1"
+   L2: PackageGraph orders the packages from their header tables: services come up before consumers; a refused package skips its dependents
+   for each SERVICE package, in graph order:   place, link, start, claim, install, activate, attach
+       L2 -> S: Provider::declare(&mut Declarations)                     resources and entries checked against the header
+       L2 -> S: Provider::start_in(core, &mut slot)                      state made IN PLACE, never moves again
+           S: (new) builds its parts in the slot: Registry::new, Collection::new, ParamModel::new, ...
+           S: Adapter::start(core)  fails loudly on a device without an impl (E_REG_DEVICE, E_NO_REGISTRY, E_NO_DSP)
+       L2: installs hooks and slot fills (relay site, direct hook, platform-table rows) for the service
+   once every service of the selection is up and no module is loaded:
+       L2 -> S: Provider::settle(core, &SettleCtx)                       [read] machines.rs:456  once per boot
+           S -> Registry::settle: plan sticky type numbers; read settings key `machines.types`
+   for each MODULE of the selection: A5.2
+ every UI pass:
+   L2 -> S: Ticker::pre_tick(core, phase)      outside the owner (sequencer: PassClock::poll, EARLY)
+   L2 -> S: Ticker::tick(core, phase)          inside the owner, phases EARLY .. LATE (fx: LATE polls pages and routing)
+```
+
+What this shows: **start is one entry per service, state is made in place, and a device without an impl fails at start with a typed code,** which is device-facets R3 applied: today `Sequencer::start_in` already refuses a core whose device is not the facet's (`sequencer.rs:160-167`).
+
+### A5.2 A module loads and registers
+
+```text
+ L2 PackageManager (load of a module) -> Loader                             [read] package/loader/{check,load,commit}.rs
+   Loader: check head, imports, body                                      refusals are named; nothing is placed yet
+   for each record kind the module writes:  owner = the service of the kind (one)
+       L2 -> S: Records::validate(kind, bodies, report)                  [read] pure; also run by `patchkit records --check` with no device
+       L2 -> S: Records::scratch_bytes(core, &keys) -> usize             pure over the module's header counts
+   Loader lends a scratch block; places the image; links
+       L2 -> S: Records::begin(core, module, &keys, scratch)             S lays its collection over the block
+   L2 runs the module's init (ModuleCall: the module is the running source)
+       M -> S: dk_machine_add / _add_page / _page_add_param ... (A)      builder calls; the Gate keeps the first error, later calls get the placeholder
+   L2 -> S: Records::commit(core, module, &ModuleCommitCtx)              PREPARE, WRITE, DECLARE passes: collection lowered to records
+   L2 -> S: Records::check(core, step, &CheckCtx)                        validation over the block the services wrote; writes nothing
+   L2 -> S: DspPart::check_sections / check_rows / check_types / admit / claim ... loaded      [read] parts.rs:56
+   for each provider the module needs, in table order:
+       L2 -> S: Provider::attach(core, &Consumer)                        rows are reserved here
+   for each record in file order:
+       L2 -> S: Records::apply(core, kind, body, &Consumer)
+           S: (new) Registry::check(cand)        -> Err(Refusal): the whole module is refused, S undoes via detach
+           S: (new) Registry::mint(rec)          -> Slot                  number and row; same key, same Slot
+           S: (new) Instance::attach(slot, ..)   plan / claim / publish   (A5.8)
+           S: (new) Collection::insert(at, Source::Owned(slot))
+```
+
+What this shows: the loader and service **already split a load into pure steps (`validate`, `scratch_bytes`, `check`) and effectful steps (`begin`, `commit`, `apply`)**. The proposal puts the same split inside `apply`: `check` and `plan` write nothing, `claim` is undoable, `publish` cannot fail. A refused module leaves the service as it found it, and `detach` for a consumer attached in part is a no-op (contract suite case 3, TESTING "Service contract suite").
+
+### A5.3 Placing a machine on a track: mint, attach, callbacks
+
+Two things happen at two times, and only the first is ours.
+
+```text
+ (1) MAKE THE MACHINE AVAILABLE   at module attach, from A5.2
+   S: Registry::mint(machine record)    -> Slot       sticky type number from `machines.types` (assign.rs); a MISSING placeholder if parked
+   S: Instance::attach(slot, ..)                      writes the machine, page and parameter rows through the Rows facet
+   S: ModuleCallback::of(core, owner, f, arg)         [read] module_callback.rs  keeps the click action of a row (record applied at load)
+   S: Collection: the machine list now holds Source::Owned(slot) at its position (list::order, list.rs:16)
+
+ (2) THE USER PLACES IT           stock firmware, on a track
+   FW: machine list getter -> hook dks_list_getter(slot)             [read] dks/src/fw.rs:259  builds the list from rows and stock order
+   FW: selects type n for track t: writes the Sound's machine byte     STOCK write; we hold no per-track Machine state [inferred]
+   FW: page count / descriptor / draw hooks -> dks_native_page_count, dks_native_descriptor, dks_native_draw     (A5.5)
+   FW: a click on a module row -> hook -> Slots::queue_click(view, code, track)      [read] fw.rs:150
+   L2 UI pass: Ticker::tick -> click_tick -> m.take_click()   then OUTSIDE the owner:
+       (today)  Click::run()  transmute(callback) ; call(track)                    [read] slots.rs:48-62   enters module code from the service
+       (M5)     ModuleCallback::call(core, index) -> CoreApi::call_module -> L2 ModuleCall::run -> M's action(track)
+   M: action may call dk_machine_param_get / _set (A): they enter the owner, which is idle again
+```
+
+What this shows: **a service never enters module code itself.** The instance decides when (the click was queued by a hook and taken on the UI task); the core calls. Part (2) is firmware behaviour we observe through hooks and tables; saying more about what the firmware does on placement is [open] until a read supports it.
+
+### A5.4 A knob turn on a module page: hook, service, parameter model, storage
+
+Today (`[read]`):
+
+```text
+ FW encoder event -> hook dks_page_turn(view, ev)                        [read] services/machines/dks/src/fw.rs:179
+   S: DK_SVC_OWNER.with(|m| m.clicks().page_turn_input(view, ev))        ends the click flow (owner)
+   Comp: crate::native::turn(view, ev)                                   native page handler, OUTSIDE the owner; consumed => return 1
+   row_turn(DkFw::new, view, ev)                                         [read] fw.rs:197
+     decode ev: enc = word(ev,0xc)-1 ; counts = word(ev,0x10) ; coarse = byte(ev,0x14)       <- firmware layout in service glue
+     step 1  owner: m.has_rows ;  Fw: leaves_turn_to_stock, param_code(view, enc)
+     step 2  owner: m.row_range(code)             = Steps::range                              [read] steps.rs:51
+             Fw: view_track, object(view, code, track), page_value(view, code)
+             owner: m.row_turn(code, counts, coarse, now)  = Steps::turn -> dkcontrols::KnobMotion::turn   [read] steps.rs:56
+             Fw: store(obj, code, raw, track)     the stock setter: value, p-lock, LFO and CC routing, save
+```
+
+Proposed (M4, facet step 1):
+
+```text
+ FW encoder event -> hook (asm)                                           firmware glue only
+   Adapter: decode(ev) -> TurnInput { counts, coarse } , enc            the ONLY place that knows ev+0xc, +0x10, +0x14
+   S: Machines::on_turn(core, &input, &impl View) -> Turned              (new) host-testable over a fake View and FakeCore
+        Instance: code = SourcePage::param_code(view, enc) ; range = ParamModel::spec(code)
+        ParamModel::turn(code, input, now) -> Option<raw>                the rule (dkcontrols), no firmware type in sight
+   Adapter: ParamStore::write(track, code, raw) -> Result<(), Unsupported>        storage stays stock; the stock path keeps every row we do not own
+```
+
+The turn rule is the same arithmetic on every device. The change moves **where each piece of knowledge lives**: the event layout in the adapter, the rule in the parameter model, the storage behind the facet. The fx knob has no turn path of its own today (stock float knobs); fx-host step 4 gives it one through the same `ParamModel::turn` if the encoder anchor is found [open].
+
+### A5.5 A page draw
+
+```text
+ FW view draw -> hook dks_native_draw(view, canvas)                     [read] dks/src/native.rs:479
+   Adapter: fw_page(view) -> (View, Option<NativePage>)                 read from the firmware BEFORE the owner is entered
+   Comp: PageTable::selected(&view) -> &NativePage                      [read] native_page/table.rs:149
+   Comp: draw_page(page, v, surface, stock, clipped, content) -> Draw    [read] native_page/paint.rs:67 ; 0 resumes the stock draw, 1 drawn, 2 overlay
+       Content::draw(page, state, canvas)                               [read] view of the module's draw callback:
+           (today) transmute(page.draw()) ; f(arg, canvas_bytes, state_bytes)       native.rs:398-420   enters module code
+           (M5)    ModuleCallback::call(core, index)                      the core enters; canvas calls come back through dk_canvas imports
+       Canvas<S>::text / fill_rect / blit  ->  Surface::text, ...        [read] surface.rs ; FwSurface = stock draw routines
+   an overlay page: dks_native_overlay(view, canvas) after the stock draw
+```
+
+The draw runs in the firmware's UI task with the owner idle; it takes no allocation (`CLIPPED` and `BITMAP`, about 6.8 KiB of statics). A fake `View` and `Surface` run it on the host (`native_page/fake_firmware.rs`).
+
+### A5.6 An FX route switch, insert and send
+
+Today `[read]`: a pick **reloads the module**.
+
+```text
+ UI: SETTINGS row FX ROUTING -> Ui callback -> Routing event (Reentry queue)           [read] routing.rs, dks/src/ui.rs
+   S: Routing::pick_effect -> the routes the effect may take now (fxsend::effect)
+   S: Routing::pick_route(core, ui, index)                                              [read] routing.rs:278
+        fxsend::save_route(core, row, route)       settings `fx/route/<module id>` FIRST
+        CoreApi::live(LIVE_RELOAD, module_path)    queue the reload of the effect's module        (E_BUSY: write the old value back)
+   L2 reload job: CHECK -> QUIESCE -> UNLOAD -> LOAD -> DSP -> DONE                     [read] ARCHITECTURE s"Package lifecycle"
+        UNLOAD: DspPart::clear (row's pc to "free": the chain skips it) ; Provider::detach -> fxpage::remove, send cell released
+        LOAD:   A5.2 -> fxpage::apply (page row, kit seed, list, fxsend::apply_row: route read from settings, cell leased)
+   S: Ticker::tick(LATE) -> routing::poll -> poll_job: the toast when the job ended
+```
+
+Proposed (F2 to F5, fx-host steps 1 and 2): the route is a **Placement** the planner decides, and a change is one verb.
+
+```text
+ UI -> Routing::pick_route(index)
+   Effect::set_route(core, f, Route::Send) -> Result<(), RouteRefusal>
+       Planner::swap(&chain, &placement, route)          [read] packages/chain/src/planner.rs:66 -> Placement (effect, row, cost unchanged)
+       Attachment::attach(placement)                      idempotent: same Placement is a no-op; different = detach then attach
+           plan:    FxRoutesFacet::cells(), routes()      does the device have a send cell? (a refusal is the visible one, A5.8)
+           claim:   FxRoutesFacet::attach(row, Route)     one resource; its undo = detach(row)
+           publish: FxLinkFacet::push(row, ..) ; settings fx/route/<id> saved LAST
+   no module reload                                       [open] the model allows it; the DSP side of the swap is unread
+```
+
+The route has six spellings today (A4); the proposal has one, `dkchain::Route`, generated into the TS consumers. **What is [open]:** whether a swap can skip the module reload; if not, the proposal still removes the six spellings and the hand mapping, and the reload stays.
+
+### A5.7 A module unloads: detach, park, carry
+
+```text
+ L2 PackageManager (unload of a module)  consumers first, then the target, then orphan services nobody pins   [read] ARCHITECTURE s"Package lifecycle"
+   L2 -> S: DspPart::clear(core, module)        voice or effect row freed first (machines: the row is parked as a placeholder, the number held)
+   L2 -> S: Provider::detach(core, consumer)    IDEMPOTENT; also for a consumer never attached or attached in part
+       machines (today): unload::remove(core, reg, owner, parking, clicks, glyphs, pages)   &       fx (today):       routing.effect_gone(owner) ; fxpage::remove(core, owner)             [read] fx.rs:74-80
+       sequencer:        SkipClaims::release ; PassClock::forget ; TrackOwners::release -> drop_track   [read] sequencer.rs:170-178
+       lfo (today):      graph::retract (picture FIRST), shapes::free, wave::sync_range         [read] lfo.rs:145 (order matters; L2 gives it one owner)
+       (new, all)        Instance::detach(slot) -> Registry::park(slot) (the number is held) or Registry::retire(slot) -> Collection::remove
+   the module's image is freed; ModuleCallbacks the service kept are dropped BEFORE this point (detach drops them)
+   a callback the core still holds is refused by generation (E_NOT_FOUND), never run
+ service RELOAD (a new .dks version):  old S: State::export(core, out)  ->  runtime holds the bytes  ->  new S: State::import(core, Some(bytes))
+       machines: Carry (sticky map)   fx: none, knob values stay in the kit array, route and send in settings   [read] fx.rs:73 comment
+```
+
+What this shows: unload is the mirror of attach, and **two places had to agree on an order** (lfo: picture before table on detach, published last on apply). One `Instance::detach` per part gives the order an owner, so a host test can assert it.
+
+### A5.8 A failure mid-apply rolls back
+
+Today (fx, `[read]`): an apply is a walk of seven jobs ending in two calls that cannot fail back.
+
+```text
+ Records::apply -> fxpage::apply(core, owner, body, glyphs)             [read] fxpage/apply.rs:14
+   decode, lease parameter rows, write the page row, seed the kit, ... s.owner[k] = owner       (:118)  <- owner set BEFORE the last steps
+   rebuild_list(core, inf)                                                                      (:119)
+   fxsend::apply(core, k, owner, tab) -> apply_row: release, routes_of, claim_cell ...
+        the table refuses the row:  s.row[c] = 0 ; s.cell[k] = 0 ; s.route[k] = 0 ; used -= 1 ; release_cell      [read] fxsend/apply.rs:126-133
+        => the effect stays on the master; NOTHING is shown, the apply returns OK                  (silent downgrade)
+```
+
+Proposed (F3, M3):
+
+```text
+ Records::apply -> Instance::attach(core, rec, at)
+   plan(rec)    -> Plan                  reads only; Err => nothing was written
+   claim(&Plan) step 1: lease parameter rows        undo[0] = give_back_knob_rows
+                step 2: claim the page row          undo[1] = release page row
+                step 3: claim the send cell         ... FAIL (refused by the table)
+                  => run undo[1], undo[0] in reverse ; return Err(Refusal::NoSendCell)      state == state before plan
+   the root maps Refusal to a Status ; the module's load is refused ; S::detach is a no-op for it
+   publish(Claimed): list rebuilt, glyphs registered, owner word LAST     cannot fail
+```
+
+The visible change is the refusal: where fx silently kept an effect on the master after the table refused a send cell, the load now fails with a named status and the module shows as unavailable (decision 15). It is the one behaviour change in the migration that a user can see; everything else keeps today's outputs.
+
+### A5.9 The extra LFO (future; every step [open] until the reads of Part C)
+
+An LFO of our own is owned by us: the stock slots are fixed per track in the Sound [inferred]. The shape is the producer of A4: function, state, clock facet, sink.
+
+```text
+ owner: ModMatrix root (the ONE owner, shortcuts.md 8.17 [open]) ; LFO collection = its source part ; Assignments + sink = its root's
+ create:  user or module  -> ModMatrix::assign(source: Modulator, target: (track, param code)) -> Result      Registry::mint
+          Modulator state (rate, sync, depth, phase) saved in PROJECT DATA unless spare kit bytes are proven safe [open]  -> ProjectSink (soft import)
+ run:     tick source -> ModClock::on_tick(core, phase)                          [open] UI loop, sequencer pass or a DSP block: decided by the read
+            for each Modulator: value = Shape::interp(phase) * depth             [read] shapes.rs `interp` stays pure, shared with Shapes
+            ParamSink::add_offset(track, code, offset)                           [open] a stock sum point? else the owner keeps the BASE value
+ stop:    detach: Registry::retire, Collection::remove(Owned(3)) ; saved state persists
+```
+
+Decided first: **base versus modulated value.** Modulation must not overwrite the user's base value, so either the stock path has a second entry point for an offset or `ModMatrix` keeps the base itself and writes base plus offset. Today the blockers are named: the lfo service owns only shapes (`services/lfo/src/lfo.rs:24-36`), `graph.rs` ties shapes to the MOD page tiles, parameter writes work only inside a click (`services/machines/src/paramapi.rs:1-5`), and the tick never reaches service code (the firmware's tick reads only the `lfo_waves` cells). This is a plan of its own and not part of the migration; decision 16 names the owner now and builds later.
+
+# Part B: why this design
+
+## B1. The problems it solves
+
+Evidence is from the five service maps and the earlier studies, re-read on this branch. "Fixed by" names the move in Part C.
+
+| # | Service | Problem | Evidence | Fixed by |
+| --- | --- | --- | --- | --- |
+| 1 | machines | One owner holds registry, instance, parameter, page, click and peer state in 13 fields; every part reaches the others through `&mut self.field` lists; attach and detach pass 7 to 9 sibling parts | `services/machines/src/machines.rs:39-63`, `:395-441`; `apply.rs:59-69` | M1, M2 |
+| 2 | machines | `fill_rows` does registry, instance, parameter, page and firmware row writes in one walk | `apply.rs:59` | M2, M3 |
+| 3 | machines | Six `*_for_test` methods are a second API on the owner, in product code | `machines.rs:140-184` | M2, M3 (tests move to interfaces, D2) |
+| 4 | machines | The turn rule is reachable only through firmware types: `row_turn` parses the hook event (`ev+0xc`, `+0x10`, `+0x14`), looks up the code and range, applies the motion and stores | `services/machines/dks/src/fw.rs:197-257` | M4 |
+| 5 | machines | A device switch in disguise: `cfg(feature = "peer-audio")` in behaviour code and two `service!` declarations; an anchor of 0 becomes a silent no-op | `machines.rs:61,82,361,365,383,493,517`; `dks/src/lib.rs:21,50`; `dks/src/guard.rs:6` | facets step 1 |
+| 6 | machines | The service enters module code itself, so the core's running-source and generation checks do not apply | `slots.rs:48-62`; `dks/src/native.rs:398-433` against `docs/ARCHITECTURE.md:144-148` | M5 (decision 18) |
+| 7 | fx | No instance and no registry: "one effect" is column `k` of `FxpState`, `SendState`, `FxRows`, `VIEW`; the owner holds a builder, a guard log and popup state, and no effect state; `remove` clears three statics by hand | `fxpage/state.rs:9-54`, `fxsend/state.rs`, `rows.rs:13`, `fx.rs:15-21` | F2 |
+| 8 | fx | Apply is not transactional and ends in a silent downgrade: the owner word is set before `rebuild_list` and `fxsend::apply`, so a failure there cannot roll back; a refused send cell leaves the effect on the master and the apply returns OK | `fxpage/apply.rs:118-120`, `:82`; `fxsend/apply.rs:126-133` | F3 |
+| 9 | fx | The route has six spellings and `services/fx` does not link `dkchain` | `fxsend/layout.rs:4-6`, `fxsend/route.rs:11-48`, `sdk/decl/page.toml`, `dkupload-core.ts:834-843`, `sharc-rig-kit/src/fx.ts:66-67`, `services/fx/Cargo.toml:11-16` | F5 |
+| 10 | fx | Files hold three to five concepts (`builder.rs` 695 lines, `dsp/mod.rs` 578, `routing.rs` 504), and `fxpage` and `fxsend` call each other (`fxsend::name_hash` and `module_hash` from `fxpage/apply.rs:96,138`, `fxpage::page_owner` from `fxsend/effect.rs:46`) | file lengths; `fxsend/naming.rs`; `fxpage/list.rs` | F1 |
+| 11 | fx, machines | The parameter model is built twice: 16 overlapping concerns (collection types, sizing, lowering, record rule, text check, range, glyph, row lease, parking, ...); only machines owns a turn | fx map s4; `services/machines/src/steps.rs` | F6 |
+| 12 | fx | Kit and Sound layout is read by four readers; the track count is a literal; the device table is a fixed `[DeviceFacts; 2]` | `fxpage/tables.rs:7-20`, `fxsend/layout.rs:10,15`; `runtime/core/src/rs/src/stock_kit.rs:11-28`; `tests/regression/runtime/fx-track-ui.ts:45-65` | F4 |
+| 13 | lfo | One fact (a shape) in three parallel stores (`SHAPES`, `Waves` lease, the graph slot), kept equal by two functions that must agree on an order | `services/lfo/src/records.rs:136-197`, `lfo.rs:145-160` | L2 |
+| 14 | lfo | `graph.rs` mixes pure tile raster with the static slot store and the hook entry; `records.rs` is a constants file for the whole crate | `lfo/src/graph.rs:33-95` against `:97-182`; `services/lfo/src/records.rs:27-40` | L1 |
+| 15 | samples | `Backing` is a closed enum with a `match` in seven methods, up to ten arguments each | `services/samples/src/backing.rs:17-148` | S2 |
+| 16 | samples | A device branch in the owner decides whether "no backing" is an error, against the header that says services never branch on kind | `samples.rs:219-221` | S2, facets step 2 |
+| 17 | samples | `table.rs` holds two concepts (entries, 1-390; nine `pool_*` exports, 395-543); the `Device` adapter sits in the file of `Tracks` | `table.rs:395`; `tracks.rs:347-456` | S1 |
+| 18 | samples | `E_CHANGED` has four meanings (stale token, overview not ready, file changed, lease changed); a caller cached "not ready" as final | `store_pool.rs:154`, `table.rs:199`, device-facets s1.2 | S2 (device-facets R4) |
+| 19 | domain | Same noun modelled several times (route x6, kit and Sound layout x4, track count, device-facts readers x4); words collide (track, machine, kit, project, transport, bank) | Appendix glossary; A4 duplicates | decisions 1 to 6 |
+
+Not domain work: `DkSession` (about 85 methods, `packages/dk-session/src/dkupload-core.ts`, 2395 lines) and `packages/patchkit-module`. They are large and worth splitting, but the split is a pure move on its own schedule (decision 7).
+
+### What the sequencer shows
+
+The sequencer is the evidence that the shape works: a root that holds claims and delegates to named owners (`Silence`, `TrackOwners`, `StepMasks`, `PassClock`), one facet over generics (`Sequencer<P, T>`, `sequencer.rs:33`), views that keep no state (`TrigBuild`, `PatternFields`), a producer of pure stages over statics, and `ModuleCallback` for module callbacks. It was built that way from the start; this proposal moves the older services toward it.
+
+## B2. How each part answers a problem
+
+| Mechanism | Problems | How |
+| --- | --- | --- |
+| A root with no logic, parts passed in by the root | 1, 2, 3 | the borrow checker shows what an operation touches; a test builds one part over a fake |
+| A handle over the existing tables (`Effect`, `Machine`) | 7 | an owner for "this member" with no layout change |
+| Plan, claim, publish | 2, 8 | a failure leaves the state as it was; the visible refusal replaces a silent downgrade |
+| One parameter model | 4, 11 | the turn rule has no firmware type in its signature; fx and machines share kinds, roles and turn |
+| Device facets (static dispatch, no defaults, typed `Unsupported`) | 5, 15, 16, 18 | a missing impl is a compile error; a stock gap is a declared capability |
+| The service-surface rule (hard and soft imports) | cross-service reuse | a service uses another's declared, versioned surface without owning its internals |
+| `ModuleCallback` through the core | 6 | one place enters module code, with the running source and the generation check |
+| One owner per duplicate, a leaf crate at the second use | 9, 12, 19 | `dkchain::Route` has one spelling; kit layout has one owner |
+| Pure splits first | 10, 14, 17 | files hold one concept, proved without a device |
+
+## B3. Extensibility: does a plausible next feature fit?
+
+Each scenario names the parts it changes. "Today" is the cost before the moves, "after" the cost once the batch named in the last column has landed.
+
+| Scenario | Parts that change | Today: re-architecture? | After |
+| --- | --- | --- | --- |
+| FX insert or send, switched without a reload | `Wish`, `Planner`, `Attachment`, `FxRoutesFacet`; `Effect::set_route` | Yes: six spellings, a reload per change (chain P3, fx-host 1) | Additive: F2, F3, F5 |
+| Syntakt track FX | `[chain]` site and slots, `fx` capability, Peer impls of the four fx facets | Yes: `DEVICES: [DeviceFacts; 2]` (`fxpage/tables.rs:7`), `TRACKS = 16` (`fxsend/layout.rs:10`) | Data plus facet impls; no service logic: F4, F5, device-facets step 3 |
+| Module p-lock writes | `Locks` overlay in the sequencer; `PatternWriteFacet` if persisted | Overlay additive; persisting needs the service-surface rule | Additive; bake is the soft import |
+| Trig conditions or a builder | `Change` rule words, an event view, port values | Additive; firmware risk [open] | Additive |
+| Fourth device | device file, port, facet impls; contract suites decide | Yes until the facet steps land (also the literal `TRACKS = 16` at `services/machines/src/paramapi.rs:15`) | A device file, a port and impls; a missing impl fails the build |
+| New module kind | one record kind (`sdk/decl`), one owning service with a `Records` part and a Collection | Additive for one owner; blocked when it needs two | Additive; the recipe is A2 |
+| New LFO (LFO 4) | `Source::Owned` member in the LFO collection; `ModMatrix` root, `ModClock`, `ParamSink`, `ModStore`; `Shape::interp` unchanged | Yes: shapes only; no tick, no write path, no state (`lfo.rs:24-36`, `paramapi.rs:1-5`) | Plan of its own: the parts exist (L1, L2, M4, F6) |
+| A second binder (MIDI CC for actions) | one binder owning its input kind; the action registry is unchanged | Additive in the design; the registry moves out of `shortcuts` then | Additive |
+| A new producer (an envelope, a generator) | pure function, owned state, a clock facet, a sink | Not stated anywhere | The producer shape of A4; the sequencer is the reference |
+| A new sample backing (a peer store, a network source) | one `SamplePool` impl and its contract suite | Yes: a third `match` arm in seven methods | One impl, one suite: S2 |
+| Ownership swap (a stock slot becomes ours, or the reverse) | the member's `Source`; the Registry for that kind | Yes: the member is a column of statics | A backing change: F2 |
+
+## B4. Versatile: four directions
+
+**A new module kind.** Add a record kind in `sdk/decl` with one owning service. In the service: a `Records` part that validates and applies; a Registry verb set; a Collection if members have an order; an Instance if members live; the root forwards. The loader and the core change nothing: the core walks generic records and calls the owning row (rule 8, kind-free core). The lfo-shape kind is the smallest worked example today, the machine kind the largest.
+
+**A new device.** The device file (`devices/*.toml`) declares facts and `[capabilities]`; the port supplies anchors; each facet trait gets one impl; each facet's contract suite (device-facets R5) must pass for it. Service logic is untouched. A device that cannot do a thing declares it, and a module that needs it is refused per (module, device) by the packer; if an unsupported path is reached anyway it logs an error event and shows as unavailable. A missing impl fails the build; it never degrades.
+
+**An ownership change.** The Collection's `Source` swaps from `Stock(n)` to `Owned(slot)` or back. The callers, the pages, the module API and the saved data stay. This is how a stock effect can be replaced by ours, how the extra LFO sits beside the stock three, and how a sample entry moves from the card pool to the store.
+
+**Producers.** An LFO, an envelope, a generator and a trig stage share the shape function, state, clock facet, sink (A4). One owner of the shape; the clock and the sink are facets, so the same producer runs on the UI loop, in a sequencer pass or in a DSP block.
+
+## B5. What this deliberately does not do
+
+| Not done | Why | What would change it |
+| --- | --- | --- |
+| A `Collection` trait | the five collections have different members and no consumer iterates across kinds; a trait with one impl each is a second vocabulary | a consumer that iterates over collections of two kinds |
+| `dyn` in a service | each `.dks` is built for one device; static dispatch costs nothing and removes dead arms | a tool that lists all devices (host side only) |
+| A heap | none of the services has an allocator; the undo log, the collections and the handles are fixed arrays | none foreseen |
+| An array of structs for the statics the assembly reads | the DSP and the firmware read `DKRT_FXP`, `DKRT_FXS`, `DKRT_FROWS` at pinned offsets (`ASM_OFFSETS`, `fxpage/table.rs:65-76`); a handle gives the owner without moving a byte | the assembly stops reading them by offset |
+| A domain mega-crate (`packages/domain`) | speculative; chain plan s7 already refuses a framework; leaf crates arrive at the second use | a second consumer of one noun |
+| Full Pattern, Trig or Kit types | a second copy of stock state with no consumer | a feature that must hold stock state across a pattern swap, or own a serializer |
+| LFO seams or a `Modulator` before the reads | the base-versus-modulated question and the sum point are unread | the reads (A5.9) |
+| A new vocabulary lint | `layercheck`, `LEAF_CRATES`, device-facets E1 to E5 and the chain P4 second-spelling lint exist | a violation the existing rules cannot see |
+| A new layer for facets | facets are impls inside an L3 crate that use interface C | never |
+| Moving `DkSession` or `patchkit-module` | not domain work | their own schedule |
+
+## B6. Size and performance
+
+Em's constraint: the change must not move firmware size, in-memory size or performance tangibly. Each form below costs nothing in the steady state, and each step is measured against a budget before the next starts.
+
+| Form | Cost | Why |
+| --- | --- | --- |
+| Handle (`Effect(u8)`, `Machine(Slot)`) | one byte on the stack; 0 resident | a typed accessor over the statics that exist; no layout change |
+| Facet as a generic parameter | 0 per call; code grows only if a large generic is instantiated per facet, so keep the generic parts thin | static dispatch, one impl per device build (`Sequencer<P, T>` is the working instance) |
+| Collection convention, `Source` enum | 0 (no trait object, no vtable); four bytes per member where a list stores a number | a convention over plain data |
+| Undo log of plan, claim, publish | a fixed array on the stack during one load; 0 resident; 0 in steady state | no heap; load-time only |
+| Root forwarding methods | inlined; may move code size either way, covered by the budget | one-line forwards |
+| Pure moves | byte-equal objects, or a size delta of 0 and an identical symbol-size table | no body changes |
+| `ParamModel::turn`, `Ticker::tick` | the same arithmetic; measured as ColdFire instructions per idle second | hot paths |
+
+**The budget (decision 13).**
+
+- A pure move: byte-equal `.dks` per device where the move changes no function body. Inlining and codegen-unit order can shift bytes inside an unchanged function set; the first pure move (F1) measures whether byte-equality holds, and if it does not the compare becomes "size delta not above 0 and an identical symbol-size table" [open].
+- A behaviour or facet step: at most **+256 B** of image and **+64 B** of resident memory per device.
+- Cumulative per service: at most **+512 B** of image and **0** resident.
+- A tick or turn step (M4, F2, F3): ColdFire instructions per idle second within **0.1 %** (`tools/patchkit/pk_digikit_cost.py`) and one paired A/B (`tools/devtools/coupled_ab.py`: the ceiling first, then the pair; the host instruction ratios decide path length).
+- A step that exceeds a bound stops the batch and goes back to Em.
+
+**Baselines on file** [D: read from built `.dks` headers of a main checkout of 14 Dec, not this head; step 0 replaces them]: `fx.dks` 71,924 B (DT2) and 72,596 B (DN2), ColdFire image 52,164 B, bss 5,680 B, DSP section 5,612 B and 6,284 B; `machines.dks` 102.4 KB (DT2), 100.2 KB (DN2), 91.1 KB (Syntakt) in `dist/`; the `out/` copies disagree for DT2 and Syntakt (88.3 KB, 74.3 KB), so which is newest is unknown; `lfo.dks` and `samples.dks` current sizes are unknown (the committed records are stale). Resident statics named in the maps: `CLIPPED` plus `BITMAP` about 6.8 KiB, `Build` about 5 KiB, `Steps` about 2 to 3 KiB, `SHAPES` 32 x 70 B = 2.2 kB, `GRAPHS` at least 14 kB [unmeasured].
+
+# Part C: how we get there, safely
+
+No big-bang. Every step is either a pure move proved without a device, or a step folded into a plan that already exists (device-facets, fx-host-model, signal-chain P3 and P4), proved once per batch. Payoff and confidence, as AGENTS.md asks before work that takes more than a day:
+
+- **Payoff.** Silent failure paths end (a refused send cell, a missing anchor, a device `cfg`); a fourth device or a new module kind becomes data plus one impl; the six services read alike; the tests reach behaviour through interfaces.
+- **Confidence.** High for batch 1 (pure moves, static proof). Medium for batch 2 and 3: they follow plans Em agreed, and the new work is the handles, the transactional apply and the parameter model, each measured against the budget. Medium-low for F6 and S2, which depend on reads that are not done.
+- **Recommendation.** Do step 0 and batch 1 (about 3.5 days, no behaviour change, no device run) now. Then stop and review before batch 2 if the byte-equality and test-ledger evidence of batch 1 is not clean.
+
+## C0. Step 0: the baseline
+
+One clean build of `main` at the start, kept as the reference for every later compare. For each service (`machines`, `fx`, `lfo`, `samples`, `sequencer`, `shortcuts`, `project`) and each device (DT2, DN2, Syntakt where built):
+
+| Record | Source | Used for |
+| --- | --- | --- |
+| `.dks` image, bss and DSP bytes | `packages/dkheader` header words | the size budget (B6) |
+| `size_of` of the owner and the resident statics | a throwaway host print of `size_of` per owner, not committed | the "resident" bound |
+| ColdFire instructions per idle second | `tools/patchkit/pk_digikit_cost.py` | tick and turn steps |
+| `mise run test:ledger` (before) | `tools/nx/test-ledger.mjs` | the coverage check (D4) |
+| `mise run coverage -- --lang rust --project dkrt-svc-<name>` | `tools/devtools/coverage.mjs` (a report, never a gate) | which files the unit level covers before the splits |
+| `DIGI_TRACE=<dir>/` run of one scripted scenario per touched device path | `tools/devtools/trace_compare.mjs` | before and after compare for refactors that touch device paths (M2, M4, F2) |
+
+Step 0 replaces the baselines of B6 that came from an older build. Cost: about 0.5 day, mostly waiting for builds; confidence high.
+
+## C1. The moves
+
+"Kind" is the test posture of Part D: **pure** (static proof only), **seam** (a new owner or seam; characterise first), **behaviour** (output or contract changes; host and assembly tests first), **facet** (a device trait with a contract suite). Estimates are the synthesis's and the plans'; confidences marked [inferred] are mine from the same evidence.
+
+| Id | Move | Kind | Estimate | Confidence | Folds into | Size risk |
+| --- | --- | --- | --- | --- | --- | --- |
+| **F1** | fx: split `builder.rs`, `dsp/mod.rs` and `routing.rs` by concept; drop the duplicate `w` table of `fxsend/layout.rs`; break the `fxpage` and `fxsend` cycle | pure | 1.5 d | high | alone; fx-host step 1 and chain P3 then edit the split files | none (byte-equal expected) |
+| **M1** | machines: split `machines.rs` (546 lines) by part | pure | 0.5 d | high | alone | none |
+| **L1** | lfo: `graph.rs` into `tiles.rs` (pure raster) and a slot store; the crate constants out of `records.rs` | pure | 0.5 d | high | alone | none |
+| **S1** | samples: the nine `pool_*` exports out of `table.rs`; `Device` out of `tracks.rs`; `Track` to `Entry` (Rust internals, no SDK symbol) | pure | 1 d | high | device-facets step 2 (the rename) | none |
+| **M2** | machines: `Instances` and `Registry` as owners with verbs; the `Machine(Slot)` handle; the sibling-part argument lists go | seam | 1.5 d | medium | device-facets step 1 | resident 0; code size within +256 B |
+| **M3** | machines: `fill_rows` as plan, claim, publish; success output unchanged | behaviour | 1 d | medium | device-facets step 1 | within budget |
+| **M4** | machines: `ParamTurn` out of `dks/src/fw.rs`; the event decode stays in the adapter, the rule in the parameter model | seam | 1 d | medium | device-facets step 1 | turn path: 0.1 % instruction check |
+| **Facets 1** | machines facets: `SourcePage`, `ParamStore`, `Rows`, `Voices`, `MachineTypes`, `Draw`; delete `call_if_bound` and the `peer-audio` cfgs of `machines.rs` | facet | 3 to 4 d (device-facets) | medium | device-facets step 1 | first monomorphisation measurement |
+| **M5** | machines: click, draw and event enter module code through `ModuleCallback` | behaviour (safety) | 1 to 1.5 d [inferred] | medium [inferred] | after M2; needs decision 18 | draw path: one core call per page draw [open] |
+| **S2** | samples: `Backing` into a `SamplePool` facet; the Store `peaks_window`; the status classes of device-facets R4 | facet, behaviour | 3 d | medium-low | device-facets step 2 | closed enum to generic: measure both ways |
+| *stop* | **Review.** Evidence: batch 1 byte-equal and ledger-clean, batch 2 measurements, the batch proof | | | | | |
+| **fx-host 0** | the reads: FX encoder anchor, p-lock reach, Ascend RATE on device | read | 1 d | medium | fx-host step 0 | none |
+| **F2** | fx: `Effect(k)` handle over the four statics; the owner gains the instance | seam | 1.5 d | medium | fx-host step 1 | resident 0 |
+| **F3** | fx: transactional `attach` and `remove`; the send refusal surfaced | behaviour (visible) | 1 d | medium | fx-host step 1 | within budget |
+| **F4** | fx: one Kit and Sound layout owner and `locate`; the track-count literals go | seam | +1 d | medium | fx-host step 1; device-facets step 5 | small data |
+| **F5** | fx: route onto `dkchain` (one spelling), TS route constants generated, one fx MINOR with the routes byte | behaviour-preserving, SDK MINOR | 2 to 3 d | medium-high (chain: 80 %) | chain P3 and P4; fx-host step 2 | one repack wave |
+| **F6** | one parameter model for machines and fx: kinds, roles, turn | seam, SDK | inside fx-host steps 2 and 4 | medium-low | fx-host steps 2 and 4 | turn path: 0.1 % check |
+| **L2** | lfo: `Shapes` install and retire as one lifecycle | seam | 1 d | medium | device-facets step 4 | none |
+| *later* | `ModMatrix`, `Modulator`, `Assignment` | plan first | not estimated | open | its own plan | [open] |
+
+New work beyond what the three plans already budget: about 13 days (F1 1.5, M1 0.5, L1 0.5, S1 1, M2 1.5, M3 1, M4 1, M5 1.25, F2 1.5, F3 1, F4 1, L2 1; F5 and F6 are inside chain P3 and P4 and fx-host 2 and 4) [inferred].
+
+## C2. Order, batches and the stop
+
+```text
+ step 0        baseline (C0)
+ batch 1       F1 || M1 || L1 || S1        four PRs, four lanes, disjoint crates; static proof only; no device run
+ batch 2       M2 -> M3 -> M4 -> Facets 1  one lane (same files);  S2 in its own lane (samples is disjoint)
+               M5 after M2, gated on decision 18
+               ONE device proof for batch 2 on the final head (Part D)
+ STOP          review with Em
+ batch 3       fx-host 0, then F2 -> F3 -> F4 (with fx-host 1), F5, F6 (with fx-host 2 and 4), one agent in sequence
+               L2 with device-facets step 4 (lfo and shortcuts and project facets)
+               ONE device proof for batch 3 on the final head
+```
+
+One open step per lane (`tools/devtools/lane.sh NAME [BASE]`), pruned when merged. The four pure PRs can merge in any order. Each PR is rebased onto main and has its own static proof; a batch proof runs on the last head of the batch, not per PR.
+
+## C3. Conflicts and resolutions
+
+| Conflict | Resolution |
+| --- | --- |
+| Two fx MINOR repacks: chain decision 2 ties the routes byte to P2; fx-host decision 6 defers P2; fx-host step 2 is also an fx MINOR | one repack at fx-host step 2 (F5 and F6 together) |
+| `fx_slots` named twice: fx-host s6 `validate` reads `fx_slots`; chain decision 6 moves it to `[chain.slots]` in P4 | P4 updates the rule |
+| fx-host step 1 and chain P3 both rewrite `fxsend/route.rs` and `routing.rs` | F1 splits the files first (pure); F2 to F5 are one agent in sequence |
+| Absent port value against device-facets R3: `FirmwarePattern` returns `E_NOT_FOUND` when the port lacks a field (`services/sequencer/dks/src/pattern.rs:28-34`); `PatternFields` lacks the `Facet` suffix E2 keys on | fixed in device-facets step 4 (the only blocking item) |
+| `machines.rs` is edited by M1, M2, M3, facets step 1 and the design-system plan phase 5 (machines generate pages) | M1 first; then one lane for M2 to Facets 1; phase 5 rebases on the result |
+| `table.rs` and `tracks.rs` are edited by S1 and by S2 | S1 first; S2 starts from the split files |
+| `lfo` files: L1, L2 and device-facets step 4 (`LfoWaves`) | L1 now; L2 with step 4 |
+| The three track-count literals (`fx.ts:51`, `fxsend/layout.rs:10`, `services/machines/src/paramapi.rs:15`) | F4 and device-facets step 5 together |
+
+## C4. Relation to the agreed plans
+
+| Plan | How this document relates |
+| --- | --- |
+| Device facets | The facet mechanism for views. `PatternFields` lacks the `Facet` suffix E2 keys on, and `FirmwarePattern` returns `E_NOT_FOUND` when the port lacks a field (`services/sequencer/dks/src/pattern.rs:28-34`), against R3: both fixed in step 4. The parts of A2 name the places the steps fill |
+| Signal chain (`dkchain`) | The owner of Route and placement; fx adopts it in P3 and P4 (F5). `Attachment` is the Instance's route state |
+| FX host model | Roles and value kinds in the fx service; the layout owner joins its step 1 (F4); the parameter model is shared with machines (F6) |
+| Sequencer change | Overlay only is the owned-versus-view rule (decision 5). 12.8: the device page is the editor and mantra's per-track settings stay its own keys; 12.9: the generator convention, one producer shape; 12.10: bake needs the service-surface rule, as a soft import |
+| Shortcuts (8.8b, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17 [open], not on this branch); modules offer actions through header items (step 2b); default key bindings give a SOFT need on `shortcuts`; the action kind is "command" (glossary) |
+| Design system | The UI layer above the domain; no domain type enters components. Machines own and generate machine pages (phase 5): Composition stays a named part |
+| Extension model | Record kinds with one owner (A3) |
+
+# Part D: the test strategy for the migration
+
+The aim is that a move is proved at the lowest level that can see what it changes, so the device is asked only about facts the firmware or hardware shows. New seams make this easier, because each new owner is testable over fakes. The rules are the ones already in force (AGENTS.md "Checks"; `docs/TESTING.md` "Test levels", "Rules for tests and the gate", "Service contract suite", "Assembly tests", "Move and rename PRs"). Nothing here adds a gate or changes selection.
+
+## D1. Principles
+
+1. **Lowest level that sees the behaviour.** A unit test per owner owns logic and edges over fakes (`FakeCore`, `FakeFw`, a fake facet). The service contract suite owns "load, unload, reload, refuse" (`runtime/core/test-support/src/contract.rs`). An assembly test owns a seam between separately built real artifacts: per seam one case that fits and one typical refusal (`core/runtime:test-assembly`). A device test owns only what the firmware or hardware shows, and its record names that reason (`firmwareOnly`).
+2. **Behaviour through the interface.** A test calls the owner's verbs or the facet's contract and asserts the result. It does not read private state. The `*_for_test` accessors in product code (`services/machines/src/machines.rs:140-184`) go, and the tests that used them are rewritten through the new owners or deleted with the replacement named in the ledger map.
+3. **Characterise before you split.** For a new seam the first commit is a test that pins today's observable behaviour at that seam on the unchanged code. The split follows. A characterisation test that asserts a behaviour stays; one that only duplicates the contract suite is deleted in the last commit and the ledger diff shows it.
+4. **One device proof per batch,** on the final head, with the printed `device proof now` command from `mise run test:changed` (with `--explain` and a minutes estimate sent to Em first). The set is the minimum that covers the facts the batch can change (D3), picked from the facts, not from the gate's selection; if the printout selects more, the project inputs are fixed (AGENTS.md), not the set widened.
+5. **Refactors compare before and after.** `DIGI_TRACE=<dir>/` on both sides and `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR` for a refactor that touches a device path.
+6. **No test of tooling.** Wiring, layout, CLI text, generated-file freshness and constants against themselves are gate commands, not tests (`chain gen --check`, `node tools/nx/test-names.mjs`).
+
+## D2. By kind of move
+
+### Pure moves and renames (F1, M1, L1, S1)
+
+Static proof only. No new test, no device run.
+
+| Check | Command |
+| --- | --- |
+| Moved lines | `node tools/nx/moved-lines.mjs --strict` |
+| Test ledger | `mise run test:ledger` before, `mise run test:ledger -- --after`, `mise run test:ledger -- --diff`: every case unchanged; for a rename, the map file of "Move and rename PRs" |
+| Byte-equal objects | built `.dks` per device before and after the move: byte-equal, or (if inlining moves bytes) a size delta of 0 and an identical symbol-size table [open: F1 measures which holds] |
+| Layers and units | `mise run test:changed` (unit, host, lint, types, `check:layers`); its `rig preflight` line shows 0 problems |
+| Selection replay | a change to targets or gate rules also replays `mise run test:plans` and diffs |
+
+A rename (S1, `Track` to `Entry`) changes no SDK symbol, so no module test is selected. A renamed test follows the move procedure: never mix a move and an assertion change in one commit.
+
+### New seams (M2, M4, F2, F4, L2, Facets 1, S2)
+
+1. **Characterise first.** On the unchanged code, at the seam: for M2 the rows written for a fixture module (`a`, `b`, `a2` of the contract suite) compared through `FakeCore`'s memory (`mem_rows::Memory`), per profile; for M4 the sequence of raw values a series of counts produces from `Steps::turn`; for F2 the page, cell and route state after load and unload of the fixture effect.
+2. **Unit tests on the new owner over fakes.** The owner's verbs are the test surface: `Registry::mint` twice gives one `Slot`; `retire` twice is one retire; `Instance::detach` on an unattached consumer is a no-op; `ParamModel::turn` for each kind against its curve; the parameter-model table of fx-host-model s8 (the Ascend knob 0.04 to 0.30 as a case). A fake facet gives each outcome (a `Unsupported`, a refusal at the n-th call).
+3. **A contract suite per facet,** generic over the trait (`fn suite<F: SamplePool>(make: impl Fn() -> F)`, device-facets R5), run against every device's impl with firmware and peer fakes, plus a small in-memory second impl so the suite is really generic. Each declared capability works; an absent one returns `Unsupported` and nothing else. A new impl passes the suite or does not merge. It is a unit test, so it runs in `mise run test:changed`.
+4. **The existing service contract suite** stays the lifecycle proof for every service (it runs for the DT2 and DN2 profiles in each crate's `tests/contract.rs`); each new owner must leave its cases green: the state after `A` equals the state after `A`, unload `A`, `A`, and a refused commit leaves nothing behind.
+5. **Rewrite or delete the old tests that reach inside:** the six `*_for_test` accessors and their callers in `services/machines`; the host test locks that exist because the fx and lfo owners hold statics (`services/fx/src/test_lock.rs`, `services/sequencer/src/lib.rs:20-22`) stay until the owner holds its state, and are listed in the PR as the reason a test is serial.
+
+### Behaviour changes (M3, F3, M5, S2's status classes, F5)
+
+1. **Host tests first.** For plan, claim, publish: inject a failure at each claim step in turn and assert the state equals the state before `plan`, byte for byte (`FakeCore` memory, settings, the link queue). `FakeCore` needs a way to fail the n-th row write or lease: a small test-support addition made in the M3 commit [open: confirm `mem_rows` and `RowTable` can refuse on cue]. The repeat case: `attach` with the same placement twice is a no-op.
+2. **Assembly tests at the seam,** real built artifacts and no firmware: one case that fits and one typical refusal per seam, added before any device test (TESTING rule b). M3 and F3: a fixture module whose send cell the table refuses, the load is refused with the named status, and the service state afterwards equals the state before. M5: a fixture machine with a click action and a page; the callback runs with its module as running source; after the module unloads, the kept callback is refused (`E_NOT_FOUND`), never run. F5: the route record fits and the unfit record is refused.
+3. **The visible change is a contract, so it is a test:** the refused send cell is a named refusal at the SDK boundary and shows as unavailable (decision 15).
+4. **A PCM pin or a change in how a module sounds goes to Em.** None of the moves in Part C changes DSP output; F5 and F6 change records, not audio, and the assembly and rig tests prove it.
+
+### Facets and the device lane (the batch proofs)
+
+- One device test per behaviour, on every device that has the behaviour (device-facets R6): `devicesOf(has)` reads the capability from `devices/*.toml`; `ALL_DEVICES` is derived; per-device copies (`modules/machine/digikit/shot/tests/syntakt/smp-turn.device.test.ts` and `smp-click.device.test.ts` beside the shared one) merge into one test whose per-device observation (glyph against overlay boxes) is a fixture facet. That cuts the number of device runs per batch.
+- The device runs of a batch are one nx run on the final head: DN2 first, then DT2 (TESTING "One device test file"), the Syntakt where the capability exists.
+
+## D3. What only the firmware shows, and which moves can change it
+
+A device run is justified only for a fact in this table. The first column is what a host test cannot see; the last is the existing test that asserts it.
+
+| Fact only firmware or hardware shows | Moves that can change it | Existing device test (`*.device.test.ts`) |
+| --- | --- | --- |
+| Our hook receives the stock call with the layout we decode: turn event, machine list getter, page draw, click | M4, Facets 1, M5 | `services/machines/tests/native-page/native-page`, `modules/machine/digikit/shot/tests/smp-turn`, `services/machines/tests/rows/machine-own-page` |
+| The stock row stores and loads our value (p-lock, kit save, LFO and CC routing) | M4, F6 | `services/fx/tests/pages/kit-persistence`, `services/fx/tests/pages/signed-knob`, `smp-turn` |
+| The firmware's list and pages consume our rows; a placeholder holds the number | M2, M3, Facets 1 | `services/machines/tests/rows/machine-rows-and-source-page`, `services/machines/tests/lifecycle/lifecycle` |
+| The DSP link accepts our words, route and send cell; a refused cell shows | F3, F5 | `services/fx/tests/send/send-bus`, `services/fx/tests/send/second-send-effect`, `services/fx/tests/send/track-send-kit`, `services/fx/tests/routes/route-persistence` |
+| A reload or unload leaves stock state intact (kit values, the saved route) | M2, F2, F3, F5 | `services/fx/tests/lifecycle/lifecycle`, `kit-persistence`, `route-persistence`, `route-popup` |
+| The pool answers on the card and store backings | S1, S2 | `services/samples/tests/device/samples-live`, `samples-store-live` |
+| The wave table the firmware reads holds our shape | L1, L2 | `services/lfo/tests/shapes/lfo-shape-output`, `lfo-shape-project` |
+| A relay-site trig reaches the pipeline and a Skip drops it | none in this migration | `services/sequencer/tests/device/sequencer`, `sequencer-audio` |
+
+## D4. The table: move, levels, device runs
+
+| Move | Unit | Contract (service or facet suite) | Integration (assembly) | e2e (device) | Device runs |
+| --- | --- | --- | --- | --- | --- |
+| F1, M1, L1, S1 | none new; ledger unchanged | existing, green | no | no | **none** (static proof) |
+| M2 | characterisation, then `Registry` and `Instances` over `FakeCore` | service contract suite green | existing machines load and unload case | no | batch 2 proof, with `DIGI_TRACE` compare |
+| M3 | failure injection at each claim, byte for byte | refused-commit case | one fits and one refusal case | no | batch 2 proof |
+| M4 | `ParamModel::turn` per kind; adapter decode of the event | none | no | `smp-turn` (existing) | batch 2 proof; tick and turn instruction check |
+| Facets 1 | fake facets; start refusal per device | facet suite for each of `SourcePage`, `ParamStore`, `Rows`, `Voices`, `MachineTypes`, `Draw` across Dt2, Dn2, St | per device build: a core without the impl fails `start` | machines device tests move to `devicesOf` | batch 2 proof |
+| M5 | `Instances` fires through a `FakeCore` `call_module`; stale generation refused | service contract suite green | fixture click and page; unloaded callback refused | one click path | batch 2 proof (if approved) |
+| S2 | `SamplePool` contract per impl; status classes (R4) | facet suite across Card, Store | fixtures with a store backing | `samples-live`, `samples-store-live` | batch 2 proof |
+| F2 | `Effect` handle: attach, detach, idempotence | contract suite green | existing fx load | no | batch 3 proof |
+| F3 | failure injection at each claim | refused-commit case | send-cell refusal fits and refuses | `send-bus`, `second-send-effect` | batch 3 proof |
+| F4 | `locate` against each profile | none | no | `track-send-kit` | batch 3 proof |
+| F5 | route mapping through `dkchain`; generated TS constants (a gate command) | contract suite green | route record fits, unfit refused | `route-persistence`, `route-popup` | batch 3 proof |
+| F6 | kinds against curves and formatters | none | the SDK fx MINOR through the packer | fx knob step and text | batch 3 proof |
+| L2 | install and retire order on `Shapes` | contract suite green | existing lfo-shape fixture | `lfo-shape-output` | batch 3 proof |
+
+Reading the table: the moves of batch 1 never reach the device. In batches 2 and 3 each row names the lower levels that carry the weight; the device column lists the files the printed command is expected to contain, as a superset check on the selection.
+
+## D5. Coverage: how each owner is covered and how nothing is lost
+
+- **New owner, new unit file.** Each of `Registry`, `Instances`, `ParamModel`, `Effect`, `Attachment`, `Shapes` has a `tests.rs` beside it (the repo layout rule). The cases named in D2 are its minimum; the contract suite runs over it as a whole.
+- **The ledger diff is the loss check.** `mise run test:ledger` at the start of each batch and `--after --diff` at its end. A batch passes when no case disappears without a map entry that names its replacement at the same or a lower level, and when the count of device cases for a feature does not rise.
+- **Line coverage as a report, not a gate.** `mise run coverage -- --lang rust --project dkrt-svc-machines` (and `-fx`, `-lfo`, `-samples`, `-sequencer`) at step 0 and after each batch; the files that moved should not show lower line coverage at the `test` level than before. Which of our functions a device test runs is `DIGI_COVERAGE=1 pnpm nx:pilot run <device test target>` then `node tools/devtools/coverage_report.ts dist/coverage` (`docs/DEVELOPMENT.md:347`): a device test whose functions are all covered at the unit level is a candidate to delete or narrow, with the ledger map as the record.
+- **What the move does to the pyramid.** Before: the machines and fx behaviours sit mostly in services whose logic is reachable only through the owner and the statics, so tests are contract and device. After: the logic of each part runs at the unit level over a fake, the seams at assembly, and the device tests shrink to the table in D3.
+
+## D6. What can go wrong with this strategy
+
+| Risk | Mitigation |
+| --- | --- |
+| Byte-equality does not hold for a pure move | F1 measures it first; the fallback compare (size delta of 0 and the symbol-size table) is stated in B6 |
+| `FakeCore` cannot fail a row write on cue | a small addition in the M3 commit; if it cannot be added cheaply, M3 and F3 fall back to a fake `RowTable` facet that can [open] |
+| A characterisation test pins a bug | it pins today's output, and a test whose expected value is wrong is a finding, written up and fixed in its own commit |
+| A batch proof selects a wide device set | `--explain` first; fix the project inputs instead of running wider (AGENTS.md) |
+| A device test is flaky | wait on a firmware event or emulated time, never a longer timeout or a retry |
+
+# Part E: decisions for Em
+
+Each has a recommendation. The list merges the earlier ten and the service review's nine, with duplicates dropped: the two import kinds join the service-surface rule (8); the mod-matrix naming, the project-data storage and the reads-first rule join one decision (16).
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| 1 | **Owned versus views.** Every noun is owned (one owner type, private state, verbs) or a view (a facet, narrow typed reads, no state) (A4) | Yes |
+| 2 | **No domain mega-crate.** Leaf crates at the second real use; shared crates (`dkcontrols`, `dkchain`, `services/rows`, `dksample`) are static libraries compiled into L3 with no identity or lifetime | Yes |
+| 3 | **One glossary.** `Sound` in code; "track" means the sequencer lane only; rename the pool internals `Track` to `Entry`, no SDK symbol | Yes |
+| 4 | **One fx MINOR** carrying the routes byte and roles; this changes chain decision 2 | Yes |
+| 5 | **Host code never holds stock layouts.** The rule now; the project query (replacing menu scraping) later | Rule now, query later |
+| 6 | **Device-data reader.** One Rust reader after device-facets step 5; stop if it forces a PGO retrain or moves the daemon build key | Yes |
+| 7 | **`DkSession` and `patchkit-module` splits are not domain work** | Defer |
+| 8 | **The service-surface rule.** A service may import another service's declared, versioned surface, never its hooks, statics or anchors. Two kinds: **hard** (refuses to load without the provider, at a minimum version; `[[service_import]]`) and **soft** (never refuses, used if loaded, appended at the end of the import list). The roles-table line "Never another service" (`docs/ARCHITECTURE.md:221`) changes; the fx exception goes with design-system s11. Bake (sequencer to project, sequencer-change 12.10) is the first user and is soft, so the sequencer and mantra work without `project` | Yes, both kinds, bake soft |
+| 9 | **The anatomy is named.** Each service is a root plus parts (Collection, Registry, Instance, Parameter model, Composition, Adapters), called "parts within a service", never layers. L0 to L4 and A, B, C are unchanged; facets are impls inside L3, not a layer. Only the core enters module code | Yes |
+| 10 | **`Effect` and `Machine` are typed handles over the existing tables,** zero layout change; no array of structs for the statics the assembly reads | Yes |
+| 11 | **No `Collection` trait.** A convention (members with `Source::{Stock, Owned}`, the same verbs); revisit when a consumer iterates across collections of two kinds | Yes |
+| 12 | **The parameter model lives in `dkcontrols` plus `dkrt_svc_rows::builder`,** no new crate; machines and fx share kinds, roles and the turn | Yes |
+| 13 | **The size and performance budget is a stop rule** (B6): pure move byte-equal; a step at most +256 B image and +64 B resident per device; per service +512 B image and 0 resident; tick and turn steps within 0.1 % ColdFire instructions per idle second and one paired A/B | Yes |
+| 14 | **The order.** Step 0; F1, M1, L1, S1 in parallel as four pure PRs; then M2, M3, M4, Facets 1 and S2; **stop for review**; then F2 to F6 and L2 (C2) | Yes |
+| 15 | **Transactional apply, and the fx send refusal becomes visible.** A refused send cell fails the load with a named status instead of a silent master downgrade (F3). It is the one behaviour change a user can see | Yes; stop and ask applies (public contract) |
+| 16 | **The mod matrix is the one owner of the extra LFO.** The extra LFO is an owned LFO 4 (3 on the Syntakt) in the LFO collection; the mod matrix root owns `Assignment`s and the sink, the LFO collection is its source part and owns `Modulator`s. State saves in project data unless spare kit bytes are proven safe. "Base versus modulated value" is decided first; the clock facet, the sum point and the write path outside a click are read before any build. This amends the earlier section 7.2 and decision 9 | Name the owner now, build later |
+| 17 | **The test strategy of Part D.** Characterise before splitting; the `*_for_test` accessors and the tests that reach inside go; unit, contract and assembly carry the logic; one device proof per batch picked from D3, with `DIGI_TRACE` before and after for refactors | Yes |
+| 18 | **`machines` enters module code through `ModuleCallback`** (click, page draw and event), as `shortcuts` and `sequencer` do, instead of `transmute` and a direct call (A3). A behaviour change on a safety path; the draw callback signature differs from `ModuleFn`, so it needs an adapter [open]; the draw cost per page is measured | Yes after M2, keeping draw direct and documenting the exception if the budget fails |
+
+## Open items
+
+Blocking: the fourth row of C3 (an absent port value against device-facets R3), fixed in device-facets step 4.
+
+Can wait: the items of R5, and:
+
+- `docs/plans/shortcuts.md` has no section 8.17 and no `header_items` on this branch; the action-registry and binder text comes from the shortcuts session's review notes. Section 8.8b is on the branch (`:301`). Confirm before the action registry moves.
+- The roles table and the design-system plan name an fx import of `machines` (`dk_machine_glyph_set`); `services/fx` on this branch has no such import. It is on the design-system lane.
+- Whether byte-equality holds for a code-only move (F1 measures).
+- Whether `FakeCore` can fail a row write on cue (M3).
+- The M5 draw callback shape and cost.
+- Which sizes the maps could not read: `lfo.dks`, `samples.dks`, and the machines `out/` against `dist/` disagreement; step 0 replaces them.
+
+# Appendix: the domain reference
+
+The nouns, the per-device differences and the signal paths the parts above refer to. Unchanged in substance from the earlier draft.
+
+## R1. Glossary
 
 One word per noun in new code and docs. `Sound` is the code word (DT2 and DN2 manuals say "preset", Syntakt "sound"; firmware says `Sound`, an array of s16, 71 halfwords on DT2 and 101 on DN2) [read, finding 100]. "Track" means the sequencer lane only.
 
@@ -51,7 +1204,11 @@ One word per noun in new code and docs. `Sound` is the code word (DT2 and DN2 ma
 
 Our own nouns, which the firmware has no word for: **module** (a `.dkm` with records), **record kind** (PARAM, MACHINE, PAGE, ACTION, EFFECT, LFO_SHAPE, with one owning service each), **placement** (where an effect sits in the chain), **wish** (what a module allows and prefers), **shortcut**, **action** (what a module offers; kinds: command, value, choice; "command", never "trigger", which Elektron's trigs also use; shortcuts.md 8.17), **binder** (owns the bindings of one input kind), **pool entry** (a module's sample slot), **`.dkp` data**.
 
-### 2.2 Concept diagram
+### Collisions
+
+Names collide today: *Track* is a sequencer lane, a sample-pool entry (`runtime/core/sdk/src/sample_tracks.rs:1`: "the code still says track for an entry"), and a signal-chain bus. *Machine* is a voice type and the emulator's board model. *Kit* is an Elektron kit and the `-kit` packages. *Project* is the Elektron project and Nx `project.json`. *Transport* is the USB SysEx upload (`runtime/core/src/rs/src/transport.rs`) and play state. *Bank* is addressing and a hardware bank in `dksharc` [read, code study s5].
+
+## R2. Concept diagram
 
 ```text
   device (data: devices/*.toml, ports/fw, capabilities)
@@ -70,7 +1227,7 @@ Our own nouns, which the firmware has no word for: **module** (a `.dkm` with rec
     sample pool entry, .dkp data, card store
 ```
 
-### 2.3 What differs by device (as data or facets)
+## R3. What differs by device (as data or facets)
 
 | Difference | DT2 | DN2 | Syntakt | Carried as |
 | --- | --- | --- | --- | --- |
@@ -88,7 +1245,7 @@ Our own nouns, which the firmware has no word for: **module** (a `.dkm` with rec
 
 Per-device rules follow device-facets: a number is data, a behaviour is a facet trait with one impl per device, an impossible feature is a declared capability, and a missing impl fails the build.
 
-### 2.4 Signal paths
+## R4. Signal paths
 
 ```text
 DT2:  sample -> SRC machine -> BR/ODRV/SRR -> base-width -> FLTR machine(+env) -> SRR post -> AMP(+env) -> PAN -> TRK LEV --\
@@ -102,206 +1259,9 @@ ST:   digital (peer CPU): DSG -> ODRV -> BASE-WIDTH -> MM FILTER -> AMP -> PAN -
 
 On DT2 and DN2 the voices, sends and master run on the SHARC (`dsp = "sharc"`); on the Syntakt MAIN mixes the peer's voices itself, and the location of delay and reverb is **[open]** (chain plan, P5).
 
-## 3. Two kinds of owner
+## R5. Open questions carried over
 
-The central decision: every noun is either **owned** or a **view**.
-
-- **Owned by us:** module registry, machine types and rows, our parameters and pages, effect records, chain placements, LFO shapes, shortcuts, pool entries, `.dkp` data, card store, device facts. One owner type holds the state, private, with verb methods.
-- **View onto stock:** project, bank, pattern, track record, trig, p-lock, condition, kit, Sound, song, tempo and play state. A view is a facet trait with narrow typed reads, implemented per device over port values. It keeps no state beyond one snapshot and writes only through stock setters.
-
-The pattern already works: `PatternFields::read` takes the pattern pointer once and reads four fields from that record (`services/sequencer/src/pattern_fields.rs:21-25`, `services/sequencer/dks/src/pattern.rs:36-61`), and `TracksFacet` landed in #1235 (`services/sequencer/src/tracks_facet.rs:16-21`) [read]. Where the rule is missing, each consumer repeats the kit and Sound address arithmetic (section 1, point 2).
-
-Rejected: a full domain model (Pattern, Trig and Kit types in our code). It would be a second copy of stock state with no consumer, and the DN2 and Syntakt layouts are mostly unread [open]. Would change it: a feature that must hold stock state across a pattern swap, or own a serializer.
-
-| Noun | Owner type | Crate | Layer |
-| --- | --- | --- | --- |
-| Module registry, record kinds | registry walker; one owning service per kind | `runtime/core`; services | L2, L3 |
-| Machine, parameter, page | `Machines`, `RowTable` | `services/machines`, `services/rows` | L3 |
-| Effect record, attachment | `Fx` (and `Attachment`, new) | `services/fx` | L3 |
-| Route, placement, wish, planner | `dkchain::{Route, Placement, Wish, Planner}` | `packages/chain` | domain leaf |
-| Knob turn rule, UI interaction behaviours | `TurnCurve`, `KnobMotion`; `ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent` (draft PR #1232) | `packages/dkcontrols` | domain leaf |
-| Machine page composition | part of `Machines` (app-level, built from UI components) | `services/machines` | L3 |
-| Waveform fetch/retry rule | status classes in, actions out (ask for window, show NO DETAIL, show peaks) | `services/samples` logic, or a leaf crate at the second use | L3 |
-| Waveform zoom feel | `KnobMotion` with a device-data curve | `packages/dkcontrols` | domain leaf |
-| LFO shape | `Lfo` (shapes) | `services/lfo` | L3 |
-| Mod matrix (parts: `Modulator`, `Assignment`) | one owner, the mod matrix (shortcuts.md 8.17); parts new | `services/lfo` or a successor, [open] | L3 |
-| Trig pipeline (stages), step masks, pass clock, track owners | `TrigPipeline`, `StepMasks`, `PassClock`, `TrackOwners` | `services/sequencer` | L3 |
-| Shortcut | shortcuts owner | `services/shortcuts` | L3 |
-| Pool entry | `Samples` (renamed from `Tracks`) | `services/samples` | L3 |
-| `.dkp` data | `ProjectService` | `services/project` | L3 |
-| Card store | store format | `dkrt_sdk::store` | L2 |
-| Device facts | data files; one reader per language | `devices/*.toml` | data |
-| Pattern fields, track record | `PatternFields`, `TracksFacet` | `services/sequencer` | facet (view) |
-| Trig, p-lock, condition, play state | views, arriving with a consumer | `services/sequencer` | facet (view) |
-| Kit, Sound | `KitView`, `SoundView` over `ParamStore`, `FxParamStoreFacet` | one generated layout beside `DeviceProfile` in `dkrt-abi` | facet (view) |
-| Project, bank, song, tempo | no type; index types or port anchors at first use | none | none |
-
-## 4. Boundaries
-
-### 4.1 Layer rules
-
-```text
-data (devices/*.toml, ports/fw, sdk/decl)
-  <- glue (services/*/dks, runtime/platform, ports/bindings)
-  <- facets (*Facet traits, one impl per device)
-  <- domain (leaf crates, services/*/src logic, host-tested)
-  <- UI (design-system components)
-  <- app
-```
-
-- Domain leaf crates import no repo crate. Service logic names no anchor and no device. Host code (TS, Python) holds no stock layout; it asks the device-side view. TS gets generated data, never a ported planner (chain plan s4).
-- No domain mega-crate. The domain is small leaf crates per side, each created at the second real use: `dkchain` on the sound side (the only entry of `LEAF_CRATES`, `tools/nx/layercheck/leaf-crates.mjs:7`), `dkcontrols` on the control side (no dependencies, `packages/dkcontrols/Cargo.toml:14-15`). `dkcontrols` is the control-behaviour leaf used by UI callers: besides `KnobMotion` and `TurnCurve` it holds the design system's pure interaction behaviours (`ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent`, draft PR #1232). It knows no canvas or UI type, so no UI type moves into it. Sequencing views stay as facets in `services/sequencer`, the only consumer. Rejected: a `packages/domain` holding every noun (speculative; the chain plan s7 already refuses a framework).
-- A service's page composition is app-level code built from UI components, with domain logic kept in its own files or leaf crates. The machines service owning and generating machine pages (design-system plan phase 5) is therefore not a layer violation, and page composition stays a named part of the machines service in any split.
-- The waveform is a draw-only `waveform` UI component plus pure behaviour, decided once here (component constraints: `docs/design/device-facets.md` section 6.1). The fetch/retry rule lives in the samples domain (`services/samples` logic, or a leaf crate at the second use). The zoom feel lives in `dkcontrols` (`KnobMotion` with a device-data curve).
-- Enforcement uses what exists: `layercheck` with `LEAF_CRATES` gaining each new leaf, device-facets E1-E5, the chain plan P4 second-spelling lint. No new vocabulary lint.
-
-### 4.2 The service-surface rule
-
-Em's fear is that the product is homogeneous modules plus services that only hook the runtime and firmware. It is partly true. The ARCHITECTURE roles table says a service depends on the core and platform adapters, "never another service" (`docs/ARCHITECTURE.md:221`), so shared nouns (track, parameter, kit) are copied per service [read]. Pure rules can already live in leaf crates that any service links. Stock access goes through one view per noun. What is missing is a way for one service to use another's behaviour.
-
-The rule proposed: **a service may import another service's declared, versioned surface, never its hooks, statics or anchors.** The mechanism exists: `[[service_import]]` with provider name, minimum version and symbols, linked by the loader to the matching provider, and each service's `surface.toml` (`docs/ARCHITECTURE.md:122`, `services/fx/dks/surface.toml`) [read]. The rule changes the text of the roles table (decision 8).
-
-The rule names two kinds of declared import:
-
-- **Hard:** refuses to load without the provider, at a minimum version. `[[service_import]]` is a hard need today, and so are the key-binding needs patchkit writes (shortcuts.md 8.8b: a soft need loads no provider).
-- **Soft:** never refuses, used if loaded. This is today's meaning of optional imports; they are positional, so a soft import is appended at the end of the import list.
-
-Bake (the sequencer writing generated trigs through the project service, sequencer-change 12.10) is the first user and uses a **soft** import: the sequencer and mantra must work without the project service (decision 10). It is not speculative.
-
-### 4.3 Module kinds
-
-Module kinds are record kinds owned by exactly one service (`docs/plans/extension-model.md:39-40`): machines owns PARAM, MACHINE, PAGE and the native pages; fx owns EFFECT; lfo owns LFO_SHAPE [read]. A new kind is one record kind plus one owner. Tool modules (mantra, track-solo) extend through surfaces (masks, shortcuts), not records. Actions are not machines-owned: there is ONE action registry owner (shortcuts.md 8.17), in the shortcuts service today, moving out when a second binder arrives. The ACTION record kind and its table belong to that owner.
-
-### 4.4 Dependency graph
-
-```text
-machine    fx      lfo-shape   tool (mantra, track-solo)
-   |        |         |          |           \
-machines    fx       lfo     sequencer ----> project      shortcuts
-   | \      | \       |          |
-dkcontrols  dkchain   |     TracksFacet, PatternFields
-      \       |       |          |
-   ParamStore / KitView (shared views) -> per-device facets -> ports, devices/*.toml
-```
-
-The arrow `sequencer -> project` is the service-surface rule (bake, a soft import). Everything else is a leaf-crate link or a facet.
-
-Actions and binders (shortcuts.md 8.17): a **binder** owns the bindings of one input kind (key chord, MIDI CC, NRPN, note, encoder turn) and maps an input to an action; the one **action registry** owns what modules offer; a **module** offers actions through its header items (`header_items`, step 2b) and never calls a binder.
-
-```text
-module (header items: actions, key bindings)
-   -> action registry (one owner; in shortcuts today)
-        <- binder (key chord now; MIDI, NRPN, encoder later), layers: module default, user, project
-```
-
-A binder invokes an action on the UI task, through one dispatch path. Action ids are stable, since user bindings name them.
-
-### 4.5 One owner for each duplicate
-
-| Duplicate | Owner | Note |
-| --- | --- | --- |
-| Route (six spellings) | `dkchain::Route`; fx links `dkchain` (chain P3); TS constants generated into each consuming package | `sharc-rig-kit` depends only on `@digi/signal`, so it gets a generated file; no `chain.gen.ts` exists yet |
-| Kit and Sound layout | one generated layout plus one `locate` beside `DeviceProfile` in `dkrt-abi`; a leaf crate at the first consumer outside the runtime | TS reads through the parameter observer, not memory walks |
-| Track count | `[digikit] tracks` only | remove the literals in `fx.ts:51` and `fxsend/layout.rs:10` |
-| "Track" for a pool entry | rename the Rust internals to `Entry`; no SDK symbol changes | |
-| Device-facts readers | one Rust reader crate (the `dkports` pattern) for patchkit and the emulator; `@digi/devices` the one TS reader; Python RE-only | `workbench-devices.ts:1-3` keeps workbench facts out of `devices/*.toml` on purpose (every device test keys on those files): leave it |
-
-## 5. Producers
-
-An LFO, an envelope, a generator and the trig pipeline have one shape. Each is an **owned producer**:
-
-| Part | Meaning |
-| --- | --- |
-| Function | a pure rule over a phase or step: shape math, generator pattern, a trig pipeline stage |
-| State | owned: phase, depth, pass counters, per-track claims |
-| Clock facet | where the tick comes from: the UI loop, the sequencer pass, a DSP block |
-| Sink | where the value goes: a parameter view (`ParamStore`) or a pipeline stage |
-
-The sequencer already follows it. `TrigBuild` is a view of one stock builder call (`services/sequencer/src/trig_build.rs:28-46`), not a producer; the producer is `TrigPipeline`'s stages. The owned parts are `TrigPipeline` and the overlays: `StepMasks`, `TrackOwners` and `PassClock`. "Overlay only" (sequencer-change decision 5, rules never write the pattern) is the owned-versus-view rule [read]. Data reaches resident code the way mantra does it: written from a task, applied by resident code.
-
-Corrections to pass 1: trig and lock views have planned consumers (M2 note edits, bake 12.10, the LEDs 12.5), so they arrive as views in `services/sequencer`, still not a domain crate. The Syntakt track-length values are declared for dt2 and dn2 only (`ports/fw/sequencer.toml:148,211`); plan 12.1 chose `E_NOT_FOUND`, which conflicts with device-facets R3 and R4. **Agreed with the sequencer session:** the Syntakt track length becomes a declared `[capabilities]` entry at facet step 4, with `E_NOT_FOUND` only as a guard and 16 as the fallback from device data. The sequencer session adopts device-facets R3 as the port rule. The Syntakt FX track is `TracksFacet` data. Repeat and Create anchors are dt2-only (`ports/fw/sequencer.toml:74-90`); **agreed:** one capability per Repeat and Create stage.
-
-## 6. Room for what we do not own yet
-
-| Concept | Future slot | Through | Avoid now |
-| --- | --- | --- | --- |
-| Bank | none (addressing) | an index type in the pattern view | keying our data by pattern RAM address |
-| P-lock | sequencer `Locks`, part of Change edits (M2), not its own pipeline stage (overlay; writes via bake) | `PatternWriteFacet`; parameter identity by code | identifying parameters by page position |
-| Trig condition | sequencer `Change` rule words | stock state as a read-only view | calling the stock evaluator (sequencer-change 2.3, pass counting) |
-| Kit contents | `KitView`, `SoundView` | `ParamStore`, `FxParamStoreFacet` | new raw `kit_ptr` walkers; undeclared use of kit spare bytes |
-| Play state, tempo | sequencer `Transport` view | port anchors (dt2-only today) | "transport" meaning upload in new code |
-
-## 7. Extensibility test
-
-Does a plausible next feature fit without re-architecture?
-
-| Scenario | What changes | Re-architecture today? |
-| --- | --- | --- |
-| FX insert or send | `Wish`, `Planner`, `Attachment`, `FxRoutesFacet` | Yes: several spellings, a reload per change (chain P3, fx-host step 1) |
-| Syntakt track FX | `[chain]` site and slots, `fx` capability, peer impls | Yes: `DEVICES: [DeviceFacts; 2]` (`fxpage/tables.rs:7`), `TRACKS = 16` (`fxsend/layout.rs:10`) |
-| Module p-lock writes | `Locks` overlay; `PatternWriteFacet` if persisted | Overlay additive; persisting needs the service-surface rule |
-| Trig conditions or builder | `Change` rules, an event view, port values | Additive; firmware risk [open] |
-| Fourth device | device file, port, facet impls | Yes until the facet steps land (also `services/machines/src/paramapi.rs`) |
-| New module kind | a record kind plus one owner | Additive for one owner; blocked when it needs two |
-| New LFO | below | Yes |
-
-### 7.1 FX routing
-
-Today the route is spelled as record flags, a setting byte and SDK bits, hand-mapped in `fxsend/route.rs:11-48` with constants from `dkheader` (`fxsend/layout.rs:4-6`). A pick saves `fx/route/<id>` and reloads the module (`services/fx/src/routing.rs:5-7`) [read].
-
-The model: the module declares only a **Wish** (an allowed mask and a default). `dkchain::Planner::place` and `swap` decide (`packages/chain/src/planner.rs:26-76`). An `Attachment` in the fx service owns the current `Placement`, and a change is one idempotent `attach`. An `FxRoutesFacet` applies it per device (Sharc now, Peer later). `Wish`, `Planner` and `Placement` exist in `dkchain`; `Attachment` and `FxRoutesFacet` are new [read]. **[open]** Whether a swap can skip the module reload: the model allows it, the DSP side is unread.
-
-### 7.2 A new LFO
-
-An LFO of our own is owned by us: the stock LFO slots are fixed per track in the Sound [inferred].
-
-- **Owners:** `Shape` (exists) and ONE new owner, the mod matrix planned in shortcuts.md 8.17 (sources to value actions, with a depth). Its parts are a `Modulator` (rate, sync, depth; its state saved through the project) and an `Assignment` (modulator to track and parameter code). They overlap 8.17, so they are not separate owners.
-- **Facets:** a tick source, and a destination write that adds a modulation offset. **[open]** Whether a stock sum point exists; writing base values would alter saved kits. "Base versus modulated value" is decided first and is open in 8.17: modulation must not overwrite the user's base value, so either there are two entry points or the modulation owner keeps the base.
-- **Blockers today:** the lfo service owns only shapes (`services/lfo/src/lfo.rs:24-36`); `graph.rs` ties shapes to the MOD page tiles; parameter writes work only inside a click (`services/machines/src/paramapi.rs:1-5`); the tick never reaches service code [read].
-
-So the LFO fits section 5 (function, state, clock facet, sink), but needs the owners named above, a clock facet and a write path outside a click. That is a plan of its own, not part of this migration.
-
-## 8. Relation to agreed plans, conflicts and order
-
-| Plan | How this document relates |
-| --- | --- |
-| Device facets | The facet mechanism for views. `PatternFields` lacks the `Facet` suffix E2 keys on, and `FirmwarePattern` returns `E_NOT_FOUND` when the port lacks a field (`services/sequencer/dks/src/pattern.rs:5,28-34`), against R3 (a declared capability or a required anchor): both fixed in device-facets step 4 |
-| Signal chain (`dkchain`) | The owner of Route and placement; fx adopts it in P3 and P4 |
-| FX host model | Roles and value kinds in the fx service; adds the layout owner in its step 1 |
-| Sequencer change | Overlay only is the owned-versus-view rule (decision 5). 12.8: the device page is the editor and mantra's per-track settings stay its own keys; 12.9: the generator convention (a pure `generate` per folder, declared parameters), one producer shape; 12.10: bake needs the service-surface rule, as a soft import |
-| Shortcuts (8.8b, 8.17, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17, section 4.4); modules offer actions through `header_items` (step 2b); default key bindings give a hard need on `shortcuts`; the action kind is "command" (glossary) |
-| Design system | The UI layer above the domain; no domain type enters components |
-| Extension model | Record kinds with one owner (section 4.3) |
-
-Four conflicts, with resolutions:
-
-1. **Two fx MINOR repacks.** Chain decision 2 ties the routes byte to P2; fx-host decision 6 defers P2; fx-host step 2 is also an fx MINOR. Resolution: one repack at fx-host step 2.
-2. **`fx_slots` named twice.** fx-host section 6 `validate` reads `fx_slots`; chain decision 6 moves it to `[chain.slots]` in P4. P4 updates the rule.
-3. **Same files.** fx-host step 1 and chain P3 both rewrite `fxsend/route.rs` and `routing.rs`: one agent, in sequence.
-4. **Absent port value against R3.** The `PatternFields` case above; fixed in device-facets step 4. The only blocking item.
-
-Order: machines batch, then samples (with the rename), then a stop for review. Then fx-host 0; fx-host 1 with the layout owner; chain P3; fx-host 2 with the routes byte. Then the sequencer, tests, and the device-data reader.
-
-## 9. Migration
-
-No big-bang; each step is folded into a step that already exists.
-
-| Step | Fold into | Estimate | Confidence |
-| --- | --- | --- | --- |
-| Pool `Track` to `Entry` rename (static proof) | device-facets step 2 | 0.5 d | high |
-| Kit and Sound layout owner | fx-host step 1 | +1 d | medium |
-| fx onto `dkchain`, TS route generation | chain P3 and P4 | +0.5 d | medium-high |
-| Track-count literals | fx step, device-facets step 5 | 0.25 d | high |
-| One Rust device-data reader | after device-facets step 5 | 2-3 d | medium-low (may move the daemon build key and PGO) |
-| Project query replacing menu scraping (optional) | new | 3-4 d | low-medium |
-| `DkSession` split by concern, pure move (optional) | after target-layer phase 3 | 1.5-2 d | medium |
-| `Modulator` and `Assignment` for a new LFO | not estimated | | plan first, **[open]** |
-
-**What not to model** until a consumer exists: bank, pattern body, lock lanes, condition evaluator, song, kit serializer, DN2 voice allocation, tempo, the Syntakt FX track or kit. The `DkSession` and `patchkit-module` splits are not domain work.
-
-## 10. Open questions
-
-Blocking: only item 4 of section 8 (absent port value against R3). Whether the Syntakt has track-length values decides between a Syntakt impl and a capability [open].
+Blocking: only the fourth row of C3 (an absent port value against R3). Whether the Syntakt has track-length values decides between a Syntakt impl and a capability [open].
 
 Can wait:
 
@@ -310,20 +1270,6 @@ Can wait:
 - DN2 pattern, kit and Sound layouts beyond the offsets already read.
 - DT2 LFO state: per track or per voice.
 - The FX p-lock path (fx-host step 0).
-- Whether a stock modulation sum point exists (section 7.2).
-- Whether an fx route swap can skip the reload (section 7.1).
+- Whether a stock modulation sum point exists (A5.9).
+- Whether an fx route swap can skip the reload (A5.6).
 
-## 11. Decisions for Em
-
-Each has a recommendation; the architect's.
-
-1. **Owned versus views.** Adopt the rule (section 3). Recommend: yes.
-2. **No domain crate.** Leaf crates at the second use. Recommend: yes.
-3. **One glossary.** `Sound` in code; "track" means the sequencer lane only; rename pool internals, not SDK symbols. Recommend: yes.
-4. **One fx MINOR** carrying the routes byte and roles; this changes chain decision 2. Recommend: yes.
-5. **Host code never holds stock layouts.** The rule now, the project query later. Recommend: rule now, query later.
-6. **Device-data reader** after facet step 5, stopping if it forces a PGO retrain. Recommend: yes.
-7. **`DkSession` and `patchkit-module` splits are not domain work.** Recommend: defer.
-8. **The service-surface rule.** A service may import another's declared, versioned surface; the roles table's "never another service" changes (and the one fx-to-machines exception goes with design system s11). Recommend: yes, with bake as the first user (see 10 for the import kinds).
-9. **Mod matrix as the one owner for a new LFO.** Name the mod matrix (shortcuts.md 8.17) as the owner, with `Modulator` and `Assignment` as its parts, in `services/lfo` or a successor. Decide base versus modulated value first, then plan the clock facet and the write path outside a click before any build. Recommend: name the owner now, build later.
-10. **Two kinds of declared import.** Hard (refuse to load without the provider, at a minimum version; today's `[[service_import]]`) and soft (never refuse, used if loaded; appended at the end of the import list). Bake uses a soft import to the project service, so the sequencer and mantra work without it. Recommend: both kinds, bake soft.
