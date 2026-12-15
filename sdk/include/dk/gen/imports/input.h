@@ -5,13 +5,37 @@
 
 #include <dk/gen/imports/handles.h>
 
-/* Open the panel input service: `*out` is the handle, the result 0. Without core/input the result is DK_E_MISSING and `*out` is untouched. Context: init. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Open the panel input service: `*out` is the handle, the result 0. Without core/input the result
+ * is DK_E_MISSING and `*out` is untouched.
+ *
+ * @param ctx
+ * @param out
+ * @since input 0.7.0
+ * @note Context: init. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_input_open(dk_module_ctx *ctx, dk_input **out);
 
-/* Press or release a panel key. See <dk/platform/input.h>. Context: ui. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Press or release a panel key. See \<dk/platform/input.h\>.
+ *
+ * @param inp
+ * @param code
+ * @param down
+ * @since input 0.7.0
+ * @note Context: ui. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_input_key(dk_input *inp, uint32_t code, uint32_t down);
 
-/* Turn an encoder by `delta`. Context: ui. Since input 0.7.0. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING. */
+/**
+ * Turn an encoder by `delta`.
+ *
+ * @param inp
+ * @param encoder
+ * @param delta
+ * @since input 0.7.0
+ * @note Context: ui. Needs core/input: without it the import binds to a stub that returns DK_E_MISSING.
+ */
 int32_t dk_input_turn(dk_input *inp, uint32_t encoder, int32_t delta);
 
 #endif /* DK_GEN_IMPORTS_INPUT_H */
