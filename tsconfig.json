@@ -4,6 +4,7 @@
     { "path": "./apps/desktop/ui" },
     { "path": "./apps/desktop/ui/tests" },
     { "path": "./apps/web" },
+    { "path": "./modules/tsconfig.workbench-panels.json" },
     { "path": "./packages/control-client" },
     { "path": "./packages/devices" },
     { "path": "./packages/dk-session" },
@@ -19,6 +20,7 @@
     { "path": "./packages/wire" },
     { "path": "./packages/workbench-core" },
     { "path": "./sdk/tests/dsp" },
+    { "path": "./tests/module-pages" },
     { "path": "./tests/regression" }
   ]
 }
