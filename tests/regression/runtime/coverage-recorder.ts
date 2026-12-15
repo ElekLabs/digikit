@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from 'vitest';
-import { HOST_DIR_BYTES, HOST_DIR_SYMBOL, HOST_ID, hostAddress } from '@digi/dk-session';
+import { HOST_DIR_BYTES, HOST_DIR_SYMBOL, HOST_ID, HostDirectoryError, hostAddress } from '@digi/dk-session';
 import { repoRoot, word, type Device } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 
@@ -42,7 +42,7 @@ const PROVIDER_RECORD = 52;
  * the index names. It is the read plan of `dkaddrmap::snapshot` (`Loader::reads`, `entry_reads`), and it only reads: decoding is the report's
  * (`patchkit addr --snapshot`, which the report first checks against patchkit's own list for the ship map).
  */
-async function readTables(session: Session, maps: RuntimeMaps): Promise<Snapshot> {
+export async function readTables(session: Pick<Session, 'client'>, maps: RuntimeMaps): Promise<Snapshot> {
   const loader = (
     JSON.parse(maps.ship) as {
       key: { loader: { modules: number; dsp?: boolean; providers?: number; rec_ceil?: number } };
@@ -66,12 +66,22 @@ async function readTables(session: Session, maps: RuntimeMaps): Promise<Snapshot
   };
   const index = await read('DKRT_INDEX', 4 * ceil, symbol('DKRT_INDEX'));
   if (loader.dsp || providers > 0) await read(HOST_DIR_SYMBOL, HOST_DIR_BYTES, symbol(HOST_DIR_SYMBOL));
+  // The ship map says what the image's loader can hold, the directory what is loaded: a core-only boot has no system package, so its statics are not read.
+  const packageStatic = async (symbol: string, len: number, id: number) => {
+    let at: number;
+    try {
+      at = hostAddress(directory, id);
+    } catch (e) {
+      if (e instanceof HostDirectoryError && e.reason === 'no-package') return;
+      throw e;
+    }
+    await read(symbol, len, at);
+  };
   if (loader.dsp) {
-    await read('DKRT_DSP_RANGES', 8 * (ceil + providers), hostAddress(directory, HOST_ID.DSP_RANGES));
+    await packageStatic('DKRT_DSP_RANGES', 8 * (ceil + providers), HOST_ID.DSP_RANGES);
     await read('dyndsp_info', INFO_BYTES, symbol('dyndsp_info'));
   }
-  if (providers > 0)
-    await read('DKRT_PROVIDERS', PROVIDER_RECORD * providers, hostAddress(directory, HOST_ID.PROVIDERS));
+  if (providers > 0) await packageStatic('DKRT_PROVIDERS', PROVIDER_RECORD * providers, HOST_ID.PROVIDERS);
   for (let k = 0; k * 4 < index.length; k++) {
     const entry = index.readUInt32BE(k * 4);
     if (entry !== 0) await read(`DKRT_ENTRY${k}`, ENTRY_HEAD, entry);
@@ -81,6 +91,9 @@ async function readTables(session: Session, maps: RuntimeMaps): Promise<Snapshot
 
 /** Sorted addresses, delta coded (the first is the address itself): a case runs thousands of them. */
 const encode = (sorted: readonly number[]): number[] => sorted.map((a, i) => a - (sorted[i - 1] ?? 0));
+
+/** A client without the coverage calls (a test double of the daemon) has nothing to dump: the recorder skips it, as the session never started a recording on it. */
+const recording = (session: Session): boolean => typeof session.client?.coverageDump === 'function';
 
 /**
  * Guest coverage of a run (`DIGI_COVERAGE=1`; docs/TESTING.md "Coverage"). The daemon arms the recording at `Session.start` and again on every runtime it installs, after a snapshot restore. The hits therefore hold the start-up of the runtime, its services and modules only when the load missed the snapshot (`start_used: cold`); a restored start records what runs after the restore. The window carries `start_used` so a cold CI run is not read as a warm local one. The hits survive the reloads of a reusable rig. At each case end (`RigHost.coverage`) this takes
@@ -100,10 +113,12 @@ export function coverageRecorder(device: Device) {
   return {
     /** The table of this moment, for a step that is about to take something out of it (a module unload). */
     async mark(session: Session): Promise<void> {
+      if (!recording(session)) return;
       const maps = await session.client.call<RuntimeMaps>('runtime.maps');
       keep((await session.client.coverageDump(false)).generation, await readTables(session, maps));
     },
     async endCase(session: Session): Promise<void> {
+      if (!recording(session)) return;
       const maps = await session.client.call<RuntimeMaps>('runtime.maps');
       const image = maps.image_sha256;
       const dump: Dump = await session.client.coverageDump(true);

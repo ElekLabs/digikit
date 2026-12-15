@@ -198,3 +198,4 @@ loader reject a Track site on the wrong bus, so cutting it loses that check].
 5. Anchors are declared only when used; a `[chain]` table lists only sites that work, so a missing site means "not here".
 6. `[chain.slots]` replaces `fx_slots`/`send_slots` in P4.
 7. SHARC asm keeps buses and addresses; only counts and route numbers are generated into it.
+8. A stage reads a short fixed-size list of buses, checked in `Chain::build` (each bus read was written by an earlier stage), so the DT2 and DN2 `master` can read the track buses and the return; it lands in F5 of the [service shape migration](service-shape-migration.md). Whether the Syntakt `main` reads anything besides `mix` is [open]. (Em, 2026-12-16)

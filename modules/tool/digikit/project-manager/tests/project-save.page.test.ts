@@ -6,13 +6,15 @@ import {
   createMemoryModuleChannel,
   createModuleClient,
   memoryQueryService,
+  type ServiceHandlers,
 } from '@digi/module-ui';
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { ProjectManager } from '../workbench/gen/project_manager_pb.js';
+import { handlersFor } from '@digi/module-ui/testing';
 import { projectFileName } from '../workbench/project-file';
 
-type Handlers = Parameters<typeof memoryQueryService<typeof ProjectManager>>[1];
+type Handlers = Partial<ServiceHandlers<typeof ProjectManager>>;
 
 /** Two projects whose files are 1000 and 20 bytes: the first needs two pages of 768 bytes. */
 const files = new Map<number, Uint8Array>([
@@ -20,6 +22,13 @@ const files = new Map<number, Uint8Array>([
   [2, Uint8Array.from({ length: 20 }, (_, i) => 0x50 + i)],
 ]);
 const names = new Map([[0, 'INTRO'], [2, 'A/B:C']]);
+
+/** `items[index]`, which the test needs to exist: a missing one fails naming `what`. */
+function nth<T>(items: readonly T[], index: number, what: string): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`no ${what} at index ${index} (of ${items.length})`);
+  return item;
+}
 
 function open(extra: Partial<Handlers> = {}, counter = 5) {
   const asked: { slot: number; version: number; offset: number }[] = [];
@@ -36,7 +45,7 @@ function open(extra: Partial<Handlers> = {}, counter = 5) {
     },
     ...extra,
   } as Handlers;
-  const service = memoryQueryService(ProjectManager, handlers);
+  const service = memoryQueryService(ProjectManager, handlersFor(ProjectManager, handlers));
   const { channel, inspect } = createMemoryModuleChannel(schema, { service });
   const host = document.createElement('div');
   document.body.append(host);
@@ -44,22 +53,24 @@ function open(extra: Partial<Handlers> = {}, counter = 5) {
   const rows = () => [...host.querySelectorAll<HTMLElement>('.pm-list .pm-rows li')];
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.pm-list input[type=checkbox]')];
   const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
-  return { host, dispose, rows, boxes, button, asked, inspect };
+  const row = (index: number) => nth(rows(), index, 'project row');
+  const box = (index: number) => nth(boxes(), index, 'project checkbox');
+  return { host, dispose, rows, boxes, row, box, button, asked, inspect };
 }
 
 describe('the Raw tab', () => {
   it('fetches every page of the file and shows it as hex with byte offsets, coloured by section', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[1].click();
+    view.row(1).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-hex-line')).toHaveLength(2));
     expect(view.asked).toEqual([{ slot: 2, version: 5, offset: 0 }]);
     const lines = [...view.host.querySelectorAll('.pm-hex-line')];
-    expect(lines[0].querySelector('.pm-hex-offset')?.textContent).toBe('0000');
-    expect(lines[1].querySelector('.pm-hex-offset')?.textContent).toBe('0010');
-    expect(lines[1].querySelectorAll('.pm-byte')).toHaveLength(4);
+    expect(nth(lines, 0, 'hex line').querySelector('.pm-hex-offset')?.textContent).toBe('0000');
+    expect(nth(lines, 1, 'hex line').querySelector('.pm-hex-offset')?.textContent).toBe('0010');
+    expect(nth(lines, 1, 'hex line').querySelectorAll('.pm-byte')).toHaveLength(4);
     // 0x50 0x51 0x52 0x53 is no known version: the bytes are plain
     expect(view.host.querySelector('.pm-byte.pm-k-magic')).toBeNull();
     view.dispose();
@@ -68,7 +79,7 @@ describe('the Raw tab', () => {
   it('shows an ASCII column of 16 characters per row beside the hex cells', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[0].click();
+    view.row(0).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-hex-line')).toHaveLength(63));
@@ -82,7 +93,7 @@ describe('the Raw tab', () => {
   it('asks for the next page at the offset it has and joins them', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[0].click();
+    view.row(0).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-hex-line')).toHaveLength(63));
@@ -98,7 +109,7 @@ describe('the Raw tab', () => {
     ]);
     const view = open({ readFile: () => ({ found: true, data: dkp, total: dkp.length }) });
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[1].click();
+    view.row(1).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelector('.pm-byte.pm-k-magic')).not.toBeNull());
@@ -122,7 +133,7 @@ describe('the Raw tab', () => {
     ]);
     const view = open({ readFile: () => ({ found: true, data: dkp, total: dkp.length }) });
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[1].click();
+    view.row(1).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelector('.pm-decoded')).not.toBeNull());
@@ -143,7 +154,7 @@ describe('the Raw tab', () => {
   it('shows no decoded panel for a file of no known version', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[1].click();
+    view.row(1).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-hex-line')).toHaveLength(2));
@@ -155,7 +166,7 @@ describe('the Raw tab', () => {
     let calls = 0;
     const view = open({ readFile: () => (++calls < 3 ? { loading: true } : { found: true, data: new Uint8Array([1, 2]), total: 2 }) });
     await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
-    view.rows()[1].click();
+    view.row(1).click();
     await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
     view.button('Raw')!.click();
     await vi.waitFor(() => expect(view.host.querySelector('.pm-raw')?.textContent).toContain('Loading'));
@@ -170,10 +181,10 @@ describe('selecting projects and saving them', () => {
     const view = open();
     await vi.waitFor(() => expect(view.boxes()).toHaveLength(2));
     expect(view.button('Save selected')!.disabled).toBe(true);
-    view.boxes()[1].click();
+    view.box(1).click();
     await vi.waitFor(() => expect(view.button('Save selected')!.disabled).toBe(false));
     expect(view.host.querySelector('.pm-details')).toBeNull();
-    view.boxes()[1].click();
+    view.box(1).click();
     await vi.waitFor(() => expect(view.button('Save selected')!.disabled).toBe(true));
     view.dispose();
   });
@@ -181,14 +192,15 @@ describe('selecting projects and saving them', () => {
   it('saves the ticked projects as NNN-NAME.dkp with the bytes of their files in one call', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.boxes()).toHaveLength(2));
-    view.boxes()[0].click();
-    view.boxes()[1].click();
+    view.box(0).click();
+    view.box(1).click();
     view.button('Save selected')!.click();
     await vi.waitFor(() => expect(view.inspect.saved).toHaveLength(1));
-    const saved = view.inspect.saved[0];
+    const saved = nth(view.inspect.saved, 0, 'saved batch');
+    const [savedFirst, savedSecond] = saved;
     expect(saved.map((f) => f.name)).toEqual(['001-INTRO.dkp', '003-A_B_C.dkp']);
-    expect(saved[0].bytes).toEqual(files.get(0));
-    expect(saved[1].bytes).toEqual(files.get(2));
+    expect(savedFirst?.bytes).toEqual(files.get(0));
+    expect(savedSecond?.bytes).toEqual(files.get(2));
     await vi.waitFor(() => expect(view.host.querySelector('.pm-save-message')?.textContent).toContain('Saved 2 files'));
     view.dispose();
   });
@@ -199,11 +211,11 @@ describe('selecting projects and saving them', () => {
         slot === 0 ? { found: false } : { found: true, data: files.get(slot)!.slice(offset), total: files.get(slot)!.length },
     });
     await vi.waitFor(() => expect(view.boxes()).toHaveLength(2));
-    view.boxes()[0].click();
-    view.boxes()[1].click();
+    view.box(0).click();
+    view.box(1).click();
     view.button('Save selected')!.click();
     await vi.waitFor(() => expect(view.inspect.saved).toHaveLength(1));
-    expect(view.inspect.saved[0].map((f) => f.name)).toEqual(['003-A_B_C.dkp']);
+    expect(nth(view.inspect.saved, 0, 'saved batch').map((f) => f.name)).toEqual(['003-A_B_C.dkp']);
     await vi.waitFor(() => expect(view.host.querySelector('.pm-save-message')?.textContent).toContain('Could not read project 001'));
     view.dispose();
   });

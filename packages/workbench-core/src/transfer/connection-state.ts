@@ -2,8 +2,8 @@
 import { createSignal } from 'solid-js';
 import { fmtVersion } from '@digi/dk-session';
 import type { DkSession } from '@digi/dk-session';
-import { isCancelled, isNoRuntime } from '../modules/backend';
-import { CONNECTING, isLost, lostReason, step, type Connection, type ConnectionEvent } from './connection-core';
+import { isCancelled, isNoRuntime } from '../modules/backend.ts';
+import { CONNECTING, isLost, lostReason, step, type Connection, type ConnectionEvent } from './connection-core.ts';
 
 /** How long the target may stay disconnected before what was read from it is dropped. */
 export const DISCONNECT_GRACE_MS = 3000;

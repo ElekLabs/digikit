@@ -1,11 +1,8 @@
-//! The service file's own code over the owner cell, on the host: the builder exports `dk_shortcuts_open` and `dk_shortcuts_bind` and the key hook `dk_shortcuts_key` reach the owner through
-//! `DK_SVC_OWNER.with`, and answer the neutral way when there is none. The imports of the file (`dkc_*`) are stubs here.
+//! The service file's own code over the owner cell, on the host: the key hook `dk_shortcuts_key` reaches the owner through `DK_SVC_OWNER.with` and answers the neutral way (the stock
+//! walker runs) when there is none or when a call of the service runs already. The imports of the file (`dkc_*`) are stubs here.
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::ALL;
-use dkrt_abi::provider::Records;
 use dkrt_sdk::keys::{TRK, YES};
-use dkrt_sdk::{E_BUSY, E_CONTEXT, E_CONTRACT};
-use dkrt_svc_rt::ImportCore;
 use dkrt_svc_shortcuts::bindings::Binding;
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
@@ -13,21 +10,20 @@ use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_test_support::hook_context::HookContext;
 use std::sync::Mutex;
 
-// the service file's source, as the ColdFire build has it: the key hook and the builder call reach the owner as `crate::DK_SVC_OWNER`
+// the service file's source, as the ColdFire build has it: the key hook reaches the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::builder::{dk_shortcuts_bind, dk_shortcuts_open};
 use file::key_routine::dk_shortcuts_key;
-pub use file::{builder, DK_SVC_OWNER};
+pub use file::DK_SVC_OWNER;
 
-/// The owner of the file: the service over the fake subscription of a host build.
+/// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;
 use file::{dk_svc_start, dk_svc_stop};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
-use stubs::{DEVICE, RUNNING};
+use stubs::DEVICE;
 
 /// One key event as the walker hands it over: the firmware's `KeyEvent` has the key code at +0xc and the flags at +0x10.
 fn key(code: u32, flags: u32) -> u32 {
@@ -39,80 +35,35 @@ fn key(code: u32, flags: u32) -> u32 {
 /// The cell is one per process: the tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
-#[test]
-fn without_an_owner_the_export_and_the_hook_answer_the_neutral_way() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    assert!(DK_SVC_OWNER.with(|_| ()).is_none());
-    // SAFETY: a null out pointer is refused before it is written, a null definition before it is read; the hook runs no module code
-    assert_eq!(
-        unsafe { dk_shortcuts_open(core::ptr::null_mut(), core::ptr::null_mut()) },
-        E_BUSY,
-        "no owner: the module may call again"
-    );
-    assert_eq!(
-        unsafe {
-            dk_shortcuts_bind(
-                core::ptr::null_mut(),
-                core::ptr::null(),
-                None,
-                None,
-                core::ptr::null_mut(),
-            )
-        },
-        E_BUSY
-    );
-    assert_eq!(key(1, 0), 0, "the stock walker runs");
-}
-
-#[test]
-fn the_export_reaches_the_started_owner_and_the_hook_swallows_a_completed_binding() {
-    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+/// The device of a profile that has TRK and YES, the owner started with the binding TRK + YES, and the key codes and the press flag of that device.
+fn started_with_binding() -> (u32, u32, u32) {
     let p = ALL
         .iter()
         .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
         .expect("a profile with TRK and YES");
     DEVICE.store(p.id, SeqCst);
     dk_svc_start().expect("start");
-    // the gate is closed until the collection opens: the owner answers, not the fallback
-    let mut handle: *mut u8 = core::ptr::null_mut();
-    assert_eq!(
-        unsafe { dk_shortcuts_open(core::ptr::null_mut(), &mut handle) },
-        E_CONTEXT
-    );
-    DK_SVC_OWNER.with(|s| {
-        Records::<ImportCore>::begin(
-            s,
-            &ImportCore,
-            0,
-            &dkrt_abi::keys::KeysCopy::empty(),
-            &mut [],
-        )
-    });
-    RUNNING.store(1, SeqCst);
-    assert_eq!(
-        unsafe {
-            dk_shortcuts_bind(
-                std::ptr::dangling_mut::<u8>(),
-                core::ptr::null(),
-                None,
-                None,
-                core::ptr::null_mut(),
-            )
-        },
-        E_CONTRACT,
-        "the owner's builder judged the call: no handle was opened"
-    );
-    // a binding in the owner's table: the hook answers from the owner's state
     DK_SVC_OWNER.with(|s: &mut Shortcuts| {
         let mut b = Binding::free();
         b.owner = 1;
         b.keys = KeyPair::new(TRK as u8, KeyRange::single(YES as u8));
-        b.on = None;
-        s.table_mut().add(b)
+        s.bindings_mut().bind(b)
     });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
     // the press flag of the device's key word is set for a press (`[input.key_flags]`)
-    let press = 1u32 << p.key_flags.press;
+    (p.key_code(TRK), p.key_code(YES), 1u32 << p.key_flags.press)
+}
+
+#[test]
+fn without_an_owner_the_hook_answers_the_neutral_way() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    assert!(DK_SVC_OWNER.with(|_| ()).is_none());
+    assert_eq!(key(1, 0), 0, "the stock walker runs");
+}
+
+#[test]
+fn the_hook_swallows_a_completed_binding_and_passes_again_after_the_service_stops() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (trk, yes, press) = started_with_binding();
     assert_eq!(key(trk, press), 0, "the first key passes");
     assert_eq!(key(yes, press), 1, "the second key is swallowed");
     dk_svc_stop();
@@ -122,21 +73,7 @@ fn the_export_reaches_the_started_owner_and_the_hook_swallows_a_completed_bindin
 #[test]
 fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let p = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
-        .expect("a profile with TRK and YES");
-    DEVICE.store(p.id, SeqCst);
-    dk_svc_start().expect("start");
-    DK_SVC_OWNER.with(|s: &mut Shortcuts| {
-        let mut b = Binding::free();
-        b.owner = 1;
-        b.keys = KeyPair::new(TRK as u8, KeyRange::single(YES as u8));
-        b.on = None;
-        s.table_mut().add(b)
-    });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
-    let press = 1u32 << p.key_flags.press;
+    let (trk, yes, press) = started_with_binding();
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());
     };
@@ -155,21 +92,7 @@ fn a_key_in_the_ui_task_with_the_owner_idle_enters_the_owner_and_is_not_refused(
 #[test]
 fn a_key_that_arrives_inside_a_call_of_the_service_is_refused_and_counted() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let p = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) != 0 && p.key_code(YES) != 0)
-        .expect("a profile with TRK and YES");
-    DEVICE.store(p.id, SeqCst);
-    dk_svc_start().expect("start");
-    DK_SVC_OWNER.with(|s: &mut Shortcuts| {
-        let mut b = Binding::free();
-        b.owner = 1;
-        b.keys = KeyPair::new(TRK as u8, KeyRange::single(YES as u8));
-        b.on = None;
-        s.table_mut().add(b)
-    });
-    let (trk, yes) = (p.key_code(TRK), p.key_code(YES));
-    let press = 1u32 << p.key_flags.press;
+    let (trk, yes, press) = started_with_binding();
     // the hook fires inside a part call (a module's callback reaches the key walker): the stock walker runs and the service never sees the key
     let hold = |f: &mut dyn FnMut()| {
         DK_SVC_OWNER.run((), |_| f());

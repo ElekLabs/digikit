@@ -73,7 +73,10 @@ type Built = ReturnType<typeof build>;
 class TailRig {
   private port!: RigPort;
   private readonly pending: Op[] = [];
-  private constructor(readonly b: Built) {}
+  readonly b: Built;
+  private constructor(b: Built) {
+    this.b = b;
+  }
 
   static async open(b: Built): Promise<TailRig> {
     const rig = new TailRig(b);

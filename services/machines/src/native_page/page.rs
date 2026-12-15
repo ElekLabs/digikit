@@ -10,7 +10,7 @@ pub(super) struct PageSpec<'a> {
     pub title: &'a [u8],
     pub flags: u32,
     pub draw: u32,
-    pub event: u32,
+    pub input: u32,
     pub bindings: &'a [[u32; 3]; ENCODERS],
     pub words: &'a [u32],
     pub arg: u32,
@@ -41,7 +41,7 @@ impl Rep {
 #[derive(Clone)]
 pub struct NativePage {
     draw: u32,
-    event: u32,
+    input: u32,
     flags: u32,
     arg: u32,
     with_arg: bool,
@@ -57,7 +57,7 @@ impl NativePage {
     pub(super) const fn empty() -> Self {
         NativePage {
             draw: 0,
-            event: 0,
+            input: 0,
             flags: 0,
             arg: 0,
             with_arg: false,
@@ -84,7 +84,7 @@ impl NativePage {
         }
         page.word_count = spec.words.len() as u32;
         page.word_codes[..spec.words.len()].copy_from_slice(spec.words);
-        page.event = spec.event;
+        page.input = spec.input;
         page.flags = spec.flags;
         page.arg = spec.arg;
         page.with_arg = spec.with_arg;
@@ -94,8 +94,8 @@ impl NativePage {
     pub fn draw(&self) -> u32 {
         self.draw
     }
-    pub fn event(&self) -> u32 {
-        self.event
+    pub fn input(&self) -> u32 {
+        self.input
     }
     pub fn arg(&self) -> Option<u32> {
         self.with_arg.then_some(self.arg)

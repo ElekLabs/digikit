@@ -58,11 +58,13 @@ export async function instantiateCore(
     },
     host_wasm_run(id: number, ctx: number, st: number): number {
       kernels.runs++;
-      if (ran[id]) return table[id](ctx, st);
+      const kernel = table[id];
+      if (!kernel) throw new Error(`host_wasm_run: kernel ${id} is not compiled or was freed`);
+      if (ran[id]) return kernel(ctx, st);
       // First call: V8 compiles the function lazily (Liftoff) here, so the time is compile plus one run.
       ran[id] = 1;
       const t = performance.now();
-      const status = table[id](ctx, st);
+      const status = kernel(ctx, st);
       kernels.firstRunMs += performance.now() - t;
       return status;
     },

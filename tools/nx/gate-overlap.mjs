@@ -1,12 +1,19 @@
 // The decision logic of a gate that runs its host chain and its device command at once: the device work starts with the host
-// work, and the first host failure cancels it. No process handling lives here; gate.mjs passes the chains in.
+// work and runs to its end whatever the host chain does (a host failure never stops it; tasks the device part finished are cached, so
+// stopping it would only make a later gate redo them). Only a throw (a command that cannot start) or a failed prebuild stops it.
+// No process handling lives here; gate.mjs passes the chains in.
 
-import { FAILED_TASK_LINE } from './failures.mjs';
+// A finished task line of the compactor (or Nx's raw tick): `✔ project:target ...` or `✖ project:target ...`.
+const TASK_LINE = /^(?:\[\w+\]\s+)?(✔|✖|✘|✗|×)\s+(?:nx run )?(\S+:\S+)/;
 
-// A line that says a task failed: the compactor's own line (what the host chain prints through nx.mjs) or Nx's raw tick when the
-// output style is not compact.
-const RAW_TICK = /^(?:\[\w+\]\s+)?(✖|✘|✗|×)\s+nx run \S+/;
-export const FAILED_TASK_TICK = { test: (line) => FAILED_TASK_LINE.test(line) || RAW_TICK.test(line) };
+// Counts the tasks one part reports: { ok, failed: [ids] }. Feed it every output line of the part.
+export const newTally = () => ({ ok: 0, failed: [] });
+export function tallyLine(tally, line) {
+  const m = TASK_LINE.exec(line);
+  if (!m) return;
+  if (m[1] === '✔') tally.ok++;
+  else if (!tally.failed.includes(m[2])) tally.failed.push(m[2]);
+}
 
 // Runs the commands of a chain one after the other and stops after the first that failed (a status, or a failed read audit); the later
 // commands (the cached Rust tests) would only add output to a failed run. Resolves to the results of the commands that ran.
@@ -20,20 +27,14 @@ export async function runChain(commands, run) {
   return done;
 }
 
-// host(onTaskFailed) runs the host chain and resolves to its results; it calls onTaskFailed as soon as one task fails.
-// device(signal) runs the device chain and resolves to its result; it must stop when the signal aborts. A device chain whose signal is
-// already aborted is not started. Resolves to { host, device, cancelled }: `cancelled` is true when the cancellation reached a
-// running or not yet started device chain. When either chain throws, the device chain is cancelled and awaited before the error
-// is rethrown, so no device process outlives the gate.
+// host() runs the host chain and resolves to its results. device(signal) runs the device chain and resolves to its result; it must
+// stop when the signal aborts. A host failure does not abort the signal: the device chain runs to its end. Resolves to
+// { host, device, cancelled }: `cancelled` is true when the signal reached a running or not yet started device chain. When either
+// chain throws, the device chain is cancelled and awaited before the error is rethrown, so no device process outlives the gate.
 export async function runOverlapped({ host, device }) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const hostRun = Promise.resolve()
-    .then(() => host(cancel))
-    .then((result) => {
-      if (result.some((r) => r.status !== 0 || r.auditFailed)) cancel();
-      return result;
-    });
+  const hostRun = Promise.resolve().then(() => host());
   const deviceRun = Promise.resolve().then(() => device(controller.signal));
   try {
     const [hostResults, deviceResult] = await Promise.all([hostRun, deviceRun]);
@@ -46,18 +47,31 @@ export async function runOverlapped({ host, device }) {
   }
 }
 
-// The exit status and the lines to print after a run: the host failure first; a cancelled device part is said to be cancelled and its
-// own status is not a failure of its own.
-export function overlapOutcome({ host, device, cancelled }) {
+// The exit status and the lines to print after a run. Each part is reported on its own ("host: N ok, M failed (list)", the same for the
+// device part, from the task tallies when given), and a red gate says which part made it red: a host failure with a green device part
+// says the device part is done and only a host rerun is needed. The status is the host failure first, then the device failure.
+export function overlapOutcome({ host, device, cancelled, hostTally, deviceTally }) {
   const lines = [];
+  const part = (name, tally) =>
+    tally
+      ? `gate: ${name}: ${tally.ok} ok, ${tally.failed.length} failed${tally.failed.length ? ` (${tally.failed.join(', ')})` : ''}`
+      : undefined;
   const hostBad = host.find((r) => r.status !== 0);
-  if (hostBad) {
-    lines.push('gate: a host task failed');
-    if (cancelled)
-      lines.push('gate: the device part was cancelled because of the host failure; its results are incomplete');
-    return { code: hostBad.status ?? 1, lines };
+  const hostRed = Boolean(hostBad) || host.some((r) => r.auditFailed);
+  const deviceRed = Boolean(device) && (device.status !== 0 || Boolean(device.auditFailed));
+  if (hostRed || deviceRed) {
+    for (const l of [part('host', hostTally), part('device', deviceTally)]) if (l) lines.push(l);
+    if (hostBad) lines.push('gate: a host task failed');
+    if (cancelled) lines.push('gate: the device part was cancelled; its results are incomplete');
+    if (hostRed && device && !deviceRed && !cancelled)
+      lines.push(
+        'gate: red because of the host part only; the device part is green and its results are cached. After a host-only fix rerun the host part: node tools/nx/gate.mjs --level test',
+      );
+    else if (hostRed && deviceRed) lines.push('gate: red in both parts');
+    else if (deviceRed) lines.push('gate: red because of the device part only; the host part is green');
   }
-  if (host.some((r) => r.auditFailed)) return { code: 1, lines };
+  if (hostBad) return { code: hostBad.status ?? 1, lines };
+  if (hostRed) return { code: 1, lines };
   if (device && device.status !== 0) return { code: device.status ?? 1, lines };
   if (device?.auditFailed) return { code: 1, lines };
   return { code: 0, lines };
@@ -87,7 +101,7 @@ export function overlapPlan(ownedCommand, env = {}) {
 export async function runWithPrebuild({ prebuild, host, device }) {
   const built = await prebuild();
   if (built.status !== 0) {
-    const hostResults = await host(() => {});
+    const hostResults = await host();
     return { host: [built, ...hostResults], device: undefined, cancelled: false, prebuildFailed: true };
   }
   return runOverlapped({ host, device });

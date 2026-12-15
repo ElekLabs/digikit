@@ -52,10 +52,23 @@ Each task takes `-- --help`.
   Never name, copy or quote the vendor DSP toolchain's files.
 - **Reserved authors.** `core` and `test` are reserved. Use `digikit` or your own author. `module:new` refuses `core` and `framework`.
 - **Commit `build/gen/`** (only `gallery.json` is generated there); do not edit it by hand (guide 4, 6). Do not commit built objects: a content module has no `build/*.dko.json` (they are cache in `out/cache/dko`; only `core/*` commits objects).
-- **Knobs and parameters.** A machine has at most as many `dk_machine_page_add_param` parameters as the device's `param_slots` (Digitakt II 6, Digitone II 8; in order, knob units 0 to 127). A machine has one knob page; it may add canvas pages with `dk_machine_page_set_canvas` (the draw callback is `draw(arg, const dk_canvas *canvas, const dk_page_state *state)`: the canvas is the one `<dk/platform/canvas.h>` surface with `text`, `fill_rect`, `glyph` and `blit`, the state the track, PARAM values and level; `glyph` and `blit` need machines 0.12.0) (shot has a knob page and two canvas pages).
-  The knob look is the row template `DK_ROW_ENCODER` (0 to 127) unless `dk_machine_param_set_row(param, R)` sets `DK_ROW_FADER` (0 to 127), `_PAN` (0 to 127, centre 64), `_ONOFF` (0 to 1) or `_TUNE` (4 to 124, centre 64, semitones) `_PLAY` (0 to 3: REV, REV.L, FWD.L, FWD) or `_SLOT` (a sample slot: looks like the encoder, steps one slot for about 4 counts; machines 0.12.2); the range must fit. Not for effects yet.
+- **Drawing.** A tool screen or a machine canvas page draws on a `const dk_canvas *`; every call takes it as its first argument (`canvas->text(canvas, x, y, s)`, `canvas->fill_rect(canvas, x0, y0, x1, y1, 1)`, `canvas->glyph(canvas, g, frame, x, y)`). Draw a part at a place of its own with `dk_sub_canvas box = dk_canvas_sub(canvas, x, y, w, h)` of `<dk/platform/sub_canvas.h>` and pass `&box.canvas`: a box has its own coordinates, cuts to itself and nests. Never copy a canvas the provider handed you; a box value may be copied. Modules built before `self` (runtime below 0.18.1, machines below 0.13.0) are refused at load.
+- **Knobs and parameters.** A machine has at most as many `dk_machine_page_add_param` parameters as the device's `param_slots` (Digitakt II 6, Digitone II 8; in order, knob units 0 to 127). A machine has one knob page; it may add canvas pages with `dk_machine_page_set_canvas` (the draw callback is `draw(arg, const dk_canvas *canvas, const dk_page_state *state)`: the canvas is the one `<dk/platform/canvas.h>` surface with `text`, `fill_rect`, `glyph` and `blit`, the state the track, PARAM values and level; `glyph` and `blit` need machines 0.12.0; the input callback is `input(arg, const dk_input_event *event, const dk_page_state *state)`, an encoder turn of a LOCAL control, machines 0.13.0) (shot has a knob page and two canvas pages).
+  The knob look is the row template `DK_ROW_ENCODER` (0 to 127) unless `dk_machine_param_set_row(param, R)` sets `DK_ROW_FADER` (0 to 127), `_PAN` (0 to 127, centre 64), `_ONOFF` (0 to 1) or `_TUNE` (4 to 124, centre 64, semitones) or `_PLAY` (0 to 3: REV, REV.L, FWD.L, FWD) or `_SLOT` (a sample slot: looks like the encoder, steps one slot for about 4 counts; machines 0.13.1); the range must fit. Not for effects yet.
   The adapter places word w on a fixed knob (words 0 to 4 on knobs B C E F G on both devices; word 5 is H on the Digitakt II; the Digitone II puts words 5 to 7 on A, D, H). The word is the slot, so a released parameter keeps its word.
   Effect parameters take the next knob of the page, 0 to 7. No data-only machines; `clone_of` is fixed by the profile (guide 5.2, 5.3, 5.7).
+- **Actions and default keys** are const tables, not calls and not `module.toml` lines: export `dk_module_actions` (`<dk/platform/actions.h>`) and `dk_module_key_bindings` (`<dk/platform/key_bindings.h>`) with their `_count`, and `patchkit pack` reads them from the built module. A key binding names an action of the same module, a hold key (`DK_KEY_*`) and a press key or key group (`DK_KEYGROUP_TRACK`: the callback gets the pressed key's place as `index`). Example (track-solo):
+
+      const dk_action_def dk_module_actions[] = {
+          {.size = sizeof(dk_action_def), .id = "solo", .label = "Solo track", .kind = DK_ACTION_TRIGGER, .on = on_solo},
+      };
+      const uint32_t dk_module_actions_count = 1;
+      const dk_key_binding_def dk_module_key_bindings[] = {
+          {.size = sizeof(dk_key_binding_def), .action = "solo", .hold = DK_KEY_NO, .press = DK_KEYGROUP_TRACK},
+      };
+      const uint32_t dk_module_key_bindings_count = 1;
+
+  The module has a soft need on the shortcuts service (it loads without it); the removed `[[shortcut]]`, `dk_shortcuts_open` and `dk_shortcuts_bind` are not read or linked.
 - **No fixed type number** for a run-time machine. The runtime assigns it at load. Never write a number into code or a test.
 - **Effects.** MIX, the route and the send amounts belong to the framework. Write the wet signal only and do not assume you are last (guide 5.4, 7.2).
   Never rename the module id or the effect `id` after release.

@@ -7,7 +7,7 @@
 use crate::dkm::Dkm;
 use crate::error::*;
 use crate::sdkgen::{KEY_GROUP_BASE, key_group_order};
-use crate::stock_keys::{Severity, StockKeys, logical_key};
+use crate::stock_keys::{Severity, StockKeys};
 use dkheader::{PackageHeader, ShortcutsTable};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
@@ -31,7 +31,11 @@ impl BindingKeys {
 
     /// The bindings of the packed file `file` (a `.dkm`), each named by the label of its action: what the loader and the manager read from the header.
     pub fn of_file(file: &[u8]) -> Result<Vec<BindingKeys>> {
-        let dkm = Dkm::parse(file)?;
+        BindingKeys::of_dkm(&Dkm::parse(file)?)
+    }
+
+    /// The bindings of a parsed file, named as [`BindingKeys::of_file`] names them.
+    pub fn of_dkm(dkm: &Dkm) -> Result<Vec<BindingKeys>> {
         let header =
             PackageHeader::parse(&dkm.register).map_err(|e| err!("header table: {e:?}"))?;
         let shortcuts = ShortcutsTable::of(header);
@@ -80,19 +84,12 @@ impl<'a> KeyBindingStock<'a> {
                 .get((press - KEY_GROUP_BASE - 1) as usize)
                 .cloned()
                 .ok_or_else(|| err!("{who}: press {press} is no key group"))?;
-            let labels = self.stock.group(device, &name).ok_or_else(|| {
-                err!("{who}: press group {name}: {device}'s keys file has no such group")
-            })?;
-            let keys: Option<Vec<u8>> = labels.iter().map(|l| logical_key(l)).collect();
-            let keys = keys.filter(|k| !k.is_empty()).ok_or_else(|| {
-                err!("{who}: press group {name} on {device}: a key of the group is no logical key")
-            })?;
-            if keys.windows(2).any(|w| w[1] != w[0] + 1) {
-                return Err(err!(
-                    "{who}: press group {name} on {device}: the keys are not consecutive logical keys"
-                ));
-            }
-            KeyRange::new(keys[0], keys.len() as u8)
+            self.stock
+                .group_range(device, &name)
+                .map_err(|e| err!("{who}: {e}"))?
+                .ok_or_else(|| {
+                    err!("{who}: press group {name}: {device}'s keys file has no such group")
+                })?
         } else {
             KeyRange::new(press as u8, 1)
         };
@@ -103,6 +100,26 @@ impl<'a> KeyBindingStock<'a> {
             ));
         }
         Ok(keys)
+    }
+
+    /// What no device can bind, on each of `devices` (short names): a key group the device lacks or whose keys are not consecutive, a hold key inside the press range (`keys_on`), and two
+    /// bindings of one module that take the same keys (`KeyPair::clashes`, the rule the service applies between modules). The packer runs it on every path that packs.
+    pub fn check(&self, devices: &[String], bindings: &[BindingKeys]) -> Result<()> {
+        for device in devices {
+            let mut taken: Vec<(&BindingKeys, KeyPair)> = vec![];
+            for b in bindings {
+                let keys = self.keys_on(device, b)?;
+                if let Some((other, _)) = taken.iter().find(|(_, k)| k.clashes(&keys)) {
+                    return Err(err!(
+                        "key bindings {:?} and {:?} take overlapping keys under one hold key on {device}",
+                        other.name(),
+                        b.name()
+                    ));
+                }
+                taken.push((b, keys));
+            }
+        }
+        Ok(())
     }
 
     /// One warning for each stock combination that a binding takes, on each of `devices` (short names). A global combination is a hard clash, a page or mode one a soft clash.

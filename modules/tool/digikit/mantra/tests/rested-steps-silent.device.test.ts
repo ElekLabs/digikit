@@ -11,7 +11,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
-import { playBars, programTrack, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
+import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
 import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -33,6 +33,8 @@ const SITE = 'cf.sequencer.site.isr_build_trig_call';
 const NOTE = 60;
 // the track length: not the default 16, so the pass the module sees (the service's `TrackLength`, which applies the firmware's wrap rule) is 12 steps
 const LENGTH = 12;
+// a step list of 6 on that track: the pass is 6 steps (the pass counter wraps at the list count) while the step the builder gets still runs to 12
+const LIST = 6;
 const PASSES = 4;
 // one window is one step: 125 ms per step = 6000 frames at 48 kHz; the capture starts on the step clock's wrap (`playBars`, polled every ALIGN_MS), so the windows are the steps and an 80 ms blip fills one
 const ALIGN_MS = 5;
@@ -65,16 +67,17 @@ const integerDefault = (id: string): number => {
 const GENERATOR = choiceIndex('gen1', 'Gravity');
 const DENSITY = 1;
 const VARIANT = integerDefault('var1');
-/** The steps gravity plays at these settings in every pass played (the mask of a pass is the same for all of them, else the expectation below is wrong). */
-const MASK_STEPS = (() => {
-  const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, LENGTH);
+/** The steps gravity plays at these settings in every pass played of a pass `length` steps long (the mask of a pass is the same for all of them, else the expectation below is wrong). */
+const maskAt = (length: number): number[] => {
+  const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);
   for (let pass = 2; pass <= PASSES + 3; pass++) {
-    if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, LENGTH).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
+    if (generatorSteps(GENERATOR, DENSITY, VARIANT, pass, length).join() !== first.join()) throw new Error(`gravity's mask changes from pass to pass: the expectation counts one mask`);
   }
   // onsets are countable when the hits are 2 or more steps apart
   if (first.length === 0 || first.some((step, at) => at > 0 && step - first[at - 1]! < 2)) throw new Error(`the mask ${first.join()} has hits too close to count as onsets`);
   return first;
-})();
+};
+const MASK_STEPS = maskAt(LENGTH);
 
 /** The windows of a capture (stereo, interleaved): which of them sound (within `AUDIBLE_DB` of the capture's loudest window), and the onsets (a sounding window after a silent one). */
 function shape(pcm: Float32Array): { windows: number; quiet: number; loud: number; onsets: number; sounding: number; levels: number[]; pattern: string } {
@@ -105,7 +108,8 @@ const silentLevel = (pcm: Float32Array): number => {
 };
 
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
-  test('on a track length of 12 set in the pattern (the firmware wraps at it), gravity at density 1 sounds the steps of its mask in each pass of 12, and unloading the module restores all 12', async () => {
+  /** One run: track 1 plays 12 steps; `list` is its step-list count (0 for none). Returns the silent level and the gated and control captures (mantra loaded, then unloaded). */
+  const scenario = async (list: number) => {
     const settings = encodeSettings(1, [
       [SETTING('track1'), be32(1)],
       [SETTING('gen1'), Buffer.from([GENERATOR])],
@@ -119,6 +123,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
 
     await programTrack(rt, h.device, 1, Array.from({ length: LENGTH }, (_, i) => i + 1), NOTE);
     await setPatternLength(rt, h.device, LENGTH);
+    if (list > 0) await setStepList(rt, h.device, 1, list);
     await rpc(rt.session, 'pcm.tap', { action: 'start' });
 
     // the silent reference: the transport stopped, nothing plays
@@ -145,9 +150,13 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     const gated = await play('gated');
     expect(await h.usb(rt, (dk) => dk.unloadAndWait(mantra)), 'mantra unloads while the transport is stopped').toEqual({ result: 0, unloaded: true });
     const control = await play('control');
-    record(h.artifacts, 'rested-steps', { silent, gated, control });
+    record(h.artifacts, list > 0 ? 'rested-steps-list' : 'rested-steps', { silent, gated, control });
     await rt.session.expectNoFault('mantra');
+    return { silent, gated, control };
+  };
 
+  test('on a track length of 12 set in the pattern (the firmware wraps at it), gravity at density 1 sounds the steps of its mask in each pass of 12, and unloading the module restores all 12', async () => {
+    const { silent, gated, control } = await scenario(0);
     const report = JSON.stringify({ silent, gated, control, passes: PASSES, maskSteps: MASK_STEPS, steps: LENGTH, audibleRatio: AUDIBLE_RATIO });
     console.info(`rested-steps ${report}`);
     // the CONTROL: with mantra not driving, every window sounds over the silent level (all 12 trigs of every pass play)
@@ -164,5 +173,19 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     // each hit sounds in one step window (blip < one step, windows aligned to the steps), the rest of the steps are silent windows
     expect(gated.loud, `a hit fills one step window; ${report}`).toBeLessThanOrEqual(hits + MASK_STEPS.length);
     expect(gated.quiet, `the rested steps are silent: a silent stretch in each pass; ${report}`).toBeGreaterThanOrEqual(PASSES - 1);
+  });
+
+  // What only the firmware shows: the step the builder gets is the position of the step counter (to the track length, 12), the list is not consulted by it, so the second half of each 12 steps names steps 6 to 11 while the pass is 6 long. The mask is the module's for a pass of 6 (the service's `TrackLength`), and each step plays by its position in the pass: the capture repeats the 6-step mask twice in each 12 steps.
+  test('with a step list of 6 on a track of 12, a step past the list follows its position in the pass: the mask of 6 plays in both halves of the 12 steps', async () => {
+    const { gated } = await scenario(LIST);
+    const mask = maskAt(LIST);
+    const report = JSON.stringify({ gated, listMask: mask, list: LIST, steps: LENGTH });
+    console.info(`rested-steps-list ${report}`);
+    // every window repeats the one LIST windows before it, and a pass of LIST windows holds the hits of the list mask: the steps past the list do not play every step or none
+    const windows = gated.pattern.split('').map((c) => c === '#');
+    for (let i = LIST; i < windows.length; i++) expect(windows[i], `window ${i} repeats window ${i - LIST}; ${report}`).toBe(windows[i - LIST]);
+    const cycles = windows.length / LIST;
+    expect(gated.loud, `each pass of ${LIST} sounds the ${mask.length} hits of its mask; ${report}`).toBeGreaterThanOrEqual(Math.floor(cycles) * mask.length);
+    expect(gated.loud, report).toBeLessThanOrEqual(Math.ceil(cycles) * mask.length);
   });
 });

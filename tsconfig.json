@@ -1,0 +1,26 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./apps/desktop/ui" },
+    { "path": "./apps/desktop/ui/tests" },
+    { "path": "./apps/web" },
+    { "path": "./modules/tsconfig.workbench-panels.json" },
+    { "path": "./packages/control-client" },
+    { "path": "./packages/devices" },
+    { "path": "./packages/dk-session" },
+    { "path": "./packages/dkbs" },
+    { "path": "./packages/dkglyph" },
+    { "path": "./packages/module-ui" },
+    { "path": "./packages/runtime-abi" },
+    { "path": "./packages/sdkdocs" },
+    { "path": "./packages/sharc-rig-kit" },
+    { "path": "./packages/signal" },
+    { "path": "./packages/target" },
+    { "path": "./packages/test-support" },
+    { "path": "./packages/wire" },
+    { "path": "./packages/workbench-core" },
+    { "path": "./sdk/tests/dsp" },
+    { "path": "./tests/module-pages" },
+    { "path": "./tests/regression" }
+  ]
+}

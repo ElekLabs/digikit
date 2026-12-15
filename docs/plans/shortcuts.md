@@ -1,6 +1,6 @@
 # Shortcuts service: declared actions, key groups and rebinding
 
-Status: agreed with Em on 2026-12-08; milestone a built on the lane `seq-phase0` (sections 3, 4 and 4a). First user of key groups: the track-solo module ([sequencer](sequencer.md)). Builds on [track-manager](track-manager.md), which introduced the service.
+Status: agreed with Em on 2026-12-08; milestone a built on the lane `seq-phase0` (sections 3, 4 and 4a); steps 1, 2a and 2b of section 8 built (the service binds from the const tables of a module; `[[shortcut]]`, `dk_shortcuts_open` and `dk_shortcuts_bind` are gone). First user of key groups: the track-solo module ([sequencer](sequencer.md)). Builds on [track-manager](track-manager.md), which introduced the service.
 
 Marks: **[V]** read in code here or built and tested, **[O]** open, **[P]** proposal. Section 1 describes the service before milestone a (`dk_shortcut_add`).
 
@@ -260,7 +260,7 @@ const uint32_t dk_module_shortcuts_count = 1;
 - Plain designated initialisers, no macros. `hold` and `press` are logical keys (`DK_KEY_*`, `dk/gen/keys.h`) or a key group (`DK_KEYGROUP_TRACK`, generated from the `[[group]]` names, the same value space in a 16-bit field); both keep the table device-neutral, and the service or patchkit resolves them per device. `off` and `arg` are optional (`NULL`); the callbacks are `void (*)(void *arg, uint32_t index)`, `index` 0 for a single key and 0 to n-1 within a group, as section 3 (the example in the brief of this change had no `index`; groups such as track-solo's need it, so the type keeps it, **[O]** for Em).
 - **The struct is new and clean** (`sdk/include/dk/platform/shortcuts.h`): `size` first (the byte size of the entry, which is also the stride of the array), then `action`, `label`, `hold`, `press`, `on`, `off`, `arg`. A later field is appended and `size` tells a reader how many it can use; no field is reused. Everything in this API is 0.x: no compatibility reading of the old `dk_shortcut_def` (`id`, `keys[2]`), no old export.
 - **Removed from the design** (none of it is built beyond milestone a, and milestone a's pieces go): `[[shortcut]]` in `module.toml`; `ShortcutDecls` (`packages/patchkit/src/shortcut_decl.rs`); the generated `DK_SHORTCUT_*` constants and the per-device key list in the module header; `scope` in the manifest; `dk_shortcuts_open`, `dk_shortcuts_bind` and `dk_shortcut_add`; the drift checks, the `SHORTCUT_UNBOUND` log and the "declared but unbound" conformance case; the "undeclared name" patchkit error. There is nothing to drift: the table is the declaration and the code. **[C]** against sections 3 and 4a, whose declaration and bind text this section replaces; the key groups, the clash rule and `BindingLayers` stand.
-- **[C] by 8.8b:** a module with only actions needs no service, and default key bindings give a SOFT need on `shortcuts`. Patchkit writes that need when the extracted key-binding table is not empty (the step that writes the record-kind needs, `record_kind_needs`, `packages/patchkit/src/dkm.rs:245-262`), so `extra_services = ["shortcuts"]` is no longer written by hand. (`packages/dkheader/src/inferred_needs.rs` is about memory, not services; see the last bullet of step 4.)
+- **[C] by 8.8b:** a module with only actions needs no service, and default key bindings give a HARD need on `shortcuts` (Em, 2026-12-15; the first 2a write was soft, and a soft need loads no provider). Patchkit writes that need when the extracted key-binding table is not empty (the step that writes the record-kind needs, `record_kind_needs`, `packages/patchkit/src/dkm.rs:245-262`), so `extra_services = ["shortcuts"]` is no longer written by hand. (`packages/dkheader/src/inferred_needs.rs` is about memory, not services; see the last bullet of step 4.)
 
 **Pack-time extraction.** Patchkit reads the table from the built module, in `pack`, with no firmware and no running code, the way it reads the `dk_module` record today. `packages/patchkit/src/dkm.rs` has `module_record(image, relocs, at)`, which reads the four function words of `dk_module` at its image offset and requires each to carry a base-relative relocation (an import or a bare nonzero word is an error). The extractor is a sibling function in the same file, `module_shortcuts(image, relocs, symbols)`:
 
@@ -326,10 +326,19 @@ const uint32_t dk_module_key_bindings_count = 1;
 - **One registry of actions, one per input of bindings:** the shortcuts service keeps the actions of every loaded module (`ActionRegistry`) and its key bindings (`KeyBindings`). A later MIDI service would keep its own bindings over the same `ActionRegistry`, read through an export of the shortcuts service, so no module is read twice. The manager (milestone c) lists actions with every binding of every input.
 - **Patchkit extracts both tables** in the same step (the `SHORTCUTS` tag carries actions and key bindings, two item kinds, or two tags: decided in step 2a, the smaller header). A binding that names an unknown action is a pack error.
 - **View-scoped (8.8a):** a view passes its own pair of tables when it opens. The same split applies.
-- **Parameters are actions automatically (Em, 2026-12-14).** Every declared parameter is also a value action, with no second declaration: a typed setting in `workbench.toml`, or a generator parameter of sequencer-change.md 12.9. Its id is the parameter's name, its range is the declaration's, and setting it goes through the parameter's own path (the setting write, or the generator parameter's store). A parameter may carry an optional `action` field: a different id, or `false` to opt out. Trigger actions (open a page, next generator) are code, so they stay explicit in `dk_module_actions`.
-- **Actions create no service need.** A module whose header carries only actions needs no input service. The tables are const data in its header and export, at no runtime cost. Only default bindings tie a module to an input: a non-empty `dk_module_key_bindings` gives a SOFT need on `shortcuts`, so it loads without the service and the defaults apply once the service is there. This replaces the hard `NEEDS` on `shortcuts` in 8.8.
+- **Parameters are actions automatically (Em, 2026-12-14; deferred to milestone c: step 2b registers no setting).** Every declared parameter is also a value action, with no second declaration: a typed setting in `workbench.toml`, or a generator parameter of sequencer-change.md 12.9. Its id is the parameter's name, its range is the declaration's, and setting it goes through the parameter's own path (the setting write, or the generator parameter's store). A parameter may carry an optional `action` field: a different id, or `false` to opt out. Trigger actions (open a page, next generator) are code, so they stay explicit in `dk_module_actions`.
+- **Actions create no service need; key bindings give a HARD need (Em, 2026-12-15).** A module whose header carries only actions needs no input service: the tables are const data in its header and export, at no runtime cost. A non-empty `dk_module_key_bindings` gives a HARD need on `shortcuts`, written by patchkit, so the provider loads for the module and the defaults apply (this replaces the hand-written `extra_services = ["shortcuts"]`, and the soft need of step 2a, which never loads a provider). Soft needs keep today's meaning (never refuse the consumer, used when loaded); load-if-available is deferred until a genuinely optional case such as a MIDI service.
 - **Input services discover actions.** When the shortcuts service, or a later MIDI service, loads, it reads the actions of every module already loaded. It also reads each module loaded afterwards, through the loader seam of step 2b. A user can then bind keys (or MIDI) to any action through the manager after the fact, stored as override settings, per project through the overlay. A module's own default bindings apply first; the user's overrides win.
 - **Effect on the order:** step 2a grows by about an hour (two structs, two extractor passes, the action-id check). The service's binding path in step 2b reads actions, then bindings. Mantra's tables (step 4) declare its page trigger and, once 12.9 lands, its generator parameters as value actions.
+
+**Follow-up step after 2b (docs only, not built in 2b): typed action descriptors (Em, approved 2026-12-15).**
+
+- An action gains a per-kind typed descriptor in a union: `.value` is a `dk_action_value` {`size`, signed `min`/`max`}; `.choice` is a `dk_action_choice` {`size`, `labels`, `count`}; a trigger carries none.
+- `min` and `max` move from `dk_action_def` into `dk_action_value`, and they are signed.
+- Extensible: a new kind adds a descriptor struct and a union member; a descriptor grows by appending fields, read through its `size`.
+- Patchkit checks that kind and descriptor agree at pack: the descriptor's `size` matches its kind, and the descriptor is null for a trigger.
+- Rejected: a serialized data field and a generic `void *data` in the authoring C struct (no compile-time checks, a parser in the module, casts). The header items may still be encoded by patchkit as protobuf: see 8.17, "One typed model in Rust".
+- Step and curve descriptors come later.
 
 ### 8.9 Other users of the same path
 
@@ -376,6 +385,8 @@ The rules: composable and unit-testable parts; one owner per concept, named by a
 | `KeyWalk` (`key_walk.c/.h`)             | none                                                                          | `key_walk(vc, ev)`: reads the event, asks `KeySubscribers` to offer it, asks `KeyCapture` what to do, returns consume or pass       | `KeyCapture` and `KeySubscribers` as fakes: the decision table of rules 1 to 8 |
 | `KeysInfo` (`keys_info.c`)              | the info table words (magic, version, slots, the seams, the capture table and its length) | none (data)                                                                                                                        | read by the device test of 8.10 only                                           |
 
+**Language (Em, 2026-12-15, platform logic in Rust).** The C above is the step 1 form. Step 2c ports it: the capture table, claim, routing and unwind become a Rust owner behind the same seams (`key_new_down`, `key_claim`, `key_route_set`, `key_unwind`), with `key-walk.s` staying assembly and calling into Rust. C and assembly stay only for firmware-site hook shims, Syntakt peer-CPU code and measured-tight interrupt paths. The owners and verbs of this table carry over unchanged.
+
 `key_subscribers.c` (*existing*, 56 lines) holds three concepts: the slot table, the info table and the walk. Step 1 moves the info table to `keys_info.c` and the walk to `key_walk.c`, because it adds the seams to the first and the capture decision to the second; the slot table stays. The `key-walk.s` stub (*existing*) stays one hook and is not split.
 
 **`core/ui`** (`runtime/platform/ui/src/`, host tests in `runtime/platform/ui/host/tests/c/`)
@@ -390,20 +401,23 @@ The rules: composable and unit-testable parts; one owner per concept, named by a
 | `ViewScopes` (`view_scopes.c/.h`, step 3) | the service's row of `ui_scopes` (null when absent), the open scope per slot    | `opened(slot, table, count)`, `closed(slot)`, `top_view()` (newest open non-overlay module view that is also `FwTopView`'s top) | the pool, a fake `FwTopView` and a fake service row         |
 | `KeyDefer` (`key_defer.c/.h`, *existing*) | the queue of actions waiting for a release                                     | unchanged; `released(code)` is called by `ViewRoute`                                                                         | `defer.c` (*existing*)                                      |
 
+**Language (Em, 2026-12-15).** Step 3 writes the view routing and unwind of `core/ui` (today `view_route.c`, `view_unwind.c` and the slot generations) in Rust, as part of the view-scope work; the C files of step 1 are the form that step replaces. The owners and verbs of this table carry over.
+
 `view_pool.c` (*existing*, 252 lines) mixes pool life, the key path and the close path, and `view_pool.h` shows the whole `ui_view` struct to every includer. Step 1 reshapes only what it touches: the close path (`gone`, `close_owner`) moves to `view_unwind.c` and the key path gets `view_route.c`; the struct stays visible to those three files only (the header splits into `view_pool.h`, public verbs, and a private `view_slot.h`). No other function is touched.
 
-**The shortcuts service** (`services/shortcuts/src/`, tests in `services/shortcuts/tests/` over `FakeCore` and scripted key events)
+**The shortcuts service** (`services/shortcuts/src/`, tests in `services/shortcuts/tests/` over `FakeCore` and scripted key events) **[V] as built in step 2b.** One concept per file or folder; state is private; `shortcuts.rs` is the shell and holds no logic of the parts.
 
-| Owner (file)                              | Private state                                                                         | Public verbs                                                                                                               | Tested over                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `ChordMatcher` (`chord_matcher.rs`)       | the held keys (`KeyState`, *existing* `keys.rs`), the active binding and its press key | `feed(event, registry) -> Outcome` (`Pass`, `Claim`, `Swallow`), `reset`                                                      | scripted events and a fixed registry; no core       |
-| `Registry` (`registry.rs`)                | the global bindings, the view scopes (at most 4 per view), the pending-call ring     | `add_global(owner, entries)`, `add_view(view_id, owner, entries)`, `drop_view`, `drop_owner`, `active(top_view)`, `clashes()`  | entries from a fake table reader; clash cases       |
-| `BindingLayers` (`binding_layers.rs`, *existing*) | the layers (default, overrides)                                                | `key_of(action)`, `set_override`                                                                                            | `binding_layers/tests.rs` (*existing*)               |
-| `TableReader` (`table_reader.rs`)         | none                                                                                  | `read(core, table_ptr, count) -> Result<Vec<Entry>>`: reads `dk_shortcut_def` from module memory with the pack-time rules   | a fake module memory (bytes with the layout)         |
-| `KeyFlags` (`key_flags.rs`)               | none                                                                                  | `classify(profile, fw_flags)` (moved out of `shortcuts.rs`)                                                                  | a table-driven test                                 |
-| `Shortcuts` (`shortcuts.rs`, *existing*)  | the provider shell: the pieces above, and nothing of their state                       | the `Provider`, `Ticker` and `Records` parts only                                                                           | `tests/state.rs`, `tests/contract.rs` (*existing*)   |
+| Owner (file)                                              | Private state                                                              | Public verbs                                                                                                            | Tested over                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `ModuleTables` (`tables/module_tables.rs`)                | none: a view over the core, the selection index and the image base         | `of(core, consumer)`, `actions(each)`, `key_bindings(each)`: the header items through `CoreApi::header_items` and, for each trigger, `on`, `off` and `arg` read at `base + offset` with the generated layout | `module_tables.rs`: both tables, an entry `size` above and below what the reader knows, empty |
+| `ActionRegistry` (`actions/action_registry.rs`)           | the actions of every loaded module (`Action`: id, label, kind, range, callbacks) | `register`, `remove(owner)`, `find(owner, id)`                                                                     | `action_registry.rs`                                           |
+| `KeyBindings` (`bindings/key_bindings.rs`)                | the bindings of all modules, and the `BindingLayers`                       | `bind` (the first owner of clashing keys keeps its binding), `unbind(owner)`, `resolve`, `declared` (a key or a key group on a device), `completed`  | `key_bindings.rs`, `state.rs`                                  |
+| `BindingLayers` (`bindings/binding_layers.rs`)            | none yet (the layers are fixed: the module default)                         | `resolve(action, declared)`                                                                                          | `binding_layers/tests.rs`                                      |
+| `ChordMatcher` (`chords/chord_matcher.rs`)                | the held keys (`KeyState`), the active binding and its press key           | `press(key, bindings)`, `release(key, bindings)`, `end_owner`, `reset`, `active`                                        | `chord_matcher.rs`, `state.rs` (a group index, a second press) |
+| `KeyFlags` (`chords/key_flags.rs`)                        | none                                                                       | `classify(profile, fw_flags)`                                                                                          | `state.rs` (every device profile)                              |
+| `Shortcuts` (`shortcuts.rs`)                              | the pending-call ring and the parts above                                  | `Provider` (`attach` registers and binds, `detach` removes and unbinds), `Ticker`, `Query`, `on_key`, `dispatch`        | `attach.rs`, `contract.rs`, `state.rs`                         |
 
-`shortcuts.rs` (*existing*, 277 lines) mixes five concepts: the flag classification (`classify_flags`), the held state, the chord match, the pending call ring and the provider parts, and `Shortcuts` holds all their fields. Step 1 removes the `swallowed` set and leaves the rest; step 2b, which rewrites the binding path, extracts `ChordMatcher`, `Registry` and `KeyFlags` (the moves need no behaviour change and go in as pure moves on static proof). `builder.rs`, `records.rs` and `rule.rs` shrink or go with the `dk_shortcuts_*` builder in step 2b.
+`attach` runs for a module that has the service as a need (hard, for default key bindings), also for a module loaded live and for a reload (a detach and an attach: nothing of the old file stays). A key group of a binding is resolved by the device profile (`DeviceProfile::key_group`, generated from the device's keys file), so the header table stays device-neutral. A value action is registered and has no key binding (parameters as value actions are milestone c).
 
 **Patchkit and the header** (`packages/patchkit/src/`, `packages/dkheader/src/`)
 
@@ -424,8 +438,9 @@ The order is set so that no step ships a behaviour the next one has to take back
 | ---- | ------- | ---- |
 | 1 | `KeyCapture` in `core/input` (8.12a): every subscriber sees every event, the claim, the table of 64 firmware-index entries, the seams `key_new_down`, `key_claim`, `key_route_set`, `key_unwind` (`input_keys_info` version 2); in `core/ui` the route function, the close order with the synthetic up (the risk of 8.5a, with its tests), `ui_views_key` returning 0 for events that are not new downs; the service drops its `swallowed` set; the one-run encoder check of 8.7; `mise run check:layers` first; docs/ARCHITECTURE.md:191 ("the first subscriber that returns nonzero consumes") rewritten to the claim rule; host unit and hand-off tests, and the device key-script test on DT2, DN2 and Syntakt. No bitmap reconcile. Mantra and the guard are unchanged. This fixes the bug on its own. | 8 to 10 h |
 | 2a | The struct `dk_shortcut_def`, `module_shortcuts` (with its string-relocation checks) in its own extractor file (8.12a), the `SHORTCUTS` tag 19 in `dkheader` (no `TABLE_VERSION` bump), the hard `NEEDS` entry, the pack-time stock warning, patchkit unit tests. | 4 to 5 h |
-| 2b | The loader's hand-off, the service reads the table and binds at load, removal of `[[shortcut]]`, `ShortcutDecls`, `DK_SHORTCUT_*`, `dk_shortcuts_open`, `dk_shortcuts_bind`, `dk_shortcut_add` and the drift checks; the surface bump 0.11.0 to 0.12.0; conversion of track-manager, track-solo, the `shortcut-demo` fixture and mantra; the `module:new` template and the `digikit-module` skill examples. | 5 to 6 h |
-| 3 | View-scoped tables: `dk_ui_view_desc` with `size` first and the table field, `ui_scopes` and `ui_scope_info`, `ui_fw_top_view` (struct anchors' `users`, Syntakt check), the service's view activation and removal, the clash over view bindings, tests 2, 3 and 5. | 5 to 6 h |
+| 2b **[V] built** | The loader's hand-off, the service reads the table and binds at load, removal of `[[shortcut]]`, `ShortcutDecls`, `DK_SHORTCUT_*`, `dk_shortcuts_open`, `dk_shortcuts_bind`, `dk_shortcut_add` and the drift checks; the surface bump 0.11.0 to 0.12.0; conversion of track-manager, track-solo, the `shortcut-demo` fixture and mantra; the `module:new` template and the `digikit-module` skill examples. | 5 to 6 h |
+| 2c | Port `core/input`'s key capture from C to Rust (the platform-logic-in-Rust rule: C and assembly only for firmware-site hook shims, Syntakt peer-CPU code and measured-tight interrupt paths). `key-walk.s` stays assembly and calls into Rust; the capture table, claim, routing and unwind become a Rust owner with the same seams (`key_new_down`, `key_claim`, `key_route_set`, `key_unwind`), and the 26 named tests are ported. Not built in 2b. | half a day to a day |
+| 3 | View-scoped tables: `dk_ui_view_desc` with `size` first and the table field, `ui_scopes` and `ui_scope_info`, `ui_fw_top_view` (struct anchors' `users`, Syntakt check), the service's view activation and removal, the clash over view bindings, tests 2, 3 and 5. **Also (Em, 2026-12-15): `core/ui`'s view routing and unwind (`view_route.c`, `view_unwind.c`, the slot generations) are written in Rust in this step**, as part of the view-scope work. | 5 to 6 h |
 | 4 | `DK_UI_VIEW_PASS_TRACK_KEYS` and its guard test; the encoder hook on the dispatcher (`cf.input.site.encoder_walk`, `cf.input.hook.encoder_event`, liveness on DT2 and DN2, `encoder-walk.s`, the Syntakt address, `encoder_subscribers`, `turn` in the desc, the event layout read first); mantra's selected-track editor (sized in sequencer-change 12.8 and 12.9). | 7 to 8 h for the framework |
 | 5 | Milestone b and c: overrides as module settings through `BindingLayers`; the workbench shortcuts manager from the header and the registry. | 6 h and 6 h |
 
@@ -445,7 +460,7 @@ Steps 1 and 2a can go in one PR if the lane is busy (the first fixes the bug, th
 - **[O]** Where the mantra page reads the selected track (the stock Brain field or a service).
 - **[O]** For Em: the `SHORTCUTS` tag is 19 and `TABLE_VERSION` stays 4 (8.8 step 4): an older runtime refuses only a module that carries the tag (`HeaderError::Tag`), which Em accepts in 0.x. A bump to 5 would also refuse every existing module; say if wanted.
 - **[O]** The callback type: the brief's example had `void (void *arg)`; this design keeps `void (void *arg, uint32_t index)` for key groups.
-- **[O]** The loader seam that hands the table to the service (8.8, step 2b), and whether the three view-stack struct offsets read correctly on the Syntakt (8.6a; the struct anchors exist, the device check decides).
+- **[V]** The loader seam of step 2b (decided with Em, option 1): one generic core call, `CoreApi::header_items(at, tag, out)`, replaces `keys_of`; the core copies a tag's items and parses nothing, the format stays in `packages/dkheader`, and the shortcuts service reads `ACTIONS` and `KEY_BINDINGS` in `Provider::attach`. The loader already keeps the whole header table of every selected module, at boot and at a live load and a reload. **[O]** Whether the three view-stack struct offsets read correctly on the Syntakt (8.6a; the struct anchors exist, the device check decides).
 - **[O]** Whether the walker is ever entered with a nonzero interrupt mask (`KEY_MASKED`, 8.5a); the Syntakt address of the encoder dispatcher and the layout of `EncoderEvent` (8.7); whether the firmware encodes key repeats as plain presses on every device (8.5 rule 2 does not depend on it); whether the encoder events reach `mv_key` today (8.7).
 - **[O]** Section 5's device-scope shortcuts-service setting versus the module-setting override of 8.6: one of the two goes; this section prefers module settings.
 ### 8.16 Future: other inputs (MIDI) (Em, 2026-12-14, not now)
@@ -462,4 +477,87 @@ Unknowns before it can be planned:
 - **[O]** how mapped CCs coexist with the firmware's own CC handling of its parameters (which channel and which CC numbers are free, or the service consuming a mapped CC so the firmware does not also act on it).
 
 Its own plan when Em wants it.
+
+### 8.17 Actions and binders: the direction (Em, 2026-12-15)
+
+Plan text only; nothing here is built. It sets the vocabulary and the order the later steps follow.
+
+**Vocabulary.** It goes into the glossary of `docs/ARCHITECTURE.md` only when it is built.
+
+- An **action** is what a module offers.
+- An **action kind** is command (fires once), value (a number in a range) or choice (one of a list).
+- An **input** is an event of some **input kind**: key chord, MIDI CC, NRPN, note, encoder turn, workbench control, LFO.
+- A **binding** links an input to an action, with a layer: module default, user override, project.
+- A **binder** is the service that owns the bindings of one input kind.
+
+A binder maps an input to an action; when the input fires, the binder invokes the action. "Trigger" is avoided: Elektron's trigs and the action kind both use it.
+
+**The descriptor follow-up** (after 2b and 2c; it extends the typed descriptors of 8.8b).
+
+- `DK_ACTION_TRIGGER` is renamed `DK_ACTION_COMMAND`.
+- Per-kind descriptors in a union: value has signed `min` and `max`; choice has `labels` and `count`.
+- A `get` (the current value) is added for the value and choice kinds.
+- Patchkit checks the kind against the descriptor at pack.
+- Modules stay call-free: a surface reads `get` on a UI pass, and a module does not notify. A change notice can be added later if polling proves too slow.
+
+**One typed model in Rust (Em, 2026-12-15),** shared by patchkit, the services, `dkheader` and the workbench (wasm).
+
+- `Action { id: ActionId, label, kind: ActionKind }`, with `enum ActionKind { Command, Value { min: i32, max: i32 }, Choice { labels } }`. The kind is the enum tag, and each variant carries only its own fields.
+- `Binding { action: ActionId, input: Input, layer: Layer }`, with `enum Input { KeyChord { hold: LogicalKey, press: KeyOrGroup }, MidiCc { channel, cc }, Nrpn { channel, number }, Note { channel, note } }`. Each binder matches only its own variants.
+- Newtypes (`ActionId`, `LogicalKey`, `Layer`), not bare strings or integers.
+- Defined once, in a crate that the tools and the device share: `dkheader`, or a small actions crate beside it.
+
+Forms of the model:
+
+- **Authoring** stays the C struct with the per-kind union: the module ABI, checked by the C compiler.
+- **Pack:** patchkit converts the C struct to `Action` and SERIALIZES it into the header items (the protobuf messages of the encoding below). The items have a variable length, so choice labels can be listed off-device.
+- **Workbench and manager** DESERIALIZE the header items into the typed model through `dkheader` in wasm.
+- **Live:** the shortcuts service converts the live C struct into the same model at attach, with no serialization on the live path.
+- **User bindings** in settings use the same typed serialized model.
+- **On the device:** bounded, no-alloc collections with the declared limits.
+
+**Encoding: protobuf through the existing wire pipeline (Em, 2026-12-15).** It replaces the postcard proposal; postcard is recorded as considered and rejected, since it is a second wire format with weaker evolution rules.
+
+- **Today's pipeline:** a module's `.proto` files are compiled by protox at build time, checked against the allowed bounded proto3 subset (`packages/patchkit-build/src/build/wire/schema.rs`: `(dk.max_len)`, `(dk.max_count)`), and a bounded C codec without allocation is generated (`wire/c_codec/`), with a size budget (`wire/budget.rs`). The workbench decodes the messages host-side.
+- **For actions and bindings:** ONE SDK schema, `sdk/proto/dk/actions.proto`, next to `sdk/proto/dk/options.proto`.
+  - `Action` has `oneof kind { Command, Value { sint32 min, max }, Choice { repeated string labels (bounded) } }`.
+  - `Binding` has `oneof input { KeyChord, MidiCc, Nrpn, Note }`.
+  - Field numbers give the evolution: an old reader skips unknown fields, and a `oneof` can gain members, so no length prefix or append-only rule is needed.
+  - The model is typed everywhere from the one schema: Rust enums, TypeScript for the workbench, and the C codec.
+- **The gap:** a RUST codec backend for the wire generator (bounded, `no_std`, no allocation, from the same checked schema) for the Rust device services. prost stays host-side, since it needs allocation.
+- **Used for:**
+  - the header items: patchkit converts the module's C structs to these messages at pack, and tools decode them;
+  - user bindings in settings, decoded on the device by the binder services;
+  - later, a generic workbench actions query (list, get, set).
+- **Module authoring is unchanged:** modules write the C structs and never protobuf.
+- **Deciding check, [O]:** the code size of the Rust backend's codec in the shortcuts service.
+
+Three tiers of checking:
+
+1. **Typed inside Rust:** exhaustive matches; a new kind or input is a new variant, and the compiler flags every match that misses it.
+2. **At pack time, at the C boundary:** patchkit refuses a kind that does not agree with its descriptor, an unknown action id, a limit overrun and an id collision.
+3. **At run time, for persisted user data:** a stored binding that names a missing action is kept, marked missing, logged and shown in the manager. A stored binding of an unknown (newer) input kind is skipped and kept intact.
+
+Costs, **[O]:**
+
+- Variable-length header items need their SERIALIZED size checked against the boot table (`BOOT_TABLE_MAX`).
+- The encoding becomes part of the versioned header format; protobuf's rule of skipping unknown fields and `oneof` members covers an unknown variant.
+
+**Binder rules, for when a second binder arrives.**
+
+- ONE action registry owner. It moves out of the shortcuts service; until then it stays behind a narrow read API, so the move is pure.
+- A generic `BindingLayers` per binding kind.
+- ONE dispatch path, on the UI task.
+- Stable action ids. User bindings refer to them, and renaming an id breaks mappings; the SDK docs say so.
+
+**Step 4, decision (a).** Mantra's page wires its knobs directly: the ui framework calls mantra's row handlers.
+
+**Later, (b): the generic action-driven parameter page.**
+
+- Knobs are bound to value and choice actions through an encoder binder, built with the design-system knob components (their steps 3 and 5) and parameters-as-actions (8.8b), brought forward from milestone c.
+- The action registry becomes its own owner then, unless MIDI comes first.
+- What (b) enables, each a later binder or owner with its own plan: MIDI and NRPN mappings with MIDI learn; a modulation matrix (sources to value actions, with a depth); snapshot morphing (two snapshots of action values, morphed by a control; choices switch at a threshold); macros; automation recording; presets and undo.
+- **[O]** Base value versus modulated value, decided FIRST: modulation must not overwrite the user's base value, so either there are two entry points or the modulation owner keeps the base.
+- **[O]** Actions are control rate (the UI task), not audio rate.
+- **[O]** Exposing the firmware's own stock parameters as actions is a separate large item: a provider over port values, after firmware reading.
 

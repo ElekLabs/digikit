@@ -1,7 +1,7 @@
 // A Host for tests and previews that records every call (command, arguments, order) and answers with canned replies. It talks to nothing.
 // A reply is a value or a function of the arguments; a command with no reply fails loudly, except the ones that answer nothing (open,
 // close, send, cancel ...). Replies can be added or changed while a test runs (`replies`).
-import type { Host } from './host';
+import type { Host } from './host.ts';
 
 /** One recorded call: `command` is `group.method` (`ports.midi.send`, `rpc.call`), `args` the arguments as given. */
 export interface HostCall {
@@ -9,7 +9,8 @@ export interface HostCall {
   args: unknown[];
 }
 
-export type Reply = unknown | ((...args: any[]) => unknown);
+/** A reply value, or a function of the call's arguments (a function is called, anything else is returned as it is). */
+export type Reply = unknown;
 
 /** Commands that answer nothing: no reply needed. */
 const ANSWERS_NOTHING = new Set([

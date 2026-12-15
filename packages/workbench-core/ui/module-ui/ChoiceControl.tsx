@@ -1,7 +1,7 @@
 import { For } from 'solid-js';
 import type { ChoiceSetting } from '@digi/module-ui';
 import { Select } from '@digi/module-ui/ui';
-import type { SettingFieldModel } from './setting-field-model';
+import type { SettingFieldModel } from './setting-field-model.ts';
 
 /** The select of a choice setting; its label is the row's. */
 export default function ChoiceControl(props: { field: ChoiceSetting; model: SettingFieldModel }) {

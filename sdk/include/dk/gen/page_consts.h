@@ -15,7 +15,7 @@
 #define DK_ROW_TUNE 4
 /* Row template: a play-mode knob, values 0 .. 3 (REV, REV.L, FWD.L, FWD on the Digitakt II; the Digitone II shows 0 .. 3). */
 #define DK_ROW_PLAY 5
-/* Row template: a sample slot, whole slots 0 .. 127. It stores and shows like DK_ROW_ENCODER; the turn steps one slot for about 4 counts, with the lockout of the stock sample-slot row. Needs machines 0.12.2. */
+/* Row template: a sample slot, whole slots 0 .. 127. It stores and shows like DK_ROW_ENCODER; the turn steps one slot for about 4 counts, with the lockout of the stock sample-slot row. Needs machines 0.13.1. */
 #define DK_ROW_SLOT 6
 /* Parameter role: none, an ordinary knob (the default). */
 #define DK_ROLE_NONE 0

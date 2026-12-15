@@ -98,22 +98,42 @@ fn side_build(
     Ok(side)
 }
 
-/// The `<out>/<module id with / as ->.lines.json` of one module.
-pub fn write(env: &Env, moddir: &Path, out: &Path) -> Result<PathBuf> {
+/// The objects of a module that a line table is made of: those with lines that `device` gets (every one without a device).
+fn lined<'a>(m: &'a ModuleToml, device: Option<&str>) -> Vec<&'a ObjectToml> {
+    m.built()
+        .filter(|o| has_lines(o) && device.is_none_or(|d| o.on(d)))
+        .collect()
+}
+
+/// The `<out>/<module id with / as ->.lines.json` of one module. A module with several lined objects needs `device`: the table holds the
+/// objects that device runs (the main machines object and the peer object on a Syntakt), each at its own places, and is named `<id>.<device>.lines.json`.
+pub fn write(env: &Env, moddir: &Path, out: &Path, device: Option<&str>) -> Result<PathBuf> {
     let m = manifest(moddir)?;
     let header = m.workbench_header(&env.root, moddir)?;
-    let mut objects = m.built().filter(|o| has_lines(o));
-    let (Some(o), None) = (objects.next(), objects.next()) else {
-        return Err(err!("{}: needs exactly one Rust or C object", m.id()));
+    let objects = lined(&m, device);
+    let name = match (objects.len(), device) {
+        (0, _) => return Err(err!("{}: needs a Rust or C object", m.id())),
+        (1, _) => m.id().replace('/', "-"),
+        (_, Some(d)) => format!("{}.{d}", m.id().replace('/', "-")),
+        (_, None) => {
+            return Err(err!(
+                "{}: has several Rust or C objects: name a device",
+                m.id()
+            ));
+        }
     };
-    let side = side_build(env, moddir, &m, header.as_ref(), o)?;
-    let places = crate::addrmap::section_places(&side.shipped)?
-        .into_iter()
-        .filter(|(name, _)| side.same.contains(name))
-        .collect();
-    let ranges = placed(env, &side, &places);
-    let file = out.join(format!("{}.lines.json", m.id().replace('/', "-")));
-    write_json(&file, ranges, side.unmapped())?;
+    let (mut ranges, mut unmapped) = (vec![], 0);
+    for o in objects {
+        let side = side_build(env, moddir, &m, header.as_ref(), o)?;
+        let places = crate::addrmap::section_places(&side.shipped)?
+            .into_iter()
+            .filter(|(name, _)| side.same.contains(name))
+            .collect();
+        ranges.extend(placed(env, &side, &places));
+        unmapped += side.unmapped();
+    }
+    let file = out.join(format!("{name}.lines.json"));
+    write_json(&file, ranges, unmapped)?;
     Ok(file)
 }
 
@@ -274,3 +294,6 @@ fn placed(env: &Env, side: &Side, places: &BTreeMap<String, u64>) -> Vec<Range> 
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

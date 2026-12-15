@@ -50,8 +50,10 @@
         "jsToolchain",
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
-        "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg"
+        "{workspaceRoot}/{modules,runtime,services}/**/gallery/icon.svg",
+        { "dependentTasksOutputFiles": "dist/sdk-docs/**/*" }
       ],
+      "dependsOn": [{ "projects": ["@digi/sdkdocs"], "target": "docs" }],
       "outputs": ["{projectRoot}/.astro"],
       "description": "astro check; it writes .astro/*.d.ts before it checks (the audit lists them as generated)."
     },

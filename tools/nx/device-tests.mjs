@@ -149,7 +149,9 @@ const packableOn = (device, declared, recs, opts) => {
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
 const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
 // A run starts with its coverage directory empty: the raw files of a test that was removed or renamed since the last run of the task never stay in it.
-const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${command}`;
+// Recording is a property of device runs only: the gate sets DIGI_GATE_COVERAGE, and only the command of a device task turns it into DIGI_COVERAGE (host tasks never see it).
+const COVERAGE_PREFIX = 'export DIGI_COVERAGE="${DIGI_GATE_COVERAGE:-$DIGI_COVERAGE}" && ';
+const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${COVERAGE_PREFIX}${command}`;
 
 export const deviceTargets = (
   name,
@@ -360,7 +362,7 @@ const fileTargets = (
   // One key per file: every test file takes the narrow key. The full tier (DIGIKIT_TIER=full, no cache replay) runs these targets.
   // The key follows the type-stripped build of the TypeScript the file imports: the strip task `device-js` of the file (`stripTarget`).
   const stripName = (suffix) => (suffix ? `device-js--${suffix}` : 'device-js');
-  const build = (list, recList = recs, siblingTests = [], suffix = undefined, stripOut = undefined) =>
+  const build = (list, recList = recs, siblingTests = [], suffix, stripOut) =>
     deviceParts(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
       narrow: true,
@@ -520,7 +522,7 @@ export const conformanceDeviceRun = (root, cell, device) => ({
     ...cell.options,
     command: cleanCoverage(
       coverageDir(root, `test-conformance--${device}`),
-      cell.options.command.replace(/^rm -rf \S+ && /, ''),
+      cell.options.command.replace(/^rm -rf \S+ && export DIGI_COVERAGE=\S+ && /, ''),
     ),
     env: {
       ...cell.options.env,

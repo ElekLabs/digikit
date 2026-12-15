@@ -1,12 +1,12 @@
 // A refused install in the Log: one warning per refusal with its reason and its recovery as data, one error that refers to them, all of one job.
 // The Transfer page's banner shows these entries and nothing else of the run (apps/desktop/ui/tests/transfer-page.test.tsx).
 import { expect, test } from 'vitest';
-import type { ServiceRefusal } from '../src/modules/services';
-import { recoveryOf, transferData } from '../src/transfer/entry-data';
-import { logTransferEvent } from '../src/transfer/event-log';
-import { createFakeTransferApp } from '../src/transfer/fake-app';
-import { runTransfer } from '../src/transfer/run-transfer';
-import { NothingInstalledError, serviceRefusalRecovery, serviceRefusalText } from '../src/transfer/transfer-core';
+import type { ServiceRefusal } from '../src/modules/services.ts';
+import { recoveryOf, transferData } from '../src/transfer/entry-data.ts';
+import { logTransferEvent } from '../src/transfer/event-log.ts';
+import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
+import { runTransfer } from '../src/transfer/run-transfer.ts';
+import { NothingInstalledError, serviceRefusalRecovery, serviceRefusalText } from '../src/transfer/transfer-core.ts';
 
 const refusal: ServiceRefusal = { module: 'acme/refused', service: 'fx', kind: 'no-port', fw: '1.17' };
 

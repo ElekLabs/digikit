@@ -722,8 +722,8 @@ describe('DSP block recording', () => {
       rows: [{ row: 8, kind: 'effect' as const, calls: 120, sumCycles: 3200n, maxCall: 65, maxBlock: 110 }],
     };
     let published: typeof sweep | undefined = sweep;
-    session.profileDsp = async (op = 'get') => {
-      steps.push(op);
+    session.profileDsp = async (op) => {
+      steps.push(op ?? 'get');
       if (op === 'clear') generation++;
 
       return { on: st.running, generation, counts: { sweeps: 7, gaps: 0, ignored: 0 }, sweep: published };

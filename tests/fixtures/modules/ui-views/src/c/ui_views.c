@@ -1,14 +1,17 @@
 /* test/ui-views: a content module that uses the module screens of core/ui (<dk/platform/ui.h>).
  *
  * init:  opens core/ui, adds two SETTINGS rows (dk_ui_settings_row) and registers the report command.
- * row 1: opens a full-screen view: a frame, a line of text and a glyph (dk_canvas `glyph`, at x 100, y 4), drawn on every frame. YES opens the stock text input (title NAME, start text AB, 8
- *        characters); NO closes the view; any other key is not used.
+ * row 1: opens a full-screen view: a frame, a line of text and a glyph (dk_canvas `glyph`, at x 100, y 4), drawn on every frame. It takes its keys AND encoder turns through one
+ *        `input` callback (dk_ui_view_set_input, the input contract on the device): YES opens the stock text input (title NAME, start text AB, 8 characters); NO closes the view;
+ *        any other key is not used. The callback keeps the last encoder turn and the last key event it was given.
  * row 2: opens an overlay (a filled box with text). An overlay gets no keys: the command 0x0f with a body byte asks `tick` (the UI task) to close it.
  *
  *   0x0f  with no body: report; reply, big-endian words:
  *           0  result of the first dk_ui_settings_row   4  result of the second          8  1 while the full-screen view is open   12  1 while the overlay is open
  *          16  draws of the full-screen view           20  draws of the overlay          24  `closed` calls of the full-screen view   28  `closed` calls of the overlay
- *          32  `done` calls of the text input          36  key calls that were presses of the full-screen view   40  the text that `done` got last (16 bytes, NUL padded)
+ *          32  `done` calls of the text input          36  key events that were presses of the full-screen view   40  the text that `done` got last (16 bytes, NUL padded)
+ *          56  encoder events of the full-screen view   60  control of the last one (0 = A)   64  its delta (signed)   68  its coarse flag
+ *          72  the last key event: control (a dk_key)   76  its pressed flag (1 press, 0 release)   80  key events of the full-screen view (presses and releases)
  *   0x0f  with one body byte 1: close the overlay (tick does it)
  */
 #include <dk/core/bytes.h>
@@ -20,6 +23,8 @@
 static dk_ui *ui;
 static dk_ui_view *full, *overlay;
 static int32_t r_row1 = 1, r_row2 = 1;
+static uint32_t enc_n, enc_control, enc_coarse, last_key, last_pressed, key_events;
+static int32_t enc_delta;
 static uint32_t draws_full, draws_overlay, closed_full, closed_overlay, done_n, key_n;
 static char done_text[16];
 static volatile uint32_t close_overlay;
@@ -35,19 +40,19 @@ static void draw_full(void *arg, const dk_canvas *c)
 {
     (void)arg;
     draws_full++;
-    c->fill_rect(0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    c->frame_rect(0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 1);
-    c->text(4, 4, "UI VIEW");
-    c->glyph(&box, 0, 100, 4);
+    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
+    c->frame_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 1);
+    c->text(c, 4, 4, "UI VIEW");
+    c->glyph(c, &box, 0, 100, 4);
 }
 
 static void draw_overlay(void *arg, const dk_canvas *c)
 {
     (void)arg;
     draws_overlay++;
-    c->fill_rect(30, 20, 97, 43, 0);
-    c->frame_rect(30, 20, 97, 43, 1);
-    c->text(36, 28, "OVERLAY");
+    c->fill_rect(c, 30, 20, 97, 43, 0);
+    c->frame_rect(c, 30, 20, 97, 43, 1);
+    c->text(c, 36, 28, "OVERLAY");
 }
 
 static void text_done(void *arg, const char *text)
@@ -66,21 +71,39 @@ static void text_done(void *arg, const char *text)
 static const dk_ui_text_input_desc input = {
     .title = "NAME", .initial = "AB", .max_len = 8, .done = text_done, .arg = 0};
 
-static int32_t key_full(void *arg, dk_key key, uint32_t flags)
+static int32_t key_full(dk_key key, uint32_t down)
 {
-    (void)arg;
-    if (!(flags & DK_UI_KEY_DOWN))
+    if (!down)
         return 1;
-    key_n++;
+    /* key_n counts the presses the view used (YES, NO); other keys pass on and are seen only in last_key */
     if (key == DK_KEY_YES) {
+        key_n++;
         (void)dk_ui_text_input(ui, &input);
         return 1;
     }
     if (key == DK_KEY_NO) {
+        key_n++;
         dk_ui_view_close(full);
         return 1;
     }
     return 0;
+}
+
+/* The one input callback of the view: keys (press and release) and encoder turns, recorded for the report. */
+static int32_t input_full(void *arg, const dk_input_event *e)
+{
+    (void)arg;
+    if (e->kind == DK_INPUT_ENCODER) {
+        enc_control = e->control;
+        enc_delta = e->delta;
+        enc_coarse = e->coarse;
+        enc_n++;
+        return 1;
+    }
+    last_key = e->control;
+    last_pressed = e->pressed;
+    key_events++;
+    return key_full((dk_key)e->control, e->pressed);
 }
 
 static void closed_full_fn(void *arg)
@@ -98,7 +121,7 @@ static void closed_overlay_fn(void *arg)
 }
 
 static const dk_ui_view_desc full_desc = {
-    .flags = 0, .draw = draw_full, .key = key_full, .closed = closed_full_fn, .arg = 0};
+    .flags = 0, .draw = draw_full, .key = 0, .closed = closed_full_fn, .arg = 0};
 static const dk_ui_view_desc overlay_desc = {.flags = DK_UI_VIEW_OVERLAY,
                                              .draw = draw_overlay,
                                              .key = 0,
@@ -110,6 +133,8 @@ static void open_full(void *arg)
     (void)arg;
     if (!full)
         full = dk_ui_view_open(ui, &full_desc);
+    if (full)
+        dk_ui_view_set_input(full, input_full);
 }
 
 static void open_overlay(void *arg)
@@ -141,9 +166,16 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
     dk_bytes_put32(out + 28, closed_overlay);
     dk_bytes_put32(out + 32, done_n);
     dk_bytes_put32(out + 36, key_n);
+    dk_bytes_put32(out + 56, enc_n);
+    dk_bytes_put32(out + 60, enc_control);
+    dk_bytes_put32(out + 64, (uint32_t)enc_delta);
+    dk_bytes_put32(out + 68, enc_coarse);
+    dk_bytes_put32(out + 72, last_key);
+    dk_bytes_put32(out + 76, last_pressed);
+    dk_bytes_put32(out + 80, key_events);
     for (uint32_t i = 0; i < sizeof done_text; i++)
         out[40 + i] = (uint8_t)done_text[i];
-    return 56;
+    return 84;
 }
 
 static int32_t init(dk_module_ctx *ctx)

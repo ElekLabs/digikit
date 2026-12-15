@@ -19,22 +19,22 @@ import {
   type JSX,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import Segmented from '../components/Segmented';
-import UsageBar, { type UsagePart } from '../components/UsageBar';
-import AutoRefresh from './AutoRefresh';
-import ConnectionBadge from './ConnectionBadge';
-import { useTransferApp } from '../../src/transfer/app-context';
-import ModulesMode from './ModulesMode';
-import SourcePanel from './SourcePanel';
-import TransferBanner from './TransferBanner';
-import TransferBar from './TransferBar';
-import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/transfer-core';
-import type { ModulePageLinks } from '../../src/module-ui/page-open-action';
-import { storageBar } from '../../src/transfer/storage-bar';
-import { formatBytes } from '../../src/modules/backend';
-import { readLibrary } from '../../src/transfer/read-library';
-import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer';
-import { writing, type PageCtx } from './TransferParts';
+import Segmented from '../components/Segmented.tsx';
+import UsageBar, { type UsagePart } from '../components/UsageBar.tsx';
+import AutoRefresh from './AutoRefresh.tsx';
+import ConnectionBadge from './ConnectionBadge.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import ModulesMode from './ModulesMode.tsx';
+import SourcePanel from './SourcePanel.tsx';
+import TransferBanner from './TransferBanner.tsx';
+import TransferBar from './TransferBar.tsx';
+import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/transfer-core.ts';
+import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
+import { storageBar } from '../../src/transfer/storage-bar.ts';
+import { formatBytes } from '../../src/modules/backend.ts';
+import { readLibrary } from '../../src/transfer/read-library.ts';
+import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer.ts';
+import { writing, type PageCtx } from './TransferParts.tsx';
 import './transfer-page.css';
 
 /** The host supplies navigation for service refusal recovery: `onFlash` starts the Flash flow, `onEmulator` opens the Emulator page. */

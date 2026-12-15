@@ -12,8 +12,9 @@ const make = () => {
 test.each([
   {
     name: 'an error notice writes one line, and its message is the detail only when it differs',
-    run: ({ notices }: ReturnType<typeof make>) =>
-      notices.post({ tone: 'error', text: 'Sync failed' }, new Error('disk full')),
+    run: async ({ notices }: ReturnType<typeof make>) => {
+      notices.post({ tone: 'error', text: 'Sync failed' }, new Error('disk full'));
+    },
     lines: [['error', 'Sync failed', 'disk full']],
     shown: ['Sync failed'],
   },
@@ -31,7 +32,7 @@ test.each([
   },
   {
     name: 'the same message while it is shown is one notice, and a failure it reports is not written twice',
-    run: ({ notices }: ReturnType<typeof make>) => {
+    run: async ({ notices }: ReturnType<typeof make>) => {
       const failure = new Error('x');
       notices.post({ tone: 'error', text: 'Start failed.' }, failure);
       notices.post({ tone: 'error', text: 'Start failed.' }, failure);
@@ -41,7 +42,7 @@ test.each([
   },
   {
     name: 'dismiss removes the notice',
-    run: ({ notices }: ReturnType<typeof make>) => {
+    run: async ({ notices }: ReturnType<typeof make>) => {
       notices.post({ tone: 'warn', text: 'Safe mode' });
       notices.dismiss(notices.list()[0]!.id);
     },

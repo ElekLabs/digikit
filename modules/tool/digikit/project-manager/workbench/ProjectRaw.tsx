@@ -28,8 +28,9 @@ export function hexLines(bytes: Uint8Array, decoded: Decoded | undefined = decod
   const lines: Line[] = [];
   for (let offset = 0; offset < bytes.length; offset += LINE_BYTES) {
     const cells: Cell[] = [];
-    for (let at = offset; at < Math.min(offset + LINE_BYTES, bytes.length); at++) {
-      cells.push({ offset: at, hex: hexByte(bytes[at]), ascii: asciiChar(bytes[at]), kind: spans && kindAt(spans, at) });
+    for (const [i, byte] of bytes.subarray(offset, offset + LINE_BYTES).entries()) {
+      const at = offset + i;
+      cells.push({ offset: at, hex: hexByte(byte), ascii: asciiChar(byte), kind: spans && kindAt(spans, at) });
     }
     lines.push({ offset, cells });
   }

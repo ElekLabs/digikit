@@ -405,19 +405,6 @@ export const POOLS: readonly PoolInfo[] = [
     scale: 'profile:dsp_voices',
     drawsFrom: 'core.dsp_cost',
   },
-  {
-    id: 'shortcuts.bindings',
-    ownerHash: 0xcc015000,
-    hash: 0x1b1cc8c3,
-    limit: 'profile:shortcut_bindings',
-    limitKind: 'budget',
-    label: 'KEYS',
-    unit: 'bindings',
-    title: 'key bindings',
-    aggregate: 'sum',
-    scale: null,
-    drawsFrom: null,
-  },
 ];
 
 /** The pool with these hashes (`name_hash` of the owner and of the pool name), if the catalogue has it. */

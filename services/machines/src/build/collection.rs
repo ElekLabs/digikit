@@ -31,7 +31,7 @@ pub struct CPage {
     pub canvas: bool,
     pub flags: u32,
     pub draw: u32,
-    pub event: u32,
+    pub input: u32,
     pub arg: u32,
     pub nbind: u8,
     /// (kind 1 param / 2 local, collection param index or local id, encoder slot)
@@ -69,7 +69,7 @@ const G0: CPage = CPage {
     canvas: false,
     flags: 0,
     draw: 0,
-    event: 0,
+    input: 0,
     arg: 0,
     nbind: 0,
     binds: [[0; 3]; 8],
@@ -285,13 +285,13 @@ impl Build {
         }
     }
 
-    pub fn page_canvas(&mut self, p: *mut u8, flags: u32, draw: u32, event: u32, arg: u32) {
+    pub fn page_canvas(&mut self, p: *mut u8, flags: u32, draw: u32, input: u32, arg: u32) {
         if let Some(i) = find(&self.pages[..self.np], p) {
             let g = &mut self.pages[i];
             g.canvas = true;
             g.flags = flags;
             g.draw = draw;
-            g.event = event;
+            g.input = input;
             g.arg = arg;
         }
     }
