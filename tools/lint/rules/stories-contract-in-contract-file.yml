@@ -4,7 +4,7 @@
 id: stories-contract-in-contract-file
 language: c
 severity: error
-message: "A contract story (its third element names a component) belongs in sdk/stories/<tier>/<component>.contract.c; move it there, or write 0 here."
+message: 'A contract story (its third element names a component) belongs in sdk/stories/<tier>/<component>.contract.c; move it there, or write 0 here.'
 files:
   - 'sdk/stories/**/*.c'
 ignores:
@@ -12,7 +12,7 @@ ignores:
 rule:
   kind: initializer_list
   all:
-    - has: {kind: string_literal, nthChild: 1}
-    - has: {kind: identifier, nthChild: 2}
-    - has: {kind: string_literal, nthChild: 3}
-    - has: {kind: string_literal, nthChild: 4}
+    - has: { kind: string_literal, nthChild: 1 }
+    - has: { kind: identifier, nthChild: 2 }
+    - has: { kind: string_literal, nthChild: 3 }
+    - has: { kind: string_literal, nthChild: 4 }

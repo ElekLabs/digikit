@@ -7,6 +7,7 @@
    in dkcontrols' SidePanel and ListCursor, and these are their views. */
 #ifndef DK_UI_COMPONENTS_SIDE_PANEL_H
 #define DK_UI_COMPONENTS_SIDE_PANEL_H
+#include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/components/selection_row.h>
