@@ -75,10 +75,11 @@ describe('the Project Manager page', () => {
       list: ({ firstSlot }) => {
         asked.push(firstSlot);
         const items = slots.filter((s) => s >= firstSlot).slice(0, 16);
-        const last = items[items.length - 1];
+        const last = items.at(-1);
+        const lastSlot = slots.at(-1);
         return {
           items: items.map((slot) => ({ slot, name: `P${slot}`, hasData: true })),
-          next: last < slots[slots.length - 1] ? last + 1 : 0,
+          next: last !== undefined && lastSlot !== undefined && last < lastSlot ? last + 1 : 0,
         };
       },
       get: () => ({}),

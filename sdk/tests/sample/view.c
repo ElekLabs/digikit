@@ -4,8 +4,10 @@
 #include <dk/sample/view.h>
 
 static unsigned calls, left_mark, right_mark;
-static void viewport_rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void viewport_rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d,
+                          int32_t color)
 {
+    (void)self;
     assert(a >= 7 && c <= 87 && b >= 9 && d <= 39 && a <= c && b <= d);
     calls++;
     if (color && a == 7 && c == 7 && b == 9 && d == 39)
@@ -36,14 +38,17 @@ static void check_viewport(void)
 
 static unsigned bars;
 static unsigned char bitmap[53][107];
-static void bar_text(int32_t x, int32_t y, const char *s)
+static void bar_text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     (void)x;
     (void)y;
     (void)s;
 }
-static void bar_rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void bar_rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d,
+                     int32_t color)
 {
+    (void)self;
     for (int y = b; y <= d; y++)
         for (int x = a; x <= c; x++)
             if (x >= 0 && x < 107 && y >= 0 && y < 53)

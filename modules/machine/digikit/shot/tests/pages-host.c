@@ -64,8 +64,9 @@ int32_t dk_sample_pool_peaks_window(dk_sample_pool *pool, uint32_t i, uint32_t t
     }
     return (int32_t)columns;
 }
-static void text(int32_t x, int32_t y, const char *s)
+static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
+    (void)self;
     if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
             assert(x == 5);
@@ -94,8 +95,9 @@ static void text(int32_t x, int32_t y, const char *s)
         strcpy(zoom_label, s);
     }
 }
-static void rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
+    (void)self;
     if (range_draw && b != 47)
         assert(a >= 0 && c <= 94 && b >= 6 && d <= 36);
     for (int y = b; y <= d; y++)
@@ -191,42 +193,41 @@ int main(void)
     shot_range_draw(&canvas, &f);
     assert(queries == 4);
     /* Zoom is observed in the ZOOM label on the value row (y 41); "x1.0" is 14 wide, left 61. */
-    dk_page_event event = {
-        .version = 1, .size = sizeof(event), .track = 0, .control = 0, .delta = 1, .coarse = 0};
+    dk_input_event event = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 1, .coarse = 0};
     /* One detent is one step of 2^(1/8); a delta clamps to 16 steps per event. */
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.1"));
     event.delta = 1000;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x4.4"));
     event.delta = -1000;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     event.delta = -1000;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.0"));
     /* No window is requested at 1x or 4.4x (a pixel covers more than one overview bin). */
     assert(window_calls == 0);
-    /* Another control or event version leaves the zoom unchanged. */
+    /* Another control or a key event leaves the zoom unchanged. */
     event.delta = 1;
     event.control = 1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.0"));
     event.control = 0;
-    event.version = 2;
-    shot_range_event(&event);
+    event.kind = DK_INPUT_KEY;
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.0"));
     /* Deep zoom (40 steps = 32x) asks for a 95-column window of the viewport at START. */
-    event.version = 1;
+    event.kind = DK_INPUT_ENCODER;
     event.delta = 16;
-    shot_range_event(&event);
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
+    shot_range_input(&event, &f);
     event.delta = 8;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x32") && window_calls == 1);
@@ -237,23 +238,23 @@ int main(void)
     /* One more detent whose window stays pending: the previous detail (not the zeroed overview) is drawn. */
     window_hold = 1;
     event.delta = 1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
     assert(window_span < 1500 && bitmap[15][50] == 1 && bitmap[27][50] == 1);
     event.delta = -1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     window_hold = 0;
     shot_range_draw(&canvas, &f);
     assert(window_span == 1500);
     /* Zoom is anchored on the active marker (START by default, frame 0): first stays 0.
        Step 41 is ratio 279 << 5 = 8928, span = 48000 * 256 / 8928 = 1376 (5 * 256 + 96). */
     event.delta = 1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1376 && window_first == 0);
     event.delta = -1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1500 && window_first == 0);
     /* START turned to unit 10 (frame 48000 * 2560 / 32512 = 3779) is right of the view [0, 1500).
@@ -264,12 +265,12 @@ int main(void)
     /* One detent in: START is at offset 3779 - 2466 = 1313 of 1500, so offset = 1313 * 1376 / 1500 = 1204
        in the new view: first = 3779 - 1204 = 2575. */
     event.delta = 1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1376 && window_first == 2575);
     /* One detent out: offset 1204 of 1376 gives 1204 * 1500 / 1376 = 1312: first = 3779 - 1312 = 2467. */
     event.delta = -1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1500 && window_first == 2467);
     /* END turned to unit 64 (frame 48000 * 16384 / 32512 = 24188) is far right of the view [2467, 3967).
@@ -280,7 +281,7 @@ int main(void)
     /* One detent in keeps END's position: offset 24188 - 22875 = 1313 of 1500 gives 1204 of 1376,
        first = 24188 - 1204 = 22984. */
     event.delta = 1;
-    shot_range_event(&event);
+    shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1376 && window_first == 22984);
     /* END to unit 63 (frame 23811) lies inside [22984, 24360): the view does not pan. */

@@ -6,9 +6,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
-    // TODO: enable noUncheckedIndexedAccess here (follow-up): hits listed in docs/TESTING.md (type-aware lint paragraph)
-    "noUncheckedIndexedAccess": false
+    "jsxImportSource": "solid-js"
   },
   // The panels build with a bundler (extensionless imports), so they check with it and not with the NodeNext of the base.
   "include": ["**/workbench/**/*.ts", "**/workbench/**/*.tsx"],

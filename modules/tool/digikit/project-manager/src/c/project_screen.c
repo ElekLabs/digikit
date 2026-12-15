@@ -20,22 +20,22 @@ static dk_ui_view *view;
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
-    canvas->text(MARGIN, TITLE_Y, "PROJECT");
+    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
+    canvas->text(canvas, MARGIN, TITLE_Y, "PROJECT");
     uint32_t slot = 0;
     uint8_t name[PROJECT_NAME_BYTES];
     char title[PROJECT_LINE_MAX];
     uint32_t status = dk_project_status();
     if (dk_project_current(&slot, name) == DK_OK) {
         project_text_title(title, slot, name);
-        canvas->text(MARGIN, PROJECT_Y, title);
-        canvas->text(MARGIN, STATE_Y, project_text_state(status));
-        canvas->text(MARGIN, DATA_Y, project_text_data(status));
+        canvas->text(canvas, MARGIN, PROJECT_Y, title);
+        canvas->text(canvas, MARGIN, STATE_Y, project_text_state(status));
+        canvas->text(canvas, MARGIN, DATA_Y, project_text_data(status));
     } else {
-        canvas->text(MARGIN, PROJECT_Y, project_text_none());
+        canvas->text(canvas, MARGIN, PROJECT_Y, project_text_none());
     }
     const char *exit_text = "[NO] EXIT";
-    canvas->text((int32_t)canvas->width - MARGIN - canvas->text_width(exit_text),
+    canvas->text(canvas, (int32_t)canvas->width - MARGIN - canvas->text_width(canvas, exit_text),
                  (int32_t)canvas->height - GLYPH_H - 1, exit_text);
 }
 

@@ -408,7 +408,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
     // version 1: the one page appended to the machine's ordinary pages, its callbacks at the file's image offsets, no argument
     let page = owner.pages().page(0x12, 1).expect("page 1 of type 0x12");
     assert_eq!(
-        (page.draw(), page.event(), page.arg(), page.flags()),
+        (page.draw(), page.input(), page.arg(), page.flags()),
         (BASE + 2, BASE + 4, None, 0)
     );
     assert_eq!(page.title(), b"PAGE");

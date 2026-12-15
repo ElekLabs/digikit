@@ -56,6 +56,9 @@ void ui_views_close(ui_views *p, uintptr_t handle);
 /* The owner unloads: close each of its views and call nothing of its desc any more (not draw, key or closed). Returns how many were closed. */
 uint32_t ui_views_close_owner(ui_views *p, uintptr_t owner);
 
+/* The input callback of the view of `handle` (0 takes it away). No effect on a handle that is closed or not valid, or on an overlay (it gets no events). */
+void ui_views_set_input(ui_views *p, uintptr_t handle, dk_ui_view_input_fn *input);
+
 /* Firmware to pool. draw: the view is on screen this frame. */
 void ui_views_draw(ui_views *p, uint32_t slot, const dk_canvas *c);
 
@@ -68,6 +71,11 @@ int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags);
 /* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (view_route.c). A cookie of a slot that is free or was reused is stale: the event is dropped with no
    call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. */
 int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags);
+
+/* Firmware to pool: an encoder turn (`encoder` 0 to 7, `delta` detents, `coarse` the coarse flag). Returns 1 when the turn is used and must not go on to the views
+   below: a full-screen view that has an input callback takes every turn (it calls it), and one that is closing takes it without a call; 0 for an overlay and for
+   an open view without a callback, so those turns pass on as they did before the callback existed. */
+int ui_views_encoder(ui_views *p, uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse);
 
 /* Firmware to pool: the view left the stack (view_unwind.c). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
    (unless the owner is gone). */

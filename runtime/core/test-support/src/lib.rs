@@ -3,6 +3,8 @@
 //! `FakeCore` implements `CoreApi` (interface C) and records the calls a service makes. Its link is the real queue (`dkrt-link`) over a model of
 //! `core/dsp-link`. It lives in a crate of its own, below the services and the runtime, so a service crate tests against it without naming the runtime.
 extern crate std;
+#[cfg(feature = "canvas-driver")]
+pub mod canvas_driver;
 pub mod contract;
 mod driver;
 pub mod hook_context;

@@ -8,6 +8,7 @@
     19 /* View vtable: offset_to_top, typeinfo, 17 slots (the rule cf.view.site.view_vptr_lit: 17 slots start at the vptr, the 8-byte header before it) */
 #define VT_PAINT 4
 #define VT_KEY 2
+#define VT_ENCODER 2 /* slot of the EncoderHandler vtable (the secondary one at View + 4) */
 #define VT_DETACH_ADD 16
 #define VT_CLOSE 10
 

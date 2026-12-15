@@ -15,6 +15,6 @@ extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f);
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f);
-void shot_range_event(const dk_page_event *event);
+void shot_range_input(const dk_input_event *event, const dk_page_state *state);
 
 #endif

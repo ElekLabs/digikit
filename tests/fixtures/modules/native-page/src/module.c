@@ -28,6 +28,8 @@ _Static_assert(offsetof(dk_canvas, width) == NP_OFF_CANVAS_WIDTH, "canvas.width"
 _Static_assert(offsetof(dk_canvas, height) == NP_OFF_CANVAS_HEIGHT, "canvas.height");
 _Static_assert(offsetof(dk_canvas, text) == NP_OFF_CANVAS_CALLS, "canvas.text");
 _Static_assert(offsetof(dk_canvas, glyph) == NP_OFF_CANVAS_CALLS + 4 * 8, "canvas.glyph");
+_Static_assert(offsetof(dk_canvas, text_height_in) == NP_OFF_CANVAS_CALLS + 4 * 9,
+               "canvas.text_height_in");
 #endif
 
 /* The page's own glyph: a 9 x 9 box, empty (frame 0) and filled (frame 1); bit 31 of a column is its top row. */
@@ -44,7 +46,7 @@ static const dk_glyph box = {.w = 9,
                              .frames = box_frames};
 
 static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state *frame);
-static void native_event(void *arg, const dk_page_event *event);
+static void native_input(void *arg, const dk_input_event *event, const dk_page_state *state);
 
 static int32_t zoom[16];
 /* Exported measurements let the harness check state without inferring numbers from pixels. */
@@ -86,7 +88,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", 16);
     dk_param *end = dk_machine_page_add_param(knobs, "End", "END", 112);
     dk_page *page = dk_machine_add_page(m, "Native proof", "NAT");
-    dk_machine_page_set_canvas(page, 0, native_draw, native_event, NULL);
+    dk_machine_page_set_canvas(page, 0, native_draw, native_input, NULL);
     dk_machine_page_bind(page, start, 0);
     dk_machine_page_bind_local(page, 0, 2);
     dk_machine_page_bind(page, end, 7);
@@ -107,7 +109,7 @@ static void number(const dk_canvas *canvas, int x, int y, int value)
     } while (mag);
     if (value < 0)
         *--at = '-';
-    canvas->text(x, y, at);
+    canvas->text(canvas, x, y, at);
 }
 
 static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state *frame)
@@ -121,28 +123,27 @@ static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state 
     native_end_seen = frame->params[7];
     native_zoom_seen = zoom[frame->track];
     native_level_seen = frame->level;
-    canvas->glyph(&box, frame->level != 0, 80, 0);
-    canvas->text(0, 2, "LEVEL");
+    canvas->glyph(canvas, &box, frame->level != 0, 80, 0);
+    canvas->text(canvas, 0, 2, "LEVEL");
     number(canvas, 32, 2, frame->level);
-    canvas->text(0, 13, "START");
-    canvas->text(38, 13, "ZOOM");
-    canvas->text(76, 13, "END");
+    canvas->text(canvas, 0, 13, "START");
+    canvas->text(canvas, 38, 13, "ZOOM");
+    canvas->text(canvas, 76, 13, "END");
     number(canvas, 0, 22, frame->params[0] >> 8);
     number(canvas, 42, 22, zoom[frame->track]);
     number(canvas, 76, 22, frame->params[7] >> 8);
     /* Deliberately cross the canvas edges: the adapter clips both shapes. */
-    canvas->fill_rect(-12, 34, 30, 39, -1);
-    canvas->fill_rect(66, 44, (int)canvas->width + 12, (int)canvas->height + 8, -1);
+    canvas->fill_rect(canvas, -12, 34, 30, 39, -1);
+    canvas->fill_rect(canvas, 66, 44, (int)canvas->width + 12, (int)canvas->height + 8, -1);
 }
 
-static void native_event(void *arg, const dk_page_event *event)
+static void native_input(void *arg, const dk_input_event *event, const dk_page_state *state)
 {
     (void)arg;
-    if (event->version != 1 || event->size < sizeof(*event) || event->track >= 16 ||
-        event->control != 0)
+    if (event->kind != DK_INPUT_ENCODER || state->track >= 16 || event->control != 0)
         return;
-    native_param_seen = dk_machine_param_get(event->track, 0);
-    int next = zoom[event->track] + event->delta;
-    zoom[event->track] = next < 0 ? 0 : next > 127 ? 127 : next;
+    native_param_seen = dk_machine_param_get(state->track, 0);
+    int next = zoom[state->track] + event->delta;
+    zoom[state->track] = next < 0 ? 0 : next > 127 ? 127 : next;
     native_events++;
 }
