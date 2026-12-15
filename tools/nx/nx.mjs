@@ -2,7 +2,7 @@
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
 import { spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, realpathSync } from 'node:fs';
+import { createWriteStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   MODE_CORES,
@@ -132,9 +132,29 @@ export function gateEnv(env) {
   return rest;
 }
 
+// In a lane (a worktree: `.git` is a file) `out` must be the symlink to the main tree's out/. A real directory there (a restore or a clean replaced it) hides the toolchains.
+export function outLinkProblem(root) {
+  const stat = (p) => {
+    try {
+      return lstatSync(p);
+    } catch {
+      return undefined;
+    }
+  };
+  if (!stat(`${root}/.git`)?.isFile()) return undefined;
+  const out = stat(`${root}/out`);
+  if (!out || out.isSymbolicLink()) return undefined;
+  return `${root}/out is a real directory, not the symlink to the main tree's out/ (toolchains and caches are missing). Move it aside (mv out out.orphan-$(date +%s)) and run tools/devtools/worktree-setup.sh to link it again.`;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const cwd = process.cwd();
+  const outProblem = outLinkProblem(cwd);
+  if (outProblem) {
+    console.error(`nx: ${outProblem}`);
+    process.exit(2);
+  }
   let b;
   try {
     b = budget(workCores(), process.env.DIGI_BUDGET);

@@ -16,7 +16,7 @@
     "docs": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "SDK documentation from the public headers: Markdown per header, llms.txt and llms-full.txt in out/sdk-docs.",
+      "description": "SDK documentation from the public headers: Markdown per header, llms.txt and llms-full.txt in dist/sdk-docs.",
       "inputs": [
         "{workspaceRoot}/sdk/include/**/*.h",
         "{projectRoot}/{src,cli}/**/*",
@@ -25,7 +25,7 @@
           "externalDependencies": ["web-tree-sitter", "tree-sitter-c"]
         }
       ],
-      "outputs": ["{workspaceRoot}/out/sdk-docs"],
+      "outputs": ["{workspaceRoot}/dist/sdk-docs"],
       "options": {
         "command": "node packages/sdkdocs/cli/sdkdocs.mjs",
         "cwd": "."

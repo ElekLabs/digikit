@@ -464,10 +464,6 @@ description = "Create a run-time module from a template in sdk/templates and bui
 run = "uv run python -m tools.patchkit.patchkit build"
 description = "Compile module sources to objects (core/* modules: build/*.dko.json, ignored build output kept in the objects store with the committed sidecar as key; every other module: the cache out/cache/dko): mise run module:build [-- modules/fx/OWNER/NAME] [--check]. Pack, dk:run and the Rust tests build stale objects themselves"
 
-["objects:publish"]
-run = "dist/patchkit/patchkit --root . objects publish --push"
-description = "Publish the core objects of the committed sidecars that the objects store (branch objects) does not hold yet: mise run objects:publish. The pre-push hook publishes the objects of the sidecars a push changes; CI fails a pull request whose sidecars name unpublished objects (docs/LAYOUT.md \"The objects store\")"
-
 ["module:check"]
 run = "uv run python -m tools.patchkit.pk_modcheck"
 description = "Check one module: module:check ID [--device dt2|dn2] [--trace]; a service crate: module:check service/NAME (structure check, then its host tests). Machine/effect conformance and own Python tests, then any module-owned Nx test-device target; may build or emulate. Modules without tests retain source/size checks; not an all-module patched load proof. Size/fit follows only after all owned stages pass"
@@ -610,7 +606,7 @@ description = "The module store on the card: mise run dk:store -- --port Digitak
 
 ["sdk:docs"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs"
-description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to out/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
+description = "SDK documentation from the public headers (sdk/include/dk/**/*.h): writes Markdown per header, llms.txt and llms-full.txt to dist/sdk-docs (ignored). Details: packages/sdkdocs/README.md"
 
 ["sdk:docs:check"]
 run = "pnpm nx:pilot run @digi/sdkdocs:docs-check"

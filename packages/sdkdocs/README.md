@@ -5,12 +5,12 @@ parses with `web-tree-sitter` and the `tree-sitter-c` grammar (WASM: no clang, d
 blocks with `comment-parser`.
 
 ```sh
-mise run sdk:docs                 # writes out/sdk-docs/ (ignored, never committed)
+mise run sdk:docs                 # writes dist/sdk-docs/ (ignored, never committed)
 mise run sdk:docs:check           # lists undocumented symbols and @param mismatches
 node packages/sdkdocs/cli/sdkdocs.mjs --include DIR --out DIR   # other header root; --out must be inside out/ or dist/
 ```
 
-Output in `out/sdk-docs/`:
+Output in `dist/sdk-docs/`:
 
 - `dk/<folder>/<header>.md`: one page per header: front matter (`title`, `header`, `symbols`), a breadcrumb (`SDK > folder > header`), then Functions and Types.
 - `index.md` (root) and `dk/<folder>/index.md`: the pages grouped by folder in path order, each with its one-line summary and a relative link.
