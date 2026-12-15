@@ -32,7 +32,14 @@ const sharedOf = (files) =>
  * branch's own change. `deviceTargetsOf(project)` lists a project's device targets.
  * Returns `{ common, shared, reprove, targets }`: `reprove` is true on a common project or a shared interface touched on main while the branch changes any project.
  */
-export const overlapReport = ({ mainProjects, branchProjects, mainFiles, branchFiles, deviceTargetsOf }) => {
+export const overlapReport = ({
+  mainProjects,
+  branchProjects,
+  mainFiles,
+  branchFiles,
+  deviceTargetsOf,
+  dependentsOf = () => [],
+}) => {
   const branch = new Set(branchProjects);
   const common = [...new Set(mainProjects)].filter((p) => branch.has(p)).sort();
   const mainShared = sharedOf(mainFiles);
@@ -42,7 +49,11 @@ export const overlapReport = ({ mainProjects, branchProjects, mainFiles, branchF
   const shared = mainShared;
   const reprove = common.length > 0 || (shared.length > 0 && branchProjects.length > 0);
   const named = common.length ? common : [...new Set(branchProjects)].sort();
-  const targets = reprove ? named.flatMap((p) => deviceTargetsOf(p).map((t) => `${p}:${t}`)) : [];
+  // the device tests of a project that depends on a named project count too (a test project names the module it tests)
+  const users = (p) => [p, ...dependentsOf(p)];
+  const targets = reprove
+    ? [...new Set(named.flatMap((p) => users(p).flatMap((u) => deviceTargetsOf(u).map((t) => `${u}:${t}`))))].sort()
+    : [];
   return { common, shared, branchShared, reprove, targets };
 };
 
@@ -86,6 +97,7 @@ const main = () => {
     mainFiles,
     branchFiles,
     deviceTargetsOf: (p) => deviceTargets.get(p) ?? [],
+    dependentsOf: (p) => projects.filter((q) => q.modulesUnderTest.includes(p)).map((q) => q.name),
   });
   console.log(reportLines(r, { base: base.slice(0, 9), gated: gated.slice(0, 9) }).join('\n'));
 };

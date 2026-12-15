@@ -42,4 +42,13 @@ describe('overlap verdict', () => {
     expect(r.branchShared).toEqual(['devices/']);
     expect(r.reprove).toBe(false);
   });
+
+  it('adds the device targets of projects that depend on a common project', () => {
+    const r = run({
+      mainProjects: ['c'],
+      branchProjects: ['c'],
+      dependentsOf: (p) => (p === 'c' ? ['a', 'b'] : []),
+    });
+    expect(r.targets).toEqual(['a:test-device--dn2', 'a:test-device--dt2', 'b:test-device--dn2']);
+  });
 });
