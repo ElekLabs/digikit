@@ -11,6 +11,7 @@ use std::fmt::Write;
 mod c_imports;
 pub use dkdecl as decl;
 mod gen_sdk;
+mod import_doc;
 mod proto;
 pub mod split;
 use proto::proto_consts;
@@ -228,6 +229,14 @@ struct Import {
     /// Required unless `kind` is `helper`.
     sig: Option<String>,
     doc: String,
+    /// What each parameter means, with its unit and range: `params = { name = "meaning, unit, range" }`. A key must be a parameter of `sig`. Only the
+    /// public header's comment reads it (it is prose: no table, no ABI).
+    #[serde(default)]
+    params: BTreeMap<String, String>,
+    /// What the result is, as the header's `@return`.
+    returns: Option<String>,
+    /// A C snippet for the header's `@code` block.
+    example: Option<String>,
     /// The module whose presence the import needs (it is 0 without it).
     requires: Option<String>,
     /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/gen/imports.h>).
@@ -1743,6 +1752,11 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 }
 
 /// `sdk/include/dk/core/status.h`: the status codes of `[load.status]` and `[protocol.status]` as `DK_E_*`.
+///
+/// The status codes (here) and the log kinds (`log_kinds_h`) are C enums: nothing preprocesses them (no `#if`, no assembler, no bindgen reads these two headers), and
+/// a debugger and `-Wswitch` see the names. Every other generated group stays a `#define`: the keys are `DK_KEY_*` macros in `module_ids.h` (`modgen.rs`) and in `keys.h`
+/// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
+/// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
     let mut s = format!("/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
     for (title, protocol, table) in [
@@ -1757,16 +1771,17 @@ fn status_h(sdk: &Sdk) -> String {
             &sdk.protocol.status,
         ),
     ] {
-        let _ = writeln!(s, "\n/* {title}. */");
+        let _ = writeln!(s, "\n/* {title}. */\nenum {{");
         for (n, st) in by_code(table) {
             let text = st.text.replace("*/", "* /");
             let _ = writeln!(
                 s,
-                "#define {} ({}) /* {text} */",
+                "    {} = {}, /* {text} */",
                 status_name(sdk, protocol, n),
                 st.code
             );
         }
+        s.push_str("};\n");
     }
     s.push_str("\n#endif /* DK_CORE_STATUS_H */\n");
     s
@@ -2169,6 +2184,23 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
         if !matches!(im.kind.as_deref(), None | Some("helper")) {
             return Err(err!("{SOURCE}: {what}: kind is helper"));
         }
+        // every text that goes into a comment of the header
+        let texts = [
+            Some(&im.doc),
+            im.since.as_ref(),
+            im.context.as_ref(),
+            im.requires.as_ref(),
+            im.absent.as_ref(),
+            im.returns.as_ref(),
+            im.example.as_ref(),
+        ];
+        for text in texts.into_iter().flatten().chain(im.params.values()) {
+            if text.contains("*/") {
+                return Err(err!(
+                    "{SOURCE}: {what}: a text that goes into the header's comment holds no comment end"
+                ));
+            }
+        }
         let sig = match &im.sig {
             Some(s) => {
                 let (name, sig) = parse_fn(&what, s, &types, &handles)?;
@@ -2180,6 +2212,16 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
             None if im.kind.as_deref() == Some("helper") => None,
             None => return Err(err!("{SOURCE}: {what}: needs a sig")),
         };
+        for name in im.params.keys() {
+            if !sig
+                .iter()
+                .any(|sig| sig.args.iter().any(|(_, arg)| arg == name))
+            {
+                return Err(err!(
+                    "{SOURCE}: {what}: params has `{name}`, which is not a parameter of the sig"
+                ));
+            }
+        }
         if let Some(a) = &im.absent {
             let Some(sig) = &sig else {
                 return Err(err!("{SOURCE}: {what}: absent needs a sig"));
@@ -2755,9 +2797,11 @@ fn log_kinds_h(sdk: &Sdk) -> String {
         "/* flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
+    s.push_str("enum {\n");
     for k in &sdk.log.kind {
-        let _ = writeln!(s, "#define DK_LOG_{} {}", k.name, k.id);
+        let _ = writeln!(s, "    DK_LOG_{} = {},", k.name, k.id);
     }
+    s.push_str("};\n");
     s.push_str("\n#endif /* DK_GEN_LOG_KINDS_H */\n");
     s
 }

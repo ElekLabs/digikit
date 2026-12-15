@@ -85,6 +85,7 @@ function lineCoverage(cases: CoverageCase[], ships: Map<string, string>, linesDi
       device: c.device,
       file: c.file,
       test: c.test,
+      startUsed: c.startUsed,
       lines: device.perCase.get(c) ?? new Map(),
     }));
   const result = audit(auditCases, {
