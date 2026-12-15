@@ -137,8 +137,12 @@ runtimeTests(
     await go(ROW_PROGRESS);
     await press('YES');
     await depthIs(menuDepth + 1, 'the second progress is not on the view stack');
+    const second = (await stack())[0]!;
     expect(await dk.unloadAndWait(moduleStorePath(device, 'test/ui-demo')), 'the unload of a module with a progress open').toEqual({ result: 0, unloaded: true });
-    await depthIs(menuDepth, 'the unload did not close the progress');
+    // the unload takes the module's own menu off the stack as well, below the progress: the progress is gone when no stack entry is its view, and the depth ends one under the menu's
+    const progressGone = async () => (await stack()).every((v) => v.view !== second.view);
+    await pollEmulated(session, progressGone, (gone) => gone, { emulatedMs: 20_000, message: 'the unload did not close the progress', retry: true });
+    await depthIs(menuDepth - 1, 'the unload took the progress and the module menu off the view stack');
     // not lower than before the window opened: the unload gives the module's memory back as well, so this cannot show a leak of the window alone (see the header)
     await pollUntil(rt.clock, freeHeap, (free) => free >= start, { withinMs: 30_000, message: 'after the unload the free heap is not below its start' });
     await session.expectNoFault('popup and progress windows and the unload of the module that owned one');
