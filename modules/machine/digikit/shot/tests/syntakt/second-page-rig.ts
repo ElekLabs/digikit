@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import { afterAll } from 'vitest';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
+import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { word } from '@digi/test-support';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -85,4 +87,23 @@ export function secondPageRig(name: string) {
     await session.expectNoFault(name);
   }
   return { handle, withShot };
+}
+
+/**
+ * The firmware's source page view, found on the main screen object: the pointer whose vtable holds the SRC key handler (`cf.page.fn.source_key`) in slot 2, as the machines
+ * service tells it apart from the other pages. The view's page index (+0x90) is what the SYN key and the track switch move; the frame alone cannot tell the second page from a
+ * page that is still being drawn, so the tests wait on the index and then on the frame.
+ */
+export async function sourceView(rt: { session: Parameters<typeof word>[0] }, mainScreen: number): Promise<{ page(): Promise<number> }> {
+  const key = portAnchorAddress(device, FIRMWARE[device], 'cf.page.fn.source_key');
+  const read = (at: number) => word(rt.session, at).catch(() => 0);
+  const found: number[] = [];
+  for (let o = -0x400; o < 0x800; o += 4) {
+    const p = await read(mainScreen + o);
+    if (p <= 0x40000000 || p >= 0x50000000) continue;
+    const vtable = await read(p);
+    if (vtable > 0x40000000 && vtable < 0x50000000 && (await read(vtable + 8)) === key) found.push(o, p);
+  }
+  if (found.length === 0) throw new Error('the source page view is not on the main screen object');
+  return { page: () => read(found[1]! + 0x90) };
 }

@@ -1,3 +1,4 @@
+import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -69,7 +70,7 @@ describeOn('st', 'SHOT overlay on the Syntakt', () => {
         pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
 
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       await settled((s) => overlayAt(s) !== undefined, 'the overlay is drawn over the SYN page of the SHOT track');
 
       // the AMP page shares the stock draw routine and must not take the overlay

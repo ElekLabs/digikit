@@ -1,3 +1,4 @@
+import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -82,7 +83,7 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
 
       // SHOT's own SRC page, with the encoder click: the pool list opens above the main screen.
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       expect(await top(), 'the click opened a view above the main screen').not.toBe(base.object);
       await ui.tap('NO', { holdMs: 40, until: closed });
@@ -108,7 +109,7 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
 
       // A pick: the list, slot 1 (the cursor to the top, one down), the file browser of the store, the file. SMP follows the slot.
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       for (let i = 0; i < 20; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);

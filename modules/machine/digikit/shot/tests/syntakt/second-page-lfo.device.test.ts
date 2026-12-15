@@ -1,4 +1,4 @@
-import { landOnPage } from '@digi/regression/runtime/machine-list.ts';
+import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -19,10 +19,13 @@ const soundIndex = (position: number) =>
 describeOn('st', 'SHOT wave page parameter as an LFO destination on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT second page LFO');
 
-  test('an LFO on START moves START and leaves PLAY', async () => {
-    await withShot([SHOT_TRACK], async ({ rt, watch, base, word }) => {
+  // [O] skipped: the guessed gesture is wrong on the Syntakt. CC 105 / 109 are the LFO 1 numbers of the Digitakt II and Digitone II (services/lfo/tests/shapes/lfo-rig.ts);
+  // with them START of the SHOT track took one value for 8 s of emulated time, so the Syntakt's LFO is not reached that way (its LFO numbers, destination list and the word an
+  // LFO writes are not in devices/syntakt.toml). Needs the Syntakt's own LFO destination path (ModDestListView, finding 177) before it can run.
+  test.skip('an LFO on START moves START and leaves PLAY', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, word }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       const start0 = await word(SHOT_TRACK, POSITION.start);
       const play0 = await word(SHOT_TRACK, POSITION.play);
       // LFO 1 of the selected track: DEST = the index of START's word in the Sound array, DEPTH full

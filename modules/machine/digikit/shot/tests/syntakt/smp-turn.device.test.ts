@@ -1,3 +1,4 @@
+import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -6,7 +7,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
-import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
@@ -72,10 +73,9 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
     const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
 
-    await withViewObserver(dk, events, async (base, generation) => {
-      const watch: ViewWatch = viewWatch(dk, generation);
+    await withViewObserver(dk, events, async () => {
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
+      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       // the overlay's slot box shows the slot: a turn repaints it
       const settled = (find: (screen: boolean[][]) => boolean, message: string) =>
         pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
