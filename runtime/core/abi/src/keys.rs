@@ -1,5 +1,6 @@
 //! A copy of the header table of a `.dkm` that the loader keeps for the commit, and what a service may read of it (`ModuleCommitCtx::keys`): the `[uses]` row counts, the machine
 //! keys and effect ids (the keys table), and the declarations of a service file.
+use crate::core_api::{CoreApi, ItemsTooSmall};
 use crate::service::Declare;
 use dkrt_sdk::{limits, E_CONTRACT, E_FORMAT, E_PLAN_FIT};
 
@@ -258,16 +259,12 @@ impl KeysCopy {
     }
 }
 
-/// The keys of the group (`service`, local `kind`) in a header table (`table` empty or damaged: none), at most 8, into `out`; their count. The core reads the table, whoever
-/// uses its keys: a service asks for the group of its own kind (`CoreApi::keys_of`).
-pub fn keys_of(table: &[u8], service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-    let keys = match dkheader::PackageHeader::parse(table) {
-        Ok(k) => k,
-        Err(_) => return 0,
-    };
+/// The keys of the group (`service`, local `kind`) among the `count` `KEYS` groups of `payload` (the items the table holds under `tag::KEYS`), at most 8, into `out`; their
+/// count. The groups of one (service, kind) are joined in file order.
+pub fn keys_in(payload: &[u8], count: usize, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
     let mut n = 0;
     let mut g = 0;
-    while let Some(group) = keys.group_ref(g) {
+    while let Some(group) = dkheader::group_in(payload, count, g) {
         g += 1;
         let list = group.keys;
         if group.kind != kind || group.service != service {
@@ -281,6 +278,37 @@ pub fn keys_of(table: &[u8], service: u32, kind: u32, out: &mut [u32; 8]) -> usi
         }
     }
     n
+}
+
+/// The keys of the group (`service`, local `kind`) among the `KEYS` items that `items` copies (`CoreApi::header_items` of one module; `out` takes at most 8): the keys a service numbers
+/// or checks a record against. `Ok(0)` for a module without a table, an index the plan refused, and a (service, kind) the table does not list. The copy has the room of the largest
+/// header table (`dkheader::table::BOOT_TABLE_MAX`), so a loader that keeps a table never overruns it; `Err` is the core's answer for a copy that would.
+pub fn keys_from(
+    items: impl FnOnce(&mut [u8]) -> Result<usize, ItemsTooSmall>,
+    service: u32,
+    kind: u32,
+    out: &mut [u32; 8],
+) -> Result<usize, ItemsTooSmall> {
+    let mut bytes = [0u8; dkheader::table::BOOT_TABLE_MAX];
+    let count = items(&mut bytes)?;
+    Ok(keys_in(&bytes, count, service, kind, out))
+}
+
+/// The keys of the group (`service`, local `kind`) in the header table of the module at selection index `at` of `core`: `keys_from` over `CoreApi::header_items`. The core copies the
+/// table's `KEYS` items and names no kind.
+pub fn keys_of<C: CoreApi + ?Sized>(
+    core: &C,
+    at: u32,
+    service: u32,
+    kind: u32,
+    out: &mut [u32; 8],
+) -> Result<usize, ItemsTooSmall> {
+    keys_from(
+        |bytes| core.header_items(at, dkheader::tag::KEYS, bytes),
+        service,
+        kind,
+        out,
+    )
 }
 
 #[cfg(test)]
