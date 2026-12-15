@@ -33,9 +33,7 @@ fn wrapped(s: &mut String, lead: &str, text: &str) {
             line = String::from(" *");
             fresh = true;
         }
-        if !fresh {
-            line.push(' ');
-        } else if line.len() == 2 {
+        if !fresh || line.len() == 2 {
             line.push(' ');
         }
         line.push_str(word);
