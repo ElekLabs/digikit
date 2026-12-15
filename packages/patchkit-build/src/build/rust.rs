@@ -166,6 +166,12 @@ pub fn crate_files(manifest: &Path) -> Result<Vec<PathBuf>> {
 
 /// The crate's sources (relative names and bytes) and the toolchain pins: what a build depends on.
 pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> {
+    source_sha256_at(manifest, cargo_flags, super::rustc_wrapper::GENERATION)
+}
+
+/// [`source_sha256`] for a given build-recipe generation (the wrapper's): the store is append-only and keyed by this hash, so a change of
+/// the recipe that changes the bytes must change the key.
+fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) -> Result<String> {
     let manifest = tc::canon(manifest);
     let base = manifest.parent().unwrap_or(Path::new("."));
     let mut h = Sha256::new();
@@ -187,6 +193,7 @@ pub fn source_sha256(manifest: &Path, cargo_flags: &[String]) -> Result<String> 
     );
     h.update(tc::RUST_TARGET_JSON);
     h.update(CF_HELPERS.as_bytes());
+    h.update(generation.to_le_bytes());
     // The features of the build are part of what it makes (none: the hash of a build without flags is the same as before).
     for f in cargo_flags {
         h.update(f.as_bytes());
@@ -783,6 +790,19 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_build_recipe_generation_is_part_of_the_source_hash() {
+        let work = TempDir::new("pk-gen-").unwrap();
+        std::fs::create_dir_all(work.path().join("src")).unwrap();
+        std::fs::write(work.path().join("Cargo.toml"), "[package]\nname = \"c\"\n").unwrap();
+        std::fs::write(work.path().join("src/lib.rs"), "// 1\n").unwrap();
+        let m = work.path().join("Cargo.toml");
+        let a = source_sha256_at(&m, &[], 1).unwrap();
+        assert_eq!(a, source_sha256_at(&m, &[], 1).unwrap());
+        assert_ne!(a, source_sha256_at(&m, &[], 2).unwrap());
+        assert_eq!(a, source_sha256(&m, &[]).unwrap());
+    }
 
     #[test]
     fn the_source_hash_ignores_unit_test_files_only() {
