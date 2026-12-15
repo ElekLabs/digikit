@@ -1,4 +1,4 @@
-/* <dk/ui/metrics/font_boxes.h>: where the text of each stock font sits on a text row (finding 203, stock UI geometry [V]). The firmware's text y is the BASELINE (y-up): a glyph spans from
+/* <dk/ui/metrics/font_boxes.h>: where the text of each stock font sits on a text row (finding 203 section 1 [V]). The firmware's text y is the BASELINE (y-up): a glyph spans from
    `descent` rows under the baseline to `ascent` rows from it, capitals start on the baseline, and the topmost glyph row on the screen is the baseline's screen row less ascent - 1. In
    a box that starts at the glyph's top row (the `text` of `dk_canvas`), capitals therefore begin one row down for the UI font (its tallest row is for ascenders), at the top for the narrow font.
    - UI font (6 rows high, bearing 1): ascent 5, descent 1; capitals 5 rows. The one `font_metrics.h` holds the widths of.

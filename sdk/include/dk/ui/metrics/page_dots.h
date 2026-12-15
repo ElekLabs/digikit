@@ -1,4 +1,4 @@
-/* <dk/ui/metrics/page_dots.h>: the page dots of the stock screens (finding 188): a column of one pixel per page, 7 rows apart, the current page a 3x3 square. The one source of
+/* <dk/ui/metrics/page_dots.h>: the page dots of the stock screens (finding 203 section 7 [V]; finding 188): a column of one pixel per page, 7 rows apart, the current page a 3x3 square. The one source of
    the page dots component (<dk/ui/components/page_dots.h>). */
 #ifndef DK_UI_METRICS_PAGE_DOTS_H
 #define DK_UI_METRICS_PAGE_DOTS_H

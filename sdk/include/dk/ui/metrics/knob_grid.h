@@ -1,4 +1,4 @@
-/* <dk/ui/metrics/knob_grid.h>: the stock knob page's cell grid (finding 188, 189): cells 25 x 25 pixels at a pitch of 26 across and 27 down, a knob box of 17 rows at the top of the cell
+/* <dk/ui/metrics/knob_grid.h>: the stock knob page's cell grid (finding 203 section 7 [V]; finding 188, 189): cells 25 x 25 pixels at a pitch of 26 across and 27 down, a knob box of 17 rows at the top of the cell
    and the label (or value) text from row 19. The one source: the parameter row (<dk/ui/components/param_row.h>) draws with these numbers and the knob grid layout
    (<dk/ui/layout/knob_grid.h>) lays out cells of them. */
 #ifndef DK_UI_METRICS_KNOB_GRID_H
