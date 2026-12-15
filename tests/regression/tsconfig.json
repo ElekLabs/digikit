@@ -32,6 +32,7 @@
     "../conformance",
     "../../packages/**/tests/**/*.device.test.ts",
     "../../modules/**/tests/**/*.ts",
+    "../../sdk/tests/*.ts",
     "../../runtime/**/tests/**/*.ts",
     "../../services/**/tests/**/*.ts"
   ],
