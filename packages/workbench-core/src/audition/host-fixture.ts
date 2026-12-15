@@ -1,4 +1,4 @@
-import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
+import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
 import { DkSession, emulatedClock, emulatedProbe, emuMidiSink } from '@digi/dk-session';
 import { EmuUsbTransport } from '../host/emu-transport.ts';
 import type {

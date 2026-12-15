@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleState } from '@digi/dk-session';
-import { staleModules } from '../src/modules/stale-modules';
-import type { TransferRow } from '../src/modules/transfer-types';
+import { staleModules } from '../src/modules/stale-modules.ts';
+import type { TransferRow } from '../src/modules/transfer-types.ts';
 
 const load = (name: string, result: number): ModuleState => ({
   index: 0,

@@ -1,11 +1,11 @@
 // The progress bar along the bottom of the Transfer page, the same for both modes: a label, the percent, the speed (smoothed over the last
 // ~5 s) and the time left, over a thick track. The speed also goes to `liveRate`, which the row of the file being sent shows.
 import { Show, onCleanup, type JSX } from 'solid-js';
-import { createBarRate } from '../../src/transfer/bar-rate';
-import { createCheckingHint } from '../../src/transfer/checking-hint';
-import { statsLine } from '../../src/transfer/rate-core';
-import { useTransferApp } from '../../src/transfer/app-context';
-import type { BarInfo } from '../../src/transfer/transfer-core';
+import { createBarRate } from '../../src/transfer/bar-rate.ts';
+import { createCheckingHint } from '../../src/transfer/checking-hint.ts';
+import { statsLine } from '../../src/transfer/rate-core.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import type { BarInfo } from '../../src/transfer/transfer-core.ts';
 
 /** `onCancel`: the job can be stopped; the Cancel button shows while it runs. */
 export default function TransferBar(props: { bar: BarInfo; running: boolean; onCancel?: () => void }): JSX.Element {

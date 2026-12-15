@@ -2,7 +2,7 @@
 // TypeScript protocol client (`DkSession`), shaped like desktop-transport.ts. The native side moves whole messages and starts no process.
 // The transport owns the link: it opens the port, opens it again when the device re-enumerated (`recover`) and closes it.
 import type { DkTransport } from '@digi/dk-session';
-import type { MidiHost } from './host';
+import type { MidiHost } from './host.ts';
 
 export class MidiPortTransport implements DkTransport {
   private closing?: Promise<void>;

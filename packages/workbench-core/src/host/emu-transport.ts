@@ -1,6 +1,6 @@
 // The desktop shell supplies the host's emulator RPC to the shared USB SysEx transport.
 import { EmuUsbTransport as RpcUsbTransport } from '@digi/dk-session';
-import type { EmuRpc } from './host';
+import type { EmuRpc } from './host.ts';
 
 export { EMU_RPC_CHUNK } from '@digi/dk-session';
 

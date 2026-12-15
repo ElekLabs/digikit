@@ -1,11 +1,11 @@
 import { Match, Show, Switch, onMount } from 'solid-js';
 import type { DynamicSettings, Setting } from '@digi/module-ui';
 import { Button, ErrorLine, SettingRow } from '@digi/module-ui/ui';
-import BooleanControl from './BooleanControl';
-import ChoiceControl from './ChoiceControl';
-import IntegerControl, { integerRange } from './IntegerControl';
-import TextControl from './TextControl';
-import { createSettingFieldModel } from './setting-field-model';
+import BooleanControl from './BooleanControl.tsx';
+import ChoiceControl from './ChoiceControl.tsx';
+import IntegerControl, { integerRange } from './IntegerControl.tsx';
+import TextControl from './TextControl.tsx';
+import { createSettingFieldModel } from './setting-field-model.ts';
 
 /** One row of the generic form: label and limits on the left; the control, Save and Reset on the right; what went wrong under the row. File names have their own control. */
 export default function SettingField(props: {

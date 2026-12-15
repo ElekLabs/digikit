@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { DkError, type Clock, type DkSession } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { runCalibrationOnTarget, deviceOfInfo } from '../src/profile/calibration-run';
-import { DEFAULT_STABLE_BLOCKS, sessionSetup, untilBootStable } from '../src/calibration/rigsetup';
-import { loadCalibrationFiles, type RunEvent } from '../src/profile/calibration-view';
+import { runCalibrationOnTarget, deviceOfInfo } from '../src/profile/calibration-run.ts';
+import { DEFAULT_STABLE_BLOCKS, sessionSetup, untilBootStable } from '../src/calibration/rigsetup.ts';
+import { loadCalibrationFiles, type RunEvent } from '../src/profile/calibration-view.ts';
 
 const files = loadCalibrationFiles({
   profiles: {

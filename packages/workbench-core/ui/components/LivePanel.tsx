@@ -1,10 +1,10 @@
 import { createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import type { Panel } from '../../src/data/faceplates';
-import type { EmulatorRuntime, RuntimeSnapshot } from '../../src/runtime/runtime';
-import { LED_COUNT, defaultLedColor, ledLight, parseLeds, WARM_WHITE } from '../../src/runtime/leds';
-import PanelArt from './PanelArt';
-import DeviceScreen from '../screen/DeviceScreen';
-import { createScreenFrame, type ScreenFrame } from '../screen/screen-frame';
+import type { Panel } from '../../src/data/faceplates.ts';
+import type { EmulatorRuntime, RuntimeSnapshot } from '../../src/runtime/runtime.ts';
+import { LED_COUNT, defaultLedColor, ledLight, parseLeds, WARM_WHITE } from '../../src/runtime/leds.ts';
+import PanelArt from './PanelArt.tsx';
+import DeviceScreen from '../screen/DeviceScreen.tsx';
+import { createScreenFrame, type ScreenFrame } from '../screen/screen-frame.ts';
 import '../screen/device-screen.css';
 
 export interface LivePanelApi {

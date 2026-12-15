@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createRoot } from 'solid-js';
-import { memoryKeyValue } from '../src/storage';
+import { memoryKeyValue } from '../src/storage.ts';
 import {
   calibrationChip,
   checkCalibration,
   createActiveCalibrations,
   estimateDsp,
-} from '../src/profile/calibration-active';
-import type { CalibrationDoc } from '../src/profile/calibration-view';
-import type { DspView } from '../src/profile/profile-core';
+} from '../src/profile/calibration-active.ts';
+import type { CalibrationDoc } from '../src/profile/calibration-view.ts';
+import type { DspView } from '../src/profile/profile-core.ts';
 
 const doc = (over: Partial<CalibrationDoc> = {}): CalibrationDoc => ({
   schema: 'dk.calibration/1',
