@@ -224,6 +224,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
+- **Correction (2026-12-16):** the builder's step runs to the track length while the list is the pass, so the mask is indexed by `step % list count`, as the firmware's builder does; the service keeps the count beside each published mask (finding 196 section 5).
 
 ### 12.2 Generated descriptor header for host tests (alongside)
 

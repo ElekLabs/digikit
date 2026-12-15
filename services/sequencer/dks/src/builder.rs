@@ -110,7 +110,7 @@ unsafe fn shape_mask_call<C: CoreApi>(
         }
         let mut bits = [0u8; MASK_BYTES];
         bits.copy_from_slice(core::slice::from_raw_parts(mask, MASK_BYTES));
-        owner.shape_mask(core, consumer, track, pass, bits)
+        owner.shape_mask::<_, FirmwarePattern>(core, consumer, track, pass, bits)
     })
 }
 

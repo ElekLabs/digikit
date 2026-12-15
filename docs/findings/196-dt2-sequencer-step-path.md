@@ -142,6 +142,22 @@ Emulator results on DT2 1.17:
 | Page select and length change paths | not triggered by UI | **[O]** |
 | First builder call after PLAY had step 1 | not explained | **[O]** |
 
+### Which counter the builder receives, and the list (all devices)
+
+The ISR keeps two counters per track. The **step counter** wraps at the track or pattern length and does not consult the list; it is the `step` argument of the trig builder. The **pass counter** wraps at the list count when that is non-zero, else at the length, and its wrap calls the pass function.
+
+| Item | DT2 1.17 | DN2 1.12 | Syntakt 1.42 | Mark |
+| --- | --- | --- | --- | --- |
+| Step counter `u8[16]`, the builder's `step` | 0x43164fe0 (call 0x400d8200) | 0x42c5b964 (call 0x400da098) | 0x43bd83fc (push at 0x4008cf7c) | **[D]** |
+| Pass counter `u8[16]` | 0x43165144 | 0x42c5bac8 | 0x43bd853c | **[D]** |
+| Builder reduces the step: position = step % count, then list[position] | 0x400d69dc..0x400d69f4 | `FUN_400d87b8`: `param_4 % count`, list read at +1+(position+0x2d2)*2 of the track | not checked | DT2 **[D]**, DN2 **[D]** (decompile read once), Syntakt **[O]** |
+
+With count 32 and length 64 the builder is called with steps 0 to 63 and plays list[step % 32]. A consumer that indexes by the builder's step must reduce it the same way: the sequencer service keeps the list count with each published step mask and indexes `step % count` (`StepMasks`). The mask, the pass length (`TrackLength`) and the pass clock count positions in the pass; only the builder's `step` runs to the length. **[C]** an earlier comment in the service said the step a builder call names is the position in the pass; it is not.
+
+**Syntakt 1.42 fields** (two agents read them independently from the image bytes) **[D]**: the pattern base is [0x43bd8430], or [0x43bd8438] when the track's flag byte at 0x43bd84ae+t is not negative; pattern length s16 at +0x21374; mode byte at +0x21379; track record size 0x499; per-track length s16 at track +0x3c9; list count u8 at track +0x458. The service's port does not declare these yet, so `dk_sequencer_track_length` and the list count answer `E_NOT_FOUND` there and masks are indexed by the step as before.
+
+**Device check (DT2 1.17, emulator) [D].** Track 1 with 12 trigs, length 12, list count 6 written from task context (identity list), gravity at density 1 (mask of a pass of 6 is step 0 only): before the fix steps 6 to 11 played (the module's bits past its length are set) and the capture showed 7 sounding windows in each 12 (`#######.....`, 27 of 47 windows); after it, one hit in each 6 steps (8 sounding windows of 47, period 6).
+
 ## 6. P-locks
 
 | Item | DT2 1.17 | Mark |
