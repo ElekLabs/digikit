@@ -191,6 +191,16 @@ One PR per step. Each PR carries: the facet trait, the impl per device, the cont
 | 4. sequencer, project, lfo, shortcuts | `Tracks` first (small, fixes the 16 against 12), then `LfoWaves`, `PanelKeys`, project statuses | 2 days | high for `Tracks`, medium for the rest |
 | 5. tests and tooling | `ALL_DEVICES` from device data, 53 test comparisons, `no-device-branch` on tests, merge of the per-device copies | 2 to 3 days | medium |
 
+### 6.1 The waveform component (step 2)
+
+The sample view leaves shot and becomes part of the digikit design system's SDK. The design-system session owns its API (agreed with it on 2026-12-16); the samples step owns the service calls and the status classes. Constraints:
+
+1. **Two parts.** A draw-only component `waveform` (`sdk/include/dk/ui/components/waveform.h`) draws a state value into the canvas box it is given, with no screen coordinates, and takes a trailing `const dk_waveform_style *` (NULL is the stock look, `dk_waveform_style_stock()`). A pure behaviour owns the fetch, retry and zoom rules: the caller owns the state; answers, status classes and ticks go in; actions come out ("ask for window W", "show NO DETAIL", "show peaks"). The module or a thin helper makes the service calls, so the rules are unit-tested with no device.
+2. **Classes, not codes.** The behaviour reads the R4 status classes (transient: ask again; final). A transient answer never lands in the peak data, and NO DETAIL clears when a window answers. Both #1220 bugs (`sample_view.c` at 72395b752) become unit tests.
+3. **No allocation in draw.** Peak data is caller-owned; the zoom window is part of the state; zoom and scroll turns go through dkcontrols' `KnobMotion` with a device-data curve, like the other knobs.
+4. **Stories and goldens.** A showcase, the edge cases (loading, transient retry pending, NO DETAIL, deep zoom, clipped peaks, empty sample) and one contract story, with goldens per device and the clip guard.
+5. **Order.** The design system's box-based components and styles merge first. The stock sample editor's waveform geometry is measured from firmware (as finding 203 did) and checked by a second agent before the API is fixed. The change is additive under the `sdk/decl` versioning rules, with Doxygen on every symbol.
+
 Total about 13 to 16 days of agent work, spread over the steps, plus the R2 measurement. By AGENTS.md ("before work likely to take more than a day, state payoff and confidence"): payoff is a removal of the class of fault in 1.1 (silent degrade on a third device) and a cheaper fourth device; confidence in the payoff is medium to high for steps 1, 2 and 4, low for step 3. Recommendation: do steps 1 and 2 and stop for a review, since they hold the #1220 faults and measure the cost of R2.
 
 ## 7. Enforcement
