@@ -156,7 +156,7 @@ fn a_mask_that_came_late_is_logged_with_its_track_and_owner() {
     StepMasks::clear_all(&core);
     core.load_module(1, b"test/mantra");
     TrackOwners::claim(&core, 1, 1 << 4).unwrap();
-    StepMasks::publish(&core, 4, 2, [0; 16]);
+    StepMasks::publish(&core, 4, 2, [0; 16], 0);
     assert!(
         StepMasks::admits(&core, 4, 0, 3),
         "pass 3 began before the mask for pass 2"

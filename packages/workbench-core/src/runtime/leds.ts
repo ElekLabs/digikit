@@ -26,13 +26,15 @@ export function ledLight(value: number): Light {
   const mask = value >> 4,
     intensity = (value & 15) === 1 ? 1 : 0.35;
   if (mask === 0) return { on: true, intensity };
-  const rgb = [mask & 1 ? 255 : 0, mask & 2 ? 255 : 0, mask & 4 ? 255 : 0];
+  let r = mask & 1 ? 255 : 0,
+    g = mask & 2 ? 255 : 0,
+    b = mask & 4 ? 255 : 0;
   if (mask & 8) {
-    rgb[0] = 255;
-    rgb[1] = Math.max(rgb[1], 227);
-    rgb[2] = Math.max(rgb[2], 166);
+    r = 255;
+    g = Math.max(g, 227);
+    b = Math.max(b, 166);
   }
-  return { on: true, intensity, color: `rgb(${rgb.join(',')})` };
+  return { on: true, intensity, color: `rgb(${r},${g},${b})` };
 }
 
 export const WARM_WHITE = '#ffe3a6';

@@ -23,7 +23,7 @@ fn a_trig_on_a_rested_step_is_skipped_and_the_rest_play() {
     );
     let mut mask = [0u8; 16];
     mask[0] = 0b1000;
-    StepMasks::publish(&core, 1, 5, mask);
+    StepMasks::publish(&core, 1, 5, mask, 0);
     assert_eq!(Change::admit(&core, &trig(1, 3, 5)), Verdict::Play);
     assert_eq!(Change::admit(&core, &trig(1, 4, 5)), Verdict::Skip);
     assert_eq!(

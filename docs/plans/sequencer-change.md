@@ -60,7 +60,7 @@ Stock offers A:B conditions and a step probability (the A:B maximum is not print
 | every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
-| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the device-facets work (step 4) |
+| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work (service shape 2.9, step 4) |
 | generate a trig on an empty step | Create | event alloc and schedule | later; also needs a declared capability **[O]**, same as Repeat |
 
 A gate runs at the call site before any event exists, so it shares `Verdict::Skip` with Silence. Silence stays first and wins: a silenced track never reaches a rule.
@@ -221,9 +221,10 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
 - **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
 - **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**; it is being located statically, findings to follow. Until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
-- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the device-facets work of the Syntakt/machines session (its step 4).
+- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
+- **Correction (2026-12-16):** the builder's step runs to the track length while the list is the pass, so the mask is indexed by `step % list count`, as the firmware's builder does; the service keeps the count beside each published mask (finding 196 section 5).
 
 ### 12.2 Generated descriptor header for host tests (alongside)
 
