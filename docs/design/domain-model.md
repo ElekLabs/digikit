@@ -977,6 +977,8 @@ Em's constraint: the change must not move firmware size, in-memory size or perfo
 
 # Part C: how we get there, safely
 
+The order, the step detail, the proof classes and the status of every step are held by [the migration plan](../plans/service-shape-migration.md); this part keeps the reasoning and the summary of the order.
+
 No big-bang. Every step is either a pure move proved without a device, or a step folded into a plan that already exists (service-shape's facet steps, fx-host-model, signal-chain P3 and P4), proved once per batch. Payoff and confidence, as AGENTS.md asks before work that takes more than a day:
 
 - **Payoff.** Silent failure paths end (a refused send cell, a missing anchor, a device `cfg`); a fourth device or a new module kind becomes data plus one impl; the six services read alike; the tests reach behaviour through interfaces.
