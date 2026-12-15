@@ -1,5 +1,3 @@
-// device-literals: allow
-
 use std::path::PathBuf;
 
 use dkaddrmap::Cpu;

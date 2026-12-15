@@ -23,7 +23,7 @@ pre-commit:
       glob: '*.{c,h}'
       run: node tools/nx/staged-check.mjs clang-format {staged_files}
     ast-grep:
-      glob: '*.{ts,tsx}'
+      glob: '*.{ts,tsx,js,mjs,rs}'
       run: node tools/nx/staged-check.mjs ast-grep {staged_files}
 
 pre-push:
