@@ -290,6 +290,10 @@ def build_libgcc_cf() -> None:
     if drop:
         run([str(M68K_PREFIX / "bin" / "m68k-elf-ar"), "d", str(out), *drop])
     run([str(M68K_PREFIX / "bin" / "m68k-elf-ranlib"), str(out)])
+    if os.environ.get("PK_NO_ISACHECK") == "1":
+        # the ISA check runs the patchkit binary, which the toolchain image build (tools/ci/toolchain.Dockerfile) does not have;
+        # every object built against this libgcc is ISA-checked by its own build
+        return
     from tools.coldfire import isacheck
 
     try:

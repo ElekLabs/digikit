@@ -25,6 +25,7 @@ pub mod lines;
 pub mod module_files;
 pub mod module_lines;
 pub mod rust;
+pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;

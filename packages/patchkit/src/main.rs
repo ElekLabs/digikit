@@ -1273,6 +1273,7 @@ plan.json {}",
 }
 
 fn main() {
+    patchkit::build::rustc_wrapper::dispatch();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut given = None;
     if args.first().is_some_and(|a| a == "--root") && args.len() >= 2 {
