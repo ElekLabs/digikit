@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { SavedEvidence, SavedProfile } from '../../src/profile/hotspots';
 import { createProfileReference } from '../../src/profile/reference';
 import { createSavedPerformance } from '../../src/profile/saved-performance';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

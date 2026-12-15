@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { at } from './at.ts';
+import { at } from '../testing/at.ts';
 import type { TakeCheckResult } from '../src/host/target-fixture.ts';
 import type { EffectTake } from '../src/audition/capture.ts';
 import { parseTargetScenario } from '../src/audition/target-scenario.ts';

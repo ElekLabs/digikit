@@ -10,7 +10,7 @@ import {
   type HeldModifiers,
   type ModifierEvent,
 } from '../../src/commands/key-hints';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 const ev = (key: string, flags: Partial<ModifierEvent> = {}): ModifierEvent => ({
   key,

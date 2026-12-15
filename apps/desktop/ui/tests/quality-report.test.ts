@@ -6,7 +6,7 @@ import {
   readQualityMedia,
   readQualityReport,
 } from '../src/dsp/quality-report';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer;
 const wavPath = `quality-media/audio-${'a'.repeat(64)}.wav`;

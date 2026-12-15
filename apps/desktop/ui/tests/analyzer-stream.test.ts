@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAnalyzerStream } from '../src/analyzer/stream';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 const PCM = { generation: 1, rate: 48000, left: [0], right: [0] };
 

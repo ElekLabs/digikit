@@ -5,7 +5,7 @@ type Timer = { fn: () => void; at: number; live: boolean };
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createReadGate, RETRY_MS } from '../../src/emulator/read-gate-core.ts';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 /** A clock the test moves, and a read the test finishes. */
 function rig() {

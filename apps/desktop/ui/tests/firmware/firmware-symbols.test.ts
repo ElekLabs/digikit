@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { SymbolKind } from '@digi/workbench-core/host/host.ts';
 import { createFirmwareSymbols } from '../../src/firmware/firmware-symbols';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 const hash = 'a'.repeat(64);
 function example(kind: SymbolKind, path: string, sha256 = hash) {

@@ -10,7 +10,7 @@ import {
   traceTimeline,
   zoomTraceView,
 } from '../../src/profile/trace-timeline';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 describe('ColdFire trace timeline', () => {
   const timeline = traceTimeline({

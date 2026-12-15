@@ -6,7 +6,7 @@
   "type": "module",
   "exports": {
     "./ui/*": "./ui/*",
-    "./tests/*": "./tests/*",
+    "./testing": "./testing/at.ts",
     "./*": "./src/*"
   },
   "scripts": {

@@ -27,7 +27,7 @@ import { copyText, formatTime } from '@digi/workbench-core/log/log-text.ts';
 import { filterEntries, DEFAULT_SHOW } from '@digi/workbench-core/log/log-filter.ts';
 import { jobEntry } from '@digi/workbench-core/log/job-entry.ts';
 import { type LogInput } from '@digi/workbench-core/log/log-entry.ts';
-import { at as itemAt } from '@digi/workbench-core/tests/at.ts';
+import { at as itemAt } from '@digi/workbench-core/testing';
 
 const at = (h: number, m: number, s: number) => new Date(2026, 9, 28, h, m, s).getTime();
 const info = (text: string, source: LogInput['source'] = 'reload'): LogInput => ({ source, level: 'info', text });

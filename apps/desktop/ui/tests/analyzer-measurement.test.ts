@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dbfs, frequencyAt } from '@digi/signal';
 import { FFT_SIZE, SPECTRUM_FLOOR, type AnalyzerInput } from '../src/analyzer/frame';
 import { createAnalyzerMeasurement } from '../src/analyzer/measurement';
-import { at } from '@digi/workbench-core/tests/at.ts';
+import { at } from '@digi/workbench-core/testing';
 
 const RATE = 48000;
 
