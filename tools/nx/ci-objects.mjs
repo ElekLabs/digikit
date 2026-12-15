@@ -2,7 +2,7 @@
 // every core object of `runtime/` and `services/` from source and writes a manifest of their hashes. The workflow only calls this
 // script, and `tools/ci/local-objects.sh` runs the same script in a Linux container.
 //
-//   node tools/nx/ci-objects.mjs [--manifest FILE] [--skip-toolchains]
+//   node tools/nx/ci-objects.mjs [--manifest FILE] [--pack FILE] [--skip-toolchains]
 //
 // Env: DIGI_CI_CACHE   directory holding the restorable state: `tools/` (becomes out/tools: the m68k GCC, the pinned nightly's
 //                      codegen-gcc back end and its sources) and `target/` (cargo target of the patchkit binary). Unset: the
@@ -10,6 +10,10 @@
 //      DIGI_CI_MANIFEST  default manifest path (default out/ci-objects/manifest.json)
 // Objects are built with `--force`, never taken from the store, so the manifest is the proof of what the sources produce.
 // The manifest lists `{ path: sha256 }` for every `build/*.dko.json` and every committed sidecar `build/*.dko.prov.json`.
+// --pack FILE writes a tar of the built objects (`build/*.dko.json`, repository-relative, no sidecars): the pull request's test job
+// unpacks it into its checkout, where the readers of the objects store find an unpublished object as "a local build".
+// Before the objects are built, the ColdFire V4e ISA check runs on the toolchain image's libgcc (`patchkit dko isa-check`): the image
+// build cannot run it (the patchkit binary does not exist there yet, PK_NO_ISACHECK in tools/ci/toolchain.Dockerfile).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -103,6 +107,15 @@ function main() {
     run('cargo', ['build', '-p', 'patchkit', '--release', '--locked', '--target-dir', targetDir]),
   );
   const pk = join(targetDir, 'release', 'patchkit');
+  timed('libgcc ISA check', () => {
+    const r = spawnSync('uv', ['run', 'python', '-m', 'tools.patchkit.pk_toolchains', 'status'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    const libgcc = r.status === 0 ? JSON.parse(r.stdout).libgcc_cf54418 : null;
+    if (!libgcc) throw new Error('no libgcc-cf54418.a to ISA-check (pk_toolchains status)');
+    run(pk, ['dko', 'isa-check', libgcc]);
+  });
   const before = timed('hash committed sidecars', () =>
     Object.fromEntries(Object.entries(manifest()).filter(([p]) => p.endsWith('.prov.json'))),
   );
@@ -117,6 +130,15 @@ function main() {
     .filter(([p, h]) => files[p] !== h)
     .map(([p]) => p);
   mkdirSync(dirname(out), { recursive: true });
+  const pack = opt('--pack');
+  if (pack) {
+    const objects = Object.keys(files).filter((p) => p.endsWith('.dko.json'));
+    const list = join(dirname(out), 'objects.list');
+    writeFileSync(list, `${objects.join('\n')}\n`);
+    mkdirSync(dirname(resolve(ROOT, pack)), { recursive: true });
+    run('tar', ['-cf', resolve(ROOT, pack), '-T', list]);
+    log(`${objects.length} objects packed into ${pack}`);
+  }
   writeFileSync(out, `${JSON.stringify({ objects: files, sidecars_changed: moved }, null, 2)}\n`);
   const n = Object.keys(files).filter((p) => !p.endsWith('.prov.json')).length;
   log(
