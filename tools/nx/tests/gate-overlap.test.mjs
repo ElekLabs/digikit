@@ -13,12 +13,6 @@ import {
 
 const ok = { status: 0, auditFailed: false };
 const bad = (status) => ({ status, auditFailed: false });
-// A device chain that runs until its signal aborts, then reports itself cancelled.
-const slowDevice = (started) => (signal) =>
-  new Promise((done) => {
-    started.push('device');
-    signal.addEventListener('abort', () => done({ status: 143, cancelled: true }));
-  });
 
 describe('runOverlapped', () => {
   it('starts the device chain with the host chain and lets it finish when a host task fails', async () => {
