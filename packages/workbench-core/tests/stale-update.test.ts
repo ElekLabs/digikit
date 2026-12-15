@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { TransferRow } from '../src/modules/transfer-types';
-import { updateStaleModules, type StaleBackend } from '../src/transfer/stale-update';
+import type { TransferRow } from '../src/modules/transfer-types.ts';
+import { updateStaleModules, type StaleBackend } from '../src/transfer/stale-update.ts';
 
 const row = (id: string, path: string): TransferRow => ({ id, path, on_card: 'yes' }) as TransferRow;
 

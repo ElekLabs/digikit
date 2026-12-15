@@ -5,7 +5,7 @@ import { remembered, type KeyValue } from '@digi/workbench-core/storage.ts';
 import { listingChanged } from '@digi/workbench-core/transfer/refresh-core.ts';
 import { joinPath } from '@digi/workbench-core/transfer/sample-upload.ts';
 import { localRows, selectedRows, type LocalEntry } from '@digi/workbench-core/transfer/samples-core.ts';
-import type { SampleSourceFiles } from './source-files';
+import type { SampleSourceFiles } from './source-files.ts';
 
 export const SAMPLE_FOLDER_KEY = 'digikit.samplesFolder';
 

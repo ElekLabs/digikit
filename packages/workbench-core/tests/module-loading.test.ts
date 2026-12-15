@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest';
 import type { DkSession } from '@digi/dk-session';
-import { createFakeSessions, createFakeTransferApp, type FakeTransferApp } from '../src/transfer/fake-app';
+import { createFakeSessions, createFakeTransferApp, type FakeTransferApp } from '../src/transfer/fake-app.ts';
 
 const mocks = vi.hoisted(() => ({ info: vi.fn(), scan: vi.fn(), buildView: vi.fn() }));
-vi.mock('../src/modules/dktransfer', async (original) => ({
+vi.mock('../src/modules/dktransfer.ts', async (original) => ({
   ...(await original<object>()),
   buildView: mocks.buildView,
 }));

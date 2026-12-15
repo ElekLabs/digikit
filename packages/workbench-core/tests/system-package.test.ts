@@ -11,14 +11,14 @@ import {
 } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createFirmwareApp } from '../src/firmware/app';
-import type { PreparedFlash } from '../src/patch/patchkit-core';
-import { activateSystemPackage, type SystemPackage } from '../src/runtime/activate-system-package';
-import { SYSTEM_PACKAGE_PATH, systemPackageStore } from '../src/runtime/system-package';
-import { fakeDkm } from '../src/target-ops/fake-store';
-import { targetOps } from '../src/target-ops/session-store';
-import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
-import { installModules } from '../src/transfer/transfer-core';
+import { createFirmwareApp } from '../src/firmware/app.ts';
+import type { PreparedFlash } from '../src/patch/patchkit-core.ts';
+import { activateSystemPackage, type SystemPackage } from '../src/runtime/activate-system-package.ts';
+import { SYSTEM_PACKAGE_PATH, systemPackageStore } from '../src/runtime/system-package.ts';
+import { fakeDkm } from '../src/target-ops/fake-store.ts';
+import { targetOps } from '../src/target-ops/session-store.ts';
+import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app.ts';
+import { installModules } from '../src/transfer/transfer-core.ts';
 
 const info: DkInfoFull = {
   port: 'test',

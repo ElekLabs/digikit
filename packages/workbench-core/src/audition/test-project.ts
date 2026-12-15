@@ -3,7 +3,7 @@
 // interrupted run can be restored at the next start. The original project is the one the device has loaded (its current slot byte).
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
 import type { KeyValue } from '../storage.ts';
-import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
+import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
 import {
   endEvent,
   projectLabel,

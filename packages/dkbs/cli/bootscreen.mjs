@@ -324,7 +324,8 @@ async function gallery(noOpen) {
         timer = setTimeout(async () => {
           const names = changed;
           changed = new Set();
-          await refresh(names);
+          // a folder read that fails while files change is reported; the next change tries again
+          await refresh(names).catch((e) => console.error(`error: ${e.message}`));
         }, 50);
       };
       for (const ev of ['change', 'add', 'unlink']) s.watcher.on(ev, onFile);
