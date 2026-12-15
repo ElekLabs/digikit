@@ -19,7 +19,7 @@ static void encoder_contract(const dk_canvas *c)
 
 static const dk_story encoder_contract_stories[] = {
     {"encoder-contract", encoder_contract, "encoder",
-     "the knob clipped by the canvas on the left and bottom edges, two whole ones between (boxes offset on purpose)"},
+     "the knob clipped by the canvas on the left and bottom edges, two whole ones between (boxes offset on purpose)", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_encoder_contract(unsigned *count)

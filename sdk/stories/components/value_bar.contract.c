@@ -23,7 +23,7 @@ static void value_bar_contract(const dk_canvas *c)
 }
 
 static const dk_story value_bar_contract_stories[] = {
-    {"value-bar-contract", value_bar_contract, "value_bar", "four bars at 0, 1, half and full"},
+    {"value-bar-contract", value_bar_contract, "value_bar", "four bars at 0, 1, half and full", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_value_bar_contract(unsigned *count)

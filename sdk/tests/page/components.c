@@ -5,7 +5,9 @@
 #include <dk/ui/components/hint_strip.h>
 #include <dk/ui/components/page_dots.h>
 #include <dk/ui/components/scrollbar.h>
+#include <dk/ui/components/search_bar.h>
 #include <dk/ui/components/selection_row.h>
+#include <dk/ui/components/side_panel.h>
 #include <dk/ui/widgets/slot.h>
 #include <dk/ui/components/title_bar.h>
 #include <dk/ui/widgets/tune.h>
@@ -245,5 +247,37 @@ int main(void)
     dk_hint_strip_draw(&c, "AAAAAAAAAAAAAA", 0);
     assert(text_x == 0);
     wide = 0;
+
+    /* side panel: a first row past the last page clamps to it (the last item is drawn); a text is cut by whole characters to the row less 2 columns (38 - 2 = 36 px = 9 characters at 4 px) */
+    {
+        static const char *const items[12] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"};
+        static const uint8_t ticks[12] = {1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0};
+        dk_side_panel_view v = {DK_PANEL_SIDE_LEFT, 1, items, 12, 0, 99, 11};
+        memset(pixels, 0, sizeof pixels);
+        dk_side_panel_draw(&c, &v, 0);
+        assert(!strcmp(last_text, "L"));
+        v.first = 0;
+        v.checked = ticks;
+        glyph_calls = 0;
+        dk_side_panel_draw(&c, &v, 0); /* rows 0..7 are visible: three of them are checked */
+        assert(glyph_calls == 3);
+        {
+            char fit[33];
+            dk_side_panel_fit(&c, "ABCDEFGHIJKLMNOP", 36, fit);
+            assert(!strcmp(fit, "ABCDEFGHI"));
+            dk_side_panel_fit(&c, "ABC", 0, fit);
+            assert(fit[0] == 0);
+        }
+    }
+    /* search bar: the value is cut at 12 characters; the filter style cuts at 16 and has no hint */
+    {
+        dk_search_bar_style s = dk_search_bar_style_stock();
+        s.hint = 0;
+        dk_search_bar_draw(box(&c, 0, 55, W, DK_SEARCH_BAR_H), "ABCDEFGHIJKLMNOP", &s);
+        assert(!strcmp(last_text, "SEARCH: \"ABCDEFGHIJKL\""));
+        s = dk_search_bar_style_filter();
+        dk_search_bar_draw(box(&c, 0, 55, W, DK_SEARCH_BAR_H), "ABCDEFGHIJKLMNOPQRST", &s);
+        assert(!strcmp(last_text, "FILTER: ABCDEFGHIJKLMNOP"));
+    }
     return 0;
 }

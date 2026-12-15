@@ -6,7 +6,7 @@
 #include <dk/platform/canvas.h>
 #include <dk/platform/sub_canvas.h>
 
-/* A story is declared as `{"name", draw, contract, "desc"}`: tools read the declarations from the sources, so keep each on one statement with plain string literals.
+/* A story is declared as `{"name", draw, contract, "desc", canvas}`: tools read the declarations from the sources, so keep each on one statement with plain string literals.
    - `name`: lower-case letters, digits and '-'; the file name of its images. It starts with the component's name (`title-bar-long` belongs to `title_bar`).
    - `<component>-showcase`: the one clean story of the component: typical use, centred through the layout tier, nothing clipped (stories:check fails a showcase with a clipped pixel).
      The preview lists it first; every other story of the component is under "Edge cases".
@@ -15,12 +15,21 @@
    - `contract`: the public component this story is the contract story of (for example "encoder"; a `dk/ui/widgets/<name>.h` or `dk/ui/components/<name>.h` component is its base name,
      with underscores: "title_bar"), or 0. Every public component has exactly one: tools/nx/check-stories.mjs derives the components from the headers. Only contract stories run on the
      device.
-   - `desc`: one line for the preview's caption: what the image shows. */
+   - `desc`: one line for the preview's caption: what the image shows.
+   - `canvas`: the canvas the story is drawn on, `DK_STORY_PAGE` or `DK_STORY_SCREEN`, the fifth element: `{"name", draw, 0, "desc", DK_STORY_SCREEN}`. A story of a component that places itself on the
+     screen, as a side panel at the screen's edge or a search bar on its last rows, is a screen story: the host runner draws it on the whole screen of the device's `[screen]` size and the device viewer opens it on its full-screen canvas,
+     so its coordinates are the screen's (finding 205). Every other story draws on the machine page canvas (99 x 53), where its layout fills the box it is given. */
+typedef enum dk_story_canvas {
+    DK_STORY_PAGE = 0,   /**< the machine page canvas, 99 x 53 */
+    DK_STORY_SCREEN = 1  /**< the whole screen of the device */
+} dk_story_canvas;
+
 typedef struct dk_story {
     const char *name;
     void (*draw)(const dk_canvas *canvas);
     const char *contract;
     const char *desc;
+    int32_t canvas; /**< a `dk_story_canvas` */
 } dk_story;
 
 /* Draws `draw` on `page` in a counted box (<dk/platform/sub_canvas.h>): what the page edge and every box inside it cut off is added to `cut`. The runner's one entry into a story: stories/run.c. */

@@ -12,7 +12,7 @@ static void list_area_showcase(const dk_canvas *c)
 }
 
 static const dk_story list_area_stories[] = {
-    {"list-area-showcase", list_area_showcase, 0, "the list area and the 5 pixel scrollbar strip at the right edge, with a gap between"},
+    {"list-area-showcase", list_area_showcase, 0, "the list area and the 5 pixel scrollbar strip at the right edge, with a gap between", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_list_area(unsigned *count)

@@ -16,7 +16,7 @@ static void indicator_contract(const dk_canvas *c)
 }
 
 static const dk_story indicator_contract_stories[] = {
-    {"indicator-contract", indicator_contract, "indicator", "the spinner over a full turn and the progress over its range"},
+    {"indicator-contract", indicator_contract, "indicator", "the spinner over a full turn and the progress over its range", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_indicator_contract(unsigned *count)

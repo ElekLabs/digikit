@@ -15,8 +15,9 @@ export const FOUNDATION_SHEETS = 'glyphs';
 /** The tiers whose headers are components (metrics are numbers, stock is drawn by the firmware). */
 export const COMPONENT_TIERS = ['widgets', 'components', 'layout'];
 
-/** A story declaration in a source: `{"name", draw, contract, "desc"}`; group 1 is the name, group 2 the contract (a component name) or 0, group 3 the caption. */
-export const STORY_DECL = /\{\s*"([a-z0-9-]+)"\s*,\s*\w+\s*,\s*(?:"([a-z0-9_-]+)"|0)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+/** A story declaration in a source: `{"name", draw, contract, "desc"}` with an optional fifth element, the canvas (`DK_STORY_SCREEN`); group 1 is the name, group 2 the contract (a component name) or 0, group 3 the caption, group 4 the canvas or undefined. */
+export const STORY_DECL =
+  /\{\s*"([a-z0-9-]+)"\s*,\s*\w+\s*,\s*(?:"([a-z0-9_-]+)"|0)\s*,\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(\w+)\s*)?\}/g;
 
 /** The name of a component's one clean story: `<component>-showcase` (sdk/stories/story.h). */
 export const SHOWCASE_SUFFIX = '-showcase';
@@ -52,13 +53,14 @@ export function storySources(repo) {
   return found.sort();
 }
 
-/** Every story declaration of the sources: [{name, contract, desc, file}]. */
+/** Every story declaration of the sources: [{name, contract, desc, screen, file}]. */
 export function declaredStories(repo, sources = storySources(repo)) {
   return sources.flatMap((file) =>
     [...readFileSync(join(repo, file), 'utf8').matchAll(STORY_DECL)].map((m) => ({
       name: m[1],
       contract: m[2] ?? null,
       desc: m[3],
+      screen: m[4] === 'DK_STORY_SCREEN',
       file,
     })),
   );

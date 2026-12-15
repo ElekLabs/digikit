@@ -15,7 +15,7 @@ static void value_glyph_contract(const dk_canvas *c)
 
 static const dk_story value_glyph_contract_stories[] = {
     {"value-glyph-contract", value_glyph_contract, "value_glyph",
-     "four values over the bipolar range"},
+     "four values over the bipolar range", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_value_glyph_contract(unsigned *count)

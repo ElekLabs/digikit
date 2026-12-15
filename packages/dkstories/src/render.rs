@@ -3,6 +3,7 @@ use crate::c_canvas::run;
 use crate::font::Fonts;
 use crate::image::Image;
 use crate::screen::Screen;
+use crate::screen_canvas::ScreenCanvas;
 use crate::story::Draw as StoryDraw;
 use crate::surface::HostSurface;
 use dkrt_svc_machines::native_page::{
@@ -49,13 +50,19 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
     fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
 }
 
-/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas.
+/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas. A `screen` story draws on the whole screen (`screen_canvas.rs`), any other on the machines page canvas.
 pub fn render(
     story: StoryDraw,
+    screen: bool,
     fonts: &Fonts,
     width: usize,
     height: usize,
 ) -> Result<(Image, u64), String> {
+    if screen {
+        let mut canvas = ScreenCanvas::new(width, height, fonts);
+        let clipped = run(&mut canvas, |page, cut| story.run(page, cut));
+        return Ok((canvas.into_image(), clipped));
+    }
     let mut table = PageTable::new(0);
     let bindings = [[0u32; 3]; 8];
     table

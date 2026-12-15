@@ -19,7 +19,7 @@ static void slot_contract(const dk_canvas *c)
 }
 
 static const dk_story slot_contract_stories[] = {
-    {"slot-contract", slot_contract, "slot", "every state, one digit and two, and a slot past 99"},
+    {"slot-contract", slot_contract, "slot", "every state, one digit and two, and a slot past 99", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_slot_contract(unsigned *count)

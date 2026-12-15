@@ -11,6 +11,7 @@ pub struct CStory {
     draw: extern "C" fn(*const CCanvas),
     contract: *const c_char,
     desc: *const c_char,
+    canvas: i32,
 }
 
 /// `dk_gallery_story` of sdk/stories/host/contexts.h.
@@ -56,6 +57,8 @@ pub struct Story {
     pub contract: Option<String>,
     /// The one-line caption of the preview.
     pub desc: String,
+    /// Drawn on the whole screen (the device's `[screen]` size) and not on the machine page canvas (`dk_story.screen`).
+    pub screen: bool,
 }
 
 impl Story {
@@ -87,6 +90,7 @@ pub fn stories(width: u32, height: u32) -> Vec<Story> {
             desc: unsafe { CStr::from_ptr(s.desc) }
                 .to_string_lossy()
                 .into_owned(),
+            screen: s.canvas != 0,
         })
         .chain(gallery(width, height))
         .collect()
@@ -110,6 +114,7 @@ fn gallery(width: u32, height: u32) -> Vec<Story> {
             desc: unsafe { CStr::from_ptr(s.desc) }
                 .to_string_lossy()
                 .into_owned(),
+            screen: false,
         })
         .collect()
 }
