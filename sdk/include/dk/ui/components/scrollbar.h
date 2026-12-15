@@ -1,7 +1,9 @@
-/* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists. It fills the height of the box it is given, `style->width` (stock 5) columns wide from its left edge: a
-   one-pixel frame with a thumb in it (the stock scroll bar's frame and inner fill). `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
-   drawn when `count` is not above `visible` (nothing to scroll), or the box is lower than `style->min_height`. The thumb is `visible / count` of the inside, at least 1 row, and sits
-   at `offset / count`; an `offset` past the last page clamps to it. The box is the bar strip of `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
+/* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists, as the stock firmware draws it (finding 203 section 5 [V]). It fills the height of the box it is given, `style->width`
+   (stock 5) columns wide from its left edge: the strip is cleared, the inner columns are a dithered track (a checkerboard, the first inner column lit on the rows an even number above the
+   bottom), and the thumb is a rectangle of the full width, cleared and outlined. `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
+   drawn when `count` is not above `visible` (nothing to scroll), or the box is lower than `style->min_height` (stock 3). The thumb is `visible / count` of the strip and sits at `offset /
+   count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page clamps to it. The box is the bar strip of
+   `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
 #ifndef DK_UI_COMPONENTS_SCROLLBAR_H
 #define DK_UI_COMPONENTS_SCROLLBAR_H
 #include <dk/platform/canvas.h>
@@ -10,7 +12,6 @@
 /** The measurements inside a scroll bar. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_scrollbar_style {
     int32_t width;      /**< columns of the bar, from the left of the box */
-    int32_t inset;      /**< the frame: the thumb runs this far inside the bar */
     int32_t min_height; /**< a box lower than this draws nothing */
 } dk_scrollbar_style;
 
@@ -20,7 +21,17 @@ typedef struct dk_scrollbar_style {
  */
 static inline dk_scrollbar_style dk_scrollbar_style_stock(void)
 {
-    dk_scrollbar_style s = {DK_LIST_SCROLL_W, DK_LIST_SCROLL_INSET, DK_LIST_SCROLL_MIN_H};
+    dk_scrollbar_style s = {DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H};
+    return s;
+}
+
+/**
+ * The stock style of the sample, machine and mod destination lists: a strip of 4 columns (two of dithered track), from <dk/ui/metrics/scrollbar.h>.
+ * @return the stock measurements
+ */
+static inline dk_scrollbar_style dk_scrollbar_style_stock_narrow(void)
+{
+    dk_scrollbar_style s = {DK_LIST_SCROLL_W_NARROW, DK_LIST_SCROLL_MIN_H};
     return s;
 }
 
@@ -36,8 +47,8 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32
                                      uint32_t count, const dk_scrollbar_style *style)
 {
     dk_scrollbar_style stock;
-    uint32_t inner, thumb, top;
-    int32_t h, right;
+    uint32_t n, size, top;
+    int32_t h, right, x, y;
     if (!c || !c->fill_rect || !c->frame_rect)
         return;
     if (!style) {
@@ -45,22 +56,23 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32
         style = &stock;
     }
     h = (int32_t)c->height;
-    if (h < style->min_height || h < 2 * style->inset + 1 || count <= visible)
+    if (h < style->min_height || h < 1 || count <= visible)
         return;
     right = style->width - 1;
     c->fill_rect(c, 0, 0, right, h - 1, 0);
-    c->frame_rect(c, 0, 0, right, h - 1, 1);
-    inner = (uint32_t)(h - 2 * style->inset);
-    thumb = (uint32_t)(((uint64_t)visible * inner + count / 2) / count);
-    if (thumb < 1)
-        thumb = 1;
-    if (thumb > inner)
-        thumb = inner;
-    if (offset > count - visible)
-        offset = count - visible;
-    top = (uint32_t)(((uint64_t)offset * (inner - thumb) + (count - visible) / 2) /
-                     (count - visible));
-    c->fill_rect(c, style->inset, style->inset + (int32_t)top, right - style->inset,
-                 style->inset + (int32_t)top + (int32_t)thumb - 1, 1);
+    for (x = 1; x < right; x++) /* the track: a checkerboard, flipped for each column */
+        for (y = (x & 1) ? 0 : 1; y < h; y += 2)
+            c->fill_rect(c, x, h - 1 - y, x, h - 1 - y, 1);
+    n = count;
+    if (offset > n - visible)
+        offset = n - visible;
+    top = (uint32_t)(((uint64_t)n / 2 + (uint64_t)h * offset) / n);
+    size = (uint32_t)(((uint64_t)n / 2 + (uint64_t)h * visible) / n);
+    if (size == 0)
+        size = 2;
+    if (top + size > (uint32_t)h)
+        size = (uint32_t)h - top;
+    c->fill_rect(c, 0, (int32_t)top, right, (int32_t)(top + size - 1), 0);
+    c->frame_rect(c, 0, (int32_t)top, right, (int32_t)(top + size - 1), 1);
 }
 #endif

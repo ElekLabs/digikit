@@ -5,10 +5,10 @@
 #define DK_UI_METRICS_SCROLLBAR_H
 
 enum {
-    DK_LIST_SCROLL_W = 5,  /* the scrollbar strip */
+    DK_LIST_SCROLL_W = 5,  /* the scrollbar strip of the menus (finding 203 section 5) */
+    DK_LIST_SCROLL_W_NARROW = 4, /* the strip of the sample, machine and mod destination lists (finding 203 section 5) */
     DK_LIST_SCROLL_GAP = 1, /* between the list and the strip */
-    DK_LIST_SCROLL_INSET = 1, /* the frame: the thumb runs this far inside the strip */
-    DK_LIST_SCROLL_MIN_H = 5  /* a strip shorter than this draws nothing */
+    DK_LIST_SCROLL_MIN_H = 3  /* a strip shorter than this draws nothing (finding 203 section 5) */
 };
 
 #endif

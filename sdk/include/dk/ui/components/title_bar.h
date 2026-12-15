@@ -1,5 +1,5 @@
 /* <dk/ui/components/title_bar.h>: the title bar of a screen. It fills the box it is given: a lit bar across the full width of the box, `style->height` rows high from the box's top
-   (the stock title: 7 rows and the separator, <dk/ui/metrics/strips.h>), the text in the small font, centred across the box (the stock title is centred) or from the text origin. Long text runs to the box's edge and is cut there. The stock title also has
+   (the stock bar: 7 rows, the 8th row of the strip is the empty separator, <dk/ui/metrics/strips.h>), the text in the small font, centred across the box (the stock title is centred) or from the text origin. Long text runs to the box's edge and is cut there. The stock title also has
    1 pixel rounded ends (`style->round`) and shortens a long title to ".." and its tail (`style->shorten_px`): both on in the stock style (<dk/ui/metrics/strips.h>, finding 203). The box
    is the title strip of `dk_layout_strips` (<dk/ui/layout/strips.h>); the content starts below it. */
 #ifndef DK_UI_COMPONENTS_TITLE_BAR_H
@@ -25,7 +25,7 @@ typedef struct dk_title_bar_style {
  */
 static inline dk_title_bar_style dk_title_bar_style_stock(void)
 {
-    dk_title_bar_style s = {DK_STRIP_TITLE_H, DK_STRIP_TITLE_CENTRED, DK_STRIP_TITLE_TEXT_X, DK_STRIP_TITLE_TEXT_Y,
+    dk_title_bar_style s = {DK_STRIP_TITLE_BAR_H, DK_STRIP_TITLE_CENTRED, DK_STRIP_TITLE_TEXT_X, DK_STRIP_TITLE_TEXT_Y,
                               DK_STRIP_TITLE_ROUND,  DK_STRIP_TITLE_SHORTEN_PX};
     return s;
 }

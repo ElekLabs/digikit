@@ -5,7 +5,8 @@
 #define DK_UI_METRICS_STRIPS_H
 
 enum {
-    DK_STRIP_TITLE_H = 8, /* the title strip: 7 rows and the separator row */
+    DK_STRIP_TITLE_BAR_H = 7, /* the lit rows of the title bar (finding 203 section 3), rows 0..6 */
+    DK_STRIP_TITLE_H = 8, /* the title strip: the bar and the separator row below it */
     DK_STRIP_HINT_H = 8,  /* the hint strip (digikit choice, mirrors the title) */
     DK_STRIP_TITLE_CENTRED = 1, /* the stock title is centred (the stock study); `TEXT_X` is the least left column */
     DK_STRIP_TITLE_TEXT_X = 2, /* the title text: left column and top row in the strip */

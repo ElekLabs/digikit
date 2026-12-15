@@ -22,7 +22,9 @@ enum {
     DK_LIST_SETTINGS_TEXT_X = 3,
     DK_LIST_SETTINGS_TEXT_Y = 2,
     DK_LIST_SETTINGS_VISIBLE = 5,
-    DK_LIST_SETTINGS_ROUND = 1
+    DK_LIST_SETTINGS_BAR_W = 82,  /* the bar of a settings row: screen columns 39..120 (finding 203 section 4) */
+    DK_LIST_SETTINGS_ROUND = 1,
+    DK_LIST_SETTINGS_VALUE_X = 61 /* the value column of the settings list: the screen column 100 less the bar's left column 39 (finding 203 section 4) */
 };
 
 #endif

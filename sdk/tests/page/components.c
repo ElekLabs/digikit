@@ -154,25 +154,27 @@ int main(void)
     dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 0xffffffffu, 0xffffffffu, 0); /* no overflow */
     assert(lit_in(11, 11, 30, 15) == 100);
 
-    /* scroll bar: nothing for h < 5 or when all rows are visible; the thumb is at least a row and clamps at the end */
+    /* scroll bar: nothing under 3 rows or when all rows are visible; the thumb size and place round half up with no minimum and clamp at the end; the track is dithered */
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 4), 0, 4, 12, 0);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H - 1), 0, 4, 12, 0);
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 12, 12, 0);
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 20, 12, 0);
     assert(lit() == 0);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 4, 12, 0); /* inside 42, thumb 14 at the top */
-    assert(lit_in(6, 6, 6, 19) == 14 && pixels[20][6] == 0);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 99, 4, 12, 0); /* past the end: the thumb sits at the bottom */
-    assert(pixels[47][6] && !pixels[33][6] && lit_in(6, 6, 6, 47) == 14);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H), 0, 1, 4, 0);
+    assert(lit() > 0);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 1, 0, 1000000, 0); /* visible 0: one row */
-    assert(lit_in(6, 6, 6, 47) == 1);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 4, 12, 0); /* 44 * 4 / 12 = 14.67: the thumb is 15 rows, outlined, its inside clear */
+    assert(lit_in(5, 5, 9, 5) == 5 && lit_in(5, 19, 9, 19) == 5 && lit_in(6, 6, 8, 18) == 0 && !pixels[19][4]);
+    assert(pixels[26][6] && !pixels[27][6] && !pixels[26][7] && pixels[27][7]); /* the track: a checkerboard, flipped for each column */
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 5), 3, 1, 4, 0); /* h 5: inside 3, thumb 1 */
-    assert(lit_in(6, 6, 6, 8) == 1);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 99, 4, 12, 0); /* past the end: the thumb sits at the bottom (rows 29..43) */
+    assert(pixels[34][5] && !pixels[33][5] && lit_in(5, 48, 9, 48) == 5);
+    memset(pixels, 0, sizeof pixels);
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 1, 0, 1000000, 0); /* a thumb that rounds to 0 rows draws 2 */
+    assert(lit_in(5, 5, 9, 6) == 10);
     memset(pixels, 0, sizeof pixels);
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0xffffffffu, 3, 0xffffffffu, 0); /* no overflow */
-    assert(lit_in(6, 6, 6, 47) >= 1);
+    assert(lit() > 0);
 
     /* page dots: nothing for 0 and 1; a huge count draws a bounded column that fits the canvas */
     memset(pixels, 0, sizeof pixels);
@@ -191,8 +193,8 @@ int main(void)
     /* title bar: the bar is lit, the text cut out; no text still draws the bar; without invert_rect nothing */
     memset(pixels, 0, sizeof pixels);
     dk_title_bar_draw(box(&c, 0, 3, W, DK_STRIP_TITLE_H), 0, 0);
-    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_H - 1) == W * DK_STRIP_TITLE_H - 4 && /* the four corners stay dark */
-           lit_in(0, 3 + DK_STRIP_TITLE_H, W - 1, 20) == 0);
+    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_BAR_H - 1) == W * DK_STRIP_TITLE_BAR_H - 4 && /* the four corners stay dark */
+           lit_in(0, 3 + DK_STRIP_TITLE_BAR_H, W - 1, 20) == 0); /* the separator row is empty */
     /* a title wider than 120 px becomes ".." and the last n - 2 characters, n = the characters of its start that fit (30 at 4 px) */
     memset(pixels, 0, sizeof pixels);
     dk_title_bar_draw(box(&c, 0, 0, W, DK_STRIP_TITLE_H), "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd", 0);
