@@ -51,10 +51,56 @@
         background: #08090c;
         border: 1px solid #2a2c36;
       }
-      .story {
-        margin-bottom: 18px;
+      #layout {
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
       }
-      .story h3 {
+      #index {
+        position: sticky;
+        top: 12px;
+        flex: none;
+        width: 150px;
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+        font-size: 12px;
+      }
+      #index a {
+        display: block;
+        color: #9aa0b0;
+        text-decoration: none;
+        padding: 1px 0;
+      }
+      #index a:hover {
+        color: #d8dbe6;
+      }
+      #index .sec > a:first-child {
+        color: #d8dbe6;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      #index a.cmp {
+        padding-left: 10px;
+      }
+      #stories {
+        flex: 1;
+        min-width: 0;
+      }
+      section h2 {
+        font-size: 15px;
+        margin: 22px 0 8px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #2a2c36;
+      }
+      .component h3 {
+        font-size: 13px;
+        margin: 14px 0 6px;
+        color: #6fa8ff;
+      }
+      .story {
+        margin-bottom: 14px;
+      }
+      .story h4 {
         font-size: 13px;
         margin: 0 0 6px;
       }
@@ -90,7 +136,10 @@
     <h1>Stories</h1>
     <div id="status"></div>
     <div id="toolbar"></div>
-    <div id="stories"></div>
+    <div id="layout">
+      <nav id="index"></nav>
+      <main id="stories"></main>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

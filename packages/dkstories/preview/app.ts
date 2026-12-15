@@ -1,3 +1,4 @@
+import { catalogue } from './catalogue.ts';
 import { difference } from './diff.ts';
 
 export interface StoryEntry {
@@ -5,6 +6,8 @@ export interface StoryEntry {
   status: 'pass' | 'fail' | 'size' | 'missing' | 'unreadable';
   contract?: string | null;
   golden: boolean;
+  section: string;
+  component: string;
 }
 export interface DeviceEntry {
   id: string;
@@ -14,6 +17,7 @@ export interface DeviceEntry {
 }
 export interface Stories {
   devices: DeviceEntry[];
+  sections: string[];
   running: boolean;
   error: string;
 }
@@ -75,10 +79,11 @@ function paint(doc: Document, data: ImageData | undefined, scale: number, empty:
 
 /** The app object: all page state lives here, nothing at module level. */
 export function createApp(doc: Document, host: StoriesHost) {
-  let data: Stories = { devices: [], running: false, error: '' };
+  let data: Stories = { devices: [], sections: [], running: false, error: '' };
   let device = '';
   let scale = 3;
   let onlyChanged = false;
+  let compare = false;
   let loadError = '';
   let generation = 0;
   const $ = (id: string) => doc.getElementById(id)!;
@@ -96,14 +101,16 @@ export function createApp(doc: Document, host: StoriesHost) {
       b.onclick = () => ((scale = n), void render());
       bar.append(b);
     }
-    const only = el(doc, 'button', { class: onlyChanged ? 'on' : '' }, 'differences only');
+    const only = el(doc, 'button', { class: onlyChanged ? 'on' : '' }, 'changed only');
     only.onclick = () => ((onlyChanged = !onlyChanged), void render());
-    bar.append(only);
+    const cmp = el(doc, 'button', { class: compare ? 'on' : '' }, 'compare');
+    cmp.onclick = () => ((compare = !compare), void render());
+    bar.append(only, cmp);
   };
 
   const story = async (d: DeviceEntry, s: StoryEntry, mine: number) => {
     const card = el(doc, 'article', { class: 'story', 'data-status': s.status });
-    const title = el(doc, 'h3', {}, `${s.name} `);
+    const title = el(doc, 'h4', {}, `${s.name} `);
     title.append(el(doc, 'span', { class: 'status' }, LABEL[s.status]));
     const panes = el(doc, 'div', { class: 'panes' });
     card.append(title, panes);
@@ -114,7 +121,8 @@ export function createApp(doc: Document, host: StoriesHost) {
     if (mine !== generation) return card;
     const diff = g && c && g.width === c.width && g.height === c.height ? difference(g.data, c.data) : undefined;
     const overlay = diff ? new ImageData(diff.pixels, g!.width, g!.height) : undefined;
-    for (const [label, image, empty] of [
+    // one image by default; the golden and the difference beside it when the story differs (or no golden) or compare is on
+    const all = [
       ['golden', g, 'no golden'],
       ['current', c, 'not rendered'],
       [
@@ -122,7 +130,8 @@ export function createApp(doc: Document, host: StoriesHost) {
         overlay,
         'no comparison',
       ],
-    ] as const) {
+    ] as const;
+    for (const [label, image, empty] of s.status === 'pass' && !compare ? [all[1]] : all) {
       const fig = el(doc, 'figure');
       fig.append(paint(doc, image, scale, empty), el(doc, 'figcaption', {}, label));
       panes.append(fig);
@@ -139,12 +148,46 @@ export function createApp(doc: Document, host: StoriesHost) {
     status.textContent = loadError || data.error || (data.running ? 'rendering...' : '');
     const d = data.devices.find((x) => x.id === device);
     const shown = (d?.stories ?? []).filter((s) => !onlyChanged || s.status !== 'pass');
-    const cards = await Promise.all(shown.map((s) => story(d!, s, mine)));
+    const sections = catalogue(shown, data.sections);
+    const cards = new Map(await Promise.all(shown.map(async (x) => [x.name, await story(d!, x, mine)] as const)));
     if (mine !== generation) return;
-    const list = $('stories');
-    if (cards.length === 0)
-      list.replaceChildren(el(doc, 'p', { class: 'none' }, data.running ? 'rendering...' : 'No stories to show.'));
-    else list.replaceChildren(...cards);
+    const main = $('stories');
+    const index = $('index');
+    main.replaceChildren();
+    index.replaceChildren();
+    if (shown.length === 0 && (data.running || onlyChanged)) {
+      main.append(el(doc, 'p', { class: 'none' }, data.running ? 'rendering...' : 'No story differs from its golden.'));
+    }
+    for (const sec of sections) {
+      const title = sec.id.charAt(0).toUpperCase() + sec.id.slice(1);
+      const link = el(doc, 'a', { href: `#sec-${sec.id}` }, title);
+      const entry = el(doc, 'div', { class: 'sec' });
+      entry.append(link);
+      const section = el(doc, 'section', { id: `sec-${sec.id}` });
+      section.append(el(doc, 'h2', {}, title));
+      if (sec.groups.length === 0)
+        section.append(
+          el(
+            doc,
+            'p',
+            { class: 'none' },
+            sec.id === 'screens' ? 'templates arrive with the demo fixtures' : 'no stories yet',
+          ),
+        );
+      const lone = sec.groups.length === 1 && sec.groups[0]!.component === sec.id;
+      for (const g of sec.groups) {
+        const gid = `cmp-${sec.id}-${g.component}`;
+        const group = el(doc, 'div', { class: 'component', id: gid });
+        if (!lone) {
+          group.append(el(doc, 'h3', {}, g.component));
+          entry.append(el(doc, 'a', { href: `#${gid}`, class: 'cmp' }, g.component));
+        }
+        for (const x of g.stories) group.append(cards.get(x.name)!);
+        section.append(group);
+      }
+      index.append(entry);
+      main.append(section);
+    }
   };
 
   const load = async () => {

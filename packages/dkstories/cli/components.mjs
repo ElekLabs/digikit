@@ -1,0 +1,76 @@
+// The catalogue of the stories, derived from the tree (packages/dkstories/README.md "Sections"): the public components are the headers of
+// sdk/include/dk/ui/<tier>/, the story sources are the .c files of sdk/stories, and a story's section and component come from its name and its file.
+// One implementation: the preview server and tools/nx/check-stories.mjs both read it.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** The sections of the catalogue, in order; the tiers of dk/ui that have public components come first-class, glyphs and text are the story files of the same names. */
+export const SECTIONS = ['glyphs', 'text', 'widgets', 'components', 'layout', 'screens'];
+/** The tiers whose headers are components (metrics are numbers, stock is drawn by the firmware). */
+export const COMPONENT_TIERS = ['widgets', 'components', 'layout'];
+
+/** A story declaration in a source: `{"name", draw, contract}`; group 1 is the name, group 2 the contract (a component name) or 0. */
+export const STORY_DECL = /\{\s*"([a-z0-9-]+)"\s*,\s*\w+\s*,\s*(?:"([a-z0-9_-]+)"|0)\s*\}/g;
+
+/** The public components of `tiers`: Map name -> {tier, header}, and the header names that break the naming rule (lower case with underscores). */
+export function discoverComponents(repo, tiers = COMPONENT_TIERS) {
+  const components = new Map();
+  const problems = [];
+  for (const tier of tiers) {
+    const dir = join(repo, 'sdk/include/dk/ui', tier);
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir).sort())
+      if (f.endsWith('.h')) {
+        const header = `sdk/include/dk/ui/${tier}/${f}`;
+        if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*\.h$/.test(f))
+          problems.push(`${header}: a public header name is lower case with underscores (title_bar.h), no hyphen`);
+        components.set(f.slice(0, -2), { tier, header });
+      }
+  }
+  return { components, problems };
+}
+
+/** The story sources, paths relative to the repository (sdk/stories/**.c, goldens excluded), sorted. */
+export function storySources(repo) {
+  const found = [];
+  const walk = (rel) => {
+    for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
+      if (e.isDirectory() && e.name !== 'golden') walk(`${rel}/${e.name}`);
+      else if (e.isFile() && e.name.endsWith('.c')) found.push(`${rel}/${e.name}`);
+    }
+  };
+  walk('sdk/stories');
+  return found.sort();
+}
+
+/** Every story declaration of the sources: [{name, contract, file}]. */
+export function declaredStories(repo, sources = storySources(repo)) {
+  return sources.flatMap((file) =>
+    [...readFileSync(join(repo, file), 'utf8').matchAll(STORY_DECL)].map((m) => ({
+      name: m[1],
+      contract: m[2] ?? null,
+      file,
+    })),
+  );
+}
+
+/**
+ * The section and component of a story. The component is the story name's leading component (names start with the header's base name, hyphens for
+ * underscores: `title-bar-long` is `title_bar`), the section its tier folder. A story that names no header (glyph-*, text-*, widgets-all) takes both
+ * from its source: sdk/stories/<tier>/<component>.c, or sdk/stories/<section>.c.
+ */
+export function classify(name, file, components) {
+  let best;
+  for (const [c, { tier }] of components) {
+    const h = c.replace(/_/g, '-');
+    if ((name === h || name.startsWith(`${h}-`)) && (!best || h.length > best.h.length)) best = { h, c, tier };
+  }
+  if (best) return { section: best.tier, component: best.c };
+  const parts = file
+    .replace(/^sdk\/stories\//, '')
+    .replace(/\.c$/, '')
+    .split('/');
+  return parts.length === 1
+    ? { section: parts[0], component: parts[0] }
+    : { section: parts[0], component: parts.slice(1).join('/') };
+}

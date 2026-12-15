@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import path from 'node:path';
+import { SECTIONS, classify, COMPONENT_TIERS, declaredStories, discoverComponents } from './components.mjs';
 import { golden, out, renderStories, root } from './render.mjs';
 
 function openBrowser(url) {
@@ -15,6 +16,22 @@ function openBrowser(url) {
   spawn(cmd, a, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
+}
+
+/** The manifest of the renderer with each story's section and component (components.mjs), and the sections in order (the known ones, then any other a story file names). */
+function catalogue(manifest) {
+  const { components } = discoverComponents(root, COMPONENT_TIERS);
+  const files = new Map(declaredStories(root).map((s) => [s.name, s.file]));
+  const extra = new Set();
+  const devices = (manifest.devices ?? []).map((d) => ({
+    ...d,
+    stories: d.stories.map((s) => {
+      const c = classify(s.name, files.get(s.name) ?? '', components);
+      if (!SECTIONS.includes(c.section)) extra.add(c.section);
+      return { ...s, ...c };
+    }),
+  }));
+  return { ...manifest, devices, sections: [...SECTIONS, ...extra] };
 }
 
 const WATCHED = ['sdk/stories', 'sdk/include/dk'];
@@ -58,7 +75,10 @@ export async function serve(flags) {
         if (url === '/stories.json') {
           const file = path.join(out, 'manifest.json');
           const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { devices: [] };
-          return send('application/json', JSON.stringify({ ...manifest, running: state.running, error: state.error }));
+          return send(
+            'application/json',
+            JSON.stringify({ ...catalogue(manifest), running: state.running, error: state.error }),
+          );
         }
         const m = /^\/img\/(golden|actual)\/([^/]+)\/([^/]+)\.png$/.exec(url);
         if (!m) return next();

@@ -18,8 +18,21 @@ mise run dk:ui-demo                     # the firmware components (confirm, choi
 ```
 
 `stories` opens a small Vite app (`preview/`, from this worktree; `--no-open`, `--port N`). It builds no site: it renders the stories at start and again when a `.c` or `.h` under `sdk/stories` or `sdk/include/dk`
-changes (the renderer's output is in the terminal), and a golden change reloads the images. Each story shows the golden, the current image and a difference image (blue lit only in the golden, red lit only in
-the current image), per device, with a scale and a "differences only" filter. The app takes its data and image URLs from a host object (`createApp(document, host)`) and keeps no module state.
+changes (the renderer's output is in the terminal), and a golden change reloads the images. The app takes its data and image URLs from a host object (`createApp(document, host)`) and keeps no module state.
+
+The page is a catalogue by tier, with an index of the sections and their components beside it. Per story it shows one image, the current one, at the chosen scale; the golden and a difference image (blue lit only in the golden,
+red lit only in the current image) appear beside it when the story differs from its golden or has none, or for every story with the "compare" button. Buttons: device, scale, "changed only" (stories that differ), "compare".
+
+### Sections
+
+The sections are, in order: Glyphs, Text, Widgets, Components, Layout, Screens (empty until the demo fixtures give it templates). Nothing is listed by hand; `cli/components.mjs` derives both from the tree
+(and `tools/nx/check-stories.mjs` reads the same discovery):
+
+- A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
+  by base name, and the section is the header's tier folder.
+- A story whose name starts with no header (`glyph-*`, `text-*`, `widgets-all`, the sub-canvas) takes the place of its source: `sdk/stories/<tier>/<component>.c` is that tier and component, `sdk/stories/<section>.c`
+  (`glyphs.c`, `text.c`) is a section of its own name.
+- Within a section the stories are grouped per component, the component name as heading and its `-contract` story first, the others in list order.
 
 `stories:check` prints one line per story and device (`pass`, `fail`, `missing`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
 `<story>.diff.png` (a lit pixel is a difference) next to a failing one, and `out/stories/manifest.json` (the list the preview reads). `out/` is ignored.
@@ -38,8 +51,7 @@ Because the text is our font, the letter shapes in goldens are not the device's:
 
 ## Adding a story
 
-Write a function in a file of `sdk/stories/`, list it in that file's `stories[]` with a name `<component>-<state>` (letters, digits, '-'; for
-the tiers `dk/ui/widgets` and `dk/ui/components` the component is `widgets`), and add the file's list to `index.c`. `mise run stories:update`, look at the new PNGs. Every public
+Write a function in the story file of its component, `sdk/stories/<tier>/<component>.c` (`widgets/` or `components/`, the file named after the header's base name; a new component is a new file with a `dk_stories_<tier>_<component>` list), list it in that file's `stories[]` with a name `<component>-<state>` (letters, digits, '-'; the header's base name with hyphens), and for a new file add its list to `index.c` and the file to the sources of `tests/fixtures/modules/design-stories/module.toml` (`check-stories` fails a file missing from either). `mise run stories:update`, look at the new PNGs. Every public
 component (each `sdk/include/dk/ui/widgets/<name>.h` and `sdk/include/dk/ui/components/<name>.h`) needs at least one contract story: mark it with the component's name as the third field,
 `{"tune-contract", tune_contract, "tune"}` (0 for the others). `tools/nx/check-stories.mjs`, a command of `patchkit:repo-check`, reads the components from the headers and fails one without a contract story.
 Only contract stories run on the device. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`; `tools/nx/check-stories.mjs` fails a story glyph with no row.

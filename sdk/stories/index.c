@@ -8,8 +8,25 @@ const dk_story *dk_story_list(unsigned *count)
     static dk_story all[DK_STORY_MAX];
     static unsigned n;
     if (!n) {
-        const dk_story *(*const lists[])(unsigned *) = {dk_stories_glyphs, dk_stories_text,
-                                                        dk_stories_widgets};
+        const dk_story *(*const lists[])(unsigned *) = {
+            dk_stories_glyphs,
+            dk_stories_text,
+            dk_stories_widgets_encoder,
+            dk_stories_widgets_level,
+            dk_stories_widgets_tune,
+            dk_stories_widgets_slot,
+            dk_stories_widgets_zoom,
+            dk_stories_widgets_value_glyph,
+            dk_stories_widgets_all,
+            dk_stories_components_title_bar,
+            dk_stories_components_selection_row,
+            dk_stories_components_hint_strip,
+            dk_stories_components_page_dots,
+            dk_stories_components_value_bar,
+            dk_stories_components_scrollbar,
+            dk_stories_components_param_row,
+            dk_stories_components_sub_canvas,
+        };
         for (unsigned i = 0; i < sizeof lists / sizeof lists[0]; i++) {
             unsigned k;
             const dk_story *s = lists[i](&k);
