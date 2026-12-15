@@ -4,6 +4,7 @@
     { "path": "./apps/desktop/ui" },
     { "path": "./apps/desktop/ui/tests" },
     { "path": "./apps/web" },
+    { "path": "./modules/tsconfig.workbench-panels.json" },
     { "path": "./packages/control-client" },
     { "path": "./packages/devices" },
     { "path": "./packages/dk-session" },
