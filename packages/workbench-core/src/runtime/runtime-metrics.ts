@@ -12,9 +12,11 @@ export function pcmMetrics(values: number, wallMs: number) {
   };
 }
 
-/** One more in a bucket; the index is always inside the fixed bucket list. */
+/** One more in a bucket. The bucket list and the bounds are made together, so a miss is a bug here. */
 const bump = (buckets: number[], at: number) => {
-  buckets[at] = (buckets[at] ?? 0) + 1;
+  const count = buckets[at];
+  if (count === undefined) throw new Error(`metrics: no bucket ${at} of ${buckets.length}`);
+  buckets[at] = count + 1;
 };
 
 // Host wall time stays outside the guest clock. Fixed-size buckets per response,
