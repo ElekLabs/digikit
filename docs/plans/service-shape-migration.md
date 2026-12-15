@@ -1,6 +1,6 @@
 # Service shape migration: the overall plan
 
-Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing is built. This is the single entry point for the restructure of the digikit services: it holds the order, the steps, the proof, the tests and the status. Marks: **[read]** read in the tree or a named document, **[est]** an estimate, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured, **[G4]** to be measured by the tooling step G4 and filled in.
+**Status: parked (Em, 2026-12-16) until an independent review; do not start any step.** Em had agreed W0 and W1 before parking; that approval is on hold with the rest. Nothing is built. The questions for the review are in [section 11](#11-independent-review). This is the single entry point for the restructure of the digikit services: it holds the order, the steps, the proof, the tests and the status. Marks: **[read]** read in the tree or a named document, **[est]** an estimate, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured, **[G4]** to be measured by the tooling step G4 and filled in.
 
 ## Documents
 
@@ -504,6 +504,8 @@ Part E numbers; **blocks** means the wave cannot start without a yes. Em's appro
 
 ## 10. Status
 
+Parked until the review in section 11; no lane is open.
+
 Update this table in every PR. Values: not started, in progress, in review, merged.
 
 | Step | PR | Status |
@@ -525,3 +527,16 @@ Update this table in every PR. Values: not started, in progress, in review, merg
 | SQ1, SH1, PJ1, TC | C-A | not started |
 | B1 | F-C or standalone | not started |
 | B2 | C-A or standalone | not started |
+
+## 11. Independent review
+
+For a reviewer who did not write these documents. The two reviews so far (2026-12-16) were briefed by the session that wrote the plan. Check claims against the code, not against these documents. Read this plan first, then [service-shape](../design/service-shape.md) and [domain-model](../design/domain-model.md).
+
+1. **Is it worth doing?** 12 PRs and 10 device proofs, mostly to make later work easier, with few changes a user sees. Which planned feature gets cheaper, and by how much?
+2. **Is there a smaller version?** For example: fix the silent lfo failures (range fallback, eviction, ignored save result) and the duplicated ID code, then stop.
+3. **Is lfo the right pilot?** It is the safest service, but it does not test device facets, knob turns, page drawing, DSP voices or the Syntakt.
+4. **What is speculative?** Every piece with no user today: name it, and say what it would cost to add it later instead.
+5. **What does it delay?** Feature work that must wait, or be redone, while a service is restructured.
+6. **Are the size, test and gate numbers right?** Most are estimates [est]; measure the cheap ones.
+
+Outcome: go, go with a smaller scope, or drop, with the reason and the evidence. The decision is Em's. Record it in the status line at the top of this file.
