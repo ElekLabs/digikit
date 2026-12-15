@@ -53,7 +53,7 @@ static void describe(char out[24], const lane *l)
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
+    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
     uint32_t tracks = (uint32_t)dk_device_track_count();
     int32_t y = 0;
     uint32_t shown = 0;
@@ -63,22 +63,22 @@ static void draw(void *arg, const dk_canvas *canvas)
             continue;
         char text[24];
         describe(text, &l);
-        canvas->text(MARGIN, y, text);
+        canvas->text(canvas, MARGIN, y, text);
         uint8_t mask[GENERATOR_MASK_BYTES];
         mantra_mask(l.track, mask);
         for (uint32_t s = 0; s < SHOWN_STEPS; ++s) {
             int32_t x = MARGIN + (int32_t)(s * CELL_W);
             int32_t top = y + TEXT_H + 1;
             if ((mask[s >> 3] >> (s & 7)) & 1u)
-                canvas->fill_rect(x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
+                canvas->fill_rect(canvas, x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
             else
-                canvas->frame_rect(x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
+                canvas->frame_rect(canvas, x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
         }
         y += BLOCK_H;
         ++shown;
     }
     if (shown == 0)
-        canvas->text(MARGIN, 0, "NO LANE DRIVES A TRACK");
+        canvas->text(canvas, MARGIN, 0, "NO LANE DRIVES A TRACK");
 }
 
 static int32_t key(void *arg, dk_key k, uint32_t flags)

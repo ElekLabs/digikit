@@ -73,19 +73,19 @@ static void open_naming(void)
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
-    canvas->text(MARGIN, TITLE_Y, "TRACK MANAGER");
+    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
+    canvas->text(canvas, MARGIN, TITLE_Y, "TRACK MANAGER");
     for (uint32_t t = 0; t < cursor.count; t++) {
         char number[3];
         track_text_number(number, t);
         int32_t x = MARGIN + (int32_t)(t % GRID_COLUMNS) * CELL_W;
         int32_t y = GRID_Y + (int32_t)(t / GRID_COLUMNS) * (TM_GLYPH_H + ROW_GAP);
-        canvas->text(x, y, number);
-        int32_t w = canvas->text_width(number);
+        canvas->text(canvas, x, y, number);
+        int32_t w = canvas->text_width(canvas, number);
         if (track_names_name_of(names, t)[0])
-            canvas->fill_rect(x, y + BAR_OFFSET, x + w - 1, y + BAR_OFFSET, 1);
+            canvas->fill_rect(canvas, x, y + BAR_OFFSET, x + w - 1, y + BAR_OFFSET, 1);
         if (t == grid_cursor_track(&cursor))
-            canvas->invert_rect(x - 1, y - 1, x + w, y + TM_GLYPH_H);
+            canvas->invert_rect(canvas, x - 1, y - 1, x + w, y + TM_GLYPH_H);
     }
     uint32_t track = grid_cursor_track(&cursor);
     char label[9];
@@ -93,13 +93,13 @@ static void draw(void *arg, const dk_canvas *canvas)
     int32_t keys_y = (int32_t)canvas->height - KEYS_Y_FROM_BOTTOM;
     int32_t name_y = keys_y - SELECTED_GAP - NAME_LINE_H_ROWS;
     int32_t label_y = name_y - NAME_GAP - TM_GLYPH_H;
-    canvas->text(MARGIN, label_y, label);
+    canvas->text(canvas, MARGIN, label_y, label);
     name_line_draw(canvas, MARGIN, name_y, (int32_t)canvas->width - 2 * MARGIN,
                    track_names_name_of(names, track));
     const char *exit_text = "[NO] EXIT";
-    canvas->text(MARGIN, keys_y, "[YES] RENAME");
-    canvas->text((int32_t)canvas->width - MARGIN - canvas->text_width(exit_text), keys_y,
-                 exit_text);
+    canvas->text(canvas, MARGIN, keys_y, "[YES] RENAME");
+    canvas->text(canvas, (int32_t)canvas->width - MARGIN - canvas->text_width(canvas, exit_text),
+                 keys_y, exit_text);
 }
 
 static int32_t key(void *arg, dk_key k, uint32_t flags)

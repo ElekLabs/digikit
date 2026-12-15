@@ -12,17 +12,26 @@
       "../../../packages/sharc-rig-kit/node_modules/@types"
     ],
     "paths": {
+      "@digi/sharc-rig-kit/suite": [
+        "../../../packages/sharc-rig-kit/src/suite.ts"
+      ],
       "@digi/sharc-rig-kit": [
         "../../../packages/sharc-rig-kit/src/index.ts"
       ],
       "@digi/signal": [
         "../../../packages/signal/src/index.ts"
       ]
-    },
-    // TODO: enable noUncheckedIndexedAccess here (follow-up)
-    "noUncheckedIndexedAccess": false
+    }
   },
   "include": [
-    "*.ts"
+    "*.ts",
+    "../../../modules/**/tests/**/*.rig.test.ts",
+    "../../../tests/fixtures/modules/**/tests/*.rig.test.ts",
+    "../../../tests/fixtures/modules/**/tests/*-rig.ts",
+    "../../../runtime/**/tests/**/*.rig.test.ts",
+    "../../../services/**/tests/**/*.rig.test.ts",
+    "../../../modules/**/tests/shot-peer-voice.hostc.test.ts",
+    "../../../runtime/platform/fx/tests/fx-send-model.ts",
+    "../../../runtime/platform/dsp-voice/tests/stereo-stages.ts"
   ]
 }

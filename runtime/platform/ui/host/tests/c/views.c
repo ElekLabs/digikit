@@ -19,6 +19,9 @@ static ui_view_fw fake;
 static int draws[TAGS], keys[TAGS], closed[TAGS];
 static uint32_t last_key[TAGS], last_flags[TAGS];
 static int key_result;
+static int inputs[TAGS];
+static dk_input_event last_input[TAGS];
+static int input_result;
 static int pushes, closes, invalidates, push_fails, poll_fails, poll_starts;
 static uint32_t pushed_overlay;
 static uint32_t close_log[16];
@@ -136,6 +139,13 @@ static int32_t d_key(void *arg, dk_key key, uint32_t flags)
     }
     return key_result;
 }
+static int32_t d_input(void *arg, const dk_input_event *e)
+{
+    int t = (int)(intptr_t)arg;
+    inputs[t]++;
+    last_input[t] = *e;
+    return input_result;
+}
 static dk_ui_view_desc reopen_desc;
 static void d_closed(void *arg)
 {
@@ -151,6 +161,9 @@ void vw_reset(void)
     memset(keys, 0, sizeof keys);
     memset(closed, 0, sizeof closed);
     key_result = 0;
+    input_result = 0;
+    memset(inputs, 0, sizeof inputs);
+    memset(last_input, 0, sizeof last_input);
     pushes = closes = invalidates = push_fails = poll_fails = poll_starts = 0;
     pushed_overlay = 0;
     close_n = 0;
@@ -220,6 +233,35 @@ void vw_draw(uint32_t slot)
 int vw_key(uint32_t slot, uint32_t code, uint32_t flags)
 {
     return ui_views_key(&pool, slot, code, flags);
+}
+/* the input callback of the view (0 takes it away) and what it answers for a key */
+void vw_set_input(uintptr_t h, int on, int result)
+{
+    input_result = result;
+    ui_views_set_input(&pool, h, on ? d_input : 0);
+}
+int vw_encoder(uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse)
+{
+    return ui_views_encoder(&pool, slot, encoder, delta, coarse);
+}
+/* what input callback of view `tag` saw: 0 the number of calls, then kind, control, pressed, delta, coarse of the last event */
+int32_t vw_input(int tag, int field)
+{
+    const dk_input_event *e = &last_input[tag];
+    switch (field) {
+    case 0:
+        return inputs[tag];
+    case 1:
+        return (int32_t)e->kind;
+    case 2:
+        return (int32_t)e->control;
+    case 3:
+        return (int32_t)e->pressed;
+    case 4:
+        return e->delta;
+    default:
+        return (int32_t)e->coarse;
+    }
 }
 /* One key event of the panel as the owner walks it, with the view of `slot` as the only module view on the stack: core/input decides first (a claimed key goes to its receiver), the stock walker then
    offers a new down to the view. Returns 1 when the event is consumed or taken by the view. */

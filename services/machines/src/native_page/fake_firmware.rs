@@ -114,7 +114,7 @@ impl Stock for Firmware {
 #[derive(Default)]
 pub struct Module {
     pub states: Vec<State>,
-    pub events: Vec<(u32, u32, i32, bool)>,
+    pub events: Vec<(u32, u32, i32, bool)>, // (state track, control, delta, coarse)
     pub rects: Vec<[i32; 5]>,
 }
 impl Content<Clip> for Module {
@@ -124,8 +124,11 @@ impl Content<Clip> for Module {
             canvas.fill_rect(r[0], r[1], r[2], r[3], r[4]);
         }
     }
-    fn event(&mut self, _p: &NativePage, track: u32, control: u32, delta: i32, coarse: bool) {
-        self.events.push((track, control, delta, coarse));
+    fn input(&mut self, _p: &NativePage, s: &State, e: &InputEvent) {
+        let b = e.to_bytes();
+        let word = |i: usize| u32::from_be_bytes(b[4 * i..4 * i + 4].try_into().unwrap());
+        self.events
+            .push((s.track(), word(1), word(3) as i32, word(4) != 0));
     }
 }
 

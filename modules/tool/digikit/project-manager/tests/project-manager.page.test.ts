@@ -7,15 +7,17 @@ import {
   createModuleClient,
   memoryQueryService,
   type MemoryQueryService,
+  type ServiceHandlers,
 } from '@digi/module-ui';
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { ProjectManager } from '../workbench/gen/project_manager_pb.js';
+import { handlersFor } from '@digi/module-ui/testing';
 
-type Handlers = Parameters<typeof memoryQueryService<typeof ProjectManager>>[1];
+type Handlers = Partial<ServiceHandlers<typeof ProjectManager>>;
 
 function open(handlers: Handlers | MemoryQueryService) {
-  const service = 'call' in handlers ? handlers : memoryQueryService(ProjectManager, handlers);
+  const service = 'call' in handlers ? handlers : memoryQueryService(ProjectManager, handlersFor(ProjectManager, handlers));
   const { channel } = createMemoryModuleChannel(schema, { service });
   const host = document.createElement('div');
   document.body.append(host);
@@ -73,10 +75,11 @@ describe('the Project Manager page', () => {
       list: ({ firstSlot }) => {
         asked.push(firstSlot);
         const items = slots.filter((s) => s >= firstSlot).slice(0, 16);
-        const last = items[items.length - 1];
+        const last = items.at(-1);
+        const lastSlot = slots.at(-1);
         return {
           items: items.map((slot) => ({ slot, name: `P${slot}`, hasData: true })),
-          next: last < slots[slots.length - 1] ? last + 1 : 0,
+          next: last !== undefined && lastSlot !== undefined && last < lastSlot ? last + 1 : 0,
         };
       },
       get: () => ({}),

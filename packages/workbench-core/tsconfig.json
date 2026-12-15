@@ -6,9 +6,7 @@
     "jsx": "preserve",
     "jsxImportSource": "solid-js",
     "isolatedModules": true,
-    "types": ["node"],
-    // TODO: enable noUncheckedIndexedAccess here (follow-up)
-    "noUncheckedIndexedAccess": false
+    "types": ["node"]
   },
   "include": ["src", "ui", "tests"]
 }

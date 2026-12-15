@@ -1,4 +1,5 @@
 use super::canvas::Canvas;
+use super::input_event::InputEvent;
 use super::page::NativePage;
 use super::state::State;
 use super::surface::Surface;
@@ -19,8 +20,8 @@ pub trait View {
     fn invalidate(&self);
 }
 
-/// The module's callbacks of a page: draw gets the canvas and the page's state, event gets the local control event.
+/// The module's callbacks of a page: draw gets the canvas and the page's state, input gets the local control event and the page's state.
 pub trait Content<S: Surface> {
     fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, S>);
-    fn event(&mut self, page: &NativePage, track: u32, control: u32, delta: i32, coarse: bool);
+    fn input(&mut self, page: &NativePage, state: &State, event: &InputEvent);
 }

@@ -8,6 +8,7 @@ import {
   type ModuleChannel,
 } from '../src/index.ts';
 import { ListReplySchema, ProjectManager } from '@digi/wire/gen/project_manager_pb.js';
+import { handlersFor } from '../testing/handlers-for.ts';
 import { schema } from './schema.ts';
 
 const projects = [
@@ -17,12 +18,15 @@ const projects = [
 
 function open(list = (cursor: number) => ({ items: projects.slice(cursor), next: 0 })) {
   const made = createMemoryModuleChannel(schema, {
-    service: memoryQueryService(ProjectManager, {
-      list: (request) => {
-        if (request.cursor > 9) throw new QueryRefusal(-7);
-        return list(request.cursor);
-      },
-    }),
+    service: memoryQueryService(
+      ProjectManager,
+      handlersFor(ProjectManager, {
+        list: (request) => {
+          if (request.cursor > 9) throw new QueryRefusal(-7);
+          return list(request.cursor);
+        },
+      }),
+    ),
   });
   return { ...made, client: createModuleClient(made.channel).service(ProjectManager) };
 }
@@ -37,7 +41,7 @@ describe('client.service over the memory channel', () => {
   });
   it('reports an unknown method number', async () => {
     const { channel } = open();
-    expect(await channel.callQuery(2, new Uint8Array())).toEqual({ ok: false, error: { kind: 'unknown-method' } });
+    expect(await channel.callQuery(99, new Uint8Array())).toEqual({ ok: false, error: { kind: 'unknown-method' } });
     expect(await createMemoryModuleChannel(schema).channel.callQuery(1, new Uint8Array())).toMatchObject({
       error: { kind: 'unknown-method' },
     });
@@ -60,11 +64,14 @@ describe('client.service over the memory channel', () => {
   });
   it('answers a handler that throws anything else as refused -1, not a rejected call', async () => {
     const made = createMemoryModuleChannel(schema, {
-      service: memoryQueryService(ProjectManager, {
-        list: () => {
-          throw new TypeError('bug');
-        },
-      }),
+      service: memoryQueryService(
+        ProjectManager,
+        handlersFor(ProjectManager, {
+          list: () => {
+            throw new TypeError('bug');
+          },
+        }),
+      ),
     });
     expect(await createModuleClient(made.channel).service(ProjectManager).list({})).toEqual({
       ok: false,
@@ -73,9 +80,12 @@ describe('client.service over the memory channel', () => {
   });
   it('answers too-big for a request or reply over the limits it was given', async () => {
     const limits = { request: 3, reply: 20 };
-    const service = memoryQueryService(ProjectManager, {
-      list: (request) => ({ items: [{ slot: 1, name: 'x'.repeat(request.cursor) }] }),
-    });
+    const service = memoryQueryService(
+      ProjectManager,
+      handlersFor(ProjectManager, {
+        list: (request) => ({ items: [{ slot: 1, name: 'x'.repeat(request.cursor) }] }),
+      }),
+    );
     const { channel } = createMemoryModuleChannel(schema, { service, queryLimits: limits });
     const client = createModuleClient(channel).service(ProjectManager);
     expect(await client.list({ cursor: 2 })).toMatchObject({ ok: true });

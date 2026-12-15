@@ -124,9 +124,8 @@ run = [
 description = "Run the Workbench preview with executable content-module packs built by patchkit"
 
 [web]
-dir = "{{config_root}}/apps/web"
-run = "node scripts/prebuild.mjs && pnpm exec astro dev"
-description = "Serve the site on the dev server (builds its assets first)"
+run = "pnpm nx:pilot run @digi/web:dev"
+description = "Serve the site on the dev server through Nx, so its dependencies (the wasm assets, the module data, the SDK docs) are built first"
 
 ["site:shots"]
 dir = "{{config_root}}"

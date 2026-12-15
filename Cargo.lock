@@ -1496,6 +1496,7 @@ dependencies = [
 name = "dkrt-test-support"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "dkheader",
  "dkrt-abi",
  "dkrt-link",
