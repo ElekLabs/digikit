@@ -14,8 +14,9 @@ static void align_showcase(const dk_canvas *c)
     for (unsigned r = 0; r < 3; r++) {
         dk_layout_cols(&row[r].canvas, 3, 0, cell);
         for (unsigned k = 0; k < 3; k++) {
-            dk_sub_canvas child = dk_layout_place_at(&cell[k].canvas, 13, 9, places[r * 3 + k]);
-            dk_story_outline(&child, labels[r * 3 + k]);
+            const unsigned at = r * 3 + k;
+            dk_sub_canvas child = dk_layout_place_at(&cell[k].canvas, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H, places[at]);
+            dk_story_outline(&child, labels[at]);
         }
     }
 }
@@ -28,13 +29,13 @@ static void align_oversized(const dk_canvas *c)
     dk_story_outline(&big, "BIG");
 }
 
-static const dk_story stories[] = {
+static const dk_story align_stories[] = {
     {"align-showcase", align_showcase, 0, "a child of 13x9 at each of the nine places of a box: corners, edges and the centre"},
     {"align-oversized", align_oversized, 0, "a child larger than its box hangs out on both sides and is cut by the box"},
 };
 
 const dk_story *dk_stories_layout_align(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof align_stories / sizeof align_stories[0]);
+    return align_stories;
 }
