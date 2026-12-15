@@ -24,7 +24,7 @@ The public headers are one folder per tier under `sdk/include/dk/ui/`; `sdk/incl
 | widgets | `ui/widgets/` | Show one value of a kind from a glyph, placed in a box: `value_glyph`, `encoder`, `level`, `tune`, `slot`, `zoom`, `choice_icon`, `indicator`. |
 | components | `ui/components/` | Drawn pieces of a screen, filling their box: `title_bar`, `hint_strip`, `page_dots`, `scrollbar`, `selection_row`, `value_bar`, `param_row` (with its cell). |
 | screens | `ui/screens/` | Templates of whole screens (machine page, FX page, list screen, settings page); empty until the demo fixtures bring them. |
-| stock | `ui/stock/` | What the firmware draws: menus (`menu.h`) and dialogs (`dialogs.h`: confirm, choice, message, toast, text input). The headers re-export `dk/platform/ui.h`: the generated import header of the service `ui` is one file per service and is not split by kind, and the view calls (open, set_input, tick) and the handle are not stock UI. Dialogs are firmware-drawn, so our components carry no dialog styles. |
+| stock | `ui/stock/` | What the firmware draws: menus (`menu.h`) and dialogs (`dialogs.h`: confirm, choice, message, toast, text input), popups (`popup.h`) and progress windows (`progress.h`). The headers re-export `dk/platform/ui.h`: the generated import header of the service `ui` is one file per service and is not split by kind, and the view calls (open, set_input, tick) and the handle are not stock UI. Dialogs are firmware-drawn, so our components carry no dialog styles. |
 
 ### Composition
 
