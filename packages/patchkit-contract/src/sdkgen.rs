@@ -471,6 +471,23 @@ struct FormatLimits {
     record_bytes: u32,
     record_ui_bytes: u32,
     record_align: u32,
+    action_def_bytes: u32,
+    action_def_id: u32,
+    action_def_label: u32,
+    action_def_kind: u32,
+    action_def_min: u32,
+    action_def_max: u32,
+    action_def_on: u32,
+    action_def_off: u32,
+    action_def_set: u32,
+    action_def_arg: u32,
+    key_binding_def_bytes: u32,
+    key_binding_def_action: u32,
+    key_binding_def_hold: u32,
+    key_binding_def_press: u32,
+    module_actions: u32,
+    module_key_bindings: u32,
+    view_shortcuts: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -512,6 +529,23 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_BYTES", f.record_bytes),
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
+        ("ACTION_DEF_BYTES", f.action_def_bytes),
+        ("ACTION_DEF_ID", f.action_def_id),
+        ("ACTION_DEF_LABEL", f.action_def_label),
+        ("ACTION_DEF_KIND", f.action_def_kind),
+        ("ACTION_DEF_MIN", f.action_def_min),
+        ("ACTION_DEF_MAX", f.action_def_max),
+        ("ACTION_DEF_ON", f.action_def_on),
+        ("ACTION_DEF_OFF", f.action_def_off),
+        ("ACTION_DEF_SET", f.action_def_set),
+        ("ACTION_DEF_ARG", f.action_def_arg),
+        ("KEY_BINDING_DEF_BYTES", f.key_binding_def_bytes),
+        ("KEY_BINDING_DEF_ACTION", f.key_binding_def_action),
+        ("KEY_BINDING_DEF_HOLD", f.key_binding_def_hold),
+        ("KEY_BINDING_DEF_PRESS", f.key_binding_def_press),
+        ("MODULE_ACTIONS", f.module_actions),
+        ("MODULE_KEY_BINDINGS", f.module_key_bindings),
+        ("VIEW_SHORTCUTS", f.view_shortcuts),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -909,11 +943,20 @@ pub fn page_knobs() -> usize {
 #[serde(deny_unknown_fields)]
 struct KeysToml {
     order: Vec<String>,
+    groups: Vec<String>,
 }
 
 /// The logical key names of `[keys] order` of the `sdk/decl` this crate was built with: the first is `DK_KEY_` number 1.
 pub fn key_order() -> Vec<String> {
     sdk_embedded().keys.order
+}
+
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a key number is below it.
+pub const KEY_GROUP_BASE: u32 = 0x100;
+
+/// The key group names in the order of their numbers: group `i` is `KEY_GROUP_BASE + i + 1`.
+pub fn key_group_order() -> Vec<String> {
+    sdk_embedded().keys.groups
 }
 
 /// The contract maxima of the `sdk/decl` this crate was built with.

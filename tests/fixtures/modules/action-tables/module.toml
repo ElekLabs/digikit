@@ -1,0 +1,22 @@
+[module]
+id = "test/action-tables"
+version = "0.1.0"
+name = "Action tables"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: the const tables dk_module_actions and dk_module_key_bindings as the ColdFire compiler lays them out; no behaviour."
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# C, built by `patchkit build`. `patchkit pack test/action-tables` reads both tables from the image (packages/patchkit/tests/module_shortcuts.rs).
+[[object]]
+path = "build/action-tables.dko.json"
+sources = ["src/c/action_tables.c"]
+place = "cf.expansion"
