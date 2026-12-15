@@ -6,6 +6,9 @@ Read [README.md](README.md) (setup), [docs/LAYOUT.md](docs/LAYOUT.md) (who owns 
 [docs/TESTING.md](docs/TESTING.md) (tests and commands) and
 [docs/MODULE-AUTHORING.md](docs/MODULE-AUTHORING.md) (modules).
 
+[docs/PRINCIPLES.md](docs/PRINCIPLES.md) says what the project values, and
+[docs/ENGINEERING.md](docs/ENGINEERING.md) how that applies to a change. Reviews check against both.
+
 ## Never commit
 
 - Firmware (`*.syx`) or anything derived from it: `firmware/` holds the images and
