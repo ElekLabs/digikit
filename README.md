@@ -92,7 +92,7 @@ mise run gen:core           # the shared generated core of the emulator's DSP
 
 ### Firmware files
 
-Download `Digitakt_II_OS1.17.syx` and `Digitone_II_OS1.12.syx` to `firmware/`. [Generate a firmware catalog (HTML)](docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-syx) from either firmware file, or see the [firmware guide](docs/FIRMWARE.md) for main-OS analysis.
+Download `Digitakt_II_OS1.17.syx` and `Digitone_II_OS1.12.syx` to `firmware/`. [Generate a firmware catalog (HTML)](docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex) from either firmware file, or see the [firmware guide](docs/FIRMWARE.md) for main-OS analysis.
 
 ### Flash from the command line
 

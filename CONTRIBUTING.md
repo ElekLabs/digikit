@@ -51,8 +51,15 @@ state and next steps, not results.
 
 ## Hardware
 
-No patched firmware has been flashed to a device. Do not flash it. Hardware tests come only
-after the emulator shows that the change works.
+Patched firmware has been flashed to and runs on a real Digitakt II, Digitone II and Syntakt.
+Flashing is at your own risk. Before you flash a change:
+
+- Show that it works in the emulator first.
+- Run `mise run patch:preflight` on the image, and flash it only if it prints `PREFLIGHT OK`.
+- Keep the stock `.syx` of your device's version and know the
+  [recovery steps](docs/PATCHING.md#recovery).
+
+Checks that only a real device can prove are in [docs/HARDWARE-CHECKS.md](docs/HARDWARE-CHECKS.md).
 
 ## Agents
 
