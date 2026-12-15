@@ -365,7 +365,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (process.env.CI && tier?.targets?.includes('rust-clippy')) commands[0].push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   // The full gate (`test:all`) records guest coverage in every device test it runs: the per-test map below (docs/TESTING.md "Coverage map").
-  if (tierName === 'all' && !explain) process.env.DIGI_COVERAGE ??= '1';
+  if (tierName === 'all' && !explain) process.env.DIGI_GATE_COVERAGE ??= '1';
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
@@ -531,7 +531,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
   }
   // The coverage map of the device runs of this gate: a step after the run, never a failure of it.
-  if (tierName === 'all' && !explain && process.env.DIGI_COVERAGE === '1' && results.length) {
+  if (tierName === 'all' && !explain && process.env.DIGI_GATE_COVERAGE === '1' && results.length) {
     const map = spawnSync('node', ['tools/devtools/coverage_map.ts'], { stdio: 'inherit' });
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);
   }
