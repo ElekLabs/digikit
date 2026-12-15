@@ -20,12 +20,10 @@ export class MidiPortTransport implements DkTransport {
   }
 
   /** `port` is the name of a port that is already open on `midi` (`open` does both). */
-  private readonly midi: MidiHost;
-  private readonly port: string;
-  constructor(midi: MidiHost, port: string) {
-    this.midi = midi;
-    this.port = port;
-  }
+  constructor(
+    private readonly midi: MidiHost,
+    private readonly port: string,
+  ) {}
 
   /** Open the named port and return the transport on it. */
   static async open(midi: MidiHost, port: string): Promise<MidiPortTransport> {

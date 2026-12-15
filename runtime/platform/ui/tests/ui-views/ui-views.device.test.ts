@@ -24,6 +24,8 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  * - the full-screen view is a new top view of the stack (its vptr is not the one below), draws on every frame and gets the keys; YES opens the stock NameView (another top view);
  *   YES on it calls `done` with the text, NO calls nothing; NO closes the view and `closed` runs;
  * - the overlay is a new top view and goes away on the module's request;
+ * - the view takes keys AND encoder turns through one `input` callback (`dk_ui_view_set_input`): the firmware's key and encoder offers reach it as `dk_input_event`s (the contract of
+ *   `runtime/platform/ui/src/module_views.c`: the copied EncoderHandler vtable at View + 4 and the EncoderEvent offsets; `docs/findings/71-ui-components-1-17.md` "Encoder input of a module view");
  * - an unload with the view open takes it off the stack (the stack is what it was before the view) and removes the rows (the item count is what it was before the module), without a fault;
  * - the stock list is built again after a row is added or removed after its first build, without a project change: after the unload the open SETTINGS list and a list opened later have the stock rows only,
  *   and after the reload the rows are back (core/ui `ui_rows_pass`; the rule itself is a host test).
@@ -32,6 +34,8 @@ const REPORT = 0x0f;
 /** The elements of a menu's item vector are `shared_ptr<MenuItem>`: two words (core/ui `rows_of`). */
 
 const MAX_STACK = 32;
+/** `DK_KEY_UP` of `sdk/include/dk/gen/keys.h`: the logical key the input event carries, the same on every device. */
+const DK_KEY_UP = 11;
 
 type Report = {
   row1: number;
@@ -43,8 +47,14 @@ type Report = {
   closedFull: number;
   closedOverlay: number;
   doneCalls: number;
+  /** The presses the view used (YES, NO); other keys pass on and show only in lastKey. */
   keyPresses: number;
   doneText: string;
+  /** The input callback of the full-screen view: encoder turns, and the last key event (press or release). */
+  encoderEvents: number;
+  encoder: { control: number; delta: number; coarse: number };
+  lastKey: { control: number; pressed: number };
+  keyEvents: number;
 };
 
 const tapOf = (rt: TestRuntime) => (key: string, why = REDRAW) => rt.ui.tap(key, { until: { ms: 300, why } });
@@ -53,7 +63,7 @@ async function report(rt: TestRuntime): Promise<Report> {
   const reply = await rt.dk.request(REPORT);
   expect(reply.status, 'the module registered its command in init').toBe(0);
   const b = Buffer.from(reply.body);
-  expect(b.length, 'report length').toBe(56);
+  expect(b.length, 'report length').toBe(84);
   return {
     row1: b.readInt32BE(0),
     row2: b.readInt32BE(4),
@@ -66,6 +76,10 @@ async function report(rt: TestRuntime): Promise<Report> {
     doneCalls: b.readUInt32BE(32),
     keyPresses: b.readUInt32BE(36),
     doneText: b.subarray(40, 56).toString('latin1').replace(/\0+$/, ''),
+    encoderEvents: b.readUInt32BE(56),
+    encoder: { control: b.readUInt32BE(60), delta: b.readInt32BE(64), coarse: b.readUInt32BE(68) },
+    lastKey: { control: b.readUInt32BE(72), pressed: b.readUInt32BE(76) },
+    keyEvents: b.readUInt32BE(80),
   };
 }
 
@@ -151,6 +165,29 @@ async function expectUiViews(rt: TestRuntime): Promise<void> {
   // the canvas `glyph` call reaches the screen: the fixture's 9 x 9 box outline (32 lit pixels) is at x 100, y 4 of the full-screen view, and its inside is dark
   const screen = await session.frameBytes();
   expect([litPixels(screen, 100, 109, 4, 13), litPixels(screen, 101, 108, 5, 12)], 'the view\'s glyph is on screen').toEqual([32, 0]);
+
+  // The input contract: a turn of an encoder is a DK_INPUT_ENCODER event (encoder 0 = A, signed detents, coarse 0), and the key is the logical key with its press and its release.
+  // A turn goes to the view first: the stock screen below does not take it (the callback counts it).
+  const turned = async (enc: string, detents: number, want: number, message: string) => {
+    await rt.ui.turn(enc, detents, { until: { drained: true } });
+    return until(rt, (r) => r.encoderEvents === want, message);
+  };
+  const a = await turned('ENC A', 1, 1, 'the view got no turn of ENC A');
+  expect(a.encoder, 'a turn of A: control 0, one detent, not coarse').toEqual({ control: 0, delta: 1, coarse: 0 });
+  const e = await turned('ENC E', -3, 2, 'the view got no turn of ENC E');
+  expect(e.encoder, 'a turn of E: control 4, three detents down').toEqual({ control: 4, delta: -3, coarse: 0 });
+  // the encoder pushed in while it turns is the coarse turn
+  const push = rt.session.key('PUSH C');
+  await rt.session.client.inputButton(push, true);
+  const coarse = await turned('ENC C', 2, 3, 'the view got no coarse turn');
+  await rt.session.client.inputButton(push, false);
+  expect(coarse.encoder, 'a turn of C with C pushed in: control 2, coarse').toEqual({ control: 2, delta: 2, coarse: 1 });
+  // a key that the view does not use (UP) reaches the callback as a press and then a release; the view stays open and the callback is told which key
+  const keysBefore = (await report(rt)).keyEvents;
+  await tap('UP');
+  const up = await until(rt, (r) => r.keyEvents >= keysBefore + 2, 'the view got no press and release of UP');
+  expect(up.lastKey, 'the last key event is the release of UP').toEqual({ control: DK_KEY_UP, pressed: 0 });
+  expect(up.fullOpen, 'an unused key does not close the view').toBe(1);
 
   // YES in the view opens the stock text input (another top view); NO leaves it without a call of `done`.
   await tap('YES');

@@ -1,0 +1,257 @@
+/* <dk/platform/sub_canvas.h>: a box inside a `dk_canvas`, itself a `dk_canvas`. `dk_canvas_sub` takes a parent canvas and a rectangle of it (x, y, w, h) and
+   returns a value whose calls translate to the box and cut to it, then call the parent's: coordinates are the box's own (0, 0 is the box's top-left pixel, width and
+   height are w and h), whatever the parent is, a screen, a page or another box. A component drawn on a `const dk_canvas *` therefore needs no origin and no clip of its
+   own; the caller hands it a box. Boxes nest to any depth. Plain C over the calls of <dk/platform/canvas.h>: no allocation, no static state, no macro; the
+   whole state is the returned value, which lives on the caller's stack. Hand-written.
+
+     dk_sub_canvas box = dk_canvas_sub(canvas, 40, 10, 60, 30);
+     dk_param_row_draw(&box.canvas, 0, 0, cells, 2);
+
+   Pass `&box.canvas`: it is the `self` of every call. The parent must outlive the box (the same callback), and a box must not outlive its parent. A `dk_sub_canvas` value
+   may be moved or copied only before it is first used, and only while its parent is alive; once a call has been made on it, pass `&box.canvas` of the one value and never a
+   copy of the inner `dk_canvas` (do not copy a `dk_canvas`, <dk/platform/canvas.h>). Each box costs about 300 bytes of stack per nesting level (the 33-byte text buffer
+   and the blit row buffer, with the value itself) and there is no depth limit: a deep nest is the caller's stack.
+   What the box cuts, in its own coordinates and on top of what the parent cuts:
+   - `fill_rect`, `invert_rect` and `frame_rect` (each of the four edges on its own, as the providers do): the rectangle is cut to 0..w-1 and 0..h-1.
+   - `blit` and `glyph`: the columns and rows outside the box are not drawn (the lit pixels are what is written, so a cut row is a row left as it was).
+   - `text` and `text_in`: a text is cut by whole lines and whole characters, never in part. A text whose glyph box (its top row y to y + the font's height - 1, from the
+     parent's `text_height_in`) does not lie wholly in the rows 0..h-1 is not drawn; otherwise it is drawn from its first to its last character whose cell, from its
+     left edge to the left edge of the next character (measured with the parent's `text_width_in`), lies wholly in the columns 0..w-1. A line is not cut row by row
+     because the firmware text call has no row clip a box could ask for: the box leaves out a line it would spill rather than draw part of it.
+   - `text_width`, `text_width_in` and `text_height_in` measure, they do not cut.
+   A box may lie partly or wholly outside its parent; the parent's own cutting then applies to what is left. At most 32 characters of a text are drawn, the rule of every
+   canvas (<dk/platform/canvas.h>). */
+#ifndef DK_SUB_CANVAS_H
+#define DK_SUB_CANVAS_H
+#include <stddef.h>
+#include <stdint.h>
+#include <dk/platform/canvas.h>
+
+typedef struct dk_sub_canvas dk_sub_canvas;
+struct dk_sub_canvas {
+    dk_canvas canvas; /* first: the `self` of every call is a pointer to this member */
+    const dk_canvas *parent;
+    int32_t x, y; /* the top-left pixel of the box in the parent's coordinates */
+};
+
+/* The largest coordinate taken as it is: the arithmetic below cannot overflow with it. */
+enum { DK_SUB_COORD_LIMIT = 1 << 20, DK_SUB_TEXT_MAX = 32, DK_SUB_BLIT_CHUNK = 64 };
+
+static inline int32_t dk_sub_coord(int32_t v)
+{
+    return v < -DK_SUB_COORD_LIMIT  ? -DK_SUB_COORD_LIMIT
+           : v > DK_SUB_COORD_LIMIT ? DK_SUB_COORD_LIMIT
+                                    : v;
+}
+
+/* The rectangle with its corners ordered and cut to the box, moved into the parent's coordinates; 0 when nothing of it is in the box. */
+static inline int dk_sub_clip(const dk_sub_canvas *s, int32_t *x0, int32_t *y0, int32_t *x1,
+                              int32_t *y1)
+{
+    int32_t t, w = (int32_t)s->canvas.width, h = (int32_t)s->canvas.height;
+    *x0 = dk_sub_coord(*x0);
+    *y0 = dk_sub_coord(*y0);
+    *x1 = dk_sub_coord(*x1);
+    *y1 = dk_sub_coord(*y1);
+    if (*x0 > *x1) {
+        t = *x0;
+        *x0 = *x1;
+        *x1 = t;
+    }
+    if (*y0 > *y1) {
+        t = *y0;
+        *y0 = *y1;
+        *y1 = t;
+    }
+    if (*x1 < 0 || *y1 < 0 || *x0 >= w || *y0 >= h)
+        return 0;
+    if (*x0 < 0)
+        *x0 = 0;
+    if (*y0 < 0)
+        *y0 = 0;
+    if (*x1 >= w)
+        *x1 = w - 1;
+    if (*y1 >= h)
+        *y1 = h - 1;
+    *x0 += s->x;
+    *x1 += s->x;
+    *y0 += s->y;
+    *y1 += s->y;
+    return 1;
+}
+
+static inline void dk_sub_fill_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1,
+                                    int32_t y1, int32_t color)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    if (dk_sub_clip(s, &x0, &y0, &x1, &y1))
+        s->parent->fill_rect(s->parent, x0, y0, x1, y1, color);
+}
+
+static inline void dk_sub_invert_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1,
+                                      int32_t y1)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    if (dk_sub_clip(s, &x0, &y0, &x1, &y1))
+        s->parent->invert_rect(s->parent, x0, y0, x1, y1);
+}
+
+/* The four edges as lines of one pixel, each cut to the box on its own: left and right skip the rows of the top and bottom edge. */
+static inline void dk_sub_frame_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1,
+                                     int32_t y1, int32_t color)
+{
+    int32_t t;
+    x0 = dk_sub_coord(x0);
+    y0 = dk_sub_coord(y0);
+    x1 = dk_sub_coord(x1);
+    y1 = dk_sub_coord(y1);
+    if (x0 > x1) {
+        t = x0;
+        x0 = x1;
+        x1 = t;
+    }
+    if (y0 > y1) {
+        t = y0;
+        y0 = y1;
+        y1 = t;
+    }
+    dk_sub_fill_rect(self, x0, y0, x1, y0, color);
+    if (y1 > y0)
+        dk_sub_fill_rect(self, x0, y1, x1, y1, color);
+    if (y1 - y0 >= 2) {
+        dk_sub_fill_rect(self, x0, y0 + 1, x0, y1 - 1, color);
+        if (x1 > x0)
+            dk_sub_fill_rect(self, x1, y0 + 1, x1, y1 - 1, color);
+    }
+}
+
+static inline int32_t dk_sub_text_width_in(const dk_canvas *self, dk_font font, const char *text)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    return s->parent->text_width_in(s->parent, font, text);
+}
+
+static inline int32_t dk_sub_text_height_in(const dk_canvas *self, dk_font font)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    return s->parent->text_height_in(s->parent, font);
+}
+
+static inline int32_t dk_sub_text_width(const dk_canvas *self, const char *text)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    return s->parent->text_width(s->parent, text);
+}
+
+static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font,
+                                  const char *text)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    char buf[DK_SUB_TEXT_MAX + 1];
+    int32_t w = (int32_t)s->canvas.width, from_x = 0, before = 0;
+    int first = -1, last = -1, n = 0, i;
+    if (!text)
+        return;
+    while (n < DK_SUB_TEXT_MAX && text[n]) {
+        buf[n] = text[n];
+        n++;
+    }
+    buf[n] = 0;
+    x = dk_sub_coord(x);
+    y = dk_sub_coord(y);
+    if (!n || y < 0 || y > (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font))
+        return;
+    for (i = 0; i < n; i++) {
+        /* the cell of character i runs from the width of the characters before it to the width with it */
+        char keep = buf[i + 1];
+        int32_t upto;
+        buf[i + 1] = 0;
+        upto = s->parent->text_width_in(s->parent, font, buf);
+        buf[i + 1] = keep;
+        if (x + before >= 0 && x + upto <= w) {
+            if (first < 0) {
+                first = i;
+                from_x = x + before;
+            }
+            last = i;
+        } else if (first >= 0) {
+            break;
+        }
+        before = upto;
+    }
+    if (first < 0)
+        return;
+    buf[last + 1] = 0;
+    s->parent->text_in(s->parent, s->x + from_x, s->y + y, font, buf + first);
+}
+
+static inline void dk_sub_text(const dk_canvas *self, int32_t x, int32_t y, const char *text)
+{
+    dk_sub_text_in(self, x, y, DK_FONT_SMALL, text);
+}
+
+static inline void dk_sub_blit(const dk_canvas *self, const uint32_t *columns, uint32_t w,
+                               uint32_t h, int32_t x, int32_t y)
+{
+    const dk_sub_canvas *s = (const dk_sub_canvas *)self;
+    uint32_t part[DK_SUB_BLIT_CHUNK], rows;
+    int32_t first, last, row0, row1, i;
+    if (!columns || !w || !h || h > 32)
+        return;
+    x = dk_sub_coord(x);
+    y = dk_sub_coord(y);
+    first = x < 0 ? -x : 0;
+    last = w > (uint32_t)DK_SUB_COORD_LIMIT ? DK_SUB_COORD_LIMIT : (int32_t)w;
+    if (last > (int32_t)s->canvas.width - x)
+        last = (int32_t)s->canvas.width - x;
+    row0 = y < 0 ? -y : 0;
+    row1 = (int32_t)h;
+    if (row1 > (int32_t)s->canvas.height - y)
+        row1 = (int32_t)s->canvas.height - y;
+    if (first >= last || row0 >= row1)
+        return;
+    /* rows row0..row1-1 of the bitmap sit at bits 31 - row; the others are left unlit, which the blit leaves as they were */
+    rows = (row1 - row0 == 32 ? 0xffffffffu : ((1u << (row1 - row0)) - 1u)) << (32 - row1);
+    for (i = first; i < last;) {
+        int32_t n = last - i > DK_SUB_BLIT_CHUNK ? DK_SUB_BLIT_CHUNK : last - i, j;
+        for (j = 0; j < n; j++)
+            part[j] = columns[i + j] & rows;
+        s->parent->blit(s->parent, part, (uint32_t)n, h, s->x + x + i, s->y + y);
+        i += n;
+    }
+}
+
+static inline void dk_sub_glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x,
+                                int32_t y)
+{
+    if (!g || !g->frames || !g->frame_count)
+        return;
+    if (frame >= g->frame_count)
+        frame = g->frame_count - 1u;
+    dk_sub_blit(self, g->frames + (size_t)frame * g->w, g->w, g->h, x, y);
+}
+
+/* The box of `parent` at (x, y), w wide and h high. */
+static inline dk_sub_canvas dk_canvas_sub(const dk_canvas *parent, int32_t x, int32_t y, int32_t w,
+                                          int32_t h)
+{
+    dk_sub_canvas s;
+    s.canvas.width = (uint32_t)(w < 0 ? 0 : dk_sub_coord(w));
+    s.canvas.height = (uint32_t)(h < 0 ? 0 : dk_sub_coord(h));
+    s.canvas.text = dk_sub_text;
+    s.canvas.fill_rect = dk_sub_fill_rect;
+    s.canvas.invert_rect = dk_sub_invert_rect;
+    s.canvas.frame_rect = dk_sub_frame_rect;
+    s.canvas.text_width = dk_sub_text_width;
+    s.canvas.text_in = dk_sub_text_in;
+    s.canvas.text_width_in = dk_sub_text_width_in;
+    s.canvas.blit = dk_sub_blit;
+    s.canvas.glyph = dk_sub_glyph;
+    s.canvas.text_height_in = dk_sub_text_height_in;
+    s.parent = parent;
+    s.x = dk_sub_coord(x);
+    s.y = dk_sub_coord(y);
+    return s;
+}
+
+#endif

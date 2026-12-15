@@ -18,6 +18,9 @@ pub type UiSettingsOpenFn = unsafe extern "C" fn(arg: *mut u8);
 /// The callback type `ui_tick_fn` of `[handle.callbacks]`.
 pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
+/// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
+pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
+
 /// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory).
 pub type DkUiConfirmFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
 
@@ -74,3 +77,6 @@ pub type DkUiMenuCheckedFn = unsafe extern "C" fn(list: *const u8, row: i32) -> 
 
 /// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list).
 pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
+
+/// `dk_ui_view_set_input`: Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away.
+pub type DkUiViewSetInputFn = unsafe extern "C" fn(view: *mut u8, input: Option<UiViewInputFn>);

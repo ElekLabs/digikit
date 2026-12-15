@@ -6,9 +6,13 @@
 #include <stdint.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/canvas.h>
+#include <dk/platform/input_event.h>
 
-/* Canvas page (machines 0.12.0). The draw callback of `dk_machine_page_set_canvas` is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`:
-   `canvas` is the one drawing surface of <dk/platform/canvas.h>, here the page's own area, and `state` the page's data below.
+/* Canvas page (machines 0.13.0). The draw callback of `dk_machine_page_set_canvas` is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`:
+   `canvas` is the one drawing surface of <dk/platform/canvas.h>, here the page's own area, and `state` the page's data below. The input callback is
+   `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`: `event` is the one input event of <dk/platform/input_event.h>
+   (here always DK_INPUT_ENCODER, `control` the local control of `dk_machine_page_bind_local`, independent of PARAM coarse/p-lock editing) and `state`
+   the page's data at the turn, `state->track` the track the turn is for.
    PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
    Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
    Callbacks run in the UI task. Do not retain the canvas, the state or the event, or call canvas functions outside draw. */
@@ -22,13 +26,6 @@ struct dk_page_state {
     uint32_t word_count;
     int32_t word_values[8];
     int32_t level; /* read-only native track level; independent of A-H bindings */
-};
-
-typedef struct dk_page_event dk_page_event; /* also declared by <dk/gen/imports.h> */
-struct dk_page_event {
-    uint32_t version, size, track, control;
-    int32_t delta; /* signed detents, independent of PARAM coarse/p-lock editing */
-    uint32_t coarse;
 };
 
 /* Page-zero stock overlay: native widgets draw first, then the callback. The

@@ -158,4 +158,5 @@ order = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
+    "dk_ui_view_set_input",
 ]

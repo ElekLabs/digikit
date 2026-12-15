@@ -60,10 +60,7 @@ class Session {
   #next = 1;
   #onClosed: (e: Error) => void = () => {};
 
-  readonly worker: WorkerPort;
-  private constructor(worker: WorkerPort) {
-    this.worker = worker;
-  }
+  private constructor(readonly worker: WorkerPort) {}
 
   /** Starts a worker and waits until it has the tools. */
   static async start(deps: WasmCompilerDeps, onClosed: (e: Error) => void): Promise<Session> {

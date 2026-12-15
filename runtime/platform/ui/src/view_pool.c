@@ -15,6 +15,7 @@ void ui_view_drop_callbacks(ui_view *v)
     v->desc.key = 0;
     v->desc.closed = 0;
     v->desc.arg = 0;
+    v->input = 0;
 }
 
 void ui_view_clear_desc(ui_view *v)
@@ -83,6 +84,7 @@ uintptr_t ui_views_open(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d)
     v->desc.key = d->key;
     v->desc.closed = d->closed;
     v->desc.arg = d->arg;
+    v->input = 0;
     if (ui_defer_active(p->defer)) {
         /* a key callback on a press: the push waits for the release, which our view of the key takes */
         if (ui_defer_add(p->defer, owner, push_deferred, p, slot) != 0) {
@@ -125,15 +127,32 @@ static void close_deferred(void *ctx, uint32_t arg)
         request_close(p, v);
 }
 
-void ui_views_close(ui_views *p, uintptr_t handle)
+/* The view a handle names, or 0 for a handle that is zero, out of range, or of an earlier use of its slot. */
+static ui_view *view_of(ui_views *p, uintptr_t handle)
 {
     uint32_t slot = (uint32_t)(handle & ((1u << HANDLE_BITS) - 1)) - 1;
     ui_view *v;
     if ((handle & ((1u << HANDLE_BITS) - 1)) == 0 || slot >= DK_UI_VIEWS)
-        return;
+        return 0;
     v = &p->v[slot];
-    if (handle != handle_of(v, slot))
+    return handle == handle_of(v, slot) ? v : 0;
+}
+
+void ui_views_set_input(ui_views *p, uintptr_t handle, dk_ui_view_input_fn *input)
+{
+    ui_view *v = view_of(p, handle);
+    if (v && (v->state == UI_VIEW_OPENING || v->state == UI_VIEW_OPEN) && v->desc.draw &&
+        !(v->desc.flags & DK_UI_VIEW_OVERLAY))
+        v->input = input;
+}
+
+void ui_views_close(ui_views *p, uintptr_t handle)
+{
+    ui_view *v = view_of(p, handle);
+    uint32_t slot;
+    if (!v)
         return;
+    slot = (uint32_t)(v - p->v);
     if (v->state == UI_VIEW_OPENING) {
         /* closed before the push: it never reached the stack, the module still hears `closed` */
         void (*closed)(void *) = v->desc.closed;
@@ -190,6 +209,13 @@ void ui_views_draw(ui_views *p, uint32_t slot, const dk_canvas *c)
         v->desc.draw(v->desc.arg, c);
 }
 
+/* A key to the module: the input callback when set (as an event), else `key`. */
+int32_t ui_view_call_key(ui_view *v, dk_key key, uint32_t flags)
+{
+    dk_input_event e = {DK_INPUT_KEY, key, (flags & DK_UI_KEY_DOWN) ? 1u : 0u, 0, 0};
+    return v->input ? v->input(v->desc.arg, &e) : v->desc.key(v->desc.arg, key, flags);
+}
+
 int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags)
 {
     ui_view *v;
@@ -207,19 +233,37 @@ int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags)
         return 0;
     cookie = cookie_make(slot, v->count);
     key = ui_key_of_code(code);
-    if (v->state == UI_VIEW_CLOSING || !v->desc.key || key == DK_KEY_NONE) {
+    if (v->state == UI_VIEW_CLOSING || !(v->input || v->desc.key) || key == DK_KEY_NONE) {
         /* a full-screen view covers the screen: a key it cannot name must not act on the stock screen below */
         p->fw->key_claim(p->fw->fw, code, cookie);
         return 1;
     }
     queued = ui_defer_pending(p->defer);
     ui_defer_enter(p->defer, code); /* what the callback opens or closes waits for the release */
-    used = v->desc.key(v->desc.arg, key, flags) != 0;
+    used = ui_view_call_key(v, key, flags) != 0;
     ui_defer_leave(p->defer);
     /* a used key is this view's. So is one whose press queued an action, used or not: the view takes the release the action waits for (ui_views_route), so it reaches no view below and none that the action opens */
     if (used || ui_defer_pending(p->defer) > queued)
         p->fw->key_claim(p->fw->fw, code, cookie);
     return used;
+}
+
+int ui_views_encoder(ui_views *p, uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse)
+{
+    ui_view *v;
+    dk_input_event e = {DK_INPUT_ENCODER, encoder, 0, delta, coarse};
+    if (slot >= DK_UI_VIEWS)
+        return 0;
+    v = &p->v[slot];
+    if (v->state == UI_VIEW_FREE || v->state == UI_VIEW_OPENING ||
+        (v->desc.flags & DK_UI_VIEW_OVERLAY))
+        return 0;
+    if (v->state == UI_VIEW_CLOSING)
+        return 1; /* as a key: a full-screen view that is still on the stack covers the screen */
+    if (!v->input)
+        return 0;
+    v->input(v->desc.arg, &e);
+    return 1;
 }
 
 void ui_views_poll(const ui_views *p)
