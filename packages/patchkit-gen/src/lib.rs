@@ -12,7 +12,6 @@ pub mod modgen;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod row_layout;
 pub(crate) use patchkit_contract::sdkgen;
-pub(crate) use patchkit_contract::shortcut_decl;
 pub(crate) use patchkit_contract::stock_keys;
 pub(crate) use patchkit_firmware::devdata;
 pub(crate) use patchkit_firmware::error;

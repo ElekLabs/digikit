@@ -1,14 +1,14 @@
-/* digikit/track-manager: names for the tracks. `init` loads the names, adds the SETTINGS row TRACK MANAGER and the action "hint" (declared in module.toml: [TRK]+[YES]) that shows
+/* digikit/track-manager: names for the tracks. `init` loads the names and adds the SETTINGS row TRACK MANAGER; the action "hint" ([TRK]+[YES]) is the const tables below that shows
  * the name of the active track while it is held. The names are saved in the module's settings under the key "names". */
 
 #include <dk/core/module.h>
 #include <dk/platform/settings.h>
-#include <dk/platform/shortcuts.h>
+#include <dk/platform/actions.h>
+#include <dk/platform/key_bindings.h>
 #include <dk/platform/ui.h>
 
 #include "hint_overlay.h"
 #include "manager_screen.h"
-#include "module_ids.h"
 #include "track_names.h"
 
 #define SETTINGS_ROW_TEXT "TRACK MANAGER"
@@ -33,15 +33,24 @@ static int32_t init(dk_module_ctx *ctx)
         return r;
     manager_screen_init(ui, &names, settings);
     hint_overlay_init(ui, &names);
-    r = dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_screen_open, 0);
-    if (r != DK_OK)
-        return r;
-    dk_shortcuts *shortcuts = 0;
-    r = dk_shortcuts_open(ctx, &shortcuts);
-    if (r != DK_OK)
-        return r;
-    return dk_shortcuts_bind(shortcuts, &DK_SHORTCUT_HINT, hint_overlay_show, hint_overlay_hide, 0);
+    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_screen_open, 0);
 }
+
+/* [TRK]+[YES] shows the name of the active track while it is held (the shortcuts service binds the tables when the module loads). */
+const dk_action_def dk_module_actions[] = {
+    {.size = sizeof(dk_action_def),
+     .id = "hint",
+     .label = "Track name hint",
+     .kind = DK_ACTION_TRIGGER,
+     .on = hint_overlay_show,
+     .off = hint_overlay_hide},
+};
+const uint32_t dk_module_actions_count = 1;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    {.size = sizeof(dk_key_binding_def), .action = "hint", .hold = DK_KEY_TRK, .press = DK_KEY_YES},
+};
+const uint32_t dk_module_key_bindings_count = 1;
 
 /* The runtime closes the module's views when it unloads. */
 static void fini(dk_module_ctx *ctx)

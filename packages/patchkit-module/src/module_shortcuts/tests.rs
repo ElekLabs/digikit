@@ -457,12 +457,12 @@ fn the_keys_of_a_binding_are_logical_keys_or_a_group() {
 }
 
 #[test]
-fn only_key_bindings_put_a_soft_need_on_the_input_service() {
+fn only_key_bindings_put_a_hard_need_on_the_input_service() {
     let t = both().extract().unwrap();
     let need = t.input_need().unwrap();
     assert_eq!(
         (need.service, need.hard),
-        (dkheader::name_hash("shortcuts"), false)
+        (dkheader::name_hash("shortcuts"), true)
     );
     let mut f = Fx::new();
     f.table("dk_module_actions");
