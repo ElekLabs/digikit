@@ -10,6 +10,7 @@ import {
   type HeldModifiers,
   type ModifierEvent,
 } from '../../src/commands/key-hints';
+import { at } from '@digi/workbench-core/tests/at.ts';
 
 const ev = (key: string, flags: Partial<ModifierEvent> = {}): ModifierEvent => ({
   key,
@@ -229,12 +230,12 @@ describe('placing the caps', () => {
       { centerX: 100, bottom: 40, width: 40, height: 26 },
       { centerX: 110, bottom: 40, width: 40, height: 26 },
     ];
-    const [a, b] = placeCaps(boxes, viewport);
-    expect(a.left + 40).toBeLessThanOrEqual(b.left);
+    const placed = placeCaps(boxes, viewport);
+    expect(at(placed, 0).left + 40).toBeLessThanOrEqual(at(placed, 1).left);
   });
 
   test('a cap stays inside the window', () => {
-    const [left, right, low] = placeCaps(
+    const spots = placeCaps(
       [
         { centerX: 2, bottom: 10, width: 40, height: 26 },
         { centerX: 399, bottom: 10, width: 40, height: 26 },
@@ -242,8 +243,8 @@ describe('placing the caps', () => {
       ],
       viewport,
     );
-    expect(left.left).toBeGreaterThanOrEqual(0);
-    expect(right.left + 40).toBeLessThanOrEqual(400);
-    expect(low.top + 26).toBeLessThanOrEqual(300);
+    expect(at(spots, 0).left).toBeGreaterThanOrEqual(0);
+    expect(at(spots, 1).left + 40).toBeLessThanOrEqual(400);
+    expect(at(spots, 2).top + 26).toBeLessThanOrEqual(300);
   });
 });
