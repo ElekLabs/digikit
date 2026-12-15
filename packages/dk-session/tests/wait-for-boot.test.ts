@@ -246,7 +246,7 @@ test('until boot ends at BOOT_START, whatever the UI loop does', async () => {
 
 test('a refused restart in the log still ends the wait with refused', async () => {
   class RefusedDevice extends Device {
-    send(msg: Uint8Array) {
+    override send(msg: Uint8Array) {
       if (msg[5] !== SERVICE_CMD.LOG) return super.send(msg);
       const ev = [
         ...be32(1),
@@ -274,7 +274,7 @@ test('a refused restart in the log still ends the wait with refused', async () =
 /** A device whose replies take `delayMs` of wall time; a receive that waits less gets nothing, as on a real transport. */
 class SlowDevice extends Device {
   delayMs = 0;
-  async recv(waitMs?: number) {
+  override async recv(waitMs?: number) {
     if (this.queue.length === 0) return null;
     const want = this.delayMs;
     if (waitMs !== undefined && want > waitMs) {
@@ -299,11 +299,11 @@ test('a probe timeout longer than the default lets a slow host show the boot', a
 /** A device that loses the first request (sent while it restarts); a receive ends at its wait or when `signal` fires. */
 class LostDevice extends Device {
   lose = true;
-  send(msg: Uint8Array) {
+  override send(msg: Uint8Array) {
     if (this.lose) return void (this.lose = false);
     return super.send(msg);
   }
-  async recv(waitMs?: number, signal?: AbortSignal) {
+  override async recv(waitMs?: number, signal?: AbortSignal) {
     if (this.queue.length > 0) return this.queue.shift()!;
     await new Promise<void>((r) => {
       const t = setTimeout(r, waitMs ?? 1000);
@@ -440,7 +440,7 @@ test('waitForRestart returns MODULES once the boot is ready, and retries a faili
 test('waitForRestart: a lost MODULES reply costs the probe bound plus one retry, not the session timeout', async () => {
   class DropModulesDevice extends Device {
     drop = true;
-    send(msg: Uint8Array) {
+    override send(msg: Uint8Array) {
       if (msg[5] === GCMD.MODULES) {
         if (this.drop) return void (this.drop = false);
         return void this.queue.push(
@@ -454,7 +454,7 @@ test('waitForRestart: a lost MODULES reply costs the probe bound plus one retry,
       }
       return super.send(msg);
     }
-    async recv(waitMs?: number) {
+    override async recv(waitMs?: number) {
       if (this.queue.length > 0) return this.queue.shift()!;
       await new Promise((r) => setTimeout(r, waitMs ?? 1000));
       return this.queue.shift() ?? null;
