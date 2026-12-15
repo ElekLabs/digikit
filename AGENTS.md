@@ -83,7 +83,8 @@ Four steps, no judging which tests to run:
 2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
-   approved, run `gh pr merge N --merge` (add `--auto` while checks still run) and confirm `gh pr view N --json isInMergeQueue`. If main
+   approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
+   `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
    moved since the gate, `node tools/nx/overlap.mjs --gated <gate sha>` names what to re-prove ([testing](docs/TESTING.md) "Re-proving
    after main moves"); after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
