@@ -175,6 +175,7 @@ export function setup(
     holds?: () => Hold[];
     layout?: Pick<WorkspaceLayout, 'adopt'>;
     choice?: LeaveChoice;
+    pickFirmware?: () => Promise<string | null>;
   } = {},
 ) {
   const saved = document();
@@ -297,7 +298,7 @@ export function setup(
       confirm,
       decide,
       slow,
-      pickFirmware: vi.fn().mockResolvedValue('/firmware.syx'),
+      pickFirmware: options.pickFirmware ?? vi.fn().mockResolvedValue('/firmware.syx'),
       // the shell's holds: every running job, and what the test says holds besides
       holds: () => [
         ...(options.holds?.() ?? []),
