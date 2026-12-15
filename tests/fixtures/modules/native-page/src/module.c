@@ -4,31 +4,46 @@
 #include <stddef.h>
 #include <dk/gen/machine.h>
 #include <dk/page/page.h>
+#include <dk/design/glyph.h>
 #include <dk/core/module.h>
 #include <dk/platform/host.h>
 #include <dk/platform/param.h>
 #include "module_ids.h"
 #include "frame-layout.h"
 
-/* The frame the machines service builds has this layout: the numbers of frame-layout.h are the struct as the ColdFire compiler lays it out (the host build of this file, in
- * the frame test, has 8-byte pointers). */
+/* The state and the canvas the machines service builds have this layout: the numbers of frame-layout.h are the structs as the ColdFire compiler lays them out (the host build
+ * of this file, in the state test, has 8-byte pointers). */
 #ifdef __m68k__
-_Static_assert(sizeof(dk_page_frame) == NP_FRAME_BYTES, "dk_page_frame size");
-_Static_assert(offsetof(dk_page_frame, version) == NP_OFF_VERSION, "version");
-_Static_assert(offsetof(dk_page_frame, size) == NP_OFF_SIZE, "size");
-_Static_assert(offsetof(dk_page_frame, track) == NP_OFF_TRACK, "track");
-_Static_assert(offsetof(dk_page_frame, params) == NP_OFF_PARAMS, "params");
-_Static_assert(offsetof(dk_page_frame, canvas.width) == NP_OFF_CANVAS_WIDTH, "canvas.width");
-_Static_assert(offsetof(dk_page_frame, canvas.height) == NP_OFF_CANVAS_HEIGHT, "canvas.height");
-_Static_assert(offsetof(dk_page_frame, canvas.text) == NP_OFF_CANVAS_TEXT, "canvas.text");
-_Static_assert(offsetof(dk_page_frame, canvas.fill_rect) == NP_OFF_CANVAS_FILL, "canvas.fill_rect");
-_Static_assert(offsetof(dk_page_frame, word_count) == NP_OFF_WORD_COUNT, "word_count");
-_Static_assert(offsetof(dk_page_frame, word_values) == NP_OFF_WORD_VALUES, "word_values");
-_Static_assert(offsetof(dk_page_frame, level) == NP_OFF_LEVEL, "level");
-_Static_assert(offsetof(dk_page_frame, word_steps) == NP_OFF_WORD_STEPS, "word_steps");
+_Static_assert(sizeof(dk_page_state) == NP_STATE_BYTES, "dk_page_state size");
+_Static_assert(offsetof(dk_page_state, version) == NP_OFF_VERSION, "version");
+_Static_assert(offsetof(dk_page_state, size) == NP_OFF_SIZE, "size");
+_Static_assert(offsetof(dk_page_state, track) == NP_OFF_TRACK, "track");
+_Static_assert(offsetof(dk_page_state, params) == NP_OFF_PARAMS, "params");
+_Static_assert(offsetof(dk_page_state, word_count) == NP_OFF_WORD_COUNT, "word_count");
+_Static_assert(offsetof(dk_page_state, word_values) == NP_OFF_WORD_VALUES, "word_values");
+_Static_assert(offsetof(dk_page_state, level) == NP_OFF_LEVEL, "level");
+_Static_assert(offsetof(dk_page_state, word_steps) == NP_OFF_WORD_STEPS, "word_steps");
+_Static_assert(sizeof(dk_canvas) == NP_CANVAS_BYTES, "dk_canvas size");
+_Static_assert(offsetof(dk_canvas, width) == NP_OFF_CANVAS_WIDTH, "canvas.width");
+_Static_assert(offsetof(dk_canvas, height) == NP_OFF_CANVAS_HEIGHT, "canvas.height");
+_Static_assert(offsetof(dk_canvas, text) == NP_OFF_CANVAS_CALLS, "canvas.text");
+_Static_assert(offsetof(dk_canvas, glyph) == NP_OFF_CANVAS_CALLS + 4 * 8, "canvas.glyph");
 #endif
 
-static void native_draw(void *arg, const dk_page_frame *frame);
+/* The page's own glyph: a 9 x 9 box, empty (frame 0) and filled (frame 1); bit 31 of a column is its top row. */
+static const uint32_t box_frames[18] = {
+    0xff800000u, 0x80800000u, 0x80800000u, 0x80800000u, 0x80800000u, 0x80800000u,
+    0x80800000u, 0x80800000u, 0xff800000u, 0xff800000u, 0xff800000u, 0xff800000u,
+    0xff800000u, 0xff800000u, 0xff800000u, 0xff800000u, 0xff800000u, 0xff800000u,
+};
+static const dk_glyph box = {.w = 9,
+                             .h = 9,
+                             .kind = DK_GLYPH_KIND_STATES,
+                             .frame_count = 2,
+                             .state_count = 2,
+                             .frames = box_frames};
+
+static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state *frame);
 static void native_event(void *arg, const dk_page_event *event);
 
 static int32_t zoom[16];
@@ -80,7 +95,7 @@ static int32_t init(dk_module_ctx *ctx)
 
 const dk_module_def dk_module = {.init = init};
 
-static void number(const dk_page_canvas_v1 *canvas, int x, int y, int value)
+static void number(const dk_canvas *canvas, int x, int y, int value)
 {
     char text[12];
     char *at = text + sizeof(text) - 1;
@@ -95,9 +110,8 @@ static void number(const dk_page_canvas_v1 *canvas, int x, int y, int value)
     canvas->text(x, y, at);
 }
 
-static void native_draw(void *arg, const dk_page_frame *frame)
+static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state *frame)
 {
-    const dk_page_canvas_v1 *canvas = &frame->canvas;
     (void)arg;
     if (frame->version != 1 || frame->size < sizeof(*frame) || frame->track >= 16)
         return;
@@ -107,14 +121,15 @@ static void native_draw(void *arg, const dk_page_frame *frame)
     native_end_seen = frame->params[7];
     native_zoom_seen = zoom[frame->track];
     native_level_seen = frame->level;
-    canvas->text(0, 7, "LEVEL");
-    number(canvas, 32, 7, frame->level);
-    canvas->text(0, 18, "START");
-    canvas->text(38, 18, "ZOOM");
-    canvas->text(76, 18, "END");
-    number(canvas, 0, 27, frame->params[0] >> 8);
-    number(canvas, 42, 27, zoom[frame->track]);
-    number(canvas, 76, 27, frame->params[7] >> 8);
+    canvas->glyph(&box, frame->level != 0, 80, 0);
+    canvas->text(0, 2, "LEVEL");
+    number(canvas, 32, 2, frame->level);
+    canvas->text(0, 13, "START");
+    canvas->text(38, 13, "ZOOM");
+    canvas->text(76, 13, "END");
+    number(canvas, 0, 22, frame->params[0] >> 8);
+    number(canvas, 42, 22, zoom[frame->track]);
+    number(canvas, 76, 22, frame->params[7] >> 8);
     /* Deliberately cross the canvas edges: the adapter clips both shapes. */
     canvas->fill_rect(-12, 34, 30, 39, -1);
     canvas->fill_rect(66, 44, (int)canvas->width + 12, (int)canvas->height + 8, -1);

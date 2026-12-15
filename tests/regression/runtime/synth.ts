@@ -16,7 +16,7 @@ import { systemPackagePlacedBytes } from './system-package.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
- * Synthetic `.dkm` files: `patchkit synth-dkm` (packages/patchkit/src/dkmsynth.rs) builds a module of a chosen size, with a chosen number of
+ * Synthetic `.dkm` files: `patchkit synth-dkm` (packages/patchkit-module/src/dkmsynth.rs) builds a module of a chosen size, with a chosen number of
  * machines, parameters, pages, DSP bytes and voices from a TOML spec. This file has the typed spec, its TOML text, the packing and the geometry
  * of a device that a set of such modules is computed from. It holds no test logic.
  */

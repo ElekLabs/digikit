@@ -2,7 +2,7 @@
 //!
 //! The files hold the tables of one contract (`[runtime]`, `[[import]]`, `[protocol.*]`, ...); a table lives in exactly one file, so the files add up to the
 //! document the generator parses. `Decl::text` is that document. The one rule on the order: the `[[import]]` entries of `imports/<provider>.toml` are
-//! interleaved in the table's byte layout, so `imports/order.toml` (`order = ["name", ...]`) lists every import name once, in table order. Nothing else depends on the
+//! interleaved in the order of the runtime's own tables (modules bind imports by name), so `imports/order.toml` (`order = ["name", ...]`) lists every import name once, in table order. Nothing else depends on the
 //! order of files or tables.
 
 use crate::chunk::chunks;

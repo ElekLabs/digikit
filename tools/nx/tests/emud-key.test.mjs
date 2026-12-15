@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   audit,
+  buildKeyOf,
   crateListProblemsOf,
   engineAudit,
   guestKeyOf,
@@ -30,6 +31,7 @@ const fixture = () => {
     ['p.profdata', 'prof'],
   ])
     write(join(dir, name), text);
+  execFileSync('git', ['init', '-q'], { cwd: dir }); // the recipe files are read through git
   const inputs = {
     files: { 'a.rs': join(dir, 'src/a.rs'), 'b.rs': join(dir, 'src/b.rs') },
     gen: { gen: join(dir, 'gen') },
@@ -75,7 +77,38 @@ describe('guest key', () => {
   it('keeps the hash of a fixed input set', () => {
     const { dir } = fixture();
     write(join(dir, 'a.rs'), 'a');
-    expect(key(dir, ['a.rs'], null)).toBe('5f730c2b11973224698a582d2669f2c19eb76f603075cf96f6b6646432e5f074');
+    expect(key(dir, ['a.rs'], null)).toBe('0aef847c460cf6f30a6da003a6876540db516969b9c9b57d9c10c3e04c080e8d');
+  });
+
+  it('ignores the PGO profile and its flags only', () => {
+    const { dir } = fixture();
+    write(join(dir, 'a.rs'), 'a');
+    write(join(dir, 'tools/emulator/digi_env.py'), 'env 1');
+    write(join(dir, 'tools/devtools/pgo/train.mjs'), 'train 1');
+    const flags = (rustflags) => ({ rustflags, CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: 'false' });
+    const inputs = {
+      gen: {},
+      profdata: join(dir, 'p.profdata'),
+      rustc: 'r',
+      flags: flags('-Cprofile-use=/x/p.profdata -Ctarget-feature=+a'),
+    };
+    const guest = (i) => guestKeyOf(i, ['a.rs'], 'c 1.0', { root: dir, keep: null, versions });
+    const base = guest(inputs);
+    write(join(dir, 'p.profdata'), 'other profile');
+    expect(guest({ ...inputs, flags: flags('-Cprofile-use=<profdata sha256 q q> -Ctarget-feature=+a') })).toBe(base);
+    expect(guest({ ...inputs, profdata: null, flags: flags('-Ctarget-feature=+a') })).toBe(base);
+    expect(guest({ ...inputs, rustc: 'r2' })).not.toBe(base);
+    expect(guest({ ...inputs, flags: flags('-Cprofile-use=/x/p.profdata -Ctarget-feature=+b') })).not.toBe(base);
+    expect(guest({ ...inputs, flags: { ...inputs.flags, CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: 'true' } })).not.toBe(
+      base,
+    );
+    write(join(dir, 'tools/devtools/pgo/train.mjs'), 'train 2');
+    expect(guest(inputs)).toBe(base);
+    write(join(dir, 'tools/emulator/digi_env.py'), 'env 2');
+    expect(guest(inputs)).not.toBe(base);
+    const build = buildKeyOf(inputs);
+    expect(buildKeyOf({ ...inputs, flags: flags('-Cprofile-use=/y/q.profdata -Ctarget-feature=+a') })).not.toBe(build);
+    expect(buildKeyOf({ ...inputs, profdata: null })).not.toBe(build);
   });
 
   it('ignores the files of every other device, and of a device without a cell', () => {

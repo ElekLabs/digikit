@@ -1,6 +1,9 @@
 //! Guest code coverage across runtimes: the ranges to record, armed in every runtime installed from now on, and the hits of the runtimes
 //! that were replaced since the last dump (a reload starts a new core, which records from empty).
 //!
+//! A load with ranges set restores the snapshot like any other: the runtime installed is armed after the restore (`Cpu::coverage_start` evicts
+//! the cached decodes of the ranges, so a warm range is recorded when it next runs). Boot and init code that the snapshot skips is not recorded.
+//!
 //! Hits are raw addresses, and a load generation (one installed runtime) can place its code anywhere: the hits of each replaced runtime stay
 //! apart, tagged with the generation that ran them, so a caller never resolves them against the load table of another generation.
 
@@ -65,19 +68,10 @@ impl Recording {
                 .collect(),
         }
     }
-
-    /// The start `request` becomes: a recording boots cold, because a restored runtime skips the init that coverage is to see.
-    pub(super) fn start_for(&self, request: Start) -> Start {
-        if self.ranges.is_empty() || request == Start::Snapshot {
-            request
-        } else {
-            Start::Cold
-        }
-    }
 }
 
 impl Engine {
-    /// Record which ColdFire instructions run in the `[lo, hi)` ranges, from boot on: they are kept for every runtime installed from now
+    /// Record which ColdFire instructions run in the `[lo, hi)` ranges, from the install on: they are kept for every runtime installed from now
     /// on and the running one restarts. Earlier hits are dropped. No firmware needed.
     pub fn coverage_start(&mut self, ranges: &[(u32, u32)]) {
         self.coverage.start(ranges);

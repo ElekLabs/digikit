@@ -11,8 +11,8 @@ returns the plain sum, which shows what a run would do without the wrap. The
 totals are printed to stderr at exit when ``SHARC_CIRC_STATS`` is set:
 
     uv run python -m tools.sharc_dev.sharc_circstats out/native/dn2-audio/gen out/native/dn2-audio/gen-circstat
-    uv run python -m tools.emulator.native_pgo build --gen out/native/dn2-audio/gen-circstat
-    uv run python -m tools.emulator.native_pgo run BINARY --log LOG --env SHARC_CIRC_STATS=1
+    # build the core library of the copy (tools/devtools/core_store.py with SHARC_GEN_DIR_DN2 naming it), run a scenario on it
+    # with SHARC_CIRC_STATS=1 (tools/emulator/coupled.py), and read the totals from stderr
     rg CIRC_ LOG
 
 The copy is a separate gen (its own cargo target dir, see tools/emulator/native_target.py)

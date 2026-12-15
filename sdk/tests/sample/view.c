@@ -15,7 +15,7 @@ static void viewport_rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t co
 }
 static void check_viewport(void)
 {
-    dk_page_canvas_v1 canvas = {107, 53, 0, viewport_rect};
+    dk_canvas canvas = {.width = 107, .height = 53, .text = 0, .fill_rect = viewport_rect};
     dk_sample_view_rect plot = {7, 9, 87, 39};
     dk_sample_peak peaks[512];
     for (unsigned i = 0; i < 512; i++) {
@@ -53,7 +53,7 @@ static void bar_rect(int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 }
 static void check_bars_and_ramp(void)
 {
-    dk_page_canvas_v1 canvas = {99, 53, bar_text, bar_rect};
+    dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
     /* At 4x a 128-frame sample spans fewer frames than display pixels.
        Every pixel must repeat a source bin, with no gaps at bin boundaries. */
     dk_sample_peak short_peaks[128];
@@ -100,7 +100,7 @@ static void check_zoom_and_columns(void)
     assert(span == 48000 && first == 0);
 
     /* 64x of 51200 frames: 800 frames over 99 columns, no gaps. */
-    dk_page_canvas_v1 canvas = {99, 53, bar_text, bar_rect};
+    dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
     dk_sample_peak flat[512];
     for (unsigned i = 0; i < 512; i++) {
         flat[i].min = -16000;
@@ -137,7 +137,7 @@ static void check_zoom_and_columns(void)
 
 static void check_previous_detail(void)
 {
-    dk_page_canvas_v1 canvas = {99, 53, bar_text, bar_rect};
+    dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
     dk_sample_view_rect plot = {0, 18, 98, 41};
     dk_sample_peak zero[512], prev[99];
     memset(zero, 0, sizeof(zero));
@@ -209,7 +209,7 @@ static void check_view_zoom_follow(void)
 
 static void check_arrows_and_scale(void)
 {
-    dk_page_canvas_v1 canvas = {99, 53, bar_text, bar_rect};
+    dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
     dk_sample_view_rect plot = {0, 18, 98, 41};
     dk_sample_peak flat[512];
     for (unsigned i = 0; i < 512; i++) {

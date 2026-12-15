@@ -6,6 +6,8 @@ const CLEAR_MS = 1000;
 export interface CleanStopDeps {
   /** The modules of the running boot, answered when it reached FW_READY; rejects when the boot ends first. */
   modulesLoaded(): Promise<ModuleState[]>;
+  /** The load codes of the boot now, for a boot that has no FW_READY to wait for (a resume of a checkpoint). */
+  loadStates(): Promise<ModuleState[]>;
   /** The running emulator's session. */
   session(): Promise<Pick<DkSession, 'info' | 'retry'>>;
   /** A debug line in the Log: the clear that did not happen. */

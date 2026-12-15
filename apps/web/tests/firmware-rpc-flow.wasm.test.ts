@@ -1,5 +1,5 @@
 // The RPC route of the Firmware page (packages/workbench-core/src/firmware/firmware-flow.ts `runRpcFlash`): the loop around the Rust state machine
-// (patchkit.wasm), over a fake device on a virtual clock. The machine's own rules are tested in packages/patchkit/src/flash_rpc.rs; here:
+// (patchkit.wasm), over a fake device on a virtual clock. The machine's own rules are tested in packages/patchkit-firmware/src/flash_rpc.rs; here:
 // what the page shows, that nothing is flashed before the user says yes, and that leaving or cancelling sends End with commit 0.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

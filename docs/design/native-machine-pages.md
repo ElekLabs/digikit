@@ -19,8 +19,9 @@ references to the same native parameter codes used by the ordinary page. The
 adapter copies titles and bindings into its private registry, and removal clears
 callbacks before the runtime releases module code. No stock object grows.
 
-The draw callback receives `const dk_page_frame *`: a track, current PARAM
-values indexed by encoder position, and a bounded canvas. Its appended
+The draw callback receives a `const dk_canvas *` (the one drawing surface of
+`<dk/platform/canvas.h>`, bounded to the page) and a `const dk_page_state *`: a track,
+current PARAM values indexed by encoder position. Its appended
 `word_count`/`word_values[8]` snapshot reads this machine's existing parameters in
 declaration order independently of encoder bindings. The runtime copies only
 codes owned by the machine (at most eight), and the adapter reads them through

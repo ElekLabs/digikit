@@ -99,6 +99,7 @@ export default function KeyHints(props: { held: Accessor<HeldModifiers | undefin
           {(target) => (
             <div
               class="key-hint"
+              data-testid="key-hint"
               data-hint-key={target.key}
               ref={(el) => sizeWatch.observe(el)}
               style={{
