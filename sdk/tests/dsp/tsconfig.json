@@ -21,9 +21,7 @@
       "@digi/signal": [
         "../../../packages/signal/src/index.ts"
       ]
-    },
-    // TODO: enable noUncheckedIndexedAccess here (follow-up): hits listed in the type-aware lint paragraph of docs/TESTING.md
-    "noUncheckedIndexedAccess": false
+    }
   },
   "include": [
     "*.ts",
