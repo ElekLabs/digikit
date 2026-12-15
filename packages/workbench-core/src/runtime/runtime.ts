@@ -281,7 +281,8 @@ export const drawFrame = (canvas: HTMLCanvasElement, frame: Uint8Array) => {
   const pixels = context.createImageData(128, 64);
   for (let y = 0; y < 64; y += 1)
     for (let x = 0; x < 128; x += 1) {
-      const on = (frame[7 - Math.floor(y / 8) + 8 * x] & (1 << (y % 8))) !== 0;
+      // the frame is 1024 bytes (checked above) and the index is at most 1023
+      const on = ((frame[7 - Math.floor(y / 8) + 8 * x] ?? 0) & (1 << (y % 8))) !== 0;
       const at = (y * 128 + x) * 4;
       pixels.data[at] = on ? 242 : 8;
       pixels.data[at + 1] = on ? 244 : 9;
