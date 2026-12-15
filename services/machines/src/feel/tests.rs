@@ -34,7 +34,7 @@ fn class_x3() -> (bool, TurnStep, TurnStep) {
     )
 }
 
-/// What a role gets on every device: the class, the factors of the counts of a normal and a coarse event (section 2: B 1 and 4, D 1 and 8, A 1 and 3 or 12 on the Syntakt, X3 1 and 4)
+/// What a role gets on every device: the class, the factors of the counts of a normal and a coarse event (section 2: B 1 and 4, D 1 and 8, A 1 and 3, or 12 on the device with id 3, X3 1 and 4)
 /// and the words of a stock unit (the slot row holds whole slots).
 fn expected(role: u32, tune_coarse: i32) -> TurnCurve {
     let (class, mult, coarse, scale) = match role {
@@ -48,7 +48,7 @@ fn expected(role: u32, tune_coarse: i32) -> TurnCurve {
 
 #[test]
 fn every_device_gives_every_role_its_class_of_finding_201() {
-    // 1 and 2 are the Digitakt II and Digitone II (tune factor 3), 3 the Syntakt (12)
+    // the device ids of the device files: 1 and 2 give the tune a coarse factor of 3, 3 gives it 12
     for (device, tune) in [(1, 3), (2, 3), (3, 12)] {
         for role in ROLES {
             assert_eq!(
