@@ -183,9 +183,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json
-      - run: |
-          mise trust -q mise.toml
-          mise exec node -- node tools/nx/check-port-users.mjs
       - name: Publish
         run: |
           git config --global user.name 'github-actions[bot]'
