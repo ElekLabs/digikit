@@ -4,11 +4,11 @@
 //   desktop: apps/desktop/ui/src/firmware/desktop-firmware.ts (patchkit in process through a Tauri command, the system's save dialog)
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
 import type { DkSession, EmuStatus } from '@digi/dk-session';
-import type { SystemPackage } from '../runtime/activate-system-package';
-import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core';
-import type { TargetApp } from '../transfer/target';
-import type { DeviceState, FlashState } from './firmware-core';
-import type { DefaultModuleEntry, DefaultProgress } from './default-modules-core';
+import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core.ts';
+import type { TargetApp } from '../transfer/target.ts';
+import type { DeviceState, FlashState } from './firmware-core.ts';
+import type { DefaultModuleEntry, DefaultProgress } from './default-modules-core.ts';
 
 /** One run of the page (a flash, a restore, a download), for the app's log. */
 export interface FirmwareRun {

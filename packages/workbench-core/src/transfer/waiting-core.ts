@@ -1,4 +1,4 @@
-import type { JobGroup } from '../jobs/jobs-core';
+import type { JobGroup } from '../jobs/jobs-core.ts';
 
 /** A job asked for while its group was busy: `start` runs it once the group is free. */
 export interface WaitingJob {
