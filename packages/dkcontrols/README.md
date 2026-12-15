@@ -4,17 +4,19 @@ How a knob turns. Pure `no_std` leaf crate: no firmware types, no service state,
 
 | File | Owns |
 | --- | --- |
-| `src/turn_step.rs` | `TurnStep`: one part (normal or coarse) of a curve: the acceleration of the raw counts, the counts per step and the step size |
-| `src/turn_curve.rs` | `TurnCurve`: the two parts plus the flags; `TurnCurve::placeholder()` is the rule the machines service had in `steps.rs` (counts 1 to 4 are one unit, one more per further 4, clamped), until device data supplies curves |
-| `src/knob_motion.rs` | `KnobMotion`: the per-knob state (stamp, touch, velocity, residue, bucket) with `turn` (counts to a clamped new value) and `settle` (the turning-ended countdown) |
+| `src/turn_step.rs` | `TurnStep`: one part (normal or coarse) of a stock row config: the velocity gain `p0`, the counts per step, the step size and the x256 output flag |
+| `src/turn_curve.rs` | `TurnCurve`: the two parts, the lockout switch and the factors of the counts of a normal and a coarse event; `TurnCurve::placeholder()` is a unit a count with no lockout, for a row the device files give no feel |
+| `src/knob_motion.rs` | `KnobMotion`: the stock encoder filter (finding 201) over the per-knob state (stamp, touch, velocity, residue, bucket): `turn` (counts to a saturated new value) and `settle` (the 100 ms tick: velocity decay, bucket refill, the turning-ended countdown) |
 | `src/settle_clock.rs` | `SettleClock`: elapsed milliseconds to the number of 100 ms settle steps due, the rest carrying |
 
 Values are the knob's raw words (unit times 256), signed halfwords.
 
 ## Use
 
-The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`Steps::set`, the one place device data will plug in); `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's counts and coarse byte, and the service file's `tick` reads the block clock (`dk_time_blocks`, converted by `dkrt_sdk::time::blocks_to_ms`), asks `SettleClock` how many 100 ms periods are due and calls `settle` that often.
+The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`Steps::set`): the stock row the parameter copies gives the class and the count factors from the device files (`[modules.feel]`, written to `services/machines/src/feel/tables.rs` by `patchkit gen`). `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's raw counts and coarse byte, and the service file's `tick` reads the block clock (`dk_time_blocks`, converted by `dkrt_sdk::time::blocks_to_ms`), asks `SettleClock` how many 100 ms periods are due and calls `settle` that often.
 
-`settle` returns true when the turning-ended countdown reaches 0. The placeholder turn does not arm the countdown, so it returns false until the filter that replaces the placeholder arms it.
+`settle` returns true when the turning-ended countdown (40 ticks after a turn) reaches 0.
 
-Test: `cargo test -p dkcontrols` (the unit tests sit beside the code in `<file>/tests.rs`).
+Not reproduced from the stock filter: the shared state slot of encoder ids of 10 and above (never refilled), and the FUNC-held touch word (`touch` stays 0). Every row has its own motion.
+
+Test: `cargo test -p dkcontrols` (the unit tests sit beside the code in `<file>/tests.rs`; `knob_motion/tests.rs` runs the filter on the numbers of finding 201).

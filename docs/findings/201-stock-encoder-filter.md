@@ -82,6 +82,10 @@ Plan: port the filter once into the machines service, exactly as above. Each mod
 
 Measuring the tick in emulated time: count entries of the refill callback (DT2 `0x40111c20`, DN2 `0x40113594`, ST `0x400f69dc`); expect 10.0 per emulated second. Counting DTIM3 posts (finding 03) is the cross-check. **[V]** as method; the count itself has not been run.
 
+## 5b. Implemented in packages/dkcontrols
+
+The filter of section 1 is `dkcontrols::KnobMotion` (`turn`, `settle`), with the class parts as `TurnStep` and the lockout switch and count factors as `TurnCurve`; `packages/dkcontrols/src/knob_motion/tests.rs` runs the classes A, B, D and X3 through the dead zone, the lockout, the velocity ratchet and decay, the coarse set and the clamp. The classes of section 2 and the template rows of section 3 are device data (`[modules.feel]` of `devices/*.toml`), written to the machines service's table by `patchkit gen` (kind `rust-feel-rows`). The decompilation read for the port confirms the order of the checks in the filter: the stamp is set, the velocity and residue are reset on a reversal (the velocity also on a pushed event) and only then does the bucket test swallow or pass the event. The Syntakt, which has no X3 row, gets class X3 for its SMP as on the other two devices (one sample-slot feel; this was a decision, not a firmware fact). The shared slot for encoder ids of 10 and above is not reproduced (every module row has its own motion). **[D]**
+
 ## 6. Open items
 
 - **[O]** Source of the coarse byte (`ev+0x14`): produced by the encoder click? Not traced.
