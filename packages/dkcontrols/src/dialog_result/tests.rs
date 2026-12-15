@@ -92,3 +92,9 @@ fn choice_leaves_func_to_the_view() {
     );
     assert_eq!(d.handle(&func), DialogAction::Unhandled);
 }
+
+#[test]
+fn an_empty_choice_picks_nothing() {
+    let mut d = DialogResult::choice(0, true);
+    assert_eq!(d.handle(&tap(Control::Yes)), DialogAction::Swallowed);
+}

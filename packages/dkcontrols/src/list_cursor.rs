@@ -1,16 +1,14 @@
-use crate::{Control, ControlEvent, KnobMotion, ListAction, TurnCurve, TurnStep};
-
-/// Level-encoder counts for one row (finding 202 section 2: the filter class E of finding 201).
-pub const COUNTS_PER_ROW: i32 = 6;
+use crate::{Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
 
 /// The push multiplier of the level encoder in a list.
 const PUSH_FACTOR: i32 = 8;
 
-/// The most rows the encoder position can hold (the halfword the knob motion keeps).
+/// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
 
 /// The selection and scroll window of a list or menu, as the stock key handler keeps them (finding 202 section 2). Owns the selection, the top of the window and the
-/// level encoder's position inside a row.
+/// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (device data owns the feel; the stock list encoder is
+/// class E of finding 201, 6 counts per row).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListCursor {
     count: usize,
@@ -18,20 +16,20 @@ pub struct ListCursor {
     sens: i32,
     selected: usize,
     top: usize,
-    position: i32,
+    curve: TurnCurve,
     motion: KnobMotion,
 }
 
 impl ListCursor {
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
-    pub fn new(count: usize, visible: usize, sens: i32) -> ListCursor {
+    pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
         ListCursor {
             count: count.min(MAX_ROWS),
             visible: visible.max(1),
             sens,
             selected: 0,
             top: 0,
-            position: 0,
+            curve,
             motion: KnobMotion::new(),
         }
     }
@@ -53,12 +51,14 @@ impl ListCursor {
     pub fn set_count(&mut self, count: usize) {
         self.count = count.min(MAX_ROWS);
         self.select(self.selected);
+        // a shrunk list must not leave the window past its end
+        self.top = self.top.min(self.count.saturating_sub(self.visible));
+        self.scroll();
     }
 
     /// Select `row` (clamped) and bring it into the window.
     pub fn select(&mut self, row: usize) {
         self.selected = row.min(self.count.saturating_sub(1));
-        self.position = self.selected as i32 * COUNTS_PER_ROW;
         self.scroll();
     }
 
@@ -90,15 +90,16 @@ impl ListCursor {
         ListAction::Moved
     }
 
-    /// The level encoder: `counts` (x8 pushed) through the knob motion, 1 raw unit per count over a value of `row * 6 + sub`, so 6 counts make a row and the ends stop.
+    /// The level encoder: `counts` (x8 pushed) through the knob motion, which turns the selected row within `0 ..= count - 1`.
     fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
-        let part = TurnStep::new(256, 1, 1);
-        let curve = TurnCurve::new(false, false, part, part);
-        let max = self.count.saturating_sub(1) as i32 * COUNTS_PER_ROW;
-        self.position = self
+        if self.count == 0 {
+            return ListAction::Consumed;
+        }
+        let max = self.count as i32 - 1;
+        let row = self
             .motion
-            .turn(&curve, counts, coarse, self.position, 0, max);
-        self.finish((self.position / COUNTS_PER_ROW) as usize)
+            .turn(&self.curve, counts, coarse, self.selected as i32, 0, max);
+        self.finish(row as usize)
     }
 
     /// Apply one event.

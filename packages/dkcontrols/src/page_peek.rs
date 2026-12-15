@@ -4,6 +4,8 @@ use crate::{ControlEvent, PeekAction};
 /// whether the event is the key of the page being shown (`own`).
 ///
 /// - A first press of this page's own key arms the cycle; a first press of any other page key disarms it.
+/// - Stock sets the peek flag on any down with the repeat bit (finding 202 section 5), with no own-key test; only the last pressed key repeats, so the owner passes this
+///   handler the page keys' events only and the repeat is the armed key's.
 /// - The first repeat record (200 ms, `FIRST_REPEAT_TICKS` = 24 key ticks; not the hold flag at 533 ms) starts the peek.
 /// - The next release while peeking ends it and is swallowed.
 /// - A tap release of the own key, not a repeat, no peek, armed: next page.

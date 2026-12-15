@@ -49,6 +49,7 @@ impl DialogResult {
                 _ => DialogAction::Swallowed,
             },
             Kind::Choice { count, vertical } => {
+                // finding 202 section 3: the stock choice sends FUNC to the View default, so FUNC events are not the window's
                 if event.func() {
                     return DialogAction::Unhandled;
                 }
@@ -76,7 +77,7 @@ impl DialogResult {
                     return DialogAction::Moved(next);
                 }
                 match control {
-                    Control::Yes | Control::LevelPush if event.tap() => {
+                    Control::Yes | Control::LevelPush if event.tap() && count > 0 => {
                         DialogAction::Steps(DialogStep::Chosen(self.index), Some(DialogStep::Close))
                     }
                     Control::No if event.tap() => DialogAction::Steps(DialogStep::Close, None),

@@ -21,8 +21,11 @@ pub struct TextField<const N: usize> {
 }
 
 impl<const N: usize> TextField<N> {
+    const NONEMPTY: () = assert!(N > 0, "a text field needs room for one character");
+
     /// A field holding `initial` (cut to `N`), cursor at 0.
     pub fn new(initial: &[u8], allow_empty: bool) -> TextField<N> {
+        let () = Self::NONEMPTY;
         let mut text = [BLANK; N];
         let len = initial.len().min(N);
         text[..len].copy_from_slice(&initial[..len]);

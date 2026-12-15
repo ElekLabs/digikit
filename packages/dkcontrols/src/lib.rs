@@ -36,7 +36,7 @@ pub use key_timing::{
 };
 pub use knob_motion::KnobMotion;
 pub use list_action::ListAction;
-pub use list_cursor::{ListCursor, COUNTS_PER_ROW};
+pub use list_cursor::ListCursor;
 pub use page_peek::PagePeek;
 pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
