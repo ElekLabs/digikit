@@ -6,6 +6,7 @@ import { deviceShortsWhere, noDspShorts, patchSetNames } from './device-files.mj
 import { CONFORMANCE_DIR } from './device-owners.mjs';
 import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
+import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
@@ -203,7 +204,12 @@ export const deviceTargets = (
         ...(NO_DSP.includes(device)
           ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
           : {}),
-        inputs: [...forDevice(target.inputs, device), { env: 'DIGI_DEVICE' }],
+        inputs: [
+          ...forDevice(target.inputs, device),
+          // the guard set follows the build of the daemon; every other device run leaves it out (tools/nx/build-guard.mjs)
+          ...(opts.buildGuard?.(deviceRuns[i]) ? buildKeyInputs(device) : []),
+          { env: 'DIGI_DEVICE' },
+        ],
         // coverage profiles (DIGI_COVERAGE=1) of this device run: written to, and restored from, the cache entry of the task
         outputs: [`{workspaceRoot}/${coverageDir(root, deviceRuns[i])}`],
         options: {
@@ -546,6 +552,7 @@ export const testOnlyNodes = (
     const patchIds = patchRoots.length
       ? manifestClosure(byId, patchRoots).map((file) => read(workspaceRoot, file).module.id)
       : undefined;
+    const guard = guardRuns(workspaceRoot);
     const targetName = config.tags.includes('tier:full') ? 'test-device-full' : 'test-device';
     if (targetName === 'test-device' && !config.implicitDependencies?.length && !patchRoots.length)
       throw new Error(
@@ -595,6 +602,7 @@ export const testOnlyNodes = (
         serviceIds: services,
         foundations: foundations(),
         base: workspaceRoot,
+        buildGuard: (run) => guard.has(`${config.name}:${run}`),
       },
     );
     for (const target of Object.values(targets)) {
