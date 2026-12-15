@@ -1,6 +1,6 @@
 # Service shape migration: the overall plan
 
-Status: proposed, for Em's review (2026-12-16). Nothing is built. This is the single entry point for the restructure of the digikit services: it holds the order, the steps, the proof, the tests and the status. Marks: **[read]** read in the tree or a named document, **[est]** an estimate, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured, **[G4]** to be measured by the tooling step G4 and filled in.
+Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing is built. This is the single entry point for the restructure of the digikit services: it holds the order, the steps, the proof, the tests and the status. Marks: **[read]** read in the tree or a named document, **[est]** an estimate, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured, **[G4]** to be measured by the tooling step G4 and filled in.
 
 ## Documents
 
@@ -187,7 +187,7 @@ Called G, not T0, because domain-model's T0 is the service template. All five la
 | ID | Task | Acceptance |
 | --- | --- | --- |
 | **G1** | Confirm `patchkit objdiff` on `.dks` service objects (PATCHING.md says `.dko.json`; `build --tree` mentions `runtime\|services`). Build `lfo` twice and once after a harmless file move | `objdiff` exits 0 `identical` on the unchanged pair and on the moved pair; the command and the conversion step (if one is needed) are documented in PATCHING.md; if `.dks` is not supported, stop and ask (the fix is in `patchkit`) |
-| **G2** | One command that prints `.dks` sizes per service per device (image, bss, DSP bytes, from the `dkheader` words) and compares two runs against the decision 13 budget. Owner: `dkheader` (the one header implementation); surface chosen by the lane | prints the 8 services (the seven plus `rows` if built) for each device the service targets; `--json`; `--compare BASE.json` prints deltas and exits 1 over budget; documented in the owning doc and linked from `docs/DEVELOPMENT.md` |
+| **G2** | One command that prints `.dks` sizes per service per device (image, bss, DSP bytes, from the `dkheader` words) and compares two runs against the decision 13 budget. Owner: `dkheader` (the one header implementation); surface chosen by the lane | prints the 8 services (the seven plus `rows` if built) for each device the service targets, plus the runtime core's own object size per device and the system package size; reports the arena's free space after boot on each device (source: the `CAPACITY` command, `dk.capacity()`, `arena` total, free and largest block in the `dk:dev` run report, TESTING.md; the health page of finding 41 shows the same; whether a boot report already records it after boot is [open]: look in `tools/devtools` run reports); `--json`; `--compare BASE.json` prints deltas and exits 1 over budget; the migration's net memory growth per service must be 0 (decision 13) and the only planned runtime-core change is the M5 entry; documented in the owning doc and linked from `docs/DEVELOPMENT.md` |
 | **G3** | Write "first gate full, rechecks narrow" into TESTING.md (Coverage map and Nx selection): the rule of 3.5 and the fallback before the selector exists | the rule is in TESTING.md; today it is only in memory |
 | **G4** | Record baselines on a clean `main`: sizes (G2); `mise run test:ledger`; one full gate that writes a fresh coverage map; `DIGI_TRACE=<dir>/` for the named scenario set (below); `mise run coverage` per service as a report | files under `out/baselines/` (never committed); the size table and the ledger totals are quoted in the PR text; the gate's minutes fill 6.2 |
 | **G5** | The peeker inventory (4.3) as a checked list: a shrinking-baseline ast-grep rule (`no-service-static-literal`) on `DKRT_` outside `service-symbols.ts` | the rule lands with its baseline of today's readers; PK1 shrinks it to zero |
@@ -343,6 +343,8 @@ Five steps (and PJ1, the same class as S2) are not "same behaviour": they change
 | SQ1 | `PassCounters::pass` returns 0 when the port lacks the value; `FirmwarePattern` returns `E_NOT_FOUND` for an absent field (`pattern.rs:28-34`) | a typed `Unsupported`, mapped to `E_UNSUPPORTED` at the SDK boundary | a module reading pass counters on a device that lacks them (none today [open]) | R3 and `E_UNSUPPORTED`, service-shape 2.10 decisions 1, 4, 7 |
 | S2 and PJ1 | one code means several things: `E_CHANGED` (stale token, not ready, project), `E_CONTRACT` (bad argument, absent feature, version), `E_NOT_FOUND` (also "not yet known") | the R4 classes: pinned meaning per code, a transient "not ready", `E_UNSUPPORTED`; clean break, modules in the tree move in the same PR | modules, the TS tables and the sample view (both #1220 bugs become unit tests) | R4, service-shape 2.10 decision 4 (clean break) |
 
+Em agreed this list as a whole on 2026-12-16.
+
 ### 5.4 The roll-up: step to tests and device targets
 
 Baseline counts are the inventory's. "net" is against the service total; the budget, not a prediction.
@@ -455,7 +457,7 @@ At most four editing lanes at once, one agent per worktree, one lane per step (`
 
 ## 9. Decisions needed before each wave
 
-Part E numbers; **blocks** means the wave cannot start without a yes.
+Part E numbers; **blocks** means the wave cannot start without a yes. Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new toolkit crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
 
 | Before | Decision | Blocks |
 | --- | --- | --- |
@@ -464,10 +466,10 @@ Part E numbers; **blocks** means the wave cannot start without a yes.
 | W0 | **24** `services/bitmap` as a leaf in place | T0's list |
 | W0 | **25** the lint rules with shrinking baselines (including the early landing of LR) | **LR** |
 | W0 | **13** the budget as a stop rule | G2's compare |
+| W0 | **11** (amended) no `Collection` trait; framework identity, allocation, backing, transaction | **K1** |
+| W0 | **20** lfo on the Syntakt: absent by `[targets]` with an explicit capability | **PC1**, L2e |
 | W0 | **D-A** the Python reader of `DKRT_ASSIGN`: golden-read in place or port with `pk_dkrt_boot.py` | PK1 (recommend: golden-read now) |
 | W1 | **14** the order amended: Part E decision 14 puts L2 in the last batch and the pure moves in four parallel PRs; this plan runs the LFO pilot first and folds pure moves into service PRs (**D-B**) | **W1** |
-| W1 | **11** (amended) no `Collection` trait; framework identity, allocation, backing, transaction | K1 |
-| W1 | **20** lfo on the Syntakt: absent by `[targets]` with an explicit capability | PC1, L2e |
 | after PI1 | Em's review of the pilot's measured costs | **W2** |
 | W2 machines | **22** `DKRT_ASSIGN` layout (after PK1: only our tools read it); **18** (a or b) | M2; **M5** |
 | W2 fx | **4** one fx MINOR (agreed); FH0 result | F6's turn half |

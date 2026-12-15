@@ -1,6 +1,6 @@
 # digikit service shape: services, device facets and components
 
-Status: proposed, for Em's review. Nothing here is built unless marked **[today]**.
+Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing here is built unless marked **[today]**.
 
 How this relates. This document is the normative reference for what every service looks like: its crate and file layout, its device facets and port seams (the rules for one path on every device), its framework pieces, the pattern catalogue, the other component kinds, and how each is enforced. [domain-model.md](domain-model.md) stays the why: the problems, the layers, the parts of a service, the order of moves (Part C), the test strategy and the decisions. It cites the sections here for what a service looks like; this document cites its Part C moves (M1, M2, L2, S2 and so on). It absorbs and replaces the former `device-facets.md`, whose rules, enforcement rules and decisions now live in section 2. Section 10 lists the changes this document asked of domain-model.md; they are applied there.
 
@@ -1332,6 +1332,8 @@ The four changes of 7.5.
 ---
 
 ## 11. Decisions this raises for Em
+
+Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new toolkit crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written. (Numbers here are Part E's of domain-model.md, which lists these as 19 to 26.)
 
 1. **Fold device-facets into this part with the amendments of 2.11** (alias as the only device cfg; two adapter kinds; impls in the neutral crate over port seams). Recommend yes.
 2. **Decision 11, amended:** no `Collection` trait; identity, allocation, backing and transaction become framework. Whether the workbench should list every collection's members in one format, which is the trigger for a trait, is a product call. Recommend the amendment now and the listing later.

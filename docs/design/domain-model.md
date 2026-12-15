@@ -1,6 +1,6 @@
 # digikit architecture: domain, services and modules
 
-Status: proposed, for Em's review (2026-12-16). Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
+Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
 
 Sources read: AGENTS.md; `docs/ARCHITECTURE.md` (layers, interfaces A/B/C, ownership table, "Calling module code", "Choosing a site", roles, rules); `docs/TESTING.md` (levels, rules, service contract suite, assembly tests, move procedure); `docs/design/service-shape.md` (which absorbed `docs/design/device-facets.md`); `docs/design/fx-host-model.md`; `docs/design/device-data.md`; `docs/plans/signal-chain-model.md`; `docs/plans/sequencer-change.md`; `docs/plans/shortcuts.md` (8.8b); the code of `services/{machines,fx,lfo,samples,sequencer}`, `runtime/core/abi` (`provider`, `module_callback`, `core_api`, `fw`), `packages/{chain,dkcontrols}`, `services/rows`. Working notes by earlier passes (two architect passes, two domain studies, one map per service group) supply the problem evidence. The service maps were read at `cdbb8953f` (main), a few commits after this branch's base; every `file:line` below was re-read on this branch, and where a map's line differs the branch's line is cited. The DT2 manual in the tree is OS 1.03A; the device is analysed on 1.17 (DN2 1.12).
 
@@ -1190,6 +1190,8 @@ Reading the table: the moves of batch 1 never reach the device. In batches 2 and
 | A device test is flaky | wait on a firmware event or emulated time, never a longer timeout or a retry |
 
 # Part E: decisions for Em
+
+Em's approvals of 2026-12-16: AGREED as recommended: decisions 11 (amended: no `Collection` trait; identity, allocation, backing and transaction are framework), 13 (size budget stop rule), 19 (new toolkit crate), 20 (Syntakt lfo absent by `[targets]` with an explicit capability), 23, 24, 25 (W0 landing with shrinking baselines), D-A (golden-read now, port later), D-B / 14 (LFO pilot first), and the failure-path behaviour changes of plan table 5.3 as a list. Still OPEN: 15 and 21 (needed before W3), 18 (before M5), 22 (after PK1), 4 and FH0 (fx). All other decisions stand as written.
 
 Each has a recommendation. The list merges the earlier ten and the service review's nine, with duplicates dropped, and decisions 19 to 26 from service-shape section 11 (its decision 1, folding device-facets into service-shape, is made and recorded in the header; its decisions 2 and 10 amend 11 and 18 above; its decision 9 is 25): the two import kinds join the service-surface rule (8); the mod-matrix naming, the project-data storage and the reads-first rule join one decision (16).
 
