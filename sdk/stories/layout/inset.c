@@ -20,8 +20,11 @@ static void inset_exceed(const dk_canvas *c)
 }
 
 static const dk_story inset_stories[] = {
-    {"inset-showcase", inset_showcase, 0, "a box, the box a margin in from each edge, and a deeper one with its own margins", DK_STORY_PAGE},
-    {"inset-exceed", inset_exceed, 0, "margins that exceed the box leave a box with no pixels: nothing is drawn", DK_STORY_PAGE},
+    {"inset-showcase", inset_showcase, 0,
+     "a box, the box a margin in from each edge, and a deeper one with its own margins",
+     DK_STORY_PAGE},
+    {"inset-exceed", inset_exceed, 0,
+     "margins that exceed the box leave a box with no pixels: nothing is drawn", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_inset(unsigned *count)

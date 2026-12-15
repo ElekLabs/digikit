@@ -6,8 +6,10 @@
 
 /* Helpers of a contract story that its component's other stories use too: they live in the contract file (compiled once, the viewer has no other story file). */
 enum { DK_STORY_VALUE_BARS = 4, DK_STORY_CHOICE_OPTIONS = 4 };
-void dk_story_value_bars(const dk_canvas *c, const uint32_t values[DK_STORY_VALUE_BARS], uint32_t max, const dk_value_bar_style *style);
-void dk_story_choice_family(const char *const ids[DK_STORY_CHOICE_OPTIONS], const dk_glyph *out[DK_STORY_CHOICE_OPTIONS]);
+void dk_story_value_bars(const dk_canvas *c, const uint32_t values[DK_STORY_VALUE_BARS],
+                         uint32_t max, const dk_value_bar_style *style);
+void dk_story_choice_family(const char *const ids[DK_STORY_CHOICE_OPTIONS],
+                            const dk_glyph *out[DK_STORY_CHOICE_OPTIONS]);
 
 const dk_story *dk_stories_text(unsigned *count);
 const dk_story *dk_stories_widgets_encoder(unsigned *count);

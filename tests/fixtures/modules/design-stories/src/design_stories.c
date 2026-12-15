@@ -175,18 +175,9 @@ static void draw(void *arg, const dk_canvas *c)
     int screen = all[index].canvas == DK_STORY_SCREEN;
     dk_sub_canvas page = screen ? dk_canvas_sub(c, 0, 0, (int32_t)c->width, (int32_t)c->height)
                                 : dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
-    recorder rec = {{page.canvas.width,
-                     page.canvas.height,
-                     rec_text,
-                     rec_fill_rect,
-                     rec_invert_rect,
-                     rec_frame_rect,
-                     rec_text_width,
-                     rec_text_in,
-                     rec_text_width_in,
-                     rec_blit,
-                     rec_glyph,
-                     rec_text_height_in},
+    recorder rec = {{page.canvas.width, page.canvas.height, rec_text, rec_fill_rect,
+                     rec_invert_rect, rec_frame_rect, rec_text_width, rec_text_in,
+                     rec_text_width_in, rec_blit, rec_glyph, rec_text_height_in},
                     &page.canvas};
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     recording = index;

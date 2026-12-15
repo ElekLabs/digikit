@@ -10,7 +10,8 @@ static void hint_strip_contract(const dk_canvas *c)
 }
 
 static const dk_story hint_strip_contract_stories[] = {
-    {"hint-strip-contract", hint_strip_contract, "hint_strip", "a hint line of two keys", DK_STORY_PAGE},
+    {"hint-strip-contract", hint_strip_contract, "hint_strip", "a hint line of two keys",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_hint_strip_contract(unsigned *count)

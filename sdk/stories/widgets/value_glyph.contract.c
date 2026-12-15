@@ -20,6 +20,7 @@ static const dk_story value_glyph_contract_stories[] = {
 
 const dk_story *dk_stories_widgets_value_glyph_contract(unsigned *count)
 {
-    *count = (unsigned)(sizeof value_glyph_contract_stories / sizeof value_glyph_contract_stories[0]);
+    *count =
+        (unsigned)(sizeof value_glyph_contract_stories / sizeof value_glyph_contract_stories[0]);
     return value_glyph_contract_stories;
 }

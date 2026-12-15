@@ -15,7 +15,8 @@ static void scrollbar_contract(const dk_canvas *c)
 }
 
 static const dk_story scrollbar_contract_stories[] = {
-    {"scrollbar-contract", scrollbar_contract, "scrollbar", "four rows of a list with the bar beside them, over the whole screen", DK_STORY_PAGE},
+    {"scrollbar-contract", scrollbar_contract, "scrollbar",
+     "four rows of a list with the bar beside them, over the whole screen", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_scrollbar_contract(unsigned *count)

@@ -294,7 +294,8 @@ static void counting(void)
     outer.canvas.fill_rect(&outer.canvas, 20, 20, 25, 25, 0); /* clearing: not counted */
     assert(cut.pixels == 12);
     inner = dk_canvas_sub(&outer.canvas, 5, 5, 3, 3); /* inherits the record */
-    inner.canvas.fill_rect(&inner.canvas, 0, 0, 3, 3, 1); /* one row and one column too many: 7 pixels */
+    inner.canvas.fill_rect(&inner.canvas, 0, 0, 3, 3,
+                           1); /* one row and one column too many: 7 pixels */
     assert(cut.pixels == 19);
     inner = dk_canvas_sub(&root, 0, 0, 3, 3); /* a box of an uncounted parent does not count */
     inner.canvas.fill_rect(&inner.canvas, 0, 0, 9, 9, 1);

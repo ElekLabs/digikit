@@ -24,8 +24,10 @@ static void value_bar_style(const dk_canvas *c)
 }
 
 static const dk_story value_bar_stories[] = {
-    {"value-bar-showcase", value_bar_showcase, 0, "the bar fills its box: empty, one step, half and full", DK_STORY_PAGE},
-    {"value-bar-over", value_bar_over, 0, "a value above the maximum clamps to a full bar", DK_STORY_PAGE},
+    {"value-bar-showcase", value_bar_showcase, 0,
+     "the bar fills its box: empty, one step, half and full", DK_STORY_PAGE},
+    {"value-bar-over", value_bar_over, 0, "a value above the maximum clamps to a full bar",
+     DK_STORY_PAGE},
     {"value-bar-style", value_bar_style, 0, "a style: a two pixel frame", DK_STORY_PAGE},
 };
 

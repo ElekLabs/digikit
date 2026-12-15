@@ -25,7 +25,8 @@ static void param_row_contract(const dk_canvas *c)
 }
 
 static const dk_story param_row_contract_stories[] = {
-    {"param-row-contract", param_row_contract, "param_row", "four cells, the first cut by the screen's left edge (box offset on purpose)", DK_STORY_PAGE},
+    {"param-row-contract", param_row_contract, "param_row",
+     "four cells, the first cut by the screen's left edge (box offset on purpose)", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_param_row_contract(unsigned *count)

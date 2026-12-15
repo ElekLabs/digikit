@@ -9,10 +9,11 @@ enum {
     DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
     DK_PARAM_CELL_W = 25,     /* the body of a cell: the width of its highlight */
     DK_PARAM_CELL_H = 25,     /* the rows of a cell: knob box, gap and text */
-    DK_PARAM_KNOB_X = 3,      /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
-    DK_PARAM_KNOB_H = 17,     /* the knob box */
-    DK_PARAM_KNOB_W = 17,     /* the default knob drawn by a cell without a glyph */
-    DK_PARAM_TEXT_Y = 19      /* the top row of the text, from the top of the cell */
+    DK_PARAM_KNOB_X =
+        3, /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
+    DK_PARAM_KNOB_H = 17, /* the knob box */
+    DK_PARAM_KNOB_W = 17, /* the default knob drawn by a cell without a glyph */
+    DK_PARAM_TEXT_Y = 19  /* the top row of the text, from the top of the cell */
 };
 
 #endif

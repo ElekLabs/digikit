@@ -4,6 +4,7 @@
 
 void dk_story_run(void (*draw)(const dk_canvas *), const dk_canvas *page, dk_clip_count *cut)
 {
-    dk_sub_canvas root = dk_canvas_sub_counted(page, 0, 0, (int32_t)page->width, (int32_t)page->height, cut);
+    dk_sub_canvas root =
+        dk_canvas_sub_counted(page, 0, 0, (int32_t)page->width, (int32_t)page->height, cut);
     draw(&root.canvas);
 }

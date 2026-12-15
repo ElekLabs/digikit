@@ -51,7 +51,8 @@ static void selection_row_values(const dk_canvas *c)
     static const char *labels[3] = {"VOLUME", "TEMPO", "SWING"};
     static const char *values[3] = {"100", "120", "ON"};
     const dk_selection_row_style settings = dk_selection_row_style_stock();
-    dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height,
+                                        DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_sub_canvas row[3];
     dk_layout_list_rows(&bar.canvas, settings.pitch, 3, row);
     for (unsigned i = 0; i < 3; i++)
@@ -59,12 +60,21 @@ static void selection_row_values(const dk_canvas *c)
 }
 
 static const dk_story selection_row_stories[] = {
-    {"selection-row-showcase", selection_row_showcase, 0, "a list of rows with an icon in the rows of the list layout; the second is selected", DK_STORY_PAGE},
-    {"selection-row-plain", selection_row_plain, 0, "rows without an icon: the text starts further left", DK_STORY_PAGE},
-    {"selection-row-long", selection_row_long, 0, "a text too long for the row is cut at the box's edge", DK_STORY_PAGE},
-    {"selection-row-empty", selection_row_empty, 0, "a selected row with no text: the bar only", DK_STORY_PAGE},
-    {"selection-row-stock-compact", selection_row_stock_compact, 0, "the stock compact popup list: pitch 8, a plain 7 row bar (finding 203 section 3)", DK_STORY_PAGE},
-    {"selection-row-values", selection_row_values, 0, "the default, the stock settings list: rounded 11 row bar of 82 columns, label at the left, value column (finding 203 section 4)", DK_STORY_PAGE},
+    {"selection-row-showcase", selection_row_showcase, 0,
+     "a list of rows with an icon in the rows of the list layout; the second is selected",
+     DK_STORY_PAGE},
+    {"selection-row-plain", selection_row_plain, 0,
+     "rows without an icon: the text starts further left", DK_STORY_PAGE},
+    {"selection-row-long", selection_row_long, 0,
+     "a text too long for the row is cut at the box's edge", DK_STORY_PAGE},
+    {"selection-row-empty", selection_row_empty, 0, "a selected row with no text: the bar only",
+     DK_STORY_PAGE},
+    {"selection-row-stock-compact", selection_row_stock_compact, 0,
+     "the stock compact popup list: pitch 8, a plain 7 row bar (finding 203 section 3)",
+     DK_STORY_PAGE},
+    {"selection-row-values", selection_row_values, 0,
+     "the default, the stock settings list: rounded 11 row bar of 82 columns, label at the left, value column (finding 203 section 4)",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_selection_row(unsigned *count)

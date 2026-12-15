@@ -12,11 +12,13 @@ static void indicator_contract(const dk_canvas *c)
         dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/busy"), k, 7);
     dk_layout_cols(&row[1].canvas, 8, 0, col);
     for (unsigned k = 0; k < 8; k++)
-        dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/progress"), k * 12 / 7, 12);
+        dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/progress"),
+                          k * 12 / 7, 12);
 }
 
 static const dk_story indicator_contract_stories[] = {
-    {"indicator-contract", indicator_contract, "indicator", "the spinner over a full turn and the progress over its range", DK_STORY_PAGE},
+    {"indicator-contract", indicator_contract, "indicator",
+     "the spinner over a full turn and the progress over its range", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_indicator_contract(unsigned *count)

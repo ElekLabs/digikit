@@ -5,10 +5,11 @@
 
 /* One image of the gallery: a page of a context. The runner draws the stories of the list below through `dk_gallery_run`. */
 typedef struct dk_gallery_story {
-    const char *name;   /* contexts-<context>-<page>, the file name of its images */
-    const char *desc;   /* the caption: what the context is and which samples the page shows, in order */
-    unsigned context;   /* index into the contexts of contexts.c */
-    unsigned page;      /* the page of that context, from 0 */
+    const char *name; /* contexts-<context>-<page>, the file name of its images */
+    const char
+        *desc; /* the caption: what the context is and which samples the page shows, in order */
+    unsigned context; /* index into the contexts of contexts.c */
+    unsigned page;    /* the page of that context, from 0 */
 } dk_gallery_story;
 
 /* The pages of every context for a `width` x `height` screen: the samples that fit a context's slot, `capacity` tiles to a page. Valid until the next call. */

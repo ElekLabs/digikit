@@ -4,11 +4,11 @@
 #define DK_UI_METRICS_SLOT_H
 
 enum {
-    DK_SLOT_WIDTH = 22,  /* the cell */
+    DK_SLOT_WIDTH = 22, /* the cell */
     DK_SLOT_HEIGHT = 17,
-    DK_SLOT_GAP = 2,     /* between the icon and the number */
-    DK_SLOT_ICON_Y = 4,  /* the icon's top row in the cell */
-    DK_SLOT_TEXT_Y = 6   /* the number's top row in the cell */
+    DK_SLOT_GAP = 2,    /* between the icon and the number */
+    DK_SLOT_ICON_Y = 4, /* the icon's top row in the cell */
+    DK_SLOT_TEXT_Y = 6  /* the number's top row in the cell */
 };
 
 #endif

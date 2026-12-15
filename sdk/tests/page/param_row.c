@@ -69,7 +69,8 @@ static int32_t text_height_in(const dk_canvas *self, dk_font font)
     return 6;
 }
 /* a box draws a glyph through its parent's `blit` */
-static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x,
+                 int32_t y)
 {
     (void)self;
     for (unsigned c = 0; c < w; c++)

@@ -27,9 +27,9 @@ static void value_glyph_clamp(const dk_canvas *c)
 /* the six places of the widget in a box: the corners and the edges */
 static void value_glyph_places(const dk_canvas *c)
 {
-    static const dk_place places[6] = {DK_PLACE_TOP_LEFT,    DK_PLACE_TOP,
-                                       DK_PLACE_TOP_RIGHT,   DK_PLACE_BOTTOM_LEFT,
-                                       DK_PLACE_BOTTOM,      DK_PLACE_BOTTOM_RIGHT};
+    static const dk_place places[6] = {DK_PLACE_TOP_LEFT,  DK_PLACE_TOP,
+                                       DK_PLACE_TOP_RIGHT, DK_PLACE_BOTTOM_LEFT,
+                                       DK_PLACE_BOTTOM,    DK_PLACE_BOTTOM_RIGHT};
     dk_sub_canvas row[2], cell[3];
     const dk_glyph *g = dk_story_glyph("widget/knob");
     dk_layout_rows(c, 2, 0, row);
@@ -49,11 +49,14 @@ static void value_glyph_null_glyph(const dk_canvas *c)
 
 static const dk_story value_glyph_stories[] = {
     {"value-glyph-showcase", value_glyph_showcase, 0,
-     "four skins of one widget: filter cutoff, envelope decay, effect mix and tone drive, each at its own value", DK_STORY_PAGE},
+     "four skins of one widget: filter cutoff, envelope decay, effect mix and tone drive, each at its own value",
+     DK_STORY_PAGE},
     {"value-glyph-clamp", value_glyph_clamp, 0,
      "a value below and above the range clamps to the first and last frame", DK_STORY_PAGE},
-    {"value-glyph-places", value_glyph_places, 0, "the glyph placed at the corners and edges of its box", DK_STORY_PAGE},
-    {"value-glyph-null-glyph", value_glyph_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked", DK_STORY_PAGE},
+    {"value-glyph-places", value_glyph_places, 0,
+     "the glyph placed at the corners and edges of its box", DK_STORY_PAGE},
+    {"value-glyph-null-glyph", value_glyph_null_glyph, 0,
+     "a NULL glyph draws nothing: only the box is marked", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_value_glyph(unsigned *count)

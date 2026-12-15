@@ -41,7 +41,7 @@ typedef struct dk_clip_count {
 struct dk_sub_canvas {
     dk_canvas canvas; /* first: the `self` of every call is a pointer to this member */
     const dk_canvas *parent;
-    int32_t x, y; /* the top-left pixel of the box in the parent's coordinates */
+    int32_t x, y;       /* the top-left pixel of the box in the parent's coordinates */
     dk_clip_count *cut; /* where this box counts what it cuts, or NULL */
 };
 
@@ -59,7 +59,8 @@ static inline int32_t dk_sub_coord(int32_t v)
 static inline void dk_sub_count_pixels(const dk_sub_canvas *s, int64_t n)
 {
     if (s->cut && n > 0)
-        s->cut->pixels += n > 0xffffff ? 0xffffffu : (uint32_t)n; /* one cut is counted up to 2^24 pixels */
+        s->cut->pixels +=
+            n > 0xffffff ? 0xffffffu : (uint32_t)n; /* one cut is counted up to 2^24 pixels */
 }
 
 static inline void dk_sub_count_chars(const dk_sub_canvas *s, int32_t n)
@@ -203,7 +204,8 @@ static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, d
         rest++;
     x = dk_sub_coord(x);
     y = dk_sub_coord(y);
-    if (n && y >= 0 && y <= (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font)) {
+    if (n && y >= 0 &&
+        y <= (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font)) {
         for (i = 0; i < n; i++) {
             /* the cell of character i runs from the width of the characters before it to the width with it */
             char keep = buf[i + 1];

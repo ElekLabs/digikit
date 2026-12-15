@@ -13,7 +13,8 @@ static void strips_showcase(const dk_canvas *c)
 }
 
 static const dk_story strips_stories[] = {
-    {"strips-showcase", strips_showcase, 0, "a screen as a title strip, a body and a hint strip", DK_STORY_PAGE},
+    {"strips-showcase", strips_showcase, 0, "a screen as a title strip, a body and a hint strip",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_strips(unsigned *count)

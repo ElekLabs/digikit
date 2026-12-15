@@ -30,7 +30,14 @@ typedef struct sample {
     int32_t w, h; /* the extent of the widget */
 } sample;
 
-typedef enum context_id { C_PARAM_CELL, C_LIST_ROW, C_SETTINGS_ROW, C_TITLE_BAR, C_HINT_STRIP, C_COUNT } context_id;
+typedef enum context_id {
+    C_PARAM_CELL,
+    C_LIST_ROW,
+    C_SETTINGS_ROW,
+    C_TITLE_BAR,
+    C_HINT_STRIP,
+    C_COUNT
+} context_id;
 
 typedef struct context {
     const char *name;
@@ -176,7 +183,9 @@ static void set_extent(sample *s)
         s->h = DK_SLOT_HEIGHT;
         break;
     case S_ZOOM:
-        s->w = s->glyph->w + DK_ZOOM_GAP + TEXT_CHARS_ZOOM * (dk_font_char_width(0, '0') + DK_FONT_SMALL_SPACING) - DK_FONT_SMALL_SPACING;
+        s->w = s->glyph->w + DK_ZOOM_GAP +
+               TEXT_CHARS_ZOOM * (dk_font_char_width(0, '0') + DK_FONT_SMALL_SPACING) -
+               DK_FONT_SMALL_SPACING;
         s->h = s->glyph->h;
         break;
     case S_CHOICE: {
@@ -198,11 +207,13 @@ static unsigned collect(sample out[SAMPLES_MAX])
     unsigned n = 0, total, i, j;
     const dk_story_glyph_entry *all = dk_story_glyph_list(&total);
     const dk_glyph *g;
-    for (i = 0; i < total && n < SAMPLES_MAX; i++) { /* the first glyph of a kind in each category */
+    for (i = 0; i < total && n < SAMPLES_MAX;
+         i++) { /* the first glyph of a kind in each category */
         const dk_glyph *glyph = all[i].glyph;
         sample_kind kind;
         int seen = 0;
-        if (!strncmp(all[i].id, "fonts/", 6) || (glyph->kind != DK_GLYPH_KIND_VALUE && glyph->kind != DK_GLYPH_KIND_STATES))
+        if (!strncmp(all[i].id, "fonts/", 6) ||
+            (glyph->kind != DK_GLYPH_KIND_VALUE && glyph->kind != DK_GLYPH_KIND_STATES))
             continue;
         kind = glyph->kind == DK_GLYPH_KIND_VALUE ? S_VALUE : S_TOGGLE;
         for (j = 0; j < n; j++)
@@ -215,7 +226,8 @@ static unsigned collect(sample out[SAMPLES_MAX])
         out[n].glyph = glyph;
         set_extent(&out[n++]);
     }
-    for (i = 0; i < total && n < SAMPLES_MAX; i++) { /* the first family of three or more static icons */
+    for (i = 0; i < total && n < SAMPLES_MAX;
+         i++) { /* the first family of three or more static icons */
         unsigned count = 0, k;
         if (!strncmp(all[i].id, "fonts/", 6) || (i > 0 && same_group(all[i - 1].id, all[i].id)))
             continue;
@@ -226,14 +238,16 @@ static unsigned collect(sample out[SAMPLES_MAX])
         memset(&out[n], 0, sizeof out[n]);
         out[n].kind = S_CHOICE;
         out[n].label = all[i].id;
-        for (k = i; k < total && same_group(all[k].id, all[i].id) && out[n].count < OPTIONS_MAX; k++)
+        for (k = i; k < total && same_group(all[k].id, all[i].id) && out[n].count < OPTIONS_MAX;
+             k++)
             if (all[k].glyph->kind == DK_GLYPH_KIND_STATIC)
                 out[n].options[out[n].count++] = all[k].glyph;
         out[n].glyph = out[n].options[0];
         set_extent(&out[n++]);
         break;
     }
-    for (i = 0; i < total && n < SAMPLES_MAX; i++) /* an indicator: the first glyph of the status category */
+    for (i = 0; i < total && n < SAMPLES_MAX;
+         i++) /* an indicator: the first glyph of the status category */
         if (!strncmp(all[i].id, "status/", 7)) {
             memset(&out[n], 0, sizeof out[n]);
             out[n].kind = S_INDICATOR;
@@ -291,7 +305,8 @@ static void widget(const sample *s, const dk_canvas *slot)
         dk_value_glyph_draw(slot, DK_PLACE_CENTER, s->glyph, 64, 0, 127);
         break;
     case S_TOGGLE:
-        dk_value_glyph_draw(slot, DK_PLACE_CENTER, s->glyph, 256, 0, 256 * (s->glyph->frame_count > 1 ? s->glyph->frame_count - 1 : 1));
+        dk_value_glyph_draw(slot, DK_PLACE_CENTER, s->glyph, 256, 0,
+                            256 * (s->glyph->frame_count > 1 ? s->glyph->frame_count - 1 : 1));
         break;
     case S_CHOICE:
         dk_choice_icon_draw(slot, DK_PLACE_CENTER, s->options, s->count, 1);
@@ -310,7 +325,8 @@ static void widget(const sample *s, const dk_canvas *slot)
 
 static const char *kind_name(sample_kind k)
 {
-    static const char *const names[] = {"value glyph", "toggle", "choice icon", "indicator", "slot", "zoom"};
+    static const char *const names[] = {"value glyph", "toggle", "choice icon",
+                                        "indicator",   "slot",   "zoom"};
     return names[k];
 }
 
@@ -328,10 +344,14 @@ const dk_gallery_story *dk_gallery_list(unsigned width, unsigned height, unsigne
         for (page = 0; page * cap < k && total < PAGES_MAX; page++, total++) {
             unsigned i, end = (page + 1) * cap < k ? (page + 1) * cap : k;
             size_t used;
-            snprintf(names[total], sizeof names[total], "contexts-%s-%u", contexts[c].name, page + 1);
-            used = (size_t)snprintf(descs[total], sizeof descs[total], "%s; in the order of the tiles:", contexts[c].caption);
+            snprintf(names[total], sizeof names[total], "contexts-%s-%u", contexts[c].name,
+                     page + 1);
+            used = (size_t)snprintf(descs[total], sizeof descs[total],
+                                    "%s; in the order of the tiles:", contexts[c].caption);
             for (i = page * cap; i < end && used < sizeof descs[total]; i++)
-                used += (size_t)snprintf(descs[total] + used, sizeof descs[total] - used, " %s (%s)%s", fit[i]->label, kind_name(fit[i]->kind), i + 1 < end ? "," : "");
+                used += (size_t)snprintf(descs[total] + used, sizeof descs[total] - used,
+                                         " %s (%s)%s", fit[i]->label, kind_name(fit[i]->kind),
+                                         i + 1 < end ? "," : "");
             list[total] = (dk_gallery_story){names[total], descs[total], c, page};
         }
     }
@@ -368,6 +388,7 @@ static void draw(const dk_gallery_story *story, const dk_canvas *page)
 
 void dk_gallery_run(const dk_gallery_story *story, const dk_canvas *page, dk_clip_count *cut)
 {
-    dk_sub_canvas root = dk_canvas_sub_counted(page, 0, 0, (int32_t)page->width, (int32_t)page->height, cut);
+    dk_sub_canvas root =
+        dk_canvas_sub_counted(page, 0, 0, (int32_t)page->width, (int32_t)page->height, cut);
     draw(story, &root.canvas);
 }

@@ -24,7 +24,8 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
         for (int x = a; x <= c; x++)
             pixels[y][x] = color != 0;
 }
-static void glyph_call(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+static void glyph_call(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x,
+                       int32_t y)
 {
     (void)self;
     (void)g;
@@ -33,7 +34,8 @@ static void glyph_call(const dk_canvas *self, const dk_glyph *g, uint32_t frame,
     last_frame = frame;
     glyphs++;
 }
-static void blit_call(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+static void blit_call(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h,
+                      int32_t x, int32_t y)
 {
     (void)self;
     for (uint32_t c = 0; c < w; c++)

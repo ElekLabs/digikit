@@ -18,7 +18,8 @@ static void zoom_showcase(const dk_canvas *c)
 }
 
 static const dk_story zoom_contract_stories[] = {
-    {"zoom-showcase", zoom_showcase, "zoom", "the zoom readout at x1.0, x1.5, x512 and the cap xMAX", DK_STORY_PAGE},
+    {"zoom-showcase", zoom_showcase, "zoom",
+     "the zoom readout at x1.0, x1.5, x512 and the cap xMAX", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_zoom_contract(unsigned *count)

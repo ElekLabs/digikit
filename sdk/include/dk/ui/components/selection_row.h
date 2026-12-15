@@ -8,15 +8,18 @@
 
 /** The measurements of a selection row, with the two stock styles as functions below. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_selection_row_style {
-    int32_t pitch;       /**< rows from one row of a list to the next; the layout cuts the boxes (`dk_layout_list_rows`) */
+    int32_t
+        pitch; /**< rows from one row of a list to the next; the layout cuts the boxes (`dk_layout_list_rows`) */
     int32_t height;      /**< rows of the row and of its highlight */
     int32_t text_x;      /**< the text's left column in a row without an icon */
     int32_t text_x_icon; /**< the text's left column in a row with an icon */
     int32_t text_y;      /**< the text's top row */
     int32_t icon_x;      /**< the icon's left column */
     int32_t icon_y;      /**< the icon's top row */
-    int32_t round;       /**< nonzero: the four corner pixels of the highlight stay dark (the stock settings list's bar) */
-    int32_t value_x;     /**< the left column of the value text of `dk_selection_row_draw_value`; 0 for a list without a value column */
+    int32_t
+        round; /**< nonzero: the four corner pixels of the highlight stay dark (the stock settings list's bar) */
+    int32_t
+        value_x; /**< the left column of the value text of `dk_selection_row_draw_value`; 0 for a list without a value column */
 } dk_selection_row_style;
 
 /**
@@ -25,11 +28,10 @@ typedef struct dk_selection_row_style {
  */
 static inline dk_selection_row_style dk_selection_row_style_stock(void)
 {
-    dk_selection_row_style s = {DK_LIST_SETTINGS_PITCH,  DK_LIST_SETTINGS_BAR_H,
-                                DK_LIST_SETTINGS_TEXT_X, DK_SELECTION_TEXT_X_ICON,
-                                DK_LIST_SETTINGS_TEXT_Y, DK_SELECTION_ICON_X,
-                                DK_SELECTION_ICON_Y,     DK_LIST_SETTINGS_ROUND,
-                                DK_LIST_SETTINGS_VALUE_X};
+    dk_selection_row_style s = {
+        DK_LIST_SETTINGS_PITCH,   DK_LIST_SETTINGS_BAR_H,  DK_LIST_SETTINGS_TEXT_X,
+        DK_SELECTION_TEXT_X_ICON, DK_LIST_SETTINGS_TEXT_Y, DK_SELECTION_ICON_X,
+        DK_SELECTION_ICON_Y,      DK_LIST_SETTINGS_ROUND,  DK_LIST_SETTINGS_VALUE_X};
     return s;
 }
 
@@ -59,8 +61,7 @@ static inline dk_selection_row_style dk_selection_row_style_stock_compact(void)
  * @param style the measurements; NULL for the stock (settings list) style
  */
 static inline void dk_selection_row_draw_value(const dk_canvas *c, const dk_glyph *icon,
-                                               const char *text, const char *value,
-                                               int selected,
+                                               const char *text, const char *value, int selected,
                                                const dk_selection_row_style *style)
 {
     dk_selection_row_style stock;
@@ -105,9 +106,8 @@ static inline void dk_selection_row_draw_value(const dk_canvas *c, const dk_glyp
  * @param selected nonzero for the highlighted row
  * @param style the measurements; NULL for the stock (settings list) style
  */
-static inline void dk_selection_row_draw(const dk_canvas *c, const dk_glyph *icon,
-                                         const char *text, int selected,
-                                         const dk_selection_row_style *style)
+static inline void dk_selection_row_draw(const dk_canvas *c, const dk_glyph *icon, const char *text,
+                                         int selected, const dk_selection_row_style *style)
 {
     dk_selection_row_draw_value(c, icon, text, 0, selected, style);
 }

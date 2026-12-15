@@ -66,16 +66,21 @@ static inline dk_sub_canvas dk_layout_place(const dk_canvas *box, int32_t w, int
 static inline dk_sub_canvas dk_layout_place_at(const dk_canvas *box, int32_t w, int32_t h,
                                                dk_place place)
 {
-    const int left = place == DK_PLACE_LEFT || place == DK_PLACE_TOP_LEFT ||
-                     place == DK_PLACE_BOTTOM_LEFT;
-    const int right = place == DK_PLACE_RIGHT || place == DK_PLACE_TOP_RIGHT ||
-                      place == DK_PLACE_BOTTOM_RIGHT;
-    const int top = place == DK_PLACE_TOP || place == DK_PLACE_TOP_LEFT ||
-                    place == DK_PLACE_TOP_RIGHT;
-    const int bottom = place == DK_PLACE_BOTTOM || place == DK_PLACE_BOTTOM_LEFT ||
-                       place == DK_PLACE_BOTTOM_RIGHT;
-    return dk_layout_place(box, w, h, left ? DK_ALIGN_LEFT : right ? DK_ALIGN_RIGHT : DK_ALIGN_CENTER,
-                           top ? DK_ALIGN_TOP : bottom ? DK_ALIGN_BOTTOM : DK_ALIGN_MIDDLE);
+    const int left =
+        place == DK_PLACE_LEFT || place == DK_PLACE_TOP_LEFT || place == DK_PLACE_BOTTOM_LEFT;
+    const int right =
+        place == DK_PLACE_RIGHT || place == DK_PLACE_TOP_RIGHT || place == DK_PLACE_BOTTOM_RIGHT;
+    const int top =
+        place == DK_PLACE_TOP || place == DK_PLACE_TOP_LEFT || place == DK_PLACE_TOP_RIGHT;
+    const int bottom =
+        place == DK_PLACE_BOTTOM || place == DK_PLACE_BOTTOM_LEFT || place == DK_PLACE_BOTTOM_RIGHT;
+    return dk_layout_place(box, w, h,
+                           left    ? DK_ALIGN_LEFT
+                           : right ? DK_ALIGN_RIGHT
+                                   : DK_ALIGN_CENTER,
+                           top      ? DK_ALIGN_TOP
+                           : bottom ? DK_ALIGN_BOTTOM
+                                    : DK_ALIGN_MIDDLE);
 }
 
 #endif

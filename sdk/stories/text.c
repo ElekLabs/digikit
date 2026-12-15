@@ -28,7 +28,9 @@ static void small_measure(const dk_canvas *c)
 static const dk_story text_stories[] = {
     {"text-small", small_font, 0, "a specimen of the small font", DK_STORY_PAGE},
     {"text-large", large_font, 0, "a specimen of the large font", DK_STORY_PAGE},
-    {"text-small-measure", small_measure, 0, "a box of the measured width under each text: the box and the text end together", DK_STORY_PAGE},
+    {"text-small-measure", small_measure, 0,
+     "a box of the measured width under each text: the box and the text end together",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_text(unsigned *count)

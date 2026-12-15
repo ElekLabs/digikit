@@ -92,7 +92,10 @@ uint8_t *dk_fw_mem_new(uint32_t size)
 }
 
 /* the firmware frees a window in its sweep: core/ui never frees one, and the test frees the memory in wl_reset */
-void dk_fw_mem_free(uint8_t *p) { note("mem_free"); }
+void dk_fw_mem_free(uint8_t *p)
+{
+    note("mem_free");
+}
 
 void dk_fw_string_std_string_ctor(uint32_t *s, const char *cstr, const uint8_t *alloc)
 {
@@ -218,11 +221,26 @@ void wl_fw_close(int i)
     f.closing[i] = 1;
 }
 
-int wl_blocks(void) { return f.n_blk; }
-int wl_str_made(void) { return f.str_made; }
-int wl_str_freed(void) { return f.str_freed; }
-int wl_released(int i) { return f.released[i]; }
-int wl_flagged(int i) { return f.closing[i]; }
+int wl_blocks(void)
+{
+    return f.n_blk;
+}
+int wl_str_made(void)
+{
+    return f.str_made;
+}
+int wl_str_freed(void)
+{
+    return f.str_freed;
+}
+int wl_released(int i)
+{
+    return f.released[i];
+}
+int wl_flagged(int i)
+{
+    return f.closing[i];
+}
 int wl_slots_in_use(void)
 {
     int n = 0;
@@ -230,29 +248,77 @@ int wl_slots_in_use(void)
         n += g_windows.slot[i].state != SLOT_FREE;
     return n;
 }
-int wl_closes(void) { return f.closes_called; }
-int wl_on_stack(void) { return f.n_list; }
-int wl_kind(int i) { return f.obj_kind[i]; }
-int wl_detach_added(int i) { return f.detach_added[i]; }
-int wl_sets(int i) { return f.sets[i]; }
-int wl_value(int i) { return f.value[i]; }
-int wl_max(int i) { return f.max[i]; }
-void wl_fail_push(int on) { f.fail_push = on; }
-const char *wl_title(int i) { return f.title[i]; }
-const char *wl_popup_text(int i) { return f.ctor_text[i] < 0 ? "" : f.str_text[f.ctor_text[i]]; }
-const char *wl_log(int i) { return i < f.n_log ? f.log[i] : ""; }
-int wl_log_len(void) { return f.n_log; }
+int wl_closes(void)
+{
+    return f.closes_called;
+}
+int wl_on_stack(void)
+{
+    return f.n_list;
+}
+int wl_kind(int i)
+{
+    return f.obj_kind[i];
+}
+int wl_detach_added(int i)
+{
+    return f.detach_added[i];
+}
+int wl_sets(int i)
+{
+    return f.sets[i];
+}
+int wl_value(int i)
+{
+    return f.value[i];
+}
+int wl_max(int i)
+{
+    return f.max[i];
+}
+void wl_fail_push(int on)
+{
+    f.fail_push = on;
+}
+const char *wl_title(int i)
+{
+    return f.title[i];
+}
+const char *wl_popup_text(int i)
+{
+    return f.ctor_text[i] < 0 ? "" : f.str_text[f.ctor_text[i]];
+}
+const char *wl_log(int i)
+{
+    return i < f.n_log ? f.log[i] : "";
+}
+int wl_log_len(void)
+{
+    return f.n_log;
+}
 
 /* the module calls */
 uintptr_t wl_popup_open(uintptr_t owner, const char *text)
 {
     return (uintptr_t)wl_ui_popup_open((dk_ui *)owner, text);
 }
-void wl_popup_close(uintptr_t h) { wl_ui_popup_close((dk_ui_popup *)h); }
+void wl_popup_close(uintptr_t h)
+{
+    wl_ui_popup_close((dk_ui_popup *)h);
+}
 uintptr_t wl_progress_open(uintptr_t owner, const char *title)
 {
     return (uintptr_t)wl_ui_progress_open((dk_ui *)owner, title);
 }
-void wl_progress_set(uintptr_t h, int32_t v, int32_t m) { wl_ui_progress_set((dk_ui_progress *)h, v, m); }
-void wl_progress_close(uintptr_t h) { wl_ui_progress_close((dk_ui_progress *)h); }
-void wl_unload(uintptr_t owner) { ui_window_drop_owner(owner); }
+void wl_progress_set(uintptr_t h, int32_t v, int32_t m)
+{
+    wl_ui_progress_set((dk_ui_progress *)h, v, m);
+}
+void wl_progress_close(uintptr_t h)
+{
+    wl_ui_progress_close((dk_ui_progress *)h);
+}
+void wl_unload(uintptr_t owner)
+{
+    ui_window_drop_owner(owner);
+}

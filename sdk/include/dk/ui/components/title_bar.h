@@ -12,11 +12,13 @@ enum { DK_TITLE_BAR_TEXT_MAX = 63 /* the characters of a title that are looked a
 /** The measurements inside a title bar. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_title_bar_style {
     int32_t height; /**< rows of the lit bar, from the top of the box */
-    int32_t centred; /**< nonzero: the text is centred across the box (its left column is then `text_x` at the least) */
-    int32_t text_x;  /**< the text's left column when not centred */
+    int32_t
+        centred; /**< nonzero: the text is centred across the box (its left column is then `text_x` at the least) */
+    int32_t text_x; /**< the text's left column when not centred */
     int32_t text_y; /**< the text's top row */
     int32_t round;  /**< nonzero: the four corner pixels of the bar stay dark */
-    int32_t shorten_px; /**< a title wider than this becomes ".." and its last n - 2 characters (n: the characters of its start that fit); 0 never shortens */
+    int32_t
+        shorten_px; /**< a title wider than this becomes ".." and its last n - 2 characters (n: the characters of its start that fit); 0 never shortens */
 } dk_title_bar_style;
 
 /**
@@ -25,8 +27,9 @@ typedef struct dk_title_bar_style {
  */
 static inline dk_title_bar_style dk_title_bar_style_stock(void)
 {
-    dk_title_bar_style s = {DK_STRIP_TITLE_BAR_H, DK_STRIP_TITLE_CENTRED, DK_STRIP_TITLE_TEXT_X, DK_STRIP_TITLE_TEXT_Y,
-                              DK_STRIP_TITLE_ROUND,  DK_STRIP_TITLE_SHORTEN_PX};
+    dk_title_bar_style s = {DK_STRIP_TITLE_BAR_H,  DK_STRIP_TITLE_CENTRED,
+                            DK_STRIP_TITLE_TEXT_X, DK_STRIP_TITLE_TEXT_Y,
+                            DK_STRIP_TITLE_ROUND,  DK_STRIP_TITLE_SHORTEN_PX};
     return s;
 }
 
@@ -50,7 +53,8 @@ static inline void dk_title_bar_draw(const dk_canvas *c, const char *text,
     }
     last = style->height - 1;
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, last, 0);
-    if (text && style->shorten_px > 0 && c->text_width && c->text_width(c, text) > style->shorten_px) {
+    if (text && style->shorten_px > 0 && c->text_width &&
+        c->text_width(c, text) > style->shorten_px) {
         /* n characters of the start fit: the title is ".." and the last n - 2 characters */
         uint32_t len = 0, fit, from;
         while (text[len] && len < DK_TITLE_BAR_TEXT_MAX) {

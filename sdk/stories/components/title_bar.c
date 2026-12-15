@@ -37,10 +37,15 @@ static void title_bar_style(const dk_canvas *c)
 }
 
 static const dk_story title_bar_stories[] = {
-    {"title-bar-showcase", title_bar_showcase, 0, "the title strip of a screen: an inverted bar with rounded ends and the text centred, as the stock title", DK_STORY_PAGE},
+    {"title-bar-showcase", title_bar_showcase, 0,
+     "the title strip of a screen: an inverted bar with rounded ends and the text centred, as the stock title",
+     DK_STORY_PAGE},
     {"title-bar-empty", title_bar_empty, 0, "no text: the bar only", DK_STORY_PAGE},
-    {"title-bar-long", title_bar_long, 0, "a title wider than 120 pixels becomes \"..\" and its tail (stock); what is still wider than the box is cut", DK_STORY_PAGE},
-    {"title-bar-style", title_bar_style, 0, "a style: left-aligned text, and a taller bar", DK_STORY_PAGE},
+    {"title-bar-long", title_bar_long, 0,
+     "a title wider than 120 pixels becomes \"..\" and its tail (stock); what is still wider than the box is cut",
+     DK_STORY_PAGE},
+    {"title-bar-style", title_bar_style, 0, "a style: left-aligned text, and a taller bar",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_title_bar(unsigned *count)

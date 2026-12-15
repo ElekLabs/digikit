@@ -20,11 +20,13 @@ static void scrollbar_showcase(const dk_canvas *c)
     dk_hint_strip_draw(&hint.canvas, "NO: BACK", 0);
 }
 /* a bar of its own: a box of a bar's width over the whole height, the thumb at three offsets */
-static void bar_at(const dk_canvas *c, uint32_t offset, uint32_t visible, uint32_t count, unsigned slot)
+static void bar_at(const dk_canvas *c, uint32_t offset, uint32_t visible, uint32_t count,
+                   unsigned slot)
 {
     dk_sub_canvas col[4], bar;
     dk_layout_cols(c, 4, 0, col);
-    bar = dk_layout_place(&col[slot].canvas, DK_LIST_SCROLL_W, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    bar = dk_layout_place(&col[slot].canvas, DK_LIST_SCROLL_W, (int32_t)c->height, DK_ALIGN_CENTER,
+                          DK_ALIGN_MIDDLE);
     dk_scrollbar_draw(&bar.canvas, offset, visible, count, 0);
 }
 static void scrollbar_positions(const dk_canvas *c)
@@ -44,8 +46,10 @@ static void scrollbar_short(const dk_canvas *c)
 {
     dk_sub_canvas col[2], low, small;
     dk_layout_cols(c, 2, 0, col);
-    low = dk_layout_place(&col[0].canvas, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H - 1, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
-    small = dk_layout_place(&col[1].canvas, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    low = dk_layout_place(&col[0].canvas, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H - 1,
+                          DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    small = dk_layout_place(&col[1].canvas, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H, DK_ALIGN_CENTER,
+                            DK_ALIGN_MIDDLE);
     dk_scrollbar_draw(&low.canvas, 0, 4, 12, 0);
     dk_scrollbar_draw(&small.canvas, 1, 4, 12, 0);
 }
@@ -65,20 +69,32 @@ static void scrollbar_narrow(const dk_canvas *c)
     const dk_scrollbar_style narrow = dk_scrollbar_style_stock_narrow();
     dk_sub_canvas col[2], bar;
     dk_layout_cols(c, 2, 0, col);
-    bar = dk_layout_place(&col[0].canvas, DK_LIST_SCROLL_W, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    bar = dk_layout_place(&col[0].canvas, DK_LIST_SCROLL_W, (int32_t)c->height, DK_ALIGN_CENTER,
+                          DK_ALIGN_MIDDLE);
     dk_scrollbar_draw(&bar.canvas, 2, 4, 12, 0);
-    bar = dk_layout_place(&col[1].canvas, DK_LIST_SCROLL_W_NARROW, (int32_t)c->height, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+    bar = dk_layout_place(&col[1].canvas, DK_LIST_SCROLL_W_NARROW, (int32_t)c->height,
+                          DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_scrollbar_draw(&bar.canvas, 2, 4, 12, &narrow);
 }
 
 static const dk_story scrollbar_stories[] = {
-    {"scrollbar-showcase", scrollbar_showcase, 0, "a list screen: title, the list beside its scrollbar, hint strip; the bar at the second page of ten rows", DK_STORY_PAGE},
-    {"scrollbar-positions", scrollbar_positions, 0, "the thumb at the top, the middle, the end, and past the end (it clamps to the end)", DK_STORY_PAGE},
-    {"scrollbar-nothing", scrollbar_nothing, 0, "all rows visible: nothing to scroll, nothing drawn", DK_STORY_PAGE},
-    {"scrollbar-short", scrollbar_short, 0, "a box of 2 rows draws nothing; a box of 3 rows is the smallest bar", DK_STORY_PAGE},
-    {"scrollbar-no-visible", scrollbar_no_visible, 0, "visible 0: the thumb rounds to no rows and draws 2, at the offset", DK_STORY_PAGE},
-    {"scrollbar-tiny-thumb", scrollbar_tiny_thumb, 0, "a thousand rows: the thumb rounds to no rows and draws 2 (no minimum size)", DK_STORY_PAGE},
-    {"scrollbar-narrow", scrollbar_narrow, 0, "the menu strip of 5 columns (left) and the 4 column strip of the sample, machine and mod destination lists (right)", DK_STORY_PAGE},
+    {"scrollbar-showcase", scrollbar_showcase, 0,
+     "a list screen: title, the list beside its scrollbar, hint strip; the bar at the second page of ten rows",
+     DK_STORY_PAGE},
+    {"scrollbar-positions", scrollbar_positions, 0,
+     "the thumb at the top, the middle, the end, and past the end (it clamps to the end)",
+     DK_STORY_PAGE},
+    {"scrollbar-nothing", scrollbar_nothing, 0,
+     "all rows visible: nothing to scroll, nothing drawn", DK_STORY_PAGE},
+    {"scrollbar-short", scrollbar_short, 0,
+     "a box of 2 rows draws nothing; a box of 3 rows is the smallest bar", DK_STORY_PAGE},
+    {"scrollbar-no-visible", scrollbar_no_visible, 0,
+     "visible 0: the thumb rounds to no rows and draws 2, at the offset", DK_STORY_PAGE},
+    {"scrollbar-tiny-thumb", scrollbar_tiny_thumb, 0,
+     "a thousand rows: the thumb rounds to no rows and draws 2 (no minimum size)", DK_STORY_PAGE},
+    {"scrollbar-narrow", scrollbar_narrow, 0,
+     "the menu strip of 5 columns (left) and the 4 column strip of the sample, machine and mod destination lists (right)",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_scrollbar(unsigned *count)

@@ -20,8 +20,10 @@ static void tune_null_glyph(const dk_canvas *c)
     dk_tune_draw(&box.canvas, DK_PLACE_CENTER, 0, 20);
 }
 static const dk_story tune_stories[] = {
-    {"tune-limits", tune_limits, 0, "values past +/-24 semitones clamp to the end frames", DK_STORY_PAGE},
-    {"tune-null-glyph", tune_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked", DK_STORY_PAGE},
+    {"tune-limits", tune_limits, 0, "values past +/-24 semitones clamp to the end frames",
+     DK_STORY_PAGE},
+    {"tune-null-glyph", tune_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked",
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_tune(unsigned *count)

@@ -16,11 +16,13 @@ static void selection_row_contract(const dk_canvas *c)
 }
 
 static const dk_story selection_row_contract_stories[] = {
-    {"selection-row-contract", selection_row_contract, "selection_row", "four rows: with and without an icon, selected and not", DK_STORY_PAGE},
+    {"selection-row-contract", selection_row_contract, "selection_row",
+     "four rows: with and without an icon, selected and not", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_selection_row_contract(unsigned *count)
 {
-    *count = (unsigned)(sizeof selection_row_contract_stories / sizeof selection_row_contract_stories[0]);
+    *count = (unsigned)(sizeof selection_row_contract_stories /
+                        sizeof selection_row_contract_stories[0]);
     return selection_row_contract_stories;
 }

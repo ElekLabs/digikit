@@ -87,7 +87,8 @@ static int32_t text_height_in(const dk_canvas *self, dk_font font)
     return 6;
 }
 /* a box draws a glyph through its parent's `blit`: it counts like a glyph call */
-static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x, int32_t y)
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x,
+                 int32_t y)
 {
     (void)self;
     (void)columns;
@@ -151,9 +152,11 @@ int main(void)
     assert(lit_in(11, 11, 20, 15) == 50 && lit_in(21, 11, 30, 15) == 0);
     dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 99, 10, 0); /* clamps to full */
     assert(lit_in(11, 11, 30, 15) == 100);
-    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 7, 0, 0); /* max 0: the empty frame */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 7, 0,
+                      0); /* max 0: the empty frame */
     assert(lit_in(11, 11, 30, 15) == 0 && pixels[10][10]);
-    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 0xffffffffu, 0xffffffffu, 0); /* no overflow */
+    dk_value_bar_draw(box(&c, 10, 10, 22, DK_VALUE_BAR_HEIGHT), 0xffffffffu, 0xffffffffu,
+                      0); /* no overflow */
     assert(lit_in(11, 11, 30, 15) == 100);
 
     /* scroll bar: nothing under 3 rows or when all rows are visible; the thumb size and place round half up with no minimum and clamp at the end; the track is dithered */
@@ -165,17 +168,24 @@ int main(void)
     dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, DK_LIST_SCROLL_MIN_H), 0, 1, 4, 0);
     assert(lit() > 0);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 4, 12, 0); /* 44 * 4 / 12 = 14.67: the thumb is 15 rows, outlined, its inside clear */
-    assert(lit_in(5, 5, 9, 5) == 5 && lit_in(5, 19, 9, 19) == 5 && lit_in(6, 6, 8, 18) == 0 && !pixels[19][4]);
-    assert(pixels[26][6] && !pixels[27][6] && !pixels[26][7] && pixels[27][7]); /* the track: a checkerboard, flipped for each column */
+    dk_scrollbar_draw(
+        box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0, 4, 12,
+        0); /* 44 * 4 / 12 = 14.67: the thumb is 15 rows, outlined, its inside clear */
+    assert(lit_in(5, 5, 9, 5) == 5 && lit_in(5, 19, 9, 19) == 5 && lit_in(6, 6, 8, 18) == 0 &&
+           !pixels[19][4]);
+    assert(pixels[26][6] && !pixels[27][6] && !pixels[26][7] &&
+           pixels[27][7]); /* the track: a checkerboard, flipped for each column */
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 99, 4, 12, 0); /* past the end: the thumb sits at the bottom (rows 29..43) */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 99, 4, 12,
+                      0); /* past the end: the thumb sits at the bottom (rows 29..43) */
     assert(pixels[34][5] && !pixels[33][5] && lit_in(5, 48, 9, 48) == 5);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 1, 0, 1000000, 0); /* a thumb that rounds to 0 rows draws 2 */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 1, 0, 1000000,
+                      0); /* a thumb that rounds to 0 rows draws 2 */
     assert(lit_in(5, 5, 9, 6) == 10);
     memset(pixels, 0, sizeof pixels);
-    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0xffffffffu, 3, 0xffffffffu, 0); /* no overflow */
+    dk_scrollbar_draw(box(&c, 5, 5, DK_LIST_SCROLL_W, 44), 0xffffffffu, 3, 0xffffffffu,
+                      0); /* no overflow */
     assert(lit() > 0);
 
     /* page dots: nothing for 0 and 1; a huge count draws a bounded column that fits the canvas */
@@ -183,23 +193,28 @@ int main(void)
     dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 0, 0, 0);
     dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 0, 1, 0);
     assert(lit() == 0);
-    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 1, 3, 0); /* two single pixels and one 3x3 square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 1, 3,
+                      0); /* two single pixels and one 3x3 square */
     assert(lit() == 2 + 9);
     memset(pixels, 0, sizeof pixels);
-    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 2, 0xffffffffu, 0); /* capped to H / 7 = 9 pages: 8 dots and one square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 2, 0xffffffffu,
+                      0); /* capped to H / 7 = 9 pages: 8 dots and one square */
     assert(lit() == 8 + 9);
     memset(pixels, 0, sizeof pixels);
-    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 50, 4, 0); /* current past the end: no square */
+    dk_page_dots_draw(box(&c, 60, 0, DK_PAGE_DOTS_WIDTH, 2 * 32), 50, 4,
+                      0); /* current past the end: no square */
     assert(lit() == 4);
 
     /* title bar: the bar is lit, the text cut out; no text still draws the bar; without invert_rect nothing */
     memset(pixels, 0, sizeof pixels);
     dk_title_bar_draw(box(&c, 0, 3, W, DK_STRIP_TITLE_H), 0, 0);
-    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_BAR_H - 1) == W * DK_STRIP_TITLE_BAR_H - 4 && /* the four corners stay dark */
+    assert(lit_in(0, 3, W - 1, 3 + DK_STRIP_TITLE_BAR_H - 1) ==
+               W * DK_STRIP_TITLE_BAR_H - 4 &&                   /* the four corners stay dark */
            lit_in(0, 3 + DK_STRIP_TITLE_BAR_H, W - 1, 20) == 0); /* the separator row is empty */
     /* a title wider than 120 px becomes ".." and the last n - 2 characters, n = the characters of its start that fit (30 at 4 px) */
     memset(pixels, 0, sizeof pixels);
-    dk_title_bar_draw(box(&c, 0, 0, W, DK_STRIP_TITLE_H), "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd", 0);
+    dk_title_bar_draw(box(&c, 0, 0, W, DK_STRIP_TITLE_H),
+                      "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcd", 0);
     assert(!strcmp(last_text, "..CDEFGHIJKLMNOPQRSTUVWXYZabcd") && strlen(last_text) == 30);
     memset(pixels, 0, sizeof pixels);
     {
@@ -222,7 +237,9 @@ int main(void)
         assert(glyph_calls == 1 && text_x == 3 && !strcmp(last_text, "CD"));
     }
     memset(pixels, 0, sizeof pixels);
-    dk_selection_row_draw(box(&c, 10, 10, 50, DK_LIST_SETTINGS_BAR_H), 0, 0, 1, 0); /* selected, no text: the row is inverted whole but for its four corners */
+    dk_selection_row_draw(
+        box(&c, 10, 10, 50, DK_LIST_SETTINGS_BAR_H), 0, 0, 1,
+        0); /* selected, no text: the row is inverted whole but for its four corners */
     assert(lit_in(10, 10, 59, 20) == 50 * 11 - 4);
 
     /* tune: the ring only, no text; a NULL glyph draws nothing */
@@ -234,12 +251,15 @@ int main(void)
     /* slot: content wider than its box starts at the left edge instead of before it */
     wide = 1;
     glyph_calls = 0;
-    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99, DK_SLOT_READY, 0); /* 9 + 2 + 20 = 31 > 22 */
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99,
+                 DK_SLOT_READY, 0); /* 9 + 2 + 20 = 31 > 22 */
     assert(glyph_calls == 1 && glyph_x == 30);
     wide = 0;
-    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99, DK_SLOT_READY, 0);
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, &g9, 99,
+                 DK_SLOT_READY, 0);
     assert(glyph_x > 30);
-    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, 0, 9, DK_SLOT_READY, 0);
+    dk_slot_draw(box(&c, 30, 5, DK_SLOT_WIDTH, DK_SLOT_HEIGHT), DK_PLACE_CENTER, 0, 9,
+                 DK_SLOT_READY, 0);
     assert(glyph_calls == 2);
 
     /* hint strip: text wider than the canvas starts at x 0 */
@@ -250,7 +270,8 @@ int main(void)
 
     /* side panel: a first row past the last page clamps to it (the last item is drawn); a text is cut by whole characters to the row less 2 columns (38 - 2 = 36 px = 9 characters at 4 px) */
     {
-        static const char *const items[12] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"};
+        static const char *const items[12] = {"A", "B", "C", "D", "E", "F",
+                                              "G", "H", "I", "J", "K", "L"};
         static const uint8_t ticks[12] = {1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0};
         dk_side_panel_view v = {DK_PANEL_SIDE_LEFT, 1, items, 12, 0, 99, 11};
         memset(pixels, 0, sizeof pixels);

@@ -31,8 +31,7 @@ typedef struct dk_slot_style {
  */
 static inline dk_slot_style dk_slot_style_stock(void)
 {
-    dk_slot_style s = {DK_SLOT_WIDTH, DK_SLOT_HEIGHT, DK_SLOT_GAP, DK_SLOT_ICON_Y,
-                       DK_SLOT_TEXT_Y};
+    dk_slot_style s = {DK_SLOT_WIDTH, DK_SLOT_HEIGHT, DK_SLOT_GAP, DK_SLOT_ICON_Y, DK_SLOT_TEXT_Y};
     return s;
 }
 

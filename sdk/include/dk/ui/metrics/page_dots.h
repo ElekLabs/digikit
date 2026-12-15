@@ -5,7 +5,8 @@
 
 enum {
     DK_PAGE_DOTS_PITCH = 7, /* rows from one dot to the next */
-    DK_PAGE_DOTS_WIDTH = 3  /* the columns of the dots column, and the side of the current page's square */
+    DK_PAGE_DOTS_WIDTH =
+        3 /* the columns of the dots column, and the side of the current page's square */
 };
 
 #endif

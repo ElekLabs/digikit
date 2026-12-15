@@ -14,7 +14,8 @@ static void check_list_contract(const dk_canvas *c)
 }
 
 static const dk_story check_list_contract_stories[] = {
-    {"check-list-contract", check_list_contract, "check_list", "four rows: checked and unchecked, selected and not", DK_STORY_SCREEN},
+    {"check-list-contract", check_list_contract, "check_list",
+     "four rows: checked and unchecked, selected and not", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_check_list_contract(unsigned *count)
