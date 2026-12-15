@@ -23,7 +23,7 @@ pub const MAX_KEY_BINDINGS: u32 = dkheader::MODULE_KEY_BINDINGS;
 /// Largest entry stride read: a later version appends fields, and `size` tells how many.
 const MAX_STRIDE: u32 = 256;
 
-/// The service whose input the key bindings need (a soft need: the module loads without it).
+/// The service whose input the key bindings need (a hard need: the module does not load without it).
 pub const INPUT_SERVICE: &str = "shortcuts";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -105,12 +105,12 @@ impl ModuleShortcuts {
         self.actions.is_empty() && self.key_bindings.is_empty()
     }
 
-    /// The need the table puts on the module: a soft one on the input service when there are default key bindings. Actions alone need no service.
+    /// The need the table puts on the module: a hard one on the input service when there are default key bindings. Actions alone need no service.
     pub fn input_need(&self) -> Option<dkheader::Need> {
         (!self.key_bindings.is_empty()).then(|| dkheader::Need {
             service: dkheader::name_hash(INPUT_SERVICE),
             min_version: 0,
-            hard: false,
+            hard: true,
         })
     }
 

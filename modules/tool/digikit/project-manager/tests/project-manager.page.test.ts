@@ -7,15 +7,17 @@ import {
   createModuleClient,
   memoryQueryService,
   type MemoryQueryService,
+  type ServiceHandlers,
 } from '@digi/module-ui';
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { ProjectManager } from '../workbench/gen/project_manager_pb.js';
+import { handlersFor } from '@digi/module-ui/testing';
 
-type Handlers = Parameters<typeof memoryQueryService<typeof ProjectManager>>[1];
+type Handlers = Partial<ServiceHandlers<typeof ProjectManager>>;
 
 function open(handlers: Handlers | MemoryQueryService) {
-  const service = 'call' in handlers ? handlers : memoryQueryService(ProjectManager, handlers);
+  const service = 'call' in handlers ? handlers : memoryQueryService(ProjectManager, handlersFor(ProjectManager, handlers));
   const { channel } = createMemoryModuleChannel(schema, { service });
   const host = document.createElement('div');
   document.body.append(host);

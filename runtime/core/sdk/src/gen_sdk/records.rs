@@ -55,13 +55,8 @@ pub const KIND_NATIVE_PAGE_V2: u32 = 6;
 /// The `name_hash` of the service that owns `KIND_NATIVE_PAGE_V2`: a record head and a `KEYS` group name it with the kind.
 pub const SERVICE_NATIVE_PAGE_V2: u32 = 0x55408fa7;
 pub const LEN_NATIVE_PAGE_V2: u32 = 0x98;
-/// The kind `shortcut` of the service `shortcuts`: a number local to the service.
-pub const KIND_SHORTCUT: u32 = 1;
-/// The `name_hash` of the service that owns `KIND_SHORTCUT`: a record head and a `KEYS` group name it with the kind.
-pub const SERVICE_SHORTCUT: u32 = 0xcc015000;
-pub const LEN_SHORTCUT: u32 = 0x3c;
 /// Every record kind, by service and number: (local kind, record length with its header, owning service).
-pub const KINDS: [(u32, u32, &str); 10] = [
+pub const KINDS: [(u32, u32, &str); 9] = [
     (KIND_EFFECT, LEN_EFFECT, "fx"),
     (KIND_LFO_SHAPE, LEN_LFO_SHAPE, "lfo"),
     (KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM, "local-count"),
@@ -71,10 +66,9 @@ pub const KINDS: [(u32, u32, &str); 10] = [
     (KIND_ACTION, LEN_ACTION, "machines"),
     (KIND_NATIVE_PAGE, LEN_NATIVE_PAGE, "machines"),
     (KIND_NATIVE_PAGE_V2, LEN_NATIVE_PAGE_V2, "machines"),
-    (KIND_SHORTCUT, LEN_SHORTCUT, "shortcuts"),
 ];
 /// What one record of a kind claims: (local kind, `name_hash` of the owning service, `name_hash` of the pool, units). The packer sums them over the records of a module.
-pub const KIND_CLAIMS: [(u32, u32, u32, u32); 8] = [
+pub const KIND_CLAIMS: [(u32, u32, u32, u32); 7] = [
     (KIND_EFFECT, 0x4d22c733, 0x3cfec826, 1),
     (KIND_LFO_SHAPE, 0x5768d068, 0xb04f20cf, 1),
     (KIND_LOCAL_COUNT_ITEM, 0x01930f86, 0x59ffbb85, 1),
@@ -82,7 +76,6 @@ pub const KIND_CLAIMS: [(u32, u32, u32, u32); 8] = [
     (KIND_MACHINE, 0x55408fa7, 0xffe0c49a, 1),
     (KIND_MACHINE, 0x55408fa7, 0x05fd1bd7, 1),
     (KIND_PAGE, 0x55408fa7, 0x2fce9006, 1),
-    (KIND_SHORTCUT, 0xcc015000, 0x1b1cc8c3, 1),
 ];
 /// The kinds of the `machines` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_MACHINES: [(u32, u32); 6] = [
@@ -101,10 +94,6 @@ pub const KINDS_FX: [(u32, u32); 1] = [
 pub const KINDS_LFO: [(u32, u32); 1] = [
     (KIND_LFO_SHAPE, LEN_LFO_SHAPE | KIND_GENERIC),
 ];
-/// The kinds of the `shortcuts` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
-pub const KINDS_SHORTCUTS: [(u32, u32); 1] = [
-    (KIND_SHORTCUT, LEN_SHORTCUT),
-];
 /// The kinds of the `local-count` service: (kind, record length, with `KIND_GENERIC` set for a generic kind, `KIND_DSP_VOICE` or `KIND_DSP_FX` for the kind a DSP section binds to).
 pub const KINDS_LOCAL_COUNT: [(u32, u32); 1] = [
     (KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM | KIND_GENERIC),
@@ -119,7 +108,7 @@ pub const HANDLE_SERVICES: [&str; 6] = [
     "sdhc_large",
 ];
 /// The kind names (the `name` of each `[[service.record]]`) with the owning service and the local number: the `kind` of a `[[record]]` of a module.toml.
-pub const KIND_NAMES: [(&str, u32, u32); 10] = [
+pub const KIND_NAMES: [(&str, u32, u32); 9] = [
     ("effect", SERVICE_EFFECT, KIND_EFFECT),
     ("lfo_shape", SERVICE_LFO_SHAPE, KIND_LFO_SHAPE),
     ("local_count_item", SERVICE_LOCAL_COUNT_ITEM, KIND_LOCAL_COUNT_ITEM),
@@ -129,7 +118,6 @@ pub const KIND_NAMES: [(&str, u32, u32); 10] = [
     ("action", SERVICE_ACTION, KIND_ACTION),
     ("native_page", SERVICE_NATIVE_PAGE, KIND_NATIVE_PAGE),
     ("native_page_v2", SERVICE_NATIVE_PAGE_V2, KIND_NATIVE_PAGE_V2),
-    ("shortcut", SERVICE_SHORTCUT, KIND_SHORTCUT),
 ];
 /// The kinds a DSP section binds to: (owning service, local kind, `KIND_DSP_VOICE` or `KIND_DSP_FX`).
 pub const DSP_KINDS: [(u32, u32, u32); 2] = [

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { DkError, type DkSession } from '@digi/dk-session';
-import { liveModules, reloadModules } from '../src/modules/dktransfer';
-import { eventText } from '../src/transfer/transfer-core';
+import { liveModules, reloadModules } from '../src/modules/dktransfer.ts';
+import { eventText } from '../src/transfer/transfer-core.ts';
 
 type Answer = { result: number; unloaded: boolean } | Error;
 

@@ -1,8 +1,8 @@
 // The entries an operation keeps for its result: the log's own warnings and errors of that operation, until it is dismissed or the next begins.
 import { expect, test } from 'vitest';
-import { LogStore } from '../src/log/log-store';
-import { OperationLog } from '../src/log/operation-log';
-import type { LogInput } from '../src/log/log-entry';
+import { LogStore } from '../src/log/log-store.ts';
+import { OperationLog } from '../src/log/operation-log.ts';
+import type { LogInput } from '../src/log/log-entry.ts';
 
 const input = (over: Partial<LogInput> = {}): LogInput => ({
   source: 'transfer',

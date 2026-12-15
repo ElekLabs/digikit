@@ -12,6 +12,7 @@
 //! - [`silence::Silence`]: stage 1, the combined skip mask in a [`dkrt_abi::shared::Shared`] static the interrupt reads in a masked section, never through the owner.
 //! - [`skip_claims::SkipClaims`]: which module wants which tracks skipped; the mask is their union.
 //! - [`track_length::TrackLength`]: how many steps a track plays before it wraps, by the firmware's rule, over [`pattern_fields::PatternFields`] (the firmware's pattern fields, a seam).
+//! - [`tracks_facet::TracksFacet`]: the device's track count, one impl a device from its profile; the owner is generic over it.
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub mod step_masks;
 pub mod taken;
 pub mod track_length;
 pub mod track_owners;
+pub mod tracks_facet;
 pub mod trig_build;
 pub mod trig_pipeline;
 pub mod verdict;
@@ -49,6 +51,7 @@ pub use step_masks::StepMasks;
 pub use taken::Taken;
 pub use track_length::TrackLength;
 pub use track_owners::TrackOwners;
+pub use tracks_facet::{Dn2Tracks, Dt2Tracks, StTracks, TracksFacet};
 pub use trig_build::TrigBuild;
 pub use trig_pipeline::TrigPipeline;
 pub use verdict::Verdict;

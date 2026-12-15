@@ -11,7 +11,6 @@ RECORD_KIND: dict[str, int] = {
     "ACTION": 4,
     "NATIVE_PAGE": 5,
     "NATIVE_PAGE_V2": 6,
-    "SHORTCUT": 1,
 }
 
 # the name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind)
@@ -25,7 +24,6 @@ RECORD_SERVICE: dict[str, int] = {
     "ACTION": 0x55408FA7,
     "NATIVE_PAGE": 0x55408FA7,
     "NATIVE_PAGE_V2": 0x55408FA7,
-    "SHORTCUT": 0xCC015000,
 }
 
 # the resources of a module's uses ([records.resources])

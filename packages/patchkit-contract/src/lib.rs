@@ -18,7 +18,6 @@ pub mod service_record;
 pub mod service_registry;
 pub mod service_resource;
 pub mod service_use;
-pub mod shortcut_decl;
 pub mod stock_keys;
 pub mod tail_text;
 pub(crate) use patchkit_firmware::devdata;

@@ -107,7 +107,7 @@ fn the_machine_and_effect_keys_are_those_of_the_groups_of_the_service_that_owns_
     );
     let mut out = [0u32; 8];
     assert_eq!(
-        keys_of(
+        table_keys(
             &b,
             dkheader::SERVICE_MACHINE,
             dkheader::KIND_MACHINE,
@@ -116,9 +116,9 @@ fn the_machine_and_effect_keys_are_those_of_the_groups_of_the_service_that_owns_
         2
     );
     assert_eq!(out[..2], [0x11, 0x22]);
-    assert_eq!(keys_of(&b, machines, 77, &mut out), 0);
+    assert_eq!(table_keys(&b, machines, 77, &mut out), 0);
     // the group of the machines' kind 1 is read with the machines' service and its own number only
-    assert_eq!(keys_of(&b, machines, dkheader::KIND_EFFECT, &mut out), 1);
+    assert_eq!(table_keys(&b, machines, dkheader::KIND_EFFECT, &mut out), 1);
     assert_eq!(out[0], 0x77);
 }
 
@@ -145,4 +145,13 @@ fn a_group_fills_the_keys_a_group_can_list_and_one_more_is_a_damaged_table() {
     let mut more = keys.clone();
     more.push(99);
     assert_eq!(KeysCopy::from_bytes(&table(&more)).err(), Some(E_FORMAT));
+}
+
+/// `keys_in` over the `KEYS` items of the table `b`.
+fn table_keys(b: &[u8], service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    let (n, payload) = dkheader::PackageHeader::parse(b)
+        .unwrap()
+        .items(dkheader::tag::KEYS)
+        .unwrap();
+    keys_in(payload, n, service, kind, out)
 }

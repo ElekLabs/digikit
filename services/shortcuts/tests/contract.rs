@@ -1,17 +1,15 @@
-//! The service contract suite (`dkrt_test_support::contract`) for the shortcuts service on every profile. The call lists below stand for the shared fixture
-//! `tests/fixtures/modules/shortcut-demo`: its `init` makes one `dk_shortcuts_bind` call.
-use dkrt_abi::core_api::ModuleFn;
+//! The service contract suite (`dkrt_test_support::contract`) for the shortcuts service on every profile. The modules stand for the shared fixture `tests/fixtures/modules/shortcut-demo`:
+//! each declares one action and its default keys in the const tables of its header (the suite's `init` puts the header items of the module's selection index in the fake core, and the
+//! entry of the action sits in the fake image). The service owns no record kind: the suite drives `attach` and `detach`.
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
-use dkrt_sdk::records::KINDS_SHORTCUTS;
-use dkrt_svc_shortcuts::builder::{ShortcutDef, ShortcutKeys, DEF_DEVICES};
 
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 
 mod support;
+use support::declared::{binding, header, trigger};
 
-// the core imports of the file's code (no runtime is linked)
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
@@ -19,7 +17,7 @@ mod stubs;
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{builder, DK_SVC_OWNER};
+pub use file::DK_SVC_OWNER;
 
 /// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;
@@ -43,11 +41,10 @@ impl Recipe for ShortcutsRecipe {
             !has(PART_DSP, DSP_NEWEST) && !has(PART_DESCRIBE, DESCRIBE_NEWEST),
             "the recipe has no mapping for a part of the row"
         );
-        let b = if has(PART_RECORDS, RECORDS_NEWEST) {
-            b.records(&KINDS_SHORTCUTS)
-        } else {
-            b
-        };
+        assert!(
+            !has(PART_RECORDS, RECORDS_NEWEST),
+            "the service has no record kind: it reads the tables of the module"
+        );
         let b = if has(PART_TICK, TICK_NEWEST) {
             b.tick()
         } else {
@@ -63,82 +60,54 @@ impl Recipe for ShortcutsRecipe {
 
 /// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/gen/keys.h>` has them.
 use dkrt_sdk::keys::{NO, TRK, YES};
-/// The suite loads a module at 0x4000 with an image of 0x4000 bytes.
-const BASE: usize = 0x4000;
 
-fn code(offset: usize) -> Option<ModuleFn> {
-    // SAFETY: a fake address, only compared and stored
-    Some(unsafe { core::mem::transmute::<usize, ModuleFn>(BASE + offset) })
+/// The entries of the modules' actions in the fake image (a module without records attaches at base 0), 0x40 bytes apart: `on`, `off`, `arg` of each.
+fn image(core: &mut FakeCore) {
+    core.set_tables(&[support::table()], 0);
+    let mut mem = core.mem.borrow_mut();
+    for (at, on, arg) in [
+        (0x100u32, 0x7000u32, 0x10u32),
+        (0x200, 0x7100, 0x20),
+        (0x300, 0x7200, 0x30),
+    ] {
+        mem.insert(at, 40);
+        mem.insert(at + 24, on);
+        mem.insert(at + 28, on + 0x10);
+        mem.insert(at + 36, arg);
+    }
 }
 
-fn shortcut(
-    init: &mut Init,
-    action: u32,
-    label: &'static [u8],
-    keys: [u32; 2],
-    on: Option<ModuleFn>,
-    arg: usize,
-) {
-    let d = ShortcutDef {
-        action,
-        label: label.as_ptr(),
-        keys: core::array::from_fn::<_, DEF_DEVICES, _>(|i| ShortcutKeys {
-            device: i as u32 + 1,
-            hold: keys[0],
-            press: keys[1],
-            count: 1,
-        }),
-    };
-    // the builder calls of the module's `init`, on the owner that the suite's driver started
-    let (core, ctx) = (init.core, init.ctx());
-    subject::<Shortcuts, _>(|s| unsafe {
-        let mut handle: *mut u8 = core::ptr::null_mut();
-        assert_eq!(s.builder().open(core, ctx, &mut handle), 0);
-        s.builder().bind(
-            core,
-            handle,
-            &d as *const ShortcutDef as *const u8,
-            on,
-            code(0x240),
-            arg as *mut u8,
-        )
-    });
+/// The module at selection index `sel` declares the action `name`, whose entry is at `at`, bound to TRK + `press`.
+fn declare(init: &mut Init, sel: u32, name: &str, at: u32, press: u32) {
+    header(
+        init.core,
+        sel,
+        &[trigger(name, at)],
+        &[binding(name, at + 0x20, TRK as u8, press as u16)],
+    );
 }
 
 fn a(init: &mut Init) {
-    shortcut(
-        init,
-        0x6869_6e74,
-        b"TRACK NAME HINT\0",
-        [TRK, YES],
-        code(0x200),
-        0x10,
-    );
+    declare(init, 0, "hint", 0x100, YES);
 }
 fn b(init: &mut Init) {
-    shortcut(init, 0x6f74_6865, b"OTHER\0", [TRK, NO], code(0x220), 0x20);
+    declare(init, 1, "other", 0x200, NO);
 }
-/// The keys of `a` with other texts and callbacks.
+/// The keys of `a` with another action.
 fn a2(init: &mut Init) {
-    shortcut(
-        init,
-        0x6869_6e32,
-        b"ANOTHER HINT\0",
-        [TRK, YES],
-        code(0x280),
-        0x30,
-    );
+    declare(init, 0, "hint2", 0x300, YES);
 }
-/// No `on` callback: the commit refuses it.
-fn bad(init: &mut Init) {
-    shortcut(init, 0x6261_6400, b"BAD\0", [TRK, YES], None, 0);
+/// A record of a kind no service owns: the commit refuses it.
+fn stray_record(init: &mut Init) {
+    init.record(0x7fff, &[0; 8]);
 }
 
-/// The table: its size, and for each binding the owner, the keys, whether it is disabled, the action hash, the first four characters of the label, the argument and the callbacks.
+/// The service's own view: the actions and the table of bindings: its size, and for each binding the owner, the keys, whether it is disabled, the action hash, the first four
+/// characters of the label, the argument and the callbacks.
 fn table(_core: &FakeCore) -> Vec<u32> {
     subject::<Shortcuts, _>(|s| {
-        let t = s.table();
-        let mut v = vec![t.len() as u32];
+        let t = s.bindings();
+        let mut v = vec![s.actions().len() as u32, t.count() as u32];
         for i in 0..dkrt_svc_shortcuts::bindings::MAX_BINDINGS {
             if let Some(b) = t.get(i) {
                 v.extend([
@@ -173,9 +142,9 @@ fn fixture(device: u32) -> Fixture {
     Fixture {
         name: "shortcut-demo",
         device,
-        service: dkrt_sdk::records::SERVICE_SHORTCUT,
-        kinds: &KINDS_SHORTCUTS,
-        image: |core| core.set_tables(&[support::table()], 0),
+        service: 0,
+        kinds: &[],
+        image,
         state: table,
         a: module(0, a),
         b: module(1, b),
@@ -194,10 +163,10 @@ fn fixture(device: u32) -> Fixture {
             ("dsp", "a shortcut has no DSP section"),
             ("settings", "a load writes no setting"),
         ],
-        bad: module(2, bad),
-        // none: `check` refuses a full table, and `apply_record` has no other limit
+        bad: module(2, stray_record),
+        // none: the service has no `apply`, so no refusal comes after a write
         bad_late: None,
-        rules: true,
+        rules: false,
         parked_knobs: None,
     }
 }
@@ -209,18 +178,23 @@ fn the_shortcuts_service_passes_the_contract_on_every_profile() {
     }
 }
 
-/// The queued `on` and `off` calls only run in the UI pass, and the commit and apply only through the records part: the file must adopt both.
+/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no records part.
 #[test]
-fn the_file_adopts_the_records_and_tick_parts() {
+fn the_file_adopts_the_tick_and_query_parts_and_no_records_part() {
     use dkrt_abi::provider::{
-        check, PartLookup, PART_RECORDS, PART_TICK, RECORDS_NEWEST, TICK_NEWEST,
+        check, PartLookup, PART_QUERY, PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST,
+        TICK_NEWEST,
     };
     // SAFETY: the row is a static of this binary
     let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
-    for (tag, newest) in [(PART_RECORDS, RECORDS_NEWEST), (PART_TICK, TICK_NEWEST)] {
+    for (tag, newest) in [(PART_TICK, TICK_NEWEST), (PART_QUERY, QUERY_NEWEST)] {
         assert!(
             matches!(row.part(tag, newest), PartLookup::Found { .. }),
             "part {tag}"
         );
     }
+    assert!(!matches!(
+        row.part(PART_RECORDS, RECORDS_NEWEST),
+        PartLookup::Found { .. }
+    ));
 }

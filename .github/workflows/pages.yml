@@ -35,6 +35,9 @@ jobs:
         with:
           install: false
       - run: mise install rust node pnpm "aqua:WebAssembly/binaryen"
+      # CI publishes the core objects of a merge to the `objects` branch (ci.yml, job objects-publish); the site build reads them from there
+      - name: Wait for the objects of this commit
+        run: node tools/nx/check-objects-published.mjs --wait 5400
       - uses: astral-sh/setup-uv@v10.3.3
       - run: rustup target add wasm32-unknown-unknown --toolchain 1.98.1
       - name: Fetch Rust crates
@@ -65,7 +68,8 @@ jobs:
         with:
           path: .nx/cache
           key: ${{ steps.gcc-wasm.outputs.cache-primary-key }}
-      - run: pnpm --filter @digi/web build
+      # through Nx, so the graph's dependsOn (the SDK docs from @digi/sdkdocs:docs) runs before the site build
+      - run: pnpm nx:pilot run @digi/web:build
         env:
           DIGI_SITE_ORIGIN: https://eleklabs.github.io
           DIGI_SITE_BASE: /digikit

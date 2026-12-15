@@ -185,4 +185,4 @@ const main = async () => {
 };
 
 // not a top-level await: test-subset.mjs imports this file
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();

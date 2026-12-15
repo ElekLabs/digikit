@@ -1,7 +1,7 @@
 // The log store: what it keeps, what a query shows, and what a subscriber is told.
 import { expect, test } from 'vitest';
-import { LogStore } from '../src/log/log-store';
-import type { LogInput } from '../src/log/log-entry';
+import { LogStore } from '../src/log/log-store.ts';
+import type { LogInput } from '../src/log/log-entry.ts';
 
 const input = (over: Partial<LogInput> = {}): LogInput => ({ source: 'transfer', level: 'info', text: 'x', ...over });
 

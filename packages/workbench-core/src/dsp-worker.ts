@@ -5,7 +5,7 @@
 // the link; nothing else runs here (PCM goes straight to the audio worklet
 // through `pcmPort`, statistics to the page as `stats` messages).
 import { createDspSide, type FastDefault, type FastRegions } from './split-session.ts';
-import { pcmMetrics } from './runtime/runtime-metrics';
+import { pcmMetrics } from './runtime/runtime-metrics.ts';
 
 export interface DspStart {
   type: 'start';

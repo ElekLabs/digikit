@@ -1,11 +1,12 @@
 //! `StockKeys`: the stock key combinations of each device, read from `devices/<device>-keys.toml` (docs/plans/shortcuts.md section 6). The one reader of those files: the
-//! key groups a module's `[[shortcut]]` press can name (`group:track`) and the check of a declared binding against the combinations the firmware already uses.
+//! key groups of a device (`group_range`, which `patchkit gen` writes into the device profile for the runtime) and the check of a declared binding against the combinations the firmware already uses.
 //!
 //! A key label of the files (`TRIG 1`, `FUNC`, `TRIG` for the page key) names a logical key by [`logical_key`]; a label no logical key has (an encoder turn, a push, a key the
 //! SDK does not name) can never clash with a module's binding, so the check leaves it out.
 
 use crate::error::*;
 use dkrt_sdk::key_pair::KeyPair;
+use dkrt_sdk::key_range::KeyRange;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -181,6 +182,24 @@ impl StockKeys {
             .map(Vec::as_slice)
     }
 
+    /// The logical keys of group `name` on `device` as one range: the first key and how many. `Ok(None)` when the device has no such group; an error when a key of the group is no
+    /// logical key or the keys are not consecutive (a range is the one shape a binding's press has).
+    pub fn group_range(&self, device: &str, name: &str) -> Result<Option<KeyRange>> {
+        let Some(labels) = self.group(device, name) else {
+            return Ok(None);
+        };
+        let keys: Option<Vec<u8>> = labels.iter().map(|l| logical_key(l)).collect();
+        let keys = keys.filter(|k| !k.is_empty()).ok_or_else(|| {
+            err!("press group {name} on {device}: a key of the group is no logical key")
+        })?;
+        if keys.windows(2).any(|w| w[1] != w[0] + 1) {
+            return Err(err!(
+                "press group {name} on {device}: the keys are not consecutive logical keys"
+            ));
+        }
+        Ok(Some(KeyRange::new(keys[0], keys.len() as u8)))
+    }
+
     /// The logical keys a hold or press entry of a combination names: a label, or `group:<name>`; empty for what no logical key names (`turn:...`, an encoder).
     fn keys_of(&self, device: &DeviceKeys, entry: &str) -> Vec<u8> {
         match entry.strip_prefix("group:") {
@@ -278,6 +297,29 @@ context = "global"
         assert!(logical_key("TRIG1").is_some_and(|k| k > 1));
         assert_eq!(logical_key("ENCODER A push"), None);
         assert_eq!(logical_key("turn:ENCODER A"), None);
+    }
+
+    #[test]
+    fn a_group_is_the_range_of_its_consecutive_logical_keys() {
+        let s = stock();
+        let first = logical_key("TRIG1").unwrap();
+        assert_eq!(
+            s.group_range("da", "track").unwrap(),
+            Some(KeyRange::new(first, 3))
+        );
+        assert_eq!(s.group_range("da", "other").unwrap(), None, "no such group");
+        assert_eq!(s.group_range("elsewhere", "track").unwrap(), None);
+        // TRIG 1 and TRIG 3 skip TRIG 2, and an encoder is no logical key: a range cannot name either
+        let gap = StockKeys::from_texts(&[(
+            "gap",
+            1,
+            "[[group]]\nname = \"g\"\nkeys = [\"TRIG 1\", \"TRIG 3\"]\n[[group]]\nname = \"e\"\nkeys = [\"ENCODER A push\"]\n",
+        )])
+        .unwrap();
+        let e = gap.group_range("gap", "g").unwrap_err();
+        assert!(e.0.contains("not consecutive"), "{}", e.0);
+        let e = gap.group_range("gap", "e").unwrap_err();
+        assert!(e.0.contains("no logical key"), "{}", e.0);
     }
 
     #[test]

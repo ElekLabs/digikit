@@ -1,11 +1,11 @@
 // The operations of a flash (firmware-flow.ts `FlowOps`) over the app's MIDI port: the selected target's transport sends the messages, the
 // port list tells when the device has gone and come back, and the session asks it afterwards. Used by the page in both apps.
-import type { TransferApp } from '../transfer/app';
-import type { FirmwareEnv } from './env';
-import { askSession } from './firmware-ask';
-import type { Answer } from './firmware-core';
-import type { FlowOps, RpcOps } from './firmware-flow';
-import { pause } from './pause';
+import type { TransferApp } from '../transfer/app.ts';
+import type { FirmwareEnv } from './env.ts';
+import { askSession } from './firmware-ask.ts';
+import type { Answer } from './firmware-core.ts';
+import type { FlowOps, RpcOps } from './firmware-flow.ts';
+import { pause } from './pause.ts';
 
 export function createFirmwareOps(env: FirmwareEnv, transfer: TransferApp) {
   const { portTransport, releasePort, selectTarget, session, target } = transfer.target;

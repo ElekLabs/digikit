@@ -110,8 +110,13 @@ fn machine_keys_of_file(f: &[u8], out: &mut [u32; 8]) -> usize {
         be(dkheader::H_KEYS_OFF as usize),
         be(dkheader::H_KEYS_SIZE as usize),
     );
-    dkrt_abi::keys::keys_of(
-        &f[off..off + len],
+    let (count, payload) = dkheader::PackageHeader::parse(&f[off..off + len])
+        .unwrap()
+        .items(dkheader::tag::KEYS)
+        .unwrap();
+    dkrt_abi::keys::keys_in(
+        payload,
+        count,
         dkheader::SERVICE_MACHINE,
         dkheader::KIND_MACHINE,
         out,

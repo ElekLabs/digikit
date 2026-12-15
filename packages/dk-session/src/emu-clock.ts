@@ -211,13 +211,9 @@ export function steppedClock(
  */
 export function emulatedProbe(
   clock: Pick<Clock, 'now'>,
-  defaultMs = PROBE_EMULATED_MS,
   { closedReason }: Pick<GuardOptions, 'closedReason'> = {},
 ): EmulatedProbe {
-  return async <T>(
-    run: (limit: { signal: AbortSignal; ms: number }) => Promise<T>,
-    emulatedMs: number = defaultMs,
-  ): Promise<T> => {
+  return async <T>(run: (limit: { signal: AbortSignal; ms: number }) => Promise<T>, emulatedMs: number): Promise<T> => {
     const ctl = new AbortController();
     let live = true;
     const watch = (async () => {

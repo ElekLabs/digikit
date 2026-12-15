@@ -1,4 +1,5 @@
 import type { ListItem, PhrasingContent, RootContent } from 'mdast';
+import { areaTierOf, frontMatter } from './front-matter.ts';
 import type { HeaderDoc } from './header-doc.ts';
 import { relativeLink } from './linker.ts';
 import { printMarkdown } from './markdown-text.ts';
@@ -37,15 +38,19 @@ export function renderRootIndex(headers: readonly HeaderDoc[], title: string, su
       bullets(pages.map((h) => pageItem('index.md', h))),
     );
   }
-  return printMarkdown(nodes);
+  return `${frontMatter({ title, order: 0, kind: 'overview' })}${printMarkdown(nodes)}`;
 }
 
 /** `<folder>/index.md`: a breadcrumb back to the root, then the folder's pages with their summaries. */
-export function renderFolderIndex(folder: string, pages: readonly HeaderDoc[]): string {
+export function renderFolderIndex(folder: string, pages: readonly HeaderDoc[], order = 1): string {
   const from = `${folder}/index.md`;
-  return printMarkdown([
-    { type: 'paragraph', children: [link(relativeLink(from, 'index.md'), 'SDK'), text(` > ${folderLabel(folder)}`)] },
-    heading(1, [text(folderLabel(folder))]),
-    bullets(pages.map((h) => pageItem(from, h))),
-  ]);
+  const front = frontMatter({ title: folderLabel(folder), ...areaTierOf(folder), order, kind: 'index' });
+  return (
+    front +
+    printMarkdown([
+      { type: 'paragraph', children: [link(relativeLink(from, 'index.md'), 'SDK'), text(` > ${folderLabel(folder)}`)] },
+      heading(1, [text(folderLabel(folder))]),
+      bullets(pages.map((h) => pageItem(from, h))),
+    ])
+  );
 }
