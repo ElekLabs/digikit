@@ -12,9 +12,10 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock, encoder, waitClock } from '@digi/test-support';
+import { ENCODER, enc } from './overlay-screen.ts';
 import { afterAll, expect, test } from 'vitest';
 
-// A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
+// A click on SHOT's SMP encoder (D on every device: the overlay page's binding) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
 // service's: the peer-audio file takes the key hook of SourcePageView and the turn hook of its handler, and the click detector (services/machines/src/slots) ends the flow on a
 // turn, a mode key or a release. Only the firmware shows that the hooks reach the page: which view is on top comes from the view observer (VIEW_CHANGED), never from a screen hash,
 // and SMP is the sound object's stored word. The pool is empty on this card: the list opens with 16 unused slots, and a pick fills slot 1 from a file of the store.
@@ -70,9 +71,9 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
     const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
     expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
-    // The SMP encoder: the knob position is the SYN knob number, A is position 0.
-    const smpPush = `PUSH ${'ABCDEFGH'[smpPosition]}`;
-    const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
+    // The SMP encoder is the one the overlay page binds; smpPosition is only where the word is stored.
+    const smpPush = `PUSH ${'ABCDEFGH'[ENCODER.smp]}`;
+    const smpEnc = enc(ENCODER.smp);
 
     await withViewObserver(dk, events, async (base, generation) => {
       const watch: ViewWatch = viewWatch(dk, generation);

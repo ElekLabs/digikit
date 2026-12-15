@@ -48,12 +48,10 @@ impl<'a> SourcePages<'a> {
         }
     }
 
-    /// The parameter code of knob `knob` on page `page` of type `ty`: `None` on the stock page (the firmware's own code) and where the type has no such page. A knob the page does
+    /// The parameter code of knob `knob` on page `page` of type `ty`: `None` where the type has no such page (the firmware's own code: a stock type's first page, or a module without an overlay page 0). Page 0 of a module is its stock-overlay page, so its bindings decide
+    /// the knobs of the stock page, as they do through the table on a device with page rows (an overlay page). A knob the page does
     /// not bind answers `Some(0)`, as the table's own mapping does.
     pub fn code(&self, ty: i32, page: u32, knob: u32) -> Option<i32> {
-        if page == 0 {
-            return None;
-        }
         self.table
             .lookup(page, ty)
             .map(|p| p.encoder_code(knob))

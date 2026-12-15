@@ -88,6 +88,8 @@ pub(crate) struct Window {
     has_next: bool,
     /// The client went away while Pending: the end of the job ends in Idle.
     abandon: bool,
+    /// The asks of a window the backing cannot serve (it has no `dkpool_window_step`).
+    unserved: u32,
 }
 
 const WINDOW0: Window = Window {
@@ -98,6 +100,7 @@ const WINDOW0: Window = Window {
     next: REQ0,
     has_next: false,
     abandon: false,
+    unserved: 0,
 };
 
 /// The peak windows of the owner, one per client.
@@ -468,7 +471,22 @@ impl PeakWindows {
         }
         let hook = match pool.window_step() {
             Some(h) => h,
-            None => return E_CONTRACT,
+            None => {
+                // a backing without windows is a missing implementation, not an empty answer: log it (the first ask, then every 64th) and answer E_CONTRACT
+                let w = &mut self.win[c];
+                if w.unserved % 64 == 0 {
+                    // SAFETY: the core's log call
+                    unsafe {
+                        core.log(
+                            dkrt_sdk::logk::POOL_NO_WINDOW,
+                            dkrt_sdk::logk::F_ERROR,
+                            [(c as u32) << 8 | index, w.unserved + 1, 0, 0, 0],
+                        )
+                    };
+                }
+                w.unserved = w.unserved.wrapping_add(1);
+                return E_CONTRACT;
+            }
         };
         let h = match tracks.core().peak_handle(c, index as usize, token) {
             Ok(h) => h,

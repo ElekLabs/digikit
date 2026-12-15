@@ -1,17 +1,17 @@
 import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
-import { overlayAt } from './overlay-screen.ts';
+import { ENCODER, overlayAt } from './overlay-screen.ts';
 import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, secondPageRig, sourceView, tap } from './second-page-rig.ts';
 
 // SHOT's wave page is the second page of the SRC view on the Syntakt, as on the other devices. The firmware has one view for every track: the machines service writes its page
 // count from the machine type of the current track (`SourcePages`) and answers the knob codes of the second page. Written, not run: batch with the device runs of the pages work.
 // The first page is the stock SYN page with SHOT's overlay (two frames, overlay-screen.ts); the wave page is a wide canvas without it, so "the overlay is gone" is how the test
-// tells the wave page is drawn. The knob of SHOT's START sits at ENC C on the first page and at ENC E on the wave page, END at ENC D and ENC H: a turn that reaches the wrong
-// page's code moves the wrong word.
+// tells the wave page is drawn. The first page's knobs are the bindings of SHOT's overlay page (ENC B PLAY, D SMP, E START, H END, as on the other devices) and the wave page binds START to ENC E and END to ENC H: a turn that
+// reaches the wrong page's code, or the stock layout, moves the wrong word.
 
 describeOn('st', 'SHOT second page on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT second page');
@@ -54,7 +54,31 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
     });
   });
 
-  test('a turn on the wave page changes the wave page parameter, not the first page one', async () => {
+  test('the first page knobs are the overlay bindings: B turns PLAY, D SMP, E START, H END', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
+      await stableFrameHash(rt);
+      const view = await sourceView(rt, base.object);
+      await pageTo(rt, view, 0);
+      await settled(rt, (s) => overlayAt(s) !== undefined, 'the first page is drawn');
+      const turns = scheduledTurns(rt.session, rt.clock);
+      const all = ['smp', 'start', 'end', 'play'] as const;
+      const read = async () => Promise.all(all.map((k) => word(SHOT_TRACK, POSITION[k])));
+      // END starts at its maximum, so it turns down; the others turn up (PLAY and SMP have small ranges, a unit step moves them by one)
+      const turn = { play: 1, smp: 1, start: 1, end: -1 } as const;
+      for (const k of ['play', 'smp', 'start', 'end'] as const) {
+        const before = await read();
+        await turns.burst(enc(ENCODER[k]), 1, turn[k]);
+        await pollEmulated(rt.session, async () => (await read())[all.indexOf(k)]!, (n) => n === before[all.indexOf(k)]! + turn[k], { emulatedMs: 4000, message: `ENC ${'ABCDEFGH'[ENCODER[k]]} moves ${k.toUpperCase()}` });
+        const after = await read();
+        all.forEach((other, i) => {
+          if (other !== k) expect(after[i], `a turn of ${k.toUpperCase()} leaves ${other.toUpperCase()}`).toBe(before[i]);
+        });
+      }
+    });
+  });
+
+  test('a turn on the wave page changes the wave page parameter and no other', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
       await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
@@ -64,14 +88,59 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const start0 = await word(SHOT_TRACK, POSITION.start);
       const play0 = await word(SHOT_TRACK, POSITION.play);
       const turns = scheduledTurns(rt.session, rt.clock);
-      // ENC E is START on the wave page and PLAY on the first page
+      // ENC E is START on the wave page; PLAY (ENC B on the first page) is not touched
       await turns.burst(enc(WAVE_ENCODER.start), 1, 1);
       await pollEmulated(rt.session, () => word(SHOT_TRACK, POSITION.start), (n) => n === start0 + 1, { emulatedMs: 4000, message: 'START moves' });
-      expect(await word(SHOT_TRACK, POSITION.play), 'PLAY (the first page parameter of that knob) stays').toBe(play0);
+      expect(await word(SHOT_TRACK, POSITION.play), 'PLAY stays').toBe(play0);
       const end0 = await word(SHOT_TRACK, POSITION.end);
       // END starts at its maximum, so the turn goes down
       await turns.burst(enc(WAVE_ENCODER.end), 1, -1);
       await pollEmulated(rt.session, () => word(SHOT_TRACK, POSITION.end), (n) => n === end0 - 1, { emulatedMs: 4000, message: 'END moves' });
+    });
+  });
+
+  /** The wave page's plot: the row with the centre line, then the columns that have lit pixels at least 4 rows above and at least 4 rows below it. Markers are two columns; a drawn waveform is many. */
+  const plotColumns = (screen: boolean[][]) => {
+    const lit = (y: number) => screen[y]!.filter(Boolean).length;
+    let centre = 0;
+    for (let y = 0; y < 40; y++) if (lit(y) > lit(centre)) centre = y;
+    let above = 0;
+    let below = 0;
+    for (let x = 0; x < screen[0]!.length; x++) {
+      if (screen.slice(Math.max(0, centre - 14), centre - 3).some((row) => row[x])) above++;
+      if (screen.slice(centre + 4, centre + 15).some((row) => row[x])) below++;
+    }
+    return { above, below };
+  };
+
+  test('the wave page draws the loaded sample: peaks above and below the centre line', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, base }) => {
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
+      await stableFrameHash(rt);
+      const view = await sourceView(rt, base.object);
+      await pageTo(rt, view, 1);
+      // the Syntakt's overview is the entry loaded last, asked again until it is this one's: a flat line is the failure
+      const screen = await settled(rt, (s) => { const c = plotColumns(s); return c.above >= 10 && c.below >= 10; }, 'the plot has peaks above and below the centre line');
+      expect(plotColumns(screen).above).toBeGreaterThanOrEqual(10);
+    });
+  });
+
+  test('ZOOM (ENC G, a local control of the wave page) turns on the Syntakt and repaints the readout', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, base }) => {
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
+      await stableFrameHash(rt);
+      const view = await sourceView(rt, base.object);
+      await pageTo(rt, view, 1);
+      await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
+      const before = await grid(rt.session);
+      const turns = scheduledTurns(rt.session, rt.clock);
+      // the readout sits under the plot at the right: it is the part of the screen below the centre line's plot rows, right of the labels
+      const readout = (s: boolean[][]) => area(s, 64, 40, 64, 24);
+      await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
+      const zoomed = await settled(rt, (s) => readout(s) !== readout(before), 'a turn of ZOOM changes the readout');
+      await turns.burst(enc(WAVE_ENCODER.zoom), 1, -4);
+      await settled(rt, (s) => readout(s) === readout(before), 'turning back restores x1.0');
+      expect(readout(zoomed)).not.toBe(readout(before));
     });
   });
 

@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { POSITION, SHOT_TRACK, secondPageRig, tap } from './second-page-rig.ts';
 
-// An LFO whose destination is a wave page parameter of a SHOT track moves that parameter and not the first page's one of the same knob. The wave page's codes are the codes of
+// An LFO whose destination is a wave page parameter of a SHOT track moves that parameter and not another. The wave page's codes are the codes of
 // SHOT's own parameter rows (the page binds START and END, which the first page holds too), so the LFO's destination list and the CC mapping, both keyed by code, need no change
 // (finding 200; statically the rows are in the table: `ck_native` refuses a binding to a parameter the machine does not own). Only the firmware shows that the LFO reaches the
 // word. Written, not run: the destination is chosen by the LFO's DEST control (CC 105 of LFO 1, the array index of the destination word, and DEPTH CC 109; services/lfo/tests/shapes/lfo-rig.ts).

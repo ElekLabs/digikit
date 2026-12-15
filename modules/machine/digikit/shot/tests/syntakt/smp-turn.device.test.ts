@@ -13,7 +13,7 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, scheduledTurns } from '@digi/test-support';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { BOX, overlayAt } from './overlay-screen.ts';
+import { BOX, ENCODER, enc, overlayAt } from './overlay-screen.ts';
 import { afterAll, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
@@ -71,7 +71,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     const smpPosition = profile.modules!.knobs!.param_slots![0]!;
     const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
     expect(await smpOf(), 'SHOT starts with its default SMP').toBe(0);
-    const smpEnc = `ENC ${'ABCDEFGH'[smpPosition]}`;
+    const smpEnc = enc(ENCODER.smp); // the overlay's bindings decide the knob (D); smpPosition is only where the word is stored
 
     await withViewObserver(dk, events, async () => {
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);

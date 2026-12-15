@@ -180,8 +180,7 @@ pub unsafe fn click_tick(run: impl FnOnce(Click)) {
 pub unsafe extern "C" fn dks_page_turn(view: *const u8, ev: *const u8) -> u32 {
     match crate::DK_SVC_OWNER.with(|m| m.clicks().page_turn_input(view, ev)) {
         Some(()) => {
-            // the peer-audio file has no native pages (the click is its only page hook)
-            #[cfg(not(feature = "peer-audio"))]
+            // a native page's LOCAL binding (a wave page's ZOOM) turns on every device, whichever file holds the hook
             if crate::native::turn(view, ev) != 0 {
                 return 1;
             }

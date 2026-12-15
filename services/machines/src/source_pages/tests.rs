@@ -92,13 +92,18 @@ fn sync_sets_the_count_of_the_track_and_clamps_the_page() {
 }
 
 #[test]
-fn the_codes_are_the_pages_own_and_the_stock_page_answers_none() {
+fn the_codes_are_the_pages_own_and_a_stock_type_answers_none() {
     let t = table();
     let pages = SourcePages::new(&t);
     assert_eq!(
         pages.code(MODULE, 0, 4),
+        Some(41),
+        "the overlay page's bindings decide the stock page's knobs"
+    );
+    assert_eq!(
+        pages.code(STOCK, 0, 4),
         None,
-        "the stock page keeps the firmware's codes"
+        "a stock type keeps the firmware's codes"
     );
     assert_eq!(pages.code(MODULE, 1, 4), Some(41));
     assert_eq!(pages.code(MODULE, 1, 7), Some(42));
@@ -153,19 +158,15 @@ fn one_declaration_gives_the_same_pages_and_codes_on_every_flow() {
     let pair = t.page_count(MODULE as u32, 1);
     // the flow of a device with a live count: the same declaration through `SourcePages`
     assert_eq!(pages.count(MODULE), pair, "the same page count");
-    for knob in 0..8 {
-        let through_table = t.code(
-            &TableView {
-                index: 1,
-                ty: MODULE,
-            },
-            knob,
-        );
-        assert_eq!(
-            pages.code(MODULE, 1, knob),
-            Some(through_table),
-            "knob {knob}: the same code"
-        );
+    for index in 0..2 {
+        for knob in 0..8 {
+            let through_table = t.code(&TableView { index, ty: MODULE }, knob);
+            assert_eq!(
+                pages.code(MODULE, index, knob),
+                Some(through_table),
+                "page {index} knob {knob}: the same code"
+            );
+        }
     }
     // a stock type: the table passes the stock mapper (-1), the live count shows its one page and answers none
     assert_eq!(

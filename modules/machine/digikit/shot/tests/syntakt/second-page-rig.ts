@@ -4,11 +4,12 @@ import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-sessi
 import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/test-support';
+import { enc } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -29,8 +30,8 @@ export const tap = { holdMs: 40, until: { drained: true } } as const;
 const profile = deviceProfile(device);
 const slots = profile.modules!.knobs!.param_slots!;
 export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play: slots[3]! } as const;
-export const WAVE_ENCODER = { start: 4, end: 7 } as const;
-export const enc = (position: number) => `ENC ${'ABCDEFGH'[position]}`;
+export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
+export { enc };
 
 export function secondPageRig(name: string) {
   let dir: string | undefined;
@@ -51,6 +52,9 @@ export function secondPageRig(name: string) {
       async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack });
         dir = made.dir;
+        // pool slots 0 and 1 name the store file, so the wave page has a sample to draw
+        const hex = Buffer.from('second-page-fixture').toString('hex');
+        seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex], [`${shot}/pool.1`, hex]]);
         return made.card;
       },
     },

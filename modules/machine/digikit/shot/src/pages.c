@@ -218,7 +218,9 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     const dk_sample_peak *window = 0;
     unsigned count = 0;
     /* A pixel that covers less than one overview bin needs the detail window; until it is ready the overview is stretched. */
-    if (real && span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH)
+    int needs_window =
+        real && span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH;
+    if (needs_window)
         window =
             sample_view_window(&shot_samples, slot, info.token, first, span, PLOT_WIDTH, &count);
     const dk_sample_peak *prev = 0;
@@ -230,7 +232,9 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    c->text(58, 47, "ZOOM");
+    /* A backing that cannot serve a window (a missing implementation, logged by the samples service) shows it instead of a flat line. */
+    c->text(58, 47,
+            needs_window && sample_view_window_failed(&shot_samples) ? "NO DETAIL" : "ZOOM");
     zoom_number(c, 135, 41, ratio);
 }
 

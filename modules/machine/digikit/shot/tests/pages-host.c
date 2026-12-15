@@ -38,10 +38,13 @@ int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t i, uint32_t token, void
     assert(cap == DK_SAMPLE_PEAK_BINS * sizeof(dk_sample_peak));
     queries++;
     if (!available)
-        return DK_SAMPLE_E_READ;
+        return peaks_error;
     memset(out, 0, cap);
     return 512;
 }
+static int32_t peaks_error = DK_SAMPLE_E_READ;
+static int window_fail,
+    no_detail; /* window_fail: the backing has no window; no_detail: the page said NO DETAIL */
 static unsigned window_calls, window_ready_after = 2, window_columns, window_first, window_span;
 static int window_hold; /* 1: new windows stay pending */
 int32_t dk_sample_pool_peaks_window(dk_sample_pool *pool, uint32_t i, uint32_t token,
@@ -52,6 +55,8 @@ int32_t dk_sample_pool_peaks_window(dk_sample_pool *pool, uint32_t i, uint32_t t
     (void)i;
     assert(token == current_token && columns == 95 && cap >= columns * sizeof(dk_sample_peak));
     window_calls++;
+    if (window_fail)
+        return DK_SAMPLE_E_CONTRACT;
     window_first = first;
     window_span = frames;
     window_columns = columns;
@@ -74,6 +79,8 @@ static void text(int32_t x, int32_t y, const char *s)
         if (!strcmp(s, "END"))
             assert(x == 87);
     }
+    if (!strcmp(s, "NO DETAIL"))
+        no_detail++;
     if (!strcmp(s, "EMPTY"))
         empty++;
     if (x < 22 &&
@@ -310,5 +317,28 @@ int main(void)
         assert(bitmap[47][x] == 1);
     for (int x = 12; x <= 19; x++)
         assert(bitmap[47][x] == 0);
+    /* A window the backing cannot serve is said on the page (the samples service logs it), not drawn as a flat line; one that answers again clears it. */
+    window_fail = 1;
+    no_detail = 0;
+    shot_range_draw(&canvas, &f);
+    assert(no_detail == 1);
+    window_fail = 0;
+    shot_range_draw(&canvas, &f);
+    assert(no_detail == 1);
+    /* A backing that answers E_CHANGED (the overview is another entry's, a recount is queued) or E_BUSY is asked again at the next draw; a hard error stays cached for the token. */
+    available = 0;
+    current_token = 9;
+    unsigned before = queries;
+    peaks_error = DK_SAMPLE_E_CHANGED;
+    shot_range_draw(&canvas, &f);
+    shot_range_draw(&canvas, &f);
+    assert(queries == before + 2);
+    peaks_error = DK_SAMPLE_E_BUSY;
+    shot_range_draw(&canvas, &f);
+    assert(queries == before + 3);
+    peaks_error = DK_SAMPLE_E_READ;
+    shot_range_draw(&canvas, &f);
+    shot_range_draw(&canvas, &f);
+    assert(queries == before + 4);
     return 0;
 }

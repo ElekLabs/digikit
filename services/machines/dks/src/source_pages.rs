@@ -87,7 +87,7 @@ pub unsafe fn code(view: *const u8, knob: u32) -> i32 {
         .unwrap_or(-1)
 }
 
-/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (the first page, or a view that is not the source page). On a
+/// The code of knob `knob` for the multi-track edit of track `track` (`mf_multi_hook`): -1 resumes the stock lookup (a view that is not the source page, or a first page the track's type has no overlay for). On a
 /// later page the track gets that page's code of its own machine type; a track whose type has no such page gets `SourcePages::SKIP` (0): the firmware's multi-track loop (FUN_4003b016, `tst`/`beq` at 0x4003b0ee after its slot-28 call) skips a track whose code is 0.
 #[no_mangle]
 pub unsafe extern "C" fn dks_multi_code(
@@ -100,10 +100,14 @@ pub unsafe extern "C" fn dks_multi_code(
         return -1;
     }
     let page = word(view, VIEW_PAGE);
-    if page == 0 {
-        return -1;
-    }
     let ty = track_type(word(view, VIEW_SOUNDS), track);
+    if page == 0 {
+        // the first page: a track whose module declares an overlay page 0 takes its bindings, any other track resumes the stock lookup
+        return crate::DK_SVC_OWNER
+            .with(|m| SourcePages::new(m.pages()).code(ty, 0, knob))
+            .flatten()
+            .unwrap_or(-1);
+    }
     crate::DK_SVC_OWNER
         .with(|m| SourcePages::new(m.pages()).multi_code(ty, page, knob))
         .unwrap_or(SourcePages::SKIP)

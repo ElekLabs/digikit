@@ -1,5 +1,8 @@
-// The overlay of SHOT's controls page on the screen (sdk/include/dk/page/widgets.h): the tune box at the canvas origin and the slot box 76 px right of it, both 22 x 17. The tune
+// The overlay of SHOT's controls page on the screen (sdk/include/dk/page/widgets.h): the tune box on cell A and the slot box on cell D (76 px right of it), both 22 x 17. The tune
 // box is a solid frame; the slot box is solid for a slot that holds a sample and dotted (every second pixel of its frame) for an empty one.
+/** The encoders SHOT's controls page binds (src/module.c dk_machine_page_bind), the stock SRC knob layout of every device: TUNE A, PLAY B, SMP D, START E, END H. The overlay draws its boxes on the cells of these encoders (the slot box on D, 76 px right of the tune box on A). */
+export const ENCODER = { tune: 0, play: 1, smp: 3, start: 4, end: 7 } as const;
+export const enc = (position: number) => `ENC ${'ABCDEFGH'[position]}`;
 export const BOX = { w: 22, h: 17, slotDx: 76 } as const;
 
 export interface Spot {
