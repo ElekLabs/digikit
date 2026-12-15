@@ -139,7 +139,7 @@ void dk_machine_param_set_latched(dk_param *prm);
  *
  * @param prm
  * @param role
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_set_role(dk_param *prm, uint32_t role);
