@@ -4,7 +4,7 @@ import { memoryQueryService, type MemoryQueryService } from '@digi/module-ui';
 import { crc32 } from './dkp-spans';
 import { ProjectManager } from './gen/project_manager_pb.js';
 
-export const schema = { module: 'digikit/project-manager', name: 'Project manager', version: 2, settings: [] } as const;
+export const schema = { module: 'digikit/project-manager', name: 'Project manager', version: 1, settings: [] } as const;
 
 const PAGE = 16;
 /** The settings of one reply. */

@@ -6,13 +6,15 @@ import {
   createMemoryModuleChannel,
   createModuleClient,
   memoryQueryService,
+  type ServiceHandlers,
 } from '@digi/module-ui';
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { ProjectManager } from '../workbench/gen/project_manager_pb.js';
+import { handlersFor } from './handlers';
 import { projectFileName } from '../workbench/project-file';
 
-type Handlers = Parameters<typeof memoryQueryService<typeof ProjectManager>>[1];
+type Handlers = Partial<ServiceHandlers<typeof ProjectManager>>;
 
 /** Two projects whose files are 1000 and 20 bytes: the first needs two pages of 768 bytes. */
 const files = new Map<number, Uint8Array>([
@@ -36,7 +38,7 @@ function open(extra: Partial<Handlers> = {}, counter = 5) {
     },
     ...extra,
   } as Handlers;
-  const service = memoryQueryService(ProjectManager, handlers);
+  const service = memoryQueryService(ProjectManager, handlersFor(ProjectManager, handlers));
   const { channel, inspect } = createMemoryModuleChannel(schema, { service });
   const host = document.createElement('div');
   document.body.append(host);
