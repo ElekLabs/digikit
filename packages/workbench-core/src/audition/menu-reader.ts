@@ -3,7 +3,7 @@
 // firmware builds from a text (every SETTINGS row, digikit's rows) keeps a copy-on-write string in the function's heap block; an item whose label function computes the text
 // (the PROJECT submenu's rows) has none: its label reads as undefined and only its position is known.
 import type { DkSession } from '@digi/dk-session';
-import type { MenuLayout } from '../data/workbench-devices';
+import type { MenuLayout } from '../data/workbench-devices.ts';
 import { COW_STRING_MAX, readCowString, u32 } from './cow-string.ts';
 
 export interface MenuRows {

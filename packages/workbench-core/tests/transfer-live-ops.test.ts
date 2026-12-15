@@ -2,16 +2,16 @@
 import { DkError, poolHash, SEL_CEIL, type DkInfoFull } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
-import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
-import { runtimeDeviceIds } from '../src/data/device-profiles';
+import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection.ts';
+import { runtimeDeviceIds } from '../src/data/device-profiles.ts';
 import {
   liveModules,
   mergeView,
   uncompiledModule,
   type TransferRow,
   type TransferView,
-} from '../src/modules/dktransfer';
-import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
+} from '../src/modules/dktransfer.ts';
+import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app.ts';
 import {
   LIVE_LABEL,
   liveActions,
@@ -22,11 +22,17 @@ import {
   reconcileLiveResults,
   serviceAction,
   type LiveResult,
-} from '../src/transfer/live-ops';
-import { NOT_IN_LIBRARY, groupRows, portLine, unusedServices, unusedServicesText } from '../src/transfer/pane-groups';
-import { setFitReader, type Short } from '../src/modules/fit';
-import { storageBar } from '../src/transfer/storage-bar';
-import { FakeHeaders } from '../src/modules/fake-headers';
+} from '../src/transfer/live-ops.ts';
+import {
+  NOT_IN_LIBRARY,
+  groupRows,
+  portLine,
+  unusedServices,
+  unusedServicesText,
+} from '../src/transfer/pane-groups.ts';
+import { setFitReader, type Short } from '../src/modules/fit.ts';
+import { storageBar } from '../src/transfer/storage-bar.ts';
+import { FakeHeaders } from '../src/modules/fake-headers.ts';
 
 /** The rows of these tests are built from manifests and never decode a file. */
 const headers = new FakeHeaders();
@@ -49,7 +55,7 @@ import {
   eventText,
   installOutcome,
   startProgress,
-} from '../src/transfer/transfer-core';
+} from '../src/transfer/transfer-core.ts';
 
 // neutral device ids from the device data: nothing here depends on which device it is
 const [DEV_A, DEV_B] = runtimeDeviceIds as readonly [string, string];

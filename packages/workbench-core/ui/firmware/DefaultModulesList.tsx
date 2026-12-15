@@ -1,6 +1,6 @@
 // The rows of the default modules of one device: a tick per entry and a note. The Default modules drop-down (DefaultModules.tsx) shows it.
 import { For, Show, type JSX } from 'solid-js';
-import { useFirmwareApp } from '../../src/transfer/app-context';
+import { useFirmwareApp } from '../../src/transfer/app-context.ts';
 import './default-modules.css';
 
 export default function DefaultModulesList(props: { device: string; note: string }): JSX.Element {

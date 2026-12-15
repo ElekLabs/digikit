@@ -1,7 +1,7 @@
 // The files port-uses.mjs reads, at a git ref or in the working tree: the ports/fw declarations and every candidate name in the tracked
 // files outside the declarations and the documentation (one `git grep`).
 import { spawnSync } from 'node:child_process';
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileAtRef } from './file-at-ref.mjs';
 import { ownerOf } from './device-owners.mjs';
@@ -107,18 +107,33 @@ export const usesSource = (root, ref) => {
     // a stale tracking ref lacks newer objects: fetch once and recheck before failing
     let missing = missingOf();
     if (missing.length && fetchStore()) missing = missingOf();
+    // An object the store does not hold yet is a local build (CI publishes it when the sidecar merges): the working tree's file stands.
+    const local = ref === undefined ? missing.filter((repoPath) => existsSync(join(root, repoPath))) : [];
+    missing = missing.filter((repoPath) => !local.includes(repoPath));
     if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
-    const grep = git('grep', '-a', '-o', '-n', '-E', TOKEN_PATTERN, tracking, '--', ...byStore.keys());
-    if (grep.status !== 0 && grep.status !== 1)
-      throw new Error(`git grep (objects store) failed: ${grep.stderr.trim()}`);
-    for (const line of grep.stdout.split('\n')) {
-      if (!line) continue;
-      const path = line.slice(tracking.length + 1);
-      const a = path.indexOf(':');
-      const b = path.indexOf(':', a + 1);
-      const repoPath = byStore.get(path.slice(0, a));
-      if (repoPath) hits.push({ file: repoPath, token: path.slice(b + 1) });
-    }
+    for (const [spec, repoPath] of byStore) if (local.includes(repoPath)) byStore.delete(spec);
+    const scan = (args, strip) => {
+      const grep = git('grep', '-a', '-o', '-n', ...args);
+      if (grep.status !== 0 && grep.status !== 1) throw new Error(`git grep (objects) failed: ${grep.stderr.trim()}`);
+      return grep.stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => {
+          const path = line.slice(strip);
+          const a = path.indexOf(':');
+          const b = path.indexOf(':', a + 1);
+          return { file: path.slice(0, a), token: path.slice(b + 1) };
+        });
+    };
+    if (byStore.size)
+      for (const { file, token } of scan(
+        ['-E', TOKEN_PATTERN, tracking, '--', ...byStore.keys()],
+        tracking.length + 1,
+      )) {
+        const repoPath = byStore.get(file);
+        if (repoPath) hits.push({ file: repoPath, token });
+      }
+    if (local.length) hits.push(...scan(['--no-index', '-E', TOKEN_PATTERN, '--', ...local], 0));
   }
   return { declarations, hits, generated: generatedOf(read(GENERATED_FILE)) };
 };

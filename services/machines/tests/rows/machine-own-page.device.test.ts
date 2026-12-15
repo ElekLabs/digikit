@@ -6,7 +6,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
-import { pickSine, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, stableFrameHash, waitPagePopupClosed, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { decodeTables, dynType } from '@digi/regression/runtime/project-kit.ts';
 import {
   DN2_AUDIO_MIRROR_112,
@@ -54,7 +54,10 @@ interface ParamRow {
 async function stockFrames(rt: Rt): Promise<string[]> {
   const frames: string[] = [];
   for (const key of ['SYN', 'SYN', 'SYN', 'SYN', 'FLTR', 'AMP']) {
+    const keyAt = await rt.clock.now();
     await rt.ui.tap(key, { until: { drained: true } });
+    // the title bar shows the page's popup for a fixed emulated time after the key; the whole frame, header included, is compared once it is closed
+    await waitPagePopupClosed(rt, keyAt);
     // stableFrameHash already polls on state (equal frame over two reads) and its result is the compared value, so it stays
     frames.push(await stableFrameHash(rt));
   }

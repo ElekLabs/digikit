@@ -1,7 +1,7 @@
 // The devices the site knows, from the registry (devices/*.toml through @digi/devices): names, firmware identities and the
 // short ids. No device is named in code; a device file added to devices/ shows up here.
 import { registry as deviceRegistry } from '@digi/devices/vite';
-import { withWorkbenchFacts } from './workbench-devices';
+import { withWorkbenchFacts } from './workbench-devices.ts';
 import projectFlow from './device-facts/project-flow.toml?raw';
 import stimulus from './device-facts/stimulus.toml?raw';
 

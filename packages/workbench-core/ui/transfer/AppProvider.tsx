@@ -1,8 +1,8 @@
 // Gives a page its apps (app-context.ts). `firmware` only where the page has the Firmware parts.
 import type { JSX } from 'solid-js';
-import type { FirmwareApp } from '../../src/firmware/app';
-import type { TransferApp } from '../../src/transfer/app';
-import { FirmwareAppContext, TransferAppContext } from '../../src/transfer/app-context';
+import type { FirmwareApp } from '../../src/firmware/app.ts';
+import type { TransferApp } from '../../src/transfer/app.ts';
+import { FirmwareAppContext, TransferAppContext } from '../../src/transfer/app-context.ts';
 
 export default function AppProvider(props: {
   app: TransferApp;

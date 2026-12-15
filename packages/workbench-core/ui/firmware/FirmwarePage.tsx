@@ -14,15 +14,15 @@ import {
   type JSX,
 } from 'solid-js';
 import { ErrorLine } from '@digi/module-ui/ui';
-import Segmented from '../components/Segmented';
-import AutoRefresh from '../transfer/AutoRefresh';
-import ConnectionBadge from '../transfer/ConnectionBadge';
-import TargetSelect from '../transfer/TargetSelect';
-import { useFirmwareApp } from '../../src/transfer/app-context';
-import DefaultModules from './DefaultModules';
-import { CUSTOM_BOOT_SCREEN_HELP } from '../../src/firmware/default-modules-core';
-import { createEffectOn } from '../../src/firmware/on-change';
-import { newestReleasesText, runtimeDeviceIds } from '../../src/data/device-profiles';
+import Segmented from '../components/Segmented.tsx';
+import AutoRefresh from '../transfer/AutoRefresh.tsx';
+import ConnectionBadge from '../transfer/ConnectionBadge.tsx';
+import TargetSelect from '../transfer/TargetSelect.tsx';
+import { useFirmwareApp } from '../../src/transfer/app-context.ts';
+import DefaultModules from './DefaultModules.tsx';
+import { CUSTOM_BOOT_SCREEN_HELP } from '../../src/firmware/default-modules-core.ts';
+import { createEffectOn } from '../../src/firmware/on-change.ts';
+import { newestReleasesText, runtimeDeviceIds } from '../../src/data/device-profiles.ts';
 import {
   deviceNameOf,
   PREPARE_STEPS,
@@ -42,7 +42,7 @@ import {
   stepMarks,
   groups,
   type StepMark,
-} from '../../src/firmware/firmware-core';
+} from '../../src/firmware/firmware-core.ts';
 import './firmware-page.css';
 
 const SEND_OPTIONS = [

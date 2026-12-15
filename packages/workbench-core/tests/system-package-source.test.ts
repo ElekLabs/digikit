@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { readSystemPackage } from '../src/runtime/system-package-source';
+import { readSystemPackage } from '../src/runtime/system-package-source.ts';
 
 const plan = async () => [] as const;
 const envelope = (...bytes: number[]) => new Uint8Array(bytes).buffer;

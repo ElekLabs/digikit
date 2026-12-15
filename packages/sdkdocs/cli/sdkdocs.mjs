@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // SDK documentation from the public headers (sdk/include/dk/**/*.h): Markdown per header with indexes and cross-links, llms.txt and llms-full.txt.
 //
-//     node packages/sdkdocs/cli/sdkdocs.mjs [--include DIR] [--out DIR]   write the pages (default sdk/include -> out/sdk-docs; --out must be inside out/ or dist/)
+//     node packages/sdkdocs/cli/sdkdocs.mjs [--include DIR] [--out DIR]   write the pages (default sdk/include -> dist/sdk-docs; --out must be inside out/ or dist/)
 //     node packages/sdkdocs/cli/sdkdocs.mjs --check [--include DIR]       list undocumented symbols, @param mismatches, parse errors and what is skipped; exit 1 on mismatches or parse errors
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkDocs, checkLinks, createCParser, readHeaders, renderSite } from '../src/index.ts';
+import { SDK_DOCS_DIR, checkDocs, checkLinks, createCParser, readHeaders, renderSite } from '../src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -23,7 +23,7 @@ const flag = (name, fallback) => {
 };
 const check = args.includes('--check');
 const includeRoot = flag('--include', path.join(root, 'sdk/include'));
-const outDir = flag('--out', path.join(root, 'out/sdk-docs'));
+const outDir = flag('--out', path.join(root, SDK_DOCS_DIR));
 
 // The tool replaces its output folder, so that folder must be a generated one: a subfolder of out/ or dist/.
 const under = (dir, parent) => {

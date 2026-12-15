@@ -3,11 +3,11 @@
 // modules for the device (the bundled WebAssembly compiler), then uploads and verifies each ticked module on the card; that is all. The device's selection is the device's own: the user selects the module
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
-import WaitNotice from './WaitNotice';
+import WaitNotice from './WaitNotice.tsx';
 import { For, Show, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
-import CopyErrorButton from '../components/CopyErrorButton';
-import Segmented, { type SegmentedOption } from '../components/Segmented';
-import { formatBytes } from '../../src/modules/backend';
+import CopyErrorButton from '../components/CopyErrorButton.tsx';
+import Segmented, { type SegmentedOption } from '../components/Segmented.tsx';
+import { formatBytes } from '../../src/modules/backend.ts';
 import {
   ListRow,
   LocalPane,
@@ -19,9 +19,9 @@ import {
   writing,
   type ChipStatus,
   type PageCtx,
-} from './TransferParts';
-import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
-import { bootSelectionText } from '../../src/transfer/boot-selection';
+} from './TransferParts.tsx';
+import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
+import { bootSelectionText } from '../../src/transfer/boot-selection.ts';
 import {
   LIVE_LABEL,
   liveActions,
@@ -29,24 +29,24 @@ import {
   refusalNamesOf,
   serviceAction,
   type LiveOp,
-} from '../../src/transfer/live-ops';
+} from '../../src/transfer/live-ops.ts';
 import {
   NOT_IN_LIBRARY,
   NOT_IN_LIBRARY_NOTE,
   portLine,
   unusedServices,
   unusedServicesText,
-} from '../../src/transfer/pane-groups';
-import { activateSystemPackage } from '../../src/runtime/activate-system-package';
-import { noteActivity } from '../../src/transfer/activity';
-import { readLibrary } from '../../src/transfer/read-library';
-import { runLibrary } from '../../src/transfer/run-library';
-import ModuleFilesArea from './ModuleFilesArea';
+} from '../../src/transfer/pane-groups.ts';
+import { activateSystemPackage } from '../../src/runtime/activate-system-package.ts';
+import { noteActivity } from '../../src/transfer/activity.ts';
+import { readLibrary } from '../../src/transfer/read-library.ts';
+import { runLibrary } from '../../src/transfer/run-library.ts';
+import ModuleFilesArea from './ModuleFilesArea.tsx';
 import type { ModuleFileClient } from '@digi/module-ui';
-import { logTransferEvent } from '../../src/transfer/event-log';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { createPaneSelect } from '../../src/transfer/pane-select';
-import SplitPane from './SplitPane';
+import { logTransferEvent } from '../../src/transfer/event-log.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { createPaneSelect } from '../../src/transfer/pane-select.ts';
+import SplitPane from './SplitPane.tsx';
 import {
   applyEvent,
   applyVerified,
@@ -73,9 +73,9 @@ import {
   startProgress,
   type TransferEvent,
   type TransferRow,
-} from '../../src/transfer/transfer-core';
+} from '../../src/transfer/transfer-core.ts';
 import './target-select.css';
-import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles';
+import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles.ts';
 
 /** `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
 export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLinks }): JSX.Element {

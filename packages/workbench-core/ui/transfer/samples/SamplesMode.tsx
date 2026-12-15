@@ -4,8 +4,8 @@ import { ROWS_TYPE, dropFolder } from '@digi/workbench-core/transfer/select-core
 import SplitPane from '@digi/workbench-core/ui/transfer/SplitPane.tsx';
 import { droppedFiles, type DeviceDrop, type PageCtx } from '@digi/workbench-core/ui/transfer/TransferParts.tsx';
 import type { SamplesApp } from '@digi/workbench-core/transfer/samples/app.ts';
-import LocalSamplesPane from './LocalSamplesPane';
-import TargetSamplesPane from './TargetSamplesPane';
+import LocalSamplesPane from './LocalSamplesPane.tsx';
+import TargetSamplesPane from './TargetSamplesPane.tsx';
 
 export default function SamplesMode(props: { ctx: PageCtx; samples: SamplesApp }): JSX.Element {
   const samples = untrack(() => props.samples);

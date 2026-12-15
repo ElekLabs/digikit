@@ -1,13 +1,13 @@
 import { createLinkBuffer, LinkServer } from '../sab-link.ts';
-import { wasmModule, type WasmSource } from '../wasm-source';
-import type { WorkerFactory, WorkerPort } from '../workers';
+import { wasmModule, type WasmSource } from '../wasm-source.ts';
+import type { WorkerFactory, WorkerPort } from '../workers.ts';
 import type { DspStart } from '../dsp-worker.ts';
 import type { DspStats, FastDefault, FastRegions } from '../split-session.ts';
-import fastRegionTable from '../../../../config/emulator.json';
-import { sha256Hex } from './local-inputs';
-import type { CardBridge } from './cards';
-import type { ReloadReport } from './reload';
-import type { ControllerJob } from '../jobs/jobs-core';
+import fastRegionTable from '../../../../config/emulator.json' with { type: 'json' };
+import { sha256Hex } from './local-inputs.ts';
+import type { CardBridge } from './cards.ts';
+import type { ReloadReport } from './reload.ts';
+import type { ControllerJob } from '../jobs/jobs-core.ts';
 
 const pcs = (list: string | undefined) =>
   (list ?? '')

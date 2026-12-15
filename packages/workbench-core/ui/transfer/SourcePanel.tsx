@@ -1,8 +1,8 @@
 // The read-only source of a library module, in a panel at the right of the Transfer page: the module's files (the site ships module.toml,
 // README.md and src/**) and the chosen one as text. No editor. Opened by the Source link of a library row (ModulesMode.tsx); Esc or Close shuts it.
 import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
-import { errorLine } from '../../src/modules/backend';
-import { useTransferApp } from '../../src/transfer/app-context';
+import { errorLine } from '../../src/modules/backend.ts';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
 
 export default function SourcePanel(): JSX.Element {
   const { sourceId } = useTransferApp().state;
