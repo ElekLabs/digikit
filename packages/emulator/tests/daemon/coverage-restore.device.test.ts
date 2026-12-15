@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { loadedCodeRange } from '@digi/regression/runtime/device-data.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { ownCard, reach, run, SECOND } from './ready-pair.ts';
 
@@ -16,12 +17,20 @@ cardRigs('coverage and restore', { dsp: 'zero', roots: RT, symbols: [...CARD_SYM
     await h.ready();
     const { session } = h.runtime;
     await reach(session, card, 'cold');
-    await session.client.coverageStart([[0, 0xffff_ffff]]);
+    const [lo, hi] = loadedCodeRange(h.device, session.options.firmware);
+    await session.client.coverageStart([[lo, hi]]);
 
     const restored = await reach(session, card, 'snapshot');
     expect(restored.start_used, 'a recording restores the snapshot').toBe('snapshot-cache');
+    const before = await session.client.coverageDump(false);
+    expect(before.hits, 'the restore itself runs no guest code').toHaveLength(0);
     await run(session, SECOND / 10);
     const dump = await session.client.coverageDump(false);
-    expect(dump.hits.length, 'the restored firmware ran code that was recorded').toBeGreaterThan(0);
+    // the runtime's tick, ISRs and menu code ran after the restore: all of it in the loaded range, and a good part of it (init alone would be a few hundred)
+    expect(dump.hits.length, 'the restored runtime ran code that was recorded').toBeGreaterThan(200);
+    expect(
+      dump.hits.every((a: number) => a >= lo && a < hi),
+      'every hit is inside the recorded range',
+    ).toBe(true);
   }, 900_000);
 });

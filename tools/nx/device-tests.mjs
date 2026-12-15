@@ -147,6 +147,8 @@ const packableOn = (device, declared, recs, opts) => {
 // parallel. A file gets only the device runs of the devices it runs on (`fileDevices`): a device run of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
 const coverageDir = (root, deviceRun) => `dist/coverage/${root}/${deviceRun}`;
+// A run starts with its coverage directory empty: the raw files of a test that was removed or renamed since the last run of the task never stay in it.
+const cleanCoverage = (dir, command) => `rm -rf ${dir} && ${command}`;
 
 export const deviceTargets = (
   name,
@@ -208,6 +210,7 @@ export const deviceTargets = (
         outputs: [`{workspaceRoot}/${coverageDir(root, deviceRuns[i])}`],
         options: {
           ...target.options,
+          command: cleanCoverage(coverageDir(root, deviceRuns[i]), target.options.command),
           env: {
             ...target.options.env,
             // a pack of a module that has no pack for this device cannot be on its card
@@ -484,7 +487,10 @@ export const conformanceTarget = (
     dependsOn: parts.dependsOn,
     inputs: [...forDevice(parts.inputs, null), { env: 'DIGI_DEVICE' }],
     options: {
-      command: `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
+      command: cleanCoverage(
+        coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance'),
+        `${EMU_SLOT} pnpm --filter @digi/regression test:conformance`,
+      ),
       env: {
         ...parts.env,
         DIGI_COVERAGE_OUT: coverageDir(root, full ? 'test-conformance-all-modules' : 'test-conformance'),
@@ -506,6 +512,10 @@ export const conformanceDeviceRun = (root, cell, device) => ({
   outputs: [`{workspaceRoot}/${coverageDir(root, `test-conformance--${device}`)}`],
   options: {
     ...cell.options,
+    command: cleanCoverage(
+      coverageDir(root, `test-conformance--${device}`),
+      cell.options.command.replace(/^rm -rf \S+ && /, ''),
+    ),
     env: {
       ...cell.options.env,
       DIGI_DEVICE: device,

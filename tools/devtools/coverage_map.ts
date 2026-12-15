@@ -5,8 +5,10 @@
 //
 //   node tools/devtools/coverage_map.ts [DIR...] [--out DIR]
 //
-// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map`. A device's directory is
-// replaced as a whole, so a test that no longer exists leaves no entry. Code the snapshot restore skips (boot, init) is never in a map.
+// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map`. The map is updated per test:
+// a test this run recorded gets its entry replaced, a test it did not (a failed or partial gate, a cached task that holds no coverage) keeps the
+// entry it had, and an entry is dropped only when its test file no longer exists in the repository. The code of the first boot and init is in a map
+// only when the test's load missed the snapshot (`start_used: cold`); a restored start records what runs after it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -59,8 +61,26 @@ for (const c of cases) {
     for (const line of lines) into.add(line);
   }
 }
-for (const dev of new Set([...tests.values()].map((t) => t.device)))
-  fs.rmSync(path.join(out, dev), { recursive: true, force: true });
+// Entries of tests whose file is gone: the test files of the repository by stem, as the recorder names them.
+const stems = new Set(
+  spawnSync('git', ['ls-files', '*.test.ts'], { cwd: root, encoding: 'utf8' })
+    .stdout.split('\n')
+    .filter(Boolean)
+    .map((f) => path.basename(f).replace(/(\.device)?\.test\.ts$/, '')),
+);
+let pruned = 0;
+if (stems.size && fs.existsSync(out))
+  for (const dev of fs
+    .readdirSync(out, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.')))
+    for (const f of fs.readdirSync(path.join(out, dev.name)).filter((n) => n.endsWith('.json'))) {
+      const file = path.join(out, dev.name, f);
+      const stem = (JSON.parse(fs.readFileSync(file, 'utf8')) as { test?: string }).test?.split(' ')[0];
+      if (stem && !stems.has(stem)) {
+        fs.rmSync(file);
+        pruned++;
+      }
+    }
 let written = 0;
 for (const [id, t] of tests) {
   const files: Record<string, { sha256: string; lines: number[] }> = {};
@@ -74,4 +94,4 @@ for (const [id, t] of tests) {
   fs.renameSync(`${target}.tmp`, target);
   written++;
 }
-console.log(`coverage map: ${written} tests -> ${path.relative(root, out)}`);
+console.log(`coverage map: ${written} tests updated, ${pruned} pruned -> ${path.relative(root, out)}`);
