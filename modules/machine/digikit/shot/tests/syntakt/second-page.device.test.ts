@@ -64,8 +64,8 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const turns = scheduledTurns(rt.session, rt.clock);
       const all = ['smp', 'start', 'end', 'play'] as const;
       const read = async () => Promise.all(all.map((k) => word(SHOT_TRACK, POSITION[k])));
-      // END starts at its maximum, so it turns down; the others turn up (PLAY and SMP have small ranges, a unit step moves them by one)
-      const turn = { play: 1, smp: 1, start: 1, end: -1 } as const;
+      // PLAY (default FWD, 3 of 0..3) and END start at their maximum, so they turn down; SMP and START turn up
+      const turn = { play: -1, smp: 1, start: 1, end: -1 } as const;
       for (const k of ['play', 'smp', 'start', 'end'] as const) {
         const before = await read();
         await turns.burst(enc(ENCODER[k]), 1, turn[k]);
