@@ -11,7 +11,7 @@ import {
 import page from '../workbench/index';
 import { schema } from '../workbench/preview';
 import { ProjectManager } from '../workbench/gen/project_manager_pb.js';
-import { handlersFor } from './handlers';
+import { handlersFor } from '@digi/module-ui/testing';
 import { projectFileName } from '../workbench/project-file';
 
 type Handlers = Partial<ServiceHandlers<typeof ProjectManager>>;

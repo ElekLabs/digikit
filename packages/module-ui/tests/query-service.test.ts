@@ -8,7 +8,7 @@ import {
   type ModuleChannel,
 } from '../src/index.ts';
 import { ListReplySchema, ProjectManager } from '@digi/wire/gen/project_manager_pb.js';
-import { handlersFor } from './handlers.ts';
+import { handlersFor } from '../testing/handlers-for.ts';
 import { schema } from './schema.ts';
 
 const projects = [
