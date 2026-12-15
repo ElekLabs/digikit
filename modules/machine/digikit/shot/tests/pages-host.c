@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <string.h>
+#include <dk_glyphs.h>
 #include "shot.h"
 
 sample_view shot_samples;
@@ -11,8 +12,8 @@ static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
-static char tune_text[8];
-static int tune_text_y = -1;
+static uint32_t
+    tune_column; /* the first column of the last 17 wide blit: frame + 1 in bits 20 and up (the stub tune glyph) */
 
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t i)
 {
@@ -75,13 +76,6 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
     }
     if (!strcmp(s, "EMPTY"))
         empty++;
-    if (x < 22 &&
-        (y == 3 ||
-         y ==
-             6)) { /* the tune box: a whole number at y 6, a number with a fraction at y 3 (tops of its 6-row text box) */
-        strcpy(tune_text, s);
-        tune_text_y = y;
-    }
     if (y == 41 && !strcmp(s, "0"))
         start_x = x;
     if (y == 41 && !strcmp(s, "127"))
@@ -127,11 +121,12 @@ static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uin
                  int32_t y)
 {
     (void)self;
-    (void)columns;
-    (void)w;
     (void)h;
     (void)x;
     (void)y;
+    /* a sub canvas draws a glyph through `blit`; the tune glyph is the only one 17 wide */
+    if (w == 17)
+        tune_column = columns[0] >> 20;
 }
 static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
@@ -164,6 +159,9 @@ static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_
 
 int main(void)
 {
+    (void)
+        dk_glyph_play_slot; /* the stub glyphs of the slot and the zoom are read by pages.c only */
+    (void)dk_glyph_play_zoom;
     static int pool_token;
     dk_canvas canvas = {.width = 107,
                         .height = 53,
@@ -219,33 +217,32 @@ int main(void)
     /* The range-cell guard covers the range page only: the controls page draws outside it. */
     range_draw = 0;
     shot_controls_draw(&canvas, &f);
-    /* The pitch box draws (value - 64) * the step the service reports, in eighths of a semitone: one semitone on a stock TUNE slot (step 8) is a whole "1",
-       three units of the module's own knob (step 3) are 1 1/8. */
+    /* The tune glyph shows (value - 64) * the step the service reports, in eighths of a semitone, as the frame of its 25 frames over -192..192 (frame i of the stub has i + 1 as
+       its first column): one semitone on a stock TUNE slot (step 8) is 8 eighths, frame 13; three units of the module's own knob (step 3) are 3 eighths, frame 12. */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 6);
-    f.word_values[SHOT_P_PITCH] = 67 << 8;
+    assert(tune_column == 14);
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 3);
-    /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a fraction near the top of the module's own knob (step 3, 22 7/8). */
+    assert(tune_column == 13);
+    /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a value near the top of the module's own knob (step 3, 183 eighths). */
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "-24") && tune_text_y == 6);
+    assert(tune_column == 1);
     f.word_values[SHOT_P_PITCH] = 88 << 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "24") && tune_text_y == 6);
+    assert(tune_column == 25);
     f.word_values[SHOT_P_PITCH] = 125 << 8;
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "22") && tune_text_y == 3);
+    assert(tune_column == 24);
     /* A service older than machines 0.12.1 sends a state without word_steps (size below sizeof): the page draws nothing, it never reads the missing words. */
-    tune_text[0] = 0;
+    tune_column = 0;
     f.size = offsetof(dk_page_state, word_steps);
     shot_controls_draw(&canvas, &f);
-    assert(tune_text[0] == 0);
+    assert(tune_column == 0);
     f.size = sizeof(f);
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
