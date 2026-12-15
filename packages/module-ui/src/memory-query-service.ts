@@ -21,7 +21,11 @@ export interface MemoryQueryService {
   call(method: number, request: Uint8Array): Promise<QueryResult>;
 }
 
-export function memoryQueryService<D extends DescService>(desc: D, handlers: ServiceHandlers<D>): MemoryQueryService {
+/** A method without a handler answers `unknown-method`, so a preview or a test gives only the handlers it needs. */
+export function memoryQueryService<D extends DescService>(
+  desc: D,
+  handlers: Partial<ServiceHandlers<D>>,
+): MemoryQueryService {
   const table = handlers as Record<string, (request: unknown) => unknown>;
   return {
     async call(number, bytes) {
