@@ -12,6 +12,13 @@ export function pcmMetrics(values: number, wallMs: number) {
   };
 }
 
+/** One more in a bucket. The bucket list and the bounds are made together, so a miss is a bug here. */
+const bump = (buckets: number[], at: number) => {
+  const count = buckets[at];
+  if (count === undefined) throw new Error(`metrics: no bucket ${at} of ${buckets.length}`);
+  buckets[at] = count + 1;
+};
+
 // Host wall time stays outside the guest clock. Fixed-size buckets per response,
 // never per guest instruction. The final bucket contains values above 100 ms.
 export function hostMetrics(kind: 'wasm_abi' | 'native_ipc') {
@@ -54,7 +61,7 @@ export function hostMetrics(kind: 'wasm_abi' | 'native_ipc') {
         pumpGapMs += gap;
         maxPumpGapMs = Math.max(maxPumpGapMs, gap);
         const gapBucket = bounds.findIndex((upper) => gap <= upper);
-        gapBuckets[gapBucket < 0 ? bounds.length : gapBucket] += 1;
+        bump(gapBuckets, gapBucket < 0 ? bounds.length : gapBucket);
       }
       if (kind === 'native_ipc') previousStepEnd = end;
       chunks += 1;
@@ -62,7 +69,7 @@ export function hostMetrics(kind: 'wasm_abi' | 'native_ipc') {
       stepMs += elapsed;
       maxStepMs = Math.max(maxStepMs, elapsed);
       const bucket = bounds.findIndex((upper) => elapsed <= upper);
-      buckets[bucket < 0 ? bounds.length : bucket] += 1;
+      bump(buckets, bucket < 0 ? bounds.length : bucket);
       if (started === undefined) return;
       if (snapshot.frame && firstFrameMs === undefined) firstFrameMs = end - started;
       if (snapshot.frame && snapshot.status.frame_source === 'main' && firstMainMs === undefined)

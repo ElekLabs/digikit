@@ -65,7 +65,7 @@ test('a module that needs a service nobody provides is refused with the service 
   });
   const c = await verdict(lib, 'em/x');
   assert.deepEqual(whys(c), ['service']);
-  assert.ok(c?.kind === 'refused' && c.reasons[0]!.why === 'service' && c.reasons[0].refusal.kind === 'unknown-hash');
+  assert.ok(c?.kind === 'refused' && c.reasons[0]?.why === 'service' && c.reasons[0].refusal.kind === 'unknown-hash');
 });
 
 test('a file without the header table of this runtime is refused as built for an older runtime', async () => {
