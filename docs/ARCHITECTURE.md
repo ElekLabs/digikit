@@ -367,4 +367,4 @@ The same holds for card reads: the INFO page of the menu gets the module header 
 
 - [Repository layout](LAYOUT.md), [testing](TESTING.md)
 - [Modules: what they are and why](MODULES.md), [module reference](../modules/README.md), [SDK](../sdk/README.md)
-- [Firmware declarations](design/firmware-decls.md), [device data](design/device-data.md), [device facets](design/device-facets.md), [FX host model](design/fx-host-model.md), [runtime](design/digikit-runtime.md), [boot screen format](design/dkbs.md)
+- [Firmware declarations](design/firmware-decls.md), [device data](design/device-data.md), [device facets](design/device-facets.md), [FX host model](design/fx-host-model.md), [domain model](design/domain-model.md), [runtime](design/digikit-runtime.md), [boot screen format](design/dkbs.md)
