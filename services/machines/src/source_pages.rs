@@ -23,6 +23,8 @@ pub struct SourcePages<'a> {
 impl<'a> SourcePages<'a> {
     /// The most pages the view can show: the stock page and one for each native page after the first. It is the capacity the view's page vector is built with.
     pub const CAPACITY: u32 = PAGES;
+    /// The code the firmware's multi-track edit takes as "no parameter for this track": it skips the track (finding 200).
+    pub const SKIP: i32 = 0;
 
     pub fn new(table: &'a PageTable) -> Self {
         SourcePages { table }
@@ -56,6 +58,12 @@ impl<'a> SourcePages<'a> {
             .lookup(page, ty)
             .map(|p| p.encoder_code(knob))
             .filter(|&code| code >= 0)
+    }
+
+    /// The code of knob `knob` on page `page` for one more selected track of type `ty` in a multi-track edit: that page's code, or [`SourcePages::SKIP`] for a track whose type
+    /// has no such page, so the edit skips the track and never writes another page's parameter.
+    pub fn multi_code(&self, ty: i32, page: u32, knob: u32) -> i32 {
+        self.code(ty, page, knob).unwrap_or(Self::SKIP)
     }
 }
 

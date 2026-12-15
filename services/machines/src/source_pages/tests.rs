@@ -181,3 +181,29 @@ fn one_declaration_gives_the_same_pages_and_codes_on_every_flow() {
     assert_eq!(pages.count(STOCK), 1);
     assert_eq!(pages.code(STOCK, 1, 4), None);
 }
+
+#[test]
+fn a_multi_track_edit_skips_a_track_without_the_page_and_never_takes_another_pages_code() {
+    let t = table();
+    let pages = SourcePages::new(&t);
+    assert_eq!(
+        pages.multi_code(MODULE, 1, 4),
+        41,
+        "a track with the page: its code"
+    );
+    assert_eq!(
+        pages.multi_code(STOCK, 1, 4),
+        SourcePages::SKIP,
+        "a stock track: skipped"
+    );
+    assert_eq!(
+        pages.multi_code(-1, 1, 4),
+        SourcePages::SKIP,
+        "no track: skipped"
+    );
+    assert_eq!(
+        pages.multi_code(MODULE, 1, 2),
+        SourcePages::SKIP,
+        "an unbound knob: skipped"
+    );
+}
