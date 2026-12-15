@@ -19,8 +19,8 @@ export interface SheetOptions {
 }
 
 /** The frames a sheet shows for one glyph: all of a static or states glyph, a spread of a value glyph. */
-function shownFrames(frames: Raster[], shown: number): Raster[] {
-  if (frames.length <= shown) return frames;
+function shownFrames({ kind, frames }: { kind: string; frames: Raster[] }, shown: number): Raster[] {
+  if (kind !== 'value' || frames.length <= shown) return frames;
   return Array.from({ length: shown }, (_, i) => frames[Math.round((i * (frames.length - 1)) / (shown - 1))]!);
 }
 
@@ -38,7 +38,7 @@ export function sheetPng(set: LoadedSet, { group, shown = MAX_SHOWN }: SheetOpti
     let w = 0;
     let h = 0;
     for (const g of list) {
-      const fr = shownFrames(g.rendered!.frames, shown);
+      const fr = shownFrames(g.rendered!, shown);
       w += fr.length * (cellW(fr[0]!) + PAD);
       h = Math.max(h, cellH(fr[0]!));
     }
@@ -57,7 +57,7 @@ export function sheetPng(set: LoadedSet, { group, shown = MAX_SHOWN }: SheetOpti
     ctx.fillText(row.name, PAD, row.top + 12);
     let x = PAD + 100;
     for (const g of row.list) {
-      const fr = shownFrames(g.rendered!.frames, shown);
+      const fr = shownFrames(g.rendered!, shown);
       const x0 = x;
       for (const f of fr) {
         ctx.fillStyle = rgb(OFF);
