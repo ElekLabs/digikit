@@ -69,6 +69,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
     commands: () => calls.map((c) => c.command),
     argsOf: (command) => calls.filter((c) => c.command === command).map((c) => c.args),
     rpc: { call: leaf('rpc.call') },
+    pgo: { train: leaf('pgo.train') },
     analyzer: { open: leaf('analyzer.open'), read: leaf('analyzer.read'), close: leaf('analyzer.close') },
     fs: {
       pickFolder: leaf('fs.pickFolder'),
@@ -85,6 +86,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       services: leaf('library.services'),
       readMaps: leaf('library.readMaps'),
       storeMap: leaf('library.storeMap'),
+      storeModule: leaf('library.storeModule'),
     },
     imported: {
       folder: leaf('imported.folder'),
@@ -126,6 +128,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       prepare: leaf('firmware.prepare'),
       systemPackage: leaf('firmware.systemPackage'),
       systemPackagePlan: leaf('firmware.systemPackagePlan'),
+      identity: leaf('firmware.identity'),
       save: leaf('firmware.save'),
       patchkitWasm: leaf('firmware.patchkitWasm'),
       dkprofWasm: leaf('firmware.dkprofWasm'),

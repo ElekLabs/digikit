@@ -26,6 +26,8 @@ interface Exports {
 }
 
 export type Cpu = 'cf' | 'sharc';
+/** The cpus an address lookup names: `peer` is the second ColdFire CPU's program (docs/ADDRMAP.md "Peer CPU"), which a profile has no samples of. */
+export type AddrCpu = Cpu | 'peer';
 
 /** An address map (docs/ADDRMAP.md) and a load table are passed through as the JSON the tools write. */
 export type AddrMapJson = Record<string, unknown>;
@@ -41,10 +43,10 @@ export interface LookupRequest {
   /** Module id to the software PC where its DSP image starts. */
   dsp_base?: Record<string, number>;
   ret?: boolean;
-  addrs: { cpu: Cpu; addr: number }[];
+  addrs: { cpu: AddrCpu; addr: number }[];
 }
 export interface LookupResult {
-  cpu: Cpu;
+  cpu: AddrCpu;
   addr: number;
   name: string | null;
   text: string | null;

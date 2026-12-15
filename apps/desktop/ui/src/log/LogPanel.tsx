@@ -167,7 +167,7 @@ export default function LogPanel(props: LogPanelProps) {
     <>
       <header>
         <strong>Log</strong>
-        <span class="count">
+        <span class="count" data-testid="log-count">
           {visibleLog().length === entries().length
             ? `${entries().length} entries`
             : `${visibleLog().length} of ${entries().length}`}

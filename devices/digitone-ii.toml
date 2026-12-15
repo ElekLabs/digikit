@@ -641,3 +641,65 @@ slot_floor = 0
 ddr_base   = 0x80531000
 ddr_bytes  = 0x0ff80000
 ring_r_base = 0x904b1000
+
+# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
+# over. A site names its firmware anchor (ports/fw/dsp/fx.toml), never an address; only sites that work today are listed. The slot counts repeat [limits]
+# fx_slots and send_slots until they move here.
+[chain]
+frames = 32 # a block: [open] the Digitone II buses are taken to have the geometry of the Digitakt II (64 floats); finding 67 gives the track bus and return addresses only
+
+[[chain.bus]]
+id = "tracks" # 16 track buses: the 16 voice slots are summed into them [D: finding 67]
+format = "f32"
+layout = "planar"
+channels = 32
+
+[[chain.bus]]
+id = "return"
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.bus]]
+id = "master"
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.stage]]
+id = "tracks"
+cpu = "sharc"
+writes = "tracks"
+
+[[chain.stage]]
+id = "sends"
+cpu = "sharc"
+reads = "tracks"
+writes = "return"
+
+[[chain.stage]]
+id = "master"
+cpu = "sharc"
+reads = "return"
+writes = "master"
+
+[[chain.site]]
+id = "send"
+stage = "sends"
+anchor = "dsp.fx.fn.send"
+serves = "send"
+context = "task"
+bus = "return"
+
+[[chain.site]]
+id = "master"
+stage = "master"
+anchor = "dsp.fx.fn.entry"
+serves = "master"
+context = "task"
+bus = "master"
+# [open] no `budget`: the SHARC cost of an effect is not measured per site.
+
+[chain.slots]
+total = 3
+send = 1

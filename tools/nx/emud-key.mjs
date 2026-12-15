@@ -2,16 +2,17 @@
 //
 //   node tools/nx/emud-key.mjs key (--device DEV | < SPEC)
 //   node tools/nx/emud-key.mjs spec --device DEV                    prints the SPEC of the daemon build of DEV
-//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT   < SPEC
+//   node tools/nx/emud-key.mjs guest-key --entry DIR --keep SHORT [--core-key KEY]   < SPEC
+//   node tools/nx/emud-key.mjs build-key --device DEV [--core-key KEY]   the build key (the guest key's inputs and the PGO profile): only the guard set follows it
 //   node tools/nx/emud-key.mjs audit --depfile FILE --target-dir DIR [--daemon] < SPEC
 //   node tools/nx/emud-key.mjs nodsp-key --depfile FILE --target-dir DIR --out FILE
 //
 // SPEC is `{ root?, globs?, drop?, files?, gen?, profdata?, rustc, flags }`. `--device DEV` builds the spec of the daemon of DEV here (`daemonSpec`: the PGO
-// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys (tools/devtools/core_store.py) pass their own spec on stdin.
+// profile through tools/devtools/pgo, `rustc -vV`, the build flags); the core library keys are tools/nx/core-key.mjs (it reuses this file's hashing).
 // `key` is a sha256 over the source files (SOURCE_GLOBS, content), the recipe scripts (RECIPE_FILES), the PGO profile (content), `rustc -vV` and the flags
 // (including the toolchain pin). The daemon holds no generated core (it loads the core library of each device, whose key is in the test key).
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
-// SCHEMA_VERSION and the SNAPSHOT_FORMAT; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
+// SCHEMA_VERSION and the SNAPSHOT_FORMAT, with everything of the build except the PGO profile, its flags (`withoutPgo`) and the scripts that only make profiles; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
 // `audit` reads the dependency file cargo wrote (`digi-emud.d`) and reports what the key does not cover. Files under the cargo target directory (build-script
 // OUT_DIR files, the binary) are build outputs and allowed. Registry crates are not listed by cargo; Cargo.lock (in SOURCE_GLOBS) covers them. With --daemon it
 // also reports the files of the control crate that the engine build read, and the workspace crates of the daemon's closure that SOURCE_GLOBS does not name
@@ -93,11 +94,35 @@ export const RECIPE_FILES = [
   'tools/devtools/store.py',
   'tools/emulator/digi_env.py',
   'tools/emulator/native_pgo.py',
+  'tools/devtools/wb_pgo.py',
   'tools/devtools/pgo/*.mjs',
   'tools/emulator/native_target.py',
   'tools/emulator/native_emu.py',
-  'tools/patchkit/pk_emud_pgo.py',
 ];
+
+// The scripts that only produce PGO profiles: the one part of RECIPE_FILES the test keys leave out.
+const PGO_RECIPE_FILES = ['tools/emulator/native_pgo.py', 'tools/devtools/wb_pgo.py', 'tools/devtools/pgo/*.mjs'];
+const GUEST_RECIPE_FILES = RECIPE_FILES.filter((f) => !PGO_RECIPE_FILES.includes(f));
+
+/** The text of build flags without the PGO flags: `-Cprofile-use=` and `-Cprofile-generate=` (with their profile path or directory), the warning switch that
+ * goes with a profile, and the `plain` marker of a build with none. Everything else stays. */
+export const withoutPgoFlags = (text) =>
+  text
+    .replace(/-Cprofile-(?:use|generate)=(?:<[^>]*>|\S*)/g, ' ') // the path, or the stand-in `<profdata sha256 ...>` of a key
+    .split(/\s+/)
+    .filter((t) => t && t !== '-Cllvm-args=-no-pgo-warn-mismatch' && t !== 'plain')
+    .join(' ');
+
+/** The inputs of a build without the PGO profile and its flags (the deny-list of the test keys: nothing else is left out). */
+export const withoutPgo = (inputs) => ({
+  ...inputs,
+  profdata: null,
+  flags: Object.fromEntries(
+    Object.entries(inputs.flags ?? {})
+      .filter(([name]) => name !== 'pgo')
+      .map(([name, value]) => [name, typeof value === 'string' ? withoutPgoFlags(value) : value]),
+  ),
+});
 
 const MANIFEST = 'packages/emulator/control/Cargo.toml';
 const FEATURES = 'sharc,play';
@@ -165,9 +190,9 @@ export const treeFiles = (folder) => {
   );
 };
 
-const hashed = (entries) =>
+export const hashed = (entries) =>
   entries.map(([name, path]) => [name, sha256File(path)]).sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
-const genRecord = (gen) =>
+export const genRecord = (gen) =>
   Object.fromEntries(Object.entries(gen).map(([label, folder]) => [label, hashed(Object.entries(treeFiles(folder)))]));
 
 /** The inputs of SPEC: `files` (name -> path, from git and the spec's own `files`), the generated core directories, the profile, rustc and the flags. */
@@ -355,6 +380,7 @@ export const nonCellDevicePrefixes = (root = ROOT, keep = null) =>
 
 /** The daemon part of the cache key of a device test that does not run patchkit itself: the files of `names` without the test-key exclusions. */
 const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) => {
+  const bare = withoutPgo(inputs);
   const excluded = [
     ...TEST_KEY_EXCLUDED,
     ...patchkitOnly,
@@ -369,9 +395,10 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
         .sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       closure,
       gen: genRecord(inputs.gen),
-      profdata: inputs.profdata ? sha256File(inputs.profdata) : null,
-      rustc: inputs.rustc,
-      flags: inputs.flags,
+      // Everything the build had except the PGO profile and its flags (`withoutPgo`), and except the scripts that only make profiles.
+      recipe: hashed(repoFiles(root, GUEST_RECIPE_FILES).map((n) => [n, join(root, n)])),
+      rustc: bare.rustc,
+      flags: bare.flags,
       ...extra,
     }),
   );
@@ -401,6 +428,24 @@ export const guestKeyOf = (
     kind: 'guest',
     versions: versions ?? contractVersions(root),
   });
+
+/**
+ * The build key of the daemon of a device: the whole of its build, PGO profile and flags included, and the key of the core library the build loads
+ * (`coreKey`). The guest key holds all of it but the PGO profile and its flags, so a retrain leaves every device test alone and changes this key. Only the
+ * guard set of device runs follows it (dist/bytes/daemon-build-<device>.key): a retrain reruns that set, which proves the new binary still boots and plays.
+ */
+export const buildKeyOf = (inputs, root = ROOT, coreKey = '') =>
+  sha256Text(
+    canonical({
+      version: 1,
+      kind: 'build',
+      recipe: hashed(repoFiles(root, RECIPE_FILES).map((n) => [n, join(root, n)])),
+      profdata: inputs.profdata ? sha256File(inputs.profdata) : null,
+      rustc: inputs.rustc,
+      flags: inputs.flags,
+      core: coreKey,
+    }),
+  );
 
 /** The dependencies of a make-style .d file (`target: dep dep`, `\ ` escapes a space, `\` + newline continues). */
 export const parseDepfile = (text) => {
@@ -435,7 +480,7 @@ export const parseDepfile = (text) => {
 };
 
 // Path.resolve() of Python (symlinks of the existing part resolved, the rest kept).
-const resolved = (path) => {
+export const resolved = (path) => {
   const abs = resolve(path);
   for (let p = abs, tail = ''; ; p = dirname(p)) {
     try {
@@ -599,11 +644,18 @@ export const main = (argv) => {
     const names = readFileSync(join(flag(args, 'entry'), 'engine-files.txt'), 'utf8')
       .split(/\s+/)
       .filter(Boolean);
-    return guestKeyOf(inputs, names, cargoClosure(inputs.root), {
+    const guest = guestKeyOf(inputs, names, cargoClosure(inputs.root), {
       root: inputs.root,
       patchkitOnly: patchkitOnlyDirs(inputs.root),
       keep: flag(args, 'keep'),
     });
+    // with the key of the device's core library: the guest key of a host that loads that library
+    const core = flag(args, 'core-key');
+    return core === undefined ? guest : sha256Text(`${guest}\ncore ${core}`);
+  }
+  if (cmd === 'build-key') {
+    const inputs = resolveInputs(readSpec(args));
+    return buildKeyOf(inputs, inputs.root, flag(args, 'core-key') ?? '');
   }
   if (cmd === 'audit') {
     const inputs = resolveInputs(readSpec(args));
@@ -626,7 +678,7 @@ export const main = (argv) => {
     writeFileSync(flag(args, 'out'), `${nodspKey(flag(args, 'depfile'), flag(args, 'target-dir'))}\n`);
     return null;
   }
-  throw new Error(`usage: emud-key.mjs spec|key|guest-key|audit|nodsp-key (got ${cmd})`);
+  throw new Error(`usage: emud-key.mjs spec|key|guest-key|build-key|audit|nodsp-key (got ${cmd})`);
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

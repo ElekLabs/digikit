@@ -24,6 +24,7 @@ test("the MAIN sample store reserves, streams, folds, publishes and clears over 
         join(directory, "sample-store.c"),
         join(directory, "../src/main/owner_map.c"),
         join(directory, "../src/main/sample_store.c"),
+        join(directory, "../src/main/pump.c"),
         "-o",
         binary,
       ],

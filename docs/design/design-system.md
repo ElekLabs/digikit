@@ -187,7 +187,7 @@ The set fixture `test/glyph-set` proves every parameter glyph draws (`services/m
 | | PICK | voice/pick (0 end, middle at 0.5, mirrored beyond) | 13 |
 | | BRIGHT | tone/bright | 12 |
 | | COLOR | tone/softness | 6 |
-| machine shot | SMP | play/slot icon + slot number text (no value glyph): stock | - |
+| machine shot | SMP | play/sample (lit box with the slot number) | 16 |
 | | START | play/start-knob | 15 |
 | | END | play/end-knob | 15 |
 | | PLAY | play/mode (states) | 4 states |

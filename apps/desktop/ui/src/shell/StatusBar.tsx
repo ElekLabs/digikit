@@ -45,7 +45,7 @@ export default function StatusBar(props: {
   onShowPgo(): void;
 }) {
   return (
-    <footer class="statusbar">
+    <footer class="statusbar" data-testid="status-bar">
       <div class="status-readings">
         <span>
           <i

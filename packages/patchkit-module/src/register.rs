@@ -661,6 +661,13 @@ impl Register {
             if p.min > p.max {
                 return Err(err!("param {}: min above max", p.name));
             }
+            // the stored word is a signed halfword in 1/256 units: -128 .. 127 knob units
+            if p.min < i16::MIN as i32 || p.max > i16::MAX as i32 {
+                return Err(err!(
+                    "param {}: the range must lie within -128 .. 127 knob units (the stored word is a signed halfword)",
+                    p.name
+                ));
+            }
         }
         let mut seen = vec![];
         for m in &self.machines {
@@ -1441,6 +1448,13 @@ mod tests {
         let mut r = sample();
         r.machines[0].name = "x".repeat(24);
         assert!(r.check().is_err());
+        // a range wider than the stored halfword (units -128 .. 127) wraps on the page
+        let mut r = sample();
+        r.params[0].max = 128 << 8;
+        assert!(r.check().unwrap_err().0.contains("-128 .. 127"));
+        let mut r = sample();
+        r.params[0].min = -129 << 8;
+        assert!(r.check().unwrap_err().0.contains("-128 .. 127"));
         let mut b = sample().encode();
         b.push(0);
         assert!(Register::parse(&b).is_err());

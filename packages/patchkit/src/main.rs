@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod build_cli;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
 mod flash_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod storedump;
@@ -92,6 +92,8 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          library: all in this process). MODULE is a directory or a module id; none: every module.
                                          An object whose provenance sidecar (x.dko.prov.json) names the hash of its sources is not compiled
                                          (--force compiles it). --check writes nothing and fails on a stale object.
+                                         --check-hash compares each committed core object's sidecar with the hash of its sources and builds nothing
+                                         (no compiler; ColdFire C and asm objects are left to --check): for CI.
                                          --define NAME[=V] selects an #ifdef of the DSP sources (needs --out; the stored objects
                                          stay). --status prints {module: \"unchanged\"|\"needs build\"} as JSON and builds nothing.
                                          --paths prints {module: {object path: stored file}} for the sources now and builds nothing.
@@ -375,7 +377,7 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
         "service-check" => patchkit::svccheck::run(rest)?,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
             flash_cli::recover_system_package(&a.root, &rest[1..])?;
         }
@@ -523,7 +525,7 @@ fn run(a: Args) -> Result<()> {
                 }
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
         "flash" => {
             flash_cli::run(&a.root, &library_source(rest), rest)?;
         }
@@ -603,6 +605,7 @@ fn run(a: Args) -> Result<()> {
             if scope.as_deref() != Some("modules") {
                 let mut files = patchkit::devgen::sdk_files(&a.root)?;
                 files.extend(patchkit::fwgen::generate_with_ports(&a.root)?);
+                files.extend(patchkit::chaingen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;
@@ -838,6 +841,16 @@ plan.json {}",
                         "{id} is not a service: its file is a .dkm, so -o must not end in .dks ({out})"
                     )
                 }));
+            }
+            // a default key binding that takes a stock key combination is a warning: the file is still written
+            if let Some(m) = lib.get(id) {
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
+                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
+                let bindings = patchkit::key_binding_stock::BindingKeys::of_file(&packed.bytes)?;
+                let check = patchkit::key_binding_stock::KeyBindingStock::new(&stock);
+                for w in check.warnings(id, &devices, &bindings)? {
+                    eprintln!("warning: {w}");
+                }
             }
             write(&out, &packed.bytes)?;
             if let Some(p) = flag(rest, "--addrmap") {

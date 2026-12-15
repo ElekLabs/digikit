@@ -60,6 +60,7 @@ static const err_text errs[] = {
     {DK_SAMPLE_E_CHANGED, "!CHANGED", "FILE HAS CHANGED"},
     {DK_SAMPLE_E_SEL_PATH, "!BAD PATH", "PATH TOO LONG OR BAD"},
     {DK_SAMPLE_E_CONTRACT, "NO SAMPLE POOL", "NO SAMPLE POOL"},
+    {DK_E_PEER_NOT_READY, "!NO PEER", "PEER NOT READY"},
 };
 
 static void err_other(char *out, int code)

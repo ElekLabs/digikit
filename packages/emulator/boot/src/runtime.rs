@@ -928,6 +928,9 @@ impl Emulator {
             board
                 .enable_peer(model == device_profile::PeerModel::Coldfire)
                 .map_err(|e| format!("peer window: {e:?}"))?;
+            if let (Some(fill), Some(peer)) = (&device.peer_window_fill, board.peer_mut()) {
+                peer.window_fill = Some((fill.offset, fill.words, fill.word));
+            }
             // The audio frame is the half-way interrupt of the audio channel: INTC1, vector 120 + channel.
             if let (Some(audio), Some(peer)) = (&device.peer_audio, board.peer_mut()) {
                 peer.frame_vector = 120 + u16::from(audio.dma_channel);
@@ -1391,6 +1394,16 @@ impl Emulator {
         };
         let o = addr.checked_sub(base)? as usize;
         mem.get(o..o + len).map(<[u8]>::to_vec)
+    }
+
+    /// Writes bytes into the peer CPU's private memory (SDRAM or SRAM); false when no peer CPU runs or the range is outside both.
+    pub fn peer_write(&mut self, addr: u32, bytes: &[u8]) -> bool {
+        if !self.peer_started {
+            return false;
+        }
+        self.peer_cpu
+            .as_mut()
+            .is_some_and(|p| p.mem.write_private(addr, bytes))
     }
 
     /// The window as the board holds it (bytes at `offset`).

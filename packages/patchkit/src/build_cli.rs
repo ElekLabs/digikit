@@ -60,8 +60,17 @@ pub fn module_dirs(root: &Path, rest: &[String]) -> Result<Vec<PathBuf>> {
 }
 
 pub fn build(root: &Path, rest: &[String]) -> Result<()> {
-    const KNOWN: [&str; 9] = [
-        "--check", "--force", "--define", "--out", "--status", "--paths", "--tree", "--all", "--",
+    const KNOWN: [&str; 10] = [
+        "--check",
+        "--check-hash",
+        "--force",
+        "--define",
+        "--out",
+        "--status",
+        "--paths",
+        "--tree",
+        "--all",
+        "--",
     ];
     if let Some(f) = rest
         .iter()
@@ -84,6 +93,9 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
         }
         println!("{}", serde_json::Value::Object(m));
         return Ok(());
+    }
+    if has("--check-hash") {
+        return check_hash(root, &dirs);
     }
     if has("--paths") {
         let mut m = serde_json::Map::new();
@@ -113,6 +125,47 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `build --check-hash`: each committed core object's sidecar against the hash of the sources now, with no compiler (`build::hashcheck`).
+/// ColdFire C and assembly objects are not judged here (their hash reads the compiler); `build --check` does that.
+fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
+    use build::hashcheck::{Verdict, check_module};
+    let (mut judged, mut skipped, mut bad) = (0, 0, vec![]);
+    for (name, d) in dirs {
+        for c in check_module(root, d)? {
+            match c.verdict {
+                None => skipped += 1,
+                Some(Verdict::Current) => judged += 1,
+                Some(v) => {
+                    judged += 1;
+                    let why = match v {
+                        Verdict::Stale { want, have } => {
+                            format!("sidecar names {have}, sources hash to {want}")
+                        }
+                        Verdict::NoSidecar { want } => {
+                            format!("no sidecar, sources hash to {want}")
+                        }
+                        Verdict::Current => unreachable!(),
+                    };
+                    bad.push(format!("{name}: {}: {why}", c.path));
+                }
+            }
+        }
+    }
+    for b in &bad {
+        eprintln!("stale: {b}");
+    }
+    println!(
+        "{judged} object(s) judged by source hash, {} stale, {skipped} ColdFire C/asm object(s) left to build --check",
+        bad.len()
+    );
+    if bad.is_empty() {
+        return Ok(());
+    }
+    Err(Error(
+        "committed objects are stale: rebuild them with `patchkit build --tree runtime` or `--tree services` (a module: `patchkit build MODULE`) and commit the sidecars".into(),
+    ))
 }
 
 /// `patchkit lines MODULE... --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).

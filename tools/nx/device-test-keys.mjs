@@ -171,8 +171,6 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
-  // guest coverage (docs/TESTING.md "Coverage"): a run with it on writes profiles that a run without it does not, so the two never share a result
-  { env: 'DIGI_COVERAGE' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
@@ -462,7 +460,16 @@ export const deviceInputs = (
   opts = {},
 ) => {
   // The test files and the setup file with everything they import.
-  const imports = importInputs([...(opts.testPaths ?? tests.map((test) => join(root, test))), VITEST_SETUP]);
+  // A source a record names that is code (a CLI the test runs as a child process: tools/devtools/wb.mjs) is walked like an import: the closure
+  // it loads is an input of the test, so an edit anywhere in it selects the test.
+  const codeSources = recs.flatMap((rec) =>
+    (rec.sources ?? []).filter((s) => /\.[cm]?[jt]sx?$/.test(s) && !/[*?{]/.test(s)),
+  );
+  const imports = importInputs([
+    ...(opts.testPaths ?? tests.map((test) => join(root, test))),
+    ...codeSources,
+    VITEST_SETUP,
+  ]);
   // The `.py` tools a record lists in `sources` seed the Python input walk.
   const seeds = [
     ...new Set(

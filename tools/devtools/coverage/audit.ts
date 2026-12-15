@@ -9,6 +9,8 @@ export interface AuditCase {
   device: string;
   file: string;
   test: string;
+  /** `start_used` of the case (see `TestAudit`). */
+  startUsed: string;
   /** The guest lines the case ran. */
   lines: LineSets;
 }
@@ -33,6 +35,8 @@ export interface TestAudit {
   unique: number;
   /** Lines beyond the baseline that a lower level covers too. */
   lowerCovered: number;
+  /** `start_used` of the case: a cold run also records boot and init, a restored one does not. */
+  startUsed: string;
   flags: ('merge-or-drop' | 'move-down')[];
 }
 
@@ -87,6 +91,7 @@ export function audit(cases: AuditCase[], options: AuditOptions): Audit {
         beyondBaseline: beyond.length,
         unique,
         lowerCovered,
+        startUsed: c.startUsed,
         flags,
       });
     }
@@ -128,12 +133,12 @@ export function auditMarkdown(a: Audit, top = 30): string {
         ', ',
       )} lines. Unique: lines beyond the baseline that no other test of the device ran; merge or drop at ${a.options.minUnique} or fewer.`,
     '',
-    '| device | file | test | lines | beyond baseline | unique | lower level too | flags |',
-    '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
+    '| device | file | test | start | lines | beyond baseline | unique | lower level too | flags |',
+    '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
   );
   for (const t of a.tests.slice(0, top))
     out.push(
-      `| ${t.device} | ${t.file} | ${t.test} | ${t.lines} | ${t.beyondBaseline} | ${t.unique} | ${t.lowerCovered} | ${t.flags.join(', ')} |`,
+      `| ${t.device} | ${t.file} | ${t.test} | ${t.startUsed} | ${t.lines} | ${t.beyondBaseline} | ${t.unique} | ${t.lowerCovered} | ${t.flags.join(', ')} |`,
     );
   if (a.tests.length > top) out.push('', `${a.tests.length - top} more tests in the JSON.`);
   out.push(
@@ -156,7 +161,7 @@ export function auditHtml(a: Audit): string {
   const rows = a.tests
     .map(
       (t) =>
-        `<tr class="${t.flags.join(' ')}"><td>${esc(t.device)}</td><td>${esc(t.file)}</td><td>${esc(t.test)}</td><td>${t.lines}</td><td>${t.beyondBaseline}</td><td>${t.unique}</td><td>${t.lowerCovered}</td><td>${t.flags.join(', ')}</td></tr>`,
+        `<tr class="${t.flags.join(' ')}"><td>${esc(t.device)}</td><td>${esc(t.file)}</td><td>${esc(t.test)}</td><td>${esc(t.startUsed)}</td><td>${t.lines}</td><td>${t.beyondBaseline}</td><td>${t.unique}</td><td>${t.lowerCovered}</td><td>${t.flags.join(', ')}</td></tr>`,
     )
     .join('\n');
   const overlap = a.overlap

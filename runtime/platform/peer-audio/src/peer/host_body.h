@@ -20,6 +20,7 @@ voice_state(uint8_t *arena, uint32_t type, const PeerVoiceType *t, uint32_t trac
 }
 
 #include "pool_body.h"
+#include "events.h"
 
 /* The frame halfword of knob position j ([modules.frame]: PA_KNOB_*). */
 #if PA_KNOB_GROUP
@@ -290,6 +291,8 @@ static PEER_TEXT void fault(PeerVoiceHost *host, volatile PeerAudioStats *stats,
         t->disabled = 1;
         stats->disabled |= 1u << (type - 1);
     }
+    /* the faults are counted always above; the report of the fault goes to the ring only while a log sink listens */
+    peer_event(host->events, PEER_EVENT_GUARD, type, t->window_faults, t->disabled);
 }
 
 /* The machine's parameters: parameter n is the frame halfword of knob position PA_PARAM_FIRST + n

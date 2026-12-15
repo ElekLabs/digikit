@@ -33,6 +33,7 @@ import type { Draft } from './command';
 import { Reported, type StepContext, type StepResult } from './executor';
 import type { Answers, Edit, Inquiry, Step } from './plan';
 import { fileName } from './planner/boot';
+import type { PrepareCard } from '../firmware/card-prepare';
 import type { Staged } from './staged';
 import type { SessionView } from './view';
 import type { WorkingCopy } from './working-copy';
@@ -71,6 +72,8 @@ export interface EffectsDeps {
   workingCopy: WorkingCopy;
   view: SessionView;
   logJob: JobLogger;
+  /** The files a new emulator workspace's card holds before its first boot. */
+  prepareCard: PrepareCard;
   announce(text: string): void;
   /** The question UI. */
   ask: {
@@ -149,15 +152,18 @@ export function createEffects(deps: EffectsDeps) {
   }
 
   /** What a plan's `create` builds. */
-  function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
+  async function create(spec: Extract<Step, { kind: 'create' }>['spec']): Promise<SavedWorkspace> {
     switch (spec.kind) {
       case 'unsaved': {
         const { kind: _kind, ...input } = spec;
-        return host.createUnsaved(input);
+        // a card the user gave is their own: nothing is prepared on it
+        const prepared = input.card === undefined ? await deps.prepareCard(input.firmware, input.runtime) : undefined;
+        return host.createUnsaved({ ...input, ...(prepared && { prepared }) });
       }
       case 'folder': {
         const { kind: _kind, ...input } = spec;
-        return host.create(input);
+        const prepared = await deps.prepareCard(input.firmware, input.runtime);
+        return host.create({ ...input, ...(prepared && { prepared }) });
       }
       case 'hardware':
         return host.createHardware(spec.destination, spec.name, spec.model, spec.port);

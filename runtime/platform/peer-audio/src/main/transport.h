@@ -2,11 +2,15 @@
 #define DK_PEER_AUDIO_TRANSPORT_H
 
 #include "../wire.h"
+#include <stdbool.h>
 
 enum {
     PEER_AUDIO_INFO_MAGIC = 0x444b5054, /* DKPT */
     PEER_AUDIO_INFO_VERSION = 4,
     PEER_AUDIO_PENDING = 1,
+    /* poll: the peer restarted while the command was outstanding (the version word stopped being the wire version). The command is gone; the owner submits it again once the
+     * peer is back (submit answers DK_E_BUSY until then). */
+    PEER_AUDIO_RESTARTED = 2,
 };
 
 typedef struct PeerAudioRequest {
@@ -29,8 +33,21 @@ typedef struct PeerAudioInfo {
 
 extern const PeerAudioInfo peer_audio_info;
 
+/* Once for each UI pass, between calls of the owners (the events drain calls it, events.c): settle what no owner will come back for, so the pump is never left waiting on it. An
+ * answered command that the owner has not polled for a whole pass keeps its answer in the done table for the owner's later poll and frees the mailbox; a held STATS reply nobody copied
+ * is released; commands and answers of a dead epoch are dropped. */
+void peer_audio_service(void);
+
+/* From the block interrupt, for the pump (pump.c): post a POOL_WRITE of `request->count` words (`words` is word aligned, padded to whole 32-bit words) when the mailbox is idle
+ * and the task is not inside a call that uses it. False: not now, nothing written. Not for the task: it submits. */
+bool peer_audio_send_chunk(const PeerAudioRequest *request, const int16_t *words);
+
 /* The token that the peer answered to the POOL_RESERVE whose ticket the last `poll` completed (it comes back in `generation`, wire.h; a poll of a command that submit settled
  * gives the token it saved). For the sample store of this module (sample_store.c); not part of PeerAudioInfo. */
 uint32_t peer_audio_reply_token(void);
+
+/* Copy the first `words` 32-bit words of the reply to the command whose ticket the last `poll` completed (the pcm[] of the mailbox, as the peer wrote them). False when that reply is
+ * gone: the answer was settled for an owner that was away and the mailbox has been reused since; the owner asks again. Read it right after the poll, in the same call. */
+bool peer_audio_reply_words(uint32_t *out, uint32_t words);
 
 #endif

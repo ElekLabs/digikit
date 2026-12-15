@@ -27,6 +27,8 @@ use plusdrive_format::{
     write_image_file,
 };
 use serde_json::json;
+
+pub use crate::card_additions::CardAdditions;
 use sha2::{Digest, Sha256};
 
 /// Bump when the card layout or the track mapping changes, so old caches are
@@ -173,6 +175,18 @@ pub fn build_card(
     syx: &[u8],
     dir: &Path,
     image: &Path,
+    progress: impl FnMut(usize, usize),
+) -> Result<CardInfo, String> {
+    build_card_with(device, syx, dir, &CardAdditions::default(), image, progress)
+}
+
+/// [`build_card`] with `additions` on the card beside the folder's files. The folder is only read.
+pub fn build_card_with(
+    device: &str,
+    syx: &[u8],
+    dir: &Path,
+    additions: &CardAdditions,
+    image: &Path,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<CardInfo, String> {
     // only the DT2 has a project to seed (`Dt2Seed`)
@@ -180,7 +194,8 @@ pub fn build_card(
         .then(|| Dt2Seed::from_syx(syx))
         .transpose()?;
     let layout = card_layout(device)?;
-    let scanned = scan_folder(dir, &layout, &mut progress)?;
+    let mut scanned = scan_folder(dir, &layout, &mut progress)?;
+    additions.apply(&mut scanned.tree, &layout)?;
     for line in &scanned.skipped {
         eprintln!("card: skipped {line}");
     }
@@ -400,6 +415,28 @@ mod tests {
         );
         fs::write(dir.join("digikit/modules/m.dkm"), b"module two").unwrap();
         assert_ne!(first.identity, build("c.img").identity);
+    }
+
+    #[test]
+    fn no_additions_build_the_card_of_the_folder_alone() {
+        let dir = scratch("no-additions");
+        fs::create_dir_all(dir.join("digikit/modules")).unwrap();
+        fs::write(dir.join("digikit/modules/m.dkm"), b"module one").unwrap();
+        let device = "dn2";
+        let plain = build_card(device, b"", &dir, &dir.join("a.img"), |_, _| {}).unwrap();
+        let with = build_card_with(
+            device,
+            b"",
+            &dir,
+            &CardAdditions::default(),
+            &dir.join("b.img"),
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(plain.identity, with.identity);
+        assert_eq!(plain.samples, with.samples);
+        assert_eq!(plain.image_bytes_written, with.image_bytes_written);
+        assert!(fs::read(dir.join("a.img")).unwrap() == fs::read(dir.join("b.img")).unwrap());
     }
 
     /// With the DT2 1.17 .syx (`DT2_SYX`, or the one in `firmware/`): a plus_drive-style folder (three WAVs, a

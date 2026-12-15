@@ -15,7 +15,7 @@
    - `bind` is called for every host when a track's machine changes. Type 0 is the stock machine. A host that reads each track's machine type itself (the peer) only checks the call.
    - `retire` may return DK_VH_LOADING ("call again"), like `install`. While a type retires, every track bound to it plays the stock fallback (silent for digikit). The host releases the type's placed code and voice state only when `retire` returns DK_OK. A consumer keeps calling `retire` until it returns DK_OK or an error.
    - `owner` is the consumer id (module record id) that installs the type. It is valid only while the type is installed: the host keeps owner -> type from `install` until `retire` returns DK_OK and keeps nothing after. Owner 0 is reserved (none or unknown) for the silent and placeholder types a service installs itself. SampleStore calls name the type by this owner.
-   - `stats` feeds PROFILE_DSP rows and HEALTH.
+   - `stats` feeds PROFILE_DSP rows and HEALTH. A host that keeps its counters on the DSP side answers DK_VH_LOADING until it has them: call again, never from an interrupt.
    - New fields go only at the end of dk_voice_host_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.
 
    Layout, with P the size of a pointer (4 on the ColdFire):

@@ -28,6 +28,7 @@ mod log_save;
 mod log_sink;
 mod midi_port;
 mod native_menu;
+mod pgo_training;
 mod remote_audio;
 mod state_dirs;
 mod symbols;
@@ -781,6 +782,7 @@ fn main() {
         .manage(workspace::Tracked::default())
         .manage(workspace::Quit::default())
         .manage(dsp_fixture::Fixtures::default())
+        .manage(pgo_training::Training::default())
         .manage(
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
         )
@@ -835,6 +837,7 @@ fn main() {
             workspace::workspace_card_owner,
             workspace::workspace_slot_root,
             workspace::workspace_create_unsaved,
+            workspace::workspace_drive_selection,
             workspace::workspace_open_slot,
             workspace::workspace_reset_slot,
             workspace::workspace_card_digest,
@@ -857,6 +860,7 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            pgo_training::dev_pgo_train,
             dsp_quality::dsp_target_scenarios,
             dsp_quality::target_fixture::dsp_fixture_prepare,
             dsp_quality::target_fixture::dsp_run_reserve,
@@ -884,6 +888,7 @@ fn main() {
             app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
+            firmware::firmware_identity,
             firmware::system_package_plan,
             firmware::firmware_save,
             symbols::symbols_pick,
@@ -907,6 +912,7 @@ fn main() {
             library::lib_services,
             library::lib_maps,
             library::lib_store_map,
+            library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
             toolchain::assets_building,

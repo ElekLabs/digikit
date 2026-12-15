@@ -38,6 +38,11 @@ fn tables() -> (VoiceHost, SampleStore) {
         .arg(main.join("voice_host.c"))
         .arg(main.join("owner_map.c"))
         .arg(main.join("sample_store.c"))
+        .arg(main.join("pump.c"))
+        .arg(main.join("peer_link.c"))
+        .arg(main.join("peer_heartbeat.c"))
+        .arg(main.join("voice_job.c"))
+        .arg(main.join("voice_payload.c"))
         .arg("-o")
         .arg(&lib)
         .status()
@@ -85,7 +90,10 @@ fn the_table_installs_and_retires_on_the_real_voice_host_and_the_owner_reaches_t
         .stage(owner, 0x77, ty, &voice)
         .expect("the host accepts the first install call");
     let mut passes = 0;
-    while !voices.activate(owner).expect("the install does not fail") {
+    while !voices
+        .activate(owner, |_| None)
+        .expect("the install does not fail")
+    {
         passes += 1;
         assert!(passes < 100, "the install finishes");
     }
