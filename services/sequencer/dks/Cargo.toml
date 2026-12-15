@@ -11,7 +11,14 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 dkrt-sdk = { path = "../../../runtime/core/sdk" }
 dkrt-svc-rt = { path = "../../../runtime/core/svc-rt" }
-dkrt-svc-sequencer = { path = ".." }
+dkrt-svc-sequencer = { path = "..", default-features = false }
+
+# The device the file is built for (`[[object]] features` of module.toml, with `default_features = false`): exactly one. The default is the host tests' device; no object builds it.
+[features]
+default = ["dt2"]
+dt2 = []
+dn2 = []
+st = []
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../../runtime/core/test-support" }
