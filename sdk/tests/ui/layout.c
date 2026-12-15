@@ -280,8 +280,30 @@ static void drawing_clips(void)
             assert(px[j][i] == (i >= 26 && j < 25));
 }
 
+/* a counted box counts the lit pixels it and the boxes made inside it cut off; a clearing fill cuts nothing that was lit */
+static void counting(void)
+{
+    dk_clip_count cut = {0, 0};
+    dk_sub_canvas outer, inner;
+    init_root();
+    outer = dk_canvas_sub_counted(&root, 0, 0, 10, 10, &cut);
+    outer.canvas.fill_rect(&outer.canvas, 0, 0, 9, 9, 1);
+    assert(cut.pixels == 0);
+    outer.canvas.fill_rect(&outer.canvas, 8, 8, 11, 11, 1); /* 4 x 4, of which 2 x 2 are inside */
+    assert(cut.pixels == 12);
+    outer.canvas.fill_rect(&outer.canvas, 20, 20, 25, 25, 0); /* clearing: not counted */
+    assert(cut.pixels == 12);
+    inner = dk_canvas_sub(&outer.canvas, 5, 5, 3, 3); /* inherits the record */
+    inner.canvas.fill_rect(&inner.canvas, 0, 0, 3, 3, 1); /* one row and one column too many: 7 pixels */
+    assert(cut.pixels == 19);
+    inner = dk_canvas_sub(&root, 0, 0, 3, 3); /* a box of an uncounted parent does not count */
+    inner.canvas.fill_rect(&inner.canvas, 0, 0, 9, 9, 1);
+    assert(cut.pixels == 19 && cut.chars == 0);
+}
+
 int main(void)
 {
+    counting();
     equal_split();
     empty_and_oversized();
     sized_split();

@@ -20,6 +20,7 @@ path = "build/design-stories.dko.json"
 sources = [
   "src/design_stories.c",
   "../../../../sdk/stories/index.c",
+  "../../../../sdk/stories/run.c",
   "../../../../sdk/stories/components/hint_strip.c",
   "../../../../sdk/stories/components/page_dots.c",
   "../../../../sdk/stories/components/param_row.c",

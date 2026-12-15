@@ -59,7 +59,7 @@ static inline int32_t dk_sub_coord(int32_t v)
 static inline void dk_sub_count_pixels(const dk_sub_canvas *s, int64_t n)
 {
     if (s->cut && n > 0)
-        s->cut->pixels = n > (int64_t)(0xffffffffu - s->cut->pixels) ? 0xffffffffu : s->cut->pixels + (uint32_t)n;
+        s->cut->pixels += n > 0xffffff ? 0xffffffu : (uint32_t)n; /* one cut is counted up to 2^24 pixels */
 }
 
 static inline void dk_sub_count_chars(const dk_sub_canvas *s, int32_t n)
@@ -89,16 +89,13 @@ static inline int dk_sub_clip(const dk_sub_canvas *s, int32_t *x0, int32_t *y0, 
         *y1 = t;
     }
     area = ((int64_t)*x1 - *x0 + 1) * ((int64_t)*y1 - *y0 + 1);
-    if (*x1 < 0 || *y1 < 0 || *x0 >= w || *y0 >= h) {
-        if (lit)
-            dk_sub_count_pixels(s, area);
-        return 0;
-    }
-    if (lit) {
+    if (!(*x1 < 0 || *y1 < 0 || *x0 >= w || *y0 >= h))
         kept = ((int64_t)(*x1 < w ? *x1 : w - 1) - (*x0 > 0 ? *x0 : 0) + 1) *
                ((int64_t)(*y1 < h ? *y1 : h - 1) - (*y0 > 0 ? *y0 : 0) + 1);
+    if (lit)
         dk_sub_count_pixels(s, area - kept);
-    }
+    if (!kept)
+        return 0;
     if (*x0 < 0)
         *x0 = 0;
     if (*y0 < 0)
@@ -181,7 +178,7 @@ static inline int32_t dk_sub_text_width(const dk_canvas *self, const char *text)
 static inline int32_t dk_sub_visible(const char *text, int from, int to)
 {
     int32_t n = 0;
-    for (; from < to; from++)
+    for (; from >= 0 && from < to; from++)
         if (text[from] != ' ')
             n++;
     return n;
@@ -193,7 +190,7 @@ static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, d
     const dk_sub_canvas *s = (const dk_sub_canvas *)self;
     char buf[DK_SUB_TEXT_MAX + 1];
     int32_t w = (int32_t)s->canvas.width, from_x = 0, before = 0;
-    int first = -1, last = -1, n = 0, i;
+    int first = -1, last = -1, n = 0, i, rest;
     if (!text)
         return;
     while (n < DK_SUB_TEXT_MAX && text[n]) {
@@ -201,41 +198,35 @@ static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, d
         n++;
     }
     buf[n] = 0;
-    if (s->cut && text[n]) { /* past the 32 characters of the cap */
-        int rest = n;
-        while (text[rest])
-            rest++;
-        dk_sub_count_chars(s, dk_sub_visible(text, n, rest));
-    }
+    rest = n;
+    while (s->cut && text[rest]) /* past the 32 characters of the cap */
+        rest++;
     x = dk_sub_coord(x);
     y = dk_sub_coord(y);
-    if (!n || y < 0 || y > (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font)) {
-        dk_sub_count_chars(s, dk_sub_visible(buf, 0, n));
-        return;
-    }
-    for (i = 0; i < n; i++) {
-        /* the cell of character i runs from the width of the characters before it to the width with it */
-        char keep = buf[i + 1];
-        int32_t upto;
-        buf[i + 1] = 0;
-        upto = s->parent->text_width_in(s->parent, font, buf);
-        buf[i + 1] = keep;
-        if (x + before >= 0 && x + upto <= w) {
-            if (first < 0) {
-                first = i;
-                from_x = x + before;
+    if (n && y >= 0 && y <= (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font)) {
+        for (i = 0; i < n; i++) {
+            /* the cell of character i runs from the width of the characters before it to the width with it */
+            char keep = buf[i + 1];
+            int32_t upto;
+            buf[i + 1] = 0;
+            upto = s->parent->text_width_in(s->parent, font, buf);
+            buf[i + 1] = keep;
+            if (x + before >= 0 && x + upto <= w) {
+                if (first < 0) {
+                    first = i;
+                    from_x = x + before;
+                }
+                last = i;
+            } else if (first >= 0) {
+                break;
             }
-            last = i;
-        } else if (first >= 0) {
-            break;
+            before = upto;
         }
-        before = upto;
     }
-    if (first < 0) {
-        dk_sub_count_chars(s, dk_sub_visible(buf, 0, n));
+    /* the characters outside first..last were not drawn (all of them when none was) */
+    dk_sub_count_chars(s, dk_sub_visible(text, 0, rest) - dk_sub_visible(text, first, last + 1));
+    if (first < 0)
         return;
-    }
-    dk_sub_count_chars(s, dk_sub_visible(buf, 0, first) + dk_sub_visible(buf, last + 1, n));
     buf[last + 1] = 0;
     s->parent->text_in(s->parent, s->x + from_x, s->y + y, font, buf + first);
 }
