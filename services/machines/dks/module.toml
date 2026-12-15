@@ -213,6 +213,10 @@ path = "build/gen/adapter-{dev}.inc"
 kind = "rust-click-ids"
 path = "../src/click_ids/tables.rs"
 
+[[gen]]
+kind = "rust-feel-rows"
+path = "../src/feel/tables.rs"
+
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"
 sources = ["dsp/dispatch-dt2.s"]

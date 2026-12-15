@@ -609,6 +609,64 @@ onoff = 0xdd     # 221 ATRG
 tune = 0xee      # 238 TUN1
 play = 0xd5      # DN2 has no PLAY row: falls back to the encoder (shows 0 .. 3)
 
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. A class is a stock row config: `nolock` (a step does not charge the lockout bucket) and a normal and a coarse part
+# (accel = the velocity gain p0, divisor = counts per step, step = units per step, x256 = the output is whole units of a 1/256 word). A row gives a
+# [modules.templates] name its class and the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8).
+# Classes A fine, B unit and D stepped are what the templates below take; X3 (the sample slot) has no module row yet.
+[modules.feel.classes.A]
+nolock = true
+normal = { accel = 18, divisor = 1, step = 1, x256 = false }
+coarse = { accel = 2, divisor = 3, step = 1, x256 = true }
+
+[modules.feel.classes.B]
+nolock = true
+normal = { accel = 2, divisor = 3, step = 1, x256 = true }
+coarse = { accel = 2, divisor = 3, step = 4, x256 = true }
+
+[modules.feel.classes.D]
+nolock = false
+normal = { accel = 0, divisor = 6, step = 1, x256 = true }
+coarse = { accel = 0, divisor = 6, step = 4, x256 = true }
+
+[modules.feel.classes.X3]
+nolock = false
+normal = { accel = 1, divisor = 4, step = 1, x256 = false }
+coarse = { accel = 1, divisor = 4, step = 4, x256 = false }
+
+# The Digitone II rows (finding 201 section 3): continuous 0 .. 127 B (also 0xd5, the PLAY row), ATRG stepped D, TUN1 A with factors 1 and 3.
+
+[modules.feel.rows.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.rows.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.rows.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.rows.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.rows.tune]
+class = "A"
+mult = 1
+coarse_mult = 3
+
+[modules.feel.rows.play]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+
 # The DSP's copy of the frame holds the word of sound-array slot s of voice v at halfword 0x6d + 0x49 v + (s - 25).
 [modules.frame]
 base = 0x6d

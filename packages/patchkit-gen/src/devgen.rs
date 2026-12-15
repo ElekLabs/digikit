@@ -622,6 +622,17 @@ struct ProfileF {
     slots: Vec<u64>,
     /// encoder, fader, pan, onoff, tune, play
     templates: [u64; 6],
+    /// The feel of each stock row a template names (`[modules.feel]`), by row code.
+    feel: Vec<FeelRowF>,
+}
+
+/// The turn rule of one stock parameter row: its class and the factors of the counts.
+#[derive(Debug)]
+struct FeelRowF {
+    code: u64,
+    class: patchkit_module::feel_model::FeelClass,
+    mult: i64,
+    coarse_mult: i64,
 }
 /// The glyph templates a profile carries, in the order of the runtime's `Profile::tpl` (`dk_glyph` names of `[modules.templates]`).
 const PROFILE_GLYPHS: [&str; 6] = ["encoder", "fader", "pan", "onoff", "tune", "play"];
@@ -655,6 +666,7 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             None => return Err(err!("{short}: [modules.templates] has no `{g}`")),
         };
     }
+    let feel = feel_rows(short, m)?;
     Ok(ProfileF {
         knobs: kn.count as u64,
         slot_base: kn.slot_base as u64,
@@ -678,7 +690,80 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
         }),
         slots: m.param_slots.iter().map(|&x| x as u64).collect(),
         templates,
+        feel,
     })
+}
+
+/// The feel of every stock row the templates name (`[modules.feel]`), one entry for each row code, in the order of the codes. A device with module parameters has to give
+/// each template a row and each row an existing class; two templates on one stock row have to agree.
+fn feel_rows(short: &str, m: &crate::typed::DeviceModel) -> Result<Vec<FeelRowF>> {
+    if m.frame.is_none() {
+        return Ok(vec![]);
+    }
+    let Some(f) = &m.feel else {
+        return Err(err!("{short}: [modules.feel] is missing"));
+    };
+    for name in f.rows.keys() {
+        if !PROFILE_GLYPHS.contains(&name.as_str()) {
+            return Err(err!(
+                "{short}: [modules.feel.rows.{name}] is not a template name of [modules.templates]"
+            ));
+        }
+    }
+    for (name, class) in &f.classes {
+        for (what, part) in [("normal", class.normal), ("coarse", class.coarse)] {
+            if part.divisor < 1
+                || [part.accel, part.divisor, part.step]
+                    .iter()
+                    .any(|v| i32::try_from(*v).is_err())
+            {
+                return Err(err!(
+                    "{short}: [modules.feel.classes.{name}.{what}] needs a divisor of 1 or more and 32-bit numbers"
+                ));
+            }
+        }
+    }
+    let mut rows: Vec<FeelRowF> = vec![];
+    for glyph in PROFILE_GLYPHS {
+        let Some(code) = m.templates.get(glyph) else {
+            continue;
+        };
+        let Some(row) = f.rows.get(glyph) else {
+            return Err(err!("{short}: [modules.feel.rows.{glyph}] is missing"));
+        };
+        let Some(class) = f.classes.get(&row.class) else {
+            return Err(err!(
+                "{short}: [modules.feel.rows.{glyph}] names class `{}`, which [modules.feel.classes] does not define",
+                row.class
+            ));
+        };
+        if i32::try_from(row.mult).is_err() || i32::try_from(row.coarse_mult).is_err() {
+            return Err(err!(
+                "{short}: [modules.feel.rows.{glyph}] mult is not a 32-bit number"
+            ));
+        }
+        let entry = FeelRowF {
+            code: *code as u64,
+            class: *class,
+            mult: row.mult,
+            coarse_mult: row.coarse_mult,
+        };
+        match rows.iter().find(|r| r.code == entry.code) {
+            Some(other)
+                if (other.class, other.mult, other.coarse_mult)
+                    != (entry.class, entry.mult, entry.coarse_mult) =>
+            {
+                return Err(err!(
+                    "{short}: the templates that share the stock row {:#x} (including `{glyph}`) give it different feel",
+                    entry.code
+                ));
+            }
+            Some(_) => {}
+            None => rows.push(entry),
+        }
+    }
+    rows.sort_by_key(|r| r.code);
+    Ok(rows)
 }
 /// A device's effect page facts (all 0 / empty on a device without run-time effect pages).
 #[derive(Debug, Default)]
@@ -2996,6 +3081,43 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     )
 }
 
+/// The machines service's turn table: for each device the feel of every stock row a module parameter can copy (`[modules.feel]`), by the row's code.
+fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let part = |p: patchkit_module::feel_model::FeelPart| {
+        format!("({}, {}, {}, {})", p.accel, p.divisor, p.step, p.x256)
+    };
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        if e.profile.feel.is_empty() {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    FeelDevice {{\n        device: {},\n        rows: &[",
+            e.digikit.id
+        );
+        for r in &e.profile.feel {
+            let _ = writeln!(
+                body,
+                "            FeelRow {{\n                code: {},\n                nolock: {},\n                normal: {},\n                coarse: {},\n                mult: {},\n                coarse_mult: {},\n            }},",
+                hex(r.code as i64),
+                r.class.nolock,
+                part(r.class.normal),
+                part(r.class.coarse),
+                r.mult,
+                r.coarse_mult
+            );
+        }
+        body.push_str("        ],\n    },\n");
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// How a turn steps the stock parameter row a module parameter copies, for each device ([modules.feel] of the device files, docs/findings/201-stock-encoder-filter.md).\n\nuse super::{{FeelDevice, FeelRow}};\n\n/// Every device file's feel rows, by the code of the stock row.\npub(super) static DEVICES: [FeelDevice; {n}] = [\n{body}];\n"
+    )
+}
+
 fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> {
     let mut s = format!(
         "// {module}: {NOTE}.\n// The device facts of the effect pages (`[fx]` of the device files), one entry for each device that has them.\n\nuse super::DeviceFacts;\n"
@@ -3407,6 +3529,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     ));
                 }
                 out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
+            }
+            "rust-feel-rows" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-feel-rows` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_feel_rows(module, facts, &devs)));
             }
             "rust-profiles" => {
                 if g.path.contains("{dev}") {

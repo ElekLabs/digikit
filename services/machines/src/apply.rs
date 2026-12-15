@@ -128,7 +128,7 @@ impl Applied {
                 return e;
             }
             // the range the turn of the row steps by
-            steps.set(k, min as i32, max as i32);
+            steps.set(k, min as i32, max as i32, core.device_id(), tpl);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {
