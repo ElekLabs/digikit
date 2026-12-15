@@ -757,13 +757,13 @@ pub fn role_of(head: &[u8; 64]) -> u32 {
 }
 
 /// Whether the header table `keys` fits the role (the table has one version, so a tag is valid by the role of the file): a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, RESOURCES,
-/// LABELS, BIND, FW, FWNAMES or SITES item; a service (1) has exactly one PROVIDES item and no BIND or FW item (a bound file, which this runtime does not load); the port file
+/// LABELS, BIND, FW, FWNAMES or SITES item; a service (1) has exactly one PROVIDES item and no BIND, FW, ACTIONS or KEY_BINDINGS item (a bound file, which this runtime does not load); the port file
 /// (2) has one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
 pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::TAILS {
+    while t <= tag::KEY_BINDINGS {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
@@ -771,6 +771,8 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     }
     let bit = |t: u16| 1u32 << t;
     let port = bit(tag::FWNAMES) | bit(tag::SITES) | bit(tag::TAILS);
+    // the actions and key bindings of a content module: only a module (role 0) carries them
+    let content = bit(tag::ACTIONS) | bit(tag::KEY_BINDINGS);
     if role == 0 {
         // No packer writes HOOKS, KINDS or SLOTS for a module (patchkit major3.rs writes only USES and KEYS, dkm.rs adds NEEDS): they are a service's (role 1).
         // A content module owns no firmware hook, record kind or plug-in point, so two modules can clash only on keys and capacity.
@@ -788,7 +790,9 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
         }
         Ok(())
     } else if role == 1 {
-        if keys.count(tag::PROVIDES) != 1 || has & (port | bit(tag::BIND) | bit(tag::FW)) != 0 {
+        if keys.count(tag::PROVIDES) != 1
+            || has & (port | bit(tag::BIND) | bit(tag::FW) | content) != 0
+        {
             return Err(E_FORMAT);
         }
         if let Some(order) = keys.words(tag::CALLBACK_ORDER, 0) {

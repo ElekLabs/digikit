@@ -842,6 +842,16 @@ plan.json {}",
                     )
                 }));
             }
+            // a default key binding that takes a stock key combination is a warning: the file is still written
+            if let Some(m) = lib.get(id) {
+                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
+                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
+                let bindings = patchkit::key_binding_stock::BindingKeys::of_file(&packed.bytes)?;
+                let check = patchkit::key_binding_stock::KeyBindingStock::new(&stock);
+                for w in check.warnings(id, &devices, &bindings)? {
+                    eprintln!("warning: {w}");
+                }
+            }
             write(&out, &packed.bytes)?;
             if let Some(p) = flag(rest, "--addrmap") {
                 write(&p, packed.addrmap()?.to_json().as_bytes())?;

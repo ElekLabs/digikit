@@ -6,7 +6,9 @@
 
 use crate::dko::Dko;
 use crate::error::*;
+use crate::image_reader::ImageReader;
 use crate::link;
+use crate::module_shortcuts::ModuleShortcuts;
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -162,38 +164,11 @@ const MODULE_FIELDS: [&str; 4] = ["init", "fini", "tick", "menu"];
 /// The function offsets of the `dk_module` record at image offset `at`, by field (init, fini, tick, menu). A field is the offset of a function of the
 /// image (a base-relative relocation puts it there) or NULL (no relocation, value 0). `relocs` are the module's relocations (image offset, kind).
 fn module_record(image: &[u8], relocs: &[(u32, u32)], at: u32) -> Result<[Option<u32>; 4]> {
+    let r = ImageReader::new(image, relocs);
     let mut v = [None; 4];
     for (i, f) in v.iter_mut().enumerate() {
-        let name = MODULE_FIELDS[i];
-        let off = at as usize + 4 * i;
-        let word = image
-            .get(off..off + 4)
-            .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
-            .ok_or_else(|| {
-                err!(
-                    "dk_module is shorter than its {} fields",
-                    MODULE_FIELDS.len()
-                )
-            })?;
-        match relocs.iter().find(|(o, _)| *o as usize == off) {
-            Some((_, 0)) if (word as usize) < image.len() => *f = Some(word),
-            Some((_, 0)) => {
-                return Err(err!(
-                    "dk_module.{name} = {word:#x} is outside the loaded image"
-                ));
-            }
-            Some(_) => {
-                return Err(err!(
-                    "dk_module.{name} is an import: it must be a function of the module"
-                ));
-            }
-            None if word == 0 => {}
-            None => {
-                return Err(err!(
-                    "dk_module.{name} = {word:#x} is no function of the module (a function pointer carries a relocation)"
-                ));
-            }
-        }
+        let what = format!("dk_module.{}", MODULE_FIELDS[i]);
+        *f = r.function(at + 4 * i as u32, &what)?;
     }
     Ok(v)
 }
@@ -313,6 +288,7 @@ fn table_with_needs(
     pools: &[dkheader::Resource],
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
+    shortcuts: &ModuleShortcuts,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -342,6 +318,14 @@ fn table_with_needs(
         record_kind_needs(&mut needs, &kinds);
     }
     needs.extend_from_slice(&local.needs);
+    // default key bindings tie the module to the input service, softly: it loads without it. After the manifest's needs, so a hard need of the same service (`extra_services`)
+    // stays the one entry of it and wins.
+    if let Some(n) = shortcuts
+        .input_need()
+        .filter(|n| !needs.iter().any(|x| x.service == n.service))
+    {
+        needs.push(n);
+    }
     // the owner of a payload is a hard need: the file cannot load without the service that installs its body
     for p in payloads {
         let service = dkheader::name_hash(&p.service);
@@ -427,7 +411,10 @@ fn table_with_needs(
             bytes: p.body.len() as u32,
         })
         .collect();
+    let (actions, key_bindings) = shortcuts.items()?;
     let t = Table {
+        actions: &actions,
+        key_bindings: &key_bindings,
         payloads: &places,
         provides: &provided,
         needs: &needs,
@@ -935,6 +922,17 @@ fn pack_inner(
     } else {
         [Some(0), None, None, None]
     };
+    // the actions and default key bindings of a content module (a data-only module and a service declare none)
+    let shortcuts = if data_only {
+        ModuleShortcuts::default()
+    } else {
+        ModuleShortcuts::extract(&image, &relocs, &sym)?
+    };
+    if o.service.is_some() && !shortcuts.is_empty() {
+        return Err(err!(
+            "a service file declares no actions or key bindings: only a content module does"
+        ));
+    }
     // the ABI fingerprint of a service built with `dkrt-svc-rt`: the value of the data symbol `dk_svc_abi` (a big-endian word in the image)
     let svc_abi = match sym("dk_svc_abi")? {
         None => 0,
@@ -1135,6 +1133,7 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
+        &shortcuts,
     )?;
     if registration_floor != 0 && table.len() > dkheader::table::BOOT_TABLE_MAX {
         return Err(err!(
@@ -1143,6 +1142,8 @@ fn pack_inner(
             dkheader::table::BOOT_TABLE_MAX
         ));
     }
+    // the boot planner captures the table of every package up to that size: a module whose actions and key bindings grow it past it would not load
+    shortcuts.check_table_bytes(table.len())?;
     emit(&EmitParts {
         name: &o.name,
         version: o.version,
@@ -2261,7 +2262,7 @@ pub(crate) mod tests {
             pack(&o, &opts())
                 .unwrap_err()
                 .0
-                .contains("dk_module.fini = 0x7 is no function")
+                .contains("dk_module.fini = 0x7 is not a pointer of the module")
         );
     }
 

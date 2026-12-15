@@ -2644,6 +2644,19 @@ pub fn keys_h(facts: &Facts) -> Result<String> {
         "#define DK_KEY_COUNT {} /* the names above, without DK_KEY_NONE */",
         names.len()
     );
+    let _ = writeln!(
+        s,
+        "\n/* A key group instead of one key (a press of a key binding): the keys of a group differ by device. */\n#define DK_KEYGROUP_BASE {:#x}",
+        crate::sdkgen::KEY_GROUP_BASE
+    );
+    for (i, g) in crate::sdkgen::key_group_order().iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "#define DK_KEYGROUP_{} (DK_KEYGROUP_BASE + {})",
+            g.to_ascii_uppercase(),
+            i + 1
+        );
+    }
     for (macro_, stem) in [("TRIG", "TRIG"), ("ENC", "ENC")] {
         let first = format!("{stem}1");
         if let Some(i) = names.iter().position(|n| *n == first) {
