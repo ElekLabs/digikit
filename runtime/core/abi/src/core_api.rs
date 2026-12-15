@@ -21,6 +21,13 @@ pub type ModuleFn = unsafe extern "C" fn(*mut u8, u32);
 /// The `done` status of a job that was cancelled (`sdk/include/dk/platform/job.h`).
 pub const JOB_E_CANCELLED: i32 = -80;
 
+/// `CoreApi::header_items` could not copy the items of a tag: `out` is smaller than they are. An absent tag is no error (`Ok(0)`), so a caller never takes one for the other.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ItemsTooSmall;
+
+/// What the `dkc_header_items` import answers when `out` is too small: no item count is that large.
+pub const ITEMS_TOO_SMALL: u32 = u32::MAX;
+
 /// The flags of an info-level log record.
 pub const LOG_INFO: u16 = dkrt_sdk::logk::L_INFO << dkrt_sdk::logk::LEVEL_SHIFT;
 
@@ -34,10 +41,11 @@ pub trait CoreApi: crate::mem::FwMem {
     fn legacy_state(&self) -> [u8; 32];
     /// Zero those bytes in the record on the card, once the service has its state in its own settings key; `OK` or an error (the service tries again at the next boot).
     unsafe fn legacy_state_clear(&self) -> i32;
-    /// The keys of the local record kind `kind` of `service` in the header table of the module at selection index `at` of the boot's plan (`out` takes at most 8): the keys a
-    /// service numbers or checks a record against. None for an index the plan refused, one without a table, and a (service, kind) the table does not list. The core reads the
-    /// table and names no kind.
-    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize;
+    /// The items of tag `tag` in the header table of the module at selection index `at`, copied into `out`: the table's own bytes, whole items, in file order. The count of
+    /// items: 0 for an index the plan refused, a module without a table and an absent tag; `Err(ItemsTooSmall)` when `out` is too small for them all (nothing is written then). The
+    /// core copies bytes and parses nothing of them: what a tag means, and the layout of its items, belong to `dkheader` and to the service that reads the tag (`keys::keys_of`
+    /// reads `KEYS`). An `out` of `dkheader::table::BOOT_TABLE_MAX` bytes holds the items of any tag.
+    fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall>;
 
     /// The module that a live operation changes (`reload::phase`): its owner (module record index + 1), or 0 when none runs. Today the only operation is a reload (E5); E5c
     /// (enable and disable from the menu) will extend the value to say which operation runs. From the checks of the new file until the job ends. A service

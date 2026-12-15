@@ -17,7 +17,7 @@ conflicts = []
 "st-1.42" = "experimental"
 
 # A run-time module (`.dkm`), built from C. Policy and UI only: the sequencer service gives the mechanism (track ownership, step masks, the pass clock). `init` registers the lanes
-# of workbench.toml, hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and binds the action `mantra`, which opens its page. The generators (src/c/generators/) are
+# of workbench.toml, hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page. The generators (src/c/generators/) are
 # pure functions with host tests (tests/generators.hostc.test.ts).
 [[object]]
 path = "build/mantra.dko.json"
@@ -31,8 +31,3 @@ sources = [
   "src/c/generators/gravity.c",
 ]
 place = "cf.expansion"
-
-[[shortcut]]
-action = "mantra"
-label = "Mantra page"
-default = { hold = "TRK", press = "PAGE" }

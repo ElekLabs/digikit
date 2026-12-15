@@ -14,7 +14,7 @@
    row 0, a set bit is a lit pixel; only the lit pixels are written, the others leave what is there); `glyph` draws frame `frame` of a `dk_glyph` (clamped
    to its last frame; <dk/design/glyph.h> `dk_glyph_frame_at` picks one from a value), x and y being the top-left pixel of the glyph. Both clip to the canvas.
    A canvas has no size or version field: a module that calls `blit` or `glyph`, or that passes `self`, needs the provider that has them, which the loader checks through the
-   `since` of the import that hands out the canvas (`dk_ui_view_open` 0.17.4 of the runtime, `dk_machine_page_set_canvas` 0.13.0 of machines).
+   `since` of the import that hands out the canvas (`dk_ui_view_open` 0.18.1 of the runtime, `dk_machine_page_set_canvas` 0.13.0 of machines).
    A canvas draws and measures at most 32 characters of a text per `text`, `text_in`, `text_width` or `text_width_in` call, on every provider (32 small-font characters fill the
    screen width); the rest of a longer text is ignored.
    Every call takes the canvas it is called on as its first argument, `self`, as the calls of a C toolkit do: `c->text(c, x, y, s)`. The provider of a canvas

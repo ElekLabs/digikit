@@ -1,5 +1,6 @@
 //! The boot plan over the header tables of the selection: capture, provider search, admission and the numbering of keys.
 use super::*;
+use dkrt_abi::core_api::ItemsTooSmall;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Keep the header table of the `.dkm` `file` (the whole file in the staging buffer) for selection index `k`.
@@ -21,13 +22,24 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.tables.keep(k, &file[off..off + len]);
     }
 
-    /// The keys of the local record kind `kind` of `service` in the header table of the accepted module at selection index `at` (`CoreApi::keys_of`).
-    pub fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
+    /// The items of tag `tag` in the header table of the accepted module at selection index `at`, copied into `out` (`CoreApi::header_items`): the table's own bytes, parsed no
+    /// further than the entry head. The item count; `Ok(0)` for a refused index, a row without a table or an absent tag; `Err` for an `out` too small (nothing is written).
+    pub fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
         let k = at as usize;
         if k >= BOOT_ROWS || !self.tables.is_accepted(k) {
-            return 0;
+            return Ok(0);
         }
-        dkrt_abi::keys::keys_of(self.tables.table(k), service, kind, out)
+        let Ok(table) = PackageHeader::parse(self.tables.table(k)) else {
+            return Ok(0);
+        };
+        match table.items(tag) {
+            Some((count, bytes)) if bytes.len() <= out.len() => {
+                out[..bytes.len()].copy_from_slice(bytes);
+                Ok(count)
+            }
+            Some(_) => Err(ItemsTooSmall),
+            None => Ok(0),
+        }
     }
 
     /// Forget the tables (the start of a boot's planning).
@@ -133,10 +145,10 @@ pub unsafe fn capture(k: usize, file: &[u8]) {
     loader().capture(k, file)
 }
 
-/// The keys of the local record kind `kind` of `service` of the accepted module at selection index `at` (`CoreApi::keys_of`). A read of the loader's tables, which `settle` and the
-/// loads that follow do not change.
-pub fn keys_of(at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-    loader().keys_of(at, service, kind, out)
+/// The items of tag `tag` of the accepted module at selection index `at` (`CoreApi::header_items`). A read of the loader's tables, which `settle` and the loads that follow do
+/// not change.
+pub fn header_items(at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
+    loader().header_items(at, tag, out)
 }
 
 /// Forget the tables (the start of a boot's planning).

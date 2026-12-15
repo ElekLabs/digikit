@@ -1,10 +1,10 @@
 // A live Load puts the services a module needs on the card first (`ensureNeededServices`), over a fake session and the fake header decoder.
 import { HEADER_BYTES, type DkSession } from '@digi/dk-session';
 import { expect, test } from 'vitest';
-import { FakeHeaders } from '../src/modules/fake-headers';
-import { ensureNeededServices } from '../src/modules/dktransfer';
-import { createFakeTransferApp } from '../src/transfer/fake-app';
-import { nameHash, serviceFileOf } from '../src/modules/services';
+import { FakeHeaders } from '../src/modules/fake-headers.ts';
+import { ensureNeededServices } from '../src/modules/dktransfer.ts';
+import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
+import { nameHash, serviceFileOf } from '../src/modules/services.ts';
 import { fileHashHex } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 

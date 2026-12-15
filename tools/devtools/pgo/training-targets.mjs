@@ -1,4 +1,3 @@
-// device-literals: allow
 // The training targets with a profile and the binary each is trained on and used by: its manifest and features (the run-time ColdFire profile
 // compiled in, switched off, so training builds what the launcher builds). dn2 trains on the desktop app; dt2 and both on coupled-run
 // (`both` is also used by the desktop app, whose crate hashes match because coupled/Cargo.toml carries the features Tauri adds).

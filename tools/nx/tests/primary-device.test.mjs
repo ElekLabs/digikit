@@ -1,4 +1,3 @@
-// device-literals: allow
 // The primary-device policy of the merge gate (docs/TESTING.md "Primary device"): which device runs of a selected device test stay.
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';

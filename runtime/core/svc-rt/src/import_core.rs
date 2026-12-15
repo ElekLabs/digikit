@@ -1,5 +1,5 @@
 //! `ImportCore`: a zero-size `CoreApi` over the `dkc_*` imports of `dkrt_abi::core_imports`, and `sys`, the `extern "C"` block of those names.
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -28,8 +28,11 @@ impl CoreApi for ImportCore {
     fn boot_index(&self) -> u32 {
         unsafe { dkc_boot_index() }
     }
-    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        unsafe { dkc_keys_of(at, service, kind, out.as_mut_ptr()) as usize }
+    fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
+        match unsafe { dkc_header_items(at, u32::from(tag), out.as_mut_ptr(), out.len() as u32) } {
+            ITEMS_TOO_SMALL => Err(ItemsTooSmall),
+            count => Ok(count as usize),
+        }
     }
     fn legacy_state(&self) -> [u8; 32] {
         let mut b = [0u8; 32];

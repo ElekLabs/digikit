@@ -29,3 +29,18 @@ it('a decision that answers goes to workspace_quit', async () => {
   expect(commands).toContain('workspace_quit');
   expect(commands).not.toContain('workspace_quit_fallback');
 });
+
+it('a repeated request with a failed acknowledgement while the dialog is open does not take the fallback', async () => {
+  let answer!: (quit: boolean) => void;
+  await createTauriHost().workspaces!.onQuitRequested!(() => new Promise<boolean>((resolve) => (answer = resolve)));
+  const handler = listen.mock.calls[0]![1] as () => Promise<void>;
+  const first = handler();
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+  invoke.mockImplementation((command: string) =>
+    command === 'workspace_quit_ack' ? Promise.reject(new Error('ack failed')) : Promise.resolve(undefined),
+  );
+  await handler();
+  expect(invoke.mock.calls.map((call) => call[0])).not.toContain('workspace_quit_fallback');
+  answer(true);
+  await first;
+});

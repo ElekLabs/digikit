@@ -248,7 +248,7 @@ int32_t dk_ui_message(dk_ui *ui, const char *line1, const char *line2);
  *
  * @param view
  * @param input
- * @since ui 0.17.4
+ * @since ui 0.18.1
  * @note Context: ui. Needs core/ui: without it the import binds to a stub that does nothing.
  */
 void dk_ui_view_set_input(dk_ui_view *view, dk_ui_view_input_fn *input);

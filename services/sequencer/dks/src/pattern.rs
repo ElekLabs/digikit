@@ -12,10 +12,9 @@ pub struct FirmwarePattern;
 #[cfg(target_arch = "m68k")]
 mod live {
     use super::*;
+    use crate::device_tracks::DeviceTracks;
     use dkrt_sdk::{E_BUSY, E_RANGE};
-
-    /// The tracks in the firmware's table.
-    const TRACKS: u32 = 16;
+    use dkrt_svc_sequencer::TracksFacet;
 
     extern "C" {
         static seq_pattern_ptr: u32;
@@ -41,7 +40,7 @@ mod live {
         let step_list = number(core::ptr::addr_of!(seq_step_list_offset))?;
         let pattern_length = number(core::ptr::addr_of!(seq_pattern_length_offset))?;
         let mode = number(core::ptr::addr_of!(seq_pattern_mode_offset))?;
-        if track >= TRACKS {
+        if track >= DeviceTracks::count() {
             return Err(E_RANGE);
         }
         // SAFETY: only an address the port resolved is read: the firmware's pattern pointer variable, one aligned word. It is read once: the fields below come from this one record.

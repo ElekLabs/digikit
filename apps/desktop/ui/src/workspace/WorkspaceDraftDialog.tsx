@@ -98,10 +98,11 @@ export default function WorkspaceDraftDialog(props: { workspace: WorkspaceSessio
           <button
             type="button"
             disabled={s.busy()}
-            onClick={async () => {
-              const path = await s.chooseFirmware();
-              if (path) setPicked(path);
-            }}
+            onClick={() =>
+              void s.chooseFirmware().then((path) => {
+                if (path) setPicked(path);
+              })
+            }
           >
             Change…
           </button>

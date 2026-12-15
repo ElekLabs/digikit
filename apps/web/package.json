@@ -8,28 +8,33 @@
     "predev": "node ../../tools/nx/wasm.mjs && node scripts/gen-modules.mjs",
     "dev": "astro dev",
     "prebuild": "node scripts/prebuild.mjs",
-    "build": "astro build",
+    "build": "astro build && pagefind --site dist --glob 'docs/**/*.html'",
     "check": "node scripts/gen-modules.mjs --check && astro check",
-    "test-wasm": "pnpm exec vitest run --config ../../vitest.host.config.ts --project web-wasm"
+    "test-wasm": "pnpm exec vitest run --config ../../vitest.host.config.ts --project web-wasm",
+    "docs": "astro dev"
   },
   "dependencies": {
+    "@astrojs/markdown-satteri": "0.4.2",
     "@astrojs/solid-js": "7.0.2",
+    "@digi/devices": "workspace:*",
+    "@digi/dk-session": "workspace:*",
+    "@digi/dkbs": "workspace:*",
+    "@digi/module-ui": "workspace:*",
+    "@digi/sdkdocs": "workspace:*",
+    "@digi/workbench-core": "workspace:*",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/silkscreen": "5.3.0",
     "@tauri-apps/api": "2.12.1",
     "astro": "7.3.5",
     "smol-toml": "1.9.0",
-    "solid-js": "1.9.15",
-    "@digi/dk-session": "workspace:*",
-    "@digi/devices": "workspace:*",
-    "@digi/workbench-core": "workspace:*",
-    "@digi/module-ui": "workspace:*",
-    "@digi/dkbs": "workspace:*"
+    "solid-js": "1.9.15"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
     "@digi/test-support": "workspace:*",
+    "happy-dom": "21.0.4",
+    "pagefind": "1.6.0",
     "typescript": "5.9.3"
   },
   "nx": {
@@ -39,7 +44,28 @@
           "production",
           "!{projectRoot}/project.json",
           "^production",
-          "jsToolchain"
+          "jsToolchain",
+          {
+            "dependentTasksOutputFiles": "dist/sdk-docs/**/*"
+          }
+        ],
+        "dependsOn": [
+          {
+            "projects": [
+              "@digi/sdkdocs"
+            ],
+            "target": "docs"
+          }
+        ]
+      },
+      "dev": {
+        "dependsOn": [
+          {
+            "projects": [
+              "@digi/sdkdocs"
+            ],
+            "target": "docs"
+          }
         ]
       }
     }

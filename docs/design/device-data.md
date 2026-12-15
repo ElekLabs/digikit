@@ -2,17 +2,11 @@
 
 Status: implemented in Phase 8 (lane b). Rule: a fact about a device, its board or its firmware that the digikit runtime, the core
 modules, patchkit or `port_resolve` use comes from a data file, and code that needs a constant gets it generated
-(`patchkit gen`, kept current by `patchkit gen --check` and the Rust test `packages/patchkit/tests/devdata.rs`). Code must not list
-devices by name: `tools/nx/device-literals.mjs` (the Nx target `workspace:device-literals`; `lint` depends on it, and any change of
-a tracked file selects it in the affected gate) counts device ids and names outside the allowed places and fails when the count in
-any file differs from `tools/nx/device-literals.baseline.json`. The baseline holds the sites not yet moved to the registry; it
-only shrinks (`node tools/nx/device-literals.mjs --write` after a removal).
-
-What counts as a literal: a device name word (`digitakt`, `syntakt`, bounded by non-alphanumerics) and an id of three or more
-characters (`dt2`) anywhere. An id of two characters (`st`) is an ordinary word, so it counts only at the start of a string token:
-as the whole string (`"st"`) or followed by `-`, `_` or `${` (`"st-1.42"`, `` `st-${v}` ``). Not counted: `devices/` and `docs/`, the generated files under `ports/bindings/` (`patchkit gen` writes them from the port files), a
-path that has a token equal to an id or name word (`foo_dt2.py`, `dt2/`), a file with the comment line `device-literals: allow` in
-its first 5 lines, and in a `.toml` file the table headers and the values of `ports =` and `devices =`.
+(`patchkit gen`, kept current by `patchkit gen --check` and the Rust test `packages/patchkit/tests/devdata.rs`). Code must not branch on a
+device name: the ast-grep rule `tools/lint/rules/no-device-branch.yml` (run by `workspace:test-contract`, which `lint` depends on, and by the
+pre-commit hook) fails a comparison with a device id or name and a `case` or `match` arm on one, in the TypeScript, JavaScript and Rust of `apps/`,
+`packages/`, `runtime/`, `services/`, `sdk/` and `modules/`. Naming a device in prose, a table or a type passes. Tests, test kits and `tools/` are out
+of scope. The rule's `ignores` lists the files that branched before it existed; a file leaves the list when it is fixed.
 
 ## Device levels
 

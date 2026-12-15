@@ -2,10 +2,10 @@
 // their text as written), offers the recovery the entries carry, and copies the same entries. The page's own error line (a failed read) is
 // listed after them.
 import { For, Show, createMemo, type JSX } from 'solid-js';
-import CopyErrorButton from '../components/CopyErrorButton';
-import { useTransferApp } from '../../src/transfer/app-context';
-import { recoveryOf } from '../../src/transfer/entry-data';
-import { copyText } from '../../src/log/log-text';
+import CopyErrorButton from '../components/CopyErrorButton.tsx';
+import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { recoveryOf } from '../../src/transfer/entry-data.ts';
+import { copyText } from '../../src/log/log-text.ts';
 
 export default function TransferBanner(props: {
   /** Try the read again. */

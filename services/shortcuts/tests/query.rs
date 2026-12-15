@@ -4,10 +4,10 @@ mod support;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_abi::provider::{Query, Status};
 use dkrt_sdk::keys::{NO, TRK, YES};
-use dkrt_sdk::records::KIND_SHORTCUT;
 use dkrt_svc_shortcuts::bindings::{Binding, LABEL_BYTES};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
+use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
 use dkrt_test_support::start_boxed;
 use support::{core_with_table, Owner};
 
@@ -33,11 +33,12 @@ fn list(s: &Owner, kind: u16, cursor: u16, room: usize) -> Result<Vec<u8>, Statu
 fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its_text() {
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
-    s.table_mut()
-        .add(binding(3, [TRK, YES], 0x11, b"TRACK NAME HINT"));
+    s.bindings_mut()
+        .bind(binding(3, [TRK, YES], 0x11, b"TRACK NAME HINT"));
     // another owner, the same keys: listed, disabled
-    s.table_mut().add(binding(5, [TRK, YES], 0x12, b"ANOTHER"));
-    s.table_mut().add(binding(5, [TRK, NO], 0x13, b"OTHER"));
+    s.bindings_mut()
+        .bind(binding(5, [TRK, YES], 0x12, b"ANOTHER"));
+    s.bindings_mut().bind(binding(5, [TRK, NO], 0x13, b"OTHER"));
     let reply = list(&s, ANY_KIND, 0, 512).unwrap();
     let items = ListItems::parse(&reply).unwrap();
     assert_eq!(items.next_cursor(), CURSOR_END);
@@ -62,7 +63,7 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
         [
             (
                 keys(TRK, YES),
-                KIND_SHORTCUT as u16,
+                LIST_KIND_BINDING,
                 3,
                 0x11,
                 "TRACK NAME HINT".into(),
@@ -70,20 +71,13 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
             ),
             (
                 keys(TRK, YES),
-                KIND_SHORTCUT as u16,
+                LIST_KIND_BINDING,
                 5,
                 0x12,
                 "ANOTHER".into(),
                 1
             ),
-            (
-                keys(TRK, NO),
-                KIND_SHORTCUT as u16,
-                5,
-                0x13,
-                "OTHER".into(),
-                0
-            ),
+            (keys(TRK, NO), LIST_KIND_BINDING, 5, 0x13, "OTHER".into(), 0),
         ]
     );
 }
@@ -92,16 +86,16 @@ fn the_list_has_each_binding_with_its_keys_the_module_that_registered_it_and_its
 fn a_module_that_unloads_leaves_the_list_and_another_kind_lists_nothing() {
     let core = core_with_table();
     let mut s = start_boxed::<Owner>(&core).unwrap();
-    s.table_mut().add(binding(3, [TRK, YES], 1, b"A"));
-    s.table_mut().add(binding(5, [TRK, NO], 2, b"B"));
-    s.table_mut().remove(3);
-    let reply = list(&s, KIND_SHORTCUT as u16, 0, 512).unwrap();
+    s.bindings_mut().bind(binding(3, [TRK, YES], 1, b"A"));
+    s.bindings_mut().bind(binding(5, [TRK, NO], 2, b"B"));
+    s.bindings_mut().unbind(3);
+    let reply = list(&s, LIST_KIND_BINDING, 0, 512).unwrap();
     let consumers: Vec<u8> = ListItems::parse(&reply)
         .unwrap()
         .map(|i| i.consumer)
         .collect();
     assert_eq!(consumers, [5]);
-    let none = list(&s, KIND_SHORTCUT as u16 + 1, 0, 512).unwrap();
+    let none = list(&s, LIST_KIND_BINDING + 1, 0, 512).unwrap();
     assert_eq!(ListItems::parse(&none).unwrap().count(), 0);
 }
 

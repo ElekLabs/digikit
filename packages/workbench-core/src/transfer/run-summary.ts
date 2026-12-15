@@ -1,6 +1,6 @@
 // The result line of a transfer run that ended without failing: what it did on the target, with the counts of files sent and skipped. A failure is
 // the job's own line (jobs.ts); this is the line after it.
-import type { LogLevel } from '../log-level';
+import type { LogLevel } from '../log-level.ts';
 
 /** What the run knows when it ends: the busy label (Installing, Uploading, ...), the target, the events of the run and the text its bar ended with. */
 export interface RunResult {

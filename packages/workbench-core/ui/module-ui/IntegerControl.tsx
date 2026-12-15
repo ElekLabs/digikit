@@ -1,7 +1,7 @@
 import { Show, createEffect, on } from 'solid-js';
 import type { IntegerSetting } from '@digi/module-ui';
 import { TextInput } from '@digi/module-ui/ui';
-import type { SettingFieldModel } from './setting-field-model';
+import type { SettingFieldModel } from './setting-field-model.ts';
 
 /** An integer setting's display bound: the stored value over 10^decimals, rounded to its decimals. */
 export const shownInteger = (field: IntegerSetting, stored: number) =>
