@@ -68,7 +68,8 @@ jobs:
         with:
           path: .nx/cache
           key: ${{ steps.gcc-wasm.outputs.cache-primary-key }}
-      - run: pnpm --filter @digi/web build
+      # through Nx, so the graph's dependsOn (the SDK docs from @digi/sdkdocs:docs) runs before the site build
+      - run: pnpm nx:pilot run @digi/web:build
         env:
           DIGI_SITE_ORIGIN: https://eleklabs.github.io
           DIGI_SITE_BASE: /digikit
