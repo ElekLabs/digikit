@@ -491,7 +491,6 @@ mod tests {
             ((dkheader::SERVICE_ACTION, dkheader::KIND_ACTION), 9),
             ((dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT), 1),
             ((dkheader::SERVICE_LFO_SHAPE, dkheader::KIND_LFO_SHAPE), 3),
-            ((dkheader::SERVICE_SHORTCUT, dkheader::KIND_SHORTCUT), 4),
             ((name("nothing"), 999), 7),
         ]);
         let of = |service: &str, pool: &str| {
@@ -504,9 +503,8 @@ mod tests {
         assert_eq!(of("machines", "param_rows"), 5);
         assert_eq!(of("fx", "slots"), 1);
         assert_eq!(of("lfo", "shapes"), 3);
-        assert_eq!(of("shortcuts", "bindings"), 4);
         // a kind that claims nothing (the action) and a kind no service declares add no item
-        assert_eq!(c.len(), 6);
+        assert_eq!(c.len(), 5);
     }
 
     /// The header table carries the derived claims; a `[uses]` count larger than the derived one is kept (spare rows), a smaller one is raised.

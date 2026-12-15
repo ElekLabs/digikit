@@ -10,7 +10,6 @@ pub(crate) use patchkit_apply::fit;
 pub(crate) use patchkit_apply::flash;
 pub(crate) use patchkit_apply::verify;
 pub(crate) use patchkit_build::build;
-pub(crate) use patchkit_contract::stock_keys;
 pub(crate) use patchkit_firmware::error;
 pub(crate) use patchkit_firmware::firmware;
 pub(crate) use patchkit_firmware::flash_rpc;

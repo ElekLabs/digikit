@@ -50,10 +50,12 @@ interface State {
 
 class Stereo {
   private last!: State;
-  private constructor(
-    readonly rig: MachineRig,
-    private readonly recSlots: number[],
-  ) {}
+  readonly rig: MachineRig;
+  private readonly recSlots: number[];
+  private constructor(rig: MachineRig, recSlots: number[]) {
+    this.rig = rig;
+    this.recSlots = recSlots;
+  }
 
   static async open(recSlots: number[] = [0], fixture = true): Promise<Stereo> {
     const base = machineSpec('test/sine', 'dn2')!;

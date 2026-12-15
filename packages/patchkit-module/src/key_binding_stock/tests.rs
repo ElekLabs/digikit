@@ -83,3 +83,46 @@ fn a_key_group_whose_keys_are_not_consecutive_logical_keys_is_an_error() {
         .unwrap_err();
     assert!(e.0.contains("not consecutive"), "{}", e.0);
 }
+
+fn check(devices: &[&str], bindings: &[BindingKeys]) -> Result<()> {
+    let devices: Vec<String> = devices.iter().map(|d| d.to_string()).collect();
+    KeyBindingStock::new(&stock()).check(&devices, bindings)
+}
+
+#[test]
+fn two_bindings_of_one_module_with_overlapping_keys_under_one_hold_key_are_refused() {
+    // TRK + the group (TRIG 1 to 3) and TRK + TRIG 2: the second key is in the group
+    let e = check(
+        &["da"],
+        &[
+            BindingKeys::new("Solo", TRK, GROUP_TRACK),
+            BindingKeys::new("Mute", TRK, 26),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        e.0.contains("\"Solo\"") && e.0.contains("\"Mute\"") && e.0.contains("overlapping"),
+        "{}",
+        e.0
+    );
+}
+
+#[test]
+fn bindings_that_share_no_key_or_no_hold_key_pass_the_check() {
+    // another hold key, and another press key under the same hold key
+    check(
+        &["da"],
+        &[
+            BindingKeys::new("Solo", TRK, GROUP_TRACK),
+            BindingKeys::new("Mute", PAGE, GROUP_TRACK),
+            BindingKeys::new("Page", TRK, PAGE),
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_check_keeps_the_rules_of_the_keys_of_a_device() {
+    assert!(check(&["nogroup"], &[binding(NO, GROUP_TRACK)]).is_err());
+    assert!(check(&["da"], &[binding(25, GROUP_TRACK)]).is_err());
+}

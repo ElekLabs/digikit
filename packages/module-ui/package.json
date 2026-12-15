@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./ui": "./ui/index.ts"
+    "./ui": "./ui/index.ts",
+    "./testing": "./testing/handlers-for.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

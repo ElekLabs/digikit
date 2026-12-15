@@ -34,7 +34,6 @@ pub(crate) use patchkit_contract::registration_floor;
 pub(crate) use patchkit_contract::sdkgen;
 pub(crate) use patchkit_contract::service_decl;
 pub(crate) use patchkit_contract::service_pools;
-pub(crate) use patchkit_contract::shortcut_decl;
 pub(crate) use patchkit_contract::stock_keys;
 pub(crate) use patchkit_firmware::Result;
 pub(crate) use patchkit_firmware::devdata;

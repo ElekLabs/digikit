@@ -1,4 +1,5 @@
 import { renderLlmsFull, renderLlmsTxt } from './llms-index.ts';
+import { pageOrders } from './front-matter.ts';
 import { renderPageWith } from './markdown-page.ts';
 import { pagePath } from './page-path.ts';
 import type { HeaderDoc } from './header-doc.ts';
@@ -15,15 +16,16 @@ export interface Site {
 export function renderSite(headers: readonly HeaderDoc[], title: string, summary: string): Site {
   const index = new SymbolIndex(headers);
   const files = new Map<string, string>();
+  const orders = pageOrders(headers);
   let links = 0;
   for (const h of headers) {
-    const page = renderPageWith(h, index);
+    const page = renderPageWith(h, index, orders.pages.get(pagePath(h)));
     files.set(pagePath(h), page.markdown);
     links += page.links;
   }
   files.set('index.md', renderRootIndex(headers, title, summary));
   for (const [folder, pages] of groupByFolder(headers))
-    files.set(`${folder}/index.md`, renderFolderIndex(folder, pages));
+    files.set(`${folder}/index.md`, renderFolderIndex(folder, pages, orders.folders.get(folder)));
   files.set('llms.txt', renderLlmsTxt(headers, title, summary));
   files.set('llms-full.txt', renderLlmsFull(headers));
   return { files, links };
