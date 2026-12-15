@@ -21,8 +21,8 @@ static void level_null_glyph(const dk_canvas *c)
 }
 
 static const dk_story level_stories[] = {
-    {"level-showcase", level_showcase, 0, "the fader at four values of its range 0..127"},
-    {"level-null-glyph", level_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
+    {"level-showcase", level_showcase, 0, "the fader at four values of its range 0..127", DK_STORY_PAGE},
+    {"level-null-glyph", level_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_level(unsigned *count)

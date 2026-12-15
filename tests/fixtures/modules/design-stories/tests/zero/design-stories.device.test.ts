@@ -16,12 +16,12 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  * - outside the story's text boxes the device pixels equal the golden exactly: fills, frames, glyphs, blits and the place of every text;
  * - inside a text box the letter shapes differ (the device draws the firmware font, the golden ours), so the pixels are not compared; only "the device has ink where the golden has ink" is asserted. Limit: a string at the wrong place inside its own box can pass, and non-text pixels inside a text box are not compared (docs/design/design-system.md section 8).
  * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, 8 rows for the small font and 15 for the large one).
- * The strip above the page (rows 0 to 7) holds the fixture's own label and is not compared.
+ * The strip above the page (rows 0 to 7) holds the fixture's own label and is not compared. A screen story (`DK_STORY_SCREEN`, sdk/stories/story.h) has no label and is compared over the whole screen.
  */
 const REPORT = 0x0f;
 const PAGE = { x: 25, y: 11, w: 99, h: 53 };
 
-type Report = { index: number; count: number; draws: number; open: number; boxes: number; name: string; box: { x: number; y: number; w: number; h: number }[] };
+type Report = { index: number; count: number; draws: number; open: number; boxes: number; name: string; screen: boolean; box: { x: number; y: number; w: number; h: number }[] };
 
 runtimeTests(
   'design stories on the real canvas',
@@ -42,11 +42,12 @@ runtimeTests(
         open: b.readUInt32BE(12),
         boxes,
         name: b.subarray(20, 52).toString('latin1').replace(/\0+$/, ''),
+        screen: b.readUInt32BE(52) === 1,
         box: Array.from({ length: n }, (_, i) => ({
-          x: b.readInt32BE(52 + i * 16),
-          y: b.readInt32BE(56 + i * 16),
-          w: b.readInt32BE(60 + i * 16),
-          h: b.readInt32BE(64 + i * 16),
+          x: b.readInt32BE(56 + i * 16),
+          y: b.readInt32BE(60 + i * 16),
+          w: b.readInt32BE(64 + i * 16),
+          h: b.readInt32BE(68 + i * 16),
         })),
       };
     };
@@ -78,10 +79,12 @@ runtimeTests(
       const screen = await session.frameBytes();
       let different = 0;
       const boxLit = r.box.map(() => ({ golden: 0, device: 0 }));
-      for (let y = 0; y < PAGE.h; y++)
-        for (let x = 0; x < PAGE.w; x++) {
-          const g = golden.pixels[(PAGE.y + y) * golden.width + PAGE.x + x]! > 127;
-          const d = oledPixel(screen, PAGE.x + x, PAGE.y + y);
+      // a screen story (side panel, search bar) is compared over the whole screen, any other over the page rectangle
+      const area = r.screen ? { x: 0, y: 0, w: golden.width, h: golden.height } : PAGE;
+      for (let y = 0; y < area.h; y++)
+        for (let x = 0; x < area.w; x++) {
+          const g = golden.pixels[(area.y + y) * golden.width + area.x + x]! > 127;
+          const d = oledPixel(screen, area.x + x, area.y + y);
           const i = r.box.findIndex((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
           if (i >= 0) {
             if (g) boxLit[i]!.golden++;

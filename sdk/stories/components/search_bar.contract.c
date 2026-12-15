@@ -13,7 +13,7 @@ static void search_bar_contract(const dk_canvas *c)
 }
 
 static const dk_story search_bar_contract_stories[] = {
-    {"search-bar-contract", search_bar_contract, "search_bar", "the search bar and the filter bar"},
+    {"search-bar-contract", search_bar_contract, "search_bar", "the search bar and the filter bar", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_search_bar_contract(unsigned *count)

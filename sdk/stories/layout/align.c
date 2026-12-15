@@ -30,8 +30,8 @@ static void align_oversized(const dk_canvas *c)
 }
 
 static const dk_story align_stories[] = {
-    {"align-showcase", align_showcase, 0, "a child of 13x9 at each of the nine places of a box: corners, edges and the centre"},
-    {"align-oversized", align_oversized, 0, "a child larger than its box hangs out on both sides and is cut by the box"},
+    {"align-showcase", align_showcase, 0, "a child of 13x9 at each of the nine places of a box: corners, edges and the centre", DK_STORY_PAGE},
+    {"align-oversized", align_oversized, 0, "a child larger than its box hangs out on both sides and is cut by the box", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_align(unsigned *count)

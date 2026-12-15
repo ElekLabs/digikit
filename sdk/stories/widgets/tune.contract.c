@@ -14,7 +14,7 @@ static void tune_showcase(const dk_canvas *c)
 }
 
 static const dk_story tune_contract_stories[] = {
-    {"tune-showcase", tune_showcase, "tune", "the tune ring at -24, -7, 0, +2.5 and +24 semitones"},
+    {"tune-showcase", tune_showcase, "tune", "the tune ring at -24, -7, 0, +2.5 and +24 semitones", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_tune_contract(unsigned *count)

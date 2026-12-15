@@ -2,7 +2,8 @@
  *
  * The stories are the C sources of the host runner (listed in module.toml): one source, no copy. A story draws on a canvas of the page's size (99 x 53); the host
  * golden has it at (25, 11) on the screen with the rest dark, so this view does the same: it clears the screen, draws the story through a box of the view's canvas
- * (`dk_canvas_sub`), and writes "n/N name" in the strip above the page (rows 0 to 7, which the page rectangle does not cover). A recording canvas over the box notes the
+ * (`dk_canvas_sub`), and writes "n/N name" in the strip above the page (rows 0 to 7, which the page rectangle does not cover). A screen story (`DK_STORY_SCREEN`, sdk/stories/story.h) is drawn on the view's whole
+ * canvas instead, with no label, as the golden of the device's full screen has it. A recording canvas over the box notes the
  * text boxes of the story, because the device draws text with the firmware font and the golden with ours: the device test compares the pixels outside those boxes.
  *
  * Keys: RIGHT and DOWN go to the next story, LEFT and UP to the previous one (they wrap), NO closes the view. An encoder turn steps the stories too
@@ -10,7 +11,7 @@
  *
  *   0x0f  no body: report; reply, big-endian words: 0 index of the story shown, 4 story count, 8 draws of the view, 12 1 while the view is open,
  *         16 the box count of the story shown, or 0xffffffff while its boxes are not recorded yet; 20 the name of the story (32 bytes, NUL padded);
- *         52 the boxes, 16 bytes each: x, y, w, h in the story's canvas (words)
+ *         52 1 when the story is a screen story (the boxes and the golden are the whole screen), else 0; 56 the boxes, 16 bytes each: x, y, w, h in the story's canvas (words)
  *   0x0f  one body byte N: show story N (the view must be open). (The number is a fixture command of sdk.toml [protocol.ranges] `ui_views_test`: the fixtures that
  *         use it are never loaded together.)
  */
@@ -171,9 +172,11 @@ static void draw(void *arg, const dk_canvas *c)
     (void)arg;
     if (index >= count)
         return;
-    dk_sub_canvas page = dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
-    recorder rec = {{PAGE_W,
-                     PAGE_H,
+    int screen = all[index].canvas == DK_STORY_SCREEN;
+    dk_sub_canvas page = screen ? dk_canvas_sub(c, 0, 0, (int32_t)c->width, (int32_t)c->height)
+                                : dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
+    recorder rec = {{page.canvas.width,
+                     page.canvas.height,
                      rec_text,
                      rec_fill_rect,
                      rec_invert_rect,
@@ -191,7 +194,7 @@ static void draw(void *arg, const dk_canvas *c)
         box_count = 0;
     all[index].draw(&rec.canvas);
     boxes_for = index;
-    {
+    if (!screen) {
         char label[48];
         char *p = label;
         const char *name = all[index].name;
@@ -291,14 +294,15 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
         out[20 + i] = 0;
     for (uint32_t i = 0; i < NAME_BYTES - 1 && index < count && all[index].name[i]; i++)
         out[20 + i] = (uint8_t)all[index].name[i];
+    dk_bytes_put32(out + 52, index < count && all[index].canvas == DK_STORY_SCREEN);
     uint32_t n = ready ? box_count : 0;
     for (uint32_t i = 0; i < n; i++) {
-        dk_bytes_put32(out + 52 + i * 16 + 0, (uint32_t)boxes[i].x);
-        dk_bytes_put32(out + 52 + i * 16 + 4, (uint32_t)boxes[i].y);
-        dk_bytes_put32(out + 52 + i * 16 + 8, (uint32_t)boxes[i].w);
-        dk_bytes_put32(out + 52 + i * 16 + 12, (uint32_t)boxes[i].h);
+        dk_bytes_put32(out + 56 + i * 16 + 0, (uint32_t)boxes[i].x);
+        dk_bytes_put32(out + 56 + i * 16 + 4, (uint32_t)boxes[i].y);
+        dk_bytes_put32(out + 56 + i * 16 + 8, (uint32_t)boxes[i].w);
+        dk_bytes_put32(out + 56 + i * 16 + 12, (uint32_t)boxes[i].h);
     }
-    return (int32_t)(52 + n * 16);
+    return (int32_t)(56 + n * 16);
 }
 
 static int32_t init(dk_module_ctx *ctx)

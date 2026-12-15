@@ -32,8 +32,8 @@ static void indicator_clamp(const dk_canvas *c)
 
 static const dk_story indicator_stories[] = {
     {"indicator-showcase", indicator_showcase, 0,
-     "status glyphs: the busy spinner and the progress at four values, then load, health and LED states"},
-    {"indicator-clamp", indicator_clamp, 0, "a value past the maximum, and a state past the last, show the last frame"},
+     "status glyphs: the busy spinner and the progress at four values, then load, health and LED states", DK_STORY_PAGE},
+    {"indicator-clamp", indicator_clamp, 0, "a value past the maximum, and a state past the last, show the last frame", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_indicator(unsigned *count)

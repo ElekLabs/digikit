@@ -1,4 +1,4 @@
-/* <dk/ui/metrics/side_panel.h>: the measurements of the stock side panels (finding 205 section 1 [V], MenuWithPopoutSideBarsView; one geometry for DT2, DN2 and ST). Screen rows count from the top.
+/* <dk/ui/metrics/side_panel.h>: the measurements of the stock side panels (finding 205 section 1 [V], MenuWithPopoutSideBarsView; one geometry on every device). Screen rows count from the top.
    A panel is drawn over the list, which is covered and not shifted; it clears its columns over the full height and shows no title. A panel's items are compact list rows (<dk/ui/metrics/list.h>).
    The columns are of a 128 pixel screen: a left panel is columns 0..43, a right panel 67..127. The columns past a panel's inner edge are clear, the separator is the second of them (45 on the
    left, 65 on the right), and the tab, the mark that a panel exists, is a 1 pixel apex on a 3 pixel base in a 2 x 5 notch. The one source: the side panel component

@@ -14,7 +14,7 @@ static void side_panel_contract(const dk_canvas *c)
 }
 
 static const dk_story side_panel_contract_stories[] = {
-    {"side-panel-contract", side_panel_contract, "side_panel", "an open left panel of check rows and a closed right tab"},
+    {"side-panel-contract", side_panel_contract, "side_panel", "an open left panel of check rows and a closed right tab", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_side_panel_contract(unsigned *count)

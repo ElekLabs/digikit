@@ -14,7 +14,7 @@ static void level_contract(const dk_canvas *c)
 }
 
 static const dk_story level_contract_stories[] = {
-    {"level-contract", level_contract, "level", "four values across the screen, from the first to the last frame"},
+    {"level-contract", level_contract, "level", "four values across the screen, from the first to the last frame", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_level_contract(unsigned *count)

@@ -54,10 +54,10 @@ static void search_bar_empty(const dk_canvas *c)
 }
 
 static const dk_story search_bar_stories[] = {
-    {"search-bar-showcase", search_bar_showcase, 0, "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 205 section 3)"},
-    {"search-bar-filter", search_bar_filter, 0, "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)"},
-    {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12"},
-    {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only"},
+    {"search-bar-showcase", search_bar_showcase, 0, "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 205 section 3)", DK_STORY_SCREEN},
+    {"search-bar-filter", search_bar_filter, 0, "digikit's filter bar: FILTER and the value, no hint (the stock has no filter indicator)", DK_STORY_SCREEN},
+    {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12", DK_STORY_SCREEN},
+    {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_search_bar(unsigned *count)

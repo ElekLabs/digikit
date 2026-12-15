@@ -17,7 +17,7 @@ static void list_rows_showcase(const dk_canvas *c)
 }
 
 static const dk_story list_rows_stories[] = {
-    {"list-rows-showcase", list_rows_showcase, 0, "the rows of a list at the two stock pitches: the settings list 13 and the compact popup list 8"},
+    {"list-rows-showcase", list_rows_showcase, 0, "the rows of a list at the two stock pitches: the settings list 13 and the compact popup list 8", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_list_rows(unsigned *count)

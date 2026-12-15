@@ -26,8 +26,8 @@ static void split_remainder(const dk_canvas *c)
 }
 
 static const dk_story split_stories[] = {
-    {"split-showcase", split_showcase, 0, "rows and columns, equal and with a fixed size: the boxes of dk_layout_rows, cols and cols_sized"},
-    {"split-remainder", split_remainder, 0, "seven columns of 99 pixels: the remainder pixels go to the first parts"},
+    {"split-showcase", split_showcase, 0, "rows and columns, equal and with a fixed size: the boxes of dk_layout_rows, cols and cols_sized", DK_STORY_PAGE},
+    {"split-remainder", split_remainder, 0, "seven columns of 99 pixels: the remainder pixels go to the first parts", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_layout_split(unsigned *count)

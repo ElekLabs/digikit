@@ -6,7 +6,48 @@ use crate::surface::HostSurface;
 use dkrt_svc_machines::native_page::Canvas;
 use std::ffi::{c_char, CStr};
 
-type Active = Canvas<'static, HostSurface<'static>>;
+/// What the C table draws on: a canvas that has the calls of the header, the machines page canvas (a page story) or the whole screen (`screen_canvas.rs`, a screen story).
+pub trait Target {
+    fn width(&self) -> u32;
+    fn height(&self) -> u32;
+    fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
+    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32);
+    fn frame_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
+    fn text_in(&mut self, x: i32, y: i32, font: u32, text: &[u8]);
+    fn text_width_in(&mut self, font: u32, text: &[u8]) -> i32;
+    fn blit(&mut self, columns: &[u32], height: u32, x: i32, y: i32);
+    fn text_height_in(&mut self, font: u32) -> i32;
+}
+
+impl Target for Canvas<'_, HostSurface<'_>> {
+    fn width(&self) -> u32 {
+        Canvas::width(self)
+    }
+    fn height(&self) -> u32 {
+        Canvas::height(self)
+    }
+    fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+        Canvas::fill_rect(self, x0, y0, x1, y1, color)
+    }
+    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        Canvas::invert_rect(self, x0, y0, x1, y1)
+    }
+    fn frame_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+        Canvas::frame_rect(self, x0, y0, x1, y1, color)
+    }
+    fn text_in(&mut self, x: i32, y: i32, font: u32, text: &[u8]) {
+        Canvas::text_in(self, x, y, font, text)
+    }
+    fn text_width_in(&mut self, font: u32, text: &[u8]) -> i32 {
+        Canvas::text_width_in(self, font, text)
+    }
+    fn blit(&mut self, columns: &[u32], height: u32, x: i32, y: i32) {
+        Canvas::blit(self, columns, height, x, y)
+    }
+    fn text_height_in(&mut self, font: u32) -> i32 {
+        Canvas::text_height_in(self, font)
+    }
+}
 
 /// The C struct, in the order of the header, followed by the canvas it draws on.
 #[repr(C)]
@@ -23,10 +64,10 @@ pub struct CCanvas {
     blit: extern "C" fn(*const CCanvas, *const u32, u32, u32, i32, i32),
     glyph: extern "C" fn(*const CCanvas, *const CGlyph, u32, i32, i32),
     text_height_in: extern "C" fn(*const CCanvas, u32) -> i32,
-    canvas: *mut Active,
+    canvas: *mut (dyn Target + 'static),
 }
 
-fn with<R: Default>(me: *const CCanvas, f: impl FnOnce(&mut Active) -> R) -> R {
+fn with<R: Default>(me: *const CCanvas, f: impl FnOnce(&mut dyn Target) -> R) -> R {
     // SAFETY: `me` is the table `run` built, alive around the story, and `canvas` outlives it
     let canvas = unsafe { me.as_ref() }.and_then(|m| unsafe { m.canvas.as_mut() });
     canvas.map_or_else(R::default, f)
@@ -41,7 +82,7 @@ fn bytes<'a>(text: *const c_char) -> &'a [u8] {
 }
 
 extern "C" fn text(me: *const CCanvas, x: i32, y: i32, t: *const c_char) {
-    with(me, |c| c.text(x, y, bytes(t)));
+    with(me, |c| c.text_in(x, y, 0, bytes(t)));
 }
 extern "C" fn fill_rect(me: *const CCanvas, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
     with(me, |c| c.fill_rect(x0, y0, x1, y1, color));
@@ -98,7 +139,7 @@ pub struct CClipCount {
 /// Runs `story` on `canvas`: `story` is given the C table (as the page) and a record to count into, and draws in a counted box (sdk/stories/run.c, host/contexts.c). Returns what the
 /// boxes cut off: the lit pixels and the characters they did not draw.
 pub fn run(
-    canvas: &mut Canvas<'_, HostSurface<'_>>,
+    canvas: &mut dyn Target,
     story: impl FnOnce(*const std::ffi::c_void, *mut CClipCount),
 ) -> u64 {
     let table = CCanvas {
@@ -114,8 +155,10 @@ pub fn run(
         blit,
         glyph,
         text_height_in,
-        // SAFETY: the lifetimes are erased; the table is dropped before `canvas` can end
-        canvas: (canvas as *mut Canvas<'_, HostSurface<'_>>).cast::<Active>(),
+        // SAFETY: the lifetime is erased; the table is dropped before `canvas` can end
+        canvas: unsafe {
+            std::mem::transmute::<&mut dyn Target, *mut (dyn Target + 'static)>(canvas)
+        },
     };
     let mut cut = CClipCount::default();
     story((&table as *const CCanvas).cast(), &mut cut);

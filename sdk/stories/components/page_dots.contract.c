@@ -14,7 +14,7 @@ static void page_dots_contract(const dk_canvas *c)
 }
 
 static const dk_story page_dots_contract_stories[] = {
-    {"page-dots-contract", page_dots_contract, "page_dots", "three columns: first, third and none current (boxes offset on purpose)"},
+    {"page-dots-contract", page_dots_contract, "page_dots", "three columns: first, third and none current (boxes offset on purpose)", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_page_dots_contract(unsigned *count)

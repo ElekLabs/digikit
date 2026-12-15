@@ -79,11 +79,11 @@ static void param_row_grid(const dk_canvas *c)
 }
 
 static const dk_story param_row_stories[] = {
-    {"param-row-showcase", param_row_showcase, 0, "three cells centred in the screen: knob, bipolar knob, and a selected fader showing its value"},
-    {"param-row-no-glyph", param_row_no_glyph, 0, "a cell without its own glyph draws the default knob at its value"},
-    {"param-row-wide-text", param_row_wide_text, 0, "a label and a value text wider than the cell are cut to the characters that fit"},
-    {"param-row-limits", param_row_limits, 0, "the minimum and maximum of the range, and a value past the maximum"},
-    {"param-row-grid", param_row_grid, 0, "cells in the boxes of the knob grid: two rows of three"},
+    {"param-row-showcase", param_row_showcase, 0, "three cells centred in the screen: knob, bipolar knob, and a selected fader showing its value", DK_STORY_PAGE},
+    {"param-row-no-glyph", param_row_no_glyph, 0, "a cell without its own glyph draws the default knob at its value", DK_STORY_PAGE},
+    {"param-row-wide-text", param_row_wide_text, 0, "a label and a value text wider than the cell are cut to the characters that fit", DK_STORY_PAGE},
+    {"param-row-limits", param_row_limits, 0, "the minimum and maximum of the range, and a value past the maximum", DK_STORY_PAGE},
+    {"param-row-grid", param_row_grid, 0, "cells in the boxes of the knob grid: two rows of three", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_param_row(unsigned *count)

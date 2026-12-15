@@ -1,4 +1,4 @@
-/* <dk/ui/metrics/search_bar.h>: the stock search bar at the bottom of a list (finding 205 section 3 [V]; SoundManager and KitManager, DT2 and DN2, none on the Syntakt): the bottom 9 rows (55..63) of the
+/* <dk/ui/metrics/search_bar.h>: the stock search bar at the bottom of a list (finding 205 section 3 [V]; SoundManager and KitManager; the stock has no search bar on the third device): the bottom 9 rows (55..63) of the
    list box, cleared, with a 1 pixel rule on the second (row 56), `SEARCH: "%.12s"` at the left edge and `FN+NO: CLEAR` ending at the right edge, in the header font (the UI font's box; only
    its space is 1 pixel narrow), not inverted. Its capitals sit on rows 59..63, so the text box starts 3 rows below the bar's top (finding 203 section 1 for the box). The bar covers the last list row.
    The filter value is digikit's own (the stock has no filter indicator: finding 205 section 3): the same bar with `FILTER: ` and the value, its numbers below are digikit choices. The one source: the search bar

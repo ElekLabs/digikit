@@ -54,12 +54,16 @@ routines of the firmware over the page bitmap, with the digikit font in place of
 device file, that the page bitmap is composited on; a page canvas sits at its place on the screen (25, 11) with the area around it dark.
 Because the text is our font, the letter shapes in goldens are not the device's: layout and metrics are.
 
+A **screen story** is drawn on the whole screen instead: a component that places itself on the screen (a side panel at the edge, a search bar on the last rows; tool views get a full-screen canvas) is storied at the device's `[screen]` size, so its coordinates are finding 205's screen coordinates.
+A story says so as the fifth element of its declaration, `{"name", draw, 0, "desc", DK_STORY_SCREEN}` (`story.h`; chosen over a folder convention because the section and the contract file are already derived from the place). The runner draws it on `src/screen_canvas.rs`
+(the same C table over a canvas of the screen's size, the digikit fonts, the contract of `canvas.h`), the clip guard still counts the screen's edge, and the device viewer draws it on its full-screen canvas without the label and compares the whole screen.
+
 ## Writing a story
 
 A story is written the way a module is: screen box -> layout (`dk_layout_strips`, `list_area`, `list_rows`, `knob_grid`, `rows`/`cols`, `inset`, `place`) -> boxes -> components, which fill the box they are given. A literal number
 is a value or a text, never geometry (docs/design/design-system.md "Composition"). Write a function in the story file of its component, `sdk/stories/<tier>/<component>.c` (`widgets/`, `components/` or
 `layout/`, the file named after the header's base name; a new component is a new file with a `dk_stories_<tier>_<component>` list), and declare it in that file's `stories[]` as
-`{"<name>", <draw>, <contract or 0>, "<caption>"}` (`story.h`; one statement, plain string literals):
+`{"<name>", <draw>, <contract or 0>, "<caption>", DK_STORY_PAGE}` (`story.h`; one statement, plain string literals):
 
 - `<component>-showcase`: exactly one per component (each header of `widgets`, `components` and `layout`): the clean story, typical use, centred through the layout tier, nothing clipped. A layout showcase draws the boxes
   the functions produce as outlines with short labels (`sdk/stories/outline.h`), so the Layout section documents the tier. Every other story of the component is an edge case; it may offset a box explicitly to clip on

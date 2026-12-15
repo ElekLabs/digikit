@@ -22,7 +22,7 @@ static void choice_icon_contract(const dk_canvas *c)
 }
 
 static const dk_story choice_icon_contract_stories[] = {
-    {"choice-icon-contract", choice_icon_contract, "choice_icon", "the four options of an envelope parameter"},
+    {"choice-icon-contract", choice_icon_contract, "choice_icon", "the four options of an envelope parameter", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_choice_icon_contract(unsigned *count)
