@@ -1067,7 +1067,7 @@ pub fn bind_params_for_test(&mut self, params: RowTable) { self.reg.params = par
 impl StableId { pub fn hash(self) -> u32; pub fn pinned(self) -> Option<FirmwareId>; }
 ```
 
-**Payoff.** Immediate: X1 and L2b, M2 stop re-deriving the shift in three places, and `lfo` gains the pinned case it lacks. Future [future use case; not planned here]: `bindings()` hands `(StableId, FirmwareId)` pairs to the project for B2 without a stringly or raw form crossing a service boundary; `Effect(u8)` (F2) stops a machine row index being passed where an effect index is meant.
+**Payoff.** Immediate: X1, L2b and M2 stop re-deriving the shift in three places, and `lfo` gains the pinned case it lacks. Future [future use case; not planned here]: `bindings()` hands `(StableId, FirmwareId)` pairs to the project for B2 without a stringly or raw form crossing a service boundary; `Effect(u8)` (F2) stops a machine row index being passed where an effect index is meant.
 
 #### Registry, identity map (`MachineRegistry`, `ShapeRegistry`)
 
@@ -1080,7 +1080,7 @@ if dirty != 0 { save(core, &map); }                                             
 
 and it falls back silently to the widest range (`lfo.rs:167`: `self.waves.range(core).unwrap_or(RANGE)`). machines refuses an empty range and keeps `dirty` on a refused write (`assign.rs:61-69,199-206`).
 
-**Payoff.** Immediate: X1 and X3 write the rule once with a differential test of both old copies; L2b gives lfo the log, the save check and the loud range error; M2 deletes the machines copy. Future [future use case; not planned here]: the extra LFO's slot is a third user with no third copy; B2 persists `bindings()` in the project so a number that moved is a warning, not a wrong machine.
+**Payoff.** Immediate: X1 and X5 write the rule once, tested against the results recorded from both old copies at X3; L2b gives lfo the log, the save check and the loud range error; M2 deletes the machines copy. Future [future use case; not planned here]: the extra LFO's slot is a third user with no third copy; B2 persists `bindings()` in the project so a number that moved is a warning, not a wrong machine.
 
 #### Unit of work (plan, claim, publish)
 
@@ -1303,7 +1303,7 @@ Domain-model A1 says of `LEAF_CRATES` that "each new leaf joins it"; `dkcontrols
 | E1, E2, E4, E5 | 2.10 | 2.10 | proposed |
 | `no-module-fn-call` | `core::mem::transmute` to a function type, or a call through a stored module pointer, under `services/**` | `services/machines/src/slots.rs:55-60`; `services/machines/dks/src/native.rs:409-433` | proposed; reaches zero after M5 and decision 18 |
 | `no-for-test-accessor` | a function named `*_for_test` outside `#[cfg(test)]` under `services/*/src` | `machines.rs:140-186` (six), `assign.rs:231` | proposed |
-| `no-static-in-pure-lib` | `static mut`, or a `static` of a cell type, in `LEAF_CRATES` and `TOOLKITS` paths | expected 0 **[inferred, not scanned]** | proposed |
+| `no-static-in-pure-lib` | `static mut`, or a `static` of a cell type, in `LEAF_CRATES` and `SHARED` paths | expected 0 **[inferred, not scanned]** | proposed |
 | `no-target-cfg-in-neutral` | `cfg(target_arch` under `services/*/src/**` | `services/lfo/src/lfo.rs:16,82`; others not scanned | proposed |
 
 ### Contract suites
