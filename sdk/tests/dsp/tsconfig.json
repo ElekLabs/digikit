@@ -22,12 +22,14 @@
         "../../../packages/signal/src/index.ts"
       ]
     },
-    // TODO: enable noUncheckedIndexedAccess here (follow-up)
+    // TODO: enable noUncheckedIndexedAccess here (follow-up): hits listed in the type-aware lint paragraph of docs/TESTING.md
     "noUncheckedIndexedAccess": false
   },
   "include": [
     "*.ts",
     "../../../modules/**/tests/**/*.rig.test.ts",
+    "../../../tests/fixtures/modules/**/tests/*.rig.test.ts",
+    "../../../tests/fixtures/modules/**/tests/*-rig.ts",
     "../../../runtime/**/tests/**/*.rig.test.ts",
     "../../../services/**/tests/**/*.rig.test.ts",
     "../../../modules/**/tests/shot-peer-voice.hostc.test.ts",
