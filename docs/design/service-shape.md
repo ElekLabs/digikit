@@ -711,6 +711,8 @@ Decision 11 says: no `Collection` trait; a convention of members with `Origin::{
 
 **Record beside decision 11: no generic `Registry<T>` now.** Only the numbering is common (`FirmwareIdAllocator`). Machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes. Each service keeps its own registry (`MachineRegistry`, `ShapeRegistry`). Revisit after the LFO pilot and M2: if two registries turn out nearly identical, a generic one is then worth drawing.
 
+A registry answers identity only; where a member may sit in the audio is the chain's job and nothing registers through it: see [registries own identity, the chain owns placement](domain-model.md#registries-own-identity-the-chain-owns-placement).
+
 Rejected: a `Collection<Member>` trait now. It has no generic caller, so it would be exactly the abstraction for a hypothetical user that the constraint forbids.
 
 ### 3.6 The module framework (C SDK)
