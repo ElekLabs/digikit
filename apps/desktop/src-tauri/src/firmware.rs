@@ -1,8 +1,8 @@
-//! The Firmware page's two native parts: `patchkit::flash` in process (the page cannot patch and check a firmware image itself here, the
+//! The Firmware page's two native parts: `patchkit_apply::flash` in process (the page cannot patch and check a firmware image itself here, the
 //! browser build does it in patchkit.wasm) and the system's save dialog for the image. The MIDI side is `midi_port.rs`; the page paces the
 //! messages with the Rust sender through patchkit.wasm, like the site. `prepare` also keeps the ship map and the load-table symbol addresses of the
 //! image (`library::store_ship`), so the Log pane can name addresses of a device that runs it.
-use patchkit::syspkg::{self, InstallAction};
+use patchkit_module::syspkg::{self, InstallAction};
 use std::path::Path;
 
 /// The answer of `firmware_prepare`: the length of the summary JSON as 4 bytes big endian, the JSON (`Prepared::summary_json`), the image.
@@ -22,7 +22,7 @@ pub fn prepare(
     restore: bool,
     set: &str,
 ) -> Result<Vec<u8>, String> {
-    let p = patchkit::flash::prepare_in_repo(root, stock, restore, set).map_err(|e| e.0)?;
+    let p = patchkit_apply::flash::prepare_in_repo(root, stock, restore, set).map_err(|e| e.0)?;
     // the names of the image's addresses (the Log pane of a device that runs it): a failure to keep them must not stop the flash
     if let (Some(map), Some(id)) = (&p.ship_map, p.image_id_hex())
         && let Err(e) = crate::library::store_ship(
@@ -39,8 +39,8 @@ pub fn prepare(
     }
     let mut summary = p.summary_json();
     if p.ok() {
-        let container = patchkit::flash::container_of(&p.image).map_err(|e| e.0)?;
-        summary["container_sha256"] = patchkit::error::sha256_hex(&container).into();
+        let container = patchkit_apply::flash::container_of(&p.image).map_err(|e| e.0)?;
+        summary["container_sha256"] = patchkit_firmware::error::sha256_hex(&container).into();
     }
     Ok(pack(&summary.to_string(), &p.image))
 }
@@ -78,18 +78,61 @@ pub async fn firmware_prepare(
     .map_err(|e| e.to_string())?
 }
 
+/// The checkout's built system package behind its packed runtime version (big endian).
+fn package_envelope() -> Result<Vec<u8>, String> {
+    let root = digi_control::runtime_patch::find_root(None)?;
+    syspkg::envelope(&root).map_err(|e| {
+        format!("Could not build the system package ({e}) from runtime/core/build: run `pnpm nx:pilot run patchkit:objects-check`.")
+    })
+}
+
+/// What a firmware file is, read by content before a workspace is made of it: its device, and for a stock image its firmware id (the first 8
+/// bytes of its SHA-256 as 16 hex digits, what a port file's `FW` item and the runtime's `fw_id` are compared with). A patched image has no
+/// firmware id here: its stock base is not in the file.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirmwareIdentity {
+    device: String,
+    fw_id: Option<String>,
+}
+
+fn identity_of(path: &std::path::Path) -> Result<Option<FirmwareIdentity>, String> {
+    let Some(device) = crate::device_of_file(path) else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let sha = digi_control::firmware::sha256_hex(&bytes);
+    let stock = device_profile::Registry::load()
+        .map_err(|e| e.to_string())?
+        .identify(&sha)
+        .is_ok();
+    Ok(Some(FirmwareIdentity {
+        device,
+        fw_id: stock.then(|| sha[..16].to_string()),
+    }))
+}
+
+/// The identity of the firmware file at `path`, read without making it the console's file; none for a file that is not a known image.
+#[tauri::command]
+pub async fn firmware_identity(path: String) -> Result<Option<FirmwareIdentity>, String> {
+    tauri::async_runtime::spawn_blocking(move || identity_of(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// The checkout's built system package, prefixed by its packed runtime version (big endian).
 #[tauri::command]
 pub async fn system_package() -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let root = digi_control::runtime_patch::find_root(None)?;
-        let bytes = syspkg::envelope(&root).map_err(|e| {
-            format!("Could not build the system package ({e}) from runtime/core/build: run `pnpm nx:pilot run patchkit:objects-check`.")
-        })?;
-        Ok(tauri::ipc::Response::new(bytes))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| package_envelope().map(tauri::ipc::Response::new))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The checkout's built system package without its version prefix: the file a card holds as `digikit/system.dksp`.
+pub(crate) fn package_bytes() -> Result<Vec<u8>, String> {
+    let mut envelope = package_envelope()?;
+    envelope.drain(..4);
+    Ok(envelope)
 }
 
 /// The package actions for the observed target and card state.

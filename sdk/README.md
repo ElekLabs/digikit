@@ -58,7 +58,7 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
-| `imports/order.toml` | `order = [...]`: every import name once, in the order of the import table (its byte layout). A new import is one line at the end. |
+| `imports/order.toml` | `order = [...]`: every import name once, in the order of the runtime's own import tables (generated from it, rebuilt with the runtime). Modules bind imports by name, so the order is not module ABI. A new import is one line at the end. |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
 
 ### Moving a branch that edits the old `sdk/sdk.toml`

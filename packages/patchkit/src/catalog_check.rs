@@ -4,7 +4,7 @@
 //! - [`core_generation`]: generating the files of the core modules from the explicit catalog of their manifests gives the files of a full scan.
 //! - [`abi_boundaries`]: the source hash of every service object and of the runtime object reads each Rust boundary file of `dkrt-abi`
 //!   (`SVC_ABI_FILES`), or an edit of one would leave the committed objects "current" while the loader refuses them (E_SVC_ABI).
-//! - [`record_owners`] (feature `record-rules`): every record kind of `dkheader::KINDS` has an owner with a rule in `record_rules`.
+//! - [`record_owners`] (every target except wasm32): every record kind of `dkheader::KINDS` has an owner with a rule in `record_rules`.
 use crate::build::rust;
 use crate::error::*;
 use crate::module::{Build, CORE_MODULE_ROOTS, Library};
@@ -96,7 +96,7 @@ pub fn abi_boundaries(root: &Path) -> Result<()> {
 }
 
 /// Record kinds that no service has a rule for, as `(kind number, owner)`: a service that owns a kind has a `records::validate` and `patchkit gen` writes its rule.
-#[cfg(all(feature = "record-rules", not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 pub fn record_owners() -> Result<()> {
     let missing = crate::record_rules::unruled_kinds();
     if missing.is_empty() {

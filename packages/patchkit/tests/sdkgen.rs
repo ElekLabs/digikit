@@ -132,10 +132,8 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     assert!(h.contains("typedef struct dk_settings dk_settings;"));
     assert!(h.contains("int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);"));
     assert!(h.contains("typedef int32_t dk_io_step_fn(void *arg);"));
-    assert!(h.contains("typedef struct dk_page_frame dk_page_frame;"));
-    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_page_frame *frame);"));
-    assert!(h.contains("Context: init. Since runtime 0.7.0."));
-    assert!(h.contains("Context: io-step. Since runtime 0.7.0."));
+    assert!(h.contains("typedef struct dk_page_state dk_page_state;"));
+    assert!(h.contains("typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);"));
     assert!(h.contains(
         "Needs core/usb-bulk: without it the import binds to a stub that returns DK_E_MISSING."
     ));
@@ -189,10 +187,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
         assert!(render(&broken).is_err(), "{from}");
     }
     // a void call has no `missing` stub
-    let broken = text.replacen(
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"void\"",
-        "doc = \"Close a menu.\"\nrequires = \"core/ui\"\nabsent = \"missing\"",
-        1,
+    let at = text.find("name = \"dk_ui_menu_close\"").unwrap();
+    let broken = format!(
+        "{}{}",
+        &text[..at],
+        text[at..].replacen("absent = \"void\"", "absent = \"missing\"", 1)
     );
     assert_ne!(broken, text);
     assert!(
@@ -413,4 +412,15 @@ fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
             "sdk/include/dk/gen/imports/old.h"
         ]
     );
+}
+
+#[test]
+fn a_params_key_that_is_no_parameter_and_a_comment_end_in_a_text_are_refused() {
+    let text = sdk_text();
+    let stray = text.replacen(", text = \"the message", ", nope = \"the message", 1);
+    assert_ne!(stray, text);
+    assert!(render(&stray).unwrap_err().0.contains("not a parameter"));
+    let closing = text.replacen("doc = \"Close a menu.\"", "doc = \"Close a menu. */\"", 1);
+    assert_ne!(closing, text);
+    assert!(render(&closing).unwrap_err().0.contains("comment end"));
 }

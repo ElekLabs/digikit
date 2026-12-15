@@ -1,4 +1,4 @@
-import { scheduledTurns } from '@digi/test-support';
+import { litPixels, scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,6 +76,10 @@ runtimeTests(
       fontWords: await mem.words(font, 5),
     });
     await shot(session, artifacts, 'page-one');
+    // the canvas `glyph` call reaches the screen: the fixture's 9 x 9 box (outline of 32 pixels, or filled, 81, when the level is not 0) at canvas (80, 0), which is screen x 105, y 11
+    // (the canvas origin is x 25 and its top row is screen row 11); the stock page has nothing lit in that corner
+    const box = litPixels(await session.frameBytes(), 105, 114, 11, 20);
+    expect([32, 81], 'the page\'s glyph is on screen').toContain(box);
     expect(before.draws, 'custom page draw callback ran').toBeGreaterThan(0);
     expect(before.track).toBe(0);
     await turns.burst('ENC A', 30, 4, 2);

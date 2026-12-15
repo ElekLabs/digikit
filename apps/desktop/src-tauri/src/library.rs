@@ -82,9 +82,8 @@ pub fn read(library: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> 
 
 const MAP_EXT: &str = ".addrmap.json";
 
-/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
-/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
-pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+/// The file of module `id` (`author/name`) with `suffix` in the device's folder; an id that leaves the folder is refused.
+fn module_file(library: &Path, device: &str, id: &str, suffix: &str) -> Result<PathBuf, String> {
     let dir = device_dir(library, device)?;
     if id.split('/').count() != 2
         || id
@@ -93,14 +92,33 @@ pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(
     {
         return Err(format!("not a module id: {id:?}"));
     }
-    let path = dir.join(format!("{id}{MAP_EXT}"));
-    if std::fs::read(&path).ok().as_deref() == Some(json.as_bytes()) {
+    Ok(dir.join(format!("{id}{suffix}")))
+}
+
+/// Write `bytes` to `path`, making its folder, as one rename of a temp file (a reader never sees half a file); a file that already holds them is not
+/// written again.
+fn keep(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if std::fs::read(path).ok().as_deref() == Some(bytes) {
         return Ok(());
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
-    std::fs::write(&path, json).map_err(|e| format!("{}: {e}", path.display()))
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
+    else {
+        return Err(format!("{}: not a file path", path.display()));
+    };
+    std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    crate::workspace::atomic::write(parent, name, bytes)
+}
+
+/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
+/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+    keep(&module_file(library, device, id, MAP_EXT)?, json.as_bytes())
+}
+
+/// Keep a module the app compiled, as `<device folder>/<author/name>.dkm`, beside its map: the library then holds the build the card is prepared
+/// with (`lib_read` gives it back). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_module(library: &Path, device: &str, id: &str, bytes: &[u8]) -> Result<(), String> {
+    keep(&module_file(library, device, id, ".dkm")?, bytes)
 }
 
 fn walk_maps(dir: &Path, base: &Path, out: &mut Vec<LibMap>) -> std::io::Result<()> {
@@ -221,16 +239,18 @@ pub fn read_maps(library: &Path, addrmap: &Path, device: &str) -> Result<LibMaps
 
 /// The manifests of the repository's run-time modules under patchkit's `REPO_MODULE_ROOTS` (the library's roots, `PATCHKIT_MODULES` too): id, version, type, ports and
 /// needs, from the manifests alone (patchkit's own parser; no object is read, nothing is built or packed), sorted by id.
-pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
-    let source = patchkit::module::LibrarySource::default();
-    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+pub fn manifests(
+    root: &Path,
+) -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String> {
+    let source = patchkit_module::module::LibrarySource::default();
+    let headers = patchkit_module::module::library_with(root, &source, false, Some(&[][..]))
         .map_err(|e| e.to_string())?;
     let mut out: Vec<_> = headers
         .modules
         .iter()
         .filter(|m| m.manifest.module.is_runtime())
         .map(|m| {
-            patchkit::module_summary::ManifestSummary::of_parts(
+            patchkit_module::module_summary::ManifestSummary::of_parts(
                 &m.manifest.module,
                 &m.manifest.service_imports,
             )
@@ -244,21 +264,22 @@ pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSu
 /// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), so a repository module is compiled the way an
 /// imported package is.
 pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
-    let source = patchkit::module::LibrarySource::default();
-    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+    let source = patchkit_module::module::LibrarySource::default();
+    let headers = patchkit_module::module::library_with(root, &source, false, Some(&[][..]))
         .map_err(|e| e.to_string())?;
     let module = headers
         .modules
         .iter()
         .find(|m| m.manifest.module.id == id)
         .ok_or_else(|| format!("no module {id} in the repository"))?;
-    let files = patchkit::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
-    patchkit::dkmod::pack(&files, None).map_err(|e| e.to_string())
+    let files = patchkit_module::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
+    patchkit_module::dkmod::pack(&files, None).map_err(|e| e.to_string())
 }
 
 /// The manifests of the repository's run-time modules (`manifests`).
 #[tauri::command]
-pub async fn lib_manifests() -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+pub async fn lib_manifests() -> Result<Vec<patchkit_module::module_summary::ManifestSummary>, String>
+{
     tauri::async_runtime::spawn_blocking(move || manifests(&root()?))
         .await
         .map_err(|e| e.to_string())?
@@ -405,6 +426,28 @@ pub async fn lib_store_map(
         .map_err(|e| e.to_string())?
 }
 
+/// Keep a module the app compiled (`store_module`).
+#[tauri::command]
+pub async fn lib_store_module(
+    dirs: tauri::State<'_, StateDirs>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let bytes = crate::firmware::body(&request)?;
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(crate::firmware::unescape)
+            .ok_or_else(|| format!("no {name} header"))
+    };
+    let (device, id) = (header("x-device")?, header("x-id")?);
+    let library = dirs.library();
+    tauri::async_runtime::spawn_blocking(move || store_module(&library, &device, &id, &bytes))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// One library file as raw bytes.
 #[tauri::command]
 pub async fn lib_read(
@@ -516,7 +559,7 @@ mod tests {
         assert_eq!(listed[0].version, "0.3.0");
         // the folder as a package: its files without `build/`
         let pkg = package(&root, "acme/synth").unwrap();
-        let read = patchkit::dkmod::Dkmod::read(&pkg).unwrap();
+        let read = patchkit_module::dkmod::Dkmod::read(&pkg).unwrap();
         assert_eq!(read.manifest().id, "acme/synth");
         assert!(read.files().contains_key("src/a.c") && !read.files().contains_key("build/gen.h"));
         assert!(package(&root, "no/such").is_err());
@@ -561,6 +604,9 @@ mod tests {
         store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
         store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
         assert!(store_map(&lib, &full, "../x", "{}").is_err());
+        store_module(&lib, &full, "acme/synth", b"dkm").unwrap();
+        assert_eq!(read(&lib, &full, "acme/synth.dkm").unwrap(), b"dkm");
+        assert!(store_module(&lib, &full, "acme/../x", b"dkm").is_err());
         assert!(store_map(&lib, &full, "acme/../../x", "{}").is_err());
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),

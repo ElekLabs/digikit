@@ -16,13 +16,18 @@ struct FlatBitmap {
     mask: u32,
 }
 
-/// The cell paint's bitmap as the destination of the blit.
-struct Canvas {
+/// A firmware bitmap as the destination of a blit: the cell paint's bitmap, or the clipped bitmap of a native page.
+pub struct BitmapStock {
     bitmap: *mut u8,
     blit: BlitFn,
 }
+impl BitmapStock {
+    pub fn new(bitmap: *mut u8, blit: BlitFn) -> Self {
+        BitmapStock { bitmap, blit }
+    }
+}
 
-impl Stock for Canvas {
+impl Stock for BitmapStock {
     fn blit(&mut self, b: &Blit<'_>) {
         // the source is a one-band bitmap, of the canvas's own vtable
         let vptr = unsafe { core::ptr::read_volatile(self.bitmap as *const u32) };
@@ -74,10 +79,7 @@ pub struct KnobCall {
 pub unsafe fn knob(call: KnobCall, entry: Option<Entry>, blit: BlitFn, stock: StockKnobFn) {
     if let Some(entry) = entry {
         if let Some(shape) = Shape::read(entry.glyph) {
-            let mut canvas = Canvas {
-                bitmap: call.bitmap,
-                blit,
-            };
+            let mut canvas = BitmapStock::new(call.bitmap, blit);
             draw(
                 &shape,
                 entry.min,

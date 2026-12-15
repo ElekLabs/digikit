@@ -4,7 +4,10 @@ import { SysExReplyLink, type BulkCandidate, type BulkLink } from '@digi/dk-sess
 import type { BulkHost } from './host';
 
 export class TauriBulkLink implements BulkLink {
-  private constructor(private readonly bulk: BulkHost) {}
+  private readonly bulk: BulkHost;
+  private constructor(bulk: BulkHost) {
+    this.bulk = bulk;
+  }
 
   /** The devices on the bus that offer the bulk interface (usb-fast loaded): `id` is `bus:address`. Their USB serial strings are the same: the nonce handshake tells which is ours. */
   static candidates = async (bulk: BulkHost): Promise<BulkCandidate[]> =>

@@ -2,18 +2,24 @@
 // with a fake that implements the same methods.
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
+  copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 /** @typedef {{ name: string, kind: 'file' | 'dir' | 'skip' }} Entry  `skip`: a symlink to a directory, which a tree walk does not follow */
 /** @typedef {{ size: string, mtimeNs: string, mtimeMs: number }} Stamp */
@@ -88,9 +94,35 @@ export class NodeFileSystem {
     return { size: String(st.size), mtimeNs: String(st.mtimeNs), mtimeMs: Number(st.mtimeNs / 1000n) / 1000 };
   }
 
+  /** @param {string} path @returns {number} the newest modification time in milliseconds of the path and everything below it; links are not followed */
+  newestMtime(path) {
+    let newest = 0;
+    const visit = (entry) => {
+      let st;
+      try {
+        st = lstatSync(entry);
+      } catch {
+        return;
+      }
+      newest = Math.max(newest, st.mtimeMs);
+      if (st.isDirectory()) for (const name of this.list(entry)) visit(join(entry, name));
+    };
+    visit(path);
+    return newest;
+  }
+
   /** @param {string} path @returns {string} the sha256 hex of the content; throws ENOENT when the file is gone */
   sha256(path) {
-    return createHash('sha256').update(readFileSync(path)).digest('hex');
+    const hash = createHash('sha256');
+    const fd = openSync(path, 'r'); // streamed: a ready image is larger than a Buffer can be
+    try {
+      const chunk = Buffer.allocUnsafe(1 << 24);
+      for (let n = readSync(fd, chunk, 0, chunk.length, null); n > 0; n = readSync(fd, chunk, 0, chunk.length, null))
+        hash.update(chunk.subarray(0, n));
+    } finally {
+      closeSync(fd);
+    }
+    return hash.digest('hex');
   }
 
   realpath(path) {
@@ -108,6 +140,39 @@ export class NodeFileSystem {
       this.remove(tmp);
       throw error;
     }
+  }
+
+  /** Copy `source` to `path` under its final name by one rename in the target's directory. */
+  copyAtomic(source, path) {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
+    try {
+      copyFileSync(source, tmp);
+      renameSync(tmp, path);
+    } catch (error) {
+      this.remove(tmp);
+      throw error;
+    }
+  }
+
+  makeDir(dir) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  /** Write `text` to `path` (a log: not atomic), creating its directory. */
+  writeText(path, text) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+
+  /** An empty directory at `dir`: whatever was there is removed. */
+  resetDir(dir) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+  }
+
+  removeTree(dir) {
+    rmSync(dir, { recursive: true, force: true });
   }
 
   /** Point the symlink `link` at `target` by one rename. */

@@ -9,10 +9,12 @@ use core::ffi::c_void;
 use core::mem::transmute;
 use core::ptr::{addr_of, addr_of_mut, null_mut, read_volatile};
 use dkrt_abi::fw::Fw;
+use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Shape, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
 use dkrt_svc_machines::native_page::{
-    draw_page, overlay_page, target, turn_page, Bitmap, Canvas, Clipped, Content, Draw, Event,
-    Frame, NativePage, PageEvent, Stock, Surface, View,
+    canvas_bytes, draw_page, overlay_page, target, turn_page, Bitmap, Canvas, Clipped, Content,
+    Draw, Event, NativePage, PageEvent, State, Stock, Surface, View, CANVAS_BYTES, FONT_LARGE,
+    STATE_BYTES,
 };
 use dkrt_svc_rt::Outside;
 
@@ -80,6 +82,70 @@ mod fwcall {
             dkfw::draw::blit(dst, src, x, 0, 0)
         })
     }
+    pub const BLIT: super::BlitFn = dkfw::draw::blit;
+    pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
+        call_if_bound(dkfw::draw::invert_rect as usize, (), || {
+            dkfw::draw::invert_rect(bitmap, x0, y0, x1, y1, -1)
+        })
+    }
+    /// The large ROM font's data, or null where the firmware has none (the anchor links 0).
+    unsafe fn large_font() -> *mut u8 {
+        core::hint::black_box(core::ptr::addr_of!(dkfw::text::FONT_LARGE) as *mut u8)
+    }
+    /// The glyph box height of a font (`FontData.height`).
+    unsafe fn font_height(font: *const u8) -> i32 {
+        core::ptr::read_volatile(font.add(6) as *const u16) as i32
+    }
+    /// The glyph box height of the native font: the font object is a wrapper with the FontData at +4 (the firmware's own height routine reads it so).
+    pub unsafe fn native_font_height() -> i32 {
+        let wrapper = core::ptr::read_volatile(
+            core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
+        ) as *const u8;
+        if wrapper.is_null() {
+            return 0;
+        }
+        font_height(core::ptr::read_volatile(wrapper.add(4) as *const u32) as *const u8)
+    }
+    /// The glyph box height of the large ROM font; that of the native font where the firmware has none (`text_large` draws the native one then).
+    pub unsafe fn large_font_height() -> i32 {
+        let font = large_font();
+        if font.is_null() {
+            native_font_height()
+        } else {
+            font_height(font)
+        }
+    }
+    /// `text` in the large ROM font with the bottom row of its box at `y` (bottom-up rows, as `text` takes it); the native font where there is none.
+    pub unsafe fn text_large(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
+        let font = large_font();
+        if font.is_null() {
+            return self::text(bitmap, x, y, text);
+        }
+        call_if_bound(dkfw::text::draw as usize, (), || {
+            dkfw::text::draw(bitmap, font, x, y, -1, text);
+        })
+    }
+    /// The width of `text` (NUL-terminated) in the native or the large font: the width routine reads a COW `std::string`.
+    pub unsafe fn text_width(large: bool, text: *const u8) -> i32 {
+        let font = if large && !large_font().is_null() {
+            large_font()
+        } else {
+            core::ptr::read_volatile(
+                core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
+            ) as *mut u8
+        };
+        call_if_bound(dkfw::string::std_string_ctor as usize, 0, || {
+            call_if_bound(dkfw::string::std_string_dtor as usize, 0, || {
+                call_if_bound(dkfw::text::width as usize, 0, || {
+                    let (mut s, alloc) = (0u32, 0u8);
+                    dkfw::string::std_string_ctor(&mut s, text, &alloc);
+                    let w = dkfw::text::width(font, -1, &s);
+                    dkfw::string::std_string_dtor(&mut s);
+                    w
+                })
+            })
+        })
+    }
     /// `%s` of `text` (NUL-terminated) in the native font at (x, y).
     pub unsafe fn text(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
         let font = core::ptr::read_volatile(
@@ -110,7 +176,20 @@ mod fwcall {
     pub unsafe fn invalidate(_: *const u8) {}
     pub unsafe fn fill_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32, _: i32) {}
     pub unsafe fn blit(_: *mut u8, _: *mut u8, _: i32) {}
+    unsafe extern "C" fn host_blit(_: *mut u8, _: *mut u8, _: i32, _: i32, _: u8) {}
+    pub const BLIT: super::BlitFn = host_blit;
+    pub unsafe fn invert_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32) {}
+    pub unsafe fn text_large(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+    pub unsafe fn text_width(_: bool, _: *const u8) -> i32 {
+        0
+    }
     pub unsafe fn text(_: *mut u8, _: i32, _: i32, _: *const u8) {}
+    pub unsafe fn native_font_height() -> i32 {
+        0
+    }
+    pub unsafe fn large_font_height() -> i32 {
+        0
+    }
 }
 
 /// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
@@ -171,7 +250,7 @@ fn fw_view(view: *const u8) -> impl FnOnce(&Outside) -> FwView {
 // The clipped bitmap the content draws on and the header the stock draw routines read it by (statics: see the module doc).
 static mut CLIPPED: Clipped = Clipped::empty();
 static mut BITMAP: Bitmap = Bitmap::empty();
-/// The canvas the content's `text` and `fill_rect` callbacks reach (they take no context): set for the length of one draw callback.
+/// The canvas the content's canvas calls reach (they take no context): set for the length of one draw callback.
 static mut CURRENT: *mut c_void = null_mut();
 
 /// The header of the clipped bitmap, current for the page's width (`reset` sets it after the header was made, so every call makes it again).
@@ -184,12 +263,39 @@ unsafe fn bitmap(vptr: u32) -> *mut u8 {
 struct FwSurface {
     vptr: u32,
 }
+/// The canvas's text bounded to 32 bytes as the stock routines want it: a C string.
+fn c_string(text: &[u8]) -> [u8; 33] {
+    let mut c = [0u8; 33];
+    c[..text.len().min(32)].copy_from_slice(&text[..text.len().min(32)]);
+    c
+}
+impl GlyphStock for FwSurface {
+    fn blit(&mut self, b: &Blit<'_>) {
+        // the glyph blit of the bitmap crate, onto the clipped bitmap: the one blit of a glyph (the knob cells use it too)
+        BitmapStock::new(unsafe { bitmap(self.vptr) }, fwcall::BLIT).blit(b)
+    }
+}
 impl Surface for FwSurface {
     fn text(&mut self, x: i32, y: i32, text: &[u8]) {
-        // bounded to 32 bytes by the canvas; the stock routine wants a C string
-        let mut c = [0u8; 33];
-        c[..text.len().min(32)].copy_from_slice(&text[..text.len().min(32)]);
-        unsafe { fwcall::text(bitmap(self.vptr), x, y, c.as_ptr()) }
+        unsafe { fwcall::text(bitmap(self.vptr), x, y, c_string(text).as_ptr()) }
+    }
+    fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
+        unsafe { fwcall::text_large(bitmap(self.vptr), x, y, c_string(text).as_ptr()) }
+    }
+    fn box_height(&mut self, font: u32) -> i32 {
+        unsafe {
+            if font == FONT_LARGE {
+                fwcall::large_font_height()
+            } else {
+                fwcall::native_font_height()
+            }
+        }
+    }
+    fn text_width(&mut self, font: u32, text: &[u8]) -> i32 {
+        unsafe { fwcall::text_width(font == FONT_LARGE, c_string(text).as_ptr()) }
+    }
+    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        unsafe { fwcall::invert_rect(bitmap(self.vptr), x0, y0, x1, y1) }
     }
     fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
         unsafe { fwcall::fill_rect(bitmap(self.vptr), x0, y0, x1, y1, color) }
@@ -212,48 +318,118 @@ impl Stock for FwStock {
     }
 }
 
-/// The frame the content's draw callback reads, on a word boundary.
+/// The state the content's draw callback reads and the canvas it draws on, on word boundaries.
 #[repr(C, align(4))]
-struct FrameBytes([u8; dkrt_svc_machines::native_page::FRAME_BYTES]);
+struct StateBytes([u8; STATE_BYTES]);
+#[repr(C, align(4))]
+struct CanvasBytes([u8; CANVAS_BYTES]);
 
-unsafe extern "C" fn canvas_text(x: i32, y: i32, text: *const u8) {
-    let Some(canvas) = (CURRENT as *mut Canvas<'static, FwSurface>).as_mut() else {
-        return;
-    };
+type Current = Canvas<'static, FwSurface>;
+
+/// The canvas the current draw callback draws on: its calls take no context.
+unsafe fn current() -> Option<&'static mut Current> {
+    (CURRENT as *mut Current).as_mut()
+}
+
+/// The text of a call: up to 32 bytes before the NUL (the canvas bounds it again).
+unsafe fn c_text<'a>(text: *const u8) -> Option<&'a [u8]> {
     if text.is_null() {
-        return;
+        return None;
     }
     let mut n = 0;
     while n < 32 && *text.add(n) != 0 {
         n += 1;
     }
-    canvas.text(x, y, core::slice::from_raw_parts(text, n));
+    Some(core::slice::from_raw_parts(text, n))
 }
 
+unsafe extern "C" fn canvas_text(x: i32, y: i32, text: *const u8) {
+    if let (Some(canvas), Some(text)) = (current(), c_text(text)) {
+        canvas.text(x, y, text);
+    }
+}
 unsafe extern "C" fn canvas_fill(x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-    if let Some(canvas) = (CURRENT as *mut Canvas<'static, FwSurface>).as_mut() {
+    if let Some(canvas) = current() {
         canvas.fill_rect(x0, y0, x1, y1, color);
     }
 }
+unsafe extern "C" fn canvas_invert(x0: i32, y0: i32, x1: i32, y1: i32) {
+    if let Some(canvas) = current() {
+        canvas.invert_rect(x0, y0, x1, y1);
+    }
+}
+unsafe extern "C" fn canvas_frame(x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
+    if let Some(canvas) = current() {
+        canvas.frame_rect(x0, y0, x1, y1, color);
+    }
+}
+unsafe extern "C" fn canvas_text_width(text: *const u8) -> i32 {
+    match (current(), c_text(text)) {
+        (Some(canvas), Some(text)) => canvas.text_width_in(0, text),
+        _ => 0,
+    }
+}
+unsafe extern "C" fn canvas_text_in(x: i32, y: i32, font: u32, text: *const u8) {
+    if let (Some(canvas), Some(text)) = (current(), c_text(text)) {
+        canvas.text_in(x, y, font, text);
+    }
+}
+unsafe extern "C" fn canvas_text_width_in(font: u32, text: *const u8) -> i32 {
+    match (current(), c_text(text)) {
+        (Some(canvas), Some(text)) => canvas.text_width_in(font, text),
+        _ => 0,
+    }
+}
+unsafe extern "C" fn canvas_blit(columns: *const u32, w: u32, h: u32, x: i32, y: i32) {
+    if let (Some(canvas), false) = (current(), columns.is_null()) {
+        canvas.blit(core::slice::from_raw_parts(columns, w as usize), h, x, y);
+    }
+}
+unsafe extern "C" fn canvas_glyph(glyph: *const u8, frame: u32, x: i32, y: i32) {
+    if let Some(canvas) = current() {
+        if let Some(shape) = Shape::read(glyph as usize as u32) {
+            canvas.glyph(&shape, frame as usize, x, y);
+        }
+    }
+}
 
-/// The callbacks of a module's page: `draw(arg, frame)` and `event(arg, event)`, or without `arg` for a page that has none.
+/// The addresses of the nine calls of `dk_canvas`, in the order of the header.
+fn canvas_calls() -> [u32; dkrt_svc_machines::native_page::CANVAS_CALLS] {
+    [
+        canvas_text as *const () as usize as u32,
+        canvas_fill as *const () as usize as u32,
+        canvas_invert as *const () as usize as u32,
+        canvas_frame as *const () as usize as u32,
+        canvas_text_width as *const () as usize as u32,
+        canvas_text_in as *const () as usize as u32,
+        canvas_text_width_in as *const () as usize as u32,
+        canvas_blit as *const () as usize as u32,
+        canvas_glyph as *const () as usize as u32,
+    ]
+}
+
+/// The callbacks of a module's page: `draw(arg, canvas, state)` and `event(arg, event)`, or without `arg` for a page that has none.
 struct FwContent;
 impl Content<FwSurface> for FwContent {
-    fn draw(&mut self, page: &NativePage, frame: &Frame, canvas: &mut Canvas<'_, FwSurface>) {
-        let bytes = FrameBytes(frame.to_bytes(
-            canvas_text as *const () as usize as u32,
-            canvas_fill as *const () as usize as u32,
+    fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, FwSurface>) {
+        let state = StateBytes(state.to_bytes());
+        let c = CanvasBytes(canvas_bytes(
+            canvas.width(),
+            canvas.height(),
+            canvas_calls(),
         ));
         unsafe {
             CURRENT = canvas as *mut Canvas<'_, FwSurface> as *mut c_void;
             match page.arg() {
                 Some(arg) => {
-                    let f: unsafe extern "C" fn(u32, *const u8) = transmute(page.draw() as usize);
-                    f(arg, bytes.0.as_ptr());
+                    let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
+                        transmute(page.draw() as usize);
+                    f(arg, c.0.as_ptr(), state.0.as_ptr());
                 }
                 None => {
-                    let f: unsafe extern "C" fn(*const u8) = transmute(page.draw() as usize);
-                    f(bytes.0.as_ptr());
+                    let f: unsafe extern "C" fn(*const u8, *const u8) =
+                        transmute(page.draw() as usize);
+                    f(c.0.as_ptr(), state.0.as_ptr());
                 }
             }
             CURRENT = null_mut();

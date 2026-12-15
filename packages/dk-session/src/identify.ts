@@ -14,7 +14,7 @@ export const RPC_SOFTWARE_VERSION = 0x02;
  * - length-prefixed: `u8 rest`, then the plain layout, where `rest` is the number of bytes after the `blobLen` byte (the Syntakt 1.42 reply,
  *   `1e 16 <22 types> "Syntakt" 00`, finding 144). A payload whose first byte is two less than its length is this one.
  * Undefined when the payload is empty, cut short, or the first string is not printable ASCII. The vectors are `tests/fixtures/ping-vectors.json`, shared with `parse_ping` of
- * `packages/patchkit/src/flash_rpc.rs`.
+ * `packages/patchkit-firmware/src/flash_rpc.rs`.
  */
 export function parsePing(payload: Uint8Array): string | undefined {
   const body = payload.length >= 2 && payload[0] === payload.length - 2 ? payload.subarray(1) : payload;

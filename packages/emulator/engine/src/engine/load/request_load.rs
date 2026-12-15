@@ -75,8 +75,6 @@ impl Engine {
             resume_pair,
             report_extra,
         } = request;
-        // a recording boots cold: a restored runtime skips the init it is to see
-        let start = self.coverage.start_for(start);
         self.want_auto_no(auto_no);
         // `runtime`: patch the stock image with the device's patch set here (cached); a patched input is left as it is.
         if patch_set.is_some() && !runtime_requested {
@@ -134,7 +132,7 @@ impl Engine {
                     runtime_report = Some(json!({
                         "patched": true, "set": patched.set, "cache_hit": patched.cache_hit,
                         "has_runtime": patched.image_id.is_some(),
-                        "image_id": patched.image_id.map(|id| patchkit::error::hex(&id)),
+                        "image_id": patched.image_id.map(|id| patchkit_firmware::error::hex(&id)),
                         "modules": patched.modules, "base_sha256": patched.base_sha256,
                         "cache_file": patched.cache_file.display().to_string(),
                         "seconds": started.elapsed().as_secs_f64(),

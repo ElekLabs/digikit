@@ -61,8 +61,33 @@ impl View for FakeView {
 pub struct Clip {
     pub fills: Vec<[i32; 5]>,
     pub texts: Vec<(i32, i32, Vec<u8>)>,
+    pub larges: Vec<(i32, i32, Vec<u8>)>,
+    pub inverts: Vec<[i32; 4]>,
+    pub blits: Vec<(Vec<u32>, Vec<u32>, u32, i32, i32)>,
+}
+impl dkrt_svc_bitmap::glyph::Stock for Clip {
+    fn blit(&mut self, b: &dkrt_svc_bitmap::glyph::Blit<'_>) {
+        self.blits
+            .push((b.columns.to_vec(), b.mask.to_vec(), b.height, b.x, b.y));
+    }
 }
 impl Surface for Clip {
+    fn box_height(&mut self, font: u32) -> i32 {
+        if font == FONT_LARGE {
+            15
+        } else {
+            6
+        }
+    }
+    fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
+        self.larges.push((x, y, text.to_vec()));
+    }
+    fn text_width(&mut self, font: u32, text: &[u8]) -> i32 {
+        text.len() as i32 * if font == FONT_LARGE { 8 } else { 4 }
+    }
+    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.inverts.push([x0, y0, x1, y1]);
+    }
     fn text(&mut self, x: i32, y: i32, text: &[u8]) {
         self.texts.push((x, y, text.to_vec()));
     }
@@ -85,16 +110,16 @@ impl Stock for Firmware {
     }
 }
 
-/// A module whose draw callback records the frame it got and then draws.
+/// A module whose draw callback records the state it got and then draws.
 #[derive(Default)]
 pub struct Module {
-    pub frames: Vec<Frame>,
+    pub states: Vec<State>,
     pub events: Vec<(u32, u32, i32, bool)>,
     pub rects: Vec<[i32; 5]>,
 }
 impl Content<Clip> for Module {
-    fn draw(&mut self, _p: &NativePage, f: &Frame, canvas: &mut Canvas<'_, Clip>) {
-        self.frames.push(f.clone());
+    fn draw(&mut self, _p: &NativePage, s: &State, canvas: &mut Canvas<'_, Clip>) {
+        self.states.push(s.clone());
         for r in &self.rects {
             canvas.fill_rect(r[0], r[1], r[2], r[3], r[4]);
         }

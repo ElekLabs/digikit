@@ -19,12 +19,10 @@ export interface Setup {
   generation: number;
   package: boolean;
   defaults: boolean;
-  /** After the defaults were installed: the card is set up (the workspace records it). */
-  setUpDone?: () => void;
 }
 
-/** How the setup ended: done, stopped by an abort of the run, or a package that could not be written (the callers keep their last-firmware choice). */
-export type Provisioned = 'done' | 'cancelled' | 'failed';
+/** How the setup ended: done (`installed`: the defaults went on the card, which the caller reports to the card's owner), stopped by an abort of the run, or a package that could not be written (the callers keep their last-firmware choice). */
+export type Provisioned = 'done' | 'installed' | 'cancelled' | 'failed';
 
 export interface ProvisioningDeps {
   /** The app's lifetime. */
@@ -108,7 +106,6 @@ export function createProvisioning(deps: ProvisioningDeps) {
         installed = true;
       } else if (defaults.kind === 'failed')
         deps.setReloadNote(`${defaults.moduleId ? `default module ${defaults.moduleId}` : 'default modules'} failed`);
-      if (installed) wanted.setUpDone?.();
     } catch (e) {
       if (ended()) return 'cancelled';
       if (e instanceof JobBusyError && !wanted.package) return 'done';
@@ -129,7 +126,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
       // The private card is already mounted. Keep it tracked so the user can save, close, or install the package manually.
       if (!deps.signal.aborted) deps.bumpCardRefresh();
     }
-    return packageDone ? 'done' : 'failed';
+    return !packageDone ? 'failed' : installed ? 'installed' : 'done';
   }
 
   return { setup };

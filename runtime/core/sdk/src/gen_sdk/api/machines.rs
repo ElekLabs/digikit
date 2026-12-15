@@ -4,7 +4,7 @@
 use super::*;
 
 /// The callback type `page_draw_fn` of `[handle.callbacks]`.
-pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, frame: *const u8);
+pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
 
 /// The callback type `page_event_fn` of `[handle.callbacks]`.
 pub type PageEventFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8);
@@ -12,19 +12,19 @@ pub type PageEventFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8);
 /// The callback type `param_click_fn` of `[handle.callbacks]`.
 pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
 
-/// `dk_machine_param_get`: Raw value (unit * 256) of parameter word `word` of the calling module on `track` (0 to 15). Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn), else DK_PARAM_E_STATE. See <dk/platform/param.h>.
+/// `dk_machine_param_get`: Raw value (unit * 256) of parameter word `word` of the calling module on `track`. Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn). See <dk/platform/param.h>.
 pub type DkMachineParamGetFn = unsafe extern "C" fn(track: u32, word: u32) -> i32;
 
-/// `dk_machine_param_set`: Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get. Returns 0, DK_PARAM_E_STATE, DK_PARAM_E_ARG or DK_PARAM_E_HELD.
+/// `dk_machine_param_set`: Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get.
 pub type DkMachineParamSetFn = unsafe extern "C" fn(track: u32, word: u32, raw: i32) -> i32;
 
-/// `dk_machine_add`: Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. `name` the long name, `short_name` the short one. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. Returns the builder handle; on an error (full, bad index) a placeholder, and the error is reported when `init` returns.
+/// `dk_machine_add`: Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. The error of a refused call is reported when `init` returns.
 pub type DkMachineAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_machine_add_page`: Add a page to the machine, after the pages already added: `name` is its title, `short_name` its tab label on a device that keeps knobs in page rows. Returns the page handle (a placeholder on an error).
+/// `dk_machine_add_page`: Add a page to the machine, after the pages already added.
 pub type DkMachineAddPageFn = unsafe extern "C" fn(m: *mut u8, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_machine_page_add_param`: Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`), default value `def`. Returns the parameter handle (a placeholder on an error).
+/// `dk_machine_page_add_param`: Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`).
 pub type DkMachinePageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, def: u32) -> *mut u8;
 
 /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
