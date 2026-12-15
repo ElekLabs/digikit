@@ -10,11 +10,14 @@ const dk_story *dk_story_contracts(unsigned *count)
     static unsigned n;
     if (!n) {
         const dk_story *(*const lists[])(unsigned *) = {
+            dk_stories_components_check_list_contract,
             dk_stories_components_hint_strip_contract,
             dk_stories_components_page_dots_contract,
             dk_stories_components_param_row_contract,
             dk_stories_components_scrollbar_contract,
+            dk_stories_components_search_bar_contract,
             dk_stories_components_selection_row_contract,
+            dk_stories_components_side_panel_contract,
             dk_stories_components_title_bar_contract,
             dk_stories_components_value_bar_contract,
             dk_stories_widgets_choice_icon_contract,
