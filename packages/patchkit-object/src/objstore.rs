@@ -106,7 +106,7 @@ impl Store {
             }
             (None, Some(l)) => Ok(l),
             (None, None) => Err(err!(
-                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or ask who changed its sources to run `mise run objects:publish`",
+                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
                 object.display()
             )),
         }
