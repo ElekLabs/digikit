@@ -48,7 +48,7 @@ static void slot_contract(const dk_canvas *c)
     dk_slot_draw(&cell[1].canvas, DK_PLACE_CENTER, g, 7, DK_SLOT_MISSING, 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story slot_stories[] = {
     {"slot-showcase", slot_showcase, 0, "the four states of a slot: empty, ready, loading, missing"},
     {"slot-digits", slot_digits, 0, "one digit, and a slot number past 99 that clamps"},
     {"slot-null-glyph", slot_null_glyph, 0, "a NULL glyph draws nothing: only the cell is marked"},
@@ -57,6 +57,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_slot(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof slot_stories / sizeof slot_stories[0]);
+    return slot_stories;
 }

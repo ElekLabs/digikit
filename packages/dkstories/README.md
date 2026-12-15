@@ -71,11 +71,12 @@ fails a missing row, file, showcase or contract, and an empty caption. `check` a
 
 ### Guards
 
-- **Clip guard.** The reference canvas counts the pixels a story draws outside the canvas (`src/c_canvas.rs`: rectangles, frames, text boxes and lit glyph pixels outside it). A showcase story with any fails `stories:check`
-  (`clipped` in the output; `clipped` and `showcase` are in `out/stories/manifest.json`); edge-case stories may clip. A box that cuts its own content inside the canvas is not counted.
-- **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal in a `dk_canvas_sub` or a canvas call (`fill_rect`, `text`, `glyph`, ...) inside a `*_showcase` function. The
-  components and widgets take no x or y, so these are the only places a literal could still place something. It allows literals in layout calls (margins, gaps) and style initialisers, and it does not look into a helper a
-  showcase calls.
+- **Clip guard.** Every story is drawn in a counted box over the page (`sdk/stories/run.c`, `dk_canvas_sub_counted` of `sdk/include/dk/platform/sub_canvas.h`). Each box counts what it cuts, where it cuts: the lit pixels of a fill, inversion, frame, blit
+  or glyph outside it, and the visible characters of a text it leaves out (a text is cut by whole characters, or dropped by whole lines); a box made inside a counted box counts into the same record, and the page edge is the outermost box. A
+  showcase story with any pixel or character counted fails `stories:check` (`clipped` in the output; `clipped` and `showcase` are in `out/stories/manifest.json`); edge-case stories may clip. The stories are built as one C translation unit
+  (`build.rs`), because a box finds its parent's count by the address of the box functions.
+- **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal, also nested in an expression (`x + 3`), and a local capitals constant in the arguments of `dk_canvas_sub`, `dk_layout_place`,
+  `dk_layout_place_at` or a canvas call (`fill_rect`, `text`, `glyph`, ...) inside a `*_showcase` function. Literals stay allowed in the other layout calls (margins, gaps) and style initialisers; the rule file lists what it still misses.
 
 ## On the device
 

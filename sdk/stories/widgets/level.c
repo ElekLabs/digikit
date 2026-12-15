@@ -29,7 +29,7 @@ static void level_contract(const dk_canvas *c)
         dk_level_draw(&col[i].canvas, DK_PLACE_CENTER, g, i * 42);
 }
 
-static const dk_story stories[] = {
+static const dk_story level_stories[] = {
     {"level-showcase", level_showcase, 0, "the fader at four values of its range 0..127"},
     {"level-null-glyph", level_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
     {"level-contract", level_contract, "level", "four values across the screen, from the first to the last frame"},
@@ -37,6 +37,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_level(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof level_stories / sizeof level_stories[0]);
+    return level_stories;
 }

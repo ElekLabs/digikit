@@ -32,7 +32,7 @@ impl View for StoryView {
 /// The draw callback of the page calls the story with the C table of the canvas.
 struct StoryContent {
     story: extern "C" fn(*const CCanvas),
-    /// The pixels the story drew outside the page canvas.
+    /// What the boxes of the story cut off: lit pixels and characters.
     clipped: u64,
 }
 impl<'a> Content<HostSurface<'a>> for StoryContent {
@@ -43,7 +43,7 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
         canvas: &mut Canvas<'_, HostSurface<'a>>,
     ) {
         let story = self.story;
-        self.clipped = run(canvas, |table| story(table)).1;
+        self.clipped = run(canvas, story);
     }
     fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
 }

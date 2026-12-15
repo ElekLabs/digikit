@@ -99,7 +99,7 @@ static void param_row_contract(const dk_canvas *c)
     dk_param_row_draw(&row.canvas, cells, 4, dk_story_glyph("widget/knob"), 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story param_row_stories[] = {
     {"param-row-showcase", param_row_showcase, 0, "three cells centred in the screen: knob, bipolar knob, and a selected fader showing its value"},
     {"param-row-no-glyph", param_row_no_glyph, 0, "a cell without its own glyph draws the default knob at its value"},
     {"param-row-wide-text", param_row_wide_text, 0, "a label and a value text wider than the cell are cut to the characters that fit"},
@@ -110,6 +110,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_components_param_row(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof param_row_stories / sizeof param_row_stories[0]);
+    return param_row_stories;
 }

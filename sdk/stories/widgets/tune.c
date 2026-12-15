@@ -28,7 +28,7 @@ static void tune_null_glyph(const dk_canvas *c)
     dk_story_outline(&box, 0);
     dk_tune_draw(&box.canvas, DK_PLACE_CENTER, 0, 20);
 }
-static const dk_story stories[] = {
+static const dk_story tune_stories[] = {
     {"tune-showcase", tune_showcase, "tune", "the tune ring at -24, -7, 0, +2.5 and +24 semitones"},
     {"tune-limits", tune_limits, 0, "values past +/-24 semitones clamp to the end frames"},
     {"tune-null-glyph", tune_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
@@ -36,6 +36,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_tune(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof tune_stories / sizeof tune_stories[0]);
+    return tune_stories;
 }

@@ -49,7 +49,7 @@ static void choice_icon_contract(const dk_canvas *c)
         dk_choice_icon_draw(&col[k].canvas, DK_PLACE_CENTER, shapes, OPTIONS, k);
 }
 
-static const dk_story stories[] = {
+static const dk_story choice_icon_stories[] = {
     {"choice-icon-showcase", choice_icon_showcase, 0,
      "a discrete parameter shows the icon of its selected option: LFO shapes above, wave shapes below"},
     {"choice-icon-clamp", choice_icon_clamp, 0, "an index past the last option clamps to it; no options draw nothing"},
@@ -58,6 +58,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_choice_icon(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof choice_icon_stories / sizeof choice_icon_stories[0]);
+    return choice_icon_stories;
 }

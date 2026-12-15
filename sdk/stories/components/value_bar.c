@@ -43,7 +43,7 @@ static void value_bar_contract(const dk_canvas *c)
     bars(c, values, 127, 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story value_bar_stories[] = {
     {"value-bar-showcase", value_bar_showcase, 0, "the bar fills its box: empty, one step, half and full"},
     {"value-bar-over", value_bar_over, 0, "a value above the maximum clamps to a full bar"},
     {"value-bar-style", value_bar_style, 0, "a style: a two pixel frame"},
@@ -52,6 +52,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_components_value_bar(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof value_bar_stories / sizeof value_bar_stories[0]);
+    return value_bar_stories;
 }

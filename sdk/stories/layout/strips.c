@@ -12,12 +12,12 @@ static void strips_showcase(const dk_canvas *c)
     dk_story_outline(&hint, "HINT");
 }
 
-static const dk_story stories[] = {
+static const dk_story strips_stories[] = {
     {"strips-showcase", strips_showcase, 0, "a screen as a title strip, a body and a hint strip"},
 };
 
 const dk_story *dk_stories_layout_strips(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof strips_stories / sizeof strips_stories[0]);
+    return strips_stories;
 }

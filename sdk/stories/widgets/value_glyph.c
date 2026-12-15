@@ -56,7 +56,7 @@ static void value_glyph_contract(const dk_canvas *c)
         dk_value_glyph_draw(&col[i].canvas, DK_PLACE_CENTER, g, -127 + i * 85, -127, 127);
 }
 
-static const dk_story stories[] = {
+static const dk_story value_glyph_stories[] = {
     {"value-glyph-showcase", value_glyph_showcase, 0,
      "four skins of one widget: filter cutoff, envelope decay, effect mix and tone drive, each at its own value"},
     {"value-glyph-clamp", value_glyph_clamp, 0,
@@ -69,6 +69,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_value_glyph(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof value_glyph_stories / sizeof value_glyph_stories[0]);
+    return value_glyph_stories;
 }

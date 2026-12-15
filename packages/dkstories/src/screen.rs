@@ -10,7 +10,11 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(width: usize, height: usize) -> Self {
-        Screen { width, height, pixels: vec![0; width * height] }
+        Screen {
+            width,
+            height,
+            pixels: vec![0; width * height],
+        }
     }
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
@@ -39,7 +43,11 @@ impl Stock for Screen {
             for row in 0..HEIGHT as usize {
                 let (word, bit) = (2 * x + row / 32, 31 - row % 32);
                 if clipped.plane1()[word] >> bit & 1 != 0 {
-                    self.set(origin_x as i32 + x as i32, row as i32, clipped.plane0()[word] >> bit & 1 != 0);
+                    self.set(
+                        origin_x as i32 + x as i32,
+                        row as i32,
+                        clipped.plane0()[word] >> bit & 1 != 0,
+                    );
                 }
             }
         }

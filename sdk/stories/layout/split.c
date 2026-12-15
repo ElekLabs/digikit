@@ -25,13 +25,13 @@ static void split_remainder(const dk_canvas *c)
         dk_story_outline(&col[i], 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story split_stories[] = {
     {"split-showcase", split_showcase, 0, "rows and columns, equal and with a fixed size: the boxes of dk_layout_rows, cols and cols_sized"},
     {"split-remainder", split_remainder, 0, "seven columns of 99 pixels: the remainder pixels go to the first parts"},
 };
 
 const dk_story *dk_stories_layout_split(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof split_stories / sizeof split_stories[0]);
+    return split_stories;
 }

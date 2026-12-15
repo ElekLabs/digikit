@@ -4,6 +4,7 @@
 #ifndef DK_STORY_H
 #define DK_STORY_H
 #include <dk/platform/canvas.h>
+#include <dk/platform/sub_canvas.h>
 
 /* A story is declared as `{"name", draw, contract, "desc"}`: tools read the declarations from the sources, so keep each on one statement with plain string literals.
    - `name`: lower-case letters, digits and '-'; the file name of its images. It starts with the component's name (`title-bar-long` belongs to `title_bar`).
@@ -21,6 +22,9 @@ typedef struct dk_story {
     const char *contract;
     const char *desc;
 } dk_story;
+
+/* Draws `draw` on `page` in a counted box (<dk/platform/sub_canvas.h>): what the page edge and every box inside it cut off is added to `cut`. The runner's one entry into a story: stories/run.c. */
+void dk_story_run(void (*draw)(const dk_canvas *), const dk_canvas *page, dk_clip_count *cut);
 
 /* The glyph of the default set with this id (for example "widget/knob"), or NULL: the runner builds it from the set. */
 const dk_glyph *dk_story_glyph(const char *id);

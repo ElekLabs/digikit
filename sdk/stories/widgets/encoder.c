@@ -38,7 +38,7 @@ static void encoder_null_glyph(const dk_canvas *c)
     dk_encoder_draw(&box.canvas, DK_PLACE_CENTER, 0, 64);
 }
 
-static const dk_story stories[] = {
+static const dk_story encoder_stories[] = {
     {"encoder-showcase", encoder_showcase, 0, "the knob at four values of its range 0..127"},
     {"encoder-clamp", encoder_clamp, 0, "a value above the range clamps to the last frame"},
     {"encoder-contract", encoder_contract, "encoder",
@@ -48,6 +48,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_encoder(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof encoder_stories / sizeof encoder_stories[0]);
+    return encoder_stories;
 }

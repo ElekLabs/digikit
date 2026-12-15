@@ -44,7 +44,7 @@ static void title_bar_contract(const dk_canvas *c)
     dk_title_bar_draw(&lower.canvas, "SHORT", 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story title_bar_stories[] = {
     {"title-bar-showcase", title_bar_showcase, 0, "the title strip of a screen: an inverted bar with rounded ends and the text centred, as the stock title"},
     {"title-bar-empty", title_bar_empty, 0, "no text: the bar only"},
     {"title-bar-long", title_bar_long, 0, "a title wider than 120 pixels becomes \"..\" and its tail (stock); what is still wider than the box is cut"},
@@ -54,6 +54,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_components_title_bar(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof title_bar_stories / sizeof title_bar_stories[0]);
+    return title_bar_stories;
 }

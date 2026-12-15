@@ -15,7 +15,8 @@ impl Image {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut encoder = png::Encoder::new(BufWriter::new(file), self.width as u32, self.height as u32);
+        let mut encoder =
+            png::Encoder::new(BufWriter::new(file), self.width as u32, self.height as u32);
         encoder.set_color(png::ColorType::Grayscale);
         encoder.set_depth(png::BitDepth::One);
         let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
@@ -33,7 +34,9 @@ impl Image {
 
     pub fn read(path: &Path) -> Result<Image, String> {
         let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut reader = png::Decoder::new(std::io::BufReader::new(file)).read_info().map_err(|e| e.to_string())?;
+        let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+            .read_info()
+            .map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; reader.output_buffer_size().ok_or("image too large")?];
         let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
         if info.color_type != png::ColorType::Grayscale || info.bit_depth != png::BitDepth::One {
@@ -47,7 +50,11 @@ impl Image {
                 pixels[y * width + x] = buf[y * stride + x / 8] >> (7 - x % 8) & 1;
             }
         }
-        Ok(Image { width, height, pixels })
+        Ok(Image {
+            width,
+            height,
+            pixels,
+        })
     }
 
     /// How this image differs from `other`: not at all, in size (no pixel comparison is meaningful), or in the pixels (the image of the differing ones, lit).
@@ -55,11 +62,20 @@ impl Image {
         if self.width != other.width || self.height != other.height {
             return Diff::Size;
         }
-        let pixels: Vec<u8> = self.pixels.iter().zip(&other.pixels).map(|(a, b)| (a != b) as u8).collect();
+        let pixels: Vec<u8> = self
+            .pixels
+            .iter()
+            .zip(&other.pixels)
+            .map(|(a, b)| (a != b) as u8)
+            .collect();
         if pixels.iter().all(|&p| p == 0) {
             return Diff::Same;
         }
-        Diff::Pixels(Image { width: self.width, height: self.height, pixels })
+        Diff::Pixels(Image {
+            width: self.width,
+            height: self.height,
+            pixels,
+        })
     }
 }
 

@@ -42,7 +42,7 @@ static void indicator_contract(const dk_canvas *c)
         dk_indicator_draw(&col[k].canvas, DK_PLACE_CENTER, dk_story_glyph("status/progress"), k * 12 / 7, 12);
 }
 
-static const dk_story stories[] = {
+static const dk_story indicator_stories[] = {
     {"indicator-showcase", indicator_showcase, 0,
      "status glyphs: the busy spinner and the progress at four values, then load, health and LED states"},
     {"indicator-clamp", indicator_clamp, 0, "a value past the maximum, and a state past the last, show the last frame"},
@@ -51,6 +51,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_indicator(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof indicator_stories / sizeof indicator_stories[0]);
+    return indicator_stories;
 }

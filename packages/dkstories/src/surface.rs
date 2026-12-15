@@ -33,7 +33,9 @@ impl<'a> HostSurface<'a> {
             return;
         }
         // SAFETY: as in `put`
-        unsafe { *self.plane0.add(2 * x as usize + row as usize / 32) ^= 1u32 << (31 - row as usize % 32) };
+        unsafe {
+            *self.plane0.add(2 * x as usize + row as usize / 32) ^= 1u32 << (31 - row as usize % 32)
+        };
     }
     fn font(&self, id: u32) -> &'a Font {
         if id == FONT_LARGE {

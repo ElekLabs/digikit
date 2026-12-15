@@ -30,8 +30,15 @@ fn main() {
     let mut sources = Vec::new();
     collect(&dir, &mut sources);
     sources.sort();
+    // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
+    let unity: String = sources
+        .iter()
+        .map(|s| format!("#include \"{}\"\n", s.display()))
+        .collect();
+    let unity_path = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("stories.c");
+    std::fs::write(&unity_path, unity).expect("write stories.c");
+    build.file(&unity_path);
     for s in &sources {
-        build.file(s);
         println!("cargo:rerun-if-changed={}", s.display());
     }
     println!("cargo:rerun-if-changed={}", dir.display());

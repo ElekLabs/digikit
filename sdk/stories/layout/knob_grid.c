@@ -20,13 +20,13 @@ static void knob_grid_cells(const dk_canvas *c)
         dk_story_outline(&cells[k], 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story knob_grid_stories[] = {
     {"knob-grid-showcase", knob_grid_showcase, 0, "six cells of the knob grid in two rows of three; cell 1 is at the top-left pixel"},
     {"knob-grid-cells", knob_grid_cells, 0, "one row of cells, as the parameter row lays them out"},
 };
 
 const dk_story *dk_stories_layout_knob_grid(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof knob_grid_stories / sizeof knob_grid_stories[0]);
+    return knob_grid_stories;
 }

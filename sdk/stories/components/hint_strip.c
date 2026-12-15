@@ -39,7 +39,7 @@ static void hint_strip_contract(const dk_canvas *c)
     dk_hint_strip_draw(&hint.canvas, "PLAY: AUDITION  NO: BACK", 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story hint_strip_stories[] = {
     {"hint-strip-showcase", hint_strip_showcase, 0, "the hint strip at the bottom of a screen: the dotted rule and one centred line"},
     {"hint-strip-empty", hint_strip_empty, 0, "no text: the rule only"},
     {"hint-strip-long", hint_strip_long, 0, "a line wider than the strip starts at its left edge and is cut at the right"},
@@ -49,6 +49,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_components_hint_strip(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof hint_strip_stories / sizeof hint_strip_stories[0]);
+    return hint_strip_stories;
 }

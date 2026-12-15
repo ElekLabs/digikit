@@ -25,7 +25,10 @@ fn unpack(w: usize, h: usize, hex: &str) -> Result<Vec<u32>, String> {
     for y in 0..h {
         for (x, column) in columns.iter_mut().enumerate() {
             let i = y * w + x;
-            if bytes.get(i >> 3).is_some_and(|b| b & (0x80 >> (i & 7)) != 0) {
+            if bytes
+                .get(i >> 3)
+                .is_some_and(|b| b & (0x80 >> (i & 7)) != 0)
+            {
                 *column |= 1 << (31 - y);
             }
         }
@@ -39,7 +42,10 @@ impl GlyphSet {
         let mut map = HashMap::new();
         for g in v["glyphs"].as_array().ok_or("no glyphs")? {
             let id = g["id"].as_str().ok_or("glyph without id")?.to_string();
-            let (w, h) = (g["w"].as_u64().unwrap_or(0) as usize, g["h"].as_u64().unwrap_or(0) as usize);
+            let (w, h) = (
+                g["w"].as_u64().unwrap_or(0) as usize,
+                g["h"].as_u64().unwrap_or(0) as usize,
+            );
             let frames = g["frames"]
                 .as_array()
                 .ok_or_else(|| format!("{id}: no frames"))?
@@ -60,7 +66,17 @@ impl GlyphSet {
                 .as_array()
                 .map(|a| a.iter().map(|n| n.as_u64().unwrap_or(0) as u16).collect())
                 .unwrap_or_default();
-            map.insert(id, Glyph { w, h, kind, range, frames, value_map });
+            map.insert(
+                id,
+                Glyph {
+                    w,
+                    h,
+                    kind,
+                    range,
+                    frames,
+                    value_map,
+                },
+            );
         }
         Ok(GlyphSet(map))
     }

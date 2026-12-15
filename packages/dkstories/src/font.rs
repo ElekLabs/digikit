@@ -13,7 +13,9 @@ pub struct Font {
 
 impl Font {
     fn new(set: &GlyphSet, id: &str, first: u8, metrics: &Value) -> Result<Self, String> {
-        let g = set.get(id).ok_or_else(|| format!("{id} is not in the glyph set"))?;
+        let g = set
+            .get(id)
+            .ok_or_else(|| format!("{id} is not in the glyph set"))?;
         let widths: Vec<u8> = metrics["widths"]
             .as_array()
             .ok_or("no widths")?
@@ -21,7 +23,11 @@ impl Font {
             .map(|n| n.as_u64().unwrap_or(0) as u8)
             .collect();
         if widths.len() != g.frames.len() {
-            return Err(format!("{id}: {} shapes for {} widths", g.frames.len(), widths.len()));
+            return Err(format!(
+                "{id}: {} shapes for {} widths",
+                g.frames.len(),
+                widths.len()
+            ));
         }
         Ok(Font {
             height: metrics["height"].as_i64().ok_or("no height")? as i32,
@@ -41,11 +47,19 @@ impl Font {
     }
     /// The width of `text` as the firmware's width routine adds it: the glyph widths plus one spacing between neighbours. A character with no glyph has none.
     pub fn text_width(&self, text: &[u8]) -> i32 {
-        let known: Vec<i32> = text.iter().filter_map(|&c| self.index(c)).map(|i| self.widths[i] as i32).collect();
+        let known: Vec<i32> = text
+            .iter()
+            .filter_map(|&c| self.index(c))
+            .map(|i| self.widths[i] as i32)
+            .collect();
         known.iter().sum::<i32>() + self.spacing * (known.len() as i32 - 1).max(0)
     }
     /// Each character of `text` with the x of its left edge, from `x`.
-    pub fn place<'a>(&'a self, x: i32, text: &'a [u8]) -> impl Iterator<Item = (i32, &'a [u32])> + 'a {
+    pub fn place<'a>(
+        &'a self,
+        x: i32,
+        text: &'a [u8],
+    ) -> impl Iterator<Item = (i32, &'a [u32])> + 'a {
         let mut at = x;
         text.iter().filter_map(move |&c| {
             let i = self.index(c)?;

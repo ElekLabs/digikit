@@ -45,7 +45,7 @@ static void page_dots_contract(const dk_canvas *c)
     dk_page_dots_draw(&d.canvas, 9, 3, 0);
 }
 
-static const dk_story stories[] = {
+static const dk_story page_dots_stories[] = {
     {"page-dots-showcase", page_dots_showcase, 0, "page dots centred in their boxes: page 1 of 4, page 3 of 5 and page 3 of 3"},
     {"page-dots-one", page_dots_one, 0, "one page draws nothing"},
     {"page-dots-huge", page_dots_huge, 0, "more pages than rows: the first ones that fit are drawn"},
@@ -56,6 +56,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_components_page_dots(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof page_dots_stories / sizeof page_dots_stories[0]);
+    return page_dots_stories;
 }

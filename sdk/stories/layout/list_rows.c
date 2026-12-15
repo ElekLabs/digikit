@@ -16,12 +16,12 @@ static void list_rows_showcase(const dk_canvas *c)
     }
 }
 
-static const dk_story stories[] = {
+static const dk_story list_rows_stories[] = {
     {"list-rows-showcase", list_rows_showcase, 0, "the rows of a list at three pitches: digikit's own 11, the stock compact 8 and the stock settings 13"},
 };
 
 const dk_story *dk_stories_layout_list_rows(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof list_rows_stories / sizeof list_rows_stories[0]);
+    return list_rows_stories;
 }

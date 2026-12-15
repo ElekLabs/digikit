@@ -28,7 +28,7 @@ static void zoom_null_glyph(const dk_canvas *c)
     dk_story_outline(&box, 0);
     dk_zoom_draw(&box.canvas, DK_PLACE_CENTER, 0, 256, 0);
 }
-static const dk_story stories[] = {
+static const dk_story zoom_stories[] = {
     {"zoom-showcase", zoom_showcase, "zoom", "the zoom readout at x1.0, x1.5, x512 and the cap xMAX"},
     {"zoom-fraction", zoom_fraction, 0, "a fraction shows one decimal below 10"},
     {"zoom-null-glyph", zoom_null_glyph, 0, "a NULL glyph draws nothing: only the box is marked"},
@@ -36,6 +36,6 @@ static const dk_story stories[] = {
 
 const dk_story *dk_stories_widgets_zoom(unsigned *count)
 {
-    *count = (unsigned)(sizeof stories / sizeof stories[0]);
-    return stories;
+    *count = (unsigned)(sizeof zoom_stories / sizeof zoom_stories[0]);
+    return zoom_stories;
 }

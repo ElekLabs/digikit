@@ -30,7 +30,9 @@ impl CGlyph {
         }
         let frame = frame.min(self.frame_count as u32 - 1) as usize;
         // SAFETY: `frame_count * w` columns, as built by `CGlyphs`
-        let columns = unsafe { std::slice::from_raw_parts(self.frames.add(frame * self.w as usize), self.w as usize) };
+        let columns = unsafe {
+            std::slice::from_raw_parts(self.frames.add(frame * self.w as usize), self.w as usize)
+        };
         f(columns, self.h as u32);
     }
 }
@@ -54,7 +56,11 @@ impl CGlyphs {
                 state_count: 0,
                 reserved: 0,
                 frames: frames.as_ptr(),
-                value_map: if value_map.is_empty() { std::ptr::null() } else { value_map.as_ptr() },
+                value_map: if value_map.is_empty() {
+                    std::ptr::null()
+                } else {
+                    value_map.as_ptr()
+                },
                 state_names: std::ptr::null(),
             };
             map.insert(id.clone(), &*Box::leak(Box::new(record)));
@@ -62,6 +68,8 @@ impl CGlyphs {
         CGlyphs(map)
     }
     pub fn get(&self, id: &str) -> *const CGlyph {
-        self.0.get(id).map_or(std::ptr::null(), |g| *g as *const CGlyph)
+        self.0
+            .get(id)
+            .map_or(std::ptr::null(), |g| *g as *const CGlyph)
     }
 }
