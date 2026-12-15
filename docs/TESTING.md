@@ -838,6 +838,15 @@ selection replays the samples into another directory and compares with `--diff`.
 
 ## The gate
 
+### Re-proving after main moves
+
+A PR whose local device gate passed merges on that gate plus green CI, unless what landed on main since its gate overlaps its areas ([merge workflow plan](plans/merge-workflow.md), item 1). Overlap means:
+
+- the same Nx project, service or module;
+- or a shared interface: the runtime ABI and version (`runtime/core/abi*`, `runtime/core/include`, `packages/runtime-abi`), the SDK headers and `sdk/decl`, the `ports/` and `devices/` data, `packages/dk-session`, `packages/test-support`, and the emulator crates (`packages/emulator`).
+
+On overlap, re-prove only the overlapping device tasks. After any merge of main into a branch, `mise run test:integration` reruns on the merged head. Run `node tools/nx/overlap.mjs --gated <sha of the gated head>` to see it: it prints the shared-interface paths touched on main and on the branch, the projects both sides changed (a file's project is its owner in the Nx graph), a verdict, and the device targets to re-prove. Name the result (the overlap, or none) in the PR text. The shared-interface list is `SHARED_INTERFACES` in `tools/nx/overlap.mjs`.
+
 ### Merge queue
 
 PRs to `main` merge one at a time in queue order; the slot in `<git common dir>/merge-slot.json` (above) orders merges, not gates. Until a self-hosted runner and GitHub's merge queue replace it:
