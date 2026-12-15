@@ -180,20 +180,39 @@ fn only_the_owner_publishes_and_the_track_is_the_devices<T: TracksFacet>() {
         assert_eq!(s.track_owner(&core, 3), Ok(0));
         assert_eq!(s.track_owner(&core, beyond), Err(E_RANGE));
         assert_eq!(
-            s.shape_mask(&core, 2, 2, 1, mask_of(&[0])),
+            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+                &core,
+                2,
+                2,
+                1,
+                mask_of(&[0])
+            ),
             Err(E_CLAIMED),
             "not its track"
         );
         assert_eq!(
-            s.shape_mask(&core, 1, 3, 1, mask_of(&[0])),
+            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+                &core,
+                1,
+                3,
+                1,
+                mask_of(&[0])
+            ),
             Err(E_CLAIMED),
             "no one's track"
         );
         assert_eq!(
-            s.shape_mask(&core, 1, beyond, 1, mask_of(&[0])),
+            s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(
+                &core,
+                1,
+                beyond,
+                1,
+                mask_of(&[0])
+            ),
             Err(E_RANGE)
         );
-        s.shape_mask(&core, 1, 2, 1, mask_of(&[0])).unwrap();
+        s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 2, 1, mask_of(&[0]))
+            .unwrap();
         assert!(StepMasks::admits(&core, 2, 0, 1));
         assert!(!StepMasks::admits(&core, 2, 1, 1));
         Provider::<FakeCore>::stop(&mut s, &core);
@@ -214,8 +233,10 @@ fn releasing_a_track_or_unloading_the_module_restores_every_step_and_frees_the_t
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 0b11).unwrap();
-    s.shape_mask(&core, 1, 0, 1, mask_of(&[0])).unwrap();
-    s.shape_mask(&core, 1, 1, 1, mask_of(&[0])).unwrap();
+    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
+        .unwrap();
+    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 1, 1, mask_of(&[0]))
+        .unwrap();
     assert!(!StepMasks::admits(&core, 0, 5, 1));
     s.shape_release(&core, 2, 0).unwrap();
     assert!(
@@ -246,7 +267,8 @@ fn start_and_stop_leave_no_track_owned_or_masked() {
     let core = FakeCore::on_device(DN2.id);
     let mut s = started(&core);
     s.shape_claim(&core, 1, 1).unwrap();
-    s.shape_mask(&core, 1, 0, 1, mask_of(&[0])).unwrap();
+    s.shape_mask::<_, crate::pattern_fields::fake::FakePattern>(&core, 1, 0, 1, mask_of(&[0]))
+        .unwrap();
     Provider::<FakeCore>::stop(&mut s, &core);
     assert!(StepMasks::admits(&core, 0, 5, 1));
     let s = started(&core);
@@ -294,4 +316,45 @@ fn track_length_refuses_a_track_the_device_lacks_and_reads_the_firmware_for_the_
     assert_eq!(s.track_length::<FakePattern>(0), Err(dkrt_sdk::E_BUSY));
     FakePattern::absent();
     assert_eq!(s.track_length::<FakePattern>(0), Err(dkrt_sdk::E_NOT_FOUND));
+}
+
+/// The count of the step list is read when the mask is published and decides how the mask is indexed.
+#[test]
+fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
+    use crate::pattern_fields::fake::FakePattern;
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DN2.id);
+    let mut s = started(&core);
+    s.shape_claim(&core, 1, 0b111).unwrap();
+    let publish = |s: &mut Sequencer, track, pass| {
+        s.shape_mask::<_, FakePattern>(&core, 1, track, pass, mask_of(&[8]))
+            .unwrap()
+    };
+    FakePattern::set(1, 64);
+    FakePattern::set_track(0, 64, 32);
+    FakePattern::set_track(1, 64, 0);
+    publish(&mut s, 0, 1);
+    publish(&mut s, 1, 1);
+    assert!(StepMasks::admits(&core, 0, 40, 1), "list of 32: position 8");
+    assert!(!StepMasks::admits(&core, 0, 41, 1));
+    assert!(!StepMasks::admits(&core, 1, 40, 1), "no list: by the step");
+    // the list is cleared: the mask in force keeps its count, the next one has none
+    FakePattern::set_track(0, 64, 0);
+    assert!(StepMasks::admits(&core, 0, 40, 1));
+    publish(&mut s, 0, 2);
+    assert!(!StepMasks::admits(&core, 0, 40, 2));
+    // the list changes to 16
+    FakePattern::set_track(0, 64, 16);
+    publish(&mut s, 0, 3);
+    assert!(StepMasks::admits(&core, 0, 40, 3), "40 % 16 is 8");
+    assert!(!StepMasks::admits(&core, 0, 48, 3), "48 % 16 is 0");
+    // no live pattern, then a port without the fields: the mask is indexed by the step, as before
+    FakePattern::clear();
+    publish(&mut s, 0, 4);
+    assert!(!StepMasks::admits(&core, 0, 40, 4));
+    FakePattern::absent();
+    publish(&mut s, 0, 5);
+    assert!(StepMasks::admits(&core, 0, 8, 5));
+    assert!(!StepMasks::admits(&core, 0, 40, 5));
+    Provider::<FakeCore>::stop(&mut s, &core);
 }

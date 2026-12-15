@@ -83,7 +83,7 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
     }
 
     /// `consumer` publishes the step `mask` of `track` for pass `pass`. `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
-    pub fn shape_mask<C: CoreApi>(
+    pub fn shape_mask<C: CoreApi, F: PatternFields>(
         &mut self,
         core: &C,
         consumer: u8,
@@ -95,7 +95,10 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
         if TrackOwners::owner(core, track) != consumer || consumer == 0 {
             return Err(E_CLAIMED);
         }
-        StepMasks::publish(core, track, pass, mask);
+        // The list count is read here, in task context, and kept beside the mask: the interrupt reads no pattern. A port without the fields, no live pattern or an unusable count publishes the mask
+        // with no list, as before. A list that changes while the mask is in force is seen at the next publish (a module publishes each pass).
+        let list = TrackLength::<F>::list(track).ok().flatten().unwrap_or(0);
+        StepMasks::publish(core, track, pass, mask, list);
         Ok(())
     }
 
