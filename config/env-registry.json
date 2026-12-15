@@ -513,10 +513,6 @@
    "owner": "rust:packages/patchkit",
    "purpose": "`off` makes the objects store invisible: every core object is what its sources build here (the CI object build)."
   },
-  "DIGI_OBJECTS_PENDING": {
-   "owner": "ts:tools/nx",
-   "purpose": "`1` lets the port-user scan skip core objects that are neither in the objects store nor built here (a pull request's unpublished objects; CI scans them in job objects-build)."
-  },
   "DIGI_PK_ROOT": {
    "owner": "ts:tests/regression",
    "purpose": "Repository or module variant root passed to patchkit as --root in device tests (default repo root)."

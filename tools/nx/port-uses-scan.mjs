@@ -110,14 +110,8 @@ export const usesSource = (root, ref) => {
     // An object the store does not hold yet is a local build (CI publishes it when the sidecar merges): the working tree's file stands.
     const local = ref === undefined ? missing.filter((repoPath) => existsSync(join(root, repoPath))) : [];
     missing = missing.filter((repoPath) => !local.includes(repoPath));
-    if (missing.length && process.env.DIGI_OBJECTS_PENDING === '1')
-      console.warn(
-        `port-uses: ${missing.length} object(s) are not published yet and not built here, so their port users are not scanned (CI scans them in job objects-build): ${missing.join(', ')}`,
-      );
-    else if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
-    const missingSet = new Set(missing);
-    for (const [spec, repoPath] of byStore)
-      if (local.includes(repoPath) || missingSet.has(repoPath)) byStore.delete(spec);
+    if (missing.length) throw new Error(`objects missing from the store (${tracking}): ${missing.join(', ')}`);
+    for (const [spec, repoPath] of byStore) if (local.includes(repoPath)) byStore.delete(spec);
     const scan = (args, strip) => {
       const grep = git('grep', '-a', '-o', '-n', ...args);
       if (grep.status !== 0 && grep.status !== 1) throw new Error(`git grep (objects) failed: ${grep.stderr.trim()}`);

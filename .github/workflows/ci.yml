@@ -91,28 +91,59 @@ jobs:
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
 
-  # A pull request whose sidecars name objects the store lacks: build every core object from source in the toolchain image and check that
-  # the sources give the committed sidecars. Nothing is published; the merge to main does that. Skipped while the image is not built.
+  # A pull request whose sidecars name objects the store lacks: build every core object from source in the toolchain image, check that
+  # the sources give the committed sidecars, and hand the objects to the test job (artifact `ci-objects`), whose readers then find them as a
+  # local build. Nothing is published; the merge to main does that. The image of the pull request's pins and recipe is pulled; when it is
+  # not in the registry and the pull request changes the pins or the recipe, it is built here from the Dockerfile (not pushed: the merge
+  # to main builds and pushes it, .github/workflows/toolchain-image.yml). Missing without a recipe change fails: the image of main is
+  # not built yet or was deleted, so run toolchain-image.yml.
   objects-build:
     needs: objects
-    if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0' && needs.objects.outputs.present == 'true'
+    if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 345
     permissions:
       contents: read
       packages: read
-    container:
-      image: ${{ needs.objects.outputs.image }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
+      IMAGE: ${{ needs.objects.outputs.image }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json
-      # the users of firmware ports in the objects just built (the test job cannot scan objects the store does not hold yet)
-      - run: mise exec node -- node tools/nx/check-port-users.mjs
+      - name: Toolchain image
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if [ "${{ needs.objects.outputs.present }}" = true ]; then
+            docker pull "$IMAGE"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # shellcheck disable=SC2046
+          if git diff --quiet "$BASE_SHA" HEAD -- $(tools/ci/toolchain-tag.sh --files); then
+            echo "::error::the toolchain image $IMAGE is not in the registry and this pull request does not change its pins or recipe: run the Toolchain image workflow on main"
+            exit 1
+          fi
+          echo "the pins or the recipe changed: building the image here (2 to 3 hours), not pushing it"
+          # the runner's disk holds the image and its build stages only after the preinstalled toolchains are gone
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          docker build --platform linux/amd64 -f tools/ci/toolchain.Dockerfile -t "$IMAGE" .
+          docker images "$IMAGE" --format 'image {{.Repository}}:{{.Tag}} {{.Size}} (uncompressed)'
+      - name: Build the objects
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work -e GITHUB_TOKEN "$IMAGE" bash -c '
+            git config --global --add safe.directory /work
+            bash tools/ci/container-objects.sh --manifest out/ci-objects/manifest.json --pack out/ci-objects/objects.tar'
+      # the test job unpacks the objects into its checkout (the built sidecars equal the committed ones, or the build failed)
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: ci-objects
+          path: |
+            out/ci-objects/manifest.json
+            out/ci-objects/objects.tar
+          if-no-files-found: error
+          retention-days: 7
 
   # Main only: the same build, then the publish. The objects of the new sidecars are added to the `objects` branch (append only, never a
   # rewrite), and then every committed sidecar must be there. A push to main that comes before the toolchain image exists (the image's own
@@ -165,23 +196,51 @@ jobs:
           mise trust -q mise.toml
           mise exec node -- node tools/nx/check-objects-published.mjs
 
+  # Runs also when an object job failed, to say so: a skipped required check would pass. It is green only when every object the sidecars name
+  # is in the store (push: after objects-publish; weekly and dispatch: already there) or in the artifact of objects-build (pull request).
   test:
+    needs: [objects, objects-build, objects-publish]
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       # no shared cache server and no other build on a runner: the gate neither asks the cache server nor takes the bench lock
       DIGI_NX_REMOTE: '0'
       BENCHLOCK: '0'
-      # new core objects are published only after the merge, by a run of job objects-publish that races this one; the jobs objects-build
-      # and objects-publish scan the objects they build. The weekly run and a dispatch scan every object from the store.
-      DIGI_OBJECTS_PENDING: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && '1' || '0' }}
       # mise verifies tool releases through the GitHub API; without a token the shared runners hit its rate limit (403)
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - name: The objects are there
+        env:
+          EVENT: ${{ github.event_name }}
+          MISSING: ${{ needs.objects.outputs.missing }}
+          R_OBJECTS: ${{ needs.objects.result }}
+          R_BUILD: ${{ needs.objects-build.result }}
+          R_PUBLISH: ${{ needs.objects-publish.result }}
+        run: |
+          fail=0
+          [ "$R_OBJECTS" = success ] || { echo "::error::job objects: $R_OBJECTS"; fail=1; }
+          if [ "$fail" = 0 ] && [ "$MISSING" != 0 ]; then
+            case "$EVENT" in
+              pull_request) [ "$R_BUILD" = success ] || { echo "::error::$MISSING object(s) are not in the store and job objects-build: $R_BUILD"; fail=1; } ;;
+              push) [ "$R_PUBLISH" = success ] || { echo "::error::$MISSING object(s) are not in the store and job objects-publish: $R_PUBLISH"; fail=1; } ;;
+              *) echo "::error::$MISSING object(s) are not in the store and no job builds them on $EVENT"; fail=1 ;;
+            esac
+          fi
+          exit $fail
       # fetch-depth 0: `nx affected` diffs against the base commit
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+      # the objects the store does not hold yet (a pull request's), built by objects-build: put next to their sidecars, where the readers
+      # of the store (patchkit, the port-user scan) take them as a local build not yet published
+      - if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: ci-objects
+          path: out/ci-objects
+      - if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
+        run: tar -xvf out/ci-objects/objects.tar | wc -l
       # libasound2-dev: the audio crates; clang: the C that dkui-host compiles in its build script
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
       - uses: jdx/mise-action@v5.2.7

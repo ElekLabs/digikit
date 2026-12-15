@@ -53,6 +53,8 @@ jobs:
       - name: Build
         if: steps.exists.outputs.present != 'true'
         run: |
+          # the runner's disk holds the image and its build stages only after the preinstalled toolchains are gone
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
           docker build --platform linux/amd64 -f tools/ci/toolchain.Dockerfile \
             --build-arg "SOURCE_URL=${{ github.server_url }}/${{ github.repository }}" \
             -t "$IMAGE:${{ steps.tag.outputs.tag }}" .
