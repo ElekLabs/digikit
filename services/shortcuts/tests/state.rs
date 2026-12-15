@@ -7,9 +7,9 @@ use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, BindingTable, MAX_BINDINGS};
+use dkrt_svc_shortcuts::chords::KeyState;
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
-use dkrt_svc_shortcuts::keys::KeyState;
 use dkrt_svc_shortcuts::shortcuts::{key_flags, Verdict};
 use dkrt_test_support::{FakeCore, ServiceCall};
 

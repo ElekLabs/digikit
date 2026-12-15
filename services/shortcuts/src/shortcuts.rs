@@ -4,10 +4,9 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use crate::binding_layers::BindingLayers;
-use crate::bindings::{Binding, BindingTable};
+use crate::bindings::{Binding, BindingLayers, BindingTable};
 use crate::builder::Builder;
-use crate::keys::KeyState;
+use crate::chords::KeyState;
 use crate::subscription::{subscribe, KeyRoutine};
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;

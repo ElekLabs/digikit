@@ -1,6 +1,9 @@
 //! `BindingTable`: the key bindings of all modules. A binding is a hold key, a range of press keys (one key or a group) and the module's callbacks. The first owner of a key pair keeps
 //! its binding; a later binding that clashes with it (the same hold key, a shared press key) stays in the table but disabled, so `remove(owner)` of the first owner lets the next one
 //! take over.
+mod binding_layers;
+pub use binding_layers::{BindingLayers, DefaultKeys};
+
 use crate::key_pair::KeyPair;
 use dkrt_abi::module_callback::ModuleCallback;
 

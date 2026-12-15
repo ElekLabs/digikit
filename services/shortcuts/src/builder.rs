@@ -8,8 +8,8 @@
 //!
 //! One module is in `init` at a time, so the owner `Shortcuts` holds one [`Builder`]. A call outside `init`, with another module's handle or with a bad argument returns an
 //! error code and the commit refuses the module with the first error.
-use crate::binding_layers::{BindingLayers, DefaultKeys};
 use crate::bindings::LABEL_BYTES;
+use crate::bindings::{BindingLayers, DefaultKeys};
 use crate::callback_offset::CallbackOffset;
 use crate::rule::{at, BODY_LEN, MAX_PER_MODULE};
 use core::ptr::read_volatile;

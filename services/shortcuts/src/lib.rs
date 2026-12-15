@@ -6,9 +6,9 @@
 //!
 //! Owner objects, each with private state:
 //! - [`key_range::KeyRange`] and [`key_pair::KeyPair`]: the press keys of a binding (one key or a group) and the hold key with them: the one range rule.
-//! - [`keys::KeyState`]: which logical keys are held.
+//! - [`chords::KeyState`]: which logical keys are held.
 //! - [`bindings::BindingTable`]: the bindings of all modules, by owner; the first owner of clashing keys keeps the binding.
-//! - [`binding_layers::BindingLayers`]: which keys each action has (today the module's default alone).
+//! - [`bindings::BindingLayers`]: which keys each action has (today the module's default alone).
 //! - [`callback_offset::CallbackOffset`]: where a callback sits in a module image as a SHORTCUT record holds it (the offset plus one lives there alone); a binding's callbacks are `ModuleCallback`s of `dkrt-abi`, the only way the service runs module code.
 //! - [`builder::Builder`]: the collection of the builder calls `dk_shortcuts_open` and `dk_shortcuts_bind` while a module's `init` runs.
 //! - [`subscription`]: the service's one row of the platform's shared table `key_subscribers` (`core/input`), taken with `table_hold_free` when the service starts. The file gives
@@ -21,12 +21,11 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
-pub mod binding_layers;
 pub mod bindings;
 pub mod builder;
 pub mod callback_offset;
+pub mod chords;
 pub use dkrt_sdk::{key_pair, key_range};
-pub mod keys;
 pub mod query;
 pub mod records;
 pub mod rule;
