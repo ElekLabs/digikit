@@ -1,5 +1,4 @@
 //! Run the actual stock reader entry points with the opt-in reservation applied by patchkit.
-// device-literals: allow
 use super::*;
 use coldfire::{Bus, BusError, Cpu};
 use dkrt_abi::mem::FwMem;

@@ -27,7 +27,7 @@ Use `batch` for more than one question: one process, one `## query` block each.
 
 For a SHARC HTML catalog from a stock `.syx`, use
 `fw.py review --syx PATH --core dsp --format json`. For the input requirements
-and the returned paths, see [Generate a SHARC catalog from a SysEx](../../../docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-syx).
+and the returned paths, see [Generate a SHARC catalog from a SysEx](../../../docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex).
 
 To build both cores with sections extracted and ColdFire Ghidra dumps under `out/ghidra/`:
 
@@ -184,7 +184,7 @@ Without Claude's database, Keep/Later/Skip uses per-image browser storage, with 
 
 Needs `out/firmware/<image>/dsp/firmware.sqlite` (also of the old image, for `stable`). Adds `function_index`, `function_anchors`, `function_names`, `function_notes`, `catalog` and `catalog_groups` to sharcdb. TSV and graph files go in the DSP core's `exports/` folder. Addresses are short words. Columns differ from ColdFire: `reloc_hash` replaces `h_strict`; no ui or class fields. DSP-only: `role` (voice, master/fx, util, frame, io, other), `label`, `callers`, `callees`, `loops`, `do`, `recip`, `lit_data`, `abs_dm`, `hints`, and `prof_insns` (NULL without `--profile`, which also adds the tag `hot`). `fw.py catalog` shows `role` and `hints`; TERM matches name, role, hints, tags or anchors.
 
-The [firmware guide](../../../docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-syx)
+The [firmware guide](../../../docs/FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex)
 covers HTML generation and re-export. The page includes every DSP candidate
 and supports search by group title, name, anchor, role and hint. Store review
 JSONL in the DSP core's `labels/` folder. The legacy

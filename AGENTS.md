@@ -4,7 +4,7 @@ Reverse engineering and emulation of the Elektron Digitakt II and Digitone II, w
 
 Use **DT2 OS 1.17** and **DN2 OS 1.12** for analysis, patches, tests and reported addresses. DN2 1.11 remains a patch port for patchkit; the health proof runs on DN2 1.12 and DT2 1.17. Analysis and reported addresses stay on 1.17/1.12. DT2 1.16 and older images are references only: resolve their addresses on the current image before use. Patchkit anchors resolve by hash through `ports/`.
 
-Start with [README.md](README.md) for setup and the newest `docs/handovers/HANDOVER-*.md` for current work. Detailed guides: [layout](docs/LAYOUT.md), [testing](docs/TESTING.md), [regression acceptance](tests/regression/README.md), [instrumentation](docs/INSTRUMENTATION.md), and [findings index](docs/FINDINGS.md).
+Start with [README.md](README.md) for setup and the newest `docs/handovers/HANDOVER-*.md` for current work. Detailed guides: [principles](docs/PRINCIPLES.md), [engineering](docs/ENGINEERING.md), [layout](docs/LAYOUT.md), [testing](docs/TESTING.md), [regression acceptance](tests/regression/README.md), [instrumentation](docs/INSTRUMENTATION.md), and [findings index](docs/FINDINGS.md).
 
 ## Directory map
 
@@ -51,9 +51,21 @@ out/                Ignored generated artifacts and run outputs
 - Never name, copy or quote the vendor DSP toolchain or its files. Cite public manuals listed in [SHARC sources](docs/sharc/SOURCES.md).
 - Put results in `docs/findings/`, one topic per file, indexed from `docs/FINDINGS.md`; handovers describe ongoing work. Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Before marking [V], a second agent must check against image bytes. An empty caller list does not prove dead code.
 - Before work likely to take more than a day, state payoff and confidence; recommend stopping when they are weak.
-- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. `lint` runs `tools/nx/device-literals.mjs`, which fails when a file's count of device ids differs from its baseline; after removing literals, run `node tools/nx/device-literals.mjs --write`.
+- Device facts come from `devices/*.toml` ([device data](docs/design/device-data.md)); code branches on `[capabilities]`, never on a device name. The ast-grep rule `tools/lint/rules/no-device-branch.yml` fails a new branch in product code.
 - Use static evidence first. Bound emulator runs with `--limit` or `--seconds`. Stop only your own PIDs or run directories; never use `pkill` or `killall` on emulators.
 - For performance claims, give the ceiling first, then one paired A/B using `tools/devtools/coupled_ab.py`. Host instruction ratios (`cpu.dsp_thread_insns_per_audio_s`, `sharc_matrix` `insn_ratios_B_over_A`) repeat within 0.02% on a busy host: use them to judge path-length changes, and keep the paired timing A/B as the final check. `tools/devtools/sharc_cells.py` produces these counts, parity and exit tables for two binaries. A generated-core or transpiler change is compared by giving each label its library: build the B library with `verify_build cores` from the B gen dir (or point at one) and pass `--env B:DIGI_SHARC_CORE_LIB_<DEV>=PATH` to `coupled_ab.py`, `sharc_cells.py` or `sharc_matrix.py run`; without it both labels load the same stored core and the tool prints "both labels use core <key>".
+
+## Design rules
+
+The short form of [engineering](docs/ENGINEERING.md); read it before you design or review a change that adds behaviour or state.
+
+- Each piece of state and each lifecycle has one owner, named as a noun, with private state and verb methods. Name the owners before you write code.
+- Operations are safe to repeat, and a failure leaves the state as it was.
+- Fix the model, not the symptom: no compensating flags, retries or caller-side special cases.
+- One implementation per format and rule. Generalise at the second real use, and remove the path you replace.
+- Keep decisions in plain code with effects passed in, so that host tests run them over fakes.
+- Measure before you explain a bug or optimise. Report what is verified and what is not.
+- Stop and ask when a design choice is open, or when a change affects sound, a public contract or the safety of a device or user data.
 
 ## Checks
 

@@ -130,7 +130,7 @@ The contrast is the rule above: lfo's UI sites are hooks; the tick and walker si
 
 - [ ] Layer choice stated: each firmware site has its context recorded, and the hook or table decision is explained.
 - [ ] Finding written and indexed; `ports/fw` declaration with `users`.
-- [ ] No device ids in hand-written code: `node tools/nx/device-literals.mjs` (use `--write` only after you removed literals).
+- [ ] No branch on a device name in hand-written code: `node tools/lint/test-contract.mjs` (rule `no-device-branch`).
 - [ ] Generated objects rebuilt (`build-objects`, `build --tree runtime`, `--tree services`), `patchkit:objects-check` passes. `patchkit gen --check` is clean.
 - [ ] Size before and after: `dist/patchkit/patchkit --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
 - [ ] `core/runtime:test-assembly` passes.

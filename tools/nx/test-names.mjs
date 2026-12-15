@@ -3,8 +3,7 @@
 //
 //   suffix     a test file `<behaviour>.<level>.test.<ext>` whose level is outside LEVELS (none, contract, integration, wasm, hostc, rig,
 //              device, manual.device, and page: a unit test on a DOM).
-//   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml, the same patterns as
-//              device-literals.mjs).
+//   device-id  a test file name that holds a device id or name word (the registry in devices/*.toml).
 //   owner      a test project under `runtime/core/tests/`, `services/<x>/tests/` or `runtime/platform/<x>/tests/` whose
 //              `implicitDependencies` name a service or platform module (`core/services/<y>`, `runtime/platform/<y>`) other than
 //              the one the tree belongs to, and not the tree's own project (`runtime/core` for the core tree): such a test's
@@ -15,13 +14,19 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDevices } from '../../packages/devices/src/node.ts';
-import { literalPatterns } from './device-literals.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The levels a test file name may end in (before `.test.<ext>`); a name with no level suffix is a unit test. */
 export const LEVELS = new Set(['contract', 'integration', 'wasm', 'hostc', 'rig', 'device', 'manual.device', 'page']);
 const TEST_FILE = /\.test\.(?:ts|tsx|mjs)$/;
+
+/** A device in a file name: an id of three or more characters (`st` is an ordinary word) or the first word of a name, bounded by non-alphanumerics. */
+export function deviceNameRe(registry) {
+  const ids = registry.devices.map((d) => d.id).filter((id) => id.length >= 3);
+  const words = registry.devices.map((d) => d.name.split(/\s+/)[0].toLowerCase());
+  return new RegExp(`(?<![a-z0-9])(?:${[...new Set([...ids, ...words])].join('|')})(?![a-z0-9])`, 'i');
+}
 
 /** The owner a test project dir sits in: `{ tree, own }` (the owner's project name and the name of its own whole project), or undefined. */
 export function treeOf(dir) {
@@ -97,7 +102,7 @@ function main() {
       return undefined;
     }
   };
-  const found = scan(files, readJson, literalPatterns(loadDevices()).path);
+  const found = scan(files, readJson, deviceNameRe(loadDevices()));
   const sorted = Object.entries(found).flatMap(([rule, m]) => Object.keys(m).map((path) => ({ rule, path })));
   console.log(
     `test-names: ${Object.entries(found)

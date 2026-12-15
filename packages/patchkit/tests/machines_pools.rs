@@ -1,6 +1,5 @@
 //! The pools of the machines service on each device: the `types` pool is the device's rows of the machine-type table (`machine_type_rows`), which a device whose DSP has no
 //! voice rows still has (Syntakt: `machine_rows = 0`, `machine_type_rows = 16`). A limit on `machine_rows` refused every machine there (E_PLAN_FIT).
-// device-literals: allow
 use dkheader::{limit_src, name_hash};
 use patchkit::service_decl::ServiceDecl;
 use patchkit::service_pools;
