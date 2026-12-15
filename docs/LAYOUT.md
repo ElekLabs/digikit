@@ -124,17 +124,30 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
   `tools/ci/toolchain-tag.sh`, a hash of `pins.toml` and the recipe. `.github/workflows/toolchain-image.yml` builds and pushes it when either
   changes (it skips an existing tag and keeps the last 3 versions); the package must be public. `tools/ci/local-objects.sh` runs the same
   object build in a local container.
+- Reproducible image: the base image is pinned by digest, the Ubuntu packages come from a dated snapshot of the archive, and rustup, mise and
+  uv are fixed releases checked against their sha256; the Dockerfile holds the pins, so the tag hashes them. The libgcc of the image gets the
+  ColdFire V4e ISA check (`patchkit dko isa-check`) at the start of every object build (`ci-objects.mjs`), because the image build has no
+  patchkit binary (`PK_NO_ISACHECK`).
 - CI (`ci.yml`): job `objects` checks every sidecar against its sources (`patchkit build --check-hash`) and lists the sidecars whose object the
   store lacks. On a pull request that lists some, job `objects-build` builds every core object in the image (`tools/nx/ci-objects.mjs`,
-  `DIGI_OBJECT_STORE=off`, so the build reads nothing from the store) and fails when the sources give a sidecar other than the committed
-  one; nothing is published (skipped with a warning while the image for the pins is not built). On a push to `main`, job `objects-publish` does
-  the same build, publishes the objects (`patchkit objects publish --push`, `contents: write`, one publisher at a time, only adding) and then
-  checks that every committed sidecar's object is on the branch.
+  `DIGI_OBJECT_STORE=off`, so the build reads nothing from the store), fails when the sources give a sidecar other than the committed
+  one, and uploads the objects as artifact `ci-objects`; nothing is published. The image is pulled; when it is not in the registry and the
+  pull request changes the pins or the recipe, the job builds it from the Dockerfile (2 to 3 hours, not pushed); otherwise it fails. The
+  `test` job unpacks the artifact over its checkout, next to the sidecars, where every reader takes it as a local build not yet published
+  (patchkit's store, the port-user scan, the layer check), so the readers see the real objects and no check is weakened. `test` runs after
+  `objects-build` and `objects-publish` and fails when objects are missing and the job that produces them did not succeed. On a push to
+  `main`, job `objects-publish` does the same build, publishes the objects (`patchkit objects publish --push`, `contents: write`, one
+  publisher at a time, only adding) and then checks that every committed sidecar's object is on the branch.
 - Sequence of a merge: the PR merges with its sidecars; `main` CI builds and publishes (about 10 to 15 minutes from the image, one run at a
   time); Pages (`pages.yml`) waits for the sidecars of its commit to be on the branch (`check-objects-published.mjs --wait`, up to 90 minutes)
-  before it builds, so the site never reads an object that is not published yet. A developer pulling a merged sidecar before the publish
-  finished gets "not in the object store ... wait for CI on main", and `patchkit build` makes the object locally in the meantime. A merge that changes the pins also starts the image build on the same push (2 to 3 hours): the
-  publish job waits for the image.
+  before it builds, so the site never reads an object that is not published yet. A merge that changes the pins also starts the image build on
+  the same push (2 to 3 hours): the publish job waits for the image.
+- The race on `main` and how to recover: until the publish ends, a checkout of `main` has sidecars whose objects are not on the branch.
+  - Pages fails loudly when the objects are still missing after its wait (the publish failed, or the image build took longer): fix the
+    cause, re-run `objects-publish`, then re-run Pages.
+  - `test` on `main` fails when `objects-publish` failed or was skipped with objects missing; re-run it after the publish.
+  - A developer who pulls a merged sidecar before the publish ended gets "not in the object store ... wait for CI on main" or
+    "objects missing from the store": wait for the publish, or `patchkit build` the object locally (m68k toolchain).
 - Readers that list core objects take the committed sidecars as the inventory and read the object files `patchkit build` leaves in the tree:
   `tools/nx/tracked-objects.mjs`, `object-state.mjs` (the sidecars must not change during a gate run), `explain.mjs` and `gate-context.mjs`
   (a changed sidecar counts as a changed object unless the store holds the same bytes for the old and the new hash), `byte-manifest.mjs`.
