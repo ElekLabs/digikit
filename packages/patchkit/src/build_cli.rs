@@ -39,7 +39,7 @@ fn positional(rest: &[String], valued: &[&str]) -> Vec<String> {
 
 /// (the name the caller used, the module directory) of the modules `build` was asked for: the positional ones, else every module (of `--tree`).
 fn named_dirs(root: &Path, rest: &[String]) -> Result<Vec<(String, PathBuf)>> {
-    let valued = ["--define", "--out", "--tree", "--plan"];
+    let valued = ["--define", "--out", "--tree", "--plan", "--device"];
     let args = positional(rest, &valued);
     let tree = flag(rest, "--tree").map(PathBuf::from);
     Ok(if args.is_empty() {
@@ -168,11 +168,12 @@ fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
     ))
 }
 
-/// `patchkit lines MODULE... --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).
+/// `patchkit lines MODULE... [--device D] --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).
 pub fn lines(root: &Path, rest: &[String]) -> Result<()> {
     let out = PathBuf::from(flag(rest, "--out").ok_or_else(|| Error("lines: --out DIR".into()))?);
     let env = build::toolchain::Env::new(root);
     let plans = flags(rest, "--plan");
+    let device = flag(rest, "--device");
     for plan in &plans {
         println!(
             "{}",
@@ -185,7 +186,7 @@ pub fn lines(root: &Path, rest: &[String]) -> Result<()> {
     for (_, dir) in named_dirs(root, rest)? {
         println!(
             "{}",
-            build::module_lines::write(&env, &dir, &out)?.display()
+            build::module_lines::write(&env, &dir, &out, device.as_deref())?.display()
         );
     }
     Ok(())
