@@ -473,7 +473,7 @@ Items of the retired document that no other subsection holds. They are still tru
 - E1 for C: an `#if`, `#ifdef` or `#ifndef` of a device flag inside a function body fails; a guard around whole definitions at file level is a file selector and passes. Runtime platform files under `runtime/core` that use the flags at file level do not match; any that match inside functions are baselined, not fixed now (decision 6).
 - E3 removes from its `ignores`, in step 5 when test-support moves: `**/tests/**`, `**/*.test.*`, `packages/test-support/**`, `packages/sharc-rig-kit/**`. A test that must pin a device gets it from `devicesOf(has)`; a device id as the value of a table, a record or a fixture parameter, and a device named in prose, are allowed.
 - E5 allows a `match` that returns an error for an unknown id, and `unwrap_or` on values that are not device ids. Its callee set (`profile_of`, `DeviceProfile::for_id`) is closed in the first scan.
-- Where the rules run: the staged pre-commit hook (`ast-grep` in `lefthook.yml`) and the CI `lint` job through `test-contract`, with the same command and baseline, so a commit that passes the hook passes CI. Whether new rules share `config/test-contract-baseline.json` or a sibling `config/device-facets-baseline.json` read by the same `findingProblems` is decided in the first step that adds a rule; one file is preferred.
+- Where the rules run: the staged pre-commit hook (`ast-grep` in `lefthook.yml`) and the CI `lint` job through `test-contract`, with the same command and baseline, so a commit that passes the hook passes CI. Whether new rules share `config/test-contract-baseline.json` or a sibling `config/service-shape-baseline.json` [proposed] read by the same `findingProblems` is decided in the first step that adds a rule; one file is preferred.
 
 **Cost and payoff of the migration** (2.9): about 13 to 16 days of agent work spread over the steps, plus the R2 measurement. By AGENTS.md ("before work likely to take more than a day, state payoff and confidence"): the payoff is the removal of the class of fault in 2.2 (silent degrade on a third device) and a cheaper fourth device; confidence in the payoff is medium to high for steps 1, 2 and 4, low for step 3. Steps 1 and 2 are the first stop for review because they hold the #1220 faults and measure the cost of R2; step 3 waits on the FX host model, whose document says the same ([fx-host-model.md](fx-host-model.md)).
 
@@ -978,22 +978,23 @@ pub trait WaveWords { fn table() -> Result<u32, Unbound>; fn rows() -> Result<[u
 // dks/src/wave_words.rs: `impl WaveWords for FirmwareWaveWords` reads DKRT_LFO_FW
 ```
 
-**Payoff.** Immediate: step L2d removes the cfg and the public test hook `wave::set_firmware`, and the lfo wave rules run on a host over the fake. Future: the Syntakt FX or the extra LFO's `ModClock` read other firmware words through the same kind of seam, so a new device adds one impl and no cfg.
+**Payoff.** Immediate: step L2d removes the cfg and the public test hook `wave::set_firmware`, and the lfo wave rules run on a host over the fake. Future [future use case; not planned here]: the Syntakt FX or the extra LFO's `ModClock` read other firmware words through the same kind of seam, so a new device adds one impl and no cfg.
 
 #### Functional core, imperative shell
 
-**Today (anti-pattern).** The machine turn decodes the event, decides and stores in one function; the offsets sit in the decision path (`services/machines/dks/src/fw.rs:202-205`):
+**Today (partly followed).** The decision already runs in `Owner::step` and `Machines::row_turn` (`services/machines/src/machines.rs:221`), pure over `(code, counts, coarse, now)`. What is not yet typed is the decode: the adapter function `row_turn` (`services/machines/dks/src/fw.rs:197-253`) reads raw event offsets into bare locals before the owner call (`fw.rs:202-206`):
 
 ```rust
-let enc = word(ev as usize, 0xc).wrapping_sub(1) as u32;
-let counts = word(ev as usize, 0x10) as u32 as i32;
-let coarse = *ev.add(0x14) != 0;
-if enc >= 8 { /* ... decide and write ... */ }
+let enc = word(ev as usize, 0xc).wrapping_sub(1) as u32;   // :202
+let counts = word(ev as usize, 0x10) as u32 as i32;        // :203
+let coarse = *ev.add(0x14) != 0;                           // :205
+if enc >= 8 { return false; }                              // :206
+// the decision follows in Owner::step and Machines::row_turn
 ```
 
 **Already used well.** `Owner::step` (`runtime/core/svc-rt/src/owner/step.rs:20-24`): `decide: fn(&mut T, I) -> X` captures nothing, so a firmware handle cannot be carried into the decision, and `act` gets the `Outside` token only after the owner call ended.
 
-**Payoff.** Immediate: M4 moves the rule to `ParamTurn` over `dkcontrols` (a pure function tested against its curve) and leaves the three reads in the adapter. Future: the fx turn (F6) calls the same rule, and `ParamTurn` is the shared owner if the FX encoder anchor is the machine page's (fx-host decision 7).
+**Payoff.** Immediate: M4 moves the rule to `ParamTurn` over `dkcontrols` (a pure function tested against its curve) and leaves the three reads in the adapter. Future [future use case; not planned here]: the fx turn (F6) calls the same rule, and `ParamTurn` is the shared owner if the FX encoder anchor is the machine page's (fx-host decision 7).
 
 #### Owner object
 
@@ -1003,7 +1004,7 @@ if enc >= 8 { /* ... decide and write ... */ }
 pub fn bind_params_for_test(&mut self, params: RowTable) { self.reg.params = params; }
 ```
 
-**Payoff.** Immediate: M2 gives `Registry` private state and verbs (`settle`, `holds`), deletes the six `*_for_test` accessors and `seed_for_test` (rule `no-for-test-accessor`), and about 45 coupled tests are rewritten through verbs or deleted. Future: the extra LFO's `Modulator` and the mod matrix are owners from the first line, so their tests never need an accessor.
+**Payoff.** Immediate: M2 gives `Registry` private state and verbs (`settle`, `holds`), deletes the six `*_for_test` accessors and `seed_for_test` (rule `no-for-test-accessor`), and about 45 coupled tests are rewritten through verbs or deleted. Future [future use case; not planned here]: the extra LFO's `Modulator` and the mod matrix are owners from the first line, so their tests never need an accessor.
 
 #### Typed handle, newtype ID
 
@@ -1016,7 +1017,7 @@ pub fn bind_params_for_test(&mut self, params: RowTable) { self.reg.params = par
 impl Key { pub fn hash(self) -> u32; pub fn pinned(self) -> Option<u32>; }
 ```
 
-**Payoff.** Immediate: K1 and L2b, M2 stop re-deriving the shift in three places, and `lfo` gains the pinned case it lacks. Future: `bindings()` hands `(Key, number)` pairs to the project for B2 without a stringly or raw form crossing a service boundary; `Effect(u8)` (F2) stops a machine row index being passed where an effect index is meant.
+**Payoff.** Immediate: K1 and L2b, M2 stop re-deriving the shift in three places, and `lfo` gains the pinned case it lacks. Future [future use case; not planned here]: `bindings()` hands `(Key, number)` pairs to the project for B2 without a stringly or raw form crossing a service boundary; `Effect(u8)` (F2) stops a machine row index being passed where an effect index is meant.
 
 #### Registry, identity map
 
@@ -1029,7 +1030,7 @@ if dirty != 0 { save(core, &map); }                                             
 
 and it falls back silently to the widest range (`lfo.rs:167`: `self.waves.range(core).unwrap_or(RANGE)`). machines refuses an empty range and keeps `dirty` on a refused write (`assign.rs:61-69,199-206`).
 
-**Payoff.** Immediate: K1 and K3 write the rule once with a differential test of both old copies; L2b gives lfo the log, the save check and the loud range error; M2 deletes the machines copy. Future: the extra LFO's slot is a third user with no third copy; B2 persists `bindings()` in the project so a number that moved is a warning, not a wrong machine.
+**Payoff.** Immediate: K1 and K3 write the rule once with a differential test of both old copies; L2b gives lfo the log, the save check and the loud range error; M2 deletes the machines copy. Future [future use case; not planned here]: the extra LFO's slot is a third user with no third copy; B2 persists `bindings()` in the project so a number that moved is a warning, not a wrong machine.
 
 #### Unit of work (plan, claim, publish)
 
@@ -1052,13 +1053,13 @@ c.push(Undo::Row(number))?;                // claim: each step records its undo
 let live = c.publish();                    // publish takes `self` by value: infallible, runs once
 ```
 
-**Payoff.** Immediate: L2c, M3 and F3a replace three hand rollbacks with one type and `fail_at_each_step` (fail at step k for every k, compare state), so "a failure leaves the state as it was" is tested once. Future: every new attach (the extra LFO's `Modulator`, a new module kind) inherits the guarantee instead of writing its own undo.
+**Payoff.** Immediate: L2c, M3 and F3a replace three hand rollbacks with one type and `fail_at_each_step` (fail at step k for every k, compare state), so "a failure leaves the state as it was" is tested once. Future [future use case; not planned here]: every new attach (the extra LFO's `Modulator`, a new module kind) inherits the guarantee instead of writing its own undo.
 
 #### Command
 
-**Today (anti-pattern).** Raw event offsets in the decision (`machines/dks/src/fw.rs:202-205`, above). **Already used well.** `Reentry::Event` is a typed queued value (`runtime/core/abi/src/provider/parts.rs:188`): the hook decodes once and the owner never sees bytes.
+**Today (partly followed).** Raw event offsets in bare locals of the adapter, before the owner call (`machines/dks/src/fw.rs:202-206`, above). **Already used well.** `Reentry::Event` is a typed queued value (`runtime/core/abi/src/provider/parts.rs:188`): the hook decodes once and the owner never sees bytes.
 
-**Payoff.** Immediate: M4 types the turn (a proposed `ParamTurn { encoder, counts, coarse }`), so the decode is the one place that knows `0xc`, `0x10`, `0x14`. Future: a device whose event layout differs (the Syntakt) supplies its own decode and the rule is untouched.
+**Payoff.** Immediate: M4 types the turn (a proposed `ParamTurn { encoder, counts, coarse }`), so the decode is the one place that knows `0xc`, `0x10`, `0x14`. Future [future use case; not planned here]: a device whose event layout differs (the Syntakt) supplies its own decode and the rule is untouched.
 
 #### Strategy (a facet type parameter)
 
@@ -1073,7 +1074,7 @@ pub(crate) fn open_first(&mut self, ..) -> i32 {
 
 **Already used well.** `TracksFacet` (`services/sequencer/src/tracks_facet.rs:15-20`): no default method, one impl per device, chosen at build in `dks/src/device_tracks.rs`.
 
-**Payoff.** Immediate: S2 replaces the enum and its match in every method with `SamplePoolFacet` and a contract suite; a missing `peaks_window` on the Store impl is a compile error or a declared `Unsupported`. Future: a card-less device or a third backing adds one impl and no arm.
+**Payoff.** Immediate: S2 replaces the enum and its match in every method with `SamplePoolFacet` and a contract suite; a missing `peaks_window` on the Store impl is a compile error or a declared `Unsupported`. Future [future use case; not planned here]: a card-less device or a third backing adds one impl and no arm.
 
 #### Value object
 
@@ -1084,11 +1085,11 @@ pub unsafe fn peaks_window<C: CoreApi>(&mut self, core: &C, jobs: &PeakJobs, don
     handle: u32, index: u32, token: u32, /* five more */) -> i32
 ```
 
-**Payoff.** Immediate: S2 passes one proposed `PeaksRequest`, so adding a field is a one-place change and the root forwards a value. Future: `ParamSpec` (F6) is the same idea for the machines and fx parameter model, so a new value kind is a table row, not a new argument threaded through six files.
+**Payoff.** Immediate: S2 passes one proposed `PeaksRequest`, so adding a field is a one-place change and the root forwards a value. Future [future use case; not planned here]: `ParamSpec` (F6) is the same idea for the machines and fx parameter model, so a new value kind is a table row, not a new argument threaded through six files.
 
 #### Anti-corruption layer
 
-**Today (anti-pattern).** Layout knowledge in a decision (`fw.rs:202-205`) and host code that holds stock layouts (decision 5). **Payoff.** Immediate: PK1 and FAC1 move every firmware layout behind one reader or one facet impl, with a golden layout contract, so a firmware version change is one edit. Future: the Syntakt's stock layouts stay behind its impls and the project query (decision 5) replaces menu scraping.
+**Today (anti-pattern).** Layout knowledge in the adapter's bare locals (`fw.rs:202-205`) and host code that holds stock layouts (decision 5). **Payoff.** Immediate: PK1 and FAC1 move every firmware layout behind one reader or one facet impl, with a golden layout contract, so a firmware version change is one edit. Future [future use case; not planned here]: the Syntakt's stock layouts stay behind its impls and the project query (decision 5) replaces menu scraping.
 
 #### Builder
 
@@ -1099,7 +1100,7 @@ pub fn fail(err: &mut i32, e: i32) { if *err == 0 { *err = e; } }   // the first
 pub fn placeholder(&self) -> *mut u8   // the address of this gate: not null, not an element of the state
 ```
 
-**Payoff.** Immediate: K4 moves it to the kit crate (a P0 move) so fx and machines import one home. Future: it is the reason a fourth declaration style is refused: a new content kind (an fx role, F6) is another builder call, not another mechanism, and the eighth-knob refusal of fx-host section 6 is reported at the call.
+**Payoff.** Immediate: K4 moves it to the kit crate (a P0 move) so fx and machines import one home. Future [future use case; not planned here]: it is the reason a fourth declaration style is refused: a new content kind (an fx role, F6) is another builder call, not another mechanism, and the eighth-knob refusal of fx-host section 6 is reported at the call.
 
 #### Capability declaration
 
@@ -1107,7 +1108,7 @@ pub fn placeholder(&self) -> *mut u8   // the address of this gate: not null, no
 
 **After [proposed].** The contract runs for the devices in the service's `[targets]`, and an explicit `lfo` capability sits in `devices/syntakt.toml` (decision 20).
 
-**Payoff.** Immediate: PC1 and L2e remove the hand filter, so a service with st in `[targets]` runs the provider contract on st. Future: a fifth device (or `fx = "none"` for the Syntakt, FH1) is refused at pack with a message naming module, device and capability.
+**Payoff.** Immediate: PC1 and L2e remove the hand filter, so a service with st in `[targets]` runs the provider contract on st. Future [future use case; not planned here]: a fifth device (or `fx = "none"` for the Syntakt, FH1) is refused at pack with a message naming module, device and capability.
 
 #### Events, narrowly
 
@@ -1118,15 +1119,15 @@ let call: unsafe extern "C" fn(u32, u32) = core::mem::transmute(self.callback as
 call(arg, self.track);
 ```
 
-If the module unloaded between the click and the call, this runs freed code. **Already used well.** `ModuleCallback` in `shortcuts` and `sequencer` (`runtime/core/abi/src/module_callback.rs:13-73`).
+If the module unloaded between the click and the call, this enters module code the core has not checked (today safe only by the same-UI-pass invariant at `slots.rs:51`). **Already used well.** `ModuleCallback` in `shortcuts` and `sequencer` (`runtime/core/abi/src/module_callback.rs:13-73`).
 
-**Payoff.** Immediate: M5 (decision 18) routes the click through `ModuleCallback` and draw and event through a core entry, with a test that an unloaded callback is refused (`E_NOT_FOUND`), and `no-module-fn-call` reaches zero. Future: every new service that keeps a module callback (the mod matrix's assignments) cannot reintroduce the hole.
+**Payoff.** Immediate: M5 (decision 18) routes the click through `ModuleCallback` and draw and event through a core entry, with a test that an unloaded callback is refused (`E_NOT_FOUND`), and `no-module-fn-call` reaches zero. Future [future use case; not planned here]: every new service that keeps a module callback (the mod matrix's assignments) cannot reintroduce the hole.
 
 #### State machine
 
 **Already used well.** The chord matcher: a binding completes when its hold key is held and a key of its range is pressed, with an explicit verdict (`services/shortcuts/src/shortcuts.rs:1-5`, `chords.rs`: `Verdict`, `Fire`). **Today (anti-pattern).** One status code carrying several states (`E_CHANGED`, 2.2).
 
-**Payoff.** Immediate: SQ1 and PJ1 give each state its own R4 code instead of overloading one. Future: project restore (B2's mismatch case) is a lifecycle with more than two states across ticks and gets an enum, not a flag.
+**Payoff.** Immediate: SQ1 and PJ1 give each state its own R4 code instead of overloading one. Future [future use case; not planned here]: project restore (B2's mismatch case) is a lifecycle with more than two states across ticks and gets an enum, not a flag.
 
 ### 6.2 Rejected patterns
 

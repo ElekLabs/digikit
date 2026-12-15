@@ -962,12 +962,12 @@ Em's constraint: the change must not move firmware size, in-memory size or perfo
 | Collection convention, `Source` enum | 0 (no trait object, no vtable); four bytes per member where a list stores a number | a convention over plain data |
 | Undo log of plan, claim, publish | a fixed array on the stack during one load; 0 resident; 0 in steady state | no heap; load-time only |
 | Root forwarding methods | inlined; may move code size either way, covered by the budget | one-line forwards |
-| Pure moves | byte-equal objects, or a size delta of 0 and an identical symbol-size table | no body changes |
+| Pure moves | `patchkit objdiff` identical (by demangled name) plus `moved-lines --strict`; bytes are not compared (docs/PATCHING.md:92-115) | no body changes |
 | `ParamModel::turn`, `Ticker::tick` | the same arithmetic; measured as ColdFire instructions per idle second | hot paths |
 
 **The budget (decision 13).**
 
-- A pure move: byte-equal `.dks` per device where the move changes no function body. Inlining and codegen-unit order can shift bytes inside an unchanged function set; the first pure move (F1) measures whether byte-equality holds, and if it does not the compare becomes "size delta not above 0 and an identical symbol-size table" [open].
+- A pure move: `patchkit objdiff` identical (by demangled name) plus `moved-lines --strict`; bytes are not compared (docs/PATCHING.md:92-115). The size delta is reported by plan step G2.
 - A behaviour or facet step: at most **+256 B** of image and **+64 B** of resident memory per device.
 - Cumulative per service: at most **+512 B** of image and **0** resident.
 - A tick or turn step (M4, F2, F3): ColdFire instructions per idle second within **0.1 %** (`tools/patchkit/pk_digikit_cost.py`) and one paired A/B (`tools/devtools/coupled_ab.py`: the ceiling first, then the pair; the host instruction ratios decide path length).
@@ -983,7 +983,7 @@ No big-bang. Every step is either a pure move proved without a device, or a step
 
 - **Payoff.** Silent failure paths end (a refused send cell, a missing anchor, a device `cfg`); a fourth device or a new module kind becomes data plus one impl; the six services read alike; the tests reach behaviour through interfaces.
 - **Confidence.** High for batch 1 (pure moves, static proof). Medium for batch 2 and 3: they follow plans Em agreed, and the new work is the handles, the transactional apply and the parameter model, each measured against the budget. Medium-low for F6 and S2, which depend on reads that are not done.
-- **Recommendation.** Do step 0 and batch 1 (about 3.5 days, no behaviour change, no device run) now. Then stop and review before batch 2 if the byte-equality and test-ledger evidence of batch 1 is not clean.
+- **Recommendation.** Do step 0 and batch 1 (no behaviour change, no device run; sizes and pace: see the migration plan) now. Then stop and review before batch 2 if the `objdiff` and test-ledger evidence of batch 1 is not clean.
 
 ## C0. Step 0: the baseline
 
@@ -998,26 +998,26 @@ One clean build of `main` at the start, kept as the reference for every later co
 | `mise run coverage -- --lang rust --project dkrt-svc-<name>` | `tools/devtools/coverage.mjs` (a report, never a gate) | which files the unit level covers before the splits |
 | `DIGI_TRACE=<dir>/` run of one scripted scenario per touched device path | `tools/devtools/trace_compare.mjs` | before and after compare for refactors that touch device paths (M2, M4, F2) |
 
-Step 0 replaces the baselines of B6 that came from an older build. Cost: about 0.5 day, mostly waiting for builds; confidence high.
+Step 0 replaces the baselines of B6 that came from an older build. Step 0 is the plan's G1 to G5. Cost: mostly waiting for builds (sizes and pace: see the migration plan); confidence high.
 
 ## C1. The moves
 
-"Kind" is the test posture of Part D: **pure** (static proof only), **seam** (a new owner or seam; characterise first), **behaviour** (output or contract changes; host and assembly tests first), **facet** (a device trait with a contract suite). Estimates are the synthesis's and the plans'; confidences marked [inferred] are mine from the same evidence.
+"Kind" is the test posture of Part D: **pure** (static proof only), **seam** (a new owner or seam; characterise first), **behaviour** (output or contract changes; host and assembly tests first), **facet** (a device trait with a contract suite). Estimates are the synthesis's and the plans' (sizes and pace: see the migration plan); confidences marked [inferred] are mine from the same evidence.
 
 | Id | Move | Kind | Estimate | Confidence | Folds into | Size risk |
 | --- | --- | --- | --- | --- | --- | --- |
 | **T0** | the service template and service-check layout rules (root in `src/NAME.rs`, `lib.rs` with no function, facet folders, a `tests/contract.rs` for every target; service-shape 8), the `LEAF_CRATES` and toolkit lists of `check:layers` (service-shape 7.5), and lint rule `no-static-in-pure-lib`; no product code moves | pure | 0.5 d [inferred] | high [inferred] | alone; before batch 1 | none |
-| **F1** | fx: split `builder.rs`, `dsp/mod.rs` and `routing.rs` by concept; drop the duplicate `w` table of `fxsend/layout.rs`; break the `fxpage` and `fxsend` cycle | pure | 1.5 d | high | alone; fx-host step 1 and chain P3 then edit the split files | none (byte-equal expected) |
+| **F1** | fx: split `builder.rs`, `dsp/mod.rs` and `routing.rs` by concept; drop the duplicate `w` table of `fxsend/layout.rs`; break the `fxpage` and `fxsend` cycle | pure moves plus a table dedup and a cycle break (the plan classes F1 P1; `objdiff` identical on the move-only commits) | 1.5 d | high | alone; fx-host step 1 and chain P3 then edit the split files | none |
 | **M1** | machines: split `machines.rs` (546 lines) by part | pure | 0.5 d | high | alone | none |
 | **L1** | lfo: `graph.rs` into `tiles.rs` (pure raster) and a slot store; the crate constants out of `records.rs` | pure | 0.5 d | high | alone | none |
-| **S1** | samples: the nine `pool_*` exports out of `table.rs`; `Device` out of `tracks.rs`; `Track` to `Entry` (Rust internals, no SDK symbol) | pure | 1 d | high | facet step 2 (service-shape 2.9) (the rename) | none |
+| **S1** | samples: the nine `pool_*` exports out of `table.rs`; `Device` out of `tracks.rs`; `Track` to `Entry` (Rust internals, no SDK symbol) | pure moves plus a rename (the plan classes S1 P1; `objdiff` identical on the move-only commits) | 1 d | high | facet step 2 (service-shape 2.9) (the rename) | none |
 | **M2** | machines: `Instances` and `Registry` as owners with verbs, the registry over the shared `NumberRegistry` with `Key`, `Source` and `Slot` (service-shape 3.2, 3.4 rows 1 and 5; the toolkit home is decision 19); the `Machine(Slot)` handle; the sibling-part argument lists go; lint rule `no-for-test-accessor` lands here | seam | 1.5 d | medium | facet step 1 (service-shape 2.9) | resident 0; code size within +256 B |
 | **M3** | machines: `fill_rows` as plan, claim, publish over `Claimed` (service-shape 3.4 row 2; its first user), with a failure-injection helper in test-support (fail at step k for every k, compare state); success output unchanged | behaviour | 1 d | medium | facet step 1 (service-shape 2.9) | within budget |
 | **M4** | machines: `ParamTurn` out of `dks/src/fw.rs`; the event decode stays in the adapter, the rule in the parameter model | seam | 1 d | medium | facet step 1 (service-shape 2.9) | turn path: 0.1 % instruction check |
-| **Facets 1** | machines facets (service-shape 2.9 step 1; lint rules E1, E2, E4 land here): `SourcePageFacet`, `ParamStoreFacet`, `RowsFacet`, `VoicesFacet`, `MachineTypesFacet`, `DrawFacet` (service-shape 2.6; each bound on its own); delete `call_if_bound` and the `peer-audio` cfgs of `machines.rs` | facet | 3 to 4 d (service-shape 2.9) | medium | facet step 1 (service-shape 2.9) | first monomorphisation measurement |
+| **Facets 1** | machines facets (service-shape 2.9 step 1; lint rules E1, E2, E4, E5 land here): `SourcePageFacet`, `ParamStoreFacet`, `RowsFacet`, `VoicesFacet`, `MachineTypesFacet`, `DrawFacet` (service-shape 2.6; each bound on its own); delete `call_if_bound` and the `peer-audio` cfgs of `machines.rs` | facet | 3 to 4 d (service-shape 2.9) | medium | facet step 1 (service-shape 2.9) | first monomorphisation measurement |
 | **M5** | machines: the click enters module code through `ModuleCallback`; draw and event through a new hook-context `CoreApi` entry (decision 18, option a); lint rule `no-module-fn-call` reaches zero here | behaviour (safety) | 1 to 1.5 d [inferred] | medium [inferred] | after M2; needs decision 18 | draw and event: one extra core call each [open] |
 | **S2** | samples: `Backing` into a `SamplePoolFacet` (`SampleLifetime`'s `detach` and `release` stay in it until service-shape 2.6 settles the open question); the Store `peaks_window`; the status classes of service-shape R4 | facet, behaviour | 3 d | medium-low | facet step 2 (service-shape 2.9) | closed enum to generic: measure both ways |
-| *stop* | **Review.** Evidence: batch 1 byte-equal and ledger-clean, batch 2 measurements, the batch proof | | | | | |
+| *stop* | **Review.** Evidence: batch 1 `objdiff` identical and ledger-clean, batch 2 measurements, the batch proof | | | | | |
 | **fx-host 0** | the reads: FX encoder anchor, p-lock reach, Ascend RATE on device | read | 1 d | medium | fx-host step 0 | none |
 | **F2** | fx: `Effect(k)` handle over the four statics; the owner gains the instance | seam | 1.5 d | medium | fx-host step 1 | resident 0 |
 | **F3** | fx: transactional `attach` and `remove`; the send refusal surfaced | behaviour (visible) | 1 d | medium | fx-host step 1 | within budget |
@@ -1030,6 +1030,10 @@ Step 0 replaces the baselines of B6 that came from an older build. Cost: about 0
 New work beyond what the three plans already budget: about 13 days (F1 1.5, M1 0.5, L1 0.5, S1 1, M2 1.5, M3 1, M4 1, M5 1.25, F2 1.5, F3 1, F4 1, L2 1; F5 and F6 are inside chain P3 and P4 and fx-host 2 and 4) [inferred].
 
 ## C2. Order, batches and the stop
+
+**Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.** The plan's order is: W0 foundations (tooling and baselines, then the kit, with the peekers beside them); W1 the LFO pilot; a review with Em; W2 four parallel lanes (machines, fx, samples, conform); W3 the visible behaviour changes. The batches below are the earlier reasoning, kept for the why; sizes and pace: see the migration plan.
+
+Earlier order (superseded):
 
 ```text
  step 0        baseline (C0)
@@ -1055,7 +1059,7 @@ New work beyond what the three plans already budget: about 13 days (F1 1.5, M1 0
 | 4 sequencer rest, project, lfo, shortcuts | `PassCounters` returns a `Result` (the blocking item of C3); `PanelKeysFacet`; project statuses | **L2** and the facet work of the sequencer and shortcuts sessions, batch 3 |
 | 5 tests and tooling | `ALL_DEVICES` from device data, the 53 test comparisons, `no-device-branch` on tests, the per-device copies merged | after batch 3, with F4's track-count literals and the device-data reader (decision 6) |
 
-**Framework items in this order** (service-shape 3.4, 10): the template and service-check layout now (T0); `NumberRegistry`, `Key`, `Source`, `Slot` at M2; `Claimed` at M3; lfo adopts `NumberRegistry` at L2. The lint rules land with the step that empties most of their baseline (decision 25).
+**Framework items in this order** (service-shape 3.4, 10): the template and service-check layout now (T0); `NumberRegistry`, `Key`, `Source`, `Slot` at M2; `Claimed` at M3; lfo adopts `NumberRegistry` at L2. The lint rules land in W0 with shrinking baselines in the migration plan (decision 25, pending Em's yes).
 
 One open step per lane (`tools/devtools/lane.sh NAME [BASE]`), pruned when merged. The four pure PRs can merge in any order. Each PR is rebased onto main and has its own static proof; a batch proof runs on the last head of the batch, not per PR.
 
@@ -1107,7 +1111,7 @@ Static proof only. No new test, no device run.
 | --- | --- |
 | Moved lines | `node tools/nx/moved-lines.mjs --strict` |
 | Test ledger | `mise run test:ledger` before, `mise run test:ledger -- --after`, `mise run test:ledger -- --diff`: every case unchanged; for a rename, the map file of "Move and rename PRs" |
-| Byte-equal objects | built `.dks` per device before and after the move: byte-equal, or (if inlining moves bytes) a size delta of 0 and an identical symbol-size table [open: F1 measures which holds] |
+| Move proof | `patchkit objdiff OLD NEW` exit 0 `identical`; the size delta is reported by plan step G2 |
 | Layers and units | `mise run test:changed` (unit, host, lint, types, `check:layers`); its `rig preflight` line shows 0 problems |
 | Selection replay | a change to targets or gate rules also replays `mise run test:plans` and diffs |
 
@@ -1179,7 +1183,7 @@ Reading the table: the moves of batch 1 never reach the device. In batches 2 and
 
 | Risk | Mitigation |
 | --- | --- |
-| Byte-equality does not hold for a pure move | F1 measures it first; the fallback compare (size delta of 0 and the symbol-size table) is stated in B6 |
+| `objdiff` differs on a move or cannot read `.dks` | plan step G1 confirms it first; the stop rule is in the plan |
 | `FakeCore` cannot fail a row write on cue | a small addition in the M3 commit; if it cannot be added cheaply, M3 and F3 fall back to a fake `RowTable` facet that can [open] |
 | A characterisation test pins a bug | it pins today's output, and a test whose expected value is wrong is a finding, written up and fixed in its own commit |
 | A batch proof selects a wide device set | `--explain` first; fix the project inputs instead of running wider (AGENTS.md) |
@@ -1203,8 +1207,8 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 10 | **`Effect` and `Machine` are typed handles over the existing tables,** zero layout change; no array of structs for the statics the assembly reads | Yes |
 | 11 | **No `Collection` trait; identity, allocation, backing and transaction become framework.** The member storage and the verbs (`len`, `source`, `order`, `insert`, `remove`) stay a convention, because each collection is a different static that the assembly reads at pinned offsets. `Key`, `NumberRegistry`, `Source`/`Slot` and `Claimed` are shared types and structs (service-shape 3.2, 3.4, 3.5). Revisit the trait when a consumer lists members across collections of two kinds; the concrete candidate is one host query that lists every collection's members in one row format (decision 26) | Yes |
 | 12 | **The parameter model lives in `dkcontrols` plus `dkrt_svc_rows::builder`,** no new crate; machines and fx share kinds, roles and the turn | Yes |
-| 13 | **The size and performance budget is a stop rule** (B6): pure move byte-equal; a step at most +256 B image and +64 B resident per device; per service +512 B image and 0 resident; tick and turn steps within 0.1 % ColdFire instructions per idle second and one paired A/B | Yes |
-| 14 | **The order.** Step 0; T0; F1, M1, L1, S1 in parallel as four pure PRs; then M2, M3, M4, Facets 1 and S2; **stop for review**; then F2 to F6 and L2 (C2) | Yes |
+| 13 | **The size and performance budget is a stop rule** (B6): pure move: objdiff identical; a step at most +256 B image and +64 B resident per device; per service +512 B image and 0 resident; tick and turn steps within 0.1 % ColdFire instructions per idle second and one paired A/B | Yes |
+| 14 | **The order.** *Order superseded by the migration plan (LFO pilot first, plan decision D-B), pending Em's yes.* Earlier text: step 0; T0; F1, M1, L1, S1 in parallel as four pure PRs; then M2, M3, M4, Facets 1 and S2; **stop for review**; then F2 to F6 and L2 (C2) | Yes |
 | 15 | **Transactional apply, and the fx send refusal becomes visible.** A refused send cell fails the load with a named status instead of a silent master downgrade (F3). It is the one behaviour change a user can see | Yes; stop and ask applies (public contract) |
 | 16 | **The mod matrix is the one owner of the extra LFO.** The extra LFO is an owned LFO 4 (3 on the Syntakt) in the LFO collection; the mod matrix root owns `Assignment`s and the sink, the LFO collection is its source part and owns `Modulator`s. State saves in project data unless spare kit bytes are proven safe. "Base versus modulated value" is decided first; the clock facet, the sum point and the write path outside a click are read before any build. This amends the earlier section 7.2 and decision 9 | Name the owner now, build later |
 | 17 | **The test strategy of Part D.** Characterise before splitting; the `*_for_test` accessors and the tests that reach inside go; unit, contract and assembly carry the logic; one device proof per batch picked from D3, with `DIGI_TRACE` before and after for refactors | Yes |
@@ -1215,7 +1219,7 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 22 | **`DKRT_ASSIGN` layout.** May it change (saving 192 B on machines) once the tool that peeks it is found? If a proof tool depends on it, the static keeps its layout (service-shape 3.2, 10) | Yes, if only our tools read it |
 | 23 | **The service template is the one thing to copy, mirroring service-shape section 1.** `docs/ARCHITECTURE.md:114` and `docs/ENGINEERING.md:9` then point at the template, with the sequencer named as the built example of a facet. Those two files are not changed until this is decided | Yes |
 | 24 | **`services/bitmap` is a pure library:** list it as a leaf in place, or move it to `packages/` (service-shape 7.3) | List it now; move it with the next change that touches it |
-| 25 | **New lint rules:** `no-module-fn-call` (with M5 and decision 18), `no-for-test-accessor` (M2), `no-static-in-pure-lib` (T0), `no-target-cfg-in-neutral` (L2), each with a shrinking baseline; and the facet rules E1, E2, E4, E5 of service-shape 2.10 with Facets 1 | Yes, each landing with the step that empties most of its baseline |
+| 25 | **New lint rules:** `no-module-fn-call` (with M5 and decision 18), `no-for-test-accessor` (M2), `no-static-in-pure-lib` (T0), `no-target-cfg-in-neutral` (L2), each with a shrinking baseline; and the facet rules E1, E2, E4, E5 of service-shape 2.10 with Facets 1 | Yes. The migration plan lands the rules in W0 with shrinking baselines (it needs Em's yes); the facet rules E1, E2, E4, E5 land with Facets 1 |
 | 26 | **A uniform member listing.** Whether the workbench lists every collection's members in one format (number, key, source, owning module). It is the trigger for a `Collection` trait (decision 11) and a product choice | The amendment now, the listing later |
 
 ## Open items
@@ -1226,7 +1230,7 @@ Can wait: the items of R5, and:
 
 - `docs/plans/shortcuts.md` has no section 8.17 and no `header_items` on this branch; the action-registry and binder text comes from the shortcuts session's review notes. Section 8.8b is on the branch (`:301`). Confirm before the action registry moves.
 - Findings to fix: the roles-table line `docs/ARCHITECTURE.md:227` and the design-system plan name an fx import of `machines` (`dk_machine_glyph_set`) as the one exception. No such symbol or import exists in `services/`, `sdk/` or any `module.toml`; fx uses `dkrt_svc_bitmap`. This PR drops the claimed exception from the line (keeping "never another service"); decision 8 rewrites the line when the surface rule is agreed, and the design-system plan's mention is for its lane to correct.
-- Whether byte-equality holds for a code-only move (F1 measures).
+- Whether `patchkit objdiff` reads `.dks` service objects (plan step G1).
 - Whether `FakeCore` can fail a row write on cue (M3).
 - Decisions 19 to 26 (service-shape section 11): the toolkit home, lfo on the Syntakt, the project binding mismatch, the `DKRT_ASSIGN` layout, the template as the one to copy, `services/bitmap`, the new lint rules, the uniform member listing.
 - Decision 18: the hook-context core entry for draw and event (shape, whether `ModuleCall::run` is safe in a hook, cost per draw).
