@@ -17,7 +17,7 @@ import {
   selectEverything,
   tickSelect,
   type RowBox,
-} from './select-core';
+} from './select-core.ts';
 
 export interface PaneSelectOptions {
   /** The rows that can be selected, in list order. */

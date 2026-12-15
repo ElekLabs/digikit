@@ -24,7 +24,7 @@ import {
   type DkSession,
   type RuntimeEvent,
 } from '@digi/dk-session';
-import type { ProjectFlowFacts, WorkbenchRecord as DeviceRecord } from '../data/workbench-devices';
+import type { ProjectFlowFacts, WorkbenchRecord as DeviceRecord } from '../data/workbench-devices.ts';
 import { MenuNavigator } from './menu-navigator.ts';
 import { menuReaderFor, type MenuReader } from './menu-reader.ts';
 import { DISCARD_NEW, type ConfirmPolicy } from './confirm-policy.ts';

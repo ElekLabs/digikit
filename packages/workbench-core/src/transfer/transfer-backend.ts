@@ -1,12 +1,12 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
-import { DkNeeds, type NeedsLike } from '../modules/dkneeds';
+import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
-import { setFitReader } from '../modules/fit';
+import { setFitReader } from '../modules/fit.ts';
 import { RUNTIME_SERVICE_NAMES, fileHashHex, fmtVersion, storePath } from '@digi/dk-session';
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
-import { NoRuntimeError, isCancelled, isTimeout } from '../modules/backend';
+import { NoRuntimeError, isCancelled, isTimeout } from '../modules/backend.ts';
 import {
   nameHash,
   serviceFileOf,
@@ -14,7 +14,7 @@ import {
   type PortFile,
   type RuntimeIdentity,
   type ServiceFile,
-} from '../modules/services';
+} from '../modules/services.ts';
 import {
   PORT_EXT,
   SERVICE_EXT,
@@ -39,15 +39,15 @@ import {
   type TransferEvent,
   type TransferView,
   uncompiledModule,
-} from '../modules/dktransfer';
-import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core';
-import type { createModuleInventory } from './module-inventory';
-import type { ConnectionApp } from './connection-state';
-import type { ServiceRefusal } from '../modules/services';
-import type { WasmSource } from '../wasm-source';
+} from '../modules/dktransfer.ts';
+import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core.ts';
+import type { createModuleInventory } from './module-inventory.ts';
+import type { ConnectionApp } from './connection-state.ts';
+import type { ServiceRefusal } from '../modules/services.ts';
+import type { WasmSource } from '../wasm-source.ts';
 import { compileTicked } from './compile-ticked.ts';
-import type { LibraryFile, TransferEnv } from './env';
-import { addToBootSelection, type BootSelectionResult } from './boot-selection';
+import type { LibraryFile, TransferEnv } from './env.ts';
+import { addToBootSelection, type BootSelectionResult } from './boot-selection.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -64,7 +64,7 @@ function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener('abort', done, { once: true });
   });
 }
-import { targetLabel, type TargetApp } from './target';
+import { targetLabel, type TargetApp } from './target.ts';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
 export interface InstallResult {

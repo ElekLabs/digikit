@@ -2,15 +2,15 @@
 // the life of the window, built once from the app's environment and passed down (app-context.ts). There is no module-level state: a test builds
 // an app over fakes (`memoryKeyValue`, a SessionHub that makes fake sessions, a TransferEnv of stubs); the desktop (main.tsx) and the site
 // (web-env.ts, `createWebTransferApp`) each build one at startup.
-import { createJobs, type JobsApp } from '../jobs/jobs';
-import type { KeyValue } from '../storage';
-import { createConnection, type ConnectionApp } from './connection-state';
-import type { TransferEnv } from './env';
-import { createModuleInventory } from './module-inventory';
-import type { SessionHub } from './session-core';
-import { createTarget, type TargetApp } from './target';
-import { createTransferBackend, type BackendDeps, type TransferBackendApp } from './transfer-backend';
-import { createTransferState, type TransferState } from './transfer-state';
+import { createJobs, type JobsApp } from '../jobs/jobs.ts';
+import type { KeyValue } from '../storage.ts';
+import { createConnection, type ConnectionApp } from './connection-state.ts';
+import type { TransferEnv } from './env.ts';
+import { createModuleInventory } from './module-inventory.ts';
+import type { SessionHub } from './session-core.ts';
+import { createTarget, type TargetApp } from './target.ts';
+import { createTransferBackend, type BackendDeps, type TransferBackendApp } from './transfer-backend.ts';
+import { createTransferState, type TransferState } from './transfer-state.ts';
 
 export interface TransferApp {
   /** What the app gives the pane (the library, the targets, patchkit.wasm, the log). */

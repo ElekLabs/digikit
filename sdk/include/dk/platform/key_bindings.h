@@ -8,8 +8,7 @@
 
    `action` is the `id` of an action of the same module (<dk/platform/actions.h>); `patchkit pack` refuses a binding that names none. While `hold` is down, a press of `press`
    triggers the action. `hold` is a logical key; `press` is a logical key (<dk/gen/keys.h>) or a key group (`DK_KEYGROUP_TRACK`, the same header), whose keys the device
-   decides. The table is device-neutral. A non-empty table gives the module a soft need on the shortcuts service: it loads without the service, and the defaults apply once the
-   service is there. These are default bindings only: the user's overrides replace keys, never actions. At most DK_MODULE_KEY_BINDINGS bindings. `size` is as for `dk_action_def`. */
+   decides. The table is device-neutral. A non-empty table gives the module a hard need on the shortcuts service (patchkit writes it): the file loads the service for the module. These are default bindings only: the user's overrides replace keys, never actions. At most DK_MODULE_KEY_BINDINGS bindings. `size` is as for `dk_action_def`. */
 #ifndef DK_PLATFORM_KEY_BINDINGS_H
 #define DK_PLATFORM_KEY_BINDINGS_H
 #include <stddef.h>

@@ -317,6 +317,7 @@
         "{workspaceRoot}/**/*.vue",
         "{workspaceRoot}/**/*.svelte",
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/**/tsconfig*.json",
         "jsToolchain",
         "jsLintTooling"
       ],

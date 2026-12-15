@@ -1,7 +1,7 @@
 // Operations on one selection of a workbench target.
 import { fmtVersion, type DkEntry, type DkInfoFull, type DkModule, type ModuleState } from '@digi/dk-session';
-import type { TargetBinding } from '../transfer/target';
-import type { DkmHeader, StoreUsage } from './store';
+import type { TargetBinding } from '../transfer/target.ts';
+import type { DkmHeader, StoreUsage } from './store.ts';
 
 export interface StoreFacts {
   device: string;

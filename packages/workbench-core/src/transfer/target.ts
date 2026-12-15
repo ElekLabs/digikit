@@ -6,12 +6,12 @@
 // link between tries, so no page needs to know about it.
 import { batch, createSignal } from 'solid-js';
 import type { DkSession, DkTransport } from '@digi/dk-session';
-import { NoRuntimeError } from '../modules/backend';
-import type { KeyValue } from '../storage';
-import { instrument } from './activity';
-import type { ConnectionApp } from './connection-state';
-import type { TransferEnv } from './env';
-import { targetKey, type SessionHub } from './session-core';
+import { NoRuntimeError } from '../modules/backend.ts';
+import type { KeyValue } from '../storage.ts';
+import { instrument } from './activity.ts';
+import type { ConnectionApp } from './connection-state.ts';
+import type { TransferEnv } from './env.ts';
+import { targetKey, type SessionHub } from './session-core.ts';
 
 /** `none`: the site before any MIDI port is there (it has no emulator); a request on it fails with a message that says what to do. */
 export type Target = { kind: 'emulator' } | { kind: 'midi'; port: string } | { kind: 'none' };

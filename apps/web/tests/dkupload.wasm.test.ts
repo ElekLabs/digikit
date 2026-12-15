@@ -163,5 +163,5 @@ test.skipIf(skip)('over Web MIDI: sysex pieces are assembled', async () => {
   );
   assert.ok(sent.every((n) => n <= 40 * 1024));
   assert.equal(dk.mockFiles(mock)[0].size, d.length);
-  t.close();
+  await t.close();
 });

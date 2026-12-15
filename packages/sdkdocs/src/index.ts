@@ -5,6 +5,7 @@ export type { Callable, Param } from './callable.ts';
 export type { DocComment, ParamDoc } from './doc-comment.ts';
 export { flatten, type AnySymbol, type DocSymbol } from './doc-symbol.ts';
 export { extractHeader } from './extract-header.ts';
+export { areaTierOf, frontMatter, pageOrders, type PageMeta } from './front-matter.ts';
 export type { HeaderDoc } from './header-doc.ts';
 export { readHeaders } from './header-files.ts';
 export { renderLlmsFull, renderLlmsTxt } from './llms-index.ts';

@@ -8,10 +8,10 @@ import {
   withTick,
   type DefaultModuleEntry,
   type Unticked,
-} from './default-modules-core';
-import { remembered, type KeyValue } from '../storage';
-import type { FirmwareEnv } from './env';
-import { createModuleInstaller } from './module-installer';
+} from './default-modules-core.ts';
+import { remembered, type KeyValue } from '../storage.ts';
+import type { FirmwareEnv } from './env.ts';
+import { createModuleInstaller } from './module-installer.ts';
 
 const KEY = 'digikit.defaultModules.unticked';
 const BOOT_KEY = 'digikit.customBootScreen';
