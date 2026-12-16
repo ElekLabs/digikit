@@ -607,7 +607,11 @@ export const deviceInputs = (
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
     ...sources,
-    ...(driverless ? driverSubjectsOf(recs, opts.base).map(workspaceFile) : []),
+    ...(driverless
+      ? driverSubjectsOf(recs, opts.base)
+          .map(workspaceFile)
+          .filter((p) => !held.includes(p))
+      : []),
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
