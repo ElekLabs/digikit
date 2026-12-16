@@ -34,7 +34,7 @@ const timeoutOf = (p: Promise<unknown>) =>
 describe('frames', () => {
   test('the header is the one of the plan', () => {
     const r = bulkRequest(BULK_CMD.DATA, 7, Uint8Array.of(1, 2, 3));
-    expect(Buffer.from(r.subarray(0, 12)).toString('hex')).toBe('444b4231030700000000' + '0003');
+    expect(Buffer.from(r.subarray(0, 12)).toString('hex')).toBe('444b42310307000000000003');
     const p = parseBulkReply(bulkReply(BULK_CMD.END, 9, -56, Uint8Array.of(0xaa)));
     expect([p.cmd, p.seq, p.status, [...p.body]]).toEqual([BULK_CMD.END, 9, -56, [0xaa]]);
   });
