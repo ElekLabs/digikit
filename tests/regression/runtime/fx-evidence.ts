@@ -6,7 +6,7 @@ import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
-import { drainInputs } from './fx-session.ts';
+import { drainInputs } from './input-drain.ts';
 import { bootInfo } from './guest-mailbox.ts';
 import { rpc } from './guest-access.ts';
 import { word } from '@digi/test-support';

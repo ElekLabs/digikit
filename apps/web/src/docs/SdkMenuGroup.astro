@@ -2,6 +2,8 @@
 // One folder of the SDK menu: its overview page, its pages and its subfolders (this component again), open when it holds the current page.
 import { sdkHref } from './sdk-route.mjs';
 import type { MenuGroup } from './sdk-tree';
+// A folder lists its subfolders with this component again: a recursive component imports itself.
+// oxlint-disable-next-line import/no-cycle
 import Self from './SdkMenuGroup.astro';
 
 interface Props {
