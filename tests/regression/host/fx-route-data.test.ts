@@ -25,7 +25,12 @@ afterEach(() => {
 });
 
 /** The device file as plain data (the independent reading the profile is compared with). */
-const toml = (device: Device) => deviceProfile(device) as unknown as Record<string, any>;
+const toml = (device: Device) =>
+  deviceProfile(device) as unknown as {
+    limits: { fx_slots: number; send_slots: number };
+    fx: { kit_areas: unknown };
+    card: { store: { settings_sectors?: number; end_sector: number } };
+  };
 
 describe.each(selectDevices())('%s FX profile', (device) => {
   test('the profile is the device file: limits, [fx], and the card store sectors from its end', () => {

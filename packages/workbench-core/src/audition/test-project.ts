@@ -309,6 +309,7 @@ export class TestProject {
         await this.record('saved');
         throw new Error(
           `test project saved in slot ${error.slot + 1} instead of ${testSlot + 1} — delete it. ${error.message}`,
+          { cause: error },
         );
       }
       const name = (await panel.snapshot()).slots.find((entry) => entry.slot === testSlot)?.name;

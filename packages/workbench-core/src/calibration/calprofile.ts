@@ -88,7 +88,7 @@ export function parseCalProfile(text: string, file: string): CalProfile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${errorText(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
   if (doc.schema !== CALPROFILE_SCHEMA) throw new Error(`${file}: schema must be "${CALPROFILE_SCHEMA}"`);
   const known = [
@@ -179,7 +179,7 @@ export function parseCalCase(text: string, file: string): CalCaseFile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${errorText(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
   if (doc.schema !== CALCASE_SCHEMA) throw new Error(`${file}: schema must be "${CALCASE_SCHEMA}"`);
   for (const k of Object.keys(doc))

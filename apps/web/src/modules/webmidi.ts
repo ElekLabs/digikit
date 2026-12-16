@@ -52,8 +52,8 @@ export async function requestAccess(): Promise<MidiAccessLike> {
     return await nav.requestMIDIAccess({ sysex: true });
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
-    if (name === 'SecurityError' || name === 'NotAllowedError') throw new Error(SYSEX_DENIED);
-    throw new Error(`Web MIDI could not start: ${errorText(e)}`);
+    if (name === 'SecurityError' || name === 'NotAllowedError') throw new Error(SYSEX_DENIED, { cause: e });
+    throw new Error(`Web MIDI could not start: ${errorText(e)}`, { cause: e });
   }
 }
 

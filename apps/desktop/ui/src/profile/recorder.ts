@@ -169,7 +169,8 @@ const METHOD_NOT_FOUND = -32601;
 
 /** The daemon answered "method not found" or "built without ..." (a feature compiled out), not another error. */
 export const isBuiltWithout = (e: unknown): boolean =>
-  (e as { code?: number } | null)?.code === METHOD_NOT_FOUND || /built without|method not found/i.test(errorText(e));
+  (typeof e === 'object' && e !== null && 'code' in e && e.code === METHOD_NOT_FOUND) ||
+  /built without|method not found/i.test(errorText(e));
 
 /** What the emulator's instruction profiles could not give: methods the daemon lacks, other errors, no DSP. */
 interface ProfileFaults {

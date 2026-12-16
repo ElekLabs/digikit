@@ -51,7 +51,7 @@ export interface FakeHost extends Host {
 export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
   const calls: HostCall[] = [];
   const table: Record<string, Reply> = { ...replies };
-  const answer = async (command: string, args: unknown[]): Promise<any> => {
+  const answer = async (command: string, args: unknown[]): Promise<unknown> => {
     calls.push({ command, args });
     if (!(command in table)) {
       if (ANSWERS_NOTHING.has(command)) return undefined;
@@ -60,10 +60,11 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
     const reply = table[command];
     return typeof reply === 'function' ? (reply as (...a: unknown[]) => unknown)(...args) : reply;
   };
+  // A fake answers what the test configured: the reply is typed by the Host method it stands in for (inferred from the slot it fills).
   const leaf =
-    (command: string) =>
-    (...args: unknown[]) =>
-      answer(command, args);
+    <A extends unknown[], R>(command: string) =>
+    (...args: A): Promise<R> =>
+      answer(command, args) as Promise<R>;
   return {
     calls,
     replies: table,

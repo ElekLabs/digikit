@@ -185,7 +185,8 @@ export function writeIdFile(idFile: string, key: string): void {
     } catch {
       throw error;
     }
-    if (existing !== key) throw new Error(`${idFile} holds a different key (${existing}) than ${key}`);
+    if (existing !== key)
+      throw new Error(`${idFile} holds a different key (${existing}) than ${key}`, { cause: error });
   }
 }
 

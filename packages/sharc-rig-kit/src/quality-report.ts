@@ -77,7 +77,8 @@ export async function writeQualityReport(
       .filter((name) => name.endsWith('.toml'))
       .sort();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') report.diagnostics.push(errorText(error));
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      report.diagnostics.push(errorText(error));
   }
   if (dir && names.length === 0)
     report.diagnostics.push(`No declarative TOML rig cases found in ${path.relative(ROOT, dir)}.`);

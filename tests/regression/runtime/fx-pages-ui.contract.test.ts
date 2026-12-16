@@ -35,7 +35,7 @@ const withKit = async ({ turnable = true } = {}) => {
   if (turnable)
     daemon.on.set('input.turn', (p) => {
       const word = daemon.words.get(KNOB)!;
-      const raw = Math.min(0x7f00, Math.max(0, (word >>> 16) + p.detents * 0x20));
+      const raw = Math.min(0x7f00, Math.max(0, (word >>> 16) + Number(p.detents) * 0x20));
       daemon.words.set(KNOB, ((raw << 16) | (word & 0xffff)) >>> 0);
     });
   return rig;

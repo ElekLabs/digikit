@@ -123,7 +123,7 @@ export class WebUsbBulkLink implements BulkLink {
       if (found.alt) await dev.selectAlternateInterface?.(found.interfaceNumber, found.alt);
     } catch (e) {
       await dev.close().catch(() => {});
-      throw new Error(`Could not claim the bulk interface: ${errorText(e)}`);
+      throw new Error(`Could not claim the bulk interface: ${errorText(e)}`, { cause: e });
     }
     const link = new WebUsbBulkLink(dev, found);
     if (!link.outOnly) void link.pump();

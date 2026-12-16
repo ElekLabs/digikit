@@ -59,6 +59,7 @@ export function buildObjects(dirs, root = repoRoot) {
   } catch (e) {
     throw new Error(
       `patchkit build failed (the gallery needs the module objects; toolchain: uv run python -m tools.patchkit.pk_toolchains m68k):\n${e.message}`,
+      { cause: e },
     );
   }
 }
