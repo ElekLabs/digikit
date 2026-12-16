@@ -407,11 +407,15 @@ mod quiet {
     use dkrt_lifecycle::Step;
     use dkrt_sdk::logk;
 
-    static mut SEEN: Vec<Ev> = Vec::new();
+    // The sink is one global of the runtime, and it runs in the thread that logs. A test that does not hold the test lock may log lifecycle events on its own
+    // thread while this one has the sink set; its events land in its own thread's list, which nobody reads.
+    thread_local! {
+        static SEEN: std::cell::RefCell<Vec<Ev>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
 
     unsafe extern "C" fn keep(e: *const Ev) {
         if (*e).kind == logk::LIFECYCLE {
-            (*core::ptr::addr_of_mut!(SEEN)).push(*e);
+            SEEN.with(|s| s.borrow_mut().push(*e));
         }
     }
 
@@ -424,7 +428,7 @@ mod quiet {
         install(&mut ins, &f, CTX_TASK, &live(&p)).unwrap();
         put(&f, OBJECT + 0x18, 0);
         unsafe {
-            (*core::ptr::addr_of_mut!(SEEN)).clear();
+            SEEN.with(|s| s.borrow_mut().clear());
             dlog::dk_debug_log_sink_set(
                 keep as *const () as usize as *mut u8,
                 core::ptr::null_mut(),
@@ -434,11 +438,13 @@ mod quiet {
                 Err(Refusal::Busy { task: 1 })
             );
             dlog::test_reset_sinks();
-            (*core::ptr::addr_of!(SEEN))
-                .iter()
-                .filter(|e| e.a[2] >> 8 & 0xff == Step::ParkWait as u32)
-                .map(|e| (e.a[0], e.a[4]))
-                .collect()
+            SEEN.with(|s| {
+                s.borrow()
+                    .iter()
+                    .filter(|e| e.a[2] >> 8 & 0xff == Step::ParkWait as u32)
+                    .map(|e| (e.a[0], e.a[4]))
+                    .collect()
+            })
         }
     }
 

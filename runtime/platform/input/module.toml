@@ -56,12 +56,17 @@ place = "cf.expansion"
 devices = ["st"]
 
 # The key subscribers: every key event of the panel passes the firmware's key walker once, in the UI task, before any view. This module takes the entry of the walker (`cf.input.hook.key_event`,
-# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s), which offers the event to the subscribers of `key_subscribers.c` in slot order, every subscriber
-# every event (key_walk.c); a nonzero answer on a new down claims the key. KeyCapture (key_capture.c) then decides who receives the event: the claimant, a module view of core/ui, or the stock walker through the tail of the site.
-# A service file subscribes its routine through the platform table `key_subscribers` instead of taking the site.
+# ports/fw/input.toml) to `input_key_walk_hook` (src/cf/key-walk.s, the one shim: exact stock registers), which calls `key_walk` of the Rust object below. That object (src/rs, the crate `dkrt-input`) holds the statics of the image and
+# the C seams over the rules of the crate `dkrt-input-keys` (keys/): every subscriber is offered every event in slot order; a nonzero answer on a new down claims the key; KeyCapture then decides who receives the event: the claimant,
+# a module view of core/ui, or the stock walker through the tail of the site. A service file subscribes its routine through the platform table `key_subscribers` instead of taking the site.
 [[object]]
-path = "build/key-subscribers.dko.json"
-sources = ["src/cf/key_subscribers.c", "src/cf/key_walk.c", "src/cf/key_capture.c", "src/cf/key_seams.c", "src/cf/keys_info.c", "src/cf/key-walk.s"]
+path = "build/key-capture.dko.json"
+sources = ["src/rs/Cargo.toml"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/key-walk.dko.json"
+sources = ["src/cf/key-walk.s"]
 place = "cf.expansion"
 
 [object.externs]
@@ -75,13 +80,13 @@ to = "input_key_walk_hook"
 [[claim]]
 resource = "cf.input.site.key_event_walk"
 
-# The calls and the tables (keys_info.h: 'KEYS', version 2: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters).
+# The calls and the tables (src/rs/src/keys_info.rs: 'KEYS', version 2: slots, subscribe, unsubscribe, the seams of core/ui, the capture table and the counters).
 [[info]]
 name = "input_keys_info"
 symbol = "input_keys_info"
 
 # The key subscribers as a platform table (docs/plans/extensibility.md section 3.3): the platform's one shared table. The firmware's key walker reads it in the UI task only, so a service's
-# rows never wait: a row is one routine pointer, null when free. The memory is `key_slots` of key_subscribers.c; its capacity, `KEY_SUBSCRIBER_SLOTS`, is the device's `[limits]
+# rows never wait: a row is one routine pointer, null when free. The memory is `key_slots` of src/rs/src/image.rs; its capacity, `SLOTS` of keys/src/subscribers.rs, is the device's `[limits]
 # key_subscribers` (tools/nx/key-slots.mjs checks that they are one number).
 [[table]]
 name = "key_subscribers"

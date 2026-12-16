@@ -72,7 +72,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "description": "Level integration: the host tests that build a card with the built plusdrive and the system package (dist/plusdrive, dist/syspkg).",
-      "dependsOn": ["plusdrive-format:cli", "core/runtime:package"],
+      "dependsOn": ["plusdrive-format:cli", "core/runtime:package", "@digi/web:patchkit-wasm"],
       "inputs": ["hostTests", "^hostTests", "{workspaceRoot}/vitest.host/regression-host-integration.json"],
       "options": {
         "forwardAllArgs": false,
