@@ -126,7 +126,7 @@ export const findingProblems = (matches, was) => [
 export const SEAMS = {
   canvas: {
     header: 'sdk/include/dk/platform/canvas.h',
-    impl: ['runtime/platform/ui/src', 'services/machines/src/native_page'],
+    impl: ['runtime/platform/ui/src', 'services/machines/src/native_page', 'packages/dkstories/src'],
   },
 };
 

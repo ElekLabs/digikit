@@ -1,9 +1,9 @@
 //! `dk_canvas` (sdk/include/dk/platform/canvas.h) over the machines page canvas: each call of the C table calls the `Canvas` the page logic handed to the draw callback.
 //! The table embeds the `dk_canvas` header as its first member and holds the canvas it draws on after it, so a call finds it through `self` and nothing is kept in a static.
 //! The machines `CCanvas` has the same shape; its `glyph` reads a module's image at a 32-bit address, which the host has none of, so the stories keep their own `glyph`.
+//! This is the third provider of the `dk_canvas` contract (sdk/tests/canvas/canvas.contract.test.txt): `conformance.rs` runs its cases through this table.
 use crate::c_glyph::CGlyph;
-use crate::surface::HostSurface;
-use dkrt_svc_machines::native_page::Canvas;
+use dkrt_svc_machines::native_page::{Canvas, Surface};
 use std::ffi::{c_char, CStr};
 
 /// What the C table draws on: a canvas that has the calls of the header, the machines page canvas (a page story) or the whole screen (the same canvas over a screen-sized surface, a screen story).
@@ -19,7 +19,7 @@ pub trait Target {
     fn text_height_in(&mut self, font: u32) -> i32;
 }
 
-impl Target for Canvas<'_, HostSurface<'_>> {
+impl<S: Surface> Target for Canvas<'_, S> {
     fn width(&self) -> u32 {
         Canvas::width(self)
     }
@@ -164,3 +164,6 @@ pub fn run(
     story((&table as *const CCanvas).cast(), &mut cut);
     u64::from(cut.pixels) + u64::from(cut.chars)
 }
+
+#[cfg(test)]
+mod conformance;

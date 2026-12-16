@@ -1,6 +1,6 @@
 //! `dk-stories`: renders every story of sdk/stories per device on the host reference canvas and compares it with its golden.
 //! Run through `mise run stories:check` and `stories:update` (packages/dkstories/README.md), which supplies the glyph set and the font metrics.
-mod c_canvas;
+mod canvas_c;
 mod c_glyph;
 mod font;
 mod glyph_set;

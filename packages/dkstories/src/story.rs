@@ -1,5 +1,5 @@
 //! The stories of sdk/stories (C): the table, and the glyph lookup the stories call back into.
-use crate::c_canvas::{CCanvas, CClipCount};
+use crate::canvas_c::{CCanvas, CClipCount};
 use crate::c_glyph::{CGlyph, CGlyphs};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::OnceLock;

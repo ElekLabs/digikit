@@ -15,5 +15,8 @@ dkrt-svc-bitmap = { path = "../../services/bitmap" }
 png = "0.18"
 serde_json = "1"
 
+[dev-dependencies]
+dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
+
 [build-dependencies]
 cc = "1"

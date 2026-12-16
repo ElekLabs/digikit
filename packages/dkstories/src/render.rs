@@ -1,5 +1,5 @@
 //! One story on the host reference canvas: the production page path of the machines service (`native_page::draw_page`) over the host surface, composited on a screen buffer.
-use crate::c_canvas::run;
+use crate::canvas_c::run;
 use crate::font::Fonts;
 use crate::image::Image;
 use crate::screen::Screen;

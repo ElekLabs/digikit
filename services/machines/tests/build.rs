@@ -584,7 +584,7 @@ fn the_apply_args_name_the_feel_role_of_each_param() {
     let _ = plain;
     let k = keys(&[KEY], (1, 3, 0));
     let p = DT2;
-    let (buf, _, plan) = lowered(&b, &p, &k, 0x1000);
+    let (buf, _, _) = lowered(&b, &p, &k, 0x1000);
     // the slot's PARAM record copies the encoder row (the first record: template at +12)
     assert_eq!(rd(&buf, 16 + 12), p.tpl[0]);
     // each PARAM record carries the role after its texts (record head 8 + body offset 72)
