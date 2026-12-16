@@ -473,6 +473,16 @@
         },
         {
           "claims": {
+            "param_rows": 1
+          },
+          "dsp": null,
+          "generic": false,
+          "kind": 7,
+          "len": 84,
+          "name": "param_v2"
+        },
+        {
+          "claims": {
             "types": 1,
             "voice_rows": 1
           },

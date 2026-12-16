@@ -400,6 +400,8 @@ pub struct RParam {
     pub name: String,
     pub short: String,
     pub template: i64,
+    /// The row template's role (`DK_ROW_*`): the glyph's number, which is also the turn's feel.
+    pub role: u32,
     pub min: i64,
     pub max: i64,
     pub default: i64,
@@ -638,6 +640,7 @@ pub fn resolve(m: &Manifest, models: &Models) -> Result<Vec<DevResolved>> {
                     name: p.name.clone(),
                     short: p.short.clone(),
                     template,
+                    role: p.glyph.unwrap_or(0),
                     min: p.min,
                     max: p.max,
                     default: p.default,

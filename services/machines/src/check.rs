@@ -1,7 +1,7 @@
 //! The load check of a `register` section: the seven steps of `Records::check` (counts, actions, native pages, device, records, owners, rows).
 use crate::native_page::{record, PageSet};
 use crate::registry::{mach_owner, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
-use crate::validate::{body_len, Acc};
+use crate::validate::{body_len, is_param, Acc};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 
@@ -10,7 +10,7 @@ unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
     dkrt_abi::registry::each_of(reg, dkheader::name_hash("machines"), f)
 }
 use dkrt_abi::service::Problem;
-use dkrt_sdk::records::{KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM};
+use dkrt_sdk::records::{KIND_ACTION, KIND_MACHINE, KIND_PAGE};
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState};
 
@@ -33,7 +33,7 @@ pub(crate) unsafe fn fits(inf: *const u32) -> bool {
 pub(crate) unsafe fn counts_of(reg: *const u8) -> (u32, u32, u32, u32, u32) {
     let (mut np, mut nm, mut ng, mut na, mut nn) = (0u32, 0u32, 0u32, 0u32, 0u32);
     each(reg, |kind, _| {
-        if kind == KIND_PARAM {
+        if is_param(kind) {
             np += 1;
         } else if kind == KIND_MACHINE {
             nm += 1;
@@ -210,10 +210,10 @@ pub(crate) unsafe fn ck_records<C: CoreApi>(core: &C, c: &Ctx<'_>) -> i32 {
     let mut ns = 0usize;
     let mut bad = OK;
     each(reg, |kind, b| {
-        if bad != OK || !(kind == KIND_PARAM || kind == KIND_PAGE || kind == KIND_MACHINE) {
+        if bad != OK || !(is_param(kind) || kind == KIND_PAGE || kind == KIND_MACHINE) {
             return; // an action and a native page were checked above, an effect belongs to another service: none has a machine, parameter or page row of this registry
         }
-        if kind == KIND_PARAM {
+        if is_param(kind) {
             let (template, slot) = (rd32(b.add(4)), rd32(b.add(8)));
             // the index is its position, the names and the range: the rule of `ck_counts`; the template and the slot depend on the device
             if template >= p_first || slot < slot_base || slot >= slot_base + knobs {

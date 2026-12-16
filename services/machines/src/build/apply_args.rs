@@ -10,8 +10,6 @@ pub struct ApplyArgs {
     pub glyph: [u32; limits::PARAM_ROWS],
     /// the display step of each PARAM record of the tune role, in file order (`tune_step`: eighths of a semitone for each unit of the value; 0: not a tune parameter)
     pub tune: [u8; limits::PARAM_ROWS],
-    /// the role (`DK_ROW_*`) whose feel the turn of each PARAM record follows, in file order (`feel_role`)
-    pub row: [u8; limits::PARAM_ROWS],
 }
 
 pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
@@ -20,7 +18,6 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
-        row: [0; limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -36,7 +33,6 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         let q = &b.params[plan.of_file[k] as usize];
         a.glyph[k] = q.glyph;
         a.tune[k] = tune_step(q, p);
-        a.row[k] = feel_role(q, p) as u8;
         k += 1;
     }
     n = 0;

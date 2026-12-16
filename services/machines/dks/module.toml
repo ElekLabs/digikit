@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.13.1"
+version = "0.13.2"
 name = "machines service"
 category = "core"
 role = "service"
@@ -25,6 +25,13 @@ conflicts = []
 name = "param"
 kind = 1
 len = 0x50
+claims = { param_rows = 1 }
+
+# The parameter record with its role (`DK_ROW_*`, the feel its turn follows) after the texts. A file written before it has the first kind: its role is the first role that copies the row's template.
+[[service.record]]
+name = "param_v2"
+kind = 7
+len = 0x54
 claims = { param_rows = 1 }
 
 [[service.record]]

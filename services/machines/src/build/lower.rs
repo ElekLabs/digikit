@@ -3,8 +3,8 @@ use super::*;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::RecordSink;
 use dkrt_sdk::records::{
-    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM,
-    LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM,
+    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM_V2,
+    LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM_V2,
     SERVICE_ACTION, SERVICE_MACHINE, SERVICE_NATIVE_PAGE, SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE,
     SERVICE_PARAM,
 };
@@ -185,7 +185,7 @@ pub fn lower(
         };
         // the stock row it copies for storage: a slot stores like an encoder
         let tpl = p.tpl[if row == ROW_SLOT { ROW_ENCODER } else { row } as usize];
-        o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
+        o.head(SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2 as usize);
         o.p32(k as u32);
         o.p32(tpl);
         o.p32(p.slot_base + plan.pos[i] as u32);
@@ -194,6 +194,7 @@ pub fn lower(
         o.p32(q.def.clamp(qmin, qmax) as u32);
         o.text(&q.name, 32);
         o.text(&q.short, 16);
+        o.p32(row);
         k += 1;
     }
     // MACHINE, then the knob page of each (page devices)
