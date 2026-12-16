@@ -26,6 +26,10 @@ export interface ViewStackFacts {
   listPrevOff: number;
   /** The offset of the View pointer in a list node. */
   nodeViewOff: number;
+  /** The class (the vtable word a view stores at +0) of the view the firmware pushes last when it builds its stack at start (HelpBubbleView). The stack grows in passes, so its depth is no sign that it is complete; a VIEW_CHANGED to this class is. */
+  startTopVptr?: number;
+  /** The class of the SETTINGS menu. */
+  settingsVptr?: number;
 }
 
 export interface BootWindowFacts extends ViewStackFacts {
@@ -94,6 +98,8 @@ export function viewStackFactsOf(
     listNextOff: num(ui, 'list_next_off', u),
     listPrevOff: num(ui, 'list_prev_off', u),
     nodeViewOff: num(ui, 'node_view_off', u),
+    ...(ui.start_top_vptr === undefined ? {} : { startTopVptr: num(ui, 'start_top_vptr', u) }),
+    ...(ui.settings_vptr === undefined ? {} : { settingsVptr: num(ui, 'settings_vptr', u) }),
   };
 }
 
