@@ -299,13 +299,13 @@ node_view_off = 8
 help_bubble = 0x402008e8
 # The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
 settings = 0x401ec864
-# MainScreenView, the bottom view of the stack. Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+# MainScreenView, the bottom view of the stack. Seen on the DN2 stack **[D]**.
 main = 0x401e06f0
-# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
-project_menu = 0x401ec67c
-# NameView, the name editor of a project slot. Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Seen on the DN2 stack above the settings menu **[D]**.
+project_menu = 0x401ec718
+# NameView, the name editor of a project slot. Seen on the DN2 stack **[D]**.
 name_editor = 0x40206f78
-# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DN2 stack **[D]**.
 confirm = 0x4020671c
 # MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
 machine_list = 0x401df918
