@@ -1,14 +1,33 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/shot",
-  "implicitDependencies": ["core/services/machines", "core/services/samples", "core/services/fx", "core/ui", "digikit/remote", "core/peer-audio", "dkrt-svc-machines", "dkrt-svc-samples", "dkrt-svc-fx"],
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/services/samples",
+    "core/services/fx",
+    "core/ui",
+    "digikit/remote",
+    "core/peer-audio",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples",
+    "dkrt-svc-fx"
+  ],
   "targets": {
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
       "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm); the pack needs the ColdFire toolchain, which the `test` level has not.",
-      "dependsOn": ["pack"],
-      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
+      "dependsOn": [
+        "pack"
+      ],
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/module-pack-tests.json",
+        {
+          "dependentTasksOutputFiles": "dist/modules/st/shot.dkm",
+          "transitive": false
+        }
+      ],
       "options": {
         "forwardAllArgs": false,
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/shot/",
@@ -19,11 +38,24 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/shot-user-samples.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dt2"],
+        "files": [
+          "tests/shot-user-samples.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dt2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -34,11 +66,22 @@
         ]
       },
       {
-        "files": ["tests/shot-pool-unload.device.test.ts"],
+        "files": [
+          "tests/shot-pool-unload.device.test.ts"
+        ],
         "firmwareOnly": "the audio of a held voice across an unload and a load with the sample pool, and the capacity counts of the real image",
-        "devices": ["dt2"],
+        "devices": [
+          "dt2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -49,11 +92,23 @@
         ]
       },
       {
-        "files": ["tests/shot-pool-planes.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dn2"],
+        "files": [
+          "tests/shot-pool-planes.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dn2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -64,11 +119,25 @@
         ]
       },
       {
-        "files": ["tests/shot-dsp-link.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dn2"],
+        "files": [
+          "tests/shot-dsp-link.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dn2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "test/dyn-fx-gain", "core/services/fx", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/track-select",
+          "test/dyn-fx-gain",
+          "core/services/fx",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "incidental": [
           {
             "module": "digikit/debug",
@@ -79,11 +148,23 @@
         "dksampleWasm": true
       },
       {
-        "files": ["tests/shot-stereo-audio.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dn2"],
+        "files": [
+          "tests/shot-stereo-audio.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dn2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -94,11 +175,24 @@
         ]
       },
       {
-        "files": ["tests/shot-supersede.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dn2"],
+        "files": [
+          "tests/shot-supersede.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dn2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "digikit/remote", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "digikit/remote",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "incidental": [
           {
             "module": "digikit/debug",
@@ -109,11 +203,24 @@
         "dksampleWasm": true
       },
       {
-        "files": ["tests/shot-picker.device.test.ts"],
-        "patchSets": ["sample-tracks"],
-        "devices": ["dt2"],
+        "files": [
+          "tests/shot-picker.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dt2"
+        ],
         "dsp": "sharc",
-        "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -124,10 +231,20 @@
         ]
       },
       {
-        "files": ["tests/smp-turn.device.test.ts"],
-        "devices": { "where": "capabilities.sample_pool", "is": "ddr" },
+        "files": [
+          "tests/smp-turn.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "ddr"
+        },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
-        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -138,10 +255,22 @@
         ]
       },
       {
-        "files": ["tests/smp-turn.device.test.ts"],
-        "devices": { "where": "capabilities.sample_pool", "is": "stock" },
+        "files": [
+          "tests/smp-turn.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "stock"
+        },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
-        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/track-select", "test/stock-pool"],
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug",
+          "test/track-select",
+          "test/stock-pool"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
@@ -156,6 +285,34 @@
           {
             "module": "test/stock-pool",
             "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
+          }
+        ]
+      },
+      {
+        "files": [
+          "tests/spike-dt2.device.test.ts"
+        ],
+        "patchSets": [
+          "sample-tracks"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/shot",
+          "digikit/debug",
+          "test/stock-pool",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "spike"
           }
         ]
       }

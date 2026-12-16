@@ -54,6 +54,7 @@ describeOn('st', 'spike playhead A', () => {
         if (r === 0) round.prof_full = prof;
         round.prof_keys = Object.keys(prof);
         round.paths = prof.paths;
+      round.pcs = (prof.pc_samples ?? []).slice(0, 400);
         round.idle = { idle_pc: prof.idle_pc, host_ns: prof.host_ns, icount: prof.icount };
         round.prof = r === 0 ? undefined : { ...prof, pc_samples: undefined, raw: undefined };
         await rpc(session, 'cf.profile', { enable: false, core: 'main' });
