@@ -77,16 +77,18 @@ impl FolderState {
         }
     }
 
-    /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out.
-    pub(super) fn mirror_tick(&mut self, engine: &Engine) {
+    /// Once per pass of the run loop: the card's write count, and the pass itself when the quiet period has run out, or at once while the guest stands still (`carding`: a worker has the floor).
+    pub(super) fn mirror_tick(&mut self, engine: &Engine, carding: bool) {
         let Some(writes) = engine.card_write_count() else {
             return;
         };
-        let now = Instant::now();
+        let Some(now) = engine.emulated_ms() else {
+            return;
+        };
         let due = match self.mirror_mut() {
             Some(m) => {
                 m.note_writes(writes, now);
-                m.due(now)
+                m.due(now, engine.wants_chunk(carding), wall_ms())
             }
             None => false,
         };
@@ -97,7 +99,7 @@ impl FolderState {
 
     /// Mirror the store now. The outcome is kept for `card.folder`.
     pub(super) fn mirror_pass(&mut self, engine: &Engine) -> Result<(), String> {
-        let now = Instant::now();
+        let now = engine.emulated_ms().unwrap_or(0);
         let Some(dir) = self.mirror().map(|m| m.dir.clone()) else {
             return Err("no folder is set for the module store".into());
         };
@@ -129,7 +131,7 @@ impl FolderState {
         })();
         let result = outcome.as_ref().map(|_| ()).map_err(Clone::clone);
         if let Some(m) = self.mirror_mut() {
-            m.done(outcome, now);
+            m.done(outcome, now, wall_ms());
         }
         result
     }
@@ -156,7 +158,8 @@ impl Controller {
     }
 
     pub(super) fn mirror_tick(&mut self) {
-        self.folder_state.mirror_tick(&self.engine);
+        let carding = self.card_job.is_some() || self.engine.patch_booting();
+        self.folder_state.mirror_tick(&self.engine, carding);
     }
 
     pub(super) fn mirror_pass(&mut self) -> Result<(), String> {
@@ -171,4 +174,11 @@ impl Controller {
     pub(super) fn loaded_device(&self) -> Option<&'static str> {
         self.engine.loaded_device()
     }
+}
+
+/// The host clock in milliseconds, for the retry of a failed host write.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }

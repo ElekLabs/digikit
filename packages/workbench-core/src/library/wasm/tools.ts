@@ -32,14 +32,14 @@ export class PatchkitFailure extends Error {
 
 /** What a module's Workbench declaration (`workbench.toml`, `workbench/*.proto`) adds to its build (`pk_workbench_files`). */
 export interface WorkbenchFiles {
-  /** The generated C files by name (`workbench_descriptor.h`, `workbench_queries.h` and `.c`), which go into the module's `build/gen/`. */
+  /** The generated C files by name (`workbench_descriptor.h`, `workbench_queries.h` and `.c`, the generators' parameters, wrappers and table), which go into the module's `build/gen/`. */
   files: Record<string, string>;
   /** The least runtime the declaration needs; the pack records it. */
   runtime_floor: number;
   /** The descriptor bytes (the protected-window check leaves them out of its scan). */
   descriptor: number[] | null;
-  /** The generated query source, which is compiled with the module's first C object. */
-  query_source: string | null;
+  /** The generated C sources (the query source, the generators' wrappers and table), which are compiled with the module's first C object. */
+  sources: string[];
 }
 
 /** What a module's sources take from the glyph data (`pk_glyph_uses`). */
@@ -64,7 +64,7 @@ export interface PatchkitTools {
   dkmodFiles(dkmod: Uint8Array): Map<string, Uint8Array>;
   /** The text of `build/gen/module_ids.h` for a manifest (empty when the module has none). */
   moduleIds(manifest: string, id: string): string;
-  /** The generated Workbench files of the package, made from its `workbench.toml` and `workbench/*.proto`; null when it has neither. */
+  /** The generated Workbench files of the package, made from its `workbench.toml`, `workbench/*.proto` and the generator folders; null when it has none. */
   workbench(dkmod: Uint8Array): WorkbenchFiles | null;
   /** What the sources (their text by path below the module folder) take from the glyph data. */
   glyphUses(files: Record<string, string>): GlyphUses;
@@ -78,6 +78,8 @@ export interface PatchkitTools {
   pack(
     bundle: {
       ports: never[];
+      /** The `module.toml` texts of the repository's modules: the ids a module may require (`knownManifests` in module-build.ts). */
+      known: string[];
       modules: {
         manifest: string;
         files: Record<string, string>;

@@ -90,48 +90,62 @@ export function fitShape(samples: readonly Sample[], shape: (phase: number) => n
   const lo = Math.min(...vs);
   const hi = Math.max(...vs);
   if (hi === lo) return { err: 1, f: 0, phi: 0 };
-  const u = vs.map((v) => (v - lo) / (hi - lo));
+  const u = Float64Array.from(vs, (v) => (v - lo) / (hi - lo));
   const table = Array.from({ length: PHASES }, (_, k) => shape(Math.floor((k / PHASES) * 2 ** 32) >>> 0));
   const tlo = Math.min(...table);
   const thi = Math.max(...table);
-  const e = table.map((x) => (thi === tlo ? 0 : (x - tlo) / (thi - tlo)));
+  const e = Float64Array.from(table, (x) => (thi === tlo ? 0 : (x - tlo) / (thi - tlo)));
   const t0 = samples[0]!.t;
-  const dt = samples.map((s) => s.t - t0);
+  const dt = Float64Array.from(samples, (s) => s.t - t0);
   // the error leaves out the worst `dropped` samples: a sample on an edge of SQR or SAW (a read within the jitter of the tick) is wrong by a whole swing
   const dropped = Math.floor(dt.length * DROP_FRACTION);
-  const errAt = (f: number, phi: number): number => {
+  const worst = new Float64Array(dropped);
+  const kept = dt.length - dropped;
+  /**
+   * The sum of the squared differences without the worst `dropped`, or any value at or above `bound` once the sum has reached it (it only grows with more samples, so
+   * such a point cannot beat the best so far: the search finds the same minimum with the same arithmetic, it only stops summing early).
+   */
+  const sumAt = (f: number, phi: number, bound: number): number => {
     let sum = 0;
-    const worst = Array.from({ length: dropped }, () => 0);
+    worst.fill(0);
+    let floor = 0; // the smallest of the dropped: a square at or below it leaves the dropped as they are
     for (let n = 0; n < dt.length; n++) {
       const cycle = phi + f * dt[n]!;
       const k = Math.floor((cycle - Math.floor(cycle)) * PHASES) % PHASES;
       const d = u[n]! - e[k]!;
       let sq = d * d;
-      for (let j = 0; j < dropped; j++)
-        if (sq > worst[j]!) {
-          const keep = worst[j]!;
-          worst[j] = sq;
-          sq = keep;
-        }
+      if (sq > floor) {
+        for (let j = 0; j < dropped; j++)
+          if (sq > worst[j]!) {
+            const keep = worst[j]!;
+            worst[j] = sq;
+            sq = keep;
+          }
+        floor = worst[0]!;
+        for (let j = 1; j < dropped; j++) if (worst[j]! < floor) floor = worst[j]!;
+      }
       sum += sq;
+      if (sum >= bound) return sum;
     }
-    return Math.sqrt(sum / (dt.length - dropped));
+    return sum;
   };
   let best: Fit = { err: Infinity, f: 0, phi: 0 };
+  let bestSum = Infinity;
+  const consider = (f: number, phi: number): void => {
+    const sum = sumAt(f, phi, bestSum);
+    if (sum < bestSum) {
+      bestSum = sum;
+      best = { err: Math.sqrt(sum / kept), f, phi };
+    }
+  };
   for (let r = 0; r < FIT_RATES; r++) {
     const f = FIT_CYCLES_PER_MS[0] * (FIT_CYCLES_PER_MS[1] / FIT_CYCLES_PER_MS[0]) ** (r / (FIT_RATES - 1));
-    for (let o = 0; o < FIT_OFFSETS; o++) {
-      const err = errAt(f, o / FIT_OFFSETS);
-      if (err < best.err) best = { err, f, phi: o / FIT_OFFSETS };
-    }
+    for (let o = 0; o < FIT_OFFSETS; o++) consider(f, o / FIT_OFFSETS);
   }
   const centre = best.f;
   for (let s = -REFINE_STEPS; s <= REFINE_STEPS; s++) {
     const f = centre * (1 + s * REFINE_STEP);
-    for (let o = 0; o < REFINE_OFFSETS; o++) {
-      const err = errAt(f, o / REFINE_OFFSETS);
-      if (err < best.err) best = { err, f, phi: o / REFINE_OFFSETS };
-    }
+    for (let o = 0; o < REFINE_OFFSETS; o++) consider(f, o / REFINE_OFFSETS);
   }
   return best;
 }

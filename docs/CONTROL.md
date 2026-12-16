@@ -81,7 +81,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `mem.cf.write {addr, hex}` | | `call` |
 | `dev.reload {modules_dir?, swap_modules?, auto_no?, build?}` | | `call`; `mise run dk:dev` |
 | `runtime.maps {modules_dir?}` | | `call`; the workbench Log |
-| `card.overlay`, `card.export`, `card.load`, `card.status`, `card.folder`, `card.device_folder`, `card.sync`, `card.reset_overlay` | | `call` |
+| `card.overlay`, `card.export`, `card.load`, `card.status`, `card.folder`, `card.device_folder`, `card.sync`, `card.mirror_hold`, `card.reset_overlay` | | `call` |
 | `job.cancel` | | `call` |
 | `midi.in`, `midi.out` | `midi_in`, `midi_out` | `call` |
 | `midi.usb.in`, `midi.usb.out` | `usb_in`, `usb_out` | `call` |
@@ -352,7 +352,7 @@ running device's pending mirror pass into its own folder before the next device'
 `next_folder`: what the next load uses; `reload_needed`: `next_folder` is not `folder` yet. `card.folder_set {dir?, device?}` saves the choice for the loaded (or the named)
 device and returns `card.folder`'s answer; no `dir` goes back to `plus_drive/<device>/`. A device without a path filesystem (the DN2) mirrors to the new folder at once (files of the
 new folder that differ from the card's store are replaced, the old ones go to the backup); a device whose card is built from the folder (the DT2) takes it at the next load
-(`restart` builds the card again from the folder in use). `card.sync` mirrors now and returns the same as `card.folder`. `card.device_folder {device}` returns `{folder}`: the folder a load of that device builds its card from (the choice, the launcher's, else `plus_drive/<device>/`), null when it is missing or holds nothing the card takes; the desktop seeds the card of a new workspace from it. Details: docs/plans/card-folder.md.
+(`restart` builds the card again from the folder in use). `card.sync` mirrors now and returns the same as `card.folder`. The mirror passes on its own when the quiet period (emulated time) has run out, or at once while the guest stands still (paused or not running); `card.mirror_hold {hold}` stops those passes until released, for a test that must see a change waiting (a device switch, `card.sync` and quit still flush). The hold belongs to the connection that set it: it is released when that connection closes, and a load or soft reset clears it. A pass whose host write failed (a full disk, a locked folder) is tried again on a wall-time backoff (1 s doubling to 30 s, 8 passes), paused or not; a pass that could not read the guest's store waits for the guest to run. `card.device_folder {device}` returns `{folder}`: the folder a load of that device builds its card from (the choice, the launcher's, else `plus_drive/<device>/`), null when it is missing or holds nothing the card takes; the desktop seeds the card of a new workspace from it. Details: docs/plans/card-folder.md.
 
 `card.load {dir, sync?, export_out?}` builds a card from `dir` (a `plus_drive/dt2/`-style folder: docs/SAMPLES.md) and also records `dir` as the card's +Drive folder. The same holds for a card given at start with `--card-image` and `--card-folder` (`mise run workbench` passes both; `sync` is on unless `--no-card-sync`). `card.export` and the quit export use the running device's `[card]` layout (found by the base firmware's hash). `card.export {dir?, out?, prune?}` brings
 that folder (or `dir`) up to date with what the firmware wrote to the card: files of the path filesystem by name in the
