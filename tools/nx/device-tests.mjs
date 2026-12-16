@@ -617,7 +617,7 @@ export const testOnlyNodes = (
         services: serviceLeaves(byId),
         serviceIds: services,
         foundations: foundations(),
-        proves: (file) => isProverFile(provers, config.name, file),
+        proves: (test) => isProverFile(provers, config.name, test),
         base: workspaceRoot,
         buildGuard: (run) => guard.has(`${config.name}:${run}`),
       },
