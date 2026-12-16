@@ -50,6 +50,7 @@ import {
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
+import { shadowLine, shadowRecord, shadowSelection } from './tia/shadow.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -786,17 +787,30 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
   if (recordTo)
     try {
-      writeSelection(
-        recordTo,
-        selectionRecord({
-          meta: runMeta(root, { base, level, wide, allDevices }),
-          selection,
-          picked,
-          ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
-          basicDeviceRuns: picked.basicDeviceRuns,
-          skipped,
-        }),
-      );
+      const record = selectionRecord({
+        meta: runMeta(root, { base, level, wide, allDevices }),
+        selection,
+        picked,
+        ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
+        basicDeviceRuns: picked.basicDeviceRuns,
+        skipped,
+      });
+      // Test impact analysis in shadow mode (docs/plans/test-impact-analysis.md): computed beside the selection and recorded, never acted on.
+      try {
+        const shadow = shadowSelection({
+          root,
+          selected: record.deviceRuns,
+          basic: picked.basicDeviceRuns,
+          universe: projects.flatMap((p) =>
+            p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
+          ),
+        });
+        record.tia = shadowRecord(shadow);
+        console.log(shadowLine(shadow, record.deviceRuns.length));
+      } catch (e) {
+        console.log(`tia (shadow) failed: ${e.message}`);
+      }
+      writeSelection(recordTo, record);
     } catch (e) {
       console.log(`selection record not written: ${e.message}`);
     }

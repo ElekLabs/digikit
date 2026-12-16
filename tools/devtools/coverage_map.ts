@@ -5,7 +5,7 @@
 //
 //   node tools/devtools/coverage_map.ts [DIR...] [--out DIR]
 //
-// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map`. The map is updated per test:
+// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map/<worktree name>` (tools/nx/tia/map-files.mjs: `out/` is shared by the lanes, so each keeps its own map). The map is updated per test:
 // a test this run recorded gets its entry replaced, a test it did not (a failed or partial gate, a cached task that holds no coverage) keeps the
 // entry it had, and an entry is dropped only when its test file no longer exists in the repository. The code of the first boot and init is in a map
 // only when the test's load missed the snapshot (`start_used: cold`); a restored start records what runs after it.
@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { mapDir } from '../nx/tia/map-files.mjs';
 import { CliArgs } from './coverage/cli-args.ts';
 import { deviceLines } from './coverage/device-lines.ts';
 import { ensureLineTables } from './coverage/line-tables.ts';
@@ -21,7 +22,7 @@ import { reportTools } from './coverage/tools.ts';
 
 const root = fs.realpathSync(path.resolve(import.meta.dirname, '../..'));
 const args = new CliArgs(process.argv.slice(2));
-const out = path.resolve(root, args.option('--out', 'out/coverage-map'));
+const out = path.resolve(root, args.option('--out', mapDir(root)));
 const dirs = (args.rest.length ? args.rest : ['dist/coverage']).map((d) => path.resolve(root, d));
 const maps = path.resolve(root, 'dist/modules');
 
