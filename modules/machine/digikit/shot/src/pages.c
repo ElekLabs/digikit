@@ -8,12 +8,16 @@
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
 enum {
-    PLOT_ROWS = 37,
+    LABEL_ROW =
+        47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
     PLOT_GAP = 1,
     ZOOM_ROWS = 9,
-    ZOOM_X = 43,
-    ZOOM_W = 49
-}; /* page 2: the plot's rows (6 above it free), a gap, then the zoom strip; the zoom readout sits at column 43 of it */
+    PLOT_ROWS = LABEL_ROW - ZOOM_ROWS - PLOT_GAP, /* the plot's rows (6 above it free) */
+    ZOOM_CENTRE_X =
+        67, /* the zoom readout is an odd box centred on this column of the canvas (the stock rounding of the centred pair) */
+    ZOOM_W = 49,
+    ZOOM_X = ZOOM_CENTRE_X - ZOOM_W / 2
+};
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -42,9 +46,7 @@ static void text_centered(const dk_canvas *canvas, int centre2, int y, const cha
     canvas->text(canvas, left, y, s);
 }
 
-/* Canvas row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row (y 47 covers rows 47..52). */
-#define MARK_ROW 47
-
+/* The underline sits on the row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row. */
 static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned value, int underline)
 {
     char text[12];
@@ -58,7 +60,7 @@ static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned va
     if (underline) {
         int w = text_width(at);
         int left = (centre2 - (w ? w - 1 : 0)) / 2;
-        canvas->fill_rect(canvas, left, MARK_ROW, left + w - 1, MARK_ROW, 1);
+        canvas->fill_rect(canvas, left, LABEL_ROW - 1, left + w - 1, LABEL_ROW - 1, 1);
     }
 }
 
@@ -101,17 +103,18 @@ enum {
         1, /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
     CELL_SLOT = 3,
     TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
-    TUNE_CLEAR_X = 1,         /* the columns each replaced glyph clears, from its cell's box */
-    TUNE_CLEAR_W = 23,
-    PLAY_X = 4, /* the loop mark's left column and centre row in its cell */
+    TUNE_CLEAR_X =
+        1, /* the columns each replaced glyph clears, from its cell's box (cell widths less the columns kept) */
+    TUNE_CLEAR_W = DK_PARAM_CELL_W - 2,
+    PLAY_X = 4, /* the loop mark's left column and centre row in its cell (measured) */
     PLAY_Y = 7,
     PLAY_CLEAR_X = -1,
-    PLAY_CLEAR_W = 24,
+    PLAY_CLEAR_W = DK_PARAM_CELL_W - 1,
     SLOT_X = -1, /* the slot sprite, one column left of its cell's box */
     SLOT_CLEAR_X = -1,
-    SLOT_CLEAR_W = 23,
-    CLEAR_ROWS = DK_PARAM_KNOB_H +
-                 3 /* the rows a replaced glyph clears: the knob box and the rows under it */
+    SLOT_CLEAR_W = DK_PARAM_CELL_W - 2,
+    CLEAR_ROWS =
+        DK_PARAM_TEXT_Y + 1 /* the rows a replaced glyph clears: down to the label's first row */
 };
 
 /* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
