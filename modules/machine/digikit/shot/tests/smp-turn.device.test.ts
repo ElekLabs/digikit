@@ -16,7 +16,7 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, repoRoot, scheduledTurns } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { area, found, glyphById, glyphSet, grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the devices of the default run), as it does on the
@@ -39,16 +39,6 @@ const PAGE_KEY = 'SRC';
 // The overlay (modules/machine/digikit/shot/src/pages.c): the slot cell is the slot icon (`play/slot`) and the slot number to its right, the tune glyph (`widget/tune`) sits in the first
 // cell. Each is found by its own glyph on the screen; the area read for a change is the glyph's place, 22 px wide for the icon with a two-digit number.
 const SLOT_AREA = { w: 22, h: 17 } as const;
-
-/** The one place of the glyph `id` (its first frame, the slot icon, or any frame of the tune glyph) on the screen. */
-function placeOf(screen: boolean[][], id: string, firstFrameOnly: boolean): { x: number; y: number; w: number; h: number } | undefined {
-  const glyph = glyphById(glyphSet(), id);
-  const places = new Set(found(screen, glyph).filter((h) => !firstFrameOnly || h.frame === 0).map((h) => `${h.x},${h.y}`));
-  if (places.size === 0) return undefined;
-  expect(places.size, `one ${id} on the page`).toBe(1);
-  const [x, y] = [...places][0]!.split(',').map(Number);
-  return { x: x!, y: y!, w: glyph.w, h: glyph.h };
-}
 
 for (const device of DEVICES)
   describe(`SHOT SMP turn on the ${device} overlay`, () => {
