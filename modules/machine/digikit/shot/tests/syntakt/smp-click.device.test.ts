@@ -1,4 +1,3 @@
-import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -12,7 +11,8 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { emulatorClock, encoder, waitClock } from '@digi/test-support';
-import { ENCODER, enc } from './overlay-screen.ts';
+import { ENCODER, enc, overlayAt } from './overlay-screen.ts';
+import { onScreen } from './second-page-rig.ts';
 import { afterAll, expect, test } from 'vitest';
 
 // A click on SHOT's SMP encoder (D on every device: the overlay page's binding) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
@@ -83,8 +83,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       const closed = viewChanged(watch, (c) => c.view === base.object);
 
       // SHOT's own SRC page, with the encoder click: the pool list opens above the main screen.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       expect(await top(), 'the click opened a view above the main screen').not.toBe(base.object);
       await ui.tap('NO', { holdMs: 40, until: closed });
@@ -109,8 +109,8 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       expect(await top(), 'the click on a stock SRC page opened no list').toBe(base.object);
 
       // A pick: the list, slot 1 (the cursor to the top, one down), the file browser of the store, the file. SMP follows the slot.
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      // TRIG shows the SRC page, whose first page is the SYN page with SHOT's overlay; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (screen) => overlayAt(screen) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the overlay page'));
       await ui.tap(smpPush, { holdMs: 40, until: opened });
       for (let i = 0; i < 20; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);
