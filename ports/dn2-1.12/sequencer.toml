@@ -76,6 +76,28 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pattern_track_flag"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5ba2c
+src = 0x400d9f8a
+len = 4
+sha256 = "cb7a01a2d2a56fd2b829d9c07add07966d576daefe6bf8aaa3c9965bf369377b"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.previous_pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x42c5b9a8
+src = 0x400d9fc4
+len = 4
+sha256 = "0a41def4d75cf0a1983a4ad0a235392359fed73cbd15eb6dd6df438c37ca0a54"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
 name = "cf.sequencer.value.step_list_offset"
 cpu = "cf"
 kind = "value"

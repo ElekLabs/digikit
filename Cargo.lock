@@ -1342,6 +1342,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-input-keys"
+version = "0.1.0"
+
+[[package]]
 name = "dkrt-lifecycle"
 version = "0.1.0"
 dependencies = [
@@ -1533,6 +1537,7 @@ name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkrt-input-keys",
 ]
 
 [[package]]
