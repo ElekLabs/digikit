@@ -1,10 +1,18 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import { emulatorClock, deviceKeys, MS, readViewStack, viewStackFacts, type Device, type StackView } from '../index.ts';
+import {
+  emulatorClock,
+  deviceKeys,
+  MS,
+  readViewStack,
+  viewClassOf,
+  viewStackFacts,
+  type Device,
+  type StackView,
+} from '../index.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
-import { RuntimeViews } from './runtime-views.ts';
 import type { PatchedSession, TestRuntime } from '../device/test-runtime.ts';
 import { recordPhase } from '../emulator/timing.ts';
 
@@ -36,7 +44,6 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
     current = events;
     return events;
   };
-  const observer = new RuntimeViews(dk, session.options.device as Device, async () => current ?? (await listen()));
   return {
     ...ps,
     clock,
@@ -48,8 +55,7 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
       recordWait,
       session,
       readStack ?? views,
-      observer,
+      (name) => viewClassOf(session.options.device as Device, name),
     ),
-    views: observer,
   };
 }

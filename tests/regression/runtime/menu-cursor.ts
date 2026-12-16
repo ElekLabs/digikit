@@ -1,6 +1,5 @@
 import { readTopMenuItems, readTopMenuSelected, viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
-import { viewChanged } from '@digi/test-support/rig/runtime-views';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -44,12 +43,11 @@ export async function moveCursor(rt: CursorRt, row: number, cursor: MenuCursor =
   }
 }
 
-/** Close views with NO until the top view is the main screen: each NO ends on the VIEW_CHANGED that replaces the view that was on top. */
-export async function closeToMain(rt: Pick<TestRuntime, 'session' | 'ui' | 'views'>): Promise<void> {
+/** Close views with NO until the top view is the main screen: each NO ends when the view that was on top is replaced (the firmware's view stack in guest memory). */
+export async function closeToMain(rt: Pick<TestRuntime, 'session' | 'ui'>): Promise<void> {
   const main = viewClassOf(rt.session.options.device as Device, 'main');
-  const watch = await rt.views.watch();
-  for (let top = await watch.current(); top.classId !== main; top = await watch.current()) {
-    const open = top;
-    await rt.ui.tap('NO', { until: viewChanged(watch, (c) => c.oldView === open.object && c.view !== open.object) });
+  for (let top = (await rt.ui.stack())[0]; top?.vptr !== main; top = (await rt.ui.stack())[0]) {
+    if (!top) throw new Error('the view stack is empty');
+    await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view !== top.view, what: 'a view closes on NO' } });
   }
 }
