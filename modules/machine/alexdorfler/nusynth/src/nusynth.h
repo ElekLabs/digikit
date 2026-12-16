@@ -3,12 +3,14 @@
 #ifndef NUSYNTH_H
 #define NUSYNTH_H
 
-/* Words 0 .. 3 sit on knobs B C E F; A stays the stock TUNE, D the firmware's sample slot, H the stock LEV (the part's LEVEL). */
+/* Words 0 .. 5 sit on knobs B C E F G H; A stays the stock TUNE, D the firmware's sample slot. The part's LEVEL is AMP VOL. */
 #define NU_P_OSC 0   /* oscillator 0 .. NU_OSCS - 1: the synthesis types, AUDIO IN, then SAMPLE (NU_OSC_SAMPLE: the track's sample slot, knob D; see the README) */
 #define NU_P_PITCH 1 /* -63 .. +63 (stored + 64): one semitone a step */
 #define NU_P_EDIT 2  /* 0 .. 127: the type's own control */
 #define NU_P_GLIDE 3 /* 0 .. 127: the time a new note's pitch takes to arrive; 0 is none */
-#define NU_P_COUNT 4
+#define NU_P_IFX 4   /* the insert effect 0 .. NU_IFXS - 1 in the original's order, 0 is off */
+#define NU_P_IEDIT 5 /* 0 .. 127: the insert effect's own control; an EQ is flat at 64 */
+#define NU_P_COUNT 6
 
 #define NU_OSCS 57
 #define NU_OSC_SAMPLE 56
@@ -17,5 +19,9 @@
 #define NU_D_PITCH 64
 #define NU_D_EDIT 0
 #define NU_D_GLIDE 0
+#define NU_D_IFX 0
+#define NU_D_IEDIT 64
+
+#define NU_IFXS 39
 
 #endif

@@ -29,10 +29,13 @@
               "param": "glide",
               "slot": 5
             },
-            null,
             {
-              "slot": 7,
-              "stock": 209
+              "param": "insert_fx",
+              "slot": 6
+            },
+            {
+              "param": "insert_edit",
+              "slot": 7
             }
           ],
           "level": 10,
@@ -90,6 +93,26 @@
         "name": "Glide",
         "short": "GLID",
         "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 0,
+        "id": "insert_fx",
+        "max": 9728,
+        "min": 0,
+        "name": "Insert FX",
+        "short": "IFX",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 16384,
+        "id": "insert_edit",
+        "max": 32512,
+        "min": 0,
+        "name": "Insert Edit",
+        "short": "IEDT",
+        "slot": 7,
         "template": 204
       }
     ]

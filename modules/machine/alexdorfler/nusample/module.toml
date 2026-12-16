@@ -41,7 +41,7 @@ sample_records = "_dv_strk_rec"
 extra_services = ["samples"]
 
 [uses.dt2]
-"machines.param_rows" = 4
+"machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 588
-"machines.voice_cost" = 8786
+"core.arena" = 748
+"machines.voice_cost" = 10730

@@ -2154,3 +2154,1397 @@ cents = 5.0
 kind = "peak"
 blocks = [100, 120]
 min = 0.1
+
+# The insert effects (gen/ifx.s.in of the Freesynth module): IFX << 8 and its EDIT << 8. The rig has no song: the tempo types run at 120 BPM (a quarter note is 750 blocks).
+
+[[case]]
+name = "IFX off: the sine is untouched"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 0, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.003
+blocks = [4, 64]
+
+[[case]]
+name = "IFX PUNCH: the start of the note is louder than the rest"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 256, insert_edit = 32512 }
+blocks = 128
+[[case.check]]
+kind = "peak"
+blocks = [2, 30]
+min = 0.6
+[[case.check]]
+kind = "peak"
+blocks = [100, 128]
+max = 0.3
+
+[[case]]
+name = "IFX OVERDRIVE at 0 keeps the level"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 512, insert_edit = 0 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.2
+max = 0.25
+
+[[case]]
+name = "IFX DISTORTION at 127 is a square of the same peak: third harmonic a third"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 768, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.3
+max = 0.4
+[[case.check]]
+kind = "tone"
+freq = 1320
+amp = 0.149
+tol = 0.02
+blocks = [4, 64]
+
+[[case]]
+name = "IFX DECIMATOR at 127 holds at 750 Hz: 440 Hz folds to 310 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 1024, insert_edit = 32512 }
+blocks = 154
+[[case.check]]
+kind = "tone"
+freq = 310
+amp = 0.14
+tol = 0.04
+blocks = [4, 154]
+
+[[case]]
+name = "IFX RING MOD at 0: 440 Hz becomes 420 and 460 Hz"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 1536, insert_edit = 0 }
+blocks = 154
+[[case.check]]
+kind = "tone"
+freq = 420
+amp = 0.118
+tol = 0.01
+blocks = [4, 154]
+[[case.check]]
+kind = "tone"
+freq = 460
+amp = 0.118
+tol = 0.01
+blocks = [4, 154]
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0
+tol = 0.01
+blocks = [4, 154]
+
+[[case]]
+name = "IFX SUSTAINER at 127 lifts the note to half of full scale and never above"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 1792, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.4
+[[case.check]]
+kind = "peak"
+max = 0.51
+
+[[case]]
+name = "IFX LIMITER at 127 lifts the note to half of full scale and never above"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2048, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.4
+[[case.check]]
+kind = "peak"
+max = 0.51
+
+[[case]]
+name = "IFX LOW EQ at 64 is flat"
+devices = ["dt2"]
+[[case.step]]
+note = 33
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2304, insert_edit = 16384 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.2
+max = 0.26
+
+[[case]]
+name = "IFX LOW EQ at 127 lifts its band about 12 dB"
+devices = ["dt2"]
+[[case.step]]
+note = 33
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2304, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.6
+max = 1.0
+
+[[case]]
+name = "IFX LOW EQ at 127 leaves the rest"
+devices = ["dt2"]
+[[case.step]]
+note = 93
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2304, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.2
+max = 0.3
+
+[[case]]
+name = "IFX MID EQ at 64 is flat"
+devices = ["dt2"]
+[[case.step]]
+note = 84
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2560, insert_edit = 16384 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.2
+max = 0.26
+
+[[case]]
+name = "IFX MID EQ at 127 lifts its band about 12 dB"
+devices = ["dt2"]
+[[case.step]]
+note = 84
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2560, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.6
+max = 1.0
+
+[[case]]
+name = "IFX MID EQ at 127 leaves the rest"
+devices = ["dt2"]
+[[case.step]]
+note = 24
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2560, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.2
+max = 0.3
+
+[[case]]
+name = "IFX HIGH EQ at 64 is flat"
+devices = ["dt2"]
+[[case.step]]
+note = 117
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2816, insert_edit = 16384 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [4, 64]
+min = 0.2
+max = 0.26
+
+[[case]]
+name = "IFX HIGH EQ at 127 lifts its band about 12 dB"
+devices = ["dt2"]
+[[case.step]]
+note = 117
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2816, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.6
+max = 1.0
+
+[[case]]
+name = "IFX HIGH EQ at 127 leaves the rest"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 2816, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+min = 0.2
+max = 0.3
+
+[[case]]
+name = "IFX LPF at 64 takes the top, HPF keeps it"
+devices = ["dt2"]
+[[case.step]]
+note = 117
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 3584, insert_edit = 16384 }
+blocks = 64
+[[case.step]]
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 3840, insert_edit = 16384 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [30, 64]
+max = 0.03
+[[case.check]]
+kind = "peak"
+blocks = [90, 128]
+min = 0.2
+
+[[case]]
+name = "IFX HPF at 64 takes the bottom, LPF keeps it"
+devices = ["dt2"]
+[[case.step]]
+note = 33
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 3840, insert_edit = 16384 }
+blocks = 64
+[[case.step]]
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 3584, insert_edit = 16384 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [30, 64]
+max = 0.03
+[[case.check]]
+kind = "peak"
+blocks = [90, 128]
+min = 0.2
+
+[[case]]
+name = "IFX DELAY 1/16 comes in after a sixteenth"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 5376, insert_edit = 32512 }
+blocks = 370
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.003
+blocks = [4, 180]
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.4
+tol = 0.04
+blocks = [200, 370]
+
+[[case]]
+name = "IFX ROLLER 1/32 comes in after a thirty-second, 440 Hz in antiphase"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 5632, insert_edit = 32512 }
+blocks = 180
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.003
+blocks = [4, 90]
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.084
+tol = 0.02
+blocks = [100, 180]
+
+[[case]]
+name = "IFX PHASER MAN: the first notch is near 475 Hz at 64 and far above at 127"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 8448, insert_edit = 16384 }
+blocks = 64
+[[case.step]]
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 8448, insert_edit = 32512 }
+blocks = 64
+[[case.check]]
+kind = "peak"
+blocks = [20, 64]
+max = 0.08
+[[case.check]]
+kind = "peak"
+blocks = [90, 128]
+min = 0.25
+
+[[case]]
+name = "IFX OFF BEATER at 127 is silent on the beat and open off it"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 8960, insert_edit = 32512 }
+blocks = 740
+[[case.check]]
+kind = "peak"
+blocks = [4, 180]
+max = 0.001
+[[case.check]]
+kind = "peak"
+blocks = [200, 370]
+min = 0.2
+[[case.check]]
+kind = "peak"
+blocks = [382, 560]
+max = 0.001
+[[case.check]]
+kind = "peak"
+blocks = [580, 740]
+min = 0.2
+
+[[case]]
+name = "IFX PUMPER at 127 swells back over a quarter note"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 9216, insert_edit = 32512 }
+blocks = 740
+[[case.check]]
+kind = "peak"
+blocks = [0, 20]
+max = 0.03
+[[case.check]]
+kind = "peak"
+blocks = [360, 380]
+min = 0.15
+max = 0.2
+[[case.check]]
+kind = "peak"
+blocks = [720, 740]
+min = 0.22
+
+[[case]]
+name = "IFX SLICER at 64 cuts sixteenths"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 9728, insert_edit = 16384 }
+blocks = 370
+[[case.check]]
+kind = "peak"
+blocks = [4, 90]
+min = 0.2
+[[case.check]]
+kind = "peak"
+blocks = [110, 180]
+max = 0.001
+[[case.check]]
+kind = "peak"
+blocks = [192, 280]
+min = 0.2
+
+[[case]]
+name = "IFX DELAY 1/4 passes the note"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 4608, insert_edit = 32512 }
+blocks = 16
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.006
+blocks = [4, 16]
+
+[[case]]
+name = "IFX DELAY 3/16 passes the note"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 4864, insert_edit = 32512 }
+blocks = 16
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.006
+blocks = [4, 16]
+
+[[case]]
+name = "IFX DELAY 1/8 passes the note"
+devices = ["dt2"]
+[[case.step]]
+note = 69
+vel = 127
+params = { oscillator = 1024, pitch = 16384, edit = 0, glide = 0, insert_fx = 5120, insert_edit = 32512 }
+blocks = 16
+[[case.check]]
+kind = "tone"
+freq = 440
+amp = 0.236
+tol = 0.006
+blocks = [4, 16]
+
+[[case]]
+name = "IFX BIT CRUSHER, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1280, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX BIT CRUSHER, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1280, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RADIO EQ, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3072, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RADIO EQ, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3072, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX EXCITER, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3328, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX EXCITER, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3328, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX BAND PLUS, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4096, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX BAND PLUS, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4096, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX TALK FILTER, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4352, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX TALK FILTER, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4352, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX ONE DELAY, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5888, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX ONE DELAY, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5888, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX SHORT DELAY, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6144, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX SHORT DELAY, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6144, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RING DELAY 1, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6400, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RING DELAY 1, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6400, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RING DELAY 2, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6656, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX RING DELAY 2, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6656, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX CHORUS, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6912, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX CHORUS, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6912, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER LFO, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7168, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER LFO, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7168, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER +, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7424, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER +, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7424, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER -, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7680, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX FLANGER -, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7680, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX PHASER LFO 1, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7936, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX PHASER LFO 1, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7936, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX PHASER LFO 2, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8192, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX PHASER LFO 2, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8192, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX TREMOLO, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8704, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX TREMOLO, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8704, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX REPEATER, EDIT 0: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9472, insert_edit = 0 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "IFX REPEATER, EDIT 127: sounds, stays bounded, fits the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9472, insert_edit = 32512 }
+blocks = 96
+[[case.check]]
+kind = "peak"
+blocks = [4, 96]
+min = 0.02
+[[case.check]]
+kind = "no-clip"
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140
+
+[[case]]
+name = "a walk through the insert effects stays finite and bounded, in the budget"
+devices = ["dt2"]
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 0, insert_edit = 0 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1792, insert_edit = 13568 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3584, insert_edit = 27136 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5376, insert_edit = 7936 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7168, insert_edit = 21504 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8960, insert_edit = 2304 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 768, insert_edit = 15872 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2560, insert_edit = 29440 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4352, insert_edit = 10240 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6144, insert_edit = 23808 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7936, insert_edit = 4608 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9728, insert_edit = 18176 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1536, insert_edit = 31744 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3328, insert_edit = 12544 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5120, insert_edit = 26112 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6912, insert_edit = 6912 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8704, insert_edit = 20480 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 512, insert_edit = 1280 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2304, insert_edit = 14848 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4096, insert_edit = 28416 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5888, insert_edit = 9216 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7680, insert_edit = 22784 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9472, insert_edit = 3584 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1280, insert_edit = 17152 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3072, insert_edit = 30720 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4864, insert_edit = 11520 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6656, insert_edit = 25088 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8448, insert_edit = 5888 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 256, insert_edit = 19456 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2048, insert_edit = 256 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3840, insert_edit = 13824 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5632, insert_edit = 27392 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7424, insert_edit = 8192 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9216, insert_edit = 21760 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1024, insert_edit = 2560 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2816, insert_edit = 16128 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4608, insert_edit = 29696 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6400, insert_edit = 10496 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8192, insert_edit = 24064 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 0, insert_edit = 4864 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1792, insert_edit = 18432 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3584, insert_edit = 32000 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5376, insert_edit = 12800 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7168, insert_edit = 26368 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8960, insert_edit = 7168 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 768, insert_edit = 20736 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2560, insert_edit = 1536 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4352, insert_edit = 15104 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6144, insert_edit = 28672 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7936, insert_edit = 9472 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9728, insert_edit = 23040 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1536, insert_edit = 3840 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3328, insert_edit = 17408 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5120, insert_edit = 30976 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6912, insert_edit = 11776 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8704, insert_edit = 25344 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 512, insert_edit = 6144 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2304, insert_edit = 19712 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4096, insert_edit = 512 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5888, insert_edit = 14080 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7680, insert_edit = 27648 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9472, insert_edit = 8448 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1280, insert_edit = 22016 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3072, insert_edit = 2816 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4864, insert_edit = 16384 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6656, insert_edit = 29952 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8448, insert_edit = 10752 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 256, insert_edit = 24320 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2048, insert_edit = 5120 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 3840, insert_edit = 18688 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 5632, insert_edit = 32256 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 7424, insert_edit = 13056 }
+blocks = 6
+[[case.step]]
+note = 57
+vel = 127
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 9216, insert_edit = 26624 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 1024, insert_edit = 7424 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 2816, insert_edit = 20992 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 4608, insert_edit = 1792 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 6400, insert_edit = 15360 }
+blocks = 6
+[[case.step]]
+params = { oscillator = 0, pitch = 16384, edit = 0, glide = 0, insert_fx = 8192, insert_edit = 28928 }
+blocks = 6
+[[case.check]]
+kind = "finite"
+[[case.check]]
+kind = "peak"
+max = 1.5
+[[case.check]]
+kind = "instructions"
+of = "steady"
+max = 12140

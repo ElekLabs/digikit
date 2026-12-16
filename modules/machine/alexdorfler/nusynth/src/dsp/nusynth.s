@@ -20,7 +20,7 @@
 //   35 the base pitch in octaves   40 sync ratio   41 pulse width   42 fold gain   43 output pointer
 //   44-49 the PCM reader's cursor (start, end, index, fraction, rate Q16.16, done; byte 176)   50 the pool entry's token
 //   (0: none, the PCM types are silent)   51 its plane base   52 its frames   53 its rate in Hz   54 its pool index
-//   64 .. 63 + W the comb line (W = 16 words: a machine without a comb type keeps a short one)
+//   64 .. 63 + W the comb line (W = 48 words: a machine without a comb type keeps a short one)
 //   64 + W the last pitch, 65 + W its valid flag: kept over note-ons for GLIDE
 //   66 + W .. 97 + W the PCM block (byte FS_PCM_BUF), written before it is read in every block
 // Loop registers: I0 the output, I3 the state, F9 the gain, F11 1.0, F7 0.0; each type's body runs once per sample and
@@ -28,16 +28,18 @@
 
 #include "dk_machine.inc"
 #include "dsp/util/recip.inc"
+#include "dsp/util/exp2.inc"
+#include "dsp/util/tan.inc"
 #include "dsp/contract/call.inc"
 #include "dsp/sample/float.inc"
 #include "dsp/sample/pcm16.inc"
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
 
-#define FS_STATE_CLEAR 320
-#define FS_STATE_BYTES 456
+#define FS_STATE_CLEAR 448
+#define FS_STATE_BYTES 2632
 #define FS_PCM_CURSOR 176
-#define FS_PCM_BUF 328
+#define FS_PCM_BUF 456
 
 // I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
 #define FS_POOL_PTRS \
@@ -58,6 +60,7 @@
 .EXTERN _dv_exp2;
 .EXTERN _dv_strk_rec;
 .EXTERN _dv_strk_ctl;
+.EXTERN _dv_frame_hw;
 
 _nusynth_render:
     I3 = R4;                              // the state
@@ -185,6 +188,11 @@ _nusynth_render:
     DM(24, I3) = R3;
     R0 = DM(DK_IN_W_OUT, I2);
     I0 = R0;                              // kept by every setup and body
+    DM(57, I3) = R0;                      // for the insert effect: the block, IFX and its EDIT
+    R0 = DM(4, I1);
+    DM(58, I3) = R0;
+    R0 = DM(5, I1);
+    DM(59, I3) = R0;
 
     // ---- the type's setup, then its block loop ----
     R0 = DM(31, I3);
@@ -825,7 +833,7 @@ _fs_r_wform:
         NOP;
         NOP;
 _fs_l_wform: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_dual:
     LCNTR = DK_BLOCK, DO _fs_l_dual UNTIL LCE;
         CALL _fs_b_dual;
@@ -835,7 +843,7 @@ _fs_r_dual:
         NOP;
         NOP;
 _fs_l_dual: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_chord:
     LCNTR = DK_BLOCK, DO _fs_l_chord UNTIL LCE;
         CALL _fs_b_chord;
@@ -845,7 +853,7 @@ _fs_r_chord:
         NOP;
         NOP;
 _fs_l_chord: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_unison:
     LCNTR = DK_BLOCK, DO _fs_l_unison UNTIL LCE;
         CALL _fs_b_unison;
@@ -855,7 +863,7 @@ _fs_r_unison:
         NOP;
         NOP;
 _fs_l_unison: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_ring:
     LCNTR = DK_BLOCK, DO _fs_l_ring UNTIL LCE;
         CALL _fs_b_ring;
@@ -865,7 +873,7 @@ _fs_r_ring:
         NOP;
         NOP;
 _fs_l_ring: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_sync:
     LCNTR = DK_BLOCK, DO _fs_l_sync UNTIL LCE;
         CALL _fs_b_sync;
@@ -875,7 +883,7 @@ _fs_r_sync:
         NOP;
         NOP;
 _fs_l_sync: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_vpm:
     LCNTR = DK_BLOCK, DO _fs_l_vpm UNTIL LCE;
         CALL _fs_b_vpm;
@@ -885,7 +893,7 @@ _fs_r_vpm:
         NOP;
         NOP;
 _fs_l_vpm: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_ws:
     LCNTR = DK_BLOCK, DO _fs_l_ws UNTIL LCE;
         CALL _fs_b_ws;
@@ -895,7 +903,7 @@ _fs_r_ws:
         NOP;
         NOP;
 _fs_l_ws: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_cross:
     LCNTR = DK_BLOCK, DO _fs_l_cross UNTIL LCE;
         CALL _fs_b_cross;
@@ -905,7 +913,7 @@ _fs_r_cross:
         NOP;
         NOP;
 _fs_l_cross: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_add:
     LCNTR = DK_BLOCK, DO _fs_l_add UNTIL LCE;
         CALL _fs_b_add;
@@ -915,7 +923,7 @@ _fs_r_add:
         NOP;
         NOP;
 _fs_l_add: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_formant:
     LCNTR = DK_BLOCK, DO _fs_l_formant UNTIL LCE;
         CALL _fs_b_formant;
@@ -925,7 +933,7 @@ _fs_r_formant:
         NOP;
         NOP;
 _fs_l_formant: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_comb:
     LCNTR = DK_BLOCK, DO _fs_l_comb UNTIL LCE;
         CALL _fs_b_comb;
@@ -935,7 +943,7 @@ _fs_r_comb:
         NOP;
         NOP;
 _fs_l_comb: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_noise:
     LCNTR = DK_BLOCK, DO _fs_l_noise UNTIL LCE;
         CALL _fs_b_noise;
@@ -945,7 +953,7 @@ _fs_r_noise:
         NOP;
         NOP;
 _fs_l_noise: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_pcmcomb:
     LCNTR = DK_BLOCK, DO _fs_l_pcmcomb UNTIL LCE;
         CALL _fs_b_pcmcomb;
@@ -955,7 +963,7 @@ _fs_r_pcmcomb:
         NOP;
         NOP;
 _fs_l_pcmcomb: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_audioin:
     LCNTR = DK_BLOCK, DO _fs_l_audioin UNTIL LCE;
         CALL _fs_b_audioin;
@@ -965,7 +973,7 @@ _fs_r_audioin:
         NOP;
         NOP;
 _fs_l_audioin: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_pcmws:
     LCNTR = DK_BLOCK, DO _fs_l_pcmws UNTIL LCE;
         CALL _fs_b_pcmws;
@@ -975,7 +983,7 @@ _fs_r_pcmws:
         NOP;
         NOP;
 _fs_l_pcmws: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 _fs_r_pcm:
     LCNTR = DK_BLOCK, DO _fs_l_pcm UNTIL LCE;
         CALL _fs_b_pcm;
@@ -985,11 +993,979 @@ _fs_r_pcm:
         NOP;
         NOP;
 _fs_l_pcm: DM(I0, M6) = R4;
-    JUMP _fs_store;
+    JUMP _fs_render_end;
 
+_fs_render_end:
+    JUMP _ix_run;
 _fs_store:
     R0 = DK_OK;
     JUMP (M13, I13);
+
+// ==== the insert effect (Nusynth and Nusample): IFX picks one of 38 types, EDIT is its one control. It runs on the finished block, in place. ====
+// I5 = its words (cleared at note-on and on a change of type), I0 = the block, E = EDIT 0 .. 1, smoothed a quarter of the way per block.
+//   0 the type + 1  1 E  2 write index  3 samples written  4 tick  5 sum  6 last tap  7 this tap  8 LFO phase  9 envelope  10 the block's gain
+//   11 the place in the bar of the tempo types (samples since the note)  12-15 filter states  16 the phaser's last output  17-20 allpass states
+//   21-25 the delay's settings (N, M, dry, input gain, feedback)  26 wet
+// The line: 512 words at byte 584, floats for the swept types, two 16-bit samples a word for the delays.
+// The tempo is halfword 108 of the frame copy, BPM times 120 (docs/findings/195-song-tempo-on-the-dsp.md).
+#define IX_RUN 0
+#define IX_E 1
+#define IX_WR 2
+#define IX_COUNT 3
+#define IX_TICK 4
+#define IX_SUM 5
+#define IX_PREV 6
+#define IX_CUR 7
+#define IX_PH 8
+#define IX_ENV 9
+#define IX_GAIN 10
+#define IX_POS 11
+#define IX_S 12
+#define IX_FB 16
+#define IX_AP 17
+#define IX_N 21
+#define IX_M 22
+#define IX_DRY 23
+#define IX_IN 24
+#define IX_REP 25
+#define IX_WET 26
+
+// Continue with LABEL when the type (R6) is N.
+#define IX_IS(N, LABEL) \
+    R0 = N; \
+    COMP(R6, R0); \
+    IF EQ JUMP LABEL
+
+// The same with R1 as the scratch register.
+#define IX_IS2(N, LABEL) \
+    R1 = N; \
+    COMP(R6, R1); \
+    IF EQ JUMP LABEL
+
+_ix_run:
+    R6 = DM(58, I3);
+    R6 = LSHIFT R6 BY -8;
+    R0 = 38;
+    R6 = MIN(R6, R0);
+    R0 = I3;
+    R1 = 320;
+    R0 = R0 + R1;
+    I5 = R0;
+    R0 = DM(57, I3);
+    I0 = R0;
+    R11 = 0x3f800000;
+    R7 = 0;
+    R0 = DM(59, I3);
+    F8 = FLOAT R0;
+    R1 = 0x38010204;
+    F8 = F8 * F1;
+    F8 = MAX(F8, F7);
+    F8 = MIN(F8, F11);
+    R5 = R6 + 1;
+    R0 = DM(IX_RUN, I5);
+    COMP(R0, R5);
+    IF EQ JUMP _ix_same;
+    I4 = I5;
+    LCNTR = 28, DO _ix_clear UNTIL LCE;
+        NOP;
+        NOP;
+_ix_clear: DM(I4, M6) = R7;
+    DM(IX_RUN, I5) = R5;
+    DM(IX_E, I5) = R8;
+    DM(IX_GAIN, I5) = R11;
+_ix_same:
+    R6 = PASS R6;
+    IF EQ JUMP _fs_store;
+    R0 = DM(IX_E, I5);
+    F8 = F8 - F0;
+    R1 = 0x3e800000;
+    F8 = F8 * F1;
+    F8 = F0 + F8;
+    DM(IX_E, I5) = R8;
+    IX_IS(1, _ix_punch);
+    IX_IS(2, _ix_drive);
+    IX_IS(3, _ix_drive);
+    IX_IS(4, _ix_deci);
+    IX_IS(5, _ix_deci);
+    IX_IS(6, _ix_ring);
+    IX_IS(7, _ix_sustain);
+    IX_IS(8, _ix_limit);
+    IX_IS(13, _ix_excite);
+    IX_IS(17, _ix_talk);
+    R0 = 17;
+    COMP(R6, R0);
+    IF LT JUMP _ix_filter;                // 9 - 12, 14 - 16
+    R0 = 21;
+    COMP(R6, R0);
+    IF LT JUMP _fs_store;                 // 18 - 20: the long delays do not fit a voice, they pass the input
+    R0 = 25;
+    COMP(R6, R0);
+    IF LT JUMP _ix_echo;                  // 21 - 24
+    R0 = 31;
+    COMP(R6, R0);
+    IF LT JUMP _ix_sweep;                 // 25 - 30
+    R0 = 34;
+    COMP(R6, R0);
+    IF LT JUMP _ix_phaser;                // 31 - 33
+    IX_IS(37, _ix_echo);
+    JUMP _ix_beat;                        // 34, 35, 36, 38
+
+// ---- the block gain F4, reached by a ramp ----
+_ix_gain:
+    R0 = DM(IX_GAIN, I5);
+    DM(IX_GAIN, I5) = R4;
+    F1 = F4 - F0;
+    R2 = 0x3d000000;
+    F1 = F1 * F2;
+    LCNTR = DK_BLOCK, DO _ix_gain_end UNTIL LCE;
+        R5 = DM(0, I0);
+        F0 = F0 + F1;
+        F5 = F5 * F0;
+        NOP;
+        NOP;
+_ix_gain_end: DM(I0, M6) = R5;
+    JUMP _fs_store;
+
+// F0 = the envelope: the peak of this block, or 127 / 128 of the last block's envelope if that is more
+_ix_peak:
+    R3 = 0;
+    I4 = I0;
+    LCNTR = DK_BLOCK, DO _ix_peak_end UNTIL LCE;
+        R5 = DM(I4, M6);
+        F2 = ABS F5;
+        F3 = MAX(F3, F2);
+        NOP;
+        NOP;
+_ix_peak_end: NOP;
+    R0 = DM(IX_ENV, I5);
+    R1 = 0x3f7e0000;
+    F0 = F0 * F1;
+    F0 = MAX(F0, F3);
+    DM(IX_ENV, I5) = R0;
+    RTS;
+
+// The gain F4 of a level control: down at once (the block is known before it is played), up by the ramp
+_ix_level:
+    R0 = DM(IX_GAIN, I5);
+    F0 = MIN(F0, F4);
+    DM(IX_GAIN, I5) = R0;
+    JUMP _ix_gain;
+
+// 1 PUNCH: the note's start is up to 4 times louder and falls to its level in about 30 ms, then the curve of OVERDRIVE at drive 1
+_ix_punch:
+    R0 = DM(IX_POS, I5);
+    R1 = DK_BLOCK;
+    R1 = R0 + R1;
+    R2 = 48000;
+    R1 = MIN(R1, R2);
+    DM(IX_POS, I5) = R1;
+    F0 = FLOAT R0;
+    R1 = 0xba888889;
+    F2 = F0 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x40400000;
+    F0 = F0 * F1;
+    F0 = F0 * F8;
+    F12 = F0 + F11;
+    R13 = 0x3f800000;
+    JUMP _ix_shape;
+
+// 2 OVERDRIVE: tanh of 2^(5 E) x   3 DISTORTION: the same curve at 2^(2 + 6 E), clipped hard before it
+_ix_drive:
+    R1 = 0x40a00000;
+    F2 = F8 * F1;
+    R3 = 0x40000000;
+    F4 = F2 + F8;
+    F4 = F4 + F3;
+    R0 = 2;
+    COMP(R6, R0);
+    IF NE R2 = R4;
+    R5 = R2;
+    DK_EXP2(F12, F5, R3, F4, R1, F1);
+    R1 = 0x40400000;                         // the level comes down with the drive: a voice (peak about 0.25) keeps about its peak
+    F2 = MIN(F5, F1);
+    R1 = 0xbf000000;
+    F2 = F2 * F1;
+    DK_EXP2(F13, F2, R3, F4, R1, F1);
+_ix_shape:
+    R10 = 0x40400000;
+    R14 = 0x40000000;
+    R15 = 0x41d80000;
+    R9 = 0x41100000;
+    LCNTR = DK_BLOCK, DO _ix_shape_end UNTIL LCE;
+        R0 = DM(0, I0);
+        F0 = F0 * F12;
+        F0 = CLIP F0 BY F10;
+        F1 = F0 * F0;
+        F2 = F1 + F15;
+        F0 = F0 * F2;
+        F1 = F1 * F9;
+        F1 = F1 + F15;
+        DK_RECIP(F2, F1, F14, F3);
+        F0 = F0 * F2;
+        F0 = F0 * F13;
+        NOP;
+_ix_shape_end: DM(I0, M6) = R0;
+    JUMP _fs_store;
+
+// 4 DECIMATOR: holds at 48 kHz 2^(-6 E)   5 BIT CRUSHER: steps of 2^(-15 + 11 E)
+_ix_deci:
+    R9 = R8;
+    R0 = 4;
+    COMP(R6, R0);
+    IF NE R8 = R7;                        // the crusher does not hold
+    IF EQ R9 = R7;                        // the decimator does not crush
+    R1 = 0xc0c00000;
+    F2 = F8 * F1;
+    DK_EXP2(F10, F2, R3, F4, R1, F1);
+    R1 = 0x41300000;
+    F2 = F9 * F1;
+    R1 = 0xc1700000;
+    F2 = F2 + F1;
+    DK_EXP2(F12, F2, R3, F4, R1, F1);
+    R1 = 0xc1300000;
+    F2 = F9 * F1;
+    R1 = 0x41700000;
+    F2 = F2 + F1;
+    DK_EXP2(F13, F2, R3, F4, R1, F1);
+    R14 = DM(IX_PH, I5);
+    R8 = DM(IX_CUR, I5);
+    LCNTR = DK_BLOCK, DO _ix_deci_end UNTIL LCE;
+        F14 = F14 + F10;
+        F9 = F14 - F11;
+        R0 = DM(0, I0);
+        F0 = F0 * F13;
+        R0 = TRUNC F0;
+        F0 = FLOAT R0;
+        F5 = F0 * F12;
+        COMP(F14, F11);
+        IF GE R8 = R5;
+        IF GE R14 = R9;
+        NOP;
+_ix_deci_end: DM(I0, M6) = R8;
+    DM(IX_PH, I5) = R14;
+    DM(IX_CUR, I5) = R8;
+    JUMP _fs_store;
+
+// 6 RING MODULATOR: times a sine of 20 2^(8 E) Hz
+_ix_ring:
+    R1 = 0x41000000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3a5a740e;
+    F10 = F0 * F1;
+    R14 = DM(IX_PH, I5);
+    R12 = 0x40000000;
+    R13 = 0x40800000;
+    R15 = 0x3e666666;
+    LCNTR = DK_BLOCK, DO _ix_ring_end UNTIL LCE;
+        F14 = F14 + F10;
+        F0 = F14 - F12;
+        COMP(F14, F11);
+        IF GE R14 = R0;
+        F0 = ABS F14;
+        F0 = F11 - F0;
+        F0 = F0 * F14;
+        F0 = F0 * F13;
+        F1 = ABS F0;
+        F1 = F1 * F0;
+        F1 = F1 - F0;
+        F1 = F1 * F15;
+        F0 = F0 + F1;
+        R1 = DM(0, I0);
+        F0 = F0 * F1;
+        NOP;
+_ix_ring_end: DM(I0, M6) = R0;
+    DM(IX_PH, I5) = R14;
+    JUMP _fs_store;
+
+// 7 SUSTAINER: gain (1 + s) / (1 + 2 s v), s = 16 E, v the envelope   8 LIMITER: 2^(4 E) x, held at half of full scale
+_ix_sustain:
+    CALL _ix_peak;
+    R1 = 0x41800000;
+    F2 = F8 * F1;
+    F3 = F2 + F11;
+    F2 = F2 + F2;
+    F2 = F2 * F0;
+    F2 = F2 + F11;
+    R5 = 0x40000000;
+    DK_RECIP(F4, F2, F5, F1);
+    F4 = F4 * F3;
+    JUMP _ix_level;
+_ix_limit:
+    R1 = 0x40800000;
+    F2 = F8 * F1;
+    DK_EXP2(F12, F2, R3, F4, R1, F1);
+    CALL _ix_peak;
+    R1 = 0x38d1b717;
+    F2 = F0 + F1;
+    R5 = 0x40000000;
+    DK_RECIP(F4, F2, F5, F1);
+    R1 = 0x3f000000;
+    F4 = F4 * F1;
+    F4 = MIN(F4, F12);
+    JUMP _ix_level;
+
+// 13 EXCITER: what is above 3 kHz, through x |x|-like distortion, added E times
+_ix_excite:
+    R12 = DM(IX_S, I5);
+    R13 = 0x3ea66666;
+    R14 = 0x40800000;
+    LCNTR = DK_BLOCK, DO _ix_excite_end UNTIL LCE;
+        R5 = DM(0, I0);
+        F1 = F5 - F12;
+        F2 = F1 * F13;
+        F12 = F12 + F2;
+        F1 = F5 - F12;                    // above 3 kHz
+        F2 = ABS F1;
+        F2 = F2 * F1;
+        F2 = F2 * F14;
+        F2 = F2 + F1;
+        F2 = F2 * F8;
+        F5 = F5 + F2;
+        NOP;
+_ix_excite_end: DM(I0, M6) = R5;
+    DM(IX_S, I5) = R12;
+    JUMP _fs_store;
+
+// 9 LOW EQ  10 MID EQ  11 HIGH EQ (+-12 dB, flat at 64)  12 RADIO EQ  14 LPF  15 HPF  16 BAND PLUS: one state-variable filter, its taps mixed as
+// F13 x + F14 band + F15 low. F2 = the cutoff in octaves above 30 Hz, F9 = k (1 / Q).
+_ix_filter:
+    R0 = 0x40810410;
+    F0 = F8 * F0;
+    R1 = 0x40020821;
+    F2 = F0 - F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    F10 = F0 - F11;                       // what an EQ adds
+    R13 = 0x3f800000;
+    R14 = 0;
+    R15 = 0;
+    R9 = 0x3fb50481;
+    IX_IS(9, _ix_f_low);
+    IX_IS(10, _ix_f_mid);
+    IX_IS(11, _ix_f_high);
+    IX_IS(12, _ix_f_radio);
+    R9 = 0x3ecccccd;
+    R1 = 0x41133333;
+    F2 = F8 * F1;                         // 30 Hz .. 17.6 kHz
+    IX_IS(14, _ix_f_lpf);
+    IX_IS(15, _ix_f_hpf);
+    R14 = 0x3f99999a;                        // 16: the input and the band, up to four times as loud
+    JUMP _ix_f_go;
+_ix_f_low:
+    R2 = 0x402f2a72;
+    R15 = PASS R10;
+    JUMP _ix_f_go;
+_ix_f_mid:
+    R2 = 0x40a1e275;
+    F14 = F10 * F9;
+    JUMP _ix_f_go;
+_ix_f_high:
+    R2 = 0x40ec2fb1;
+    F13 = F13 + F10;
+    F14 = F10 * F9;
+    F14 = -F14;
+    F15 = -F10;
+    JUMP _ix_f_go;
+_ix_f_radio:
+    R1 = 0x40400000;                         // 400 Hz .. 3.2 kHz, narrow
+    F2 = F8 * F1;
+    R1 = 0x406f2a72;
+    F2 = F2 + F1;
+    R9 = 0x3f000000;
+    R13 = 0;
+    R14 = 0x3f4ccccd;
+    JUMP _ix_f_go;
+_ix_f_lpf:
+    R13 = 0;
+    R15 = 0x3f800000;
+    JUMP _ix_f_go;
+_ix_f_hpf:
+    F14 = -F9;
+    R15 = 0xbf800000;
+_ix_f_go:
+    CALL _ix_svf;                         // F10, F12, F6 = a1, a2, a3
+    R8 = DM(IX_S, I5);
+    R9 = DM(IX_S + 1, I5);
+    LCNTR = DK_BLOCK, DO _ix_filter_end UNTIL LCE;
+        R5 = DM(0, I0);
+        F3 = F5 - F9;
+        F0 = F10 * F8;
+        F1 = F12 * F3;
+        F2 = F0 + F1;                     // the band
+        F0 = F12 * F8;
+        F1 = F6 * F3;
+        F0 = F0 + F1;
+        F3 = F0 + F9;                     // the low
+        F0 = F2 + F2;
+        F8 = F0 - F8;
+        F0 = F3 + F3;
+        F9 = F0 - F9;
+        F5 = F5 * F13;
+        F2 = F2 * F14;
+        F5 = F5 + F2;
+        F3 = F3 * F15;
+        F5 = F5 + F3;
+        NOP;
+_ix_filter_end: DM(I0, M6) = R5;
+    DM(IX_S, I5) = R8;
+    DM(IX_S + 1, I5) = R9;
+    JUMP _fs_store;
+
+// F2 octaves above 30 Hz, F9 = k: F10 = 1 / (1 + g (g + k)), F12 = g F10, F6 = g F12
+_ix_svf:
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3a23d70a;
+    F2 = F0 * F1;
+    DK_TAN(F6, F2, F3, F4, F5, R1, F1);
+    F0 = F6 + F9;
+    F0 = F0 * F6;
+    F2 = F0 + F11;
+    R4 = 0x40000000;
+    DK_RECIP(F10, F2, F4, F0);
+    F12 = F10 * F6;
+    F6 = F12 * F6;
+    RTS;
+
+// 17 TALK FILTER: the first two formants of a-e-i-o-u, E walks between the vowels
+_ix_talk:
+    R1 = 0x407fef9e;
+    F0 = F8 * F1;
+    R2 = TRUNC F0;
+    F1 = FLOAT R2;
+    F13 = F0 - F1;
+    R0 = R2 + R2;
+    R0 = LSHIFT R0 BY 2;
+    R1 = _ix_vowels;
+    R0 = R0 + R1;
+    I4 = R0;
+    R0 = DM(0, I4);
+    R1 = DM(2, I4);
+    F1 = F1 - F0;
+    F1 = F1 * F13;
+    F14 = F0 + F1;
+    R0 = DM(1, I4);
+    R1 = DM(3, I4);
+    F1 = F1 - F0;
+    F1 = F1 * F13;
+    F15 = F0 + F1;
+    R9 = 0x3e23d70a;
+    R2 = R14;
+    CALL _ix_svf;
+    R13 = PASS R10;
+    R14 = PASS R12;
+    R8 = PASS R6;
+    R2 = R15;
+    CALL _ix_svf;                         // band 1: F13 F14 F8, band 2: F10 F12 F6
+    R15 = 0x3ea3d70a;                       // the bands' level: twice their unity gain
+    LCNTR = DK_BLOCK, DO _ix_talk_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R4 = DM(IX_S, I5);
+        R9 = DM(IX_S + 1, I5);
+        F3 = F5 - F9;
+        F0 = F13 * F4;
+        F1 = F14 * F3;
+        F2 = F0 + F1;
+        F0 = F14 * F4;
+        F1 = F8 * F3;
+        F0 = F0 + F1;
+        F3 = F0 + F9;
+        F0 = F2 + F2;
+        F4 = F0 - F4;
+        F0 = F3 + F3;
+        F9 = F0 - F9;
+        DM(IX_S, I5) = R4;
+        DM(IX_S + 1, I5) = R9;
+        R7 = PASS R2;
+        R4 = DM(IX_S + 2, I5);
+        R9 = DM(IX_S + 3, I5);
+        F3 = F5 - F9;
+        F0 = F10 * F4;
+        F1 = F12 * F3;
+        F2 = F0 + F1;
+        F0 = F12 * F4;
+        F1 = F6 * F3;
+        F0 = F0 + F1;
+        F3 = F0 + F9;
+        F0 = F2 + F2;
+        F4 = F0 - F4;
+        F0 = F3 + F3;
+        F9 = F0 - F9;
+        DM(IX_S + 2, I5) = R4;
+        DM(IX_S + 3, I5) = R9;
+        F2 = F2 + F7;
+        F2 = F2 * F15;
+        NOP;
+_ix_talk_end: DM(I0, M6) = R2;
+    JUMP _fs_store;
+
+// F10 = the samples of a quarter note (120 BPM outside 30 .. 300)
+_ix_quarter:
+    R0 = 108;
+    CALL _dv_frame_hw;
+    F0 = FLOAT R0;
+    R2 = 0x46610000;
+    R1 = 0x45610000;
+    COMP(F0, F1);
+    IF LT R0 = R2;
+    R1 = 0x470ca000;
+    COMP(F0, F1);
+    IF GT R0 = R2;
+    R1 = R0;
+    R5 = 0x40000000;
+    DK_RECIP(F2, F1, F5, F3);
+    R1 = 0x4da4cb80;
+    F10 = F2 * F1;
+    RTS;
+
+// 21 DELAY 1/16 and 22 ROLLER 1/32: E is the level of the repeats  23 ONE DELAY: one repeat after 20 .. 170 ms  24 SHORT DELAY: 10 .. 80 ms, with
+// repeats  37 REPEATER: the first slice after the note (1/16, 1/24, 1/32, 1/48, 1/64) again and again. The line runs at 1/2, 1/4 or 1/8 of the rate, the
+// slowest that a time asks for; a time that still does not fit is halved.
+_ix_echo:
+    CALL _ix_quarter;
+    DM(IX_DRY, I5) = R11;
+    DM(IX_IN, I5) = R11;
+    R12 = 0x3f4ccccd;
+    F12 = F8 * F12;
+    IX_IS(21, _ix_e_16);
+    IX_IS(22, _ix_e_32);
+    IX_IS(23, _ix_e_one);
+    IX_IS(24, _ix_e_short);
+    R0 = 0x409ff7cf;                       // 37
+    F0 = F8 * F0;
+    R0 = TRUNC F0;
+    R0 = LSHIFT R0 BY 2;
+    R1 = _ix_slices;
+    R0 = R0 + R1;
+    I4 = R0;
+    R0 = DM(0, I4);
+    F10 = F10 * F0;
+    DM(IX_REP, I5) = R11;
+    R12 = 0x3f800000;
+    JUMP _ix_e_set;
+_ix_e_16:
+    R0 = 0x3e800000;
+    F10 = F10 * F0;
+    R0 = 0x3f000000;
+    F0 = F12 * F0;
+    DM(IX_REP, I5) = R0;
+    JUMP _ix_e_set;
+_ix_e_32:
+    R0 = 0x3e000000;
+    F10 = F10 * F0;
+    R0 = 0x3f59999a;
+    DM(IX_REP, I5) = R0;
+    JUMP _ix_e_set;
+_ix_e_one:
+    R0 = 0x45e10000;
+    F0 = F8 * F0;
+    R1 = 0x44700000;
+    F10 = F0 + F1;
+    R0 = 0;
+    DM(IX_REP, I5) = R0;
+    R12 = 0x3f333333;
+    JUMP _ix_e_set;
+_ix_e_short:
+    R0 = 0x45520000;
+    F0 = F8 * F0;
+    R1 = 0x43f00000;
+    F10 = F0 + F1;
+    R0 = 0x3f000000;
+    DM(IX_REP, I5) = R0;
+    R12 = 0x3f19999a;
+_ix_e_set:
+    DM(IX_WET, I5) = R12;
+    R0 = 0x3f000000;
+    F10 = F10 * F0;
+    R13 = 2;                              // M
+    R1 = 0x447f0000;
+    LCNTR = 2, DO _ix_e_rate UNTIL LCE;
+        F3 = F10 * F0;
+        R4 = R13 + R13;
+        COMP(F10, F1);
+        IF GT R10 = R3;
+        IF GT R13 = R4;
+_ix_e_rate: NOP;
+    LCNTR = 3, DO _ix_e_fold UNTIL LCE;
+        F3 = F10 * F0;
+        COMP(F10, F1);
+        IF GT R10 = R3;
+        NOP;
+_ix_e_fold: NOP;
+    R10 = TRUNC F10;                      // N
+    R0 = DM(IX_M, I5);
+    COMP(R0, R13);
+    IF EQ JUMP _ix_e_kept;
+    DM(IX_M, I5) = R13;                   // another rate: what the line holds is void
+    R0 = 0;
+    DM(IX_COUNT, I5) = R0;
+    DM(IX_TICK, I5) = R0;
+    DM(IX_SUM, I5) = R0;
+_ix_e_kept:
+    R0 = 37;
+    COMP(R6, R0);
+    IF NE JUMP _ix_e_run;
+    R0 = DM(IX_COUNT, I5);                // the slice is recorded: from now on only the line
+    COMP(R0, R10);
+    IF LT JUMP _ix_e_run;
+    R0 = 0;
+    DM(IX_DRY, I5) = R0;
+    DM(IX_IN, I5) = R0;
+_ix_e_run:
+    F0 = FLOAT R13;
+    R4 = 0x40000000;
+    DK_RECIP(F12, F0, F4, F1);            // 1 / M
+    R15 = DM(IX_WR, I5);
+    R14 = 1023;
+    R0 = I3;
+    R1 = 584;
+    R9 = R0 + R1;
+    LCNTR = DK_BLOCK, DO _ix_echo_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R0 = DM(IX_TICK, I5);
+        R8 = R0 + 1;
+        DM(IX_TICK, I5) = R8;
+        F4 = FLOAT R8;
+        F4 = F4 * F12;
+        R0 = DM(IX_PREV, I5);
+        R1 = DM(IX_CUR, I5);
+        F1 = F1 - F0;
+        F1 = F1 * F4;
+        F0 = F0 + F1;
+        R1 = DM(IX_WET, I5);
+        F0 = F0 * F1;
+        R1 = DM(IX_DRY, I5);
+        F1 = F5 * F1;
+        F0 = F0 + F1;
+        DM(0, I0) = R0;
+        R0 = DM(IX_SUM, I5);
+        F5 = F0 + F5;
+        DM(IX_SUM, I5) = R5;
+        COMP(R8, R13);
+        IF LT JUMP _ix_echo_next;
+        R0 = 0;
+        DM(IX_TICK, I5) = R0;
+        DM(IX_SUM, I5) = R0;
+        R0 = DM(IX_CUR, I5);
+        DM(IX_PREV, I5) = R0;
+        F5 = F5 * F12;
+        R1 = R15 - R10;                   // the sample N back
+        R1 = R1 AND R14;
+        R0 = LSHIFT R1 BY -1;
+        R0 = LSHIFT R0 BY 2;
+        R0 = R0 + R9;
+        I4 = R0;
+        R2 = DM(0, I4);
+        R3 = LSHIFT R2 BY 16;
+        R0 = 1;
+        R0 = R1 AND R0;
+        IF EQ R2 = R3;                    // even: the low half
+        R2 = ASHIFT R2 BY -16;
+        F2 = FLOAT R2;
+        R0 = 0x38800000;
+        F2 = F2 * F0;
+        R0 = DM(IX_COUNT, I5);
+        COMP(R0, R10);
+        IF LT R2 = R7;                    // not written yet
+        R1 = R0 + 1;
+        R1 = MIN(R1, R14);
+        DM(IX_COUNT, I5) = R1;
+        DM(IX_CUR, I5) = R2;
+        R0 = DM(IX_REP, I5);
+        F2 = F2 * F0;
+        R0 = DM(IX_IN, I5);
+        F5 = F5 * F0;
+        F5 = F5 + F2;
+        R0 = 0x46800000;
+        F5 = F5 * F0;
+        R0 = 0x46fffe00;
+        F5 = CLIP F5 BY F0;
+        R5 = FIX F5;
+        R0 = LSHIFT R15 BY -1;
+        R0 = LSHIFT R0 BY 2;
+        R0 = R0 + R9;
+        I4 = R0;
+        R2 = DM(0, I4);
+        R3 = 0xffff;
+        R1 = R2 AND R3;                   // odd: the high half is new
+        R4 = LSHIFT R5 BY 16;
+        R4 = R4 OR R1;
+        R2 = LSHIFT R2 BY -16;            // even: the low half is new
+        R2 = LSHIFT R2 BY 16;
+        R5 = R5 AND R3;
+        R2 = R2 OR R5;
+        R0 = 1;
+        R0 = R15 AND R0;
+        IF NE R2 = R4;
+        DM(0, I4) = R2;
+        R0 = R15 + 1;
+        R15 = R0 AND R14;
+_ix_echo_next:
+        R0 = DM(I0, M6);
+        NOP;
+        NOP;
+_ix_echo_end: NOP;
+    DM(IX_WR, I5) = R15;
+    JUMP _fs_store;
+
+// One float line of 512 samples, its tap D samples back swept by a triangle: y = x + WET tap, the line takes x + FB tap.
+// 25 RING DELAY 1 and 26 RING DELAY 2: D = 480 2^(-5 E), FB 0.9 and -0.9   27 CHORUS: D 360 +- 120, E is the depth, 0.8 Hz
+// 28 FLANGER LFO: 10 .. 190 samples, E the rate 0.05 2^(7 E) Hz   29 FLANGER + and 30 FLANGER -: E moves the tap, FB 0.7 and -0.7
+_ix_sweep:
+    R14 = 0;                              // the sweep of this block
+    R12 = 0x3f333333;                        // wet
+    R13 = 0x3f333333;                        // feedback
+    IX_IS(27, _ix_s_chorus);
+    IX_IS(28, _ix_s_lfo);
+    R1 = 0xc0a00000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x43f00000;
+    F10 = F0 * F1;
+    R0 = 28;
+    COMP(R6, R0);
+    IF GT JUMP _ix_s_sign;
+    R13 = 0x3f666666;
+_ix_s_sign:                               // 26 and 30: the other sign
+    R0 = 1;
+    R0 = R6 AND R0;
+    F1 = -F13;
+    R0 = PASS R0;
+    IF EQ R13 = R1;
+    JUMP _ix_s_go;
+_ix_s_chorus:
+    R1 = 0x3a0bcf65;
+    CALL _ix_lfo;
+    R1 = 0x42f00000;
+    F0 = F0 * F1;
+    F0 = F0 * F8;
+    R1 = 0x43b40000;
+    F10 = F0 + F1;
+    R13 = 0;
+    JUMP _ix_s_go;
+_ix_s_lfo:
+    CALL _ix_rate;
+    CALL _ix_lfo;
+    R1 = 0x42b40000;
+    F0 = F0 * F1;
+    R1 = 0x42c80000;
+    F10 = F0 + F1;
+_ix_s_go:
+    R0 = DM(IX_N, I5);                    // a ramp from the last block's tap
+    DM(IX_N, I5) = R10;
+    R0 = PASS R0;
+    IF EQ R0 = R10;
+    F1 = F10 - F0;
+    R2 = 0x3d000000;
+    F14 = F1 * F2;
+    R10 = R0;
+    R15 = DM(IX_WR, I5);
+    R0 = I3;
+    R1 = 584;
+    R9 = R0 + R1;
+    R11 = 511;
+    R8 = DM(IX_COUNT, I5);
+    LCNTR = DK_BLOCK, DO _ix_sweep_end UNTIL LCE;
+        F10 = F10 + F14;
+        R0 = TRUNC F10;
+        F1 = FLOAT R0;
+        F1 = F10 - F1;
+        R3 = R15 - R0;
+        R3 = R3 AND R11;
+        R2 = LSHIFT R3 BY 2;
+        R2 = R2 + R9;
+        I4 = R2;
+        R4 = DM(0, I4);
+        R3 = R3 - 1;
+        R3 = R3 AND R11;
+        R2 = LSHIFT R3 BY 2;
+        R2 = R2 + R9;
+        I4 = R2;
+        R2 = DM(0, I4);
+        F2 = F2 - F4;
+        F2 = F2 * F1;
+        F4 = F4 + F2;
+        R0 = R0 + 1;
+        COMP(R8, R0);
+        IF LE R4 = R7;                    // not written yet
+        R8 = R8 + 1;
+        R5 = DM(0, I0);
+        F0 = F4 * F13;
+        F0 = F0 + F5;
+        R2 = LSHIFT R15 BY 2;
+        R2 = R2 + R9;
+        I4 = R2;
+        DM(0, I4) = R0;
+        R15 = R15 + 1;
+        R15 = R15 AND R11;
+        F4 = F4 * F12;
+        F5 = F5 + F4;
+        NOP;
+_ix_sweep_end: DM(I0, M6) = R5;
+    R0 = 4096;
+    R8 = MIN(R8, R0);
+    DM(IX_COUNT, I5) = R8;
+    DM(IX_WR, I5) = R15;
+    JUMP _fs_store;
+
+// F1 = 0.05 2^(7 E) Hz as a step a block
+_ix_rate:
+    R1 = 0x40e00000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x380bcf65;
+    F1 = F0 * F1;
+    RTS;
+// F0 = a triangle -1 .. 1, stepped by F1
+_ix_lfo:
+    R2 = DM(IX_PH, I5);
+    F2 = F2 + F1;
+    F0 = F2 - F11;
+    COMP(F2, F11);
+    IF GE R2 = R0;
+    DM(IX_PH, I5) = R2;
+    F0 = F2 + F2;
+    F0 = F0 - F11;
+    F0 = ABS F0;
+    F0 = F0 + F0;
+    F0 = F0 - F11;
+    RTS;
+
+// 31 PHASER LFO 1 and 32 PHASER LFO 2 (with feedback): E the rate   33 PHASER MANUAL: E the notches' place. Four allpasses, 200 Hz .. 6.4 kHz
+_ix_phaser:
+    R12 = 0;                              // feedback
+    R0 = 33;
+    COMP(R6, R0);
+    IF EQ JUMP _ix_p_manual;
+    CALL _ix_rate;
+    CALL _ix_lfo;
+    R1 = 0x3f000000;
+    F0 = F0 * F1;
+    F0 = F0 + F1;
+    R2 = 32;
+    COMP(R6, R2);
+    R3 = 0x3f19999a;
+    IF EQ R12 = R3;
+    JUMP _ix_p_go;
+_ix_p_manual:
+    R0 = PASS R8;
+    R12 = 0x3ecccccd;
+_ix_p_go:
+    R1 = 0x40a00000;
+    F2 = F0 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3b888889;
+    F2 = F0 * F1;
+    DK_TAN(F0, F2, F3, F4, F5, R1, F1);
+    F2 = F11 + F0;
+    F3 = F11 - F0;
+    R4 = 0x40000000;
+    DK_DIV(F5, F3, F2, F4, F0, F1);
+    R0 = DM(IX_N, I5);
+    DM(IX_N, I5) = R5;
+    R0 = PASS R0;
+    IF EQ R0 = R5;
+    F1 = F5 - F0;
+    R2 = 0x3d000000;
+    F14 = F1 * F2;
+    R13 = R0;                             // the allpass coefficient and its step
+    R8 = DM(IX_AP, I5);
+    R9 = DM(IX_AP + 1, I5);
+    R10 = DM(IX_AP + 2, I5);
+    R15 = DM(IX_AP + 3, I5);
+    R4 = DM(IX_FB, I5);
+    R6 = 0x3f000000;
+    LCNTR = DK_BLOCK, DO _ix_phaser_end UNTIL LCE;
+        F13 = F13 + F14;
+        R5 = DM(0, I0);
+        F1 = F4 * F12;
+        F2 = F5 + F1;
+        F1 = F13 * F2;                    // y = s - a x, s = x + a y
+        F3 = F8 - F1;
+        F1 = F13 * F3;
+        F8 = F2 + F1;
+        F1 = F13 * F3;
+        F2 = F9 - F1;
+        F1 = F13 * F2;
+        F9 = F3 + F1;
+        F1 = F13 * F2;
+        F3 = F10 - F1;
+        F1 = F13 * F3;
+        F10 = F2 + F1;
+        F1 = F13 * F3;
+        F4 = F15 - F1;
+        F1 = F13 * F4;
+        F15 = F3 + F1;
+        F0 = F5 + F4;
+        F0 = F0 * F6;
+        NOP;
+_ix_phaser_end: DM(I0, M6) = R0;
+    DM(IX_AP, I5) = R8;
+    DM(IX_AP + 1, I5) = R9;
+    DM(IX_AP + 2, I5) = R10;
+    DM(IX_AP + 3, I5) = R15;
+    DM(IX_FB, I5) = R4;
+    JUMP _fs_store;
+
+// 34 TREMOLO: E the rate, 0.8 2^(4.5 E) Hz   35 OFF BEATER: the first half of every eighth note is E quieter   36 PUMPER: every quarter note starts E
+// quieter and comes back   38 SLICER: a gate of sixteenths, E the open part. The beats count from the note.
+_ix_beat:
+    R0 = 34;
+    COMP(R6, R0);
+    IF NE JUMP _ix_b_tempo;
+    R1 = 0x40900000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3a0bcf65;
+    F1 = F0 * F1;
+    CALL _ix_lfo;
+    R1 = 0x3ee66666;
+    F0 = F0 * F1;
+    R1 = 0x3f0ccccd;
+    F4 = F0 + F1;
+    JUMP _ix_gain;
+_ix_b_tempo:
+    CALL _ix_quarter;
+    R0 = DM(IX_POS, I5);                  // the place in the beat, 0 .. 1, stepped with the tempo
+    R1 = 0x42000000;
+    R5 = 0x40000000;
+    DK_DIV(F2, F1, F10, F5, F3, F4);
+    R1 = 0x40800000;
+    F3 = F2 * F1;                         // 38: sixteenths
+    R4 = 38;
+    COMP(R6, R4);
+    IF EQ R2 = R3;
+    R4 = 35;
+    F3 = F2 + F2;                         // 35: eighths
+    COMP(R6, R4);
+    IF EQ R2 = R3;
+    F2 = F0 + F2;
+    F3 = F2 - F11;
+    COMP(F2, F11);
+    IF GE R2 = R3;
+    DM(IX_POS, I5) = R2;                  // F0 = the place now
+    F4 = F11 - F8;                        // the quiet level
+    IX_IS2(36, _ix_b_pump);
+    IX_IS2(38, _ix_b_slice);
+    R1 = 0x3f000000;
+    COMP(F0, F1);
+    IF GE R4 = R11;
+    JUMP _ix_gain;
+_ix_b_pump:
+    F1 = F11 - F0;                        // 1 - E (1 - t)^2
+    F1 = F1 * F1;
+    F1 = F1 * F8;
+    F4 = F11 - F1;
+    JUMP _ix_gain;
+_ix_b_slice:
+    R1 = 0x3f4ccccd;
+    F1 = F8 * F1;
+    R2 = 0x3e19999a;
+    F1 = F1 + F2;
+    R4 = 0x3f800000;
+    COMP(F0, F1);
+    IF GE R4 = R7;
+    JUMP _ix_gain;
 
 // ==== bodies: one sample in F4 ====
 
@@ -1301,7 +2277,7 @@ _fs_combprm:
     F0 = F0 * F1;
     R1 = 0x40000000;
     F0 = MAX(F0, F1);
-    R1 = 0x41200000;
+    R1 = 0x42280000;
     F0 = MIN(F0, F1);
     DM(28, I3) = R0;
     RTS;
@@ -1313,14 +2289,14 @@ _fs_comb:
     R1 = DM(28, I3);
     F2 = FLOAT R13;
     F2 = F2 - F1;
-    R3 = 0x41800000;
+    R3 = 0x42400000;
     F3 = F2 + F3;
     COMP(F2, F7);
     IF LT F2 = PASS F3;
     R4 = TRUNC F2;
     F5 = FLOAT R4;
     F5 = F2 - F5;                         // the fraction
-    R3 = 16 - 1;
+    R3 = 48 - 1;
     R4 = R4 AND R3;
     R6 = I3;
     R1 = 256;
@@ -1822,12 +2798,15 @@ _fs_n_return:
 //    56 SAMPLE
 .VAR _fs_xlt[342] = 0, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 0, 1, 0x00000000, 0x3be836d4, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 1, 0, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 6, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 12, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 18, 0x3f000000, 0x00000000, 0x42800000, 0x3d418306, 1, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 1, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 3, 1, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 5, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 9, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 3, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 5, 0, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 1, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 2, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 5, 3, 0x00000000, 0x00000000, 0x00000000, 0x3f800000, 0, 2, 0x00000000, 0x3b810204, 0x42800000, 0x00000000, 0, 2, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 0, 1, 0x00000000, 0x3bc18306, 0x42800000, 0x00000000, 12, 0, 0x3e99999a, 0x3bb49c6c, 0x42800000, 0x00000000, 4, 3, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 8, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 13, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 4, 18, 0x3f800000, 0x00000000, 0x42800000, 0x3efdfbf8, 8, 3, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 0, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 8, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 6, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 13, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 12, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 8, 18, 0x00000000, 0x3c010204, 0x42de0000, 0x00000000, 6, 0, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 1, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 2, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42112492, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 6, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4259b6db, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x4282153b, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42912492, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x429cd302, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42a65e5f, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42ae7035, 0x00000000, 9, 3, 0x00000000, 0x3c010204, 0x42b56db7, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x3efdfbf8, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0xbefdfbf8, 12, 0, 0x00000000, 0x3c010204, 0x42800000, 0x00000000, 12, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 14, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000, 16, 0, 0x00000000, 0x00000000, 0x42800000, 0x00000000;
 
+// The insert effect: two formants a vowel (a e i o u) in octaves above 30 Hz, and the repeater's slices in quarter notes
+.VAR _ix_vowels[10] = 0x40935b08, 0x40a5dcf4, 0x4084931d, 0x40be0902, 0x404ae00d, 0x40c822bf, 0x4087ef06, 0x4099d5da, 0x40549a78, 0x409b7495;
+.VAR _ix_slices[5] = 0x3e800000, 0x3e2aaaab, 0x3e000000, 0x3daaaaab, 0x3d800000;
 .VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _nusynth_desc;
 .VAR _nusynth_desc = DK_MAGIC;
 .VAR _nusynth_desc1 = DK_MACHINE_V1;
-.VAR _nusynth_desc2 = 4;
+.VAR _nusynth_desc2 = 6;
 .VAR _nusynth_desc3 = DK_MAX_VOICES;
 .VAR _nusynth_desc4 = FS_STATE_BYTES;
 .VAR _nusynth_desc5 = FS_STATE_CLEAR;

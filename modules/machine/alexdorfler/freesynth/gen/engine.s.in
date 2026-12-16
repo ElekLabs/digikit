@@ -27,7 +27,7 @@
 
 #include "dk_machine.inc"
 #include "dsp/util/recip.inc"
-#include "dsp/contract/call.inc"
+@IFXINC@#include "dsp/contract/call.inc"
 #include "dsp/sample/float.inc"
 #include "dsp/sample/pcm16.inc"
 #include "dsp/sample/bank.inc"
@@ -57,7 +57,7 @@
 .GLOBAL _@ID@_render;
 .GLOBAL _@ID@_note_on;
 .EXTERN _dv_exp2;
-
+@IFXEXT@
 _@ID@_render:
     I3 = R4;                              // the state
     I2 = R8;                              // the voice input
@@ -144,7 +144,7 @@ _@ID@_render:
     IF GE R3 = PASS R2;
     DM(24, I3) = R3;
     R0 = DM(DK_IN_W_OUT, I2);
-    I0 = R0;                              // kept by every setup and body
+    I0 = R0;                              // kept by every setup and body@IFXHEAD@
 
     // ---- the type's setup, then its block loop ----
     R0 = DM(31, I3);
@@ -711,11 +711,11 @@ _fs_pcm_ptr:
 
 // ==== the block loops, one per type ====
 @LOOPS@
-_fs_store:
+@IFXGO@_fs_store:
     R0 = DK_OK;
     JUMP (M13, I13);
 
-// ==== bodies: one sample in F4 ====
+@IFXCODE@// ==== bodies: one sample in F4 ====
 
 _fs_b_wform:
     R8 = DM(32, I3);
@@ -1484,7 +1484,7 @@ _fs_n_denied:
 .PKDATA _@ID@_sample_rec, 512;      // 16 dk_sample_pool_entry records of 8 words, one for each pool index
 .PKDATA _@ID@_sample_ctl, 256;      // 16 control sets of 4 words: closed, count, fault, reserved
 
-//@pool}@XLTDATA@.VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
+//@pool}@XLTDATA@@IFXDATA@.VAR _fs_rng = 0x2545f491;                // the noise generator, shared by the voices (xorshift32, never 0)
 // dk_machine_desc: magic, contract, n_params, voices, state_bytes, state_clear_bytes, max_call_depth, stack_bytes.
 .GLOBAL _@ID@_desc;
 .VAR _@ID@_desc = DK_MAGIC;
