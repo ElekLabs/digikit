@@ -58,10 +58,11 @@ runtimeTests(
     await withViewObserver(dk, events, async (_base, generation) => {
       const watch = viewWatch(dk, generation);
       const changed = viewChanged(watch);
-      // a key that opens, closes or replaces a view: the firmware's VIEW_CHANGED ends the wait, then the screen shows the new view (the frame is no longer the old view's)
-      const flip = async (key: string) => {
+      // a key that opens, closes or replaces a view: the top view becomes the named view (a module's own view has a class of the runtime's copy and no name: the firmware's VIEW_CHANGED ends
+      // the wait), then the screen shows the new view (the frame is no longer the old view's)
+      const flip = async (key: string, view?: string) => {
         const old = await session.frameHash();
-        await rt.ui.tap(key, { until: changed });
+        await rt.ui.tap(key, { until: view ? { view } : changed });
         await pollEmulated(session, () => session.frameHash(), (hash) => hash !== old, { emulatedMs: 10_000, message: `the screen did not change to the view that ${key} opened` });
       };
       let row = 0;
@@ -81,7 +82,7 @@ runtimeTests(
       const rows = await readTopMenuItems(readMem, facts);
       for (let i = 0; i < rows; i++) await press('UP', 0);
       for (let i = 0; i < rows - 1; i++) await press('DOWN', 0);
-      await flip('YES');
+      await flip('YES', 'vertical_menu');
       const initial = await frame('menu');
       const before = await read('events');
       // the row's event and its redraw are what the press waits on, not a fixed redraw time
@@ -106,7 +107,7 @@ runtimeTests(
       // Text pages hide the cursor; move past the visible rows to exercise scrolling.
       for (let i = 0; i < 7; i++) await press('DOWN');
       expect(await frame('text-page-scrolled')).not.toBe(page);
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
       await go(6);
       await flip('YES');
       await press('DOWN');
@@ -131,7 +132,7 @@ runtimeTests(
       expect(await read('events')).toBe(beforeBack + 1);
       expect(await frame('list-refused-back')).toBe(refused);
       await press('YES');
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
       await go(7);
       await flip('YES');
       const empty = await frame('empty-list');
@@ -140,58 +141,58 @@ runtimeTests(
       await press('RIGHT');
       expect(await read('events')).toBe(beforeEmpty);
       expect(await frame('empty-list-no-actions')).toBe(empty);
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
 
       // the stock Message window: on the view stack, with the firmware's own countdown that would close it by itself switched off (+0x68, `cf.window.struct.MessageWindow`), until a key closes it
       await go(8);
       const beforeMessage = await read('events');
-      await flip('YES');
+      await flip('YES', 'message');
       expect(await read('events')).toBe(beforeMessage + 1);
       const top = await watch.current();
       const countdown = Buffer.from(await readMem(top.object + 0x68, 4)).readUInt32BE(0);
       expect(countdown, 'the countdown that closes the message by itself is off').toBe(0);
       const message = await frame('message');
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
       expect(await frame('message-dismissed')).not.toBe(message);
       // the render check of the two texts a failed pick can show: lines that do not fit are cut to the box, and the TOO BIG text fits whole
       for (const [target, tag] of [[9, 'message-long'], [10, 'message-too-big']] as const) {
         await go(target);
-        await flip('YES');
+        await flip('YES', 'message');
         expect(await frame(tag)).not.toBe(message);
-        await flip('NO');
+        await flip('NO', 'vertical_menu');
       }
 
       await go(3);
-      await flip('YES');
+      await flip('YES', 'confirm');
       const confirm = await frame('confirm');
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
       expect(await read('answer')).toBe(0);
       expect(await frame('confirm-dismissed')).not.toBe(confirm);
-      await flip('YES');
-      await flip('YES');
+      await flip('YES', 'confirm');
+      await flip('YES', 'vertical_menu');
       expect(await read('answer')).toBe(1);
       await go(4);
-      await flip('YES');
+      await flip('YES', 'multi_choice');
       await press('DOWN');
       await press('DOWN');
-      await flip('YES');
+      await flip('YES', 'vertical_menu');
       expect(await read('answer')).toBe(2);
-      await flip('YES');
+      await flip('YES', 'multi_choice');
       const choice = await frame('choice');
       const beforeCancel = await read('events');
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
       expect(await read('events')).toBe(beforeCancel);
-      await flip('YES');
+      await flip('YES', 'multi_choice');
       expect(await frame('choice-reopened')).toBe(choice);
-      await flip('NO');
+      await flip('NO', 'vertical_menu');
 
       await go(2);
       const beforeToast = await read('events');
       await press('YES', 50);
       expect(await read('events')).toBe(beforeToast + 1);
       // the main screen draws the toast (finding 71: a menu does not): back out of the menus, see it, and wait for the firmware to take it off
-      await flip('NO');
-      await flip('NO');
+      await flip('NO', 'settings');
+      await flip('NO', 'help_bubble');
       const toast = await frame('toast');
       await pollEmulated(session, () => frame('toast-expired'), (hash) => hash !== toast, {
         emulatedMs: 20_000,

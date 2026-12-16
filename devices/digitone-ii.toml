@@ -307,6 +307,12 @@ project_list = 0x401ec284
 name_editor = 0x40206f78
 # ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DN2 stack **[D]**.
 confirm = 0x4020671c
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DN2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x40207764
+# MessageWindow, the stock message. Seen on the DN2 stack in the ui-demo test **[D]**.
+message = 0x40206cd8
+# MultiChoiceWindow, the stock choice popup. Seen on the DN2 stack in the ui-demo test **[D]**.
+multi_choice = 0x40206df4
 # MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
 machine_list = 0x401df918
 

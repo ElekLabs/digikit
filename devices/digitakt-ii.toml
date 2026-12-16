@@ -314,7 +314,7 @@ node_view_off = 8
 # The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
 # loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
 [ui.views]
-# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). The ui-demo test waits for a VIEW_CHANGED to it before its first key: 5 of 5 DT2 runs; the build order was not sampled on DT2 **[O]**.
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). The ui-demo test waits for a VIEW_CHANGED to it before its first key; it is the top view at rest on DT2 too **[D]**.
 help_bubble = 0x40216f14
 # The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
 settings = 0x40203c74
@@ -324,8 +324,14 @@ project_menu = 0x40203b28
 project_list = 0x40203694
 # NameView, the name editor of a project slot. Class read from the DT2 firmware database (`fw.py class`, vtable + 8), not measured on DT2 **[O]**.
 name_editor = 0x4021d5ac
-# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Class read from the DT2 firmware database (`fw.py class`, vtable + 8), not measured on DT2 **[O]**.
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DT2 stack in the ui-demo test **[D]**.
 confirm = 0x4021cd50
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DT2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x4021dd98
+# MessageWindow, the stock message. Seen on the DT2 stack in the ui-demo test **[D]**.
+message = 0x4021d30c
+# MultiChoiceWindow, the stock choice popup. Seen on the DT2 stack in the ui-demo test **[D]**.
+multi_choice = 0x4021d428
 # MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
 machine_list = 0x401f6bb4
 
