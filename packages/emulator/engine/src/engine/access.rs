@@ -34,6 +34,14 @@ impl Engine {
         self.runtime.as_ref().map(|r| r.icount())
     }
 
+    /// Emulated milliseconds the runtime has run (instructions at its base rate), or `None` without one: the clock of the host's
+    /// quiet periods, so that they follow the guest and not the wall clock.
+    pub fn emulated_ms(&self) -> Option<u64> {
+        self.runtime
+            .as_ref()
+            .map(|r| r.icount() / (r.cf_ips() / 1000).max(1))
+    }
+
     pub fn mode(&self) -> Mode {
         self.mode
     }
