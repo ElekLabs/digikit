@@ -31,7 +31,7 @@ use dkrt_abi::handoff::Handoff;
 use dkrt_abi::store_reader::Run;
 use dkrt_sdk::api::JobDoneFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
-use dkrt_sdk::{E_CONTRACT, E_RANGE};
+use dkrt_sdk::{logk, E_CONTRACT, E_RANGE};
 
 pub const WINDOW_MAX: usize = 128;
 
@@ -458,6 +458,23 @@ impl PeakWindows {
             return;
         }
         let key = w.cur;
+        if status != 0 && status != JOB_E_CANCELLED {
+            // SAFETY: the log call of the core; `DONE`: the cell is the UI task's
+            unsafe {
+                let cursor = read_volatile(addr_of!((*cell.data.get()).cursor));
+                core.log(
+                    logk::PEAK_JOB,
+                    logk::F_ERROR,
+                    [
+                        u32::from(!key.is_window()),
+                        status as u32,
+                        key.index,
+                        key.columns,
+                        cursor,
+                    ],
+                )
+            }
+        }
         // the slot may have been loaded again meanwhile: the next call asks again
         let live = !w.abandon && alive(key.client as usize, key.index, key.token);
         // an overview has no state of its own: it goes to the client's overview (also when a newer request waits) or the next call asks again

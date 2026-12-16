@@ -10,7 +10,9 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/test-support';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { enc } from './overlay-screen.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { emulatorClock, pollUntil, waitClock } from '@digi/test-support';
+import { enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -36,7 +38,7 @@ export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play
 export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
-export function secondPageRig(name: string) {
+export function secondPageRig(name: string, wav?: Uint8Array) {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -53,7 +55,7 @@ export function secondPageRig(name: string) {
     safety: { policy: 'off' },
     cards: {
       async cardImage() {
-        const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack });
+        const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack, wav });
         dir = made.dir;
         // pool slots 0 and 1 name the store file, so the wave page has a sample to draw
         const hex = Buffer.from('second-page-fixture').toString('hex');
@@ -66,7 +68,7 @@ export function secondPageRig(name: string) {
   /** Boots, gives SHOT to `tracks` and runs `body` with the view observer. */
   async function withShot(
     tracks: number[],
-    body: (ctx: { rt: typeof handle.runtime; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
+    body: (ctx: { rt: typeof handle.runtime; events: RuntimeEvents; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
   ) {
     const rt = handle.runtime;
     const { dk, session } = rt;
@@ -85,6 +87,7 @@ export function secondPageRig(name: string) {
     await withViewObserver(dk, events, async (base, generation) => {
       await body({
         rt,
+        events,
         watch: viewWatch(dk, generation),
         base,
         word: async (track, position) => (await storedKnobWord(rt, device, track, position)) >> 8,
@@ -114,3 +117,24 @@ export async function sourceView(rt: { session: Parameters<typeof word>[0] }, ma
   if (found.length === 0) throw new Error('the source page view is not on the main screen object');
   return { page: () => read(found[1]! + 0x90) };
 }
+
+type Rt = { session: Parameters<typeof grid>[0]; clock: Parameters<typeof pollUntil>[0]; ui: { tap: (key: string, opts: unknown) => Promise<unknown> } };
+
+/** Is SHOT's overlay on the first page drawn? */
+export const overlayOn = (s: boolean[][]) => overlayAt(s) !== undefined;
+
+/** Polls the frame until `find` holds. */
+export const settledOn = (rt: Pick<Rt, 'session' | 'clock'>, find: (s: boolean[][]) => boolean, message: string) =>
+  pollUntil(rt.clock, () => grid(rt.session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
+
+/** Presses the SYN key and waits until the firmware view shows page `n`, then until the screen holds still: a frame without the overlay alone is also a page still being drawn. */
+export const pageToOn = async (rt: Rt, view: Awaited<ReturnType<typeof sourceView>>, n: number) => {
+  // the tests of a file share one session, so the view keeps the page the last test left
+  const shown = (s: boolean[][]) => overlayOn(s) === (n === 0);
+  if ((await view.page()) === n) return void (await settledOn(rt, shown, `page ${n} is drawn`));
+  // measured: the firmware drops a SYN press that follows another within about 800 ms (a press 400 ms after one moves the page once, not twice)
+  await waitClock(emulatorClock(rt.session), 1000);
+  await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p: number) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 } });
+  await pollEmulated(rt.session, () => view.page(), (p) => p === n, { emulatedMs: 4000, message: `the SYN key moves the view to page ${n}` });
+  await settledOn(rt, shown, `page ${n} is drawn`);
+};
