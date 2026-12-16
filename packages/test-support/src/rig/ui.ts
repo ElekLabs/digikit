@@ -3,6 +3,7 @@ import { pollUntil, waitClock, type Input, type Key, type StackView } from '../i
 import type { Session } from '../device/session.ts';
 import { appendFileSync } from 'node:fs';
 import { recordPhase } from '../emulator/timing.ts';
+import type { RuntimeViews } from './runtime-views.ts';
 
 // Diagnostic: DIGI_VIEWLOG=PATH (or 1: out/traces/viewlog.ndjson) appends the view stack (object:class:opaque, top first) before and after each tap and turn.
 const viewLog = process.env.DIGI_VIEWLOG
@@ -16,8 +17,8 @@ export type Until =
   | { event: LogKindName; match?: (e: RuntimeEvent) => boolean; withinMs?: number }
   | { state: () => Promise<unknown>; done: (v: any) => boolean; withinMs?: number; what?: string }
   | { drained: true; withinMs?: number } // status.cf.input_pending === 0 && status.scheduled_inputs === 0
-  // The top view becomes the named view (`[ui.views]` of the device file): the top of the firmware's view stack (guest memory, no debug module) is a view of that class that was
-  // not the top view before the input. Use it after an input that opens, closes or replaces a view (SETTINGS, a YES/NO modal, a pattern list); a change inside one view
+  // The top view becomes the named view (`[ui.views]` of the device file). With digikit/debug on the card the firmware's VIEW_CHANGED to that class ends the wait (the observer is armed
+  // before the input); a runtime without it reads the top of the view stack from guest memory: a view of that class that was not the top view before the input. The rig picks, not the caller. Use it after an input that opens, closes or replaces a view (SETTINGS, a YES/NO modal, a pattern list); a change inside one view
   // (a cursor, a knob) is no view change: wait for its own event or state.
   | { view: string; withinMs?: number }
   // A predicate over the firmware's view stack read from guest memory (no debug module): the stack now (top view first) and before the input. The identity of a view, not a name.
@@ -49,6 +50,8 @@ const untilKind = (until: Until): string =>
 /** What a wait took before the input: the view stack. */
 export interface Before {
   stack?: StackView[];
+  /** The generation of the armed view observer, when digikit/debug is on the card (a named `view` then ends on its VIEW_CHANGED). */
+  generation?: number;
 }
 
 /** Panel inputs and the waits after them, over one `Input`; the waits use the clock and the events of `rt.listen()`. */
@@ -60,6 +63,7 @@ export class Ui {
   private readonly session: Pick<Session, 'status'>;
   private readonly views: (() => Promise<StackView[]>) | undefined;
   private readonly classOf: ((name: string) => number) | undefined;
+  private readonly observer: RuntimeViews | undefined;
 
   constructor(
     input: Input,
@@ -69,9 +73,11 @@ export class Ui {
     session: Pick<Session, 'status'>,
     views?: () => Promise<StackView[]>,
     classOf?: (name: string) => number,
+    observer?: RuntimeViews,
   ) {
     this.views = views;
     this.classOf = classOf;
+    this.observer = observer;
     this.input = input;
     this.clock = clock;
     this.events = events;
@@ -140,7 +146,10 @@ export class Ui {
     }
     if ('view' in until || 'stack' in until) {
       if (!this.views) throw new Error('this Ui has no view stack reader');
-      return { stack: await this.views() };
+      const stack = await this.views();
+      if ('view' in until && this.observer && (await this.observer.loaded()))
+        return { stack, generation: await this.observer.arm() };
+      return { stack };
     }
     return {};
   }
@@ -150,7 +159,15 @@ export class Ui {
     if ('view' in until) {
       const read = this.views;
       if (!read || !this.classOf) throw new Error('this Ui has no view stack reader');
-      const was = (before?.stack ?? (await read()))[0]?.view;
+      const prepared = before ?? (await this.before(until));
+      if (prepared.generation !== undefined && this.observer) {
+        const events = await this.observer.events();
+        await events.until('VIEW_CHANGED', this.observer.matchView(until.view, prepared.generation), {
+          withinMs: until.withinMs ?? 5000,
+        });
+        return;
+      }
+      const was = (prepared.stack ?? (await read()))[0]?.view;
       const classId = this.classOf(until.view);
       await pollUntil(this.clock, read, (now: StackView[]) => now[0]?.vptr === classId && now[0].view !== was, {
         withinMs: until.withinMs ?? 5000,
@@ -205,6 +222,6 @@ export class Ui {
 
   /** The same Ui over another input (remote, probe). */
   with(input: Input): Ui {
-    return new Ui(input, this.clock, this.events, this.record, this.session, this.views, this.classOf);
+    return new Ui(input, this.clock, this.events, this.record, this.session, this.views, this.classOf, this.observer);
   }
 }

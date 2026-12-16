@@ -13,6 +13,7 @@ import {
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
+import { RuntimeViews } from './runtime-views.ts';
 import type { PatchedSession, TestRuntime } from '../device/test-runtime.ts';
 import { recordPhase } from '../emulator/timing.ts';
 
@@ -38,12 +39,14 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
     test: () => expect.getState().currentTestName,
     file: () => expect.getState().testPath,
   });
+  let observer: RuntimeViews | undefined;
   const listen = async (opts?: { fromBoot?: boolean }) => {
     const events = new RuntimeEvents(dk, clock, { onWait: recordWait });
     await events.listen(opts);
     current = events;
     return events;
   };
+  observer = new RuntimeViews(dk, session.options.device as Device, async () => current ?? (await listen()));
   return {
     ...ps,
     clock,
@@ -56,6 +59,7 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
       session,
       readStack ?? views,
       (name) => viewClassOf(session.options.device as Device, name),
+      observer,
     ),
   };
 }
