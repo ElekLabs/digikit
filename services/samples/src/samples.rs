@@ -18,6 +18,7 @@ use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::provider::{DspPart, Provider, Status, Ticker};
 use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::api::JobDoneFn;
+use dkrt_sdk::E_CHANGED;
 
 pub struct Samples {
     tracks: Tracks,
@@ -81,20 +82,23 @@ impl Samples {
             .free(core, self.table, &self.tracks, &self.pool, handle)
     }
 
-    /// `dk_sample_pool_peaks`.
+    /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
+    #[allow(clippy::too_many_arguments)]
     pub unsafe fn peaks<C: CoreApi>(
-        &self,
+        &mut self,
         core: &C,
+        jobs: &PeakJobs,
+        done: JobDoneFn,
         handle: u32,
         index: u32,
         token: u32,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        self.backing.peaks(
+        let r = self.backing.peaks(
             core,
             self.table,
             &self.tracks,
@@ -105,7 +109,22 @@ impl Samples {
             token,
             out,
             capacity,
-        )
+        );
+        if r == E_CHANGED && self.backing.is_store() {
+            // an entry that is not READY with the token has no target: nothing to count
+            if let Ok(target) = self.backing.window_target(
+                core,
+                self.table,
+                &self.tracks,
+                &self.pool,
+                handle,
+                index,
+                token,
+            ) {
+                self.peaks.overview(core, jobs, done, target, index, token);
+            }
+        }
+        r
     }
 
     /// `dk_sample_pool_peaks_window`. `jobs` is the cells of the peak-window jobs and `done` the job-end entry that posts the end to the owner (both the file's).
@@ -155,6 +174,7 @@ impl Samples {
                 self.backing
                     .window_alive(core, self.table, &self.tracks, client, index, token)
             },
+            |counted| self.backing.take_overview(&mut self.overviews, counted),
             job,
             source,
         );

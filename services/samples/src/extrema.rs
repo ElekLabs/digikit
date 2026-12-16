@@ -28,10 +28,39 @@ pub(crate) struct Fold {
 impl Fold {
     /// Fold the window of `frames` frames from `first` into `columns` columns, from frame `at` on. `None`: no column, no frame, or `at` outside the window.
     pub(crate) fn new(first: u32, frames: u32, columns: u32, at: u32) -> Option<Self> {
+        if columns == 0 {
+            return None;
+        }
+        Self::with_edges(
+            first,
+            frames,
+            columns,
+            frames / columns,
+            frames % columns,
+            at,
+        )
+    }
+
+    /// Fold the window of `frames` frames from `first` into columns of `width` frames each (the last one may be shorter: `frames.div_ceil(width)` of them), from frame `at` on: the
+    /// columns of an overview.
+    pub(crate) fn by_width(first: u32, frames: u32, width: u32, at: u32) -> Option<Self> {
+        if width == 0 {
+            return None;
+        }
+        Self::with_edges(first, frames, frames.div_ceil(width), width, 0, at)
+    }
+
+    fn with_edges(
+        first: u32,
+        frames: u32,
+        columns: u32,
+        step: u32,
+        carry: u32,
+        at: u32,
+    ) -> Option<Self> {
         if columns == 0 || frames == 0 || at < first || at - first >= frames {
             return None;
         }
-        let (step, carry) = (frames / columns, frames % columns);
         let mut fold = Fold {
             first,
             frames,

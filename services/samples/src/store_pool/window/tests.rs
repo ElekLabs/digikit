@@ -1,6 +1,7 @@
 //! The step that reads a peak window from the card file: the columns it gives against the rule, the sectors it reads, and what it does with a file that is not the entry's.
 use super::*;
 use crate::extrema::tests::brute;
+use crate::store_pool::overview::Overview;
 use crate::store_pool::tests::{add_file, native, rig, Rig, HOST};
 use crate::window_source::WindowSource;
 use dkrt_sdk::sample_tracks::Handle;
@@ -16,6 +17,16 @@ fn handle(frames: u32, channels: u32) -> Handle {
         frames,
         rate: 48000,
         channels,
+    }
+}
+
+fn cut(first: u32, frames: u32, columns: u32) -> Cut {
+    Cut {
+        first,
+        frames,
+        columns,
+        width: 0,
+        stamp: 0,
     }
 }
 
@@ -54,17 +65,17 @@ fn run(
     let _ = file;
     let mut out = std::vec![[0i16; 2]; columns as usize];
     let mut cursor = first;
+    let mut run = Run::zeroed();
     let path = b"a.nat\0";
     for _ in 0..64 {
         let rc = unsafe {
             source.step(
                 &handle(total, channels),
                 path.as_ptr(),
-                first,
-                frames,
-                columns,
+                cut(first, frames, columns),
                 out.as_mut_ptr().cast(),
                 &mut cursor,
+                &mut run,
             )
         };
         match rc {
@@ -168,10 +179,10 @@ fn a_step_reads_a_bounded_run_of_the_frames_of_the_window_only() {
         &r.pool.reader,
         c"a.nat",
         total,
-        first,
-        frames,
+        cut(first, frames, 95),
         &mut out,
         &mut cursor,
+        &mut Run::zeroed(),
     )
     .unwrap();
     assert!(more);
@@ -187,10 +198,26 @@ fn a_step_reads_a_bounded_run_of_the_frames_of_the_window_only() {
         sectors as usize <= 2 + STEP_BYTES / 512 && sectors as usize > STEP_BYTES / 512,
         "{sectors}"
     );
+    assert!(
+        reads.len() <= 1 + (STEP_BYTES / 512).div_ceil(RUN_SECTORS) + 1,
+        "{} reads",
+        reads.len()
+    );
     assert_eq!(reads[0], (0, 1));
     let from = (64 + first * 4) / 512;
     assert!(reads[1..].iter().all(|&(s, _)| s >= from), "{reads:?}");
-    assert!(reads.iter().all(|&(_, n)| n == 1), "one sector to a read");
+    assert!(
+        reads[1..].iter().all(|&(_, n)| n as usize <= RUN_SECTORS),
+        "a run holds at most RUN_SECTORS sectors"
+    );
+    assert!(
+        reads[1..]
+            .iter()
+            .filter(|r| r.1 as usize == RUN_SECTORS)
+            .count()
+            >= 1,
+        "the PCM is read in runs"
+    );
 }
 
 #[test]
@@ -221,10 +248,10 @@ fn a_file_that_is_not_the_entrys_is_never_counted() {
             &r.pool.reader,
             c"gone.nat",
             1000,
-            0,
-            1000,
+            cut(0, 1000, 4),
             &mut out,
-            &mut cursor
+            &mut cursor,
+            &mut Run::zeroed()
         ),
         Err(E_CHANGED)
     );
@@ -239,11 +266,95 @@ fn arguments_outside_the_entry_are_refused() {
     let reader = &r.pool.reader;
     let go = |first, frames, cursor0, out: &mut [[i16; 2]]| {
         let mut cursor = cursor0;
-        step(reader, c"a.nat", 1000, first, frames, out, &mut cursor)
+        step(
+            reader,
+            c"a.nat",
+            1000,
+            cut(first, frames, out.len() as u32),
+            out,
+            &mut cursor,
+            &mut Run::zeroed(),
+        )
     };
     assert_eq!(go(900, 101, 900, &mut out), Err(E_RANGE));
     assert_eq!(go(0, 0, 0, &mut out), Err(E_CONTRACT));
     assert_eq!(go(100, 100, 99, &mut out), Err(E_CONTRACT));
     assert_eq!(go(100, 100, 201, &mut out), Err(E_CONTRACT));
     assert_eq!(go(0, 10, 0, &mut []), Err(E_CONTRACT));
+}
+
+#[test]
+fn a_file_with_another_content_hash_is_never_counted() {
+    let r = rig(224, 0);
+    add_file("a.nat", 1000, 2);
+    HOST.with(|h| h.borrow_mut().hash = 0x1234_5678);
+    let mut out = [[0i16; 2]; 4];
+    let mut go = |stamp| {
+        let mut cursor = 0;
+        step(
+            &r.pool.reader,
+            c"a.nat",
+            1000,
+            Cut {
+                stamp,
+                ..cut(0, 1000, 4)
+            },
+            &mut out,
+            &mut cursor,
+            &mut Run::zeroed(),
+        )
+    };
+    // a file of the same length that replaced the entry's file
+    assert_eq!(go(0x1234_5679), Err(E_CHANGED));
+    assert!(go(0x1234_5678).is_ok());
+}
+
+#[test]
+fn columns_of_a_width_are_the_bins_of_an_overview() {
+    for (total, channels) in [(1000u32, 1u32), (40000, 2), (7, 2)] {
+        let r = rig(224, 0);
+        add_file("a.nat", total, channels);
+        let width = total.div_ceil(512);
+        let columns = total.div_ceil(width);
+        let mut out = std::vec![[0i16; 2]; columns as usize];
+        let (mut cursor, mut run) = (0, Run::zeroed());
+        let cut = Cut {
+            width,
+            ..cut(0, total, columns)
+        };
+        while step(
+            &r.pool.reader,
+            c"a.nat",
+            total,
+            cut,
+            &mut out,
+            &mut cursor,
+            &mut run,
+        )
+        .unwrap()
+        {}
+        let mut want = Overview::new();
+        want.begin(0, 1, total);
+        want.feed(
+            0,
+            &native(total, channels)[64..64 + total as usize * 2 * channels as usize]
+                .chunks_exact(2)
+                .map(|b| i16::from_be_bytes([b[0], b[1]]))
+                .collect::<Vec<_>>(),
+            channels as usize,
+        );
+        want.finish();
+        assert_eq!(&out[..], want.bins(0, 1).unwrap(), "{total} {channels}");
+    }
+}
+
+#[test]
+fn a_busy_store_is_tried_again_by_the_next_step_and_gives_the_same_columns() {
+    let r = rig(224, 0);
+    add_file("a.nat", 40000, 2);
+    let source = WindowSource::File(r.pool.reader);
+    // the lease works, three reads of the step find the store taken: each of those steps ends with "again", counting nothing
+    HOST.with(|h| h.borrow_mut().busy_reads = 3);
+    let busy = run(&source, &r, 40000, 2, 0, 40000, 95).unwrap();
+    assert_eq!(busy, brute(40000, 95, 2, &pcm(40000, 2, 0, 40000)));
 }

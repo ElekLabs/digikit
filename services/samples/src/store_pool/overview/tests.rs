@@ -30,24 +30,17 @@ fn both_channels_of_a_stereo_frame_count() {
 }
 
 #[test]
-fn a_view_of_another_entry_leaves_one_want_for_the_next_tick() {
+fn an_overview_counted_by_a_job_answers_as_one_fed_by_a_load() {
+    let pcm: std::vec::Vec<i16> = (0..1500).map(|f| (f * 7 % 301) as i16 - 150).collect();
+    let mut fed = Overview::new();
+    fed.begin(2, 9, 1500);
+    fed.feed(0, &pcm, 1);
+    fed.finish();
+    let fed = fed.bins(2, 9).unwrap().to_vec();
+    assert_eq!(fed.len(), 500, "1500 frames in columns of 3");
     let mut all = Overviews::new();
-    all.client(1).begin(3, 7, 4);
-    all.client(1).finish();
-    assert!(all.bins(1, 3, 7).is_some());
-    assert_eq!(all.take_want(), None);
-
-    assert!(all.bins(1, 0, 5).is_none());
-    assert!(
-        all.bins(1, 2, 9).is_none(),
-        "the newer ask replaces the want"
-    );
-    assert_eq!(all.take_want(), Some((1, 2, 9)));
-    assert_eq!(all.take_want(), None, "taken");
-
-    // a want that the overview has met meanwhile is dropped
     assert!(all.bins(1, 2, 9).is_none());
-    all.client(1).begin(2, 9, 4);
-    all.client(1).finish();
-    assert_eq!(all.take_want(), None);
+    all.client(1).fill(2, 9, 1500, 3, &fed);
+    assert_eq!(all.bins(1, 2, 9).unwrap(), &fed[..]);
+    assert!(all.bins(1, 2, 8).is_none(), "another load of the entry");
 }

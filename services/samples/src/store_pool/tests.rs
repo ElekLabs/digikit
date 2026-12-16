@@ -46,6 +46,10 @@ pub(crate) struct Host {
     pub(crate) fail_from_sector: Option<u32>,
     /// Every read, `(sector, count)`, in order.
     pub(crate) reads: Vec<(u32, u32)>,
+    /// The content hash every file reports.
+    pub(crate) hash: u32,
+    /// The next reads that answer `E_BUSY` (the store lock is taken by another task), then they work again.
+    pub(crate) busy_reads: u32,
     calls: Vec<Call>,
     /// Answer LOADING to every call that is not a repeat of the one before.
     loading: bool,
@@ -206,6 +210,8 @@ unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
             Some(i) => {
                 (*out).first = i as u32 + 1;
                 (*out).size = h.files[i].1.len() as u32;
+                let sha = &mut (*out).sha;
+                sha[..4].copy_from_slice(&h.hash.to_be_bytes());
                 i as i32 + 1
             }
             None => dkrt_sdk::E_NOT_FOUND,
@@ -220,6 +226,10 @@ unsafe extern "C" fn read(
 ) -> i32 {
     HOST.with(|h| {
         let mut h = h.borrow_mut();
+        if h.busy_reads > 0 {
+            h.busy_reads -= 1;
+            return dkrt_sdk::E_BUSY;
+        }
         h.reads.push((sector, count));
         if h.fail_from_sector.is_some_and(|from| sector + count > from) {
             return dkrt_sdk::E_READ;
@@ -761,7 +771,7 @@ fn an_unknown_owner_after_the_reserve_is_an_error() {
 }
 
 #[test]
-fn peaks_of_another_entry_are_recounted_from_its_file_after_a_retry() {
+fn the_overview_is_the_one_the_last_load_fed_and_no_other_entry_has_one() {
     let mut r = rig(224, 0);
     add_file("a.nat", 100, 1);
     add_file("b.nat", 700, 1);
@@ -776,56 +786,25 @@ fn peaks_of_another_entry_are_recounted_from_its_file_after_a_retry() {
         let n = unsafe { StorePool::peaks(&r.overviews, c, index, token, out.as_mut_ptr(), 2048) };
         (n, out)
     };
-
-    // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready, until a tick recounts it.
+    // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready (the owner starts the job that counts it, `samples.rs`).
     let (token3, token1) = (r.token(h, 3), r.token(h, 1));
-    let (n, _) = peaks(&r, 3, token3);
-    assert_eq!(n, 350, "two frames for each bin: 700 / ceil(700 / 512)");
+    assert_eq!(
+        peaks(&r, 3, token3).0,
+        350,
+        "two frames for each bin: 700 / ceil(700 / 512)"
+    );
     assert_eq!(peaks(&r, 1, token1).0, dkrt_sdk::E_CHANGED);
     r.run(10);
-    let (n, bytes) = peaks(&r, 1, token1);
-    assert_eq!(n, 100, "one bin for each frame of a short sample");
-    let min = i16::from_ne_bytes([bytes[0], bytes[1]]);
-    let max = i16::from_ne_bytes([bytes[2], bytes[3]]);
-    assert_eq!((min, max), (value(0).min(0), value(0).max(0)));
-
-    // the overview is now entry 1's; entry 3 asks again and is counted again
-    assert_eq!(peaks(&r, 3, token3).0, dkrt_sdk::E_CHANGED);
-    r.run(10);
-    assert_eq!(peaks(&r, 3, token3).0, 350);
-
-    // a stale token is refused and never recounted
-    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
-    r.run(10);
-    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
-
+    assert_eq!(
+        peaks(&r, 1, token1).0,
+        dkrt_sdk::E_CHANGED,
+        "no tick counts it"
+    );
     // a reload makes its entry the overview
     r.set(h, 3, "a.nat");
     r.run(20);
     assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 100);
-}
-
-#[test]
-fn a_recount_answers_not_ready_until_the_whole_file_is_counted() {
-    let mut r = rig(224, 0);
-    add_file("a.nat", 100, 1);
-    add_file("b.nat", 3000, 1);
-    let h = r.open(5);
-    r.set(h, 1, "b.nat");
-    r.set(h, 2, "a.nat");
-    r.run(60);
-    let c = (h - 1) as usize;
-    let token = r.token(h, 1);
-    let mut out = [0u8; 2048];
-    let mut ask = |r: &Rig| {
-        // SAFETY: 2048 bytes
-        unsafe { StorePool::peaks(&r.overviews, c, 1, token, out.as_mut_ptr(), 2048) }
-    };
-    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED);
-    r.run(1);
-    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED, "started, not done");
-    r.run(40);
-    assert!(ask(&r) > 0);
+    assert_eq!(peaks(&r, 1, token1).0, dkrt_sdk::E_CHANGED);
 }
 
 #[test]

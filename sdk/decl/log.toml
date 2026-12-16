@@ -471,12 +471,6 @@ id = 74
 name = "PEER_EVENT"
 args = ["generation", "code", "a", "b", "c"]
 
-# a module asked for a peak window of a sample pool whose backing has none (error level; the call answers E_CONTRACT and the module shows no detail); `client` is the module's pool client, `entry` the pool index. Logged every 64th ask, the first included.
-[[log.kind]]
-id = 75
-name = "POOL_NO_WINDOW"
-args = ["entry", "count", "-", "-", "-"]
-
 # A page asked where a track's voice is playing and the device could not say (error level, once for each cause until a selection succeeds, docs/plans/syntakt-pages.md "Waveform page, all devices"). `cause`: 1 the
 # audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published. `track`: the track asked about. A peer voice that declares no
 # playhead is reported by the receiver instead (PEER_EVENT code 2).

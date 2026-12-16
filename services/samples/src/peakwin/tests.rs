@@ -92,6 +92,8 @@ struct Fixture {
     tracks: Box<TrackCore>,
     pw: Box<PeakWindows>,
     jobs: Box<PeakJobs>,
+    /// The overviews the ends of jobs handed over: the entry and its columns.
+    delivered: Vec<(u32, Vec<[i16; 2]>)>,
 }
 
 fn fixture() -> Fixture {
@@ -111,16 +113,19 @@ fn fixture() -> Fixture {
         tracks,
         pw: Box::new(PeakWindows::new()),
         jobs: Box::new(PeakJobs::new()),
+        delivered: Vec::new(),
     }
 }
 
 fn key(first: u32) -> Key {
     Key {
+        client: 0,
         index: 0,
         token: TOKEN,
         first,
         frames: 1000,
         columns: 4,
+        width: 0,
     }
 }
 
@@ -140,12 +145,11 @@ impl Fixture {
 
     /// One call of `sample_pool_peaks_window` with a valid request.
     fn lookup(&mut self, first: u32, out: &mut [u8; 16]) -> i32 {
-        let w = &mut self.pw.win[0];
-        w.client = 0;
+        let w = &mut self.pw.win;
         unsafe {
             lookup(
                 &self.core,
-                &self.jobs.job[0],
+                &self.jobs.job,
                 w,
                 &req(first),
                 Self::link(),
@@ -170,6 +174,7 @@ impl Fixture {
             self.pw.finish(
                 &self.core,
                 |c, i, t| tracks.peak_handle(c, i as usize, t).is_ok(),
+                |counted| self.delivered.push((counted.index, counted.pairs.to_vec())),
                 unsafe { &*job },
                 Some(WindowSource::Adapter(test_hook)),
             );
@@ -177,11 +182,11 @@ impl Fixture {
     }
 
     fn state(&self) -> State {
-        self.pw.win[0].state
+        self.pw.win.state
     }
 
     fn cell(&self) -> &PeakJob {
-        &self.jobs.job[0]
+        &self.jobs.job
     }
 
     fn cursor(&self) -> u32 {
@@ -215,10 +220,10 @@ fn new_key_posts_a_job_and_same_key_waits() {
     let mut out = [0u8; 16];
     assert_eq!(f.lookup(0, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
-    let job = f.pw.win[0].job;
+    let job = f.pw.win.job;
     assert_eq!(f.lookup(0, &mut out), 0);
-    assert_eq!(f.pw.win[0].job, job);
-    assert!(!f.pw.win[0].has_next);
+    assert_eq!(f.pw.win.job, job);
+    assert!(!f.pw.win.has_next);
 }
 
 #[test]
@@ -246,16 +251,16 @@ fn key_change_while_pending_cancels_and_restarts() {
     HOOK_MORE.with(|m| m.set(100));
     let mut out = [0u8; 16];
     f.lookup(0, &mut out);
-    let first_job = f.pw.win[0].job;
+    let first_job = f.pw.win.job;
     f.pump();
     assert_eq!(f.lookup(500, &mut out), 0);
-    assert!(f.pw.win[0].has_next);
+    assert!(f.pw.win.has_next);
     f.pump(); // the old job ends cancelled; its end event starts the new one
     f.apply_ends();
-    assert!(!f.pw.win[0].has_next);
+    assert!(!f.pw.win.has_next);
     assert_eq!(f.state(), State::Pending);
-    assert_ne!(f.pw.win[0].job, first_job);
-    assert_eq!(f.pw.win[0].cur, key(500));
+    assert_ne!(f.pw.win.job, first_job);
+    assert_eq!(f.pw.win.cur, key(500));
     assert_eq!(f.cursor(), 500);
     HOOK_MORE.with(|m| m.set(0));
     f.pump();
@@ -275,12 +280,12 @@ fn failed_status_stays_until_the_key_changes() {
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Failed(-3));
-    let job = f.pw.win[0].job;
+    let job = f.pw.win.job;
     assert_eq!(f.lookup(0, &mut out), -3);
-    assert_eq!(f.pw.win[0].job, job);
+    assert_eq!(f.pw.win.job, job);
     assert_eq!(f.lookup(1, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
-    assert_ne!(f.pw.win[0].job, job);
+    assert_ne!(f.pw.win.job, job);
 }
 
 #[test]
@@ -288,7 +293,7 @@ fn cancelled_job_goes_idle() {
     let mut f = fixture();
     let mut out = [0u8; 16];
     f.lookup(0, &mut out);
-    assert_eq!(unsafe { f.core.job_cancel(0, f.pw.win[0].job) }, 0);
+    assert_eq!(unsafe { f.core.job_cancel(0, f.pw.win.job) }, 0);
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Idle);
@@ -319,7 +324,7 @@ fn reset_while_pending_ends_idle_after_the_job() {
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Idle);
-    assert!(!f.pw.win[0].abandon);
+    assert!(!f.pw.win.abandon);
 }
 
 #[test]
@@ -369,6 +374,6 @@ fn the_end_of_a_job_touches_no_window_state_and_a_step_outside_a_job_does_nothin
     assert_eq!(f.cell().phase_of(), DONE);
     // the same for a cell that never had a job
     let fresh = PeakJobs::new();
-    unsafe { assert_eq!(step(&fresh.job[0] as *const PeakJob as *mut u8), E_CONTRACT) };
-    assert_eq!(fresh.job[0].phase_of(), IDLE);
+    unsafe { assert_eq!(step(&fresh.job as *const PeakJob as *mut u8), E_CONTRACT) };
+    assert_eq!(fresh.job.phase_of(), IDLE);
 }

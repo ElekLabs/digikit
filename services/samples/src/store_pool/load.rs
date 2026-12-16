@@ -81,6 +81,11 @@ impl Load {
         })
     }
 
+    /// The content hash of the file the entry is loaded from.
+    pub(super) fn stamp(&self) -> u32 {
+        self.file.hash()
+    }
+
     pub(super) fn token(&self) -> u32 {
         self.token
     }

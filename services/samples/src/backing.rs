@@ -4,7 +4,7 @@
 //!
 //! `Samples` calls one method for each moment the backings differ in, and holds no test of which backing it has.
 
-use crate::peakwin::{PeakWindows, Target};
+use crate::peakwin::{Counted, PeakWindows, Target};
 use crate::pool::Pool;
 use crate::store_pool::{Overviews, StorePool};
 use crate::table::PoolCell;
@@ -119,11 +119,12 @@ impl Backing {
                     client,
                     handle,
                     path,
+                    stamp: 0,
                     source,
                 })
             }
             Backing::Store(store) => {
-                let (client, info) =
+                let (client, info, stamp) =
                     table.with(core, |t| t.window_entry(handle, index, token, &mut path))?;
                 Ok(Target {
                     client,
@@ -137,8 +138,24 @@ impl Backing {
                         channels: info.channels,
                     },
                     path,
+                    stamp,
                     source: store.window_source(),
                 })
+            }
+        }
+    }
+
+    /// An overview counted by a job (`Counted`): given to the overview of its client, unless a load is filling that one.
+    pub(crate) fn take_overview(&self, overviews: &mut Overviews, counted: Counted<'_>) {
+        if let Backing::Store(store) = self {
+            if !store.loads_for(counted.client) {
+                overviews.client(counted.client).fill(
+                    counted.index,
+                    counted.token,
+                    counted.frames,
+                    counted.width,
+                    counted.pairs,
+                );
             }
         }
     }

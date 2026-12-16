@@ -104,3 +104,35 @@ fn frames_outside_the_window_are_ignored() {
     fold_window(&mut out, 10, 4, 12, &pcm, 1);
     assert_eq!(out, [[0, 0], [0, 2]]);
 }
+
+#[test]
+fn columns_of_a_width_hold_the_frames_an_overview_puts_in_a_bin() {
+    for channels in 1..=2 {
+        for (frames, width) in [(10u32, 3u32), (1500, 3), (1000, 2), (7, 7), (8, 1)] {
+            let pcm = ramp(frames, channels);
+            let columns = frames.div_ceil(width) as usize;
+            let mut out = std::vec![[0i16; 2]; columns];
+            let mut at = 0u32;
+            while at < frames {
+                let n = 5.min(frames - at);
+                let from = at as usize * 2 * channels;
+                Fold::by_width(0, frames, width, at).unwrap().feed(
+                    &mut out,
+                    &pcm[from..from + n as usize * 2 * channels],
+                    channels,
+                );
+                at += n;
+            }
+            let mut want = std::vec![[0i16; 2]; columns];
+            for (f, frame) in pcm.chunks_exact(2 * channels).enumerate() {
+                for v in frame.chunks_exact(2) {
+                    widen(
+                        &mut want[f / width as usize],
+                        i16::from_be_bytes([v[0], v[1]]),
+                    );
+                }
+            }
+            assert_eq!(out, want, "{channels} {frames} {width}");
+        }
+    }
+}

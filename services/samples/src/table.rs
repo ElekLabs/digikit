@@ -48,6 +48,8 @@ struct Slot {
     plen: usize,
     path: [u8; PATH],
     info: Info,
+    /// The content hash of the card file a READY entry was loaded from (the store backing; 0 on the standard backing): what a window of the entry reads must be that file.
+    stamp: u32,
 }
 
 const SLOT0: Slot = Slot {
@@ -63,6 +65,7 @@ const SLOT0: Slot = Slot {
         channels: 0,
         token: 0,
     },
+    stamp: 0,
 };
 
 /// The table. All-zero bytes are the empty table, so the static is `.bss`.
@@ -176,30 +179,15 @@ impl PoolTable {
         }
     }
 
-    /// The stored path of entry `k` of client `c` into `out` (its length) if the entry is READY with `token`: what a recount of its overview reads.
-    pub(crate) fn recount_path(
-        &self,
-        c: usize,
-        k: usize,
-        token: u32,
-        out: &mut [u8; PATH],
-    ) -> Option<usize> {
-        let s = self.slots.get(c)?.get(k)?;
-        if !self.open[c] || s.status != READY || s.info.token != token {
-            return None;
-        }
-        out[..s.plen].copy_from_slice(&s.path[..s.plen]);
-        Some(s.plen)
-    }
-
-    /// The client of `handle` and the info of entry `index` if it is READY with `token`; its stored path goes into `path`, NUL-terminated: what a peak window reads.
+    /// The client of `handle`, the info of entry `index` and the content hash of its file if it is READY with `token`; its stored path goes into `path`, NUL-terminated: what a peak
+    /// window reads.
     pub(crate) fn window_entry(
         &self,
         handle: u32,
         index: u32,
         token: u32,
         path: &mut [u8; PATH + 1],
-    ) -> Result<(usize, Info), i32> {
+    ) -> Result<(usize, Info, u32), i32> {
         let c = self.client(handle)?;
         let info = self.info(c, index)?;
         if info.token != token {
@@ -208,7 +196,7 @@ impl PoolTable {
         let s = &self.slots[c][index as usize];
         path[..s.plen].copy_from_slice(&s.path[..s.plen]);
         path[s.plen] = 0;
-        Ok((c, info))
+        Ok((c, info, s.stamp))
     }
 
     /// The client of `handle` if entry `index` is READY with `token`.
@@ -221,15 +209,16 @@ impl PoolTable {
     }
 
     /// The load of entry `k` of client `c` ended with `result`; a newer request for the entry stays as it is.
-    pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<Info, i32>) {
+    pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<(Info, u32), i32>) {
         let slot = &mut self.slots[c][k];
         if !self.open[c] || slot.req != Req::None {
             return;
         }
         match result {
-            Ok(info) => {
+            Ok((info, stamp)) => {
                 slot.status = READY;
                 slot.info = info;
+                slot.stamp = stamp;
             }
             Err(status) => slot.status = status,
         }

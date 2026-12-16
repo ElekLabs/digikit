@@ -88,7 +88,6 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     72: ("SEQ_MASK_LATE", ("track", "late", "name0", "name1", "name2")),
     73: ("PEER_STAGE", ("generation", "step", "detail", "-", "-")),
     74: ("PEER_EVENT", ("generation", "code", "a", "b", "c")),
-    75: ("POOL_NO_WINDOW", ("entry", "count", "-", "-", "-")),
     76: ("PLAYHEAD_REFUSED", ("cause", "track", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
