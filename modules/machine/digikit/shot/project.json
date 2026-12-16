@@ -124,6 +124,44 @@
         ]
       },
       {
+        "files": ["tests/wave-playhead.device.test.ts"],
+        "devices": { "where": "capabilities.sample_pool", "is": "ddr" },
+        "dsp": "sharc",
+        "firmwareOnly": "the wave page's line is drawn by the machines service over the firmware's view from the frame the SHARC voice publishes: only the screen of the running firmware shows that the redraw, the selection of the track and the DSP's word meet",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
+      {
+        "files": ["tests/wave-playhead.device.test.ts"],
+        "devices": { "where": "capabilities.sample_pool", "is": "stock" },
+        "dsp": "sharc",
+        "firmwareOnly": "the wave page's line is drawn by the machines service over the firmware's view from the frame the SHARC voice publishes: only the screen of the running firmware shows that the redraw, the selection of the track and the DSP's word meet",
+        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/track-select", "test/stock-pool"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          },
+          {
+            "module": "test/track-select",
+            "reason": "adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted"
+          },
+          {
+            "module": "test/stock-pool",
+            "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
+          }
+        ]
+      },
+      {
         "files": ["tests/smp-turn.device.test.ts"],
         "devices": { "where": "capabilities.sample_pool", "is": "ddr" },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
