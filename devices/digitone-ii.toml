@@ -293,6 +293,8 @@ list_prev_off = 4
 node_view_off = 8
 
 # The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list. **[D]** (the project-flow facts of the workbench, packages/workbench-core/src/data/device-facts/project-flow.toml, hold the same address).
+current_slot_byte = 0x405ce899
 # loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
 [ui.views]
 # HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). A VIEW_CHANGED to it ends the build **[D]**.

@@ -28,6 +28,8 @@ export interface ViewStackFacts {
   nodeViewOff: number;
   /** The named views of `[ui.views]`: name to class (the vtable word a view stores at +0, the `classId` of a VIEW_CHANGED). A device with a machine list also has `machine_list`, the class of `[ui.machine_list]`. */
   views: Readonly<Record<string, number>>;
+  /** The address of the current project's slot, a signed byte (-1: none). */
+  currentSlotByte?: number;
 }
 
 export interface BootWindowFacts extends ViewStackFacts {
@@ -97,6 +99,7 @@ export function viewStackFactsOf(
     listPrevOff: num(ui, 'list_prev_off', u),
     nodeViewOff: num(ui, 'node_view_off', u),
     views: viewClassesOf(ui, u),
+    ...(ui.current_slot_byte === undefined ? {} : { currentSlotByte: num(ui, 'current_slot_byte', u) }),
   };
 }
 

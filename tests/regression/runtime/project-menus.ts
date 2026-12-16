@@ -1,5 +1,6 @@
 import { type RuntimeEvent } from '@digi/dk-session';
-import { viewClassOf, type Device } from '@digi/test-support';
+import { viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { REDRAW, SETTLE, pickSine, type Rt } from './panel-waits.ts';
 import { topChanged } from './ui.ts';
 import { panelTurn } from './panel-ops.ts';
@@ -32,25 +33,11 @@ const dialogCloses = (rt: Rt, open: number, what: string): Promise<void> =>
 /** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
 const DIALOG_MS = 2000;
 
-/**
- * SETTINGS, then the PROJECT menu on top. After a project save the firmware may open SETTINGS with the PROJECT menu already over it (both are on the stack once SETTINGS is
- * there), so the key ends on either top view and the PROJECT row is taken only when the list is on top. The lists do not wrap and keep their cursor between visits: the cursor goes to PROJECT, the first row.
- */
+/** SETTINGS, then its PROJECT row: the lists do not wrap and keep their cursor between visits, so the cursor goes to the first row. */
 async function openProjectMenu(rt: Rt): Promise<void> {
-  const device = rt.session.options.device as Device;
-  const [settings, menu] = [viewClassOf(device, 'settings'), viewClassOf(device, 'project_menu')];
-  await rt.ui.tap('SETTINGS', {
-    until: {
-      state: async () => (await rt.ui.stack())[0]?.vptr,
-      done: (top?: number) => top === settings || top === menu,
-      withinMs: 10_000,
-      what: 'the SETTINGS list or the PROJECT menu is the top view',
-    },
-  });
-  if ((await rt.ui.stack())[0]!.vptr === settings) {
-    await moveCursor(rt, 0);
-    await rt.ui.tap('YES', { until: { view: 'project_menu' } });
-  }
+  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+  await moveCursor(rt, 0);
+  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
 }
 
 /**
@@ -140,22 +127,21 @@ async function tapForEvent(
   return found!;
 }
 
+/** The current project's slot (-1: none), the signed byte of the firmware (`current_slot_byte` of the device file). */
+async function currentSlot(rt: Rt): Promise<number> {
+  const device = rt.session.options.device as Device;
+  const at = viewStackFacts(device)?.currentSlotByte;
+  if (at === undefined) throw new Error(`${device} has no current_slot_byte in [ui] of its device file`);
+  return new Int8Array(await emulatorRead(rt.session)(at, 1))[0]!;
+}
+
 async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
-  const device = rt.session.options.device as Device;
-  const [confirmClass, listClass] = [viewClassOf(device, 'confirm'), viewClassOf(device, 'project_list')];
-  // A project that has no slot yet gets the slot list: YES opens the name editor, YES saves. A project with a slot gets the confirmation: YES saves. The class of the top view says which.
-  await rt.ui.tap('SETTINGS', {
-    held: 'FUNC',
-    until: {
-      state: async () => (await rt.ui.stack())[0]?.vptr,
-      done: (top?: number) => top === confirmClass || top === listClass,
-      withinMs: 10_000,
-      what: 'the save dialog (the project list or the confirmation) is the top view',
-    },
-  });
-  const confirm = (await rt.ui.stack())[0]!.vptr === confirmClass;
+  // The current project's slot decides the dialog: a project with a slot gets the confirmation (YES saves into its slot), a project without one gets the slot list (YES opens the
+  // name editor, YES saves). The firmware's slot byte says which, so the key waits for that view and no other.
+  const confirm = (await currentSlot(rt)) >= 0;
+  await rt.ui.tap('SETTINGS', { held: 'FUNC', until: { view: confirm ? 'confirm' : 'project_list' } });
   if (!confirm) await rt.ui.tap('YES', { until: { view: 'name_editor' } });
   if (!events) {
     // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
@@ -174,7 +160,6 @@ export async function loadPanelProject(
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
-  const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
   await openProjectMenu(rt);
   await moveCursor(rt, 0); // LOAD PROJECT; then the list, the project and its confirmation
   await rt.ui.tap('YES', { until: { view: 'project_list' } });
@@ -183,8 +168,15 @@ export async function loadPanelProject(
   let loaded: RuntimeEvent | undefined;
   if (events) {
     loaded = await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', 1, since!);
-    await dialogCloses(rt, main, 'load');
   } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
+  // The load returns to the PROJECT menu over SETTINGS; the flow leaves the menus the way it found them, with NO, so the next SETTINGS opens the list alone.
+  await rt.ui.wait({
+    state: async () => (await rt.ui.stack())[0]?.vptr,
+    done: (top?: number) => top === viewClassOf(rt.session.options.device as Device, 'project_menu'),
+    withinMs: 10_000,
+    what: 'the load dialog closes (the PROJECT menu is on top again)',
+  });
+  await leaveMenus(rt);
   if (health) await session.expectNoFault('project loaded');
   return loaded;
 }
