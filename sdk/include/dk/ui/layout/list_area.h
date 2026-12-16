@@ -13,17 +13,15 @@
  * Splits `box` into the list area and a scrollbar strip of `bar_w` columns at its right edge.
  * @param box the box to split
  * @param bar_w the strip's width (a scrollbar style's `width`)
- * @param list written: the list area (left), as high as `box`; NULL to skip
- * @param bar written: the scrollbar strip (right), as high as `box`; NULL to skip
+ * @param list written: the list area (left), as high as `box`; NULL to skip; empty for a NULL `box`
+ * @param bar written: the scrollbar strip (right), as high as `box`; NULL to skip; empty for a NULL `box`
  */
 static inline void dk_layout_list_area_w(const dk_canvas *box, int32_t bar_w, dk_sub_canvas *list,
                                          dk_sub_canvas *bar)
 {
     int32_t w, h, lw;
-    if (!box)
-        return;
-    w = (int32_t)box->width;
-    h = (int32_t)box->height;
+    w = box ? (int32_t)box->width : 0;
+    h = box ? (int32_t)box->height : 0;
     if (bar_w < 0)
         bar_w = 0;
     lw = w - bar_w - DK_LIST_SCROLL_GAP;
@@ -40,7 +38,7 @@ static inline void dk_layout_list_area_w(const dk_canvas *box, int32_t bar_w, dk
 /**
  * Splits `box` into the list area and the stock scrollbar strip (DK_LIST_SCROLL_W) at its right edge.
  * @param box the box to split
- * @param list written: the list area (left), as high as `box`; NULL to skip
+ * @param list written: the list area (left), as high as `box`; NULL to skip; empty for a NULL `box`
  * @param bar written: the scrollbar strip (right), as high as `box`; NULL to skip
  */
 static inline void dk_layout_list_area(const dk_canvas *box, dk_sub_canvas *list,

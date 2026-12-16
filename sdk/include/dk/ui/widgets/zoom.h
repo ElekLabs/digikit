@@ -31,8 +31,7 @@ static inline void dk_zoom_text(char out[6], uint32_t ratio)
 {
     uint32_t tenths;
     uint32_t value;
-    char digits[6];
-    uint32_t k = 0, at = 1;
+    uint32_t n;
     out[0] = 'x';
     tenths = (uint32_t)(((uint64_t)ratio * 10u + 128u) / 256u);
     if (tenths < 100) {
@@ -50,13 +49,12 @@ static inline void dk_zoom_text(char out[6], uint32_t ratio)
         out[4] = 0;
         return;
     }
-    do {
-        digits[k++] = (char)('0' + value % 10);
+    n = value >= 1000 ? 4 : value >= 100 ? 3 : value >= 10 ? 2 : 1;
+    out[n + 1] = 0;
+    for (uint32_t k = n; k; k--) {
+        out[k] = (char)('0' + value % 10);
         value /= 10;
-    } while (value);
-    while (k)
-        out[at++] = digits[--k];
-    out[at] = 0;
+    }
 }
 
 /**
