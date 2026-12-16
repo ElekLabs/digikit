@@ -1,4 +1,6 @@
 use super::*;
+use std::vec;
+use std::vec::Vec;
 
 #[test]
 fn a_packed_word_reads_back_for_its_track() {
@@ -36,29 +38,92 @@ fn a_track_past_the_word_has_no_word_and_no_answer() {
     assert_eq!(unpack(0, TRACKS), Err(Error::Track));
 }
 
-struct Fixed(Result<u32, Error>);
-impl PositionSource for Fixed {
+#[derive(Default)]
+struct Fake {
+    word: u32,
+    sent: Vec<u32>,
+    fail: bool,
+    absent: bool,
+}
+impl Host for Fake {
+    fn publish(&mut self, wire: u32) -> Result<(), Error> {
+        if self.absent || self.fail {
+            return Err(Error::NoSource);
+        }
+        self.sent.push(wire);
+        Ok(())
+    }
     fn raw(&mut self) -> Result<u32, Error> {
-        self.0
+        if self.absent {
+            return Err(Error::NoSource);
+        }
+        Ok(self.word)
     }
 }
 
 #[test]
-fn a_source_without_a_word_fails_loudly() {
-    assert_eq!(Fixed(Err(Error::NoSource)).read(3), Err(Error::NoSource));
+fn a_host_without_a_source_fails_loudly_in_both_calls() {
+    let mut p = Playhead::new(Fake {
+        absent: true,
+        ..Fake::default()
+    });
+    assert_eq!(p.select(3), Err(Error::NoSource));
+    assert_eq!(p.selected(), None, "a refused selection is not made");
 }
 
 #[test]
-fn a_source_gives_the_position_of_the_asked_track() {
-    let mut s = Fixed(Ok(pack(3, 77)));
+fn the_owner_gives_the_position_of_the_selected_track_only() {
+    let mut p = Playhead::new(Fake {
+        word: pack(3, 77),
+        ..Fake::default()
+    });
     assert_eq!(
-        s.read(3),
+        p.position(3),
+        Err(Error::NotSelected),
+        "nothing selected: nothing published"
+    );
+    p.select(3).unwrap();
+    assert_eq!(
+        p.position(3),
         Ok(Position {
             frame: 77,
             active: true
         })
     );
-    assert_eq!(s.read(2), Ok(Position::SILENT));
+    assert_eq!(p.position(2), Err(Error::NotSelected));
+}
+
+#[test]
+fn a_word_left_by_the_previous_track_is_not_the_new_tracks_position() {
+    let mut p = Playhead::new(Fake {
+        word: pack(3, 77),
+        ..Fake::default()
+    });
+    p.select(3).unwrap();
+    p.select(4).unwrap();
+    assert_eq!(p.position(4), Ok(Position::SILENT));
+}
+
+#[test]
+fn selecting_and_clearing_twice_sends_once() {
+    let mut p = Playhead::new(Fake::default());
+    p.select(4).unwrap();
+    p.select(4).unwrap();
+    p.clear().unwrap();
+    p.clear().unwrap();
+    assert_eq!(p.host.sent, vec![5, 0]);
+}
+
+#[test]
+fn a_failed_publish_leaves_the_selection_as_it_was_and_the_retry_sends() {
+    let mut p = Playhead::new(Fake::default());
+    p.select(1).unwrap();
+    p.host.fail = true;
+    assert_eq!(p.select(2), Err(Error::NoSource));
+    assert_eq!(p.selected(), Some(1));
+    p.host.fail = false;
+    p.select(2).unwrap();
+    assert_eq!(p.host.sent, vec![2, 3]);
 }
 
 #[test]

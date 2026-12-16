@@ -8,8 +8,8 @@
 //! (`core/peer-audio`, wire.h). A word is 0 when no voice published in that block. `unpack` reads a word for the track that is asked about and refuses a word that belongs to
 //! another track (the selection changed a block ago), so a stale word never reads as the position of the new track.
 //!
-//! Each audio host owns one `PositionSource` (the DSP link on the Digitakt II and Digitone II, the peer mailbox on the Syntakt); the runtime picks the one of its device and
-//! the caller sees one signature. A device whose host has no source answers `Err(NoSource)`, and the caller logs it: nothing is guessed.
+//! Each audio host implements `Host` (the DSP link on the Digitakt II and Digitone II, the peer mailbox on the Syntakt); the runtime picks the one of its device and
+//! the caller sees `Playhead`, whose methods are the same on every device. A device whose host has no source answers `Err(NoSource)`, and the caller logs it: nothing is guessed.
 use core::fmt;
 
 mod selection;
@@ -47,6 +47,8 @@ pub enum Error {
     NoSource,
     /// The track is past the tracks a packed word names.
     Track,
+    /// The track is not the selected one: no voice publishes for it.
+    NotSelected,
 }
 
 impl fmt::Display for Error {
@@ -54,6 +56,9 @@ impl fmt::Display for Error {
         match self {
             Error::NoSource => f.write_str("the audio host has no playhead source"),
             Error::Track => f.write_str("the track is not one a playhead word names"),
+            Error::NotSelected => {
+                f.write_str("the track is not the one whose playhead is published")
+            }
         }
     }
 }
@@ -80,14 +85,64 @@ pub fn unpack(word: u32, track: u32) -> Result<Position, Error> {
     })
 }
 
-/// One audio host's position source. `raw` is the word the host last published for the track it was told to publish (`Selection`); `read` unpacks it for `track`.
-pub trait PositionSource {
-    /// The packed word of the last block, or `Err(NoSource)` when the host cannot give one.
+/// One audio host: the two things the owner needs of it. A host with neither answers `Err(NoSource)` to both, so the absence is an answer and never a silent zero.
+pub trait Host {
+    /// Tell the host which track's playhead the voices publish: the track + 1, 0 for none (`Selection::wire`). The same word again is harmless.
+    fn publish(&mut self, wire: u32) -> Result<(), Error>;
+    /// The word the voices published in the last block.
     fn raw(&mut self) -> Result<u32, Error>;
+}
 
-    /// The position of the voice of `track`.
-    fn read(&mut self, track: u32) -> Result<Position, Error> {
-        let word = self.raw()?;
+/// The one owner of the playhead of a device: the selected track and the audio host that carries it.
+pub struct Playhead<H: Host> {
+    host: H,
+    selection: Selection,
+}
+
+impl<H: Host> Playhead<H> {
+    pub const fn new(host: H) -> Self {
+        Playhead {
+            host,
+            selection: Selection::new(),
+        }
+    }
+
+    /// Publish the playhead of `track`. The selection changes only when the host took it, so a failure leaves things as they were; the same track again sends nothing.
+    pub fn select(&mut self, track: u32) -> Result<(), Error> {
+        let mut next = self.selection;
+        if !next.select(track) {
+            return if track >= TRACKS {
+                Err(Error::Track)
+            } else {
+                Ok(())
+            };
+        }
+        self.host.publish(next.wire())?;
+        self.selection = next;
+        Ok(())
+    }
+
+    /// Publish nothing. The same call again sends nothing.
+    pub fn clear(&mut self) -> Result<(), Error> {
+        let mut next = self.selection;
+        if !next.clear() {
+            return Ok(());
+        }
+        self.host.publish(next.wire())?;
+        self.selection = next;
+        Ok(())
+    }
+
+    pub fn selected(&self) -> Option<u32> {
+        self.selection.selected()
+    }
+
+    /// Where the voice of `track` is playing. Only the selected track has an answer: another track is `Err(NotSelected)`, since no voice publishes for it.
+    pub fn position(&mut self, track: u32) -> Result<Position, Error> {
+        if self.selection.selected() != Some(track) {
+            return Err(Error::NotSelected);
+        }
+        let word = self.host.raw()?;
         unpack(word, track)
     }
 }

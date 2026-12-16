@@ -47,6 +47,7 @@ pub mod aux;
 pub mod speed;
 mod intro;
 mod peer_events;
+pub mod playhead;
 mod module_call;
 mod safe_screen;
 mod io;
