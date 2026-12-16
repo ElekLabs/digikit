@@ -10,7 +10,7 @@
 void spiral_generator(const int32_t values[4], const dk_generator_inputs *in, uint8_t mask[16])
 {
     spiral_params p;
-    p.density = dk_generator_clamp(values[0], 0, 128);
+    p.density = dk_generator_clamp(values[0], 0, (int32_t)in->length);
     p.offset = dk_generator_clamp(values[1], 0, 127);
     spiral_generate(&p, in, mask);
 }

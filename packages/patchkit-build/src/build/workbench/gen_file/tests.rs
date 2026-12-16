@@ -44,11 +44,11 @@ fn a_file_patchkit_no_longer_generates_is_a_leftover_and_no_other_file_is() {
             .collect()
     };
     assert_eq!(
-        names(GenFile::leftovers(&dir, &current)),
+        names(GenFile::leftovers(&dir, &current, &[])),
         ["old_generator.c", "old_params.h"]
     );
-    GenFile::remove_leftovers(&dir, &current).unwrap();
-    assert!(GenFile::leftovers(&dir, &current).is_empty());
+    GenFile::remove_leftovers(&dir, &current, &[]).unwrap();
+    assert!(GenFile::leftovers(&dir, &current, &[]).is_empty());
     for kept in ["kept.c", "mine.c", "later.c", "m_pb.js", "m.methods"] {
         assert!(dir.join("workbench/gen").join(kept).exists(), "{kept}");
     }
@@ -58,5 +58,5 @@ fn a_file_patchkit_no_longer_generates_is_a_leftover_and_no_other_file_is() {
 #[test]
 fn a_module_without_a_gen_folder_has_no_leftovers() {
     let dir = std::env::temp_dir().join(format!("pk-genfile-none-{}", std::process::id()));
-    assert!(GenFile::leftovers(&dir, &[]).is_empty());
+    assert!(GenFile::leftovers(&dir, &[], &[]).is_empty());
 }

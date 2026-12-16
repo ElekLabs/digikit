@@ -9,7 +9,7 @@ test('generators, built from the module C files', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mantra-'));
   try {
     const binary = path.join(directory, 'generators');
-    compileHost(binary, 'generators-driver.c', ['generators.c']);
+    compileHost(binary, 'generators-driver.c', ['generators.c', 'name_hash.c']);
     execFileSync(binary, { timeout: 120_000 });
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 //! `patchkit workbench-ts MODDIR [--write|--check]`: the generated files of a module that are committed in `workbench/gen/` (the library is
 //! `patchkit::build::workbench_gen_files`; `--write` removes the files patchkit generated before and no longer generates, `--check` reports them): from `workbench.toml` the settings TypeScript and the descriptor header, from `generators/*/` the generators
 //! TypeScript and the C of the generators (parameters, wrappers, table), and from `workbench/*.proto` the protobuf-es files and the methods list
-//! (`build::wire::WireFiles`). The host tests of the module compile the C from there.
+//! and the C header of the query structs (`build::wire::WireFiles`). The host tests of the module compile the C from there.
 
 use patchkit::build::wire::WireFiles;
 use patchkit::build::{GenFile, workbench_gen_files};
@@ -30,13 +30,14 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
     let dir = Path::new(dir);
     let files = workbench_gen_files(dir)?;
     let wire = WireFiles::read(root, dir)?;
+    let wire_paths: Vec<&Path> = wire.iter().flat_map(WireFiles::paths).collect();
     if write {
         // the wire files first: they refuse a removed or reordered method before anything is written
         if let Some(wire) = &wire {
             wire.write()?;
         }
         files.iter().try_for_each(|file| file.write())?;
-        GenFile::remove_leftovers(dir, &files)
+        GenFile::remove_leftovers(dir, &files, &wire_paths)
     } else if check {
         let mut stale: Vec<String> = vec![];
         stale.extend(
@@ -46,7 +47,7 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
                 .map(|f| f.path().display().to_string()),
         );
         stale.extend(
-            GenFile::leftovers(dir, &files)
+            GenFile::leftovers(dir, &files, &wire_paths)
                 .iter()
                 .map(|p| p.display().to_string()),
         );
