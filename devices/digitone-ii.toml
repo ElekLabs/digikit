@@ -299,6 +299,16 @@ node_view_off = 8
 help_bubble = 0x402008e8
 # The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
 settings = 0x401ec864
+# MainScreenView, the bottom view of the stack. Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+main = 0x401e06f0
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+project_menu = 0x401ec67c
+# NameView, the name editor of a project slot. Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+name_editor = 0x40206f78
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+confirm = 0x4020671c
+# MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+machine_list = 0x401df918
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.

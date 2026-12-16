@@ -81,11 +81,20 @@ export async function openMachineList(
   if (opened.track !== track)
     throw new Error(`the machine list edits track ${opened.track}, not the selected track ${track}`);
 
+  /** One cursor key. The list does not wrap, so a key at the end of the list moves nothing and is not sent (`undefined`); else the press ends on the row it moves to, with the type that row has. */
   const press = async (key: string): Promise<number | undefined> => {
-    const { type } = await state();
-    await rt.ui.tap(key, { until: { drained: true } });
-    const after = (await state()).type;
-    return after === type ? undefined : after;
+    const before = await state();
+    const next = before.selected + (key === facts.nextKey ? 1 : -1);
+    if (next < 0 || next >= before.rows) return undefined;
+    await rt.ui.tap(key, {
+      until: {
+        state,
+        done: (s: MachineListState) => s.selected === next && s.type !== before.type,
+        what: `the machine list cursor is on row ${next}`,
+        withinMs: 5000,
+      },
+    });
+    return (await state()).type;
   };
   const closed = (key: string) =>
     rt.ui.tap(key, { until: viewChanged(watch, (c) => c.oldView === view && c.view !== view) });

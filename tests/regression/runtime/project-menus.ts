@@ -80,13 +80,19 @@ export async function savePanelProject(
   rt: ProjectRt,
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
-  // The stock save copies the 14.5 MB project on the main loop: about 3.2 s of emulated time without a heartbeat (measured, memcpy), over the default stall threshold. The action that causes the stall allows it, for the save only.
-  const { session } = rt;
+  return withSaveStall(rt.session, () => saveProject(rt, { events, from }));
+}
+
+/** Runs `save` with the main-loop stall limit raised for the stock save (it copies the 14.5 MB project on the main loop: about 3.2 s of emulated time without a heartbeat, measured, memcpy), and restores it, also when the save fails. */
+export async function withSaveStall<T>(
+  session: Pick<Rt['session'], 'options' | 'client'>,
+  save: () => Promise<T>,
+): Promise<T> {
   const stall = session.options.stallMs ?? 1000;
-  if (stall === 0 || stall >= SAVE_STALL_MS) return saveProject(rt, { events, from });
+  if (stall === 0 || stall >= SAVE_STALL_MS) return save();
   await session.client.watchdogConfig(SAVE_STALL_MS);
   try {
-    return await saveProject(rt, { events, from });
+    return await save();
   } finally {
     await session.client.watchdogConfig(stall);
   }

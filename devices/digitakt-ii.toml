@@ -318,6 +318,16 @@ node_view_off = 8
 help_bubble = 0x40216f14
 # The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
 settings = 0x40203c74
+# MainScreenView, the bottom view of the stack. Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+main = 0x401f7ac0
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+project_menu = 0x40203a8c
+# NameView, the name editor of a project slot. Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+name_editor = 0x4021d5ac
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+confirm = 0x4021cd50
+# MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+machine_list = 0x401f6bb4
 
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted
