@@ -120,6 +120,23 @@ impl Loader {
         r
     }
 
+    /// Everything a complete snapshot holds: the first reads, minus the package statics the snapshot's host directory does not publish (a core-only boot has no system
+    /// package, so a reader cannot read them), then the entries its index names. What a reader's plan is checked against: one definition of the plan.
+    pub fn expected(&self, snap: &Snapshot) -> Result<Vec<Read>, String> {
+        let dir = snap.get(SYM_HOST_DIR).map(|b| host_dir::HostDir::parse(b));
+        let mut out: Vec<Read> = self
+            .reads()
+            .into_iter()
+            .filter(|r| match (r.host_id, &dir) {
+                (None, _) => true,
+                (Some(id), Some(Ok(d))) => d.address(id).is_ok(),
+                (Some(_), _) => true,
+            })
+            .collect();
+        out.extend(self.entry_reads(snap)?);
+        Ok(out)
+    }
+
     /// The second step of the read: the head of each entry that `snap` holds an address of in its index (`DKRT_INDEX`, big endian words, 0: no entry).
     pub fn entry_reads(&self, snap: &Snapshot) -> Result<Vec<Read>, String> {
         let index = snap
