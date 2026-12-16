@@ -176,6 +176,9 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_sample_viewport_sync", own dkcontrols::viewport_abi::sync),
+    ("dk_sample_viewport_zoom", own dkcontrols::viewport_abi::zoom),
+    ("dk_sample_viewport_frame", own dkcontrols::viewport_abi::frame),
 }
 
 const _: () = assert!(
@@ -207,6 +210,9 @@ const _: dkrt_sdk::api::DkFilesAbortFn = entry::dk_files_abort;
 const _: dkrt_sdk::api::DkFilesDeleteFn = entry::dk_files_delete;
 const _: dkrt_sdk::api::DkFilesCommitFn = entry::dk_files_commit;
 const _: dkrt_sdk::api::DkFilesPendingFn = entry::dk_files_pending;
+const _: dkrt_sdk::api::DkSampleViewportSyncFn = dkcontrols::viewport_abi::sync;
+const _: dkrt_sdk::api::DkSampleViewportZoomFn = dkcontrols::viewport_abi::zoom;
+const _: dkrt_sdk::api::DkSampleViewportFrameFn = dkcontrols::viewport_abi::frame;
 const _: dkrt_sdk::api::DkRecordAddFn = collect::dk_record_add;
 const _: dkrt_sdk::api::DkServiceDeclareKindFn = collect::dk_service_declare_kind;
 const _: dkrt_sdk::api::DkServiceDeclareSlotFn = collect::dk_service_declare_slot;

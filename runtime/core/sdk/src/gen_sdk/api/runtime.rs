@@ -218,3 +218,12 @@ pub type DkDebugLogSinkSetFn = unsafe extern "C" fn(sink: *mut u8, tick: *mut u8
 
 /// `dk_debug_speed_flags`: The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>.
 pub type DkDebugSpeedFlagsFn = unsafe extern "C" fn(clear: u32, set: u32) -> u32;
+
+/// `dk_sample_viewport_sync`: Take the sample length, the plot width and the two markers (frames) into the caller's `dk_sample_viewport` and read the view back. With `input->entering` set (the page was just entered) START is the active marker and is brought into the view; otherwise the marker that changed since the last call becomes the active one (START when both changed) and the view follows it, keeping it at the edge it left by (a move larger than the view centres it). A new length or width resets to the whole sample. Pure: no allocation, no callback; an all-zero `dk_sample_viewport` is valid; the same inputs again change nothing. See <dk/platform/sample_viewport.h>.
+pub type DkSampleViewportSyncFn = unsafe extern "C" fn(vp: *mut u8, input: *const u8, out: *mut u8);
+
+/// `dk_sample_viewport_zoom`: Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8), from the whole sample (step 0) to one frame per column, and turns past either end are dropped. The active marker keeps its place on the plot; a marker outside the view is brought to the centre. It uses the length and width of the last `dk_sample_viewport_sync`, so it does nothing before one. Read the view with the next sync. See <dk/platform/sample_viewport.h>.
+pub type DkSampleViewportZoomFn = unsafe extern "C" fn(vp: *mut u8, delta: i32);
+
+/// `dk_sample_viewport_frame`: The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00, the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the viewport takes.
+pub type DkSampleViewportFrameFn = unsafe extern "C" fn(frames: u32, word: u32) -> u32;

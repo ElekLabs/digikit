@@ -163,4 +163,7 @@ order = [
     "dk_ui_progress_open",
     "dk_ui_progress_set",
     "dk_ui_progress_close",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_sample_viewport_frame",
 ]

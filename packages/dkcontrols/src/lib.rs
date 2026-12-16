@@ -1,5 +1,5 @@
 //! How a knob turns: [`TurnCurve`] (the rule from encoder counts to a step of the value, a normal and a coarse [`TurnStep`]) and [`KnobMotion`] (the per-knob state that applies it).
-//! And the interaction layer on top of the stock key events: [`ControlEvent`] and the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`] and [`SidePanel`].
+//! And the interaction layer on top of the stock key events: [`ControlEvent`] and the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`] and [`SidePanel`]. The zoom and scroll of a sample view is [`SampleViewport`], and `viewport_abi` is its C calls.
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
@@ -17,12 +17,15 @@ mod page_peek;
 mod panel_action;
 mod panel_side;
 mod peek_action;
+mod sample_viewport;
 mod settle_clock;
 mod side_panel;
 mod text_action;
 mod text_field;
 mod turn_curve;
 mod turn_step;
+pub mod viewport_abi;
+mod viewport_reading;
 
 pub use char_set::{char_step, BLANK, CHAR_SET_A};
 pub use control::Control;
@@ -41,9 +44,11 @@ pub use page_peek::PagePeek;
 pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
+pub use sample_viewport::{SampleViewport, WORD_FULL};
 pub use settle_clock::{SettleClock, SETTLE_PERIOD_MS};
 pub use side_panel::SidePanel;
 pub use text_action::TextAction;
 pub use text_field::TextField;
 pub use turn_curve::TurnCurve;
 pub use turn_step::TurnStep;
+pub use viewport_reading::ViewportReading;

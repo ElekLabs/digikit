@@ -1,6 +1,6 @@
 /* Reusable sample-region drawing for native pages. Inputs are immutable overview
- * peaks or windowed columns, never PCM. Q8 zoom 256 is 1x; the viewport keeps at
- * least one frame per column. dk_sample_view_rect_q8 follows START (0..127). Null peaks/zero bins still draw the center
+ * peaks or windowed columns, never PCM. The view [first, first + span] comes from the caller; the zoom and the scroll
+ * of it are dk_sample_viewport_* (<dk/platform/sample_viewport.h>). Null peaks/zero bins still draw the center
  * line and trim handles. Coordinates and labels remain the caller's policy. */
 #ifndef DK_SAMPLE_VIEW_H
 #define DK_SAMPLE_VIEW_H
@@ -14,7 +14,7 @@ static inline uint32_t dk_sample_view_fraction(uint32_t value, uint32_t n, uint3
     }
     return (value / d) * n + (value % d) * n / d;
 }
-#define DK_SAMPLE_ZOOM_ONE 256u /* Q8 zoom: 256 = 1x, no upper limit */
+#define DK_SAMPLE_ZOOM_ONE 256u /* Q8 gain and zoom: 256 = 1x */
 /* Inclusive plot rectangle. All waveform and marker writes clip to it. */
 typedef struct dk_sample_view_rect {
     int32_t left, top, right, bottom;
@@ -47,67 +47,6 @@ static inline uint32_t dk_sample_view_clip(const dk_canvas *c, dk_sample_view_re
     if (r->right <= r->left || r->bottom - r->top < 4)
         return 0;
     return (uint32_t)(r->right - r->left + 1);
-}
-/* Viewport of a zoomed sample: span = frames * 256 / zoom_q8, but at least
-   min(width, frames) (one frame per column); first is centred on focus and
-   clamped so [first, first + span) lies inside [0, frames). */
-static inline void dk_sample_view_viewport(uint32_t frames, uint32_t focus, uint32_t zoom_q8,
-                                           uint32_t width, uint32_t *first, uint32_t *span)
-{
-    if (!frames) {
-        *first = 0;
-        *span = 0;
-        return;
-    }
-    if (zoom_q8 < DK_SAMPLE_ZOOM_ONE)
-        zoom_q8 = DK_SAMPLE_ZOOM_ONE;
-    uint32_t least = width < frames ? width : frames;
-    uint32_t s = dk_sample_view_fraction(frames, DK_SAMPLE_ZOOM_ONE, zoom_q8);
-    if (s < least)
-        s = least;
-    if (!s)
-        s = 1;
-    if (s > frames)
-        s = frames;
-    uint32_t f = focus > s / 2 ? focus - s / 2 : 0;
-    if (f > frames - s)
-        f = frames - s;
-    *first = f;
-    *span = s;
-}
-/* New first frame of a viewport after its span changes from span_old to span_new
-   (both at most frames). The anchor frame keeps its screen fraction
-   p = (anchor - first_old) / span_old; an anchor outside the old viewport uses
-   p = 1/2. The result is clamped to [0, frames - span_new]. At span_new >= frames
-   the view is the whole sample (0). Uses a 64-bit product, no 64-bit division. */
-static inline uint32_t dk_sample_view_zoom(uint32_t frames, uint32_t first_old, uint32_t span_old,
-                                           uint32_t span_new, uint32_t anchor)
-{
-    if (span_new >= frames)
-        return 0;
-    uint32_t offset;
-    if (span_old && anchor >= first_old && anchor - first_old < span_old)
-        offset = dk_sample_view_fraction(anchor - first_old, span_new, span_old);
-    else
-        offset = span_new / 2;
-    uint32_t first = anchor > offset ? anchor - offset : 0;
-    return first > frames - span_new ? frames - span_new : first;
-}
-/* New first frame of the viewport [first, first + span) after the edited marker
-   `frame` moved. A frame inside the view does not pan. Outside, the view pans just
-   enough to put the frame span / 8 from the edge it came from (left edge when
-   the frame is before the view, right edge when after: first = frame + span / 8 - span). Clamped to the sample. */
-static inline uint32_t dk_sample_view_follow(uint32_t frames, uint32_t first, uint32_t span,
-                                             uint32_t frame)
-{
-    if (span >= frames)
-        return 0;
-    uint32_t margin = span / 8;
-    if (frame < first)
-        first = frame > margin ? frame - margin : 0;
-    else if (frame >= first + span)
-        first = frame + margin > span ? frame + margin - span : 0;
-    return first > frames - span ? frames - span : first;
 }
 /* Peak min/max of plot column x from exact columns, the previous window or the
    overview. Returns 0 when no source covers it. */
@@ -292,26 +231,6 @@ static inline void dk_sample_view_draw(const dk_canvas *c, dk_sample_view_rect r
     dk_sample_view_draw_detail(c, r, frames, first, span, overview, bins, columns, ncols, 0, 0, 0,
                                0, start_frame, end_frame, DK_SAMPLE_ZOOM_ONE);
 }
-/* Viewport follows START (0..127 units). Zoom is Q8 with no fixed upper limit;
-   the viewport keeps at least one frame per column. */
-static inline void dk_sample_view_rect_q8(const dk_canvas *c, const dk_sample_peak *peaks,
-                                          uint32_t bins, uint32_t frames, uint32_t start,
-                                          uint32_t end, uint32_t zoom_q8, dk_sample_view_rect r)
-{
-    if (!c)
-        return;
-    uint32_t width = dk_sample_view_clip(c, &r);
-    if (!width)
-        return;
-    if (!frames)
-        frames = 127;
-    uint32_t a = dk_sample_view_fraction(frames, start, 127);
-    uint32_t b = dk_sample_view_fraction(frames, end, 127);
-    uint32_t first, span;
-    dk_sample_view_viewport(frames, a, zoom_q8, width, &first, &span);
-    dk_sample_view_draw(c, r, frames, first, span, peaks, bins, 0, 0, a, b);
-}
-
 /* Our portable direction/loop mark. Uses only canvas primitives, no stock assets.
    Modes share the sample PLAY convention: REV, REV.L, FWD.L, FWD. */
 static inline void dk_sample_view_play_glyph(const dk_canvas *c, int x, int y, unsigned mode)

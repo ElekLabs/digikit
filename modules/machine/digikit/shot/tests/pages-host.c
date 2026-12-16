@@ -329,48 +329,54 @@ int main(void)
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(window_span == 1500 && window_first == 0);
-    /* START turned to unit 10 (frame 48000 * 2560 / 32512 = 3779) is right of the view [0, 1500).
-       It pans so START sits span / 8 = 187 from the right edge: first = 3779 + 187 - 1500 = 2466. */
+    /* START turned to unit 10 (frame 48000 * 2560 / 32512 = 3779) is right of the view [0, 1500]: the view moved by more than its own size, so START is centred: first = 3779 - 750. */
     f.word_values[SHOT_P_START] = 10 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 2466);
-    /* One detent in: START is at offset 3779 - 2466 = 1313 of 1500, so offset = 1313 * 1376 / 1500 = 1204
-       in the new view: first = 3779 - 1204 = 2575. */
+    assert(window_first == 3029);
+    /* One detent in: START is at offset 750 of 1500, so offset = 750 * 1376 / 1500 = 688 in the new view: first = 3779 - 688 = 3091. */
     event.delta = 1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1376 && window_first == 2575);
-    /* One detent out: offset 1204 of 1376 gives 1204 * 1500 / 1376 = 1312: first = 3779 - 1312 = 2467. */
+    assert(window_span == 1376 && window_first == 3091);
+    /* One detent out: offset 688 of 1376 gives 688 * 1500 / 1376 = 750: first = 3029. */
     event.delta = -1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1500 && window_first == 2467);
-    /* END turned to unit 64 (frame 48000 * 16384 / 32512 = 24188) is far right of the view [2467, 3967).
-       END is active now: first = 24188 + 187 - 1500 = 22875. */
+    assert(window_span == 1500 && window_first == 3029);
+    /* START one click up inside the view does not pan; a fine word (low byte) moves the marker: unit 10 and 0xff of it is frame 3779 + 1 (48000 * 2815 / 32512 = 4155). */
+    f.word_values[SHOT_P_START] = (10 << 8) | 0xff;
+    shot_range_draw(&canvas, &f);
+    assert(window_first == 3029);
+    f.word_values[SHOT_P_START] = 10 << 8;
+    shot_range_draw(&canvas, &f);
+    /* END turned to unit 64 (frame 48000 * 16384 / 32512 = 24188) is far right of the view: END is active and centred, first = 24188 - 750 = 23438. */
     f.word_values[SHOT_P_END] = 64 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 22875);
-    /* One detent in keeps END's position: offset 24188 - 22875 = 1313 of 1500 gives 1204 of 1376,
-       first = 24188 - 1204 = 22984. */
+    assert(window_first == 23438);
+    /* One detent in keeps END's place: offset 750 of 1500 gives 688 of 1376, first = 24188 - 688 = 23500. */
     event.delta = 1;
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
-    assert(window_span == 1376 && window_first == 22984);
-    /* END to unit 63 (frame 23811) lies inside [22984, 24360): the view does not pan. */
+    assert(window_span == 1376 && window_first == 23500);
+    /* END to unit 63 (frame 23811) lies inside [23500, 24876]: the view does not pan. */
     f.word_values[SHOT_P_END] = 63 << 8;
     shot_range_draw(&canvas, &f);
-    assert(window_first == 22984);
-    /* Entering page 2 after page 1 was drawn: END changed meanwhile (frame 48000, far outside the view)
-       is no turn. START stays the anchor, so the view does not pan and START's value is underlined
-       (canvas row 47, between the value row and the label row). "10" is 8 wide at x12..19;
-       "127" is 13 wide at x87..99. */
+    assert(window_first == 23500);
+    /* END a little past the right edge (word 0x4226, frame 25000: 124 past 24876, less than a view) scrolls the view by that distance, END staying at the right edge: first = 25000 - 1376. */
+    f.word_values[SHOT_P_END] = 0x4226;
+    shot_range_draw(&canvas, &f);
+    assert(window_first == 23624);
+    f.word_values[SHOT_P_END] = 63 << 8;
+    shot_range_draw(&canvas, &f);
+    /* Entering page 2 after page 1 was drawn: END changed meanwhile is no turn. START is the active marker and is brought into the view (it is outside it: the view sits at END), so the
+       view is centred on START; START's value is underlined (canvas row 47, between the value row and the label row). "10" is 8 wide at x12..19; "127" is 13 wide at x87..99. */
     range_draw = 0;
     shot_controls_draw(&canvas, &f);
     range_draw = 1;
     f.word_values[SHOT_P_END] = 127 << 8;
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
-    assert(window_first == 22984);
+    assert(window_first == 3091);
     for (int x = 12; x <= 19; x++)
         assert(bitmap[47][x] == 1);
     for (int x = 87; x <= 99; x++)
@@ -383,6 +389,55 @@ int main(void)
         assert(bitmap[47][x] == 1);
     for (int x = 12; x <= 19; x++)
         assert(bitmap[47][x] == 0);
+    /* A hardware photo at 95 columns, zoom x8, START unit 36 (frame 48000 * 9216 / 32512 = 13606) and END unit 127 (frame 48000) showed the END arrow at the right and no START line or
+       arrow. The cause was the entry: the old page kept the last view, so after END was turned last (the view at the right end) and START was set on page 1, entering page 2 made START the
+       active marker without bringing it into view; START sat left of the view as an arrow at the top-left corner, drawn in white over a loud waveform, where it cannot be told apart.
+       The page now brings START into view on entry. Both orders, on tracks with a view of their own: */
+    dk_page_state g = f;
+    for (unsigned track = 1; track <= 2; track++) {
+        g.track = track;
+        g.word_values[SHOT_P_START] = 0;
+        g.word_values[SHOT_P_END] = 127 << 8;
+        range_draw = 0;
+        shot_controls_draw(&canvas, &g);
+        range_draw = 1;
+        shot_range_draw(&canvas, &g);
+        event.delta = 16;
+        shot_range_input(&event, &g);
+        event.delta = 8;
+        shot_range_input(&event, &g);
+        shot_range_draw(&canvas, &g);
+        assert(!strcmp(zoom_label, "x8.0") && window_span == 6000);
+        if (track == 1) {
+            /* START turned last: its line is drawn, END is an arrow at the right. */
+            g.word_values[SHOT_P_START] = 36 << 8;
+            memset(bitmap, 0, sizeof(bitmap));
+            shot_range_draw(&canvas, &g);
+            assert(window_first <= 13606 && 13606 - window_first <= 6000);
+            unsigned x = (13606 - window_first) * 94 / 6000;
+            assert(bitmap[21][x] == 1 && bitmap[21][x - 1] == 0 && bitmap[21][x + 1] == 0);
+            assert(bitmap[34][92] == 1 && bitmap[34][94] == 1); /* the END arrow's middle row */
+        } else {
+            /* END turned last: the view is at the right end, END's line is at the right edge and START (left of the view) is an arrow at the top-left corner. */
+            g.word_values[SHOT_P_END] = 126 << 8;
+            shot_range_draw(&canvas, &g);
+            g.word_values[SHOT_P_END] = 127 << 8;
+            memset(bitmap, 0, sizeof(bitmap));
+            shot_range_draw(&canvas, &g);
+            assert(window_first == 42000);
+            assert(bitmap[21][94] == 1 && bitmap[21][93] == 0);
+            g.word_values[SHOT_P_START] = 36 << 8;
+            /* Page 1 and back: START is the active marker again and in view; its line is drawn, END is an arrow. */
+            range_draw = 0;
+            shot_controls_draw(&canvas, &g);
+            range_draw = 1;
+            memset(bitmap, 0, sizeof(bitmap));
+            shot_range_draw(&canvas, &g);
+            assert(window_first <= 13606 && 13606 - window_first <= 6000);
+            unsigned x = (13606 - window_first) * 94 / 6000;
+            assert(bitmap[21][x] == 1 && bitmap[21][x - 1] == 0 && bitmap[21][x + 1] == 0);
+        }
+    }
     /* A window the backing cannot serve is said on the page (the samples service logs it), not drawn as a flat line; one that answers again clears it. */
     window_fail = 1;
     no_detail = 0;

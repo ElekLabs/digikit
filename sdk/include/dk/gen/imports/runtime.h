@@ -813,4 +813,50 @@ void dk_debug_log_sink_set(uint8_t *sink, uint8_t *tick);
  */
 uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
+/**
+ * Take the sample length, the plot width and the two markers (frames) into the caller's
+ * `dk_sample_viewport` and read the view back. With `input->entering` set (the page was just
+ * entered) START is the active marker and is brought into the view; otherwise the marker that
+ * changed since the last call becomes the active one (START when both changed) and the view follows
+ * it, keeping it at the edge it left by (a move larger than the view centres it). A new length or
+ * width resets to the whole sample. Pure: no allocation, no callback; an all-zero
+ * `dk_sample_viewport` is valid; the same inputs again change nothing. See
+ * \<dk/platform/sample_viewport.h\>.
+ *
+ * @param vp the caller's dk_sample_viewport (28 bytes, 4-byte aligned; opaque)
+ * @param input a dk_sample_viewport_in: frames, width, start_frame, end_frame, entering
+ * @param out a dk_sample_viewport_out written with the view: first, span, end_active, ratio_q8,
+ * word_per_column
+ * @since runtime 0.18.3
+ * @note Context: any.
+ */
+void dk_sample_viewport_sync(void *vp, const void *input, void *out);
+
+/**
+ * Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8),
+ * from the whole sample (step 0) to one frame per column, and turns past either end are dropped.
+ * The active marker keeps its place on the plot; a marker outside the view is brought to the
+ * centre. It uses the length and width of the last `dk_sample_viewport_sync`, so it does nothing
+ * before one. Read the view with the next sync. See \<dk/platform/sample_viewport.h\>.
+ *
+ * @param vp the caller's dk_sample_viewport
+ * @param delta zoom steps, positive to zoom in
+ * @since runtime 0.18.3
+ * @note Context: any.
+ */
+void dk_sample_viewport_zoom(void *vp, int32_t delta);
+
+/**
+ * The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00,
+ * the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the
+ * viewport takes.
+ *
+ * @param frames the sample length in frames
+ * @param word the stored START or END word, 0 to 0x7f00
+ * @return the frame, 0 to frames
+ * @since runtime 0.18.3
+ * @note Context: any.
+ */
+uint32_t dk_sample_viewport_frame(uint32_t frames, uint32_t word);
+
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

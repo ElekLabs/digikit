@@ -1,4 +1,4 @@
-/* Checks the sample view: marker clipping in a zoomed rectangle, full bar coverage of a short sample and the Q8 zoom ramp. */
+/* Checks the sample view drawing: marker clipping in a zoomed rectangle, full bar coverage of a short sample and a zoom ramp. */
 #include <assert.h>
 #include <string.h>
 #include <dk/sample/view.h>
@@ -24,15 +24,15 @@ static void check_viewport(void)
         peaks[i].min = -32768;
         peaks[i].max = 32767;
     }
-    dk_sample_view_rect_q8(&canvas, peaks, 512, 48000, 0, 127, 1024, plot);
+    dk_sample_view_draw(&canvas, plot, 48000, 0, 12000, peaks, 512, 0, 0, 0, 48000);
     /* END (frame 48000) lies beyond the view [0, 12000): an arrow, no marker line at the right edge. */
     assert(calls > 81 && left_mark == 1 && right_mark == 0);
-    /* START-centred zoom also turns an END beyond the visible interval into an arrow. */
-    dk_sample_view_rect_q8(&canvas, peaks, 512, 48000, 64, 127, 1024, plot);
+    /* A view that holds neither marker turns both into arrows. */
+    dk_sample_view_draw(&canvas, plot, 48000, 20000, 12000, peaks, 512, 0, 0, 0, 48000);
     assert(right_mark == 0);
     unsigned before = calls;
     plot.right = plot.left;
-    dk_sample_view_rect_q8(&canvas, 0, 0, 0, 0, 127, 256, plot);
+    dk_sample_view_draw(&canvas, plot, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     assert(calls == before);
 }
 
@@ -67,8 +67,8 @@ static void check_bars_and_ramp(void)
         short_peaks[i].max = 16000;
     }
     bars = 0;
-    dk_sample_view_rect_q8(&canvas, short_peaks, 128, 128, 0, 127, DK_SAMPLE_ZOOM_ONE << 2,
-                           (dk_sample_view_rect){0, 18, 98, 41});
+    dk_sample_view_draw(&canvas, (dk_sample_view_rect){0, 18, 98, 41}, 128, 0, 32, short_peaks, 128,
+                        0, 0, 0, 128);
     assert(bars == 99);
     dk_sample_peak ramp[512];
     unsigned char before[53][107];
@@ -77,33 +77,17 @@ static void check_bars_and_ramp(void)
         ramp[i].max = (int16_t)(i * 40);
     }
     memset(bitmap, 0, sizeof(bitmap));
-    dk_sample_view_rect_q8(&canvas, ramp, 512, 51200, 64, 127, 256,
-                           (dk_sample_view_rect){0, 0, 98, 34});
+    dk_sample_view_draw(&canvas, (dk_sample_view_rect){0, 0, 98, 34}, 51200, 0, 51200, ramp, 512, 0,
+                        0, 25800, 51200);
     memcpy(before, bitmap, sizeof(before));
     memset(bitmap, 0, sizeof(bitmap));
-    dk_sample_view_rect_q8(&canvas, ramp, 512, 51200, 64, 127, 320,
-                           (dk_sample_view_rect){0, 0, 98, 34});
+    dk_sample_view_draw(&canvas, (dk_sample_view_rect){0, 0, 98, 34}, 51200, 0, 40960, ramp, 512, 0,
+                        0, 25800, 51200);
     assert(memcmp(before, bitmap, sizeof(before)) != 0);
 }
 
-static void check_zoom_and_columns(void)
+static void check_columns(void)
 {
-    uint32_t first, span;
-    /* Centred on the focus, clamped at both ends. */
-    dk_sample_view_viewport(48000, 24000, 512, 95, &first, &span);
-    assert(span == 24000 && first == 12000);
-    dk_sample_view_viewport(48000, 100, 512, 95, &first, &span);
-    assert(span == 24000 && first == 0);
-    dk_sample_view_viewport(48000, 47900, 512, 95, &first, &span);
-    assert(span == 24000 && first == 24000);
-    /* Deep zoom keeps one frame per column; a short sample shows all frames. */
-    dk_sample_view_viewport(48000, 24000, 256u * 4096u, 95, &first, &span);
-    assert(span == 95 && first == 24000 - 47);
-    dk_sample_view_viewport(50, 10, 256u * 64u, 95, &first, &span);
-    assert(span == 50 && first == 0);
-    dk_sample_view_viewport(48000, 0, 100, 95, &first, &span);
-    assert(span == 48000 && first == 0);
-
     /* 64x of 51200 frames: 800 frames over 99 columns, no gaps. */
     dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
     dk_sample_peak flat[512];
@@ -112,8 +96,8 @@ static void check_zoom_and_columns(void)
         flat[i].max = 16000;
     }
     bars = 0;
-    dk_sample_view_rect_q8(&canvas, flat, 512, 51200, 64, 127, 256 * 64,
-                           (dk_sample_view_rect){0, 18, 98, 41});
+    dk_sample_view_draw(&canvas, (dk_sample_view_rect){0, 18, 98, 41}, 51200, 25400, 800, flat, 512,
+                        0, 0, 25800, 51200);
     assert(bars == 99);
 
     /* The columns path draws exactly the given columns. */
@@ -185,33 +169,6 @@ static void check_previous_detail(void)
         assert(bitmap[22][x] == 0);
 }
 
-static void check_view_zoom_follow(void)
-{
-    /* Anchor 15000 in [12000, 24000): p = 3000 / 12000 = 0.25; span 6000 gives offset 1500, first 13500. */
-    assert(dk_sample_view_zoom(48000, 12000, 12000, 6000, 15000) == 13500);
-    /* Anchor 13500: p = 1500 / 12000 = 0.125; offset 750, first 12750. */
-    assert(dk_sample_view_zoom(48000, 12000, 12000, 6000, 13500) == 12750);
-    /* Anchor outside the old view uses p = 1/2: 1000 - 3000 clamps to 0; 47000 - 3000 clamps to 42000. */
-    assert(dk_sample_view_zoom(48000, 12000, 12000, 6000, 1000) == 0);
-    assert(dk_sample_view_zoom(48000, 12000, 12000, 6000, 47000) == 42000);
-    /* Inside, near the end: 11900 / 12000 of 6000 = 5950, first 47900 - 5950 = 41950 (below the limit 42000). */
-    assert(dk_sample_view_zoom(48000, 36000, 12000, 6000, 47900) == 41950);
-    /* Inside, at the end of the view [42000, 48000): offset 5999 * 3000 / 6000 = 2999, first 47999 - 2999 = 45000 (the limit). */
-    assert(dk_sample_view_zoom(48000, 42000, 6000, 3000, 47999) == 45000);
-    /* Zooming out to the whole sample gives 0. */
-    assert(dk_sample_view_zoom(48000, 12000, 12000, 48000, 15000) == 0);
-
-    /* Span 8000: margin 1000. A frame inside the view does not pan. */
-    assert(dk_sample_view_follow(48000, 20000, 8000, 21000) == 20000);
-    /* Before the view: the frame sits 1000 from the left edge. */
-    assert(dk_sample_view_follow(48000, 20000, 8000, 10000) == 9000);
-    /* After the view: the frame sits 1000 from the right edge, first = 30000 + 1000 - 8000. */
-    assert(dk_sample_view_follow(48000, 20000, 8000, 30000) == 23000);
-    /* Clamped to the sample at both ends. */
-    assert(dk_sample_view_follow(48000, 20000, 8000, 100) == 0);
-    assert(dk_sample_view_follow(48000, 20000, 8000, 47999) == 40000);
-}
-
 static void check_arrows_and_scale(void)
 {
     dk_canvas canvas = {.width = 99, .height = 53, .text = bar_text, .fill_rect = bar_rect};
@@ -275,9 +232,8 @@ static void check_arrows_and_scale(void)
 
 int main(void)
 {
-    check_view_zoom_follow();
     check_arrows_and_scale();
-    check_zoom_and_columns();
+    check_columns();
     check_previous_detail();
     check_viewport();
     check_bars_and_ramp();
