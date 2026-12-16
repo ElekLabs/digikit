@@ -190,7 +190,7 @@ pub const IMPORT_NAMES: [&str; 163] = [
     "dk_ui_progress_set",
     "dk_ui_progress_close",
     "dk_machine_param_set_bound",
-    "dk_machine_param_set_turn_scale",
+    "dk_machine_page_set_turn_scale",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -314,5 +314,5 @@ pub const PROVIDED: [(&str, &str); 47] = [
     ("sequencer", "dk_sequencer_track_owner"),
     ("sequencer", "dk_sequencer_track_length"),
     ("machines", "dk_machine_param_set_bound"),
-    ("machines", "dk_machine_param_set_turn_scale"),
+    ("machines", "dk_machine_page_set_turn_scale"),
 ];

@@ -16,84 +16,59 @@
 //!   sample slot (a stock row of whole slots), so a slot step is one slot and tune's fine step stays 1/256. The step
 //!   is added to the stored word as it is (a fraction a CC or LFO set stays), a turn of no counts changes nothing, and the result saturates at the declared range.
 //!
-//! Two additive features sit on that turn, both UI state of the service (never saved, gone when the row is released):
+//! Two additive features sit on that turn:
 //!
-//! - the turn scale (`dk_machine_param_set_turn_scale`): a page sets, per track and row, how many raw words one emitted step is worth. It scales what the filter emits, in the ratio
-//!   of the scale to the row's own step (what its role emits for one step: 256 for a row that steps in whole units), so the stock feel (dead zone, acceleration, lockout, the coarse
-//!   turn) is the same at every scale and only the size changes;
-//! - the bound (`dk_machine_param_set_bound`): a module declares once that one row stays at least a gap below another. The turn is held against the partner's stored word, which
-//!   the caller reads at the moment of the turn. A word that already breaks the bound is never rewritten: a turn moves it only towards the valid range.
+//! - the bound (`dk_machine_param_set_bound`): a module declares once that one row stays at least a gap below another. Two bytes of the row's limit hold it (the partner's row and
+//!   the gap in raw words, 0 for none), and the turn reads them where it already clamps: the partner's stored word, which the caller reads at the moment of the turn, moves the
+//!   limit of the row (a lower row's top, an upper row's bottom), and a word that already breaks the bound is never rewritten, so a turn only moves it towards the valid side;
+//! - the turn scale (`dk_machine_page_set_turn_scale`): the page on the screen sets, while it draws, how many raw words one emitted step is worth for each of its eight encoders.
+//!   It scales what the filter emits, in the ratio of the scale to the row's own step (what its role emits for one step: 256 for a row that steps in whole units), so the stock feel
+//!   (dead zone, acceleration, lockout, the coarse turn) is the same at every scale and only the size changes. It is the state of that one page (16 bytes): every draw of the
+//!   machine page starts it over (`clear_page`) and the page sets it again, so a page, track or machine that changes, or a module that goes, never leaves one behind. A row whose own
+//!   step is smaller than the scale steps by its own.
 //!
-//! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in), the knob's motion
-//! state, the scales of the rows and the bounds between them.
+//! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in), the
+//! knob's motion state and the scale of the page on the screen.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
 
-/// The tracks a scale is kept for (`paramapi::TRACKS`).
-pub const TRACKS: usize = crate::paramapi::TRACKS as usize;
+/// The encoders of a page.
+pub const ENCODERS: usize = 8;
 
-/// What the bound of one row says: its partner (a row of the same module; `NO_PARTNER` for none), whether this row is the upper of the two, and the smallest gap in raw words.
+/// The limit of a row on its stored raw word: the declared range (a signed halfword, so -128 ..= 127 units) and the bound to its partner. A row whose `gap` is 0 has no
+/// bound; the lower of the two has the partner above it in the table (a module declares the lower row first).
 #[derive(Clone, Copy)]
-pub struct Bound {
+struct Limit {
+    min: i16,
+    max: i16,
     partner: u8,
-    upper: bool,
-    gap: u16,
+    gap: u8,
 }
 
-const NO_PARTNER: u8 = u8::MAX;
-const NONE: Bound = Bound {
-    partner: NO_PARTNER,
-    upper: false,
+const NO_LIMIT: Limit = Limit {
+    min: 0,
+    max: 0,
+    partner: 0,
     gap: 0,
 };
 
-impl Bound {
-    /// The partner's row (counted from the first run-time row).
-    pub const fn partner(&self) -> usize {
-        self.partner as usize
-    }
-
-    /// The word after a turn from `from` to `to`, held against the partner's word: a turn may not cross the gap, and a word already past it only moves towards the valid side. The
-    /// words are halfwords and the gap is below 32768, so the sums cannot overflow.
-    fn hold(&self, partner: i32, from: i32, to: i32) -> i32 {
-        let gap = self.gap as i32;
-        if self.upper {
-            let limit = partner + gap;
-            if to >= limit {
-                to
-            } else {
-                limit.min(from.max(to))
-            }
-        } else {
-            let limit = partner - gap;
-            if to <= limit {
-                to
-            } else {
-                limit.max(from.min(to))
-            }
-        }
-    }
-}
-
-/// The declared range, the curve and the motion of each parameter row (raw): set when a module's rows are applied, read by the turn. A row without an owner is never asked (the
-/// owner's table says whose it is), so a row of a vacated owner is not cleared.
+/// The declared range, the curve and the motion of each parameter row (raw), and the turn scale of the page on the screen: set when a module's rows are applied, read by the turn. A row
+/// without an owner is never asked (the owner's table says whose it is), so a row of a vacated owner is not cleared.
 pub struct Steps {
-    ranges: [(i32, i32); limits::PARAM_ROWS],
+    limits: [Limit; limits::PARAM_ROWS],
     curves: [TurnCurve; limits::PARAM_ROWS],
     motions: [KnobMotion; limits::PARAM_ROWS],
-    /// The turn scale of each track and row in raw words per step; 0 is the default (the row's own step).
-    scales: [u8; TRACKS * limits::PARAM_ROWS],
-    bounds: [Bound; limits::PARAM_ROWS],
+    /// The turn scale of each encoder of the page on the screen in raw words per step (0: the row's own step).
+    page_scales: [u16; ENCODERS],
 }
 
 impl Steps {
     pub const fn new() -> Steps {
         Steps {
-            ranges: [(0, 0); limits::PARAM_ROWS],
+            limits: [NO_LIMIT; limits::PARAM_ROWS],
             curves: [TurnCurve::placeholder(); limits::PARAM_ROWS],
             motions: [KnobMotion::new(); limits::PARAM_ROWS],
-            scales: [0; TRACKS * limits::PARAM_ROWS],
-            bounds: [NONE; limits::PARAM_ROWS],
+            page_scales: [0; ENCODERS],
         }
     }
 
@@ -101,8 +76,14 @@ impl Steps {
     /// `device`: the row's curve is resolved here, once, from the device data (`feel`; the placeholder for a device without feel data, which `patchkit gen` refuses for a real
     /// device) and its motion starts at rest.
     pub fn set(&mut self, k: usize, min: i32, max: i32, device: u32, row: u32) {
-        if let Some(r) = self.ranges.get_mut(k) {
-            *r = (min, max);
+        if let Some(l) = self.limits.get_mut(k) {
+            // the range lies in a signed halfword: the commit refused any other
+            *l = Limit {
+                min: min as i16,
+                max: max as i16,
+                partner: 0,
+                gap: 0,
+            };
             self.curves[k] = crate::feel::curve(device, row).unwrap_or(TurnCurve::placeholder());
             self.motions[k] = KnobMotion::new();
         }
@@ -110,19 +91,7 @@ impl Steps {
 
     /// The range of row `k`.
     pub fn range(&self, k: usize) -> Option<(i32, i32)> {
-        self.ranges.get(k).copied()
-    }
-
-    /// Row `k` is given up (its module unloads): the turn scales of its tracks are back to the default and its bound is gone. The partner is a row of the same module, given up with it.
-    pub fn release(&mut self, k: usize) {
-        for t in (0..self.scales.len()).step_by(limits::PARAM_ROWS) {
-            if let Some(s) = self.scales.get_mut(t + k) {
-                *s = 0;
-            }
-        }
-        if let Some(b) = self.bounds.get_mut(k) {
-            *b = NONE;
-        }
+        self.limits.get(k).map(|l| (l.min as i32, l.max as i32))
     }
 
     /// The raw words one emitted step of row `k` is worth by default (its own step: the normal part's step of the role's curve, in module words); at least 1.
@@ -139,80 +108,53 @@ impl Steps {
         .max(1)
     }
 
-    /// Set the turn scale of row `k` on `track` to `raw` words per step: 1 up to the row's own step (a scale that is the own step is the default, and a row whose own step is above 255
-    /// has no finer setting this table can hold). `false` for a value out of that or a track or row out of the table.
-    pub fn set_scale(&mut self, track: usize, k: usize, raw: u32) -> bool {
-        let own = self.own_step(k) as u32;
-        let stored = if raw == own { 0 } else { raw as u8 };
-        if raw == 0 || raw > own || (raw != own && raw > u8::MAX as u32) || k >= limits::PARAM_ROWS
-        {
-            return false;
-        }
-        match self.scales.get_mut(track * limits::PARAM_ROWS + k) {
-            Some(s) => {
-                *s = stored;
+    /// Declare that row `lower` stays at least `gap` raw words below row `upper`. The commit checked the pair (`lower` below `upper`, neither bound already, a gap of 1 to 255), so
+    /// this only writes it.
+    pub fn set_bound(&mut self, lower: usize, upper: usize, gap: u8) {
+        self.limits[lower].partner = upper as u8;
+        self.limits[lower].gap = gap;
+        self.limits[upper].partner = lower as u8;
+        self.limits[upper].gap = gap;
+    }
+
+    /// The row row `k` is bound to, if the module declared one.
+    pub fn partner(&self, k: usize) -> Option<usize> {
+        self.limits
+            .get(k)
+            .filter(|l| l.gap != 0)
+            .map(|l| l.partner as usize)
+    }
+
+    /// A page is drawn on the machine page: every turn scale is back to the default, and the page sets its own while it draws.
+    pub fn clear_page(&mut self) {
+        self.page_scales = [0; ENCODERS];
+    }
+
+    /// Set the turn scale of `encoder` of the page on the screen to `raw` words per step, 1 to 256 (a row steps by the smaller of that and its own step). `false` (nothing changed)
+    /// for an encoder out of the page or a value out of that.
+    pub fn set_scale(&mut self, encoder: usize, raw: u32) -> bool {
+        match self.page_scales.get_mut(encoder) {
+            Some(s) if (1..=256).contains(&raw) => {
+                *s = raw as u16;
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
-    /// The turn scale of row `k` on `track` in raw words per step (the row's own step when none was set).
-    pub fn scale(&self, track: usize, k: usize) -> i32 {
-        match self.scales.get(track * limits::PARAM_ROWS + k) {
-            Some(&s) if s != 0 => s as i32,
-            _ => self.own_step(k),
-        }
-    }
-
-    /// Declare that row `lower` stays at least `gap` raw words below row `upper`. `false` (nothing changed) for rows out of the table, the same row, a row already bound or a gap past
-    /// a halfword.
-    pub fn set_bound(&mut self, lower: usize, upper: usize, gap: u32) -> bool {
-        let n = self.bounds.len();
-        if lower == upper
-            || gap > i16::MAX as u32
-            || lower >= n
-            || upper >= n
-            || self.bounds[lower].partner != NO_PARTNER
-            || self.bounds[upper].partner != NO_PARTNER
-        {
-            return false;
-        }
-        let gap = gap as u16;
-        self.bounds[lower] = Bound {
-            partner: upper as u8,
-            upper: false,
-            gap,
-        };
-        self.bounds[upper] = Bound {
-            partner: lower as u8,
-            upper: true,
-            gap,
-        };
-        true
-    }
-
-    /// The bound of row `k`, if the module declared one.
-    pub fn bound(&self, k: usize) -> Option<Bound> {
-        self.bounds
-            .get(k)
-            .copied()
-            .filter(|b| b.partner != NO_PARTNER)
-    }
-
-    /// The raw value of row `k` on `track` after a turn of `counts` (the coarse byte of the event) from `value`, in the row's range; `None` for a row out of the table. The filter
-    /// runs as stock; what it emits is scaled to the track's turn scale of the row, and the result is held against `partner`, the stored word of the bound's other row (`None`: no
-    /// bound, or the caller could not read it).
+    /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) at `encoder` from `value`, in the row's range; `None` for a row out of the table. The filter
+    /// runs as stock; what it emits is scaled to the page's turn scale of the row, and the result is clamped by the range and the bound: `partner` is the stored word of the bound's
+    /// other row (`None`: no bound, or the caller could not read it).
     pub fn turn(
         &mut self,
         k: usize,
-        track: usize,
+        encoder: usize,
         counts: i32,
         coarse: bool,
         value: i32,
         partner: Option<i32>,
     ) -> Option<i32> {
-        let (min, max) = self.range(k)?;
+        let limit = *self.limits.get(k)?;
         let curve = self.curves.get(k)?;
         let word = value as i16 as i32;
         let moved = self
@@ -224,16 +166,22 @@ impl Steps {
             // a turn that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is, the range and the bound included
             return Some(word);
         }
-        let scale = self.scale(track, k);
         let own = self.own_step(k);
-        if scale != own {
+        let scale = (*self.page_scales.get(encoder)? as i32).min(own);
+        if scale != 0 && scale != own {
             delta = delta.wrapping_mul(scale).wrapping_div(own);
         }
-        let mut next = word.wrapping_add(delta);
-        if let (Some(b), Some(p)) = (self.bound(k), partner) {
-            next = b.hold(p as i16 as i32, word, next);
+        let (mut min, mut max) = (limit.min as i32, limit.max as i32);
+        if let (true, Some(p)) = (limit.gap != 0, partner) {
+            // the partner's word moves the limit of this row, but a word already past it holds: it may only be turned back
+            let (p, gap) = (p as i16 as i32, limit.gap as i32);
+            if (limit.partner as usize) > k {
+                max = max.min((p - gap).max(word));
+            } else {
+                min = min.max((p + gap).min(word));
+            }
         }
-        Some(next.min(max).max(min))
+        Some(word.wrapping_add(delta).min(max).max(min))
     }
 
     /// Row `k`'s knob at rest again, for a test that turns the same row more than once (the dead zone applies at rest).

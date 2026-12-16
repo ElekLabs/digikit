@@ -187,7 +187,7 @@ impl Machines {
 
     /// A bound between parameter rows `lower` and `upper`, as `apply` sets it from the commit's arguments.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn set_bound_for_test(&mut self, lower: usize, upper: usize, gap: u32) -> bool {
+    pub fn set_bound_for_test(&mut self, lower: usize, upper: usize, gap: u8) {
         self.steps.set_bound(lower, upper, gap)
     }
 
@@ -203,35 +203,34 @@ impl Machines {
             .any(|o| *o != 0)
     }
 
-    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    /// The row of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    unsafe fn row_of<C: CoreApi>(&self, core: &C, code: u32) -> Option<usize> {
+        (self.reg.params.consumer(core, code) != 0)
+            .then_some(code.wrapping_sub(crate::records::param_first(core)) as usize)
+    }
+
+    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
     pub unsafe fn row_range<C: CoreApi>(&self, core: &C, code: u32) -> Option<(i32, i32)> {
-        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
-        let owners = self
-            .reg
-            .params
-            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
-        if *owners.get(k)? == 0 {
-            return None;
-        }
-        self.steps.range(k)
+        self.steps.range(self.row_of(core, code)?)
     }
 
-    /// The code of the row the bound of the module parameter row with code `code` names (`dk_machine_param_set_bound`), for the caller to read its stored word; `None` for a row
-    /// with no bound.
+    /// The code of the row the bound of the module parameter row with code `code` names (`dk_machine_param_set_bound`), for the caller to read its stored word: `None` for a row no
+    /// module owns, `Some(0)` for one with no bound (no row has the code 0).
     ///
     /// # Safety
     /// Reads the core's parameter rows.
     pub unsafe fn row_partner<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
-        let first = crate::records::param_first(core);
-        let k = code.wrapping_sub(first) as usize;
-        Some(first.wrapping_add(self.steps.bound(k)?.partner() as u32))
+        let k = self.row_of(core, code)?;
+        Some(self.steps.partner(k).map_or(0, |p| {
+            crate::records::param_first(core).wrapping_add(p as u32)
+        }))
     }
 
-    /// The raw value of the module parameter row with code `code` on `track` after a turn of `counts` (with the event's coarse byte) from `value`, stepped by the row's curve and
-    /// scale, held against `partner` (the stored word of the row `row_partner` named) and clamped to its range; `None` when no loaded module owns that row.
+    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) of the encoder `encoder` from `value`, stepped by the
+    /// row's curve and the page's scale, clamped to its range and held against `partner` (the stored word of the row `row_partner` named); `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
@@ -239,52 +238,35 @@ impl Machines {
         &mut self,
         core: &C,
         code: u32,
-        track: u32,
+        encoder: u32,
         (counts, coarse): (i32, bool),
         (value, partner): (i32, Option<i32>),
     ) -> Option<i32> {
-        self.row_range(core, code)?;
-        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
+        let k = self.row_of(core, code)?;
         self.steps
-            .turn(k, track as usize, counts, coarse, value, partner)
+            .turn(k, encoder as usize, counts, coarse, value, partner)
     }
 
-    /// `dk_machine_param_set_turn_scale`, owner half: the calling module's `word`-th row gets `raw` words per step on `track`. The status the call answers: 0, `E_STATE` outside module
-    /// code, `E_ARG` for a track above 15, a word the module does not have or a scale out of 1 ..= the row's own step; a refusal is logged.
+    /// A page is drawn on the machine page: every turn scale is back to the default, and the page sets its own while it draws.
+    pub fn clear_page_scales(&mut self) {
+        self.steps.clear_page();
+    }
+
+    /// `dk_machine_page_set_turn_scale`, owner half: the encoder `slot` of the page being drawn steps `raw` words for each emitted step. The status the call answers: 0, or
+    /// `E_ARG` for a slot out of the page or a scale out of 1 ..= 256 (logged).
     ///
     /// # Safety
-    /// Reads the core's parameter rows.
-    pub unsafe fn set_turn_scale<C: CoreApi>(
-        &mut self,
-        core: &C,
-        track: u32,
-        word: u32,
-        raw: u32,
-    ) -> i32 {
-        let owners = self
-            .reg
-            .params
-            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
-        let status = match core.current_source() {
-            0 => crate::paramapi::E_STATE,
-            owner => match crate::paramapi::row_of_word(&owners, owner, word) {
-                Some(k)
-                    if track < crate::paramapi::TRACKS
-                        && self.steps.set_scale(track as usize, k, raw) =>
-                {
-                    0
-                }
-                _ => crate::paramapi::E_ARG,
-            },
-        };
-        if status != 0 {
-            core.log(
-                dkrt_sdk::logk::PARAM_REFUSED,
-                dkrt_sdk::logk::F_ERROR,
-                [1, status as u32, track, word, raw],
-            );
+    /// Logs through the core.
+    pub unsafe fn set_page_turn_scale<C: CoreApi>(&mut self, core: &C, slot: u32, raw: u32) -> i32 {
+        if self.steps.set_scale(slot as usize, raw) {
+            return 0;
         }
-        status
+        core.log(
+            dkrt_sdk::logk::PARAM_REFUSED,
+            dkrt_sdk::logk::F_ERROR,
+            [1, crate::paramapi::E_ARG as u32, 0, slot, raw],
+        );
+        crate::paramapi::E_ARG
     }
 
     /// One settle tick of the knob motions; `true` when a turning-ended countdown reached 0.
@@ -493,7 +475,6 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.clicks,
                 &mut self.glyphs,
                 &mut self.pages,
-                &mut self.steps,
             )
         }
     }

@@ -163,10 +163,13 @@ impl Applied {
         }
         // the bounds between the module's rows (`dk_machine_param_set_bound`): the lower row of each pair carries it
         if let Some(a) = args {
-            for (i, &(upper, gap)) in a.bound.iter().enumerate().take(np) {
-                if upper != 0 && (upper as usize) <= np {
-                    steps.set_bound(rows[i], rows[upper as usize - 1], gap as u32);
+            let mut i = 0;
+            while i < np {
+                let (upper, gap) = a.bound[i];
+                if upper != 0 {
+                    steps.set_bound(rows[i], rows[upper as usize - 1], gap);
                 }
+                i += 1;
             }
         }
         // click actions: the callback's address is the module's load address plus its image offset

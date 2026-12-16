@@ -225,10 +225,7 @@ pub unsafe fn row_turn<F: Fw>(
         .step(
             code,
             // a module's row is stepped here; its bound names the row whose stored word the turn is held against
-            |m, code| {
-                m.row_range(&ImportCore, code)
-                    .map(|_| m.row_partner(&ImportCore, code))
-            },
+            |m, code| m.row_partner(&ImportCore, code),
             |decided, out| {
                 let Some(partner) = decided else {
                     return false;
@@ -240,25 +237,12 @@ pub unsafe fn row_turn<F: Fw>(
                     return false;
                 }
                 let now = fw.page_value(view as usize, code);
-                // the partner's stored word at this moment (a bound is declared once and covers every page); a partner the firmware has no object for leaves the turn unbound, loudly
-                let held = partner.and_then(|pc| {
-                    let po = fw.object(view as usize, pc, track);
-                    if po == 0 {
-                        // SAFETY: a log call of the core
-                        unsafe {
-                            ImportCore.log(
-                                dkrt_sdk::logk::PARAM_REFUSED,
-                                dkrt_sdk::logk::F_ERROR,
-                                [2, paramapi::E_ARG as u32, track, pc, 0],
-                            );
-                        }
-                        return None;
-                    }
-                    Some(fw.object_value(po, pc) as i16 as i32)
-                });
+                // the partner's stored word at this moment, read as the row's own is: a bound is declared once and covers every page, so the partner need not sit on this one
+                let held =
+                    (partner != 0).then(|| fw.page_value(view as usize, partner) as i16 as i32);
                 // the knob's motion is the owner's state: the turn runs inside it, the store outside
                 let raw = crate::DK_SVC_OWNER
-                    .with(|m| m.row_turn(&ImportCore, code, track, (counts, coarse), (now, held)))
+                    .with(|m| m.row_turn(&ImportCore, code, enc, (counts, coarse), (now, held)))
                     .flatten();
                 let Some(raw) = raw else {
                     return false;
@@ -294,16 +278,12 @@ pub unsafe extern "C" fn dk_machine_param_set(track: u32, word: u32, raw: i32) -
     param_set(DkFw::new, track, word, raw)
 }
 
-/// `dk_machine_param_set_turn_scale` (an `[[export]]` of the file): the calling module's `word`-th row steps `raw_per_step` raw words for each emitted step on `track`. Only the owner
-/// is asked (no firmware call); without an owner there is no service (`E_STATE`).
+/// `dk_machine_page_set_turn_scale` (an `[[export]]` of the file): the page being drawn sets how many raw words one emitted step of the encoder `slot` is worth. Only the owner is
+/// asked (no firmware call); without an owner there is no service (`E_STATE`).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
-pub unsafe extern "C" fn dk_machine_param_set_turn_scale(
-    track: u32,
-    word: u32,
-    raw_per_step: u32,
-) -> i32 {
+pub unsafe extern "C" fn dk_machine_page_set_turn_scale(slot: u32, raw_per_step: u32) -> i32 {
     crate::DK_SVC_OWNER
-        .with(|m| m.set_turn_scale(&ImportCore, track, word, raw_per_step))
+        .with(|m| m.set_page_turn_scale(&ImportCore, slot, raw_per_step))
         .unwrap_or(paramapi::E_STATE)
 }
 

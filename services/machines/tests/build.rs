@@ -1493,7 +1493,7 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
         (args.bound[0], args.bound[1], args.bound[2]),
         ((2, 16), (0, 0), (0, 0))
     );
-    // a second bound on a bound parameter, one parameter against itself, a gap past a halfword
+    // a second bound on a bound parameter, one parameter against itself
     for (a, z, gap) in [(start, other, 16), (other, other, 16), (end, other, 16)] {
         let mut x = Box::new(pools_build());
         let m = x.add_machine(0, c(b"A\0"), c(b"A\0"));
@@ -1514,14 +1514,21 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
         x.param_bound(pick(a), pick(z), gap);
         assert_eq!(x.err, E_FORMAT);
     }
-    let mut y = Box::new(pools_build());
-    let m = y.add_machine(0, c(b"A\0"), c(b"A\0"));
-    let p = y.machine_add_page(m, c(b"A\0"), c(b"S\0"));
-    let (s, e) = (
-        y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0),
-        y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0),
-    );
-    y.param_bound(s, e, 0x8000);
-    assert_eq!(y.err, E_FORMAT);
-    assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
+    // a gap that is 0 or past a byte, the lower parameter declared after the upper one
+    for (gap, swap) in [(0, false), (256, false), (16, true)] {
+        let mut y = Box::new(pools_build());
+        let m = y.add_machine(0, c(b"A\0"), c(b"A\0"));
+        let p = y.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+        let (s, e) = (
+            y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0),
+            y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0),
+        );
+        if swap {
+            y.param_bound(e, s, gap);
+        } else {
+            y.param_bound(s, e, gap);
+        }
+        assert_eq!(y.err, E_FORMAT, "gap {gap}, swapped {swap}");
+        assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
+    }
 }

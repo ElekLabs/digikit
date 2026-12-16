@@ -17,7 +17,7 @@ use file::builder::{
     dk_machine_param_set_range, dk_machine_param_set_row,
 };
 use file::fw::{
-    click_tick, dk_machine_param_get, dk_machine_param_set, dk_machine_param_set_turn_scale,
+    click_tick, dk_machine_page_set_turn_scale, dk_machine_param_get, dk_machine_param_set,
     dks_page_key, dks_page_turn, page_key, param_get, param_set, row_turn,
 };
 pub use file::{builder, clock, fw, glyph, native, source_pages, DK_SVC_OWNER};
@@ -79,7 +79,7 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
         dk_machine_page_bind_local(null_mut(), 0, 0);
         assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         assert_eq!(dk_machine_param_set(0, 0, 1), E_STATE);
-        assert_eq!(dk_machine_param_set_turn_scale(0, 0, 16), E_STATE);
+        assert_eq!(dk_machine_page_set_turn_scale(0, 16), E_STATE);
         dk_machine_param_set_bound(null_mut(), null_mut(), 16);
         // the hooks pass: no click is looked for, and no turn is consumed
         dks_page_key(null(), null());
@@ -190,7 +190,7 @@ struct ReentrantFw {
     value: std::rc::Rc<std::cell::Cell<i32>>,
     /// The code the page maps every encoder to (`None`: the encoder number).
     code: std::rc::Rc<std::cell::Cell<Option<i32>>>,
-    /// The stored word of any parameter object (`object_value`: a bound's other row).
+    /// The page's value of the bound's other row.
     partner: std::rc::Rc<std::cell::Cell<i32>>,
 }
 
@@ -222,8 +222,15 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     fn leaves_turn_to_stock(&self) -> bool {
         self.step_held.get()
     }
-    fn page_value(&self, _: usize, _: u32) -> i32 {
-        self.enter().map_or(-7, |()| self.value.get())
+    fn page_value(&self, _: usize, code: u32) -> i32 {
+        // the page's value of a code: the partner's word for the partner row (row 4 of the stub image, code 3), the turned row's for any other
+        self.enter().map_or(-7, |()| {
+            if code == 3 {
+                self.partner.get()
+            } else {
+                self.value.get()
+            }
+        })
     }
     fn object(&self, _: usize, _: u32, _: u32) -> usize {
         0x77
@@ -565,7 +572,7 @@ fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
         .with(|m| {
             m.set_range_for_test(3, 0, 127 << 8);
             m.set_range_for_test(4, 0, 127 << 8);
-            assert!(m.set_bound_for_test(3, 4, 16));
+            m.set_bound_for_test(3, 4, 16);
         })
         .unwrap();
     let view = [0u32; 64];

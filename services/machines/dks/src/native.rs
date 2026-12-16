@@ -417,7 +417,10 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 #[no_mangle]
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
     crate::source_pages::sync(view);
-    let Some((v, Some(page))) = fw_page(view) else {
+    // every turn scale starts over: the module's page sets its own while it draws, and any other page has none
+    crate::DK_SVC_OWNER.with(|m| m.clear_page_scales());
+    let found = fw_page(view);
+    let Some((v, Some(page))) = found else {
         return Draw::Stock as u32;
     };
     let vptr = word(canvas, 0);
