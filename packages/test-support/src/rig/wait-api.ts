@@ -4,6 +4,7 @@ import { emulatorClock, deviceKeys, MS, readViewStack, viewStackFacts, type Devi
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
+import { RuntimeViews } from './runtime-views.ts';
 import type { PatchedSession, TestRuntime } from '../device/test-runtime.ts';
 import { recordPhase } from '../emulator/timing.ts';
 
@@ -45,6 +46,7 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
       recordWait,
       session,
       readStack ?? views,
+      new RuntimeViews(dk, session.options.device as Device),
     ),
   };
 }

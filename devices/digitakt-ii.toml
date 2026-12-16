@@ -310,10 +310,14 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
-# The class of HelpBubbleView, the view the firmware pushes last when it builds the stack at start (fw.py class HelpBubbleView: vtable + 8; the main screen is the bottom view). The ui-demo test waits for a VIEW_CHANGED to it (or for it as the observer's snapshot) before its first key: 5 of 5 DT2 runs. The build order itself was not sampled on DT2 **[O]**.
-start_top_vptr = 0x40216f14
-# The class of the SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
-settings_vptr = 0x40203c74
+
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). The ui-demo test waits for a VIEW_CHANGED to it before its first key: 5 of 5 DT2 runs; the build order was not sampled on DT2 **[O]**.
+help_bubble = 0x40216f14
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x40203c74
 
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted

@@ -291,10 +291,14 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
-# The class of HelpBubbleView, the view the firmware pushes last when it builds the stack at start (fw.py class HelpBubbleView: vtable + 8; the main screen is the bottom view). A VIEW_CHANGED to it ends the build [D].
-start_top_vptr = 0x402008e8
-# The class of the SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
-settings_vptr = 0x401ec864
+
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). A VIEW_CHANGED to it ends the build **[D]**.
+help_bubble = 0x402008e8
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x401ec864
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.

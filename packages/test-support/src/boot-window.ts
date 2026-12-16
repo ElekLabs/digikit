@@ -26,10 +26,8 @@ export interface ViewStackFacts {
   listPrevOff: number;
   /** The offset of the View pointer in a list node. */
   nodeViewOff: number;
-  /** The class (the vtable word a view stores at +0) of the view the firmware pushes last when it builds its stack at start (HelpBubbleView). The stack grows in passes, so its depth is no sign that it is complete; a VIEW_CHANGED to this class is. */
-  startTopVptr?: number;
-  /** The class of the SETTINGS menu. */
-  settingsVptr?: number;
+  /** The named views of `[ui.views]`: name to class (the vtable word a view stores at +0, the `classId` of a VIEW_CHANGED). A device with a machine list also has `machine_list`, the class of `[ui.machine_list]`. */
+  views: Readonly<Record<string, number>>;
 }
 
 export interface BootWindowFacts extends ViewStackFacts {
@@ -98,9 +96,22 @@ export function viewStackFactsOf(
     listNextOff: num(ui, 'list_next_off', u),
     listPrevOff: num(ui, 'list_prev_off', u),
     nodeViewOff: num(ui, 'node_view_off', u),
-    ...(ui.start_top_vptr === undefined ? {} : { startTopVptr: num(ui, 'start_top_vptr', u) }),
-    ...(ui.settings_vptr === undefined ? {} : { settingsVptr: num(ui, 'settings_vptr', u) }),
+    views: viewClassesOf(ui, u),
   };
+}
+
+/** The `[ui.views]` table, and the machine list's class by reference to `[ui.machine_list]` (one value, not a copy). */
+function viewClassesOf(ui: Record<string, unknown>, where: string): Record<string, number> {
+  const views: Record<string, number> = {};
+  const table = (ui.views ?? {}) as Record<string, unknown>;
+  for (const name of Object.keys(table)) views[name] = num(table, name, `${where}.views`);
+  const list = ui.machine_list as Record<string, unknown> | undefined;
+  if (list) {
+    if (views.machine_list !== undefined)
+      throw new Error(`${where}: machine_list is in [ui.views] and [ui.machine_list]`);
+    views.machine_list = num(list, 'vptr', `${where}.machine_list`);
+  }
+  return views;
 }
 
 /** The facts from the parsed device file; undefined when it has no `[ui.boot_window]` table (the device has no boot window). */
@@ -154,6 +165,17 @@ export function viewStackFacts(device: Device): ViewStackFacts | undefined {
   const facts = viewStackFactsOf(file, name);
   stackCache.set(device, facts);
   return facts;
+}
+
+/** The class of the view `name` of `device` (`[ui.views]`). A name the device file does not give throws: no key is sent on a guess. */
+export function viewClassOf(device: Device, name: string): number {
+  const facts = viewStackFacts(device);
+  const classId = facts?.views[name];
+  if (classId === undefined)
+    throw new Error(
+      `${device} has no view "${name}" in [ui.views] of its device file (${Object.keys(facts?.views ?? {}).join(', ') || 'none'})`,
+    );
+  return classId;
 }
 
 /** The boot window facts of `device`, read from its `devices/*.toml`; undefined: the device has no boot window. */

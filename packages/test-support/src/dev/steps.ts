@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseInlineSteps, type StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Clock } from '../emulated-clock.ts';
-import { pollUntil } from '../emulated-clock.ts';
 import { oledPng } from '../oled-png.ts';
 import type { StackView } from '../boot-window.ts';
 import type { Key } from '../scheduled-turns.ts';
@@ -83,31 +82,6 @@ const frameHash = (frame: Uint8Array): string => {
 
 /** The firmware has applied an input once the inputs are drained; a view change (a SETTINGS press, a modal) is seen by the stack in the report, not waited for. */
 const DRAINED: Until = { drained: true };
-/** Emulated ms between two reads of the frame that must agree before a shot is taken. */
-const SETTLE_POLL_MS = 60;
-/** A frame that still changes after this much emulated time is taken as it is. */
-const SETTLE_LIMIT_MS = 3000;
-
-/** The frame once two reads `SETTLE_POLL_MS` apart agree (an animation or a redraw after an input has finished), or after the limit. */
-export async function settledFrame(emu: Pick<StepEmu, 'clock' | 'frame'>): Promise<Uint8Array> {
-  let last: Uint8Array | undefined;
-  try {
-    return await pollUntil(
-      emu.clock,
-      async () => {
-        const now = await emu.frame();
-        const same = last !== undefined && Buffer.compare(last, now) === 0;
-        last = now;
-        return { now, same };
-      },
-      (r) => r.same,
-      { withinMs: SETTLE_LIMIT_MS, intervalMs: SETTLE_POLL_MS, message: 'frame settles' },
-    ).then((r) => r.now);
-  } catch {
-    return last ?? emu.frame();
-  }
-}
-
 const label = (s: StepDef): string => {
   switch (s.action) {
     case 'key':
@@ -126,7 +100,7 @@ const label = (s: StepDef): string => {
 
 /**
  * Play a key script from the main screen: inputs wait for the firmware to take them (`drained`), `wait:EVENT` for a runtime event, `wait:MS` is the explicit
- * emulated-time escape, and `shot:NAME` writes `NAME.png` (4x) of the frame once it has settled. Returns what the firmware showed after each step.
+ * emulated-time escape, and `shot:NAME` writes `NAME.png` (4x) of the frame as it is: the script ends the wait before it, with `wait:EVENT` (such as `wait:VIEW_CHANGED` after the key that opens a view), as a test does. Returns what the firmware showed after each step.
  */
 export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): Promise<ObservedStep[]> {
   const observed: ObservedStep[] = [];
@@ -139,7 +113,7 @@ export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): 
     else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(String(s.event), 10_000);
     else if (s.action === 'wait') await emu.ui.wait({ ms: s.ms as number, why: 'key script wait:MS' });
     else if (s.action === 'shot') {
-      frame = await settledFrame(emu);
+      frame = await emu.frame();
       fs.mkdirSync(outDir, { recursive: true });
       shot = path.join(outDir, `${String(s.name)}.png`);
       fs.writeFileSync(shot, oledPng(frame));
