@@ -499,6 +499,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
               <label class="tests toggle">
                 <input
                   type="checkbox"
+                  // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a native checkbox with role=switch carries its state in `checked`
                   role="switch"
                   checked={showTests()}
                   onChange={(e) => setShowTests(e.currentTarget.checked)}
@@ -509,6 +510,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
             <label class="tests toggle" title="After the upload, add to the boot selection, restart and verify.">
               <input
                 type="checkbox"
+                // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a native checkbox with role=switch carries its state in `checked`
                 role="switch"
                 checked={loadAtBoot()}
                 onChange={(e) => setLoadAtBoot(e.currentTarget.checked)}

@@ -1,5 +1,6 @@
 {
   "name": "dkglyph",
   "dir": "packages/dkglyph",
-  "include": "tests/*.test.ts"
+  "include": "tests/*.test.ts",
+  "exclude": ["**/*.integration.test.ts"]
 }

@@ -120,8 +120,7 @@ import StatusBar from './shell/StatusBar';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { errorText } from '@digi/error-text';
 
 const PerformancePanel = lazy(() => import('./profile/PerformancePanel'));
 const AnalyzerPanel = lazy(() => import('./analyzer/AnalyzerPanel'));
@@ -169,7 +168,7 @@ export default function WorkbenchShell(
   const editionFailure = untrack(() => props.editionFailure);
   if (editionFailure) notices.post({ tone: 'error', text: editionFailureText(editionFailure) });
   /** A failure to tell the user: a notice, which writes the Log line unless a job or the executor wrote it (`cause`). */
-  const reportError = (cause: unknown) => notices.post({ tone: 'error', text: message(cause) }, cause);
+  const reportError = (cause: unknown) => notices.post({ tone: 'error', text: errorText(cause) }, cause);
   /** The emulator's own error line: it replaces the one before, and '' ends it. */
   const setFirmwareError = (text: string) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }) : notices.clear('firmware');
@@ -726,7 +725,7 @@ export default function WorkbenchShell(
       setReloadNote(`Diagnostics saved to ${path}.`);
       logEvent('emulator', 'info', `diagnostics saved to ${path}`);
     } catch (e) {
-      notices.post({ tone: 'error', text: `Diagnostics failed. ${message(e)}` });
+      notices.post({ tone: 'error', text: `Diagnostics failed. ${errorText(e)}` });
     }
   };
   // `?about=1` opens About at startup (previews and screenshots); `?about-still=t,wave` freezes its scene.
@@ -735,7 +734,7 @@ export default function WorkbenchShell(
     try {
       await props.host.shell.openRepository();
     } catch (e) {
-      notices.post({ tone: 'error', text: `Repository open failed. ${message(e)}` });
+      notices.post({ tone: 'error', text: `Repository open failed. ${errorText(e)}` });
     }
   };
   const logKey = keyOf('instruments', platform);

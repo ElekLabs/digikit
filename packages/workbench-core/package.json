@@ -19,6 +19,7 @@
     "@digi/dkglyph": "workspace:*",
     "@digi/dk-session": "workspace:*",
     "@digi/dkbs": "workspace:*",
+    "@digi/error-text": "workspace:*",
     "@digi/module-ui": "workspace:*",
     "@digi/signal": "workspace:*",
     "smol-toml": "1.9.0",

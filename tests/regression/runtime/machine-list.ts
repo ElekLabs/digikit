@@ -83,13 +83,13 @@ export async function openMachineList(
 
   /** One cursor key. The list does not wrap, so a key at the end of the list moves nothing and is not sent (`undefined`); else the press ends on the row it moves to, with the type that row has. */
   const press = async (key: string): Promise<number | undefined> => {
-    const before = await state();
-    const next = before.selected + (key === facts.nextKey ? 1 : -1);
-    if (next < 0 || next >= before.rows) return undefined;
+    const was = await state();
+    const next = was.selected + (key === facts.nextKey ? 1 : -1);
+    if (next < 0 || next >= was.rows) return undefined;
     await rt.ui.tap(key, {
       until: {
         state,
-        done: (s: MachineListState) => s.selected === next && s.type !== before.type,
+        done: (s: MachineListState) => s.selected === next && s.type !== was.type,
         what: `the machine list cursor is on row ${next}`,
         withinMs: 5000,
       },

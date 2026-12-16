@@ -13,6 +13,7 @@ import {
   type ProjectPanel,
 } from './project-panel.ts';
 import { parseSlotTable, type SlotEntry } from './project-state.ts';
+import { errorText } from '@digi/error-text';
 
 const SLOTS = 128;
 /** How long the user has to load the original project on the device (the flow waits, and a cancel ends the wait). */
@@ -149,8 +150,6 @@ export interface TestProjectDeps {
   now?: () => Date;
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 function checkSlot(slot: number) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= SLOTS) throw new Error('A project slot is 1 to 128.');
 }
@@ -184,7 +183,7 @@ export async function restoreOriginal(
     return { slot: slotOf(endEvent(await panel.load(original, { discardCreated }))), savedTest };
   } catch (error) {
     if (!onNotice || panel.aborted) throw error;
-    refusal = message(error);
+    refusal = errorText(error);
   }
   const label = projectLabel(original, (await panel.snapshot()).slots.find((entry) => entry.slot === original)?.name);
   onNotice(`Load project ${label} on the device. Waiting for it…`);
@@ -225,7 +224,7 @@ export class TestProject {
       return value;
     } catch (error) {
       step.outcome = 'fail';
-      step.error = message(error);
+      step.error = errorText(error);
       throw error;
     }
   };
@@ -310,6 +309,7 @@ export class TestProject {
         await this.record('saved');
         throw new Error(
           `test project saved in slot ${error.slot + 1} instead of ${testSlot + 1} — delete it. ${error.message}`,
+          { cause: error },
         );
       }
       const name = (await panel.snapshot()).slots.find((entry) => entry.slot === testSlot)?.name;
@@ -341,7 +341,7 @@ export class TestProject {
       await journal.clear();
       this.report.restoration = { outcome: 'pass' };
     } catch (error) {
-      this.report.restoration = { outcome: 'fail', error: message(error) };
+      this.report.restoration = { outcome: 'fail', error: errorText(error) };
     }
   }
 }

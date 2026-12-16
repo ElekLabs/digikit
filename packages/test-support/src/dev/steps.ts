@@ -46,10 +46,10 @@ export function loadKeys(keys: string | undefined): StepDef[] {
 export interface StepEmu {
   readonly clock: Clock;
   readonly ui: {
-    tap(key: Key, opts: { until: Until; held?: Key }): Promise<void>;
-    hold(key: Key, down: boolean, until: Until): Promise<void>;
-    turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void>;
-    wait(until: Until): Promise<void>;
+    tap<T>(key: Key, opts: { until: Until<T>; held?: Key }): Promise<void>;
+    hold<T>(key: Key, down: boolean, until: Until<T>): Promise<void>;
+    turn<T>(encoder: Key, detents: number, opts: { until: Until<T> }): Promise<void>;
+    wait<T>(until: Until<T>): Promise<void>;
   };
   /** The firmware's view stack, top view first; empty when the device has no facts. */
   stack(): Promise<StackView[]>;
@@ -71,6 +71,8 @@ export interface ObservedStep {
 }
 
 const hex = (n: number) => n.toString(16);
+/** A step field as text: names and numbers as they are, anything else as JSON. */
+const shown = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : JSON.stringify(v));
 export const stackText = (stack: StackView[]): string[] =>
   stack.map((v) => `${hex(v.view)}:${hex(v.vptr)}${v.opaque ? '*' : ''}`);
 
@@ -85,14 +87,14 @@ const DRAINED: Until = { drained: true };
 const label = (s: StepDef): string => {
   switch (s.action) {
     case 'key':
-      return s.held !== undefined ? `tap:${String(s.held)}+${String(s.key)}` : `tap:${String(s.key)}`;
+      return s.held !== undefined ? `tap:${shown(s.held)}+${String(s.key)}` : `tap:${String(s.key)}`;
     case 'down':
     case 'up':
       return `${s.action}:${String(s.key)}`;
     case 'turn':
       return `turn:${String(s.encoder)}:${String(s.by)}`;
     case 'wait':
-      return s.event !== undefined ? `wait:${String(s.event)}` : `wait:${String(s.ms)}`;
+      return s.event !== undefined ? `wait:${shown(s.event)}` : `wait:${String(s.ms)}`;
     default:
       return `shot:${String(s.name)}`;
   }
@@ -110,7 +112,7 @@ export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): 
     if (s.action === 'key') await emu.ui.tap(s.key as Key, { until: DRAINED, held: s.held as Key | undefined });
     else if (s.action === 'down' || s.action === 'up') await emu.ui.hold(s.key as Key, s.action === 'down', DRAINED);
     else if (s.action === 'turn') await emu.ui.turn(s.encoder as Key, s.by as number, { until: DRAINED });
-    else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(String(s.event), 10_000);
+    else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(shown(s.event), 10_000);
     else if (s.action === 'wait') await emu.ui.wait({ ms: s.ms as number, why: 'key script wait:MS' });
     else if (s.action === 'shot') {
       frame = await emu.frame();

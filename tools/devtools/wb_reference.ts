@@ -29,6 +29,7 @@ import {
 } from '../../packages/workbench-core/src/reference/dt2-stock-sample-reader.ts';
 import { emulatorAudio, listAudioInputs, usbAudio } from './reference_capture.ts';
 import { prepareProject } from './reference_project.ts';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 export const referenceUsage = `wb audio reference prepare --out DIR
 wb audio reference prepare-project --emu [--firmware FILE] [--scratch-project NAME] --out DIR
@@ -43,7 +44,6 @@ The reference case defaults to ${spec.id} (or pass --case ${spec.id}).`;
 const schema = 'dk.audio-reference/1';
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const json = (v: unknown) => JSON.stringify(v, null, 2);
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const hexWord = (raw: number) => `0x${(raw & 0xffff).toString(16).padStart(4, '0')}`;
 
 interface ReferenceOptions {
@@ -247,7 +247,7 @@ async function run(command: Command) {
     try {
       measurements = measureDelay(waves.get('dry')!, waves.get('delay')!);
     } catch (e) {
-      error = message(e);
+      error = errorText(e);
     }
     const passed = measurements?.passed ?? false;
     const report = {
@@ -366,7 +366,7 @@ export async function referenceCommand(args: Command) {
     if (action === 'compare' && paths.length === 2) return compare(paths, args.opts.format);
     throw new Error(referenceUsage);
   } catch (e) {
-    console.error(`wb: ${message(e)}`);
+    console.error(`wb: ${errorText(e)}`);
     return 1;
   }
 }

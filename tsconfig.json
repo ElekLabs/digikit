@@ -7,6 +7,7 @@
     { "path": "./modules/tsconfig.workbench-panels.json" },
     { "path": "./packages/control-client" },
     { "path": "./packages/devices" },
+    { "path": "./packages/error-text" },
     { "path": "./packages/dk-session" },
     { "path": "./packages/dkbs" },
     { "path": "./packages/dkglyph" },

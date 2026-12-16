@@ -165,6 +165,8 @@ export const levelOfTarget = (project, target, tags = []) => {
 export const VITEST_PROJECTS = {
   // host config
   'sharc-rig-kit-integration': 'test-host-integration',
+  'dkglyph-integration': 'test-host-integration',
+  'workbench-core-integration': 'test-host-integration',
   'regression-host-integration': 'test-host-integration',
   'control-client-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',

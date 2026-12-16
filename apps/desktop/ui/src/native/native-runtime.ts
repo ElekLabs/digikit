@@ -14,6 +14,7 @@ import type {
 } from '@digi/workbench-core/runtime/runtime.ts';
 import { hostMetrics } from '@digi/workbench-core/runtime/runtime-metrics.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The emulator of the desktop app, behind `EmulatorRuntime`: every call goes through the Host (`host.emu`, `host.rpc`), which is the Tauri
@@ -70,7 +71,7 @@ export async function createNativeRuntime(
   const call = <T>(method: string, params: Record<string, unknown> = {}, session?: number) =>
     host.rpc.call<T>(method, params, session).catch((e: unknown) => {
       // the bridge passes a string like "cancelled (code 10)": the code becomes data, the message loses the suffix
-      const m = /^([\s\S]*) \(code (-?\d+)\)$/.exec(e instanceof Error ? e.message : String(e));
+      const m = /^([\s\S]*) \(code (-?\d+)\)$/.exec(errorText(e));
       if (!m) throw e;
       throw Object.assign(new Error(m[1]), { code: Number(m[2]) });
     });

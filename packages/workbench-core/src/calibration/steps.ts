@@ -3,6 +3,7 @@
 import { parse as parseToml } from 'smol-toml';
 import type { MidiMap } from '@digi/devices';
 import type { ExpectedEffectRoute } from './effects.ts';
+import { errorText } from '@digi/error-text';
 
 export const STEPS_SCHEMA = 'dk.steps/1';
 
@@ -97,7 +98,7 @@ export function parseStepFile(text: string, file: string): StepFile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
   if (doc.schema !== STEPS_SCHEMA) throw new Error(`${file}: schema must be "${STEPS_SCHEMA}"`);
   for (const k of Object.keys(doc))
@@ -281,7 +282,8 @@ function resolveOne(s: Record<string, unknown> & { action: string }, ctx: Resolv
       let nrpn: readonly unknown[] | undefined;
       if (s.param !== undefined) nrpn = paramOf(s, ctx, where).nrpn;
       else if (Array.isArray(s.nrpn)) nrpn = s.nrpn;
-      if (!nrpn) throw new Error(`${where}: ${s.param ?? 'the step'} has no NRPN on this device`);
+      if (!nrpn)
+        throw new Error(`${where}: ${typeof s.param === 'string' ? s.param : 'the step'} has no NRPN on this device`);
       const value14 =
         s.value14 !== undefined
           ? int(s.value14, 'value14', 0, 16383, where)

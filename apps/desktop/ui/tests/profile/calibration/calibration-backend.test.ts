@@ -53,7 +53,7 @@ test('an emulator target plays through the controller (midi.usb.in); a device ta
   const calls: string[] = [];
   const rpc = {
     call: async (method: string, params?: Record<string, unknown>) => {
-      calls.push(`${method} ${String(params?.bytes ?? '')}`);
+      calls.push(`${method} ${typeof params?.bytes === 'string' ? params.bytes : ''}`);
       return { queued: method === 'midi.usb.in' && params?.bytes ? 3 : 0 };
     },
   };

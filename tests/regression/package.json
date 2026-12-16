@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@digi/control-client": "workspace:*",
+    "@digi/error-text": "workspace:*",
     "@digi/test-support": "workspace:*",
     "@digi/dk-session": "workspace:*",
     "@digi/module-ui": "workspace:*",

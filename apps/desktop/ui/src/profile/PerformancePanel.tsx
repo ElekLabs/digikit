@@ -16,6 +16,7 @@ import SpanBreakdown from './SpanBreakdown';
 import SavedSpanSummary from './SavedSpanSummary';
 import type { SpanRecording } from './span-recording';
 import type { createSavedPerformance } from './saved-performance';
+import { errorText } from '@digi/error-text';
 import './performance-panel.css';
 
 const hoverPercent = (value: number | null) => (value === null ? '—' : `${value.toFixed(1)}%`);
@@ -224,7 +225,7 @@ function UtilizationChart(props: PerformanceProps) {
         resolution: Math.min(2, window.devicePixelRatio),
       });
     } catch (error) {
-      if (!disposed) setRenderError(error instanceof Error ? error.message : String(error));
+      if (!disposed) setRenderError(errorText(error));
       return;
     }
     if (disposed) {
@@ -315,7 +316,7 @@ function UtilizationChart(props: PerformanceProps) {
           draw();
           setRenderError('');
         } catch (error) {
-          setRenderError(error instanceof Error ? error.message : String(error));
+          setRenderError(errorText(error));
         }
       });
     };
@@ -337,7 +338,7 @@ function UtilizationChart(props: PerformanceProps) {
         app.renderer.resize(Math.max(1, surface.clientWidth), Math.max(1, surface.clientHeight));
         paint?.();
       } catch (error) {
-        setRenderError(error instanceof Error ? error.message : String(error));
+        setRenderError(errorText(error));
       }
     });
     resize.observe(surface);

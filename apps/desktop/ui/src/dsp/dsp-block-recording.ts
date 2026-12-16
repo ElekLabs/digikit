@@ -2,6 +2,7 @@ import { DkError, type DkSession } from '@digi/dk-session';
 import { dspStatsPart, type BuildInput } from '@digi/workbench-core/profile/profile-artifact.ts';
 
 import { dspBlockCapture, type DspBlockCapture } from '@digi/workbench-core/profile/dsp-blocks.ts';
+import { errorText } from '@digi/error-text';
 
 type Session = Pick<DkSession, 'profileDsp'>;
 
@@ -37,7 +38,7 @@ export function createDspBlockRecording() {
       note =
         error instanceof DkError && error.status === 'E_PROTO'
           ? 'The selected target does not support DSP block profiling.'
-          : `DSP counters unavailable · ${error instanceof Error ? error.message : String(error)}`;
+          : `DSP counters unavailable · ${errorText(error)}`;
     }
   }
 
@@ -61,7 +62,7 @@ export function createDspBlockRecording() {
       if (capture) artifact = part;
       else note = 'No complete DSP sweep arrived before Stop. Record for longer and try again.';
     } catch (error) {
-      note = `DSP capture unavailable · ${error instanceof Error ? error.message : String(error)}`;
+      note = `DSP capture unavailable · ${errorText(error)}`;
     } finally {
       startedOk = false;
       generation = undefined;

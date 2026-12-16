@@ -3,6 +3,7 @@ import type { Session } from '@digi/test-support/device';
 import { readLoadTable } from './addrmap.ts';
 import { planSymbol, rememberShipMap, shipMapOf, type RuntimePlan } from './runtime-plan.ts';
 import { serviceMapPath } from './service-files.ts';
+import { errorText } from '@digi/error-text';
 
 /** What a lookup needs of a runtime: its session (`PatchedSession`, `TestRuntime` and `Rt` all have it). */
 type WithSession = { readonly session: Session };
@@ -129,9 +130,7 @@ export async function bindServiceSymbols(
     bound.set(runtime.session, await serviceSymbols(runtime, plan, service, opts));
   } catch (e) {
     bound.delete(runtime.session);
-    throw new Error(
-      `symbols of the ${service} service are not available: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw new Error(`symbols of the ${service} service are not available: ${errorText(e)}`, { cause: e });
   }
 }
 

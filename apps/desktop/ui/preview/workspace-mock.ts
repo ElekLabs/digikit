@@ -1,5 +1,6 @@
 // The workspace commands of the browser preview: one saved hardware workspace on disk that Open… finds, and the quit handshake of the
 // window. Every call is recorded in `window.__hostCalls` ({ cmd, args }), so a script reads what the page asked of the host.
+import { fields, text } from './wire-fields';
 import { previewBootFile } from './card-mock';
 import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
@@ -73,8 +74,16 @@ type Calls = { cmd: string; args: unknown }[];
 const calls = ((window as unknown as { __hostCalls?: Calls }).__hostCalls ??= []);
 
 /** The answer to a workspace command, or `undefined` when the command is not one of the workspace's. */
-export function workspaceCommand(cmd: string, args: any): { value: unknown } | undefined {
+/** The input of a create command, read from its wire fields. */
+const inputOf = (value: unknown) => {
+  const f = fields(value);
+  return { firmware: text(f.firmware), runtime: !!f.runtime, dsp: !!f.dsp };
+};
+
+export function workspaceCommand(cmd: string, args: unknown): { value: unknown } | undefined {
   if (!cmd.startsWith('workspace_')) return undefined;
+  // the wire arguments are not typed: a command reads the fields it names
+  const a = fields(args);
   calls.push({ cmd, args });
   switch (cmd) {
     case 'workspace_slot_root':
@@ -83,10 +92,10 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_reset_slot':
       return { value: slot() };
     case 'workspace_create_unsaved':
-      return { value: unsaved(args.input) };
+      return { value: unsaved(inputOf(a.input)) };
     case 'workspace_mount':
       return {
-        value: { card: '/preview/card', firmwarePath: args.document.emulator?.firmware.path },
+        value: { card: '/preview/card', firmwarePath: fields(fields(fields(a.document).emulator).firmware).path },
       };
     case 'workspace_refollow':
       return { value: { sha256: 'a'.repeat(64), device: DEFAULT_DEVICE } };
@@ -98,9 +107,9 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
       return { value: ROOT };
     case 'workspace_open':
       // the unsaved slot is a folder of its own: opening it is how the app finds it again
-      return { value: args.file === SLOT ? slot() : saved() };
+      return { value: a.file === SLOT ? slot() : saved() };
     case 'workspace_persist':
-      return { value: { root: args.input.root } };
+      return { value: { root: fields(a.input).root } };
     case 'workspace_quit_listen':
     case 'workspace_quit_ack':
     case 'workspace_quit':

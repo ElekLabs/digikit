@@ -13,9 +13,10 @@ const viewLog = process.env.DIGI_VIEWLOG
   : undefined;
 
 /** What a `Ui` call waits for after its input. */
-export type Until =
+/** `T` is what a `state` reads and `done` judges (inferred from the call). */
+export type Until<T = unknown> =
   | { event: LogKindName; match?: (e: RuntimeEvent) => boolean; withinMs?: number }
-  | { state: () => Promise<unknown>; done: (v: any) => boolean; withinMs?: number; what?: string }
+  | { state: () => Promise<T>; done: (v: T) => boolean; withinMs?: number; what?: string }
   | { drained: true; withinMs?: number } // status.cf.input_pending === 0 && status.scheduled_inputs === 0
   // The top view becomes the named view (`[ui.views]` of the device file). With digikit/debug on the card the firmware's VIEW_CHANGED to that class ends the wait (the observer is armed
   // before the input); a runtime without it reads the top of the view stack from guest memory: a view of that class that was not the top view before the input. The rig picks, not the caller. Use it after an input that opens, closes or replaces a view (SETTINGS, a YES/NO modal, a pattern list); a change inside one view
@@ -34,7 +35,7 @@ export const stackChanged = (now: StackView[], before: StackView[]): boolean => 
 /** The view on top is not the one that was on top before the input (a view opened over it, closed or replaced). */
 export const topChanged = (now: StackView[], before: StackView[]): boolean => now[0]?.view !== before[0]?.view;
 
-const untilKind = (until: Until): string =>
+const untilKind = <T>(until: Until<T>): string =>
   'event' in until
     ? 'event'
     : 'state' in until
@@ -85,7 +86,7 @@ export class Ui {
     this.session = session;
   }
 
-  async tap(key: Key, opts: { until: Until; holdMs?: number; held?: Key }): Promise<void> {
+  async tap<T>(key: Key, opts: { until: Until<T>; holdMs?: number; held?: Key }): Promise<void> {
     const { until, holdMs = 20, held } = opts;
     const start = performance.now();
     const before = await this.before(until);
@@ -104,12 +105,12 @@ export class Ui {
     }
   }
 
-  async hold(key: Key, down: boolean, until: Until): Promise<void> {
+  async hold<T>(key: Key, down: boolean, until: Until<T>): Promise<void> {
     await this.input.button(key, down);
     await this.wait(until);
   }
 
-  async turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void> {
+  async turn<T>(encoder: Key, detents: number, opts: { until: Until<T> }): Promise<void> {
     const start = performance.now();
     const before = await this.before(opts.until);
     const logged = await this.logStack('before', `turn ${encoder}`, opts.until);
@@ -122,7 +123,7 @@ export class Ui {
     }
   }
 
-  private async logStack(phase: 'before' | 'after', input: string, until: Until): Promise<boolean> {
+  private async logStack<T>(phase: 'before' | 'after', input: string, until: Until<T>): Promise<boolean> {
     if (!viewLog || !this.views) return false;
     const stack = await this.views();
     appendFileSync(
@@ -139,7 +140,7 @@ export class Ui {
   }
 
   /** What a wait needs from before the input: the view stack (for `stack` and for a named `view`; a name the device file lacks fails before the input). */
-  private async before(until: Until): Promise<Before> {
+  private async before<T>(until: Until<T>): Promise<Before> {
     if ('view' in until) {
       if (!this.classOf) throw new Error('this Ui has no view names');
       this.classOf(until.view);
@@ -155,7 +156,7 @@ export class Ui {
   }
 
   /** `before` is what `tap` and `turn` took before the input; a bare `wait({ view })` or `wait({ stack })` reads the stack now. */
-  async wait(until: Until, before?: Before): Promise<void> {
+  async wait<T>(until: Until<T>, before?: Before): Promise<void> {
     if ('view' in until) {
       const read = this.views;
       if (!read || !this.classOf) throw new Error('this Ui has no view stack reader');

@@ -5,7 +5,7 @@ import { ErrorLine, PathText } from '@digi/module-ui/ui';
 import { expect, test, vi } from 'vitest';
 import { keyCaps } from '@digi/workbench-core/ui/components/KeyCap.tsx';
 
-function mount(view: () => any) {
+function mount(view: () => unknown) {
   const host = document.createElement('div');
   document.body.append(host);
   const dispose = render(view, host);

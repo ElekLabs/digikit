@@ -12,6 +12,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { RATE, selectDynamicMachine, trackApi, trackRecord, wav } from './shot-support.ts';
+import { errorText } from '@digi/error-text';
 
 // Shared setup of the DN2 SHOT device tests (shot-pool-planes, shot-stereo-audio, shot-supersede): install, plan, the fixture
 // files in the digikit store, the pool and DSP readers, and the phase runner. Each test file boots on its own and uploads only
@@ -80,7 +81,7 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
       log[`${name}.ms`] = Date.now() - t0;
       return value;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorText(error);
       failures.push(`${name}: ${message}`);
       log[`${name}.error`] = message;
       return undefined;
@@ -223,7 +224,7 @@ export function dn2Tests(title: string, id: string, uploads: string[], body: (c:
           log.statusAtEnd = await session.client.status();
           log.faultsAtEnd = (await session.faults()).slice(-8);
         } catch (error) {
-          log.statusAtEnd = `unavailable: ${error instanceof Error ? error.message : String(error)}`;
+          log.statusAtEnd = `unavailable: ${errorText(error)}`;
         }
         record(artifacts, 'measurements', log);
         console.info(`${id} measurements`, JSON.stringify(log));

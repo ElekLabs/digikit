@@ -11,6 +11,7 @@ import type { WorkingCopy } from './working-copy';
 import type { SessionJobs } from './jobs';
 import type { TargetCapture } from './target/target';
 import type { SessionView } from './view';
+import { errorText } from '@digi/error-text';
 
 export function createWriter(options: {
   host: Pick<WorkspaceHost, 'persist'>;
@@ -59,7 +60,7 @@ export function createWriter(options: {
         return 'done';
       } catch (e) {
         if (e instanceof JobBusyError && !job) return 'busy';
-        failure = e instanceof Error ? e.message : String(e);
+        failure = errorText(e);
         // a write inside the run's job fails the run, and that job writes the line (`persist` throws `Reported`); one of its own job wrote it
         if (job) markReported(e);
         if (!request.background) options.view.fail(saveFailure(e), e);

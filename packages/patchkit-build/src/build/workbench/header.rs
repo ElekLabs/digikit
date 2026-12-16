@@ -1,5 +1,5 @@
 //! The temporary include directory that holds the generated files of a build: `workbench_descriptor.h` (the settings), the query files
-//! (`workbench_queries.h` and `.c`) and, for a module that includes `dk_glyphs.h`, the glyph data (`dk_glyphs.h` and `.c`), and the digest
+//! (`workbench_queries.h` and `.c`), the generators (parameters, wrappers, table) and, for a module that includes `dk_glyphs.h`, the glyph data (`dk_glyphs.h` and `.c`), and the digest
 //! that keys the object cache on them.
 
 use super::generated::generate;
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 pub(in crate::build) struct Header {
     include: TempDir,
     digest: [u8; 32],
-    queries: Option<PathBuf>,
+    sources: Vec<PathBuf>,
     glyphs: Option<PathBuf>,
     glyph_names: Vec<String>,
 }
@@ -71,9 +71,11 @@ impl Header {
             (None, None) => unreachable!("returned above"),
         };
         Ok(Some(Self {
-            queries: generated
-                .and_then(|g| g.query_source)
-                .map(|s| include.path().join(s)),
+            sources: generated
+                .iter()
+                .flat_map(|g| g.sources.iter())
+                .map(|s| include.path().join(s))
+                .collect(),
             glyphs: glyph_files.map(|_| include.path().join(glyphs::SOURCE)),
             glyph_names: uses.names,
             include,
@@ -81,9 +83,9 @@ impl Header {
         }))
     }
 
-    /// The generated query source, which is compiled with the module.
-    pub(in crate::build) fn queries_source(&self) -> Option<&Path> {
-        self.queries.as_deref()
+    /// The generated C sources (the queries, the generators' wrappers and table), which are compiled with the module.
+    pub(in crate::build) fn generated_sources(&self) -> &[PathBuf] {
+        &self.sources
     }
 
     /// The generated glyph source. It is compiled apart and only the glyphs the module names are linked in (`cf::proto_of_sources`).

@@ -29,6 +29,7 @@ import { MenuNavigator } from './menu-navigator.ts';
 import { menuReaderFor, type MenuReader } from './menu-reader.ts';
 import { DISCARD_NEW, type ConfirmPolicy } from './confirm-policy.ts';
 import { projectStateFor, type ProjectState, type SlotEntry } from './project-state.ts';
+import { errorText } from '@digi/error-text';
 
 const KEY_NAMES = ['FUNC', 'SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;
 export type PanelKeys = Record<(typeof KEY_NAMES)[number], number>;
@@ -256,7 +257,7 @@ export class ProjectPanel {
     try {
       text = JSON.stringify(await this.deps.state.popupText());
     } catch (error) {
-      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+      return `(unreadable: ${errorText(error)})`;
     }
     this.deps.onScreen?.('popup', JSON.parse(text));
     return text;
@@ -297,7 +298,7 @@ export class ProjectPanel {
       this.deps.onScreen?.('dialog', text);
       return JSON.stringify(text);
     } catch (error) {
-      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+      return `(unreadable: ${errorText(error)})`;
     }
   }
 
@@ -339,7 +340,9 @@ export class ProjectPanel {
       );
     } catch (error) {
       if (!(error instanceof PollTimeout)) throw error;
-      throw new Error(`${what}: the confirm ${JSON.stringify(before)} stayed open after ${answer.key}.`);
+      throw new Error(`${what}: the confirm ${JSON.stringify(before)} stayed open after ${answer.key}.`, {
+        cause: error,
+      });
     }
     if (answer.next && screen.top === views.confirm && !answer.next.test(screen.text))
       throw new Error(
@@ -408,6 +411,7 @@ export class ProjectPanel {
       if (!(error instanceof PollTimeout)) throw error;
       throw new Error(
         `${what}: the device shows view ${hex(await state.topView())}, not ${accept.map(hex).join(' or ')}.`,
+        { cause: error },
       );
     }
   }
@@ -548,7 +552,9 @@ export class ProjectPanel {
       );
     } catch (error) {
       if (!(error instanceof PollTimeout)) throw error;
-      throw new Error(`${what}: the device's current project slot is ${await state.currentSlot()}, not ${expected}.`);
+      throw new Error(`${what}: the device's current project slot is ${await state.currentSlot()}, not ${expected}.`, {
+        cause: error,
+      });
     }
   }
 

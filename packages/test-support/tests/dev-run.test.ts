@@ -186,6 +186,13 @@ test('a runtime that changed is a byte swap of the kept daemon, with the swap in
   assert.equal(w.boots.length, 1);
 });
 
+test('a reload path the tool does not know is shown in the report text', async () => {
+  const w = world();
+  const report = await runDevice(request(), options(), w.io);
+  Reflect.set(report, 'path', 'later'); // a newer daemon's answer
+  assert.match(describe(report), /; later unknown result later/);
+});
+
 test('the mode follows the manifests, and a daemon in another mode is an error', async () => {
   const w = world();
   const report = await runDevice(request({ target: 'test/sine' }), options(), w.io);

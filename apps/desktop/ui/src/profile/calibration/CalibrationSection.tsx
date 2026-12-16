@@ -13,8 +13,7 @@ import {
   groupByCase,
 } from '@digi/workbench-core/profile/calibration-view.ts';
 import type { CalibrationState } from './calibration-state';
-
-const asText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+import { errorText } from '@digi/error-text';
 
 export default function CalibrationSection(props: {
   /** The state the pane owns (calibration-state.ts): it outlives this section. */
@@ -38,7 +37,7 @@ export default function CalibrationSection(props: {
     try {
       await props.host.fs.saveLog(new TextEncoder().encode(text), name, 'file');
     } catch (e) {
-      st.setError(asText(e));
+      st.setError(errorText(e));
     }
   };
   const saveCalibration = () => {
