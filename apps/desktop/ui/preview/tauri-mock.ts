@@ -177,6 +177,9 @@ export async function invoke<T>(
       if (method === 'input.turn') return emulator.screen.turn(num(params.encoder), num(params.detents)) as T;
       if (method === 'firmware.load') return (await emulator.load(!!params.runtime, !!params.dsp)) as T;
       if (method === 'restart') return (await reloadCard()) as T;
+      // the preview has no build: a reload boots the emulator again, as `dev.reload` reports a boot
+      if (method === 'dev.reload')
+        return { path: 'boot', reason: 'the preview restarts the emulator', seconds: 0 } as T;
       if (method === 'status')
         return {
           mode: sim.paused ? 'paused' : 'running',
