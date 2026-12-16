@@ -103,7 +103,7 @@ Service shape 2.10 decision 3 says "fx is unsupported on st until the FX host mo
 
 ## 9. Migration
 
-Order and status of these steps are held by [the migration plan](../plans/service-shape-migration.md) (steps FH0, FH1, F5, F6); this section keeps the scope of each.
+Order and status of the `fx` work are held by [the extensible architecture plan](../plans/extensible-architecture.md), Phase 3; this section keeps the scope of each.
 
 One PR per step; device proof once per PR at the end (service shape 2.9).
 
