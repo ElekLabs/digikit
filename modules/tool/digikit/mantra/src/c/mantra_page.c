@@ -2,7 +2,7 @@
  * frame, so the page reads the lanes and the mask in force each time and follows the passes with no key. */
 #include "mantra_page.h"
 
-#include "generators/generators.h"
+#include "generators.h"
 #include "lanes.h"
 #include "mantra.h"
 
@@ -39,7 +39,7 @@ static void describe(char out[24], const lane *l)
     for (const char *c = number; *c; ++c)
         out[at++] = *c;
     out[at++] = ' ';
-    const generator *g = generators_find(l->generator);
+    const dk_generator_info *g = generators_find(l->generator);
     for (const char *c = g ? g->name : "?"; *c && at < 14; ++c)
         out[at++] = *c;
     out[at++] = ' ';

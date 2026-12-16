@@ -5,16 +5,20 @@
 #include <dk/core/module.h>
 #include <dk/platform/settings.h>
 
-#include "generators/generator.h"
-
 #define LANES 3u
 #define LANE_OFF 0xffffffffu
+
+/* What a lane's settings give its generator: the density and what varies besides (the offset of spiral, the map of gravity), the first two values of the generator's parameters. */
+typedef struct lane_params {
+    uint32_t density;
+    uint32_t variant;
+} lane_params;
 
 typedef struct lane {
     /* The 0-based track the lane drives, LANE_OFF for none. */
     uint32_t track;
     uint32_t generator;
-    generator_params params;
+    lane_params params;
 } lane;
 
 /* Read the settings through `settings`. */

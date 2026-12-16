@@ -4,3 +4,4 @@ sdk/include/dk/core/status.h
 ports/bindings/include/dk_fw_*.h
 runtime/core/include/dkrt.h
 **/build/gen/**
+**/workbench/gen/**
