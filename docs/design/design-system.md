@@ -192,7 +192,7 @@ Param metadata (units, enum labels) is not in this phase: it belongs to [module 
 
 The digikit menu is not migrated: it is a firmware component (`dk_ui_menu_*`) and draws nothing itself. The services' knob drawing (section 11) does not go through a canvas: it draws inside the firmware knob method, straight into the firmware bitmap.
 
-The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(parent, x, y, w, h)`, built) is the box a component draws in: its own coordinates, cut to the box, nesting to any depth; the conformance cases of `sdk/tests/canvas/cases.txt` run it over both providers.
+The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(parent, x, y, w, h)`, built) is the box a component draws in: its own coordinates, cut to the box, nesting to any depth; the conformance cases of `sdk/tests/canvas/canvas.contract.test.txt` run it over both providers.
 
 **Layout layer (built, host-tested).** Stateless C functions over a box (any `dk_canvas`, usually a `dk_sub_canvas`) that write boxes into a caller-provided `dk_sub_canvas` array; no state, no allocation, no macro, one header per concept in `sdk/include/dk/ui/`:
 
@@ -234,6 +234,7 @@ Rounding: every part gets the floor of its share and the remainder is spread one
 - Module device results replay from the cache when their built bytes do not change.
 - Renames are proven by identical pack bytes, the moved-lines check and the test ledger.
 - Open: whether a machine page can be drawn with `dsp: 'zero'`.
+- The canvas is the pilot seam contract: its cases are `sdk/tests/canvas/canvas.contract.test.txt`, run through both providers by the Nx project `canvas-contract` (`test-host-c`, in CI), checked by `test-contract.mjs` and measured by line coverage ([TESTING.md](../TESTING.md) "Seam contracts").
 
 Contract coverage runs through the stories (milestone B). Each provider of a surface proves the surface with the same contract stories: the host reference canvas, the C ui provider (host fake), machines (host fake), and once per device on the emulator through the viewer. Consumers (module types, services using a component) need no contract of their own. `tools/nx/check-stories.mjs` derives the component list from the public headers and fails a component with no contract story. Later contract suites: `dk_input_event` (step 3), firmware components (destructor tests, ui-demo rows). The list goes to the test-architecture session for its `*.contract.test.ts` rule: a provider change whose contract passes should not select every consumer; the full run stays at runtime releases and at the end.
 
