@@ -142,6 +142,7 @@ function plot(row: Omit<Row, 'svg'>, table: number[], fit: Fit): string {
 /** Candidate keys are `own:NAME` and `stock:NAME`; the printed name is `NAME` or `NAME (stock)`. */
 const show = (key: string): string => (key.startsWith('stock:') ? `${key.slice(6)} (stock)` : key.slice(4));
 
+// oxlint-disable-next-line vitest/no-disabled-tests -- a manual file: without the env var the file shows one skipped placeholder, as vitest needs a test
 if (!MODULE) test.skip('set DIGI_LFO_MODULE=<module id> (mise run lfo:report)', () => {});
 else
   cardRigs(
