@@ -29,6 +29,7 @@ import { MenuNavigator } from './menu-navigator.ts';
 import { menuReaderFor, type MenuReader } from './menu-reader.ts';
 import { DISCARD_NEW, type ConfirmPolicy } from './confirm-policy.ts';
 import { projectStateFor, type ProjectState, type SlotEntry } from './project-state.ts';
+import { errorText } from '@digi/error-text';
 
 const KEY_NAMES = ['FUNC', 'SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;
 export type PanelKeys = Record<(typeof KEY_NAMES)[number], number>;
@@ -256,7 +257,7 @@ export class ProjectPanel {
     try {
       text = JSON.stringify(await this.deps.state.popupText());
     } catch (error) {
-      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+      return `(unreadable: ${errorText(error)})`;
     }
     this.deps.onScreen?.('popup', JSON.parse(text));
     return text;
@@ -297,7 +298,7 @@ export class ProjectPanel {
       this.deps.onScreen?.('dialog', text);
       return JSON.stringify(text);
     } catch (error) {
-      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+      return `(unreadable: ${errorText(error)})`;
     }
   }
 

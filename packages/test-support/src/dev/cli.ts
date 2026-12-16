@@ -14,6 +14,7 @@ import { loadKeys } from './steps.ts';
 import { realPreludeIo, runPrelude } from './prelude.ts';
 import { realTestRunIo, runTest, type TestRunIo } from './test-run.ts';
 import { watchDirs, watchLoop } from './watch.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the command line does to the world; the tests give fakes. */
 export interface CliDeps {
@@ -112,7 +113,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       deps.err('dk:dev: watching; Ctrl-C ends the loop and the emulator');
       await watchLoop({
         run: round,
-        onError: (error) => deps.err(`dk:dev: ${error instanceof Error ? error.message : String(error)}`),
+        onError: (error) => deps.err(`dk:dev: ${errorText(error)}`),
         watch: (onChange) => deps.watch(watchedDirs(requests, deps), onChange),
         signal: deps.signal,
       });
@@ -126,7 +127,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
     }
     return 0;
   } catch (error) {
-    deps.err(`dk:dev: ${error instanceof Error ? error.message : String(error)}`);
+    deps.err(`dk:dev: ${errorText(error)}`);
     return 2;
   }
 }

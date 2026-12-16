@@ -1,5 +1,6 @@
 import { batch, createSignal, onCleanup } from 'solid-js';
 import { readPerformanceCaptures } from '@digi/workbench-core/profile/performance-capture.ts';
+import { errorText } from '@digi/error-text';
 
 export function createSavedPerformance() {
   const [file, setFile] = createSignal<ReturnType<typeof readPerformanceCaptures>>();
@@ -38,8 +39,7 @@ export function createSavedPerformance() {
         });
         return captures[0];
       } catch (cause) {
-        if (request === revision)
-          setError(input.name + ' · ' + (cause instanceof Error ? cause.message : String(cause)));
+        if (request === revision) setError(input.name + ' · ' + errorText(cause));
       }
     },
   };

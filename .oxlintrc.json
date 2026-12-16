@@ -8,7 +8,7 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "arguments": false } }],
     "typescript/await-thenable": "error",
-    "typescript/no-base-to-string": "off",
+    "typescript/no-base-to-string": "error",
     "typescript/no-meaningless-void-operator": "off",
     "typescript/no-misused-spread": "off",
     "typescript/no-redundant-type-constituents": "error",

@@ -325,10 +325,10 @@ if (consumerGroups.length) {
     for (const name of ['build', 'store'])
       if (retrained[name] === was[name]) problems.push(`the ${name} key ignores the PGO profile`);
     // (c) the store keys and the build key follow the flags, whatever they are
-    for (const [what, flags] of [
+    for (const [what, flags] of /** @type {[string, Record<string, string>][]} */ ([
       ['a build flag', { 'env:CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS': 'true' }],
       ['a PGO flag', { rustflags: '-Ctarget-feature=+a' }],
-    ])
+    ]))
       for (const name of ['build', 'store'])
         if (keys(flagged(flags))[name] === was[name]) problems.push(`the ${name} key ignores ${what}`);
     // (b) what changes emulation moves the guest keys: overflow checks, features, target features, rustc and the recipe scripts that set env defaults

@@ -4,6 +4,7 @@ import { parse as parseToml } from 'smol-toml';
 import { repoRoot, type Device } from './firmware-inputs.ts';
 import type { Clock } from './emulated-clock.ts';
 import { readWord, type ReadMemory } from './guest-memory.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The boot window (docs/TESTING.md "The boot window"): a device whose firmware ends its boot with a ConfirmWindow (a title and "PRESS Y/N TO CLOSE") has it on top of the view stack.
@@ -203,7 +204,7 @@ export async function readTopView(read: ReadMemory, facts: BootWindowFacts): Pro
       titleBytes: await read(title, Math.max(facts.title.length + 1, 40)),
     });
   } catch (error) {
-    return { kind: 'unknown', why: error instanceof Error ? error.message : String(error) };
+    return { kind: 'unknown', why: errorText(error) };
   }
 }
 

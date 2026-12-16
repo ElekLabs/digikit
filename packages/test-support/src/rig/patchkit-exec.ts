@@ -47,8 +47,10 @@ export function describeToolFailure(
       : error.signal
         ? `killed by ${error.signal} after ${seconds} s`
         : `exited ${String(error.code)} after ${seconds} s`;
-  const tail = String(error.stderr || error.stdout || error.message || '')
-    .trim()
+  const tail = [error.stderr, error.stdout, error.message]
+    .map((t) => (typeof t === 'string' ? t : Buffer.isBuffer(t) ? t.toString() : ''))
+    .find((t) => t !== '')
+    ?.trim()
     .slice(-800);
   return `${path.basename(command)} ${args.join(' ')}: ${how}${tail ? `: ${tail}` : ''}`;
 }

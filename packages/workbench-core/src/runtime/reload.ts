@@ -1,3 +1,4 @@
+import { errorText } from '@digi/error-text';
 // The result of `dev.reload` (docs/CONTROL.md): the workbench asks the daemon to build the stale ColdFire objects of the session's
 // modules, apply the modules again from the objects on disk and bring the running session to them.
 
@@ -57,7 +58,7 @@ export const reloadLine = (report: ReloadReport): string => {
 /** An error of `dev.reload` for the status area: the daemon's text, without the method prefix it adds. A build error has the
  * compiler output after its first line: `status` is the first line (short), `full` the whole text. */
 export const reloadError = (error: unknown): { status: string; full: string } => {
-  const text = (error instanceof Error ? error.message : String(error)).replace(/^dev\.reload:\s*/, '');
+  const text = errorText(error).replace(/^dev\.reload:\s*/, '');
   const lines = text.split('\n');
   const first = (lines[0] ?? '').replace(/ \(code -?\d+\)$/, '');
   // the first compiler error, with the path cut to the file name

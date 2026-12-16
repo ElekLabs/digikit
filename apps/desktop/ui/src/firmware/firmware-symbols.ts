@@ -11,6 +11,7 @@ import type {
 } from '@digi/workbench-core/host/host.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { AddrMapJson, Cpu } from '@digi/dk-session/dkprof';
+import { errorText } from '@digi/error-text';
 
 interface SymbolFiles {
   pick(kind: SymbolKind | 'catalog'): Promise<string | null>;
@@ -92,7 +93,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
         source.images.push(identity);
       }
     } catch (error) {
-      source.error = error instanceof Error ? error.message : String(error);
+      source.error = errorText(error);
       source.images = [];
       images.clear();
       reviews.clear();

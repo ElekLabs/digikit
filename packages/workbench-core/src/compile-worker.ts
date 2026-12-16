@@ -8,6 +8,7 @@ import { ROOT, buildDkm } from './library/wasm/module-build.ts';
 import { patchkitTools } from './library/wasm/patchkit-tools.ts';
 import { wasiToolRunner, wasiTree } from './library/wasm/wasi-tools.ts';
 import type { PatchkitTools, ToolName } from './library/wasm/tools.ts';
+import { errorText } from '@digi/error-text';
 
 interface Ready {
   tools: Record<ToolName, WebAssembly.Module>;
@@ -18,7 +19,7 @@ interface Ready {
 const reply = (message: CompileReply, transfer: Transferable[] = []) => postMessage(message, { transfer });
 
 function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 function start(): (request: CompileRequest) => Promise<void> {
