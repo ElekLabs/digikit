@@ -116,7 +116,7 @@ export const summarize = (rows, run) => {
 };
 
 export const table = (rows, { top = 20 } = {}) => {
-  const sorted = [...rows].sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
+  const sorted = [...rows].toSorted((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
   const line = (r) =>
     `| ${r.device || '-'} | ${fmt(r.seconds)}${r.outside ? ' *' : ''}${r.unverified ? ' ?' : ''} | ${r.mode} | ${r.project} | ${r.files.map(base).join(', ') || r.target} | ${r.cached ? 'cached' : r.failed ? 'failed' : 'ran'} |`;
   const head = '| device run | run time | mode | project | file | this run |\n|---|---|---|---|---|---|';
@@ -143,7 +143,7 @@ export const compareAudit = (rows, audit, factor = 2) => {
     if (r.files.length === 1 && r.seconds !== undefined && !r.cached && !stale(r))
       per.set(base(r.files[0]), (per.get(base(r.files[0])) ?? 0) + r.seconds / 60);
   const lines = [];
-  for (const [file, min] of [...per].sort((a, b) => b[1] - a[1])) {
+  for (const [file, min] of [...per].toSorted((a, b) => b[1] - a[1])) {
     const was = audit.get(file);
     if (was === undefined) continue;
     const ratio = Math.max(was / min, min / was);
@@ -155,7 +155,7 @@ export const compareAudit = (rows, audit, factor = 2) => {
 const newestLog = (dir) => {
   const logs = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
-    .sort();
+    .toSorted();
   return logs.length ? join(dir, logs[logs.length - 1]) : undefined;
 };
 

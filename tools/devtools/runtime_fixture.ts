@@ -150,7 +150,7 @@ try {
       .readdirSync(patchedRoot)
       .map((name) => path.join(patchedRoot, name))
       .filter((dir) => fs.existsSync(path.join(dir, 'digi-audio-m5.snap.dsp')))
-      .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+      .toSorted((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
     snapDir = dirs.at(-1) ?? '';
     if (!snapDir || snapDir === cacheDir)
       throw new Error('the soft reset left no new ready snapshot in the daemon cache');

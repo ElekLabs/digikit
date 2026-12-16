@@ -308,7 +308,7 @@ const card = (...e: [string, Need[]][]) => e.map(([path, needs]) => ({ path, nee
 test('deleting the only module of a service deletes the service too', () => {
   const c = card(['modules/a.dkm', [need('fx')]], ['modules/b.dkm', []], ['services/fx.dks', []]);
   const p = planDelete(c, ['modules/a.dkm']);
-  assert.deepEqual(p.delete.sort(), ['modules/a.dkm', 'services/fx.dks']);
+  assert.deepEqual(p.delete.toSorted(), ['modules/a.dkm', 'services/fx.dks']);
   assert.deepEqual(p.kept, []);
   assert.deepEqual(p.refused, []);
 });
@@ -331,7 +331,7 @@ test('deleting a needed service alone is refused', () => {
 test('deleting a module and its service together deletes both', () => {
   const c = card(['modules/a.dkm', [need('fx')]], ['services/fx.dks', []]);
   const p = planDelete(c, ['modules/a.dkm', 'services/fx.dks']);
-  assert.deepEqual(p.delete.sort(), ['modules/a.dkm', 'services/fx.dks']);
+  assert.deepEqual(p.delete.toSorted(), ['modules/a.dkm', 'services/fx.dks']);
   assert.deepEqual(p.refused, []);
   assert.deepEqual(p.kept, []);
 });
@@ -397,9 +397,9 @@ test('the port file goes with the last module that needs a service, and stays wh
   );
   const one = planDelete(c, ['modules/a.dkm']);
   assert.deepEqual(one.delete, ['modules/a.dkm']);
-  assert.deepEqual(one.kept.map((k) => k.path).sort(), ['ports/dt-1.dkport', 'services/lfo.dks']);
+  assert.deepEqual(one.kept.map((k) => k.path).toSorted(), ['ports/dt-1.dkport', 'services/lfo.dks']);
   const both = planDelete(c, ['modules/a.dkm', 'modules/b.dkm']);
-  assert.deepEqual(both.delete.sort(), ['modules/a.dkm', 'modules/b.dkm', 'ports/dt-1.dkport', 'services/lfo.dks']);
+  assert.deepEqual(both.delete.toSorted(), ['modules/a.dkm', 'modules/b.dkm', 'ports/dt-1.dkport', 'services/lfo.dks']);
   // the port file alone is refused while a service needs it
   assert.deepEqual(
     planDelete(c, ['ports/dt-1.dkport']).refused.map((r) => r.path),

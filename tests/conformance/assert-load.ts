@@ -68,7 +68,7 @@ export async function expectModuleLoad(
   // every test card holds the system package
   const paths = [
     ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
-  ].sort();
+  ].toSorted();
   const artifacts = path.join(liveArtifacts(session, 'module-load'), module.id.split('/')[1]!);
   fs.mkdirSync(artifacts, { recursive: true });
 
@@ -81,7 +81,7 @@ export async function expectModuleLoad(
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);
-  expect(entries.map((entry) => entry.path).sort(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
+  expect(entries.map((entry) => entry.path).toSorted(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
   const packageBytes = fs.readFileSync(systemPackageFile());
   expect(entries.find((entry) => entry.path === SYSTEM_PACKAGE_STORE_PATH), 'the system package is whole').toEqual({
     path: SYSTEM_PACKAGE_STORE_PATH,

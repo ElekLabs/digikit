@@ -138,7 +138,7 @@ export const modules: ModuleInfo[] = Object.entries(manifests)
       shipped: isShipped(parse(text), dir),
     };
   })
-  .sort((a, b) => a.id.localeCompare(b.id));
+  .toSorted((a, b) => a.id.localeCompare(b.id));
 
 /** The modules the home page shows and the Transfer page installs: the run-time content modules the site ships. */
 const CATEGORY_ORDER: Category[] = ['machines', 'fx', 'tools'];
@@ -148,7 +148,7 @@ const categoryRank = (c: Category) => {
 };
 export const shippedModules = modules
   .filter((m) => m.shipped)
-  .sort(
+  .toSorted(
     (a, b) =>
       categoryRank(a.category) - categoryRank(b.category) ||
       a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),

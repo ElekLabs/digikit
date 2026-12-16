@@ -28,7 +28,7 @@ export function neededServices(files: string[]): CardService[] {
       found.set(v.service, { service: v.service, moduleId: v.module_id });
     }
   }
-  return [...found.values()].sort((x, y) => x.service.localeCompare(y.service));
+  return [...found.values()].toSorted((x, y) => x.service.localeCompare(y.service));
 }
 
 /** Whether `file` is a pack under dist/modules (a key input), not a module file a test built in its own directory. */

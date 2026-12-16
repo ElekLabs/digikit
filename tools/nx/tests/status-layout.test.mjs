@@ -206,7 +206,7 @@ describe('timeline sorting', () => {
   ]);
   const order = (key, dir) =>
     [...tasks]
-      .sort(compareTasks(key, dir, { now, lastPass }))
+      .toSorted(compareTasks(key, dir, { now, lastPass }))
       .map((x) => x.id)
       .join('');
 

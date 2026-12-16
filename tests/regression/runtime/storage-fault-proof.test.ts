@@ -103,7 +103,10 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
       fs.writeFileSync(path.join(runDir, 'apply.log'), applied.stdout + applied.stderr);
       plan = JSON.parse(fs.readFileSync(planFile, 'utf8')) as Plan;
       expect(plan.base).toMatchObject({ device: 'dt2', version: '1.17', syx_sha256: stockSha });
-      expect(plan.modules.map((id) => id.split('@')[0]).sort()).toEqual(['core/expansion', 'core/storage-fault-proof']);
+      expect(plan.modules.map((id) => id.split('@')[0]).toSorted()).toEqual([
+        'core/expansion',
+        'core/storage-fault-proof',
+      ]);
       const patchedSha = hash(output);
       expect(plan.output?.syx_sha256).toBe(patchedSha);
       latch = planSymbol(plan, 'storage_fault_bits');
@@ -245,7 +248,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
       const files = fs
         .readdirSync(runDir)
         .filter((name) => /^writewatch-\d+\.jsonl$/.test(name))
-        .sort((a, b) => Number(a.match(/-(\d+)/)![1]) - Number(b.match(/-(\d+)/)![1]));
+        .toSorted((a, b) => Number(a.match(/-(\d+)/)![1]) - Number(b.match(/-(\d+)/)![1]));
       const summaries = [];
       for (const file of files) {
         const rows = fs

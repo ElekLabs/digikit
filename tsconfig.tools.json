@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"]
+  },
+  "include": ["tools/**/*.ts", "vitest*.config.ts"],
+  "exclude": ["**/node_modules", "**/dist", "**/target"]
+}

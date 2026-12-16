@@ -187,7 +187,7 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has on
       expect([hasDots(first), hasDots(second)], `${when}: stock type ${type} draws the page dots on both pages`).toEqual([true, true]);
       expect(hasSampleView(first) || hasSampleView(second), `${when}: stock type ${type} draws the sample view on one page`).toBe(true);
     }
-    expect(seen.sort(), `${when}: the sample machines were reached`).toEqual(STOCK_SAMPLE_TYPES);
+    expect(seen.toSorted(), `${when}: the sample machines were reached`).toEqual(STOCK_SAMPLE_TYPES);
   }
 
   test('an added machine has one SRC page, the stock sample machines keep two', async () => {

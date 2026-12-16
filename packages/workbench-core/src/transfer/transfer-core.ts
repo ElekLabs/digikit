@@ -51,7 +51,7 @@ export const rowKey = (r: TransferRow): string => r.id ?? r.path;
 /** The "On device" list: every file on the card (library modules that are on it, then files the library does not have), by path. */
 export function onDevice(view: TransferView): TransferRow[] {
   const mine = view.modules.filter((r) => r.on_card !== 'no');
-  return [...mine, ...view.card_only].sort((a, b) => a.path.localeCompare(b.path));
+  return [...mine, ...view.card_only].toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The "On your computer" list: the library modules in their groups (test modules behind the toggle). */
@@ -683,7 +683,7 @@ export function onDeviceWithPending(view: TransferView, p: Progress | undefined,
     });
     have.add(m.path);
   }
-  return rows.sort((a, b) => a.path.localeCompare(b.path));
+  return rows.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The verified map after more events: a `verify` event sets its path. */

@@ -38,11 +38,11 @@ export const graphOfMetadata = (doc, root) => {
       info.get(id).name,
       info.get(id).version,
       info.get(id).source ?? '',
-      [...nodes.get(id).features].sort(cmp).join(','),
+      [...nodes.get(id).features].toSorted(cmp).join(','),
     ])
-    .sort((a, b) => a.reduce((r, v, i) => r || cmp(v, b[i]), 0));
+    .toSorted((a, b) => a.reduce((r, v, i) => r || cmp(v, b[i]), 0));
   return {
-    packages: [...dirs].filter((d) => d.split('/')[0] !== 'apps').sort(cmp),
+    packages: [...dirs].filter((d) => d.split('/')[0] !== 'apps').toSorted(cmp),
     locked: sha256Text(pythonJson(entries)),
   };
 };
@@ -71,7 +71,7 @@ export class CrateGraph {
   #inputs(binary) {
     const digest = createHash('sha256');
     digest.update(`${this.#files.readText(join(this.#root, 'Cargo.lock')) ?? ''}\0`);
-    for (const name of this.#listManifests().sort(cmp)) {
+    for (const name of this.#listManifests().toSorted(cmp)) {
       const text = this.#files.readText(join(this.#root, name));
       if (text !== undefined) digest.update(`${name}\0${text}\0`);
     }

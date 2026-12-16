@@ -21,7 +21,7 @@ const projects: {
   readAudit?: boolean;
 }[] = readdirSync(join(root, 'vitest.host'))
   .filter((f) => f.endsWith('.json'))
-  .sort()
+  .toSorted()
   .map((f) => JSON.parse(readFileSync(join(root, 'vitest.host', f), 'utf8')));
 
 export default defineConfig({

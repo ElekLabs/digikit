@@ -32,7 +32,7 @@ const overlaySectors = (file: string) => Array.from(overlayRecords(fs.readFileSy
 /** Sectors that lie in the module store of the device, sorted. */
 function cardStoreHits(sectors: number[], device: Device): number[] {
   const { first, end } = cardStore(device);
-  return sectors.filter((s) => first <= s && s < end).sort((a, b) => a - b);
+  return sectors.filter((s) => first <= s && s < end).toSorted((a, b) => a - b);
 }
 
 /** Written module store sectors of an overlay, including the settings and selection copies. */
@@ -46,7 +46,7 @@ type Masked = { mask: Buffer; data: Buffer };
 function pack(sectors: Map<number, Masked>): Buffer {
   const out = Buffer.alloc(sectors.size * RECORD);
   [...sectors]
-    .sort((a, b) => a[0] - b[0])
+    .toSorted((a, b) => a[0] - b[0])
     .forEach(([sector, { mask, data }], i) => {
       out.writeBigUInt64LE(BigInt(sector), i * RECORD);
       mask.copy(out, i * RECORD + 8);
@@ -213,7 +213,7 @@ export function machineTableHoles(plan: RuntimePlan, tableBytes: number): [numbe
   if (present.length === 0) return [];
   if (present.length !== MACHINE_TABLES.length)
     throw new Error(`core/rows has only ${present.map((t) => t.name)} of ${MACHINE_TABLES.join(', ')} in the plan`);
-  const sorted = [...present].sort((a, b) => a.at - b.at);
+  const sorted = [...present].toSorted((a, b) => a.at - b.at);
   for (let i = 1; i < sorted.length; i++)
     if (sorted[i]!.at - sorted[i - 1]!.at < tableBytes)
       throw new Error(
@@ -265,7 +265,7 @@ export function dmaHoles(plan: RuntimePlan): [number, number][] {
     holes.push(...machineTableHoles(plan, machineTableBytes(plan.base.device as Device)));
   // The header sector of the settings record is a hole only together with the record.
   if (hole('DKRT_SETTINGS', SETTINGS_SECTORS * SECTOR)) hole('DKRT_SETTINGS_HDR', 512);
-  return holes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return holes.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** Write-watch log cap of the runtime proof: a heap device's package code runs from the claimed block, so one boot logs about 149k stores that runtimeSafety discounts afterwards. */
@@ -316,13 +316,13 @@ function runtimeCardPolicy(sectors: number[], device: Device, areas: [number, nu
   const unique = [...new Set(sectors)];
   return {
     // Below the firmware's own project sectors and outside the module store range.
-    outsideStore: unique.filter((s) => s < firmwareFirst && !(first <= s && s < end)).sort((a, b) => a - b),
+    outsideStore: unique.filter((s) => s < firmwareFirst && !(first <= s && s < end)).toSorted((a, b) => a - b),
     invalid_store: [...new Set(cardStoreHits(sectors, device))]
       .filter((s) => !allowed.includes(s) && !extra.includes(s))
-      .sort((a, b) => a - b),
+      .toSorted((a, b) => a - b),
     invalid_low: unique
       .filter((s) => s < firmwareFirst && !allowed.includes(s) && !areas.some(([lo, hi]) => lo <= s && s < hi))
-      .sort((a, b) => a - b),
+      .toSorted((a, b) => a - b),
   };
 }
 

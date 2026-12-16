@@ -75,4 +75,4 @@ export const readWaiters = ({ io, dir, now }) =>
         },
       ];
     })
-    .sort((a, b) => b.waitedS - a.waitedS);
+    .toSorted((a, b) => b.waitedS - a.waitedS);

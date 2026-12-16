@@ -47,7 +47,7 @@ test('bundle carries the device knob models and the gallery JSON of typed module
   const g = JSON.parse((sine.files as Record<string, string>)['build/gen/gallery.json']);
   assert.equal(g.module, 'test/sine');
   const m = g.machines[0];
-  assert.deepEqual(Object.keys(m.devices).sort(), ['dn2', 'dt2']);
+  assert.deepEqual(Object.keys(m.devices).toSorted(), ['dn2', 'dt2']);
   assert.equal(m.devices.dt2.knobs[1].param, 'level');
   assert.equal(m.devices.dn2.knobs[1].slot, 26);
   assert.deepEqual(
@@ -70,9 +70,9 @@ test('the shipped modules: the index describes them, the sources hold no build o
         isShipped(d, relative(root, dirname(file)).split(sep).join('/')) && shippedDevices(d, SITE_DEVICES).length,
     )
     .map(({ d }) => d.module.id)
-    .sort();
+    .toSorted();
   assert.ok(expected.length > 0);
-  assert.deepEqual(modules.map((m: { id: string }) => m.id).sort(), expected);
+  assert.deepEqual(modules.map((m: { id: string }) => m.id).toSorted(), expected);
   for (const m of modules as {
     id: string;
     source: string[];
@@ -170,8 +170,8 @@ test('the site bundle (SITE_DEVICES) holds the ports and modules of the site lis
     return mine.length === 0 || mine.some(offered);
   });
   assert.deepEqual(
-    site.modules.map((m: { manifest: string }) => m.manifest).sort(),
-    kept.map((m: { manifest: string }) => m.manifest).sort(),
+    site.modules.map((m: { manifest: string }) => m.manifest).toSorted(),
+    kept.map((m: { manifest: string }) => m.manifest).toSorted(),
   );
   assert.ok(site.modules.some((m: { manifest: string }) => m.manifest.includes('"core/runtime"')));
   assert.deepEqual(site.devices, all.devices);

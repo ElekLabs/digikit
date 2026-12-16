@@ -352,7 +352,9 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     },
     async storeWrites() {
       const { session } = fixture.runtime;
-      return overlayWrites(await exportOverlay(session, `writes-${++seq}`), device).store_sectors.sort((a, b) => a - b);
+      return overlayWrites(await exportOverlay(session, `writes-${++seq}`), device).store_sectors.toSorted(
+        (a, b) => a - b,
+      );
     },
     async writes(tag) {
       return new Set(sectorsOf(await exportOverlay(fixture.runtime.session, tag)));

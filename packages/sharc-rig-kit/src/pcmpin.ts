@@ -457,7 +457,7 @@ function lines(fp: FingerprintV2): [string, string][] {
     : 'not stored';
   const topBands = fp.bandDb
     .map((v, i) => [v, i] as const)
-    .sort((a, b) => b[0] - a[0])
+    .toSorted((a, b) => b[0] - a[0])
     .slice(0, 3)
     .map(([v, i]) => `${Math.round(fp.bandHz[i]!)} Hz ${v}`)
     .join(', ');

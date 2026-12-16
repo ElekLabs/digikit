@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "preview"]
+  "include": ["src", "tests", "preview", "cli"]
 }

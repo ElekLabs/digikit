@@ -232,7 +232,7 @@ function logFor(id, dir = 'out/runs/nx') {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
     .map((f) => join(dir, f))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
   return files.find((f) => parseNxLog(readFileSync(f, 'utf8')).some((t) => t.id === id && !t.ok));
 }
 

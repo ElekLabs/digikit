@@ -554,7 +554,7 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
     seen.add(name);
     pathDepNames(workspaceRoot, dep, seen, kinds);
   }
-  return [...seen].sort();
+  return [...seen].toSorted();
 };
 
 // `rust-tests` of a standalone crate: a crate with its own `[workspace]` and Cargo.lock inside a module directory (the

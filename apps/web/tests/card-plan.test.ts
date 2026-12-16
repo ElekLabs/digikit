@@ -88,7 +88,7 @@ test('the prepared card holds the files and the selection the after-boot install
   const dev = await afterBoot(inputs, ids);
   const card = await planCard(plan, installer, inputs);
   // the after-boot install puts the files module by module, so its order is its own: the card is the same set
-  assert.deepEqual(card.files.map((f) => f.path).sort(), [...dev.files.keys()].sort(), 'the same files');
+  assert.deepEqual(card.files.map((f) => f.path).toSorted(), [...dev.files.keys()].toSorted(), 'the same files');
   for (const f of card.files) assert.deepEqual(f.bytes, dev.files.get(f.path), f.path);
   assert.deepEqual(card.selection, dev.selection);
   assert.ok(

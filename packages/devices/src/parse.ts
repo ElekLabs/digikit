@@ -381,7 +381,7 @@ function panelKeysOf(files: Readonly<Record<string, string>>, file: string): Pan
 /** The registry of the device files `files` (name to text). A file without `[device]` (the LED maps) is skipped. */
 export function parse(files: Readonly<Record<string, string>>): Registry {
   const devices: DeviceRecord[] = [];
-  for (const file of Object.keys(files).sort()) {
+  for (const file of Object.keys(files).toSorted()) {
     let doc: Table;
     try {
       doc = parseToml(files[file] as string);

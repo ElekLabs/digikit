@@ -43,7 +43,7 @@ export class TreeDigest {
         entries
           .filter((e) => e.kind === kind && !skip.has(e.name))
           .map((e) => e.name)
-          .sort(cmp);
+          .toSorted(cmp);
       for (const name of names('file', SKIP_FILES)) found.push(join(dir, name));
       for (const name of names('dir', SKIP_DIRS)) walk(join(dir, name));
     };

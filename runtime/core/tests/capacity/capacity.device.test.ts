@@ -86,7 +86,7 @@ function expectFull(
   const owned = mods.reduce((n, m) => n | m.rows, 0);
   expect(owned, 'every voice row has an owner').toBe(2 ** g.machineRows - 1);
   expect(
-    [...new Set(mods.flatMap((m) => m.types))].sort((a, b) => a - b),
+    [...new Set(mods.flatMap((m) => m.types))].toSorted((a, b) => a - b),
     'every machine type is in use',
   ).toEqual(Array.from({ length: g.machineRows }, (_, i) => g.typeFirst + i));
   expect(

@@ -19,7 +19,7 @@ const index = indexAt(root, undefined, readTaskProjects(root), source);
 const unsourced = [...index]
   .filter(([, e]) => isWide(e))
   .map(([name]) => name)
-  .sort();
+  .toSorted();
 
 if (process.argv.includes('--report')) {
   const SERVICE = 'core/services/';
@@ -30,7 +30,7 @@ if (process.argv.includes('--report')) {
     const have = writtenUsers(text);
     for (const name of declarations([{ file, text }]).keys()) {
       const hand = have.get(name) ?? [];
-      const derived = [...index.get(name).artifacts].sort();
+      const derived = [...index.get(name).artifacts].toSorted();
       const lacks = derived.filter((u) => !hand.includes(u));
       const extra = hand.filter((u) => !derived.includes(u));
       if (!lacks.length && !extra.length) continue;

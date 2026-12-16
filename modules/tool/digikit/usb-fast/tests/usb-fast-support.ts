@@ -204,7 +204,7 @@ function build(device: Device) {
   };
   const unchanged = (before: Map<string, Entry>, after: Map<string, Entry>, except: string[]) => {
     const strip = (m: Map<string, Entry>) =>
-      [...m].filter(([p]) => !except.includes(p)).sort(([a], [b]) => a.localeCompare(b));
+      [...m].filter(([p]) => !except.includes(p)).toSorted(([a], [b]) => a.localeCompare(b));
     expect(strip(after), 'no other file changed').toEqual(strip(before));
   };
 

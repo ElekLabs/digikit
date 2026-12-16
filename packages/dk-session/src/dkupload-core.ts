@@ -2031,7 +2031,7 @@ export class DkSession {
       }
     }
     const rank = (x: CardLogFile) => (x.kind === 'rolling' ? 0 : 1);
-    return out.sort((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
+    return out.toSorted((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
   }
   /** Every event of the log. */
   async readLog(quick: Quick = false): Promise<DkLogEvent[]> {

@@ -361,7 +361,7 @@ test('a refreshed card drops the results it contradicts and keeps the ones it ag
     'modules/gone.dkm': r('unload', 'done'), // no such file
     'services/fx.dks': r('reload', 'done'), // a service file on the card: nothing to contradict it
   };
-  expect(Object.keys(reconcileLiveResults(results, v)).sort()).toEqual(['modules/orphan.dkm', 'services/fx.dks']);
+  expect(Object.keys(reconcileLiveResults(results, v)).toSorted()).toEqual(['modules/orphan.dkm', 'services/fx.dks']);
   expect(reconcileLiveResults({ 'modules/pluck.dkm': r('reload', 'done') }, v)).toHaveProperty('modules/pluck.dkm');
   expect(reconcileLiveResults({ 'modules/pluck.dkm': r('unload', 'done') }, v)).toEqual({});
   expect(reconcileLiveResults({ 'modules/pluck.dkm': r('reload', 'failed') }, v)).toEqual({});

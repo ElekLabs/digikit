@@ -30,7 +30,7 @@ describe('an area with dependents', () => {
   const run = (file, abi) =>
     areaSelection(projects, [file], areas, abi)
       .tests.map((t) => t.project)
-      .sort();
+      .toSorted();
 
   it('runs its tests only for none and additive, and everything for breaking', () => {
     expect(run('runtime/svc/x.rs', () => ({ runtime: 'none' }))).toEqual(['own']);
@@ -72,7 +72,7 @@ describe('an edit of a service', () => {
       expect(
         run(() => cls)
           .tests.map((t) => t.project)
-          .sort(),
+          .toSorted(),
       ).toEqual(['own-suite', 'svc-crate']);
   });
 
@@ -80,13 +80,13 @@ describe('an edit of a service', () => {
     expect(
       run(() => 'breaking')
         .tests.map((t) => t.project)
-        .sort(),
+        .toSorted(),
     ).toEqual(['namer', 'own-suite', 'svc-crate']);
     expect(run(() => 'breaking').breaking).toBe(true);
     expect(
       run(() => undefined)
         .tests.map((t) => t.project)
-        .sort(),
+        .toSorted(),
     ).toEqual(['namer', 'own-suite', 'svc-crate']);
     expect(run(undefined).breaking).toBe(false);
   });

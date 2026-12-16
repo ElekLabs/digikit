@@ -79,7 +79,7 @@ export const usesSource = (root, ref) => {
       .filter((f) => f.endsWith('.toml'));
     read = (f) => fileAtRef(root, ref, f);
   }
-  const declarations = files.sort().map((file) => ({ file, text: read(file) }));
+  const declarations = files.toSorted().map((file) => ({ file, text: read(file) }));
   const args = ['grep', '-a', '-o', '-n', ...(ref === undefined ? ['--untracked'] : []), '-E', TOKEN_PATTERN];
   if (ref !== undefined) args.push(ref);
   const done = git(...args, '--', '.', ...EXCLUDE);

@@ -174,7 +174,7 @@ export async function loadProject(
   slot: number,
   { events, from = 0, saved }: ProjectFlow & { saved: readonly number[] },
 ): Promise<RuntimeEvent | undefined> {
-  const rows = [...saved].sort((a, b) => a - b);
+  const rows = [...saved].toSorted((a, b) => a - b);
   const at = rows.indexOf(from);
   const to = rows.indexOf(slot);
   if (at < 0 || to < 0)

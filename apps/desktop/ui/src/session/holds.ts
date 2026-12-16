@@ -28,7 +28,7 @@ export function holds(deps: HoldDeps): Hold[] {
   // the session's own jobs are the state of its runs, not another owner's hold
   const list = deps.jobs.jobs().list.filter((job) => job.owner !== SESSION);
   const first = (job: Job) => (job.group === 'emulator' ? 0 : 1);
-  const jobs = [...list].sort((a, b) => first(a) - first(b));
+  const jobs = [...list].toSorted((a, b) => first(a) - first(b));
   return [
     ...jobs.map((job): Hold => ({
       label: job.label,

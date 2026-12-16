@@ -371,7 +371,7 @@ test('a module that includes dk_glyphs.h gets the glyph files, with its own glyp
   const { tools, log } = fakePatchkit(files, GLYPH_MODULE, '', null, { includes: true, names: ['dk_glyph_x_one'] });
   await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
 
-  assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).sort(), ['x/one', 'x/own', 'x/two']);
+  assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).toSorted(), ['x/one', 'x/own', 'x/two']);
   assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/dk_glyphs.h`)), '/* header */');
   const compiled = calls.filter((c) => c.tool === 'cc1').map((c) => c.args[c.args.indexOf('-o') - 1]!.split('/').pop());
   assert.deepEqual(

@@ -8,7 +8,7 @@ import { test } from 'vitest';
 import { SHIPPED_KINDS } from '../src/data/shipped.mjs';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
-const icons = fs.globSync('modules/*/*/*/gallery/icon.svg', { cwd: root }).sort();
+const icons = fs.globSync('modules/*/*/*/gallery/icon.svg', { cwd: root }).toSorted();
 
 const ELEMENTS = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']);
 const ATTRIBUTES = new Set([

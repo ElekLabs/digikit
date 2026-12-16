@@ -120,7 +120,7 @@ export function portDeclaration(device: Device, firmware: string): PortFile {
   const whole = parse(ownerText(portId(device, firmware))) as PortFile;
   return {
     region: whole.region ?? [],
-    anchor: [...(whole.anchor ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    anchor: [...(whole.anchor ?? [])].toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   };
 }
 

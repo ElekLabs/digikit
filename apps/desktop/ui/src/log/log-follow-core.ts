@@ -343,7 +343,7 @@ export class LogFollower {
     this.modulesDue = false;
     const list = await this.aux(() => s.modules());
     if (list) for (const m of list) this.names.set(m.index + 1, m.name);
-    const names = [...this.names].sort(([a], [b]) => a - b).map(([, name]) => name);
+    const names = [...this.names].toSorted(([a], [b]) => a - b).map(([, name]) => name);
     if (names.join('\n') === this.listed) return;
     this.listed = names.join('\n');
     this.namesDue = true; // the modules sit at other addresses now

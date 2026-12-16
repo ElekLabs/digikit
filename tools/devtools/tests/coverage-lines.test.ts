@@ -29,7 +29,7 @@ describe('line table', () => {
 
   it('instruments every line that has code once', () => {
     const lines = instrumentedLines(table);
-    expect([...lines.get('a.rs')!].sort()).toEqual([10, 11]);
+    expect([...lines.get('a.rs')!].toSorted()).toEqual([10, 11]);
     expect([...lines.get('b.rs')!]).toEqual([3]);
   });
 });

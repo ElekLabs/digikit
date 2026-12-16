@@ -201,7 +201,7 @@ export function addModuleCases(profile: CalProfile, found: readonly CalCaseFile[
   if (profile.discover !== 'modules') return profile;
   const cases = [...profile.cases];
   const modules = [...profile.modules];
-  for (const f of [...found].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const f of [...found].toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (cases.some((c) => c.id === f.id))
       throw new Error(`calibration case ${f.id} of module ${f.module} repeats a case id`);
     if (!modules.includes(f.module)) modules.push(f.module);
@@ -222,7 +222,7 @@ export function canonicalJson(v: unknown): string {
   if (typeof v === 'object' && v !== null)
     return `{${Object.entries(v as Record<string, unknown>)
       .filter(([, x]) => x !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, x]) => `${JSON.stringify(k)}:${canonicalJson(x)}`)
       .join(',')}}`;
   return JSON.stringify(v);

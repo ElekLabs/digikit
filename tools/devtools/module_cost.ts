@@ -360,13 +360,13 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
   const byReason = new Map<string, number[]>();
   for (const r of roots.filter((x) => x.fields.tier === 'refused'))
     byReason.set(String(r.fields.reason), [...(byReason.get(String(r.fields.reason)) ?? []), r.addr]);
-  for (const [reason, pcs] of [...byReason].sort((a, b) => b[1].length - a[1].length).slice(0, TOP))
+  for (const [reason, pcs] of [...byReason].toSorted((a, b) => b[1].length - a[1].length).slice(0, TOP))
     l.push(
       `    ${pcs.length} refused: ${reason} (${pcs.slice(0, 3).map(hex).join(', ')}${pcs.length > 3 ? ', ...' : ''})`,
     );
   const busy = roots
     .filter((r) => r.fields.tier === 'built' && Number(r.fields.calls) > 0)
-    .sort((a, b) => Number(b.fields.insns) - Number(a.fields.insns))
+    .toSorted((a, b) => Number(b.fields.insns) - Number(a.fields.insns))
     .slice(0, TOP);
   for (const r of busy) {
     const declined = Object.entries(r.fields)
@@ -380,7 +380,7 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
       l.push(`      declined (${f(Number(d.fields.count), 0)}x): ${d.fields.reason}`);
     const mine = exits
       .filter((x) => x.fields.root === r.addr)
-      .sort((a, b) => Number(b.fields.count) - Number(a.fields.count))
+      .toSorted((a, b) => Number(b.fields.count) - Number(a.fields.count))
       .slice(0, 3);
     for (const x of mine)
       l.push(

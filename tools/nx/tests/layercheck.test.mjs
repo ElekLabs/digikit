@@ -301,7 +301,7 @@ describe('resident boundary', () => {
     const prefixed = Object.fromEntries(Object.entries(files).map(([k, v]) => [SRC + k, v]));
     return checkResidentBoundary(tree(prefixed)).map((v) => [v.rule, v.where.split('src/').pop().split(':')[0]]);
   };
-  const sorted = (a) => [...a].sort((x, y) => `${x}`.localeCompare(`${y}`));
+  const sorted = (a) => [...a].toSorted((x, y) => `${x}`.localeCompare(`${y}`));
 
   it('flags resident code reaching package code except through hooks', () => {
     expect(

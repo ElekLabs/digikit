@@ -24,7 +24,7 @@ export const holeClearance = (hole: Hole, pitch: number): Rect => {
 /** Silkscreen reference designators above (or under) parts; the big parts first, at most `max` in all. */
 export function silkscreen(parts: Part[], pitch: number, max: number): Label[] {
   const size = Math.max(7, Math.min(10, pitch * 0.85));
-  const order = [...parts].sort((a, b) => Number(b.pads.length > 2) - Number(a.pads.length > 2));
+  const order = [...parts].toSorted((a, b) => Number(b.pads.length > 2) - Number(a.pads.length > 2));
   return order.slice(0, max).map((part) => {
     const o = part.outline;
     const above = o.y - size - 3;

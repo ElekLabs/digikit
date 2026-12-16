@@ -40,7 +40,7 @@ const viewOf = (cfg: LogConfig, modules: Pick<DkModule, 'index' | 'name'>[]): Le
   debug: cfg.debug,
   modules: modules
     .filter((m) => m.index >= 0 && m.index < MODULE_RECORDS)
-    .sort((a, b) => a.index - b.index)
+    .toSorted((a, b) => a.index - b.index)
     .map((m) => ({ index: m.index, name: m.name, level: cfg.modules[m.index] ?? USE_DEFAULT })),
 });
 

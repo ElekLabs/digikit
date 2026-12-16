@@ -411,9 +411,9 @@ for (const device of DEVICES) {
       const cap = await usb((dk) => dk.capacity());
       expect(needPool(cap, 'core.settings').limit).toBe(8192);
       expect(
-        (await usb((dk) => dk.list())).map((e) => e.path).sort(),
+        (await usb((dk) => dk.list())).map((e) => e.path).toSorted(),
         'the store reports its file and the package',
-      ).toEqual([mod.name, SYSTEM_PACKAGE_STORE_PATH].sort());
+      ).toEqual([mod.name, SYSTEM_PACKAGE_STORE_PATH].toSorted());
       await settingsMailbox(session, kit.plan).put(ROUTE, byte(1));
       await rt.ui.wait({ ms: DELAY_MS + 500, why: SETTLE });
       expect(
@@ -432,8 +432,8 @@ for (const device of DEVICES) {
       const ha = sectorOf(after, first);
       expect(hb.subarray(0, 4).toString(), 'header B at the new place').toBe('DKST');
       expect(hb.subarray(24, 28).equals(ha.subarray(24, 28)), 'a header of the same seq as A').toBe(true);
-      expect((await usb((dk) => dk.list())).map((e) => e.path).sort(), 'the store lists both files and the package').toEqual(
-        [mod.name, 't.bin', SYSTEM_PACKAGE_STORE_PATH].sort(),
+      expect((await usb((dk) => dk.list())).map((e) => e.path).toSorted(), 'the store lists both files and the package').toEqual(
+        [mod.name, 't.bin', SYSTEM_PACKAGE_STORE_PATH].toSorted(),
       );
       kit.allowStoreWrites(await written());
     });

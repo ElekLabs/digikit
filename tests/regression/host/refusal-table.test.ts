@@ -13,7 +13,7 @@ const text = (file: string): string => {
 const names = LOAD_STATUS.map(([, name]) => name);
 
 test('every load status has a row, and every row names a load status', () => {
-  expect(Object.keys(ROWS).sort()).toEqual([...names].sort());
+  expect(Object.keys(ROWS).toSorted()).toEqual([...names].toSorted());
 });
 
 test('a row either proves the code with a must-fail and a must-pass test, or says why it cannot', () => {
@@ -66,7 +66,7 @@ test('the open rows are the known gaps', () => {
     .filter(([, r]) => 'kind' in r && r.kind === 'open')
     .map(([c]) => c);
   // a gap that gets a fixture leaves this list; a new gap is a decision, not an accident
-  expect(open.sort()).toEqual(
+  expect(open.toSorted()).toEqual(
     [
       'E_BOOT_ONLY',
       'E_CARD_BUSY',
@@ -76,7 +76,7 @@ test('the open rows are the known gaps', () => {
       'E_REG_DEVICE',
       'E_SEL_WRITE',
       'E_TABLE',
-    ].sort(),
+    ].toSorted(),
   );
 });
 

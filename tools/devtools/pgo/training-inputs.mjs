@@ -49,7 +49,7 @@ export class TrainingInputs {
    */
   digest(plan, runs) {
     const { scenarios, ready, regions, workload } = plan.inputs;
-    const byName = (entries) => Object.fromEntries([...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+    const byName = (entries) => Object.fromEntries([...entries].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     const found = {
       scenarios: byName(scenarios.map((file) => [file, this.#digests.file(`${this.#root}/${file}`)])),
       ready: byName(Object.entries(ready).map(([name, path]) => [name, this.#digests.file(path)])),

@@ -26,7 +26,7 @@ export const imageJobs = (root) => {
   const tables = globSync('devices/*.toml', { cwd: root })
     .map((f) => parse(readFileSync(join(root, f), 'utf8')))
     .filter((t) => t.device?.short);
-  const setsOf = new Map(tables.map((t) => [t.device.short, Object.keys(t.patch_sets ?? {}).sort()]));
+  const setsOf = new Map(tables.map((t) => [t.device.short, Object.keys(t.patch_sets ?? {}).toSorted()]));
   const membersOf = new Map(tables.map((t) => [t.device.short, t.patch_sets ?? {}]));
   const guards = new Set(tables.filter((t) => t.card?.guard?.enabled).map((t) => t.device.short));
   const sharcs = new Set(tables.filter((t) => t.capabilities?.dsp === 'sharc').map((t) => t.device.short));

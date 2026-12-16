@@ -325,7 +325,7 @@ async function filterCall(s: Shadow, family: string, side: string, histories: nu
   if (side === 'prepare') {
     const allowed = coefficients.map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return;
   }
@@ -545,7 +545,7 @@ async function gainCall(s: Shadow, side: string, control = 0): Promise<number[]>
   if (side === 'prepare') {
     const allowed = range(11).map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return [];
   }
@@ -661,7 +661,7 @@ async function ringCall(s: Shadow, side: string, initialization = false): Promis
   if (side === 'prepare') {
     const allowed = RING_SHARED.map((i) => CONTROL + 0x100 + i);
     const counts = checkStores(s, allowed);
-    expect([...counts.keys()].sort()).toEqual([...allowed].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...allowed].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
     return;
   }
@@ -933,7 +933,7 @@ async function orderedCall(s: Shadow, side: string, phase: Phase, control = 0): 
   // every load, whichever instruction makes it, reads one of the words the phase may read or a word of its tables
   checkLoads(s, `${side} ${phase}`, [{ label: 'ordered-route read bounds', within: [...reads.map((a) => wordRange(a, 1)), ...tables.map((t) => imageRange(t, 128))] }]);
   if (phase === 'prepare' || phase === 'pan') {
-    expect([...counts.keys()].sort()).toEqual([...new Set(writes)].sort());
+    expect([...counts.keys()].toSorted()).toEqual([...new Set(writes)].toSorted());
     expect(new Set(counts.values())).toEqual(new Set([1]));
   } else if (phase === 'prefix') {
     expect(range(32).map((i) => count(counts, audio + i))).toEqual(Array(32).fill(2));

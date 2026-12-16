@@ -20,7 +20,7 @@ export const mergeProgress = (files, task) => {
   if (mine.length === 0) return undefined;
   const run = mine
     .map((f) => f.run)
-    .sort()
+    .toSorted()
     .at(-1);
   const inRun = mine.filter((f) => f.run === run);
   const k = inRun.reduce((a, f) => a + f.done + (f.open ? 1 : 0), 0);
@@ -73,11 +73,11 @@ export const readSegments = ({ io, lane, task, from, to }) => {
     const at = stampMs(n);
     return at <= to && at >= from - RUN_SPAN_MS;
   });
-  for (const d of dirs.sort()) {
+  for (const d of dirs.toSorted()) {
     const logs = (io.readdir(`${base}/${d}`) ?? []).filter((f) => TESTS_FILE.test(f));
     for (const r of logs.flatMap((f) => parseRecords(io.read(`${base}/${d}/${f}`))))
       if (r.type === 'test' && r.task === task && r.end >= from && r.start <= to)
         out.push({ file: r.file, name: r.name, start: r.start, end: r.end, state: r.state, dsp: r.dsp?.used ?? false });
   }
-  return out.sort((a, b) => a.start - b.start);
+  return out.toSorted((a, b) => a.start - b.start);
 };

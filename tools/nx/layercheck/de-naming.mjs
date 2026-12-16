@@ -48,7 +48,7 @@ export function checkDeNaming(root) {
     ? readdirSync(servicesDir, { withFileTypes: true })
         .filter((d) => d.isDirectory())
         .map((d) => d.name)
-        .sort()
+        .toSorted()
     : [];
   if (names.length === 0) return [];
   const alt = names.map(escape).join('|');

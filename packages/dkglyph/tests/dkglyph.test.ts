@@ -338,7 +338,7 @@ describe('glyph JSON from a file tree', () => {
         if (!f) throw new Error(`no file ${p}`);
         return f;
       },
-      list: (d: string) => [...files.keys()].filter((p) => p.startsWith(`${d}/`)).sort(),
+      list: (d: string) => [...files.keys()].filter((p) => p.startsWith(`${d}/`)).toSorted(),
     };
     return { dir, source };
   }

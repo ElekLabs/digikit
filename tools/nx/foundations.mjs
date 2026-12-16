@@ -39,7 +39,7 @@ export const foundationsOf = (workspaceRoot) =>
  * `device` (the basic device check) holds the product foundations; the check of each harness group holds the files of the group, and the canary
  * (the `harness` group) also the test-code foundations. A check is reached by its own input or by a device run it waits for. */
 export const checkTargets = (foundations, canary = 'harness') => {
-  const files = [...foundations].sort();
+  const files = [...foundations].toSorted();
   const product = files.filter((f) => !isTestCode(f.slice(WS.length)));
   const testCode = files.filter((f) => isTestCode(f.slice(WS.length)));
   return {

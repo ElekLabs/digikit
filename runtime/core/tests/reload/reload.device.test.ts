@@ -126,7 +126,7 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
 
   // (a) a code-only module
   await reloadChecked(rt, plan, SHAPE_PATH, '(a) code-only module', epoch);
-  expect((await moduleRows(rt)).map((m) => m.name).sort(), '(a) the modules are the same').toEqual(before.map((m) => m.name).sort());
+  expect((await moduleRows(rt)).map((m) => m.name).toSorted(), '(a) the modules are the same').toEqual(before.map((m) => m.name).toSorted());
 
   // (b) the machine with DSP, a note held over the reload, PCM captured
   const sine = before.find((m) => m.name === 'test/sine')!;
@@ -450,7 +450,7 @@ async function listed(rt: TestRuntime, plan: RuntimePlan, type: number): Promise
   return (await word(rt.session, r.row + r.name)) !== r.empty;
 }
 
-const moduleNames = async (rt: TestRuntime) => (await moduleRows(rt)).map((m) => m.name).sort();
+const moduleNames = async (rt: TestRuntime) => (await moduleRows(rt)).map((m) => m.name).toSorted();
 
 /** The state of one module in LOADS, by file name. */
 const loadsEntry = async (rt: TestRuntime, modulePath: string) => (await rt.dk.loadStates()).find((m) => m.name === modulePath.split('/').at(-1));
@@ -482,7 +482,7 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   const shape = await loadsEntry(rt, shapePath);
   expect(shape?.state, '(code-only) LOADS says ACTIVE').toBe('ACTIVE');
   expect(shape?.index, '(code-only) the load took a new selection index').toBe(before);
-  expect(await moduleNames(rt), '(code-only) MODULES lists it').toEqual([...names, SHAPE_ID].sort());
+  expect(await moduleNames(rt), '(code-only) MODULES lists it').toEqual([...names, SHAPE_ID].toSorted());
 
   const gone = await transferCommand(rt.session, ['unload', shapePath], path.join(artifacts, 'cli-unload-shape.log'));
   expect(gone.at(-1), '(code-only) wb transfer unload').toMatchObject({ event: 'done', op: 'unload', done: [shapePath] });

@@ -352,7 +352,7 @@ describe('pruning', () => {
       now,
     );
     prune('/o', now, io, ['/o/test-events/3.jsonl']);
-    expect([...files.keys()].sort()).toEqual([
+    expect([...files.keys()].toSorted()).toEqual([
       '/o/runs/nx/s1/other.txt',
       '/o/test-events/2.jsonl',
       '/o/test-events/3.jsonl',

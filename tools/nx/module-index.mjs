@@ -36,7 +36,7 @@ export const coreModules = (byId) => ({
   coreManifests: [...byId.values()]
     .filter(({ manifest }) => manifest.category === 'core')
     .map(({ file }) => file)
-    .sort(),
+    .toSorted(),
   coreBuilds: new Set(
     [...byId]
       .filter(
@@ -61,7 +61,7 @@ export const imageModulesOf = (workspaceRoot, byId) => {
     imageModules.get(id).add(device);
     for (const required of manifest.requires ?? []) includeImageModule(required, device);
   };
-  for (const profile of globSync('devices/*.toml', { cwd: workspaceRoot }).sort()) {
+  for (const profile of globSync('devices/*.toml', { cwd: workspaceRoot }).toSorted()) {
     const doc = read(workspaceRoot, profile);
     const sets = doc.patch_sets ?? {};
     // every set: the device tests hold the objects of each one (as outputs of `build-objects`), so they are built first

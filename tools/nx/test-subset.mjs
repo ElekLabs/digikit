@@ -103,7 +103,7 @@ export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
   }
   const top = [...per]
     .map(([file, selects]) => ({ file, selects }))
-    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+    .toSorted((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
   return { count: tests.length, limit, top: top.slice(0, shown) };
 };
 

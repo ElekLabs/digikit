@@ -60,7 +60,7 @@ for (const [fx, index, behavior] of [
               raw: raw(rendered, name, `snd[${index}]`),
               metric: metric === 'rate' ? row(name).tf.fs_candidates[0]![0]! : row(name).bits[metric]!,
             }))
-            .sort((a, b) => a.raw - b.raw);
+            .toSorted((a, b) => a.raw - b.raw);
           expect(new Set(ordered.map((r) => r.raw)).size, JSON.stringify(ordered)).toBe(ordered.length);
           expect(
             ordered.every((r) => Number.isFinite(r.metric)),

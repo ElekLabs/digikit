@@ -319,13 +319,13 @@ async function folders(rig: CardRig): Promise<void> {
       `${label}: the card, read by plusdrive, lists the same files and sizes ${store.head}`,
     ).toEqual(listing(files));
     const folderNames = listed.filter((e) => isFolder(e) && !(e.path in files)).map((e) => e.path);
-    expect(folderNames.sort(), `${label}: folders with nothing in them: LIST = the card`).toEqual([...dirs].sort());
+    expect(folderNames.toSorted(), `${label}: folders with nothing in them: LIST = the card`).toEqual([...dirs].toSorted());
     expect(
       store.entries
         .filter((e) => e.dir)
         .map((e) => e.path)
-        .sort(),
-    ).toEqual([...dirs].sort());
+        .toSorted(),
+    ).toEqual([...dirs].toSorted());
     return Object.fromEntries(onCard.map((e) => [e.path, e.firstSector]));
   };
 
@@ -490,11 +490,11 @@ async function folders(rig: CardRig): Promise<void> {
     many.length === 40 &&
       many
         .map((e) => e.path)
-        .sort()
+        .toSorted()
         .join() ===
         Object.keys(files)
           .filter((p) => p.startsWith('many/'))
-          .sort()
+          .toSorted()
           .join(),
     String(many.length),
   );

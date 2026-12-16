@@ -106,13 +106,15 @@ export function audit(cases: AuditCase[], options: AuditOptions): Audit {
   }
   const overlap = [...perFile.values()]
     .filter((r) => Object.keys(r.both).length > 0)
-    .sort(
+    .toSorted(
       (a, b) => Object.values(b.both).reduce((n, v) => n + v, 0) - Object.values(a.both).reduce((n, v) => n + v, 0),
     );
   return {
     options: { minUnique: options.minUnique, baselineFiles: options.baselineFiles?.source },
     baseline,
-    tests: tests.sort((a, b) => a.unique - b.unique || a.file.localeCompare(b.file) || a.test.localeCompare(b.test)),
+    tests: tests.toSorted(
+      (a, b) => a.unique - b.unique || a.file.localeCompare(b.file) || a.test.localeCompare(b.test),
+    ),
     overlap,
   };
 }

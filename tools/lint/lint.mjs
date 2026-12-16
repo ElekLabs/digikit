@@ -58,10 +58,10 @@ for (const d of warnings) {
   const key = `${d.filename}: ${rule(d)}`;
   lines.set(
     key,
-    [...(lines.get(key) ?? []), at(d).line].sort((a, b) => a - b),
+    [...(lines.get(key) ?? []), at(d).line].toSorted((a, b) => a - b),
   );
 }
-const found = [...lines].flatMap(([key, ls]) => ls.map((_, i) => `${key} #${i + 1}`)).sort();
+const found = [...lines].flatMap(([key, ls]) => ls.map((_, i) => `${key} #${i + 1}`)).toSorted();
 
 if (process.argv.includes('--write')) {
   if (errors.length > 0) {
@@ -75,7 +75,7 @@ if (process.argv.includes('--write')) {
     );
     process.exit(1);
   }
-  const sorted = Object.fromEntries(Object.entries(counts(keep)).sort(([a], [b]) => a.localeCompare(b)));
+  const sorted = Object.fromEntries(Object.entries(counts(keep)).toSorted(([a], [b]) => a.localeCompare(b)));
   writeFileSync(join(root, REL), `${JSON.stringify({ _comment: COMMENT, warnings: sorted }, null, 1)}\n`);
   process.exit(0);
 }

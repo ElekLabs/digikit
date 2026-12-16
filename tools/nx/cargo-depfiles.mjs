@@ -75,7 +75,7 @@ for (const file of (existsSync(depsDir) ? readdirSync(depsDir) : []).filter((f) 
   if (!deps.length) continue;
   const first = rel(deps[0]);
   if (first.startsWith('..')) continue;
-  const owner = roots.filter((r) => under(first, r)).sort((a, b) => b.length - a.length)[0];
+  const owner = roots.filter((r) => under(first, r)).toSorted((a, b) => b.length - a.length)[0];
   const name = owner && rootToName.get(owner);
   if (!name || !(name in HERMETIC || name in LIB_TESTS)) continue;
   units++;

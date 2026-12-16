@@ -58,7 +58,7 @@ export function loadCalibrationFiles(t: CalFileTexts): CalFiles {
   }
   const found: CalCaseFile[] = Object.entries(t.cases).map(([path, text]) => parseCalCase(text, path));
   const profiles = Object.entries(t.profiles)
-    .sort(([a], [b]) => (baseName(a) < baseName(b) ? -1 : 1))
+    .toSorted(([a], [b]) => (baseName(a) < baseName(b) ? -1 : 1))
     .map(([path, text]) => addModuleCases(parseCalProfile(text, path), found));
   return { profiles, steps };
 }
@@ -159,7 +159,7 @@ export function tableRows(
       }
       return row;
     })
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    .toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /** The rows in runs of one case, for the headings of the table. */
@@ -415,7 +415,7 @@ const runnable = (profile: CalProfile, skipping?: readonly string[]) =>
 
 /** Whether a case needs a restart: its modules differ from those of the case before it. */
 const modulesChange = (before: readonly string[], modules: readonly string[]): boolean =>
-  [...modules].sort().join('\n') !== [...before].sort().join('\n');
+  [...modules].toSorted().join('\n') !== [...before].toSorted().join('\n');
 
 /**
  * The captures of a run: every case that is not skipped (module-free cases like `stock` and the `rest` cases included) times the repeats.

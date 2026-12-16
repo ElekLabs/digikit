@@ -55,7 +55,7 @@ export function keptRunDirs(request: DevRequest, root: string = devRunsRoot()): 
     .readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && isKeptNameOf(e.name, request))
     .map((e) => path.join(root, e.name))
-    .sort();
+    .toSorted();
 }
 
 const fileIdentity = (file: string | undefined): string => {

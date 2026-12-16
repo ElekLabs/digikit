@@ -195,7 +195,9 @@ export function moduleRows(bar: Bar): ModuleRow[] {
     text: amountText(bar, s.amount),
     amount: s.amount,
   }));
-  const named = rows.filter((r) => r.kind !== 'other').sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
+  const named = rows
+    .filter((r) => r.kind !== 'other')
+    .toSorted((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
   return [...named, ...rows.filter((r) => r.kind === 'other')].map(({ amount: _amount, ...r }) => r);
 }
 

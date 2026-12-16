@@ -151,7 +151,7 @@ describe(title, () => {
 
   it('every stage with a reset is in the table', () => {
     // the gain stage restarts through its argument and the shaper has no state; every other stage has a reset mirror
-    expect(Object.keys(STAGES).filter((n) => !(n in RESET)).sort()).toEqual(['gain', 'shaper-early', 'shaper-late']);
+    expect(Object.keys(STAGES).filter((n) => !(n in RESET)).toSorted()).toEqual(['gain', 'shaper-early', 'shaper-late']);
     expect(RING_WORDS).toBe(8192);
   });
 });

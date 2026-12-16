@@ -43,7 +43,7 @@ export const isEmulator = (p) => EMULATOR.test(p.command.split(/\s--/)[0]);
 // The worktree whose root path appears in the command (the longest root wins), else undefined.
 export const laneOf = (command, worktrees) =>
   [...worktrees]
-    .sort((a, b) => b.length - a.length)
+    .toSorted((a, b) => b.length - a.length)
     .find((root) => command.includes(`${root}/`) || command.endsWith(root) || command.includes(`${root} `));
 
 // A short form of a command for one table cell: the script or program after the interpreter, without the lane path.
@@ -58,7 +58,9 @@ export const summarize = (command, worktrees = [], max = 60) => {
 export const laneOfPath = (path, worktrees) =>
   path === undefined
     ? undefined
-    : [...worktrees].sort((a, b) => b.length - a.length).find((root) => path === root || path.startsWith(`${root}/`));
+    : [...worktrees]
+        .toSorted((a, b) => b.length - a.length)
+        .find((root) => path === root || path.startsWith(`${root}/`));
 
 // `lsof -a -d cwd -p PIDS -Fn` output as { pid: cwd }.
 export const parseLsofCwd = (text) => {

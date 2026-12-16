@@ -99,7 +99,7 @@ export function tiersLine(context: string, env: Record<string, string>, res: Tie
   const fromEnv = Object.entries(res.sources)
     .filter(([, source]) => source === 'env')
     .map(([name]) => name)
-    .sort();
+    .toSorted();
   return (
     `tiers: context=${context} SHARC_FAST_AUTO=${res.auto === undefined ? '-' : JSON.stringify(res.auto)} ` +
     `regions=${count(env.SHARC_FAST_REGIONS)} fallback=${count(env[FALLBACK])} blocktrans=${count(env.SHARC_BLOCKTRANS)} ` +

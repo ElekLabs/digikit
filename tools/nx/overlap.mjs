@@ -41,18 +41,18 @@ export const overlapReport = ({
   dependentsOf = () => [],
 }) => {
   const branch = new Set(branchProjects);
-  const common = [...new Set(mainProjects)].filter((p) => branch.has(p)).sort();
+  const common = [...new Set(mainProjects)].filter((p) => branch.has(p)).toSorted();
   const mainShared = sharedOf(mainFiles);
   const branchShared = sharedOf(branchFiles);
   // A shared interface touched on main reaches every project that uses it, so it counts against any branch that changes a project;
   // the branch's own touch of one is listed for the reader.
   const shared = mainShared;
   const reprove = common.length > 0 || (shared.length > 0 && branchProjects.length > 0);
-  const named = common.length ? common : [...new Set(branchProjects)].sort();
+  const named = common.length ? common : [...new Set(branchProjects)].toSorted();
   // the device tests of a project that depends on a named project count too (a test project names the module it tests)
   const users = (p) => [p, ...dependentsOf(p)];
   const targets = reprove
-    ? [...new Set(named.flatMap((p) => users(p).flatMap((u) => deviceTargetsOf(u).map((t) => `${u}:${t}`))))].sort()
+    ? [...new Set(named.flatMap((p) => users(p).flatMap((u) => deviceTargetsOf(u).map((t) => `${u}:${t}`))))].toSorted()
     : [];
   return { common, shared, branchShared, reprove, targets };
 };

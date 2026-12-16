@@ -245,7 +245,7 @@ qaPoll(readyAt);
 
 // at_s events count audio seconds as DSPI2 frames sent / 1500.
 const sortKey = (ev) => (ev.at_instr !== undefined ? [0, ev.at_instr] : [1, Math.round(ev.at_s * FRAMES_PER_SECOND)]);
-const events = [...(scenario.events ?? [])].sort((a, b) => {
+const events = [...(scenario.events ?? [])].toSorted((a, b) => {
   const [ka, na] = sortKey(a),
     [kb, nb] = sortKey(b);
   return ka - kb || na - nb;

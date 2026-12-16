@@ -152,7 +152,7 @@ export class FakeDevice implements DkTransport {
           ...[...this.dirs].map((d): [string, Uint8Array, boolean] => [d, new Uint8Array(0), true]),
         ]
           .filter(([p]) => p.startsWith(prefix))
-          .sort(([a], [b]) => (a < b ? -1 : 1));
+          .toSorted(([a], [b]) => (a < b ? -1 : 1));
         const page = all.slice(first, first + this.pageSize);
         return ok(
           concat(

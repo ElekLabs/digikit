@@ -89,10 +89,10 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
 /** Production upload candidates, matching isUploadable in tools/nx/module-manifests.mjs. */
 export function scanRuntimeModules(root: string): RuntimeModule[] {
   const found: RuntimeModule[] = [];
-  for (const kind of fs.readdirSync(root).sort()) {
+  for (const kind of fs.readdirSync(root).toSorted()) {
     const kindDir = path.join(root, kind);
     if (!fs.statSync(kindDir).isDirectory()) continue;
-    const manifests = fs.globSync('*/*/module.toml', { cwd: kindDir }).sort((a, b) => {
+    const manifests = fs.globSync('*/*/module.toml', { cwd: kindDir }).toSorted((a, b) => {
       const leafA = path.basename(path.dirname(a));
       const leafB = path.basename(path.dirname(b));
       return leafA === leafB ? a.localeCompare(b) : leafA < leafB ? -1 : 1;
