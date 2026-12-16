@@ -1,5 +1,5 @@
-// alexdorfler/freefx: the effect processor of a classic groovebox, one effect of the FX contract (<dk/gen/fx.h>) with sixteen types.
-// Knobs: TYPE (p0, 0 .. 15.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h. A change of TYPE clears the state and the delay lines and plays that block dry. EDIT1 and EDIT2 are smoothed
+// alexdorfler/freefx: the effect processor of a classic groovebox, one effect of the FX contract (<dk/gen/fx.h>) with 48 types.
+// Knobs: TYPE (p0, 0 .. 47.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h. A change of TYPE clears the state and the delay lines and plays that block dry. EDIT1 and EDIT2 are smoothed
 // once per block (a quarter of the way).
 // Blocks are planar: 32 left, then 32 right. Every type reads left at (0, I0) and right at (32, I0) and writes the same places of I1; _ffx_done
 // limits the output to +-7.9 (the level bound of the contract is 8).
@@ -53,6 +53,9 @@
 #define S_CUR_R 32
 #define S_TAP_L 33
 #define S_TAP_R 34
+#define S_LP_L 35
+#define S_LP_R 36
+#define S_DRY 37
 #define S_WORDS 64
 #define S_RING_L_B 256
 #define S_RING_R_B 33024
@@ -152,7 +155,7 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     R0 = DM(FREEFX_TYPE_WORD, I3);
     R1 = 0;
     F0 = MAX(F0, F1);
-    R1 = 0x41700000;
+    R1 = 0x423c0000;
     F0 = MIN(F0, F1);
     R6 = TRUNC F0;                        // the type
     R0 = DM(FREEFX_EDIT1_WORD, I3);
@@ -179,6 +182,9 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     F9 = F0 + F2;
     DM(S_E1, I5) = R8;
     DM(S_E2, I5) = R9;
+    R0 = FREEFX_T_TAPE;
+    COMP(R6, R0);
+    IF GE JUMP _ffx_more;
     R0 = FREEFX_T_SHORT;
     COMP(R6, R0);
     IF EQ JUMP _ffx_short;
@@ -363,6 +369,9 @@ _ffx_phaser:
     R1 = 0x3f000000;
     F0 = F0 * F1;
     F0 = F0 + F1;                         // 0 .. 1
+    R1 = FREEFX_T_XYPHA;
+    COMP(R6, R1);
+    IF EQ R0 = R8;                        // XY PHASER: EDIT1 is the place itself
     R1 = 0x40a00000;
     F2 = F0 * F1;
     DK_EXP2(F0, F2, R3, F4, R1, F1);
@@ -593,6 +602,7 @@ _ffx_deci_end: NOP;
 
 // ---- EQ ----
 _ffx_eq:
+    DM(S_H, I5) = R6;
     R5 = 0x40a14514;                    // (127 e - 64) / 63 * 2.5
     R6 = 0x40228a29;
     F2 = F8 * F5;
@@ -644,6 +654,10 @@ _ffx_eq:
         R0 = DM(I0, M6);
         R0 = DM(I1, M6);
 _ffx_eq_end: NOP;
+    R6 = DM(S_H, I5);
+    R0 = FREEFX_T_TUBEEQ;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_tube;
     JUMP _ffx_limit;
 
 // ---- LPF and HPF (R6 = the type) ----
@@ -706,11 +720,32 @@ _ffx_filter_side: NOP;
 
 // ---- REVERB: mono in, two diffusers, four lines with a Hadamard mix ----
 _ffx_reverb:
-    R1 = 0xc0a00000;
+    R7 = 0x3f800000;                         // the dry part
+    R1 = 0xc0a00000;                        // 1 / T = 2^(-5 e1) / 0.3 s
+    R10 = 0xba356bff;
+    R11 = 0x3f19999a;                        // damping, about 7 kHz
+    R0 = FREEFX_T_REVERB;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_rv_go;
+    R1 = 0xc0400000;                        // HALL 1 .. 8 s
+    R10 = 0xb959b4cb;
+    R11 = 0x3eb33333;
+    R0 = FREEFX_T_HALL;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_rv_go;
+    R10 = 0xbab56bff;         // ROOM 0.15 .. 1.2 s
+    R11 = 0x3f4ccccd;
+    R0 = FREEFX_T_ROOM;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_rv_go;
+    R10 = 0xb9b56bff;          // WET 0.6 .. 4.8 s, the dry part goes as EDIT2 rises
+    R11 = 0x3f000000;
+    F7 = F7 - F9;
+_ffx_rv_go:
+    DM(S_DRY, I5) = R7;
     F2 = F8 * F1;
-    DK_EXP2(F0, F2, R3, F4, R1, F1);      // 1 / T = 2^(-5 e1) / 0.3 s
-    R1 = 0xba356bf7;
-    F10 = F0 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    F10 = F0 * F10;
     FFX_RV_GAIN(0x45005000, 20);
     FFX_RV_GAIN(0x45261000, 21);
     FFX_RV_GAIN(0x45483000, 22);
@@ -720,7 +755,6 @@ _ffx_reverb:
     R12 = R0 + R1;
     R14 = 16383;
     R15 = DM(S_W, I5);
-    R11 = 0x3f19999a;                          // damping, about 7 kHz
     R13 = 0x3f19999a;
     LCNTR = DK_BLOCK, DO _ffx_reverb_end UNTIL LCE;
         R5 = DM(0, I0);
@@ -737,11 +771,14 @@ _ffx_reverb:
         F0 = F6 - F8;                     // the two sides
         F0 = F0 * F9;
         R1 = DM(0, I0);
+        R2 = DM(S_DRY, I5);
+        F1 = F1 * F2;
         F1 = F0 + F1;
         DM(0, I1) = R1;
         F0 = F7 - F10;
         F0 = F0 * F9;
         R1 = DM(32, I0);
+        F1 = F1 * F2;
         F1 = F0 + F1;
         DM(32, I1) = R1;
         F1 = F6 + F7;                     // the Hadamard mix, halved
@@ -1151,6 +1188,7 @@ _ffx_note_still:
         F5 = F5 + F0;
         F0 = F8 * F9;
         F6 = F6 + F0;
+        CALL _ffx_note_tone;
         R0 = 0x46800000;
         F5 = F5 * F0;
         F6 = F6 * F0;
@@ -1253,6 +1291,749 @@ _ffx_grain_end: NOP;
     DM(S_D, I5) = R15;
     JUMP _ffx_limit;
 
+// ==== The second set: the master effects of the later groovebox that the first set lacks, and its filter models ====
+// R6 = the type, 16 .. 47. Types 34 .. 47 are the filter models.
+#define FFX_IS(N, LABEL) \
+    R0 = N; \
+    COMP(R6, R0); \
+    IF EQ JUMP LABEL
+
+_ffx_more:
+    R0 = FREEFX_T_MODELS;
+    COMP(R6, R0);
+    IF GE JUMP _ffx_model;
+    FFX_IS(FREEFX_T_TAPE, _ffx_note);
+    FFX_IS(FREEFX_T_HPDLY, _ffx_note);
+    FFX_IS(FREEFX_T_HALL, _ffx_reverb);
+    FFX_IS(FREEFX_T_ROOM, _ffx_reverb);
+    FFX_IS(FREEFX_T_WET, _ffx_reverb);
+    FFX_IS(FREEFX_T_LOOP, _ffx_tape);
+    FFX_IS(FREEFX_T_PITCHLOOP, _ffx_tape);
+    FFX_IS(FREEFX_T_STEP, _ffx_tape);
+    FFX_IS(FREEFX_T_VINYL, _ffx_tape);
+    FFX_IS(FREEFX_T_SLICER, _ffx_gate);
+    FFX_IS(FREEFX_T_PAN, _ffx_gate);
+    FFX_IS(FREEFX_T_JAG, _ffx_jag);
+    FFX_IS(FREEFX_T_WAH, _ffx_wah);
+    FFX_IS(FREEFX_T_BANDPLUS, _ffx_model);
+    FFX_IS(FREEFX_T_TUBEEQ, _ffx_eq);
+    FFX_IS(FREEFX_T_LIMIT, _ffx_limiter);
+    FFX_IS(FREEFX_T_XYPHA, _ffx_phaser);
+// XY FLANGER: EDIT1 is the delay itself, 600 2^(-6 e1) samples, feedback 0.85 e2
+    R1 = 0xc0c00000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x44160000;
+    F10 = F0 * F1;
+    R11 = R10;
+    R1 = 0x3f59999a;
+    F7 = F9 * F1;
+    R5 = 0x3f333333;
+    R0 = 0;
+    DM(S_E, I5) = R0;
+    JUMP _ffx_delay;
+
+// What TAPE DELAY and HIGH PASS DELAY do to a sample pair F5, F6 before the line takes it. F13 = 1 / M. Keeps R5, R6, R8, R9, R11 - R15.
+_ffx_note_tone:
+    R0 = DM(S_H, I5);
+    R1 = FREEFX_T_TAPE;
+    COMP(R0, R1);
+    IF LT JUMP _ffx_note_plain;
+    R2 = 0x3e99999a;                        // the one-pole, its step grown by M so that the cutoff stays
+    R3 = 0x3d4ccccd;
+    IF GT R2 = R3;
+    F3 = FLOAT R11;
+    F2 = F2 * F3;
+    R3 = 0x3f666666;
+    F2 = MIN(F2, F3);
+    R3 = DM(S_LP_L, I5);
+    F4 = F5 - F3;
+    F4 = F4 * F2;
+    F3 = F3 + F4;
+    DM(S_LP_L, I5) = R3;
+    R4 = DM(S_LP_R, I5);
+    F7 = F6 - F4;
+    F7 = F7 * F2;
+    F4 = F4 + F7;
+    DM(S_LP_R, I5) = R4;
+    F2 = F5 - F3;
+    F7 = F6 - F4;
+    COMP(R0, R1);
+    IF GT R3 = R2;                        // HIGH PASS DELAY takes the rest
+    IF GT R4 = R7;
+    R5 = R3;
+    R6 = R4;
+_ffx_note_plain:
+    RTS;
+
+// ---- LOOPER, PITCH LOOPER, STEP SHIFTER, VINYL BREAK: a stereo tape of 16384 pairs at half the rate (0.68 s), one pair of 16-bit samples a word ----
+// R7 = what the read head does: 0 follows the input (dry), 1 loops the last N pairs at speed F13 (the tape stands), 2 falls behind (VINYL), 3 steps.
+_ffx_tape:
+    DM(S_H, I5) = R6;
+    CALL _ffx_quarter;
+    R0 = 0x3f000000;
+    F10 = F10 * F0;                       // a quarter note in pairs
+    R0 = DM(S_H, I5);
+    R6 = R0;
+    FFX_IS(FREEFX_T_VINYL, _ffx_t_vinyl);
+    FFX_IS(FREEFX_T_STEP, _ffx_t_step);
+    R0 = DM(FREEFX_EDIT1_WORD, I3);       // the loopers: EDIT1 the length
+    R1 = _ffx_loops;
+    CALL _ffx_pick;
+    F10 = F10 * F0;
+    R1 = 0x467a0000;
+    R2 = 0x3f000000;
+    LCNTR = 2, DO _ffx_t_fold UNTIL LCE;
+        F3 = F10 * F2;
+        COMP(F10, F1);
+        IF GT R10 = R3;
+        NOP;
+_ffx_t_fold: NOP;
+    R13 = 0x3f800000;
+    R7 = 1;
+    FFX_IS(FREEFX_T_PITCHLOOP, _ffx_t_pitch);
+    R1 = 0x3f000000;                         // LOOPER: EDIT2 from the middle up holds the loop
+    R2 = 0;
+    COMP(F9, F1);
+    IF LT R7 = R2;
+    JUMP _ffx_t_go;
+_ffx_t_pitch:                             // PITCH LOOPER: EDIT2 0 is dry, then 2^(-1 + 2 e2) of the speed
+    F2 = F9 + F9;
+    F2 = F2 - F13;
+    DK_EXP2(F13, F2, R3, F4, R1, F1);
+    R1 = 0x3d23d70a;
+    R2 = 0;
+    COMP(F9, F1);
+    IF LT R7 = R2;
+    JUMP _ffx_t_go;
+_ffx_t_vinyl:                             // the platter brakes to 1 - e1; EDIT2 makes it heavier
+    R1 = 0xc0e00000;
+    F2 = F9 * F1;
+    R1 = 0xc0400000;
+    F2 = F2 + F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3f800000;
+    F2 = F1 - F8;                         // the speed to reach
+    R3 = DM(S_E, I5);                     // how much it has lost
+    F3 = F1 - F3;
+    F2 = F2 - F3;
+    F2 = F2 * F0;
+    F13 = F3 + F2;
+    F3 = F1 - F13;
+    DM(S_E, I5) = R3;
+    R7 = 2;
+    R0 = 0x3ca3d70a;
+    R1 = 0;
+    COMP(F8, F0);
+    IF LT R7 = R1;                        // released: the input again, at once
+    IF LT R13 = R1;
+    IF LT JUMP _ffx_t_release;
+    JUMP _ffx_t_go;
+_ffx_t_release:
+    DM(S_E, I5) = R1;
+    DM(S_D, I5) = R1;
+    JUMP _ffx_t_go;
+_ffx_t_step:                              // the sixteenths of the last beat in one of eight orders (EDIT1), balance EDIT2
+    R0 = 0x3e800000;
+    F13 = F10 * F0;                       // a sixteenth in pairs
+    R1 = 0x457a0000;
+    F13 = MIN(F13, F1);
+    R1 = 0x40fff7cf;
+    F0 = F8 * F1;
+    R0 = TRUNC F0;
+    R0 = LSHIFT R0 BY 4;
+    R1 = _ffx_steps;
+    R0 = R0 + R1;
+    DM(S_F, I5) = R0;
+    R7 = 3;
+_ffx_t_go:
+    R0 = DM(S_G, I5);                     // the head's last job: a new one starts at the input
+    DM(S_G, I5) = R7;
+    COMP(R0, R7);
+    IF EQ JUMP _ffx_t_kept;
+    R0 = 0;
+    DM(S_D, I5) = R0;
+    DM(S_A, I5) = R0;
+    DM(S_B, I5) = R0;
+_ffx_t_kept:
+    R15 = DM(S_W, I5);
+    R14 = 16383;
+    R0 = I5;
+    R1 = S_RING_L_B;
+    R12 = R0 + R1;
+    R8 = DM(S_D, I5);                     // the place in the loop, the lag or the place in the step
+    LCNTR = DK_BLOCK, DO _ffx_tape_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R6 = DM(32, I0);
+        R0 = DM(S_TICK, I5);              // 0, 1: the first or the second sample of a pair
+        R1 = 1;
+        R0 = R0 XOR R1;
+        DM(S_TICK, I5) = R0;
+        IF EQ JUMP _ffx_t_second;
+        DM(S_ACC_L, I5) = R5;
+        DM(S_ACC_R, I5) = R6;
+        R0 = DM(S_CUR_L, I5);             // half way between the last pair and this one
+        R1 = DM(S_PREV_L, I5);
+        F2 = F0 + F1;
+        R0 = DM(S_CUR_R, I5);
+        R1 = DM(S_PREV_R, I5);
+        F3 = F0 + F1;
+        R0 = 0x3f000000;
+        F2 = F2 * F0;
+        F3 = F3 * F0;
+        JUMP _ffx_t_out;
+_ffx_t_second:
+        R0 = 1;
+        COMP(R7, R0);
+        IF EQ JUMP _ffx_t_read;           // a held loop does not record
+        R0 = DM(S_ACC_L, I5);
+        F0 = F0 + F5;
+        R1 = 0x46000000;                  // half the sum, 16384 a unit
+        F0 = F0 * F1;
+        R2 = 0x46fffe00;
+        F0 = CLIP F0 BY F2;
+        R3 = TRUNC F0;
+        R3 = LSHIFT R3 BY 16;
+        R0 = DM(S_ACC_R, I5);
+        F0 = F0 + F6;
+        F0 = F0 * F1;
+        F0 = CLIP F0 BY F2;
+        R0 = TRUNC F0;
+        R1 = 0xffff;
+        R0 = R0 AND R1;
+        R3 = R3 OR R0;
+        R0 = LSHIFT R15 BY 2;
+        R0 = R0 + R12;
+        I4 = R0;
+        DM(0, I4) = R3;
+        R1 = 1;
+        R0 = R15 + R1;
+        R15 = R0 AND R14;
+        R0 = DM(S_COUNT, I5);
+        R0 = R0 + R1;
+        R0 = MIN(R0, R14);
+        DM(S_COUNT, I5) = R0;
+_ffx_t_read:
+        R9 = 0x3f800000;                     // the gain
+        R4 = 0x40000000;                     // the lag behind the last pair written, in pairs
+        R0 = 2;
+        COMP(R7, R0);
+        IF EQ JUMP _ffx_t_lag;
+        IF GT JUMP _ffx_t_stepping;
+        R0 = 0;
+        COMP(R7, R0);
+        IF EQ JUMP _ffx_t_head;
+        F4 = F10 - F8;                    // the loop: from N pairs back up to the last
+        F4 = F4 + F9;
+        F1 = F10 - F8;                    // 32 pairs of fade at both ends
+        F1 = MIN(F1, F8);
+        R0 = 0x3d000000;
+        F1 = F1 * F0;
+        F9 = MIN(F1, F9);
+        F8 = F8 + F13;
+        F0 = F8 - F10;
+        COMP(F8, F10);
+        IF GE R8 = R0;
+        JUMP _ffx_t_head;
+_ffx_t_lag:                               // VINYL: the lag grows by what the speed lacks; under a quarter of the speed it fades
+        F0 = F9 - F13;
+        F8 = F8 + F0;
+        R0 = 0x467a0000;
+        F8 = MIN(F8, F0);
+        R0 = 0x40000000;
+        F4 = F8 + F0;
+        F1 = F13 * F0;
+        F1 = F1 + F1;
+        F9 = MIN(F1, F9);
+        JUMP _ffx_t_head;
+_ffx_t_stepping:                          // STEP: F8 = the place in the sixteenth, S_A = which one
+        F8 = F8 + F9;
+        R0 = DM(S_A, I5);
+        R1 = 1;
+        R1 = R0 + R1;
+        R2 = 3;
+        R1 = R1 AND R2;
+        F2 = F8 - F13;
+        COMP(F8, F13);
+        IF GE R8 = R2;
+        IF GE R0 = R1;
+        DM(S_A, I5) = R0;
+        R1 = DM(S_F, I5);
+        R0 = LSHIFT R0 BY 2;
+        R0 = R0 + R1;
+        I4 = R0;
+        R0 = DM(0, I4);
+        F4 = F0 * F13;
+        R1 = 0x40000000;
+        F4 = F4 + F1;
+        F1 = F13 - F8;
+        F1 = MIN(F1, F8);
+        R0 = 0x3d000000;
+        F1 = F1 * F0;
+        F1 = MAX(F1, F0);
+        F9 = MIN(F1, F9);
+_ffx_t_head:                              // the pair F4 back, interpolated
+        R0 = DM(S_CUR_L, I5);
+        DM(S_PREV_L, I5) = R0;
+        R0 = DM(S_CUR_R, I5);
+        DM(S_PREV_R, I5) = R0;
+        R1 = TRUNC F4;
+        F0 = FLOAT R1;
+        F4 = F4 - F0;
+        R0 = DM(S_COUNT, I5);             // nothing there yet: silence
+        COMP(R0, R1);
+        R0 = 0;
+        IF LE R9 = R0;
+        R0 = 0x38800000;
+        F9 = F9 * F0;
+        FFX_PAIR(R2);
+        R3 = LSHIFT R2 BY 16;
+        R3 = ASHIFT R3 BY -16;
+        R2 = ASHIFT R2 BY -16;
+        F2 = FLOAT R2;
+        F3 = FLOAT R3;
+        R0 = 1;
+        R1 = R1 + R0;
+        R0 = R15 - R1;
+        R0 = R0 AND R14;
+        R0 = LSHIFT R0 BY 2;
+        R0 = R0 + R12;
+        I4 = R0;
+        R0 = DM(0, I4);
+        R1 = LSHIFT R0 BY 16;
+        R1 = ASHIFT R1 BY -16;
+        R0 = ASHIFT R0 BY -16;
+        F0 = FLOAT R0;
+        F1 = FLOAT R1;
+        F0 = F0 - F2;
+        F0 = F0 * F4;
+        F2 = F2 + F0;
+        F2 = F2 * F9;
+        F1 = F1 - F3;
+        F1 = F1 * F4;
+        F3 = F3 + F1;
+        F3 = F3 * F9;
+        DM(S_CUR_L, I5) = R2;
+        DM(S_CUR_R, I5) = R3;
+        R2 = DM(S_PREV_L, I5);            // this sample is the last pair: the line between them runs to the next one
+        R3 = DM(S_PREV_R, I5);
+_ffx_t_out:
+        R0 = 0;
+        COMP(R7, R0);
+        IF EQ R2 = R5;                    // the head follows the input
+        IF EQ R3 = R6;
+        R0 = 3;
+        COMP(R7, R0);
+        IF NE JUMP _ffx_t_store;
+        R0 = DM(S_E2, I5);                // STEP SHIFTER: balance
+        F2 = F2 - F5;
+        F2 = F2 * F0;
+        F2 = F2 + F5;
+        F3 = F3 - F6;
+        F3 = F3 * F0;
+        F3 = F3 + F6;
+_ffx_t_store:
+        DM(0, I1) = R2;
+        DM(32, I1) = R3;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+        NOP;
+_ffx_tape_end: NOP;
+    DM(S_D, I5) = R8;
+    JUMP _ffx_delay_fix;
+
+// ---- SLICER: a gate on the tempo (EDIT1, _ffx_notes), half open, depth EDIT2. AUTO PAN: EDIT1 the rate as CHO/FLG, EDIT2 the depth ----
+_ffx_gate:
+    R7 = 0x3f800000;
+    R0 = FREEFX_T_PAN;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_g_pan;
+    CALL _ffx_quarter;
+    R0 = DM(FREEFX_EDIT1_WORD, I3);
+    R1 = _ffx_notes;
+    CALL _ffx_pick;
+    F1 = F10 * F0;                        // the step's length in samples
+    R3 = 0x42000000;
+    R4 = 0x40000000;
+    DK_DIV(F2, F3, F1, F4, F5, F6);
+    R0 = DM(S_PHASE, I5);
+    F2 = F2 + F0;
+    F3 = F2 - F7;
+    COMP(F2, F7);
+    IF GE R2 = R3;
+    F3 = F2 - F7;                         // a step shorter than a block would need two
+    COMP(F2, F7);
+    IF GE R2 = R3;
+    DM(S_PHASE, I5) = R2;
+    F13 = F7 - F9;
+    R1 = 0x3f000000;
+    COMP(F0, F1);
+    IF LT R13 = R7;                       // the open half
+    R14 = R13;
+    JUMP _ffx_g_go;
+_ffx_g_pan:
+    CALL _ffx_lfo;
+    R7 = 0x3f800000;
+    R1 = 0;
+    F2 = MAX(F0, F1);
+    F2 = F2 * F9;
+    F13 = F7 - F2;
+    F2 = -F0;
+    F2 = MAX(F2, F1);
+    F2 = F2 * F9;
+    F14 = F7 - F2;
+_ffx_g_go:                                // the gains F13 and F14, reached over the block
+    R10 = DM(S_A, I5);                    // kept as 1 - gain: the cleared state is open
+    R11 = DM(S_B, I5);
+    F0 = F7 - F13;
+    F1 = F7 - F14;
+    DM(S_A, I5) = R0;
+    DM(S_B, I5) = R1;
+    F10 = F7 - F10;
+    F11 = F7 - F11;
+    R2 = 0x3d000000;
+    F13 = F13 - F10;
+    F13 = F13 * F2;
+    F14 = F14 - F11;
+    F14 = F14 * F2;
+    LCNTR = DK_BLOCK, DO _ffx_gate_end UNTIL LCE;
+        F10 = F10 + F13;
+        F11 = F11 + F14;
+        R0 = DM(0, I0);
+        F0 = F0 * F10;
+        DM(0, I1) = R0;
+        R0 = DM(32, I0);
+        F0 = F0 * F11;
+        DM(32, I1) = R0;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+_ffx_gate_end: NOP;
+    JUMP _ffx_limit;
+
+// F0 = the peak of both sides of this block, or what is left of the last ones (S_C, falling by F11 a block)
+_ffx_peak:
+    R3 = 0;
+    I4 = I0;
+    LCNTR = DK_FX_BLOCK, DO _ffx_peak_end UNTIL LCE;
+        R0 = DM(I4, M6);
+        F0 = ABS F0;
+        F3 = MAX(F3, F0);
+        NOP;
+        NOP;
+_ffx_peak_end: NOP;
+    R0 = DM(S_C, I5);
+    F0 = F0 * F11;
+    F0 = MAX(F0, F3);
+    DM(S_C, I5) = R0;
+    RTS;
+
+// ---- LIMITER: 2^(4 e1) times the input, held under 2^(-3 (1 - e2)) ----
+_ffx_limiter:
+    R1 = 0x40800000;
+    F2 = F8 * F1;
+    DK_EXP2(F12, F2, R3, F4, R1, F1);
+    R1 = 0x40400000;
+    F2 = F9 * F1;
+    F2 = F2 - F1;
+    DK_EXP2(F13, F2, R3, F4, R1, F1);
+    R11 = 0x3f7eb852;
+    CALL _ffx_peak;
+    R1 = 0x38d1b717;
+    F2 = F0 + F1;
+    R4 = 0x40000000;
+    DK_DIV(F5, F13, F2, F4, F0, F1);
+    F5 = MIN(F5, F12);
+    R10 = DM(S_A, I5);                    // down at once, up over the block
+    F10 = MIN(F10, F5);
+    R0 = DM(S_B, I5);
+    R0 = PASS R0;
+    IF EQ R10 = R5;
+    R0 = 1;
+    DM(S_B, I5) = R0;
+    DM(S_A, I5) = R5;
+    F13 = F5 - F10;
+    R2 = 0x3d000000;
+    F13 = F13 * F2;
+    R11 = R10;
+    R14 = R13;
+    LCNTR = DK_BLOCK, DO _ffx_limiter_end UNTIL LCE;
+        F10 = F10 + F13;
+        NOP;
+        R0 = DM(0, I0);
+        F0 = F0 * F10;
+        DM(0, I1) = R0;
+        R0 = DM(32, I0);
+        F0 = F0 * F10;
+        DM(32, I1) = R0;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+_ffx_limiter_end: NOP;
+    JUMP _ffx_limit;
+
+// ---- JAG FILTER: a low pass that jumps to another place on every sixteenth, within e2 around e1 ----
+_ffx_jag:
+    CALL _ffx_quarter;
+    R0 = 0x3e800000;
+    F1 = F10 * F0;
+    R3 = 0x42000000;
+    R4 = 0x40000000;
+    DK_DIV(F2, F3, F1, F4, F5, F6);
+    R0 = DM(S_PHASE, I5);
+    F2 = F2 + F0;
+    R1 = 0x3f800000;
+    F3 = F2 - F1;
+    COMP(F2, F1);
+    IF LT JUMP _ffx_jag_held;
+    R2 = R3;
+    R0 = DM(S_D, I5);                     // the next number of a 32-bit sequence
+    R4 = 0x41a7;
+    R0 = R0 * R4 (SSI);
+    R4 = 0x3039;
+    R0 = R0 + R4;
+    DM(S_D, I5) = R0;
+    R0 = LSHIFT R0 BY -1;
+    R4 = 0x3fffffff;
+    R0 = R0 AND R4;
+    F0 = FLOAT R0;
+    R4 = 0x30800000;
+    F0 = F0 * F4;
+    R4 = 0x3f000000;
+    F0 = F0 - F4;
+    DM(S_C, I5) = R0;
+_ffx_jag_held:
+    DM(S_PHASE, I5) = R2;
+    R0 = DM(S_C, I5);
+    F0 = F0 * F9;
+    F8 = F8 + F0;
+    R1 = 0;
+    F8 = MAX(F8, F1);
+    R1 = 0x3f800000;
+    F8 = MIN(F8, F1);
+    R9 = 0x3f333333;
+    R6 = FREEFX_T_LPF;
+    JUMP _ffx_filter;
+
+// ---- TOUCH WAH: a resonant band that the level opens: e1 its rest, e2 how far ----
+_ffx_wah:
+    R11 = 0x3f7c28f6;
+    CALL _ffx_peak;
+    F0 = F0 + F0;
+    R1 = 0x3f800000;
+    F0 = MIN(F0, F1);
+    F0 = F0 * F9;
+    R2 = DM(S_D, I5);                     // an eighth of the way a block
+    F0 = F0 - F2;
+    R3 = 0x3e000000;
+    F0 = F0 * F3;
+    F0 = F2 + F0;
+    DM(S_D, I5) = R0;
+    R1 = 0x3f19999a;
+    F0 = F0 * F1;
+    R1 = 0x3f19999a;
+    F8 = F8 * F1;
+    R1 = 0x3e4ccccd;
+    F8 = F8 + F1;
+    F8 = F8 + F0;
+    R1 = 0x3f800000;
+    F8 = MIN(F8, F1);
+    R9 = 0x3f400000;
+
+// ---- BAND PLUS and the filter models, from the rows of _ffx_models: the tap (0 low, 1 high, 2 band), the second stage (0 none, 1 one pole, 2 two
+// poles), 1 / Q without resonance, what resonance takes from it, the drive, the dry part ----
+_ffx_model:
+    FFX_IS(FREEFX_T_WAH, _ffx_m_wah);
+    FFX_IS(FREEFX_T_BANDPLUS, _ffx_m_plus);
+    R0 = FREEFX_T_MODELS;
+    R0 = R6 - R0;
+    JUMP _ffx_m_row;
+_ffx_m_wah:
+    R0 = 14;
+    JUMP _ffx_m_row;
+_ffx_m_plus:
+    R0 = 15;
+_ffx_m_row:
+    R1 = R0 + R0;
+    R0 = R0 + R1;
+    R0 = LSHIFT R0 BY 3;                  // 24 bytes a row
+    R1 = _ffx_models;
+    R0 = R0 + R1;
+    I2 = R0;
+    R1 = 0x41100000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3a23d70a;
+    F2 = F0 * F1;
+    DK_TAN(F7, F2, F3, F4, F5, R1, F1);   // g
+    R0 = DM(2, I2);
+    R1 = DM(3, I2);
+    F1 = F1 * F9;
+    F8 = F0 - F1;                         // k
+    F0 = F7 + F8;
+    F0 = F0 * F7;
+    R1 = 0x3f800000;
+    F2 = F0 + F1;
+    R4 = 0x40000000;
+    DK_RECIP(F10, F2, F4, F0);            // a1, a2, a3 of the first stage
+    F11 = F10 * F7;
+    F12 = F11 * F7;
+    R9 = 0x3fb50481;                      // the second stage, Butterworth
+    F0 = F7 + F9;
+    F0 = F0 * F7;
+    R1 = 0x3f800000;
+    F2 = F0 + F1;
+    DK_RECIP(F13, F2, F4, F0);
+    F14 = F13 * F7;
+    F15 = F14 * F7;
+    R0 = 0x3f800000;                         // the one pole: g / (1 + g)
+    F1 = F0 + F7;
+    DK_DIV(F2, F7, F1, F4, F3, F5);
+    DM(S_A, I5) = R2;
+    DM(S_B, I5) = R8;                     // k
+    R0 = DM(4, I2);
+    R1 = R0;
+    R2 = 0x3f800000;
+    DK_DIV(F3, F2, F1, F4, F5, F6);
+    DM(S_C, I5) = R3;                     // 1 / drive
+    I3 = I5;
+    R0 = DM(0, I3);
+    LCNTR = 2, DO _ffx_model_side UNTIL LCE;
+        LCNTR = DK_BLOCK, DO _ffx_model_end UNTIL LCE;
+            R5 = DM(0, I0);
+            DM(S_D, I5) = R5;
+            R0 = DM(4, I2);               // the drive: x - 4 / 27 x^3 of the driven input, clipped at 1.5: steep 1, peak 1
+            F5 = F5 * F0;
+            R1 = 0x3fc00000;
+            F5 = CLIP F5 BY F1;
+            F1 = F5 * F5;
+            F1 = F1 * F5;
+            R2 = 0x3e17b426;
+            F1 = F1 * F2;
+            F5 = F5 - F1;
+            R1 = DM(S_C, I5);
+            F5 = F5 * F1;
+            R6 = DM(40, I3);              // ic1, ic2
+            R7 = DM(41, I3);
+            F3 = F5 - F7;
+            F0 = F10 * F6;
+            F1 = F11 * F3;
+            F2 = F0 + F1;                 // the band
+            F0 = F11 * F6;
+            F1 = F12 * F3;
+            F0 = F0 + F1;
+            F3 = F0 + F7;                 // the low
+            F0 = F2 + F2;
+            F6 = F0 - F6;
+            R1 = 0x40800000;                 // the resonance stays within the part
+            F6 = CLIP F6 BY F1;
+            F0 = F3 + F3;
+            F7 = F0 - F7;
+            F7 = CLIP F7 BY F1;
+            DM(40, I3) = R6;
+            DM(41, I3) = R7;
+            R0 = DM(S_B, I5);
+            F4 = F2 * F0;                 // the band, 1 at its peak
+            F1 = F5 - F4;
+            F1 = F1 - F3;                 // the high
+            R0 = DM(0, I2);
+            R2 = 1;
+            COMP(R0, R2);
+            IF EQ R3 = R1;
+            IF GT R3 = R4;                // F3 = the first stage's output
+            R0 = DM(1, I2);
+            R0 = PASS R0;
+            IF EQ JUMP _ffx_model_out;
+            R2 = 1;
+            COMP(R0, R2);
+            IF GT JUMP _ffx_model_two;
+            R6 = DM(42, I3);              // one pole (trapezoidal): v = (x - s) g / (1 + g), low = v + s
+            R0 = DM(S_A, I5);
+            F1 = F3 - F6;
+            F1 = F1 * F0;
+            F2 = F1 + F6;
+            F6 = F2 + F1;
+            DM(42, I3) = R6;
+            F1 = F3 - F2;
+            R0 = DM(0, I2);
+            R3 = R2;
+            R2 = 1;
+            COMP(R0, R2);
+            IF EQ R3 = R1;
+            JUMP _ffx_model_out;
+_ffx_model_two:
+            R6 = DM(42, I3);
+            R7 = DM(43, I3);
+            R5 = R3;
+            F3 = F5 - F7;
+            F0 = F13 * F6;
+            F1 = F14 * F3;
+            F2 = F0 + F1;
+            F0 = F14 * F6;
+            F1 = F15 * F3;
+            F0 = F0 + F1;
+            F3 = F0 + F7;
+            F0 = F2 + F2;
+            F6 = F0 - F6;
+            F0 = F3 + F3;
+            F7 = F0 - F7;
+            DM(42, I3) = R6;
+            DM(43, I3) = R7;
+            F4 = F2 * F9;
+            F1 = F5 - F4;
+            F1 = F1 - F3;
+            R0 = DM(0, I2);
+            R2 = 1;
+            COMP(R0, R2);
+            IF EQ R3 = R1;
+            IF GT R3 = R4;
+_ffx_model_out:
+            R0 = DM(5, I2);
+            R1 = DM(S_D, I5);
+            F1 = F1 * F0;
+            F3 = F3 + F1;
+            DM(I1, M6) = R3;
+            R0 = DM(I0, M6);
+            NOP;
+            NOP;
+_ffx_model_end: NOP;
+        R0 = I3;                          // the right side's states
+        R1 = 16;
+        R0 = R0 + R1;
+        I3 = R0;
+        NOP;
+        NOP;
+_ffx_model_side: NOP;
+    JUMP _ffx_done;
+
+// ---- TUBE EQ: the EQ's output (I1 is one side in) through 4 / 3 tanh(x + 0.15) without its offset ----
+_ffx_tube:
+    R0 = I1;
+    R1 = 128;
+    R0 = R0 - R1;
+    I4 = R0;
+    R10 = 0x40400000;
+    R12 = 0x41d80000;
+    R13 = 0x41100000;
+    R14 = 0x40000000;
+    R15 = 0x3e19999a;
+    R9 = 0x3faaa993;
+    R8 = 0x3e4b7093;
+    LCNTR = DK_FX_BLOCK, DO _ffx_tube_end UNTIL LCE;
+        R0 = DM(0, I4);
+        F0 = F0 + F15;
+        F0 = CLIP F0 BY F10;
+        F1 = F0 * F0;
+        F2 = F1 + F12;
+        F0 = F0 * F2;
+        F1 = F1 * F13;
+        F1 = F1 + F12;
+        DK_RECIP(F2, F1, F14, F3);
+        F0 = F0 * F2;
+        F0 = F0 * F9;
+        F0 = F0 - F8;
+        NOP;
+_ffx_tube_end: DM(I4, M6) = R0;
+    JUMP _ffx_limit;
+
 // F0 = the entry of the 16-word table at R1 that the knob value F0 (0 .. 1) picks, eight knob steps an entry.
 _ffx_pick:
     R2 = 0x417e0000;
@@ -1330,6 +2111,12 @@ _ffx_lfo:
     0x43870000, 0x450f2000, 0x453c2000,
     0x440e8000, 0x44520000, 0x4516a000,
     0x43960000, 0x44598000, 0x450c0000;
+// The loopers: the length in quarter notes, 1/1 .. 1/64 (one that does not fit plays at half its length).
+.VAR _ffx_loops[16] = 0x40800000, 0x40400000, 0x40000000, 0x3fc00000, 0x3faaaaab, 0x3f800000, 0x3f400000, 0x3f2aaaab, 0x3f000000, 0x3ec00000, 0x3eaaaaab, 0x3e800000, 0x3e2aaaab, 0x3e000000, 0x3daaaaab, 0x3d800000;
+// STEP SHIFTER: how many sixteenths back each of the four plays, eight orders.
+.VAR _ffx_steps[32] = 0x00000000, 0x3f800000, 0x40000000, 0x40400000, 0x00000000, 0x3f800000, 0x00000000, 0x3f800000, 0x00000000, 0x00000000, 0x3f800000, 0x40000000, 0x00000000, 0x3f800000, 0x3f800000, 0x40400000, 0x40000000, 0x00000000, 0x40000000, 0x00000000, 0x00000000, 0x40000000, 0x3f800000, 0x40400000, 0x40400000, 0x40000000, 0x3f800000, 0x00000000, 0x3f800000, 0x40400000, 0x00000000, 0x40000000;
+// The filter models: LPF MS MG P5 OB ACID, HPF MS P5 OB ACID, BPF and BPF MS P5 OB ACID, then TOUCH WAH and BAND PLUS (tap, stage 2, k, its fall, drive, dry).
+.VAR _ffx_models[96] = 0, 0, 0x40000000, 0x3ff70a3d, 0x40400000, 0x00000000, 0, 2, 0x3fe66666, 0x3fd47ae1, 0x3f800000, 0x00000000, 0, 2, 0x3fcccccd, 0x3fc28f5c, 0x3fa66666, 0x00000000, 0, 0, 0x3fcccccd, 0x3fb33333, 0x3f800000, 0x00000000, 0, 1, 0x3ff33333, 0x3fee147b, 0x40000000, 0x00000000, 1, 0, 0x40000000, 0x3ff70a3d, 0x40400000, 0x00000000, 1, 2, 0x3fcccccd, 0x3fc28f5c, 0x3fa66666, 0x00000000, 1, 0, 0x3fcccccd, 0x3fb33333, 0x3f800000, 0x00000000, 1, 1, 0x3ff33333, 0x3fee147b, 0x40000000, 0x00000000, 2, 0, 0x40000000, 0x3fe66666, 0x3f800000, 0x00000000, 2, 0, 0x40000000, 0x3ff70a3d, 0x40400000, 0x00000000, 2, 2, 0x3fcccccd, 0x3fc28f5c, 0x3fa66666, 0x00000000, 2, 0, 0x3fb33333, 0x3f99999a, 0x3f800000, 0x00000000, 2, 1, 0x3ff33333, 0x3fee147b, 0x40000000, 0x00000000, 2, 0, 0x3f800000, 0x3f8ccccd, 0x3f800000, 0x3e19999a, 2, 0, 0x3fcccccd, 0x3fb33333, 0x3f800000, 0x3f800000;
 // dk_fx_desc: magic, contract, n_params, state_bytes, max_call_depth, stack_bytes.
 .GLOBAL _freefx_desc;
 .VAR _freefx_desc = DK_FX_MAGIC;

@@ -6,7 +6,7 @@
         {
           "default": 14,
           "display": 0,
-          "max": 15.875,
+          "max": 63.5,
           "min": 0,
           "name": "Type",
           "short": "TYPE"
