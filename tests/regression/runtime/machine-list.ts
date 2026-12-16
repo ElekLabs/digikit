@@ -1,4 +1,5 @@
-import { type DkSession, type FirmwareView, type RuntimeEvent } from '@digi/dk-session';
+import { type FirmwareView } from '@digi/dk-session';
+import { viewChanged, type ViewWatch } from '@digi/test-support/rig/runtime-views';
 import {
   confirming,
   machineListFacts,
@@ -9,7 +10,6 @@ import {
   word,
 } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
-import type { Until } from './ui.ts';
 import { deviceProfile, portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
@@ -20,39 +20,7 @@ import { stableFrameHash, type Rt } from './panel-waits.ts';
  * never names a device. Needs the debug module's view observer; a device whose file has no table throws before any key is sent.
  */
 
-/** An armed view observer: the generation of its VIEW_CHANGED events and its current snapshot. */
-export interface ViewWatch {
-  generation: number;
-  current(): Promise<FirmwareView>;
-}
-
-/** The watch of the observer that `withViewObserver` armed (`generation` is its second callback argument). */
-export function viewWatch(dk: Pick<DkSession, 'viewObserver'>, generation: number): ViewWatch {
-  return {
-    generation,
-    async current() {
-      const snapshot = (await dk.viewObserver())?.snapshot;
-      if (!snapshot) throw new Error('the view observer has no snapshot');
-      return snapshot;
-    },
-  };
-}
-
-/** VIEW_CHANGED of this watch's generation whose arguments (old view, view, old class, class) satisfy `match`. */
-export function viewChanged(
-  watch: Pick<ViewWatch, 'generation'>,
-  match: (a: { oldView: number; view: number; oldClass: number; classId: number }) => boolean = () => true,
-  withinMs = 5000,
-): Until {
-  return {
-    event: 'VIEW_CHANGED',
-    withinMs,
-    match: (e: RuntimeEvent) => {
-      const [oldView, view, oldClass, classId, generation] = e.args as [number, number, number, number, number];
-      return generation === watch.generation && match({ oldView, view, oldClass, classId });
-    },
-  };
-}
+export { viewChanged, viewWatch, type ViewWatch } from '@digi/test-support/rig/runtime-views';
 
 function factsOf(rt: Rt): MachineListFacts {
   const device = rt.session.options.device as Device;

@@ -30,15 +30,17 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
     test: () => expect.getState().currentTestName,
     file: () => expect.getState().testPath,
   });
+  const listen = async (opts?: { fromBoot?: boolean }) => {
+    const events = new RuntimeEvents(dk, clock, { onWait: recordWait });
+    await events.listen(opts);
+    current = events;
+    return events;
+  };
+  const observer = new RuntimeViews(dk, session.options.device as Device, async () => current ?? (await listen()));
   return {
     ...ps,
     clock,
-    async listen(opts) {
-      const events = new RuntimeEvents(dk, clock, { onWait: recordWait });
-      await events.listen(opts);
-      current = events;
-      return events;
-    },
+    listen,
     ui: new Ui(
       Input.panel(session.client, clock, deviceKeys(session.options.device), { instrPerMs: MS }),
       clock,
@@ -46,7 +48,8 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
       recordWait,
       session,
       readStack ?? views,
-      new RuntimeViews(dk, session.options.device as Device),
+      observer,
     ),
+    views: observer,
   };
 }

@@ -28,6 +28,9 @@ export type Until =
 /** What identifies a view stack: the objects and classes, top first. */
 export const stackKey = (stack: StackView[]): string => stack.map((v) => `${v.view}:${v.vptr}`).join(',');
 
+/** The stack changed since before the input (a view opened, closed or replaced): a proxy for a view the device file does not name, read from guest memory without the debug module. */
+export const stackChanged = (now: StackView[], before: StackView[]): boolean => stackKey(now) !== stackKey(before);
+
 const untilKind = (until: Until): string =>
   'event' in until
     ? 'event'
@@ -41,8 +44,8 @@ const untilKind = (until: Until): string =>
             ? 'stack'
             : 'time';
 
-/** What a wait took before the input. */
-interface Before {
+/** What a wait took before the input: the view stack (for `stack`), the observer generation (for `view`). */
+export interface Before {
   stack?: StackView[];
   generation?: number;
 }
@@ -145,9 +148,8 @@ export class Ui {
   /** `before` is what `tap` and `turn` took before the input; a bare `wait({ view })` arms the observer now, so it waits for the next change, and a bare `wait({ stack })` reads the stack now. */
   async wait(until: Until, before?: Before): Promise<void> {
     if ('view' in until) {
-      const events = this.events();
-      if (!events) throw new Error('call rt.listen() before waiting on a view');
       const observer = this.observer!;
+      const events = await observer.events();
       const generation = (before ?? (await this.before(until))).generation!;
       await events.until('VIEW_CHANGED', observer.matchView(until.view, generation), {
         withinMs: until.withinMs ?? 5000,

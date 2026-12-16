@@ -1,6 +1,7 @@
 import type { DkSession, Clock, RuntimeEvents } from '@digi/dk-session';
 import type { Session } from './session.ts';
 import type { Ui } from '../rig/ui.ts';
+import type { RuntimeViews } from '../rig/runtime-views.ts';
 
 export interface PatchedSession {
   readonly session: Session;
@@ -15,6 +16,8 @@ export interface WaitApi {
   listen(opts?: { fromBoot?: boolean }): Promise<RuntimeEvents>;
   /** Panel inputs and the waits after them. */
   readonly ui: Ui;
+  /** The view observer and the named views of the device (digikit/debug on the card). */
+  readonly views: RuntimeViews;
 }
 
 export type TestRuntime = PatchedSession & WaitApi;

@@ -1,9 +1,9 @@
-import { encoder, renderShots, readTopMenuItems, viewStackFacts, type Device } from '@digi/test-support';
+import { encoder, renderShots, readTopMenuItems, viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
 import { withViewObserver } from '@digi/dk-session';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
-import { REDRAW, SETTLE, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
+import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -52,16 +52,17 @@ runtimeTests(
       rt.ui.tap(key, { until: settle ? { ms: settle, why: REDRAW } : { drained: true } });
     const frame = (tag: string) => shot(session, artifacts, tag);
     const facts = viewStackFacts(device);
-    if (!facts?.startTopVptr || !facts.settingsVptr) throw new Error(`${device} has no [ui] start_top_vptr and settings_vptr`);
-    const { startTopVptr, settingsVptr } = facts;
+    if (!facts) throw new Error(`${device} has no [ui] facts`);
+    const startTopVptr = viewClassOf(device, 'help_bubble');
     const events = await rt.listen({ fromBoot: true });
     await withViewObserver(dk, events, async (_base, generation) => {
       const watch = viewWatch(dk, generation);
       const changed = viewChanged(watch);
-      // a key that opens, closes or replaces a view: the firmware's VIEW_CHANGED ends the wait, then the new view's frame holds still
+      // a key that opens, closes or replaces a view: the firmware's VIEW_CHANGED ends the wait, then the screen shows the new view (the frame is no longer the old view's)
       const flip = async (key: string) => {
+        const old = await session.frameHash();
         await rt.ui.tap(key, { until: changed });
-        await stableFrameHash(rt);
+        await pollEmulated(session, () => session.frameHash(), (hash) => hash !== old, { emulatedMs: 10_000, message: `the screen did not change to the view that ${key} opened` });
       };
       let row = 0;
       const go = async (target: number) => {
@@ -75,7 +76,7 @@ runtimeTests(
       if ((await watch.current()).classId !== startTopVptr)
         await rt.ui.wait(viewChanged(watch, (a) => a.classId === startTopVptr, 30_000));
       // SETTINGS: the module's row is the last (the item count is read from the Menu object of the firmware)
-      await rt.ui.tap('SETTINGS', { until: viewChanged(watch, (a) => a.classId === settingsVptr) });
+      await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
       const readMem = emulatorRead(session);
       const rows = await readTopMenuItems(readMem, facts);
       for (let i = 0; i < rows; i++) await press('UP', 0);

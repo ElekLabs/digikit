@@ -1,8 +1,13 @@
 import { type RuntimeEvent } from '@digi/dk-session';
-import type { StackView } from '@digi/test-support';
-import { REDRAW, SETTLE, pickSine, viewChange, type Rt } from './panel-waits.ts';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { viewChanged, type ViewWatch } from '@digi/test-support/rig/runtime-views';
+import { REDRAW, SETTLE, pickSine, type Rt } from './panel-waits.ts';
 import { panelTurn } from './panel-ops.ts';
 import { ProjectLog, forSlot } from './project-log.ts';
+import { closeToMain, moveCursor } from './menu-cursor.ts';
+
+/** What the project flows need of a runtime: the panel and the view observer (digikit/debug on the card; a flow of a test without it fails before its first key). */
+type ProjectRt = Rt & Pick<TestRuntime, 'views'>;
 
 /**
  * Options of the project flows. `events`: with the project service loaded, the flow waits on its event (PROJECT_SAVED, PROJECT_LOADED) instead of a fixed time. `from`: the slot of the
@@ -16,60 +21,52 @@ export interface ProjectFlow {
 
 /**
  * The stock save and load dialogs stay up after the service's event (it is logged at the end of the firmware's work, before the dialog closes), and a dialog may close through an
- * intermediate view (progress, then done). `open` is the view stack taken before the key that opened the dialog: the dialog is closed once the stack is no deeper than `open`, so an
- * intermediate view (deeper) does not end the wait.
+ * intermediate view (progress, then done). The dialog is closed once the view that was on top before the key that opened it is the top view again (`open`, the observer's
+ * snapshot); an intermediate view above it does not end the wait.
  */
-const dialogCloses = (rt: Rt, open: StackView[], what: string): Promise<void> =>
+const dialogCloses = (rt: ProjectRt, watch: ViewWatch, open: number, what: string): Promise<void> =>
   rt.ui.wait({
-    view: (now) => now.length <= open.length,
+    state: () => watch.current(),
+    done: (top: { object: number }) => top.object === open,
     withinMs: 10_000,
-    what: `the ${what} dialog closes (view stack back to ${open.length} views or fewer)`,
+    what: `the ${what} dialog closes (the view that opened it is on top again)`,
   });
 
 /** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
 const DIALOG_MS = 2000;
 
-/** Move the list cursor from slot `from` to slot `to` with UP and DOWN (the lists do not wrap). */
-async function slotCursor(rt: Rt, from: number, to: number): Promise<void> {
-  for (let i = 0; i < Math.abs(to - from); i++) {
-    await rt.ui.tap(to > from ? 'DOWN' : 'UP', { until: { drained: true } });
-    await rt.ui.wait({ ms: 80, why: REDRAW });
-  }
+/**
+ * SETTINGS, PROJECT, then item `item` of it (0 LOAD PROJECT, 1 SAVE PROJECT AS, 2 MANAGE PROJECTS) opened. The PROJECT menu keeps its cursor between visits and does not wrap, so the
+ * cursor is moved to the row from wherever it stands. Returns the view of the item list (the observer's snapshot, once the list is on top).
+ */
+async function openProjectItem(rt: ProjectRt, item: number): Promise<void> {
+  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+  await rt.ui.tap('YES', { until: { view: 'project_menu' } }); // PROJECT
+  await moveCursor(rt, item);
+  const watch = await rt.views.watch();
+  const menu = await watch.current();
+  await rt.ui.tap('YES', { until: viewChanged(watch, (c) => c.oldView === menu.object && c.view !== menu.object) });
 }
 
-/**
- * SETTINGS, PROJECT, then item `item` of it (0 LOAD PROJECT, 1 SAVE PROJECT AS, 2 MANAGE PROJECTS) opened. The PROJECT menu keeps its cursor between visits and does not wrap, so
- * two UP presses first put it on LOAD PROJECT.
- */
-async function openProjectItem(rt: Rt, item: number): Promise<void> {
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  await rt.ui.tap('YES', { until: viewChange('PROJECT menu') }); // PROJECT
-  for (let i = 0; i < 2; i++) await rt.ui.tap('UP', { until: { ms: 200, why: REDRAW } });
-  for (let i = 0; i < item; i++) await rt.ui.tap('DOWN', { until: { ms: 200, why: REDRAW } });
-  await rt.ui.tap('YES', { until: viewChange('project item list') });
-}
+/** Move the list cursor to row `row` of the list on top (SAVE PROJECT AS and MANAGE PROJECTS list the 128 slots, so the row is the slot; LOAD PROJECT lists the saved ones). */
+const slotCursor = (rt: ProjectRt, row: number): Promise<void> => moveCursor(rt, row);
 
-/**
- * Leave a project list for the main screen: NO five times. Three reach the main screen from a list (list, PROJECT, SETTINGS); a message still shown after a paste takes one more;
- * a NO on the main screen does nothing, so the extra presses are safe.
- */
-async function leaveMenus(rt: Rt): Promise<void> {
-  for (let i = 0; i < 5; i++) await rt.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
-}
+/** Leave a project list for the main screen: NO until the top view is the main screen (a list, PROJECT, SETTINGS; a message still shown after a paste is one more). */
+const leaveMenus = (rt: ProjectRt): Promise<void> => closeToMain(rt);
 
 /**
  * In MANAGE PROJECTS (which always opens on the first slot, whatever the current project): open the command panel of `slot` (RIGHT) and take command `index` (0 CLEAR, 1 DELETE,
  * 2 RENAME, 3 LOAD FROM, 4 SAVE TO, 5 TOGGLE lock, 6 PURGE ALL). The panel stays open after a command; `closeManage` closes it (LEFT) and leaves the menus.
  */
-async function manage(rt: Rt, slot: number, index: number): Promise<void> {
+async function manage(rt: ProjectRt, slot: number, index: number): Promise<void> {
   await openProjectItem(rt, 2);
-  await slotCursor(rt, 0, slot);
+  await slotCursor(rt, slot);
   await rt.ui.tap('RIGHT', { until: { ms: 500, why: REDRAW } });
   for (let i = 0; i < index; i++) await rt.ui.tap('DOWN', { until: { ms: 200, why: REDRAW } });
   await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
 }
 
-async function closeManage(rt: Rt): Promise<void> {
+async function closeManage(rt: ProjectRt): Promise<void> {
   await rt.ui.tap('LEFT', { until: { ms: 300, why: REDRAW } });
   await leaveMenus(rt);
 }
@@ -80,7 +77,7 @@ async function closeManage(rt: Rt): Promise<void> {
  * With `events` the end is PROJECT_SAVED of that slot (the event is returned); without, a fixed wait.
  */
 export async function savePanelProject(
-  rt: Rt,
+  rt: ProjectRt,
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   // The stock save copies the 14.5 MB project on the main loop: about 3.2 s of emulated time without a heartbeat (measured, memcpy), over the default stall threshold. The action that causes the stall allows it, for the save only.
@@ -98,42 +95,77 @@ export async function savePanelProject(
 /** The emulated main-loop stall the stock project save may show (3.2 s measured, with margin). */
 const SAVE_STALL_MS = 4000;
 
-async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
+/** The key whose result is a project event: it ends when the service has logged `kind` of `slot` since `since`; the event is returned. */
+async function tapForEvent(
+  rt: ProjectRt,
+  key: string,
+  events: ProjectLog,
+  kind: 'PROJECT_SAVED' | 'PROJECT_LOADED',
+  slot: number,
+  since: number,
+): Promise<RuntimeEvent> {
+  let found: RuntimeEvent | undefined;
+  await rt.ui.tap(key, {
+    until: {
+      state: async () => {
+        await events.pump();
+        return (found = events.all(kind, forSlot(slot), since)[0]);
+      },
+      done: (e?: RuntimeEvent) => e !== undefined,
+      withinMs: 30_000,
+      what: `${kind} slot ${slot}`,
+    },
+  });
+  return found!;
+}
+
+async function saveProject(rt: ProjectRt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
-  const open = await rt.ui.stack(); // the stack the dialog returns to (viewlog: the save dialog is not deeper than the menu it was opened from, so a stack taken after the menu keys ends the wait early)
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
-  await rt.ui.tap('YES', { until: viewChange('slot list or confirmation') }); // the slot (opens the name editor), or the confirmation (saves)
-  await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save; or nothing on the main screen
-  if (events) {
-    const saved = await events.until('PROJECT_SAVED', forSlot(from), { since, what: `PROJECT_SAVED slot ${from}` });
-    await dialogCloses(rt, open, 'save');
-    return saved;
+  const watch = await rt.views.watch();
+  const main = await watch.current(); // the view the dialog returns to
+  await rt.ui.tap('SETTINGS', {
+    held: 'FUNC',
+    until: viewChanged(watch, (c) => c.oldView === main.object && c.view !== main.object),
+  });
+  // A project that has no slot yet gets the slot list: YES opens the name editor, YES saves. A project with a slot gets the confirmation: YES saves. The class of the view says which.
+  const confirm = (await watch.current()).classId === rt.views.classOf('confirm');
+  if (!confirm) await rt.ui.tap('YES', { until: { view: 'name_editor' } });
+  if (!events) {
+    // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
+    await rt.ui.tap('YES', { until: { ms: 3500, why: SETTLE } });
+    return undefined;
   }
-  // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
-  await rt.ui.wait({ ms: 3500, why: SETTLE });
-  return undefined;
+  const saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', from, since!);
+  await dialogCloses(rt, watch, main.object, 'save');
+  return saved;
 }
 
 /** Load slot 001 through SETTINGS; with `health` (default) check the session has no fault afterwards. With `events` the end is PROJECT_LOADED of slot 1. */
 export async function loadPanelProject(
-  rt: Rt,
+  rt: ProjectRt,
   { health = true, events }: { health?: boolean } & ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
-  const open = await rt.ui.stack(); // the stack the dialog returns to
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  // The SETTINGS list keeps its cursor between visits (viewlog: after SETTINGS > DIGIKIT the next YES opened DIGIKIT again and the YES after it MODULES, which takes no third). The lists do not wrap, so
-  // eight UP presses put it on PROJECT, the first row.
-  for (let i = 0; i < 8; i++) await rt.ui.tap('UP', { until: { drained: true } });
-  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
-  await rt.ui.tap('YES', { until: { drained: true } });
+  const watch = await rt.views.watch();
+  const main = await watch.current(); // the view the dialog returns to
+  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+  // The SETTINGS list keeps its cursor between visits, and the lists do not wrap: the cursor goes to PROJECT, the first row. Then PROJECT, LOAD PROJECT, the project and its confirmation.
+  await moveCursor(rt, 0);
+  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
+  await moveCursor(rt, 0);
+  const list = await watch.current();
+  await rt.ui.tap('YES', { until: viewChanged(watch, (c) => c.oldView === list.object && c.view !== list.object) });
+  const project = await watch.current();
+  await rt.ui.tap('YES', {
+    until: viewChanged(watch, (c) => c.oldView === project.object && c.view !== project.object),
+  });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.
   let loaded: RuntimeEvent | undefined;
   if (events) {
-    loaded = await events.until('PROJECT_LOADED', forSlot(1), { since, what: 'PROJECT_LOADED slot 1' });
-    await dialogCloses(rt, open, 'load');
-  } else await rt.ui.wait({ ms: 6000, why: SETTLE });
+    loaded = await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', 1, since!);
+    await dialogCloses(rt, watch, main.object, 'load');
+  } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
   if (health) await session.expectNoFault('project loaded');
   return loaded;
 }
@@ -147,20 +179,19 @@ export async function loadPanelProject(
  * after the save returns to it.
  */
 export async function saveProjectAs(
-  rt: Rt,
+  rt: ProjectRt,
   slot: number,
-  { events, from = 0 }: ProjectFlow = {},
+  { events }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   await openProjectItem(rt, 1);
-  await slotCursor(rt, from, slot);
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // the slot: opens the name editor (the tap leaves the view stack unchanged, viewlog)
-  await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save (the save returns to the PROJECT menu)
+  await slotCursor(rt, slot);
+  await rt.ui.tap('YES', { until: { view: 'name_editor' } }); // the slot: opens the name editor
   let saved: RuntimeEvent | undefined;
   if (events) {
-    saved = await events.until('PROJECT_SAVED', forSlot(slot), { since, what: `PROJECT_SAVED slot ${slot}` });
+    saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', slot, since!); // the name editor: save (the save returns to the PROJECT menu)
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the dialog is closed inside the PROJECT menu: its depth is not shown to differ from the open menu
-  } else await rt.ui.wait({ ms: 3500, why: SETTLE });
+  } else await rt.ui.tap('YES', { until: { ms: 3500, why: SETTLE } });
   await leaveMenus(rt);
   return saved;
 }
@@ -170,7 +201,7 @@ export async function saveProjectAs(
  * nothing is unsaved). With `events` the end is PROJECT_LOADED of the slot.
  */
 export async function loadProject(
-  rt: Rt,
+  rt: ProjectRt,
   slot: number,
   { events, from = 0, saved }: ProjectFlow & { saved: readonly number[] },
 ): Promise<RuntimeEvent | undefined> {
@@ -181,13 +212,12 @@ export async function loadProject(
     throw new Error(`loadProject: slots ${from} and ${slot} must be in the saved list ${rows.join(',')}`);
   const since = await events?.mark();
   await openProjectItem(rt, 0);
-  await slotCursor(rt, at, to);
-  await rt.ui.tap('YES', { until: { drained: true } }); // the project: loads
+  await slotCursor(rt, to);
   let loaded: RuntimeEvent | undefined;
   if (events) {
-    loaded = await events.until('PROJECT_LOADED', forSlot(slot), { since, what: `PROJECT_LOADED slot ${slot}` });
+    loaded = await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', slot, since!); // the project: loads
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
-  } else await rt.ui.wait({ ms: 6000, why: SETTLE });
+  } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
   await leaveMenus(rt);
   return loaded;
 }
@@ -196,38 +226,35 @@ export async function loadProject(
  * RENAME of the project in slot `slot`: MANAGE PROJECTS, the slot, RIGHT, RENAME, the PROJECT NAME editor, SETTINGS for a random name, YES. The test reads the new name from the
  * firmware or the store after the next save (the store follows the save, not the rename).
  */
-export async function renameProject(rt: Rt, slot: number): Promise<void> {
+export async function renameProject(rt: ProjectRt, slot: number): Promise<void> {
   await manage(rt, slot, 2);
   await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } }); // a random name
-  await rt.ui.tap('YES', { until: { drained: true } });
-  await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the rename writes the slot header
+  await rt.ui.tap('YES', { until: { ms: DIALOG_MS, why: SETTLE } }); // the rename writes the slot header
   await closeManage(rt);
 }
 
 /**
  * COPY of slot `source` and PASTE to slot `to` in MANAGE PROJECTS: FUNC+RECORD on the source ("COPY PROJECT"), FUNC+STOP on the destination, YES to "Replace ... CONFIRM Y/N".
  */
-export async function copyPasteProject(rt: Rt, source: number, to: number): Promise<void> {
+export async function copyPasteProject(rt: ProjectRt, source: number, to: number): Promise<void> {
   await openProjectItem(rt, 2);
-  await slotCursor(rt, 0, source);
+  await slotCursor(rt, source);
   await rt.ui.tap('RECORD', { until: { ms: 500, why: REDRAW }, held: 'FUNC' });
-  await slotCursor(rt, source, to);
+  await slotCursor(rt, to);
   await rt.ui.tap('STOP', { until: { ms: 500, why: REDRAW }, held: 'FUNC' });
-  await rt.ui.tap('YES', { until: { drained: true } }); // Replace ... CONFIRM Y/N
-  await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the paste runs with a progress dialog that takes the keys
+  await rt.ui.tap('YES', { until: { ms: DIALOG_MS, why: SETTLE } }); // Replace ... CONFIRM Y/N: the paste runs with a progress dialog that takes the keys
   await leaveMenus(rt);
 }
 
 /** CLEAR of slot `slot`: MANAGE PROJECTS, the slot, RIGHT, CLEAR, YES to "CLEAR '<name>'? Y/N". */
-export async function clearProject(rt: Rt, slot: number): Promise<void> {
+export async function clearProject(rt: ProjectRt, slot: number): Promise<void> {
   await manage(rt, slot, 0);
-  await rt.ui.tap('YES', { until: { drained: true } }); // the confirmation
-  await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the clear writes the card with a progress dialog
+  await rt.ui.tap('YES', { until: { ms: DIALOG_MS, why: SETTLE } }); // the confirmation: the clear writes the card with a progress dialog
   await closeManage(rt);
 }
 
 /** Choose each of the first `positions` entries of the machine list on the selected track and turn the encoders of its page. */
-export async function sweepMachineList(rt: Rt, positions: number): Promise<void> {
+export async function sweepMachineList(rt: ProjectRt, positions: number): Promise<void> {
   const { session } = rt;
   const key = session.options.device === 'dt2' ? 'SRC' : 'SYN';
   for (let k = 0; k < positions; k++) {

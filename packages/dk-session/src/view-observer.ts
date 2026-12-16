@@ -40,12 +40,14 @@ export class ViewObserverUnsupported extends Error {
   }
 }
 
-type ViewSession = Pick<DkSession, 'clock' | 'logConfig' | 'setLogConfig' | 'viewObserver' | 'setViewObserver'> & {
+/** What arming needs of the session; `withViewObserver` also saves and restores the log settings. */
+type ArmSession = Pick<DkSession, 'clock' | 'viewObserver' | 'setViewObserver'> & {
   info(): Promise<Pick<DkInfoFull, 'port' | 'log_sink'>>;
 };
+type ViewSession = ArmSession & Pick<DkSession, 'logConfig' | 'setLogConfig'>;
 
 /** Refuses before any input or setting changes when the firmware or the loaded modules cannot observe views; else the label of the target and the observer's state. */
-async function requireViewObserver(session: ViewSession, target?: string) {
+async function requireViewObserver(session: ArmSession, target?: string) {
   const info = await session.info();
   const label = target ?? info.port;
   if (!info.log_sink) throw new ViewObserverUnsupported(label, 'digikit/debug is not loaded');
@@ -64,7 +66,7 @@ async function requireViewObserver(session: ViewSession, target?: string) {
  * acknowledge a baseline.
  */
 export async function armViewObserver(
-  session: ViewSession,
+  session: ArmSession,
   { target, withinMs = 2000, reuse = false }: { target?: string; withinMs?: number; reuse?: boolean } = {},
 ): Promise<{ generation: number; snapshot: FirmwareView; armed: boolean }> {
   const { label, state } = await requireViewObserver(session, target);

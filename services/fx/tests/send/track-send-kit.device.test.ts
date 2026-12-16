@@ -1,8 +1,9 @@
 import path from 'node:path';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { REDRAW, SETTLE, viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -117,8 +118,8 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
           await runtime.ui.tap('RECORD', { until: { ms: 300, why: REDRAW } });
         }
         const shown = await amountShown(session, profile, 0);
-        await runtime.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
-        await runtime.ui.tap('YES', { until: viewChange('slot list or name editor') });
+        await runtime.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' }, held: 'FUNC' });
+        await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'slot list or name editor' } });
         await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
         await runtime.ui.wait({ ms: 3500, why: SETTLE });
         const overlay = path.join(artifacts, `lock-${turn}.overlay.bin`);

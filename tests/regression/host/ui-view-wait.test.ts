@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { Clock } from '@digi/dk-session';
 import type { Input, StackView } from '@digi/test-support';
 import { RuntimeViews } from '@digi/test-support/rig/runtime-views';
-import { Ui, stackKey } from '../runtime/ui.ts';
+import { Ui, stackChanged } from '../runtime/ui.ts';
 
 const view = (n: number): StackView => ({ view: n, vptr: 0x1000 + n, opaque: 0 });
 
@@ -36,15 +36,13 @@ function rig(script: StackView[][], lag: number) {
 
 test('a view wait ends when the stack changes after the input, not before', async () => {
   const { ui, clock } = rig([[view(1)], [view(2), view(1)]], 3);
-  await ui.tap('YES' as never, { until: { stack: (now, before) => stackKey(now) !== stackKey(before) } });
+  await ui.tap('YES' as never, { until: { stack: stackChanged } });
   expect(await clock.now()).toBeGreaterThan(0);
 });
 
 test('a view wait fails within its bound when the stack never changes', async () => {
   const { ui } = rig([[view(1)], [view(1)]], 0);
-  await expect(
-    ui.tap('YES' as never, { until: { stack: (now, before) => stackKey(now) !== stackKey(before), withinMs: 300 } }),
-  ).rejects.toThrow();
+  await expect(ui.tap('YES' as never, { until: { stack: stackChanged, withinMs: 300 } })).rejects.toThrow();
 });
 
 test('a view wait takes a predicate over the stack now and before the input', async () => {
@@ -82,6 +80,7 @@ function viewRig(device: 'dn2' | 'dt2', arrive: number[][]) {
       clock,
     } as never,
     device,
+    async () => events as never,
   );
   const arm = observer.arm.bind(observer);
   observer.arm = async () => (armed.push('arm'), arm());
