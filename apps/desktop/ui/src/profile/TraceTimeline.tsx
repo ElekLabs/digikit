@@ -21,7 +21,8 @@ const LANE_HEIGHT = 28;
 const MAX_VISIBLE_LANES = 9;
 const BAR_INSET = 5;
 const LANE_COLORS = ['--amber', '--teal', '--ok', '--ink-2'] as const;
-const laneColor = (index: number) => LANE_COLORS[index % LANE_COLORS.length] ?? LANE_COLORS[0];
+// The colour cycles by lane index; the tuple type makes every slot a known colour.
+const laneColor = (index: number) => LANE_COLORS[(index % LANE_COLORS.length) as 0 | 1 | 2 | 3];
 
 type TraceModel = ReturnType<typeof traceTimeline>;
 
@@ -312,11 +313,10 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
       }
       graphic.stroke({ color: grid, width: 1, alpha: 0.25 });
 
-      for (let i = first; i < last; i++) {
+      for (const [offset, lane] of props.model.lanes.slice(first, last).entries()) {
+        const i = first + offset;
         const y = i * LANE_HEIGHT - top;
         const color = styles.getPropertyValue(laneColor(i)).trim() || '#f3b52c';
-        const lane = props.model.lanes[i];
-        if (!lane) continue; // first..last stays inside the lanes
         for (const bar of traceBars(lane, range, width)) {
           graphic.rect(bar.left, y + BAR_INSET, bar.width, LANE_HEIGHT - BAR_INSET * 2);
         }
