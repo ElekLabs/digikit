@@ -3,7 +3,7 @@ use crate::{EventFlags, TurnCurve, TurnStep};
 
 const DOWN: u8 = EventFlags::DOWN;
 
-/// The stock list encoder's config, class E of finding 201: lockout on, rows not x256, 6 counts per row normal and coarse (the row factors are unused).
+/// The stock list encoder's config, class E of finding 201: lockout on, rows not x256, 6 counts per row, coarse steps of 4; the list's push factor of 8 is the coarse multiplier (finding 202 section 2).
 fn cursor(count: usize, visible: usize, sens: i32) -> ListCursor {
     let normal = TurnStep::new(0, 6, 1, false);
     let coarse = TurnStep::new(0, 6, 4, false);
@@ -11,7 +11,7 @@ fn cursor(count: usize, visible: usize, sens: i32) -> ListCursor {
         count,
         visible,
         sens,
-        TurnCurve::new(false, normal, coarse, 1, 1),
+        TurnCurve::new(false, normal, coarse, 1, 8),
     )
 }
 
@@ -168,12 +168,14 @@ fn the_level_encoder_stops_at_the_ends() {
 }
 
 #[test]
-fn a_pushed_level_encoder_turns_eight_times_the_counts() {
-    let mut c = cursor(20, 5, 16);
-    // the first pushed event is swallowed (48 counts drain the bucket); the next is 6 x 8 = 48 counts = 8 rows
+fn a_pushed_level_encoder_is_the_coarse_event() {
+    let mut c = cursor(100, 5, 16);
+    // finding 201 section 1 and 2: the pushed event takes the coarse multiplier (6 x 8 = 48 counts), the coarse step (0, 6, 4) and a velocity reset.
+    // The first event is swallowed (the bucket of 48 is above 24: it drains by 3 x 48); the second is 48 counts: quotient 8, step 4 = 32 rows
     c.handle(&level(6, true));
+    assert_eq!(c.selected(), 0);
     c.handle(&level(6, true));
-    assert_eq!(c.selected(), 8);
+    assert_eq!(c.selected(), 32);
 }
 
 #[test]
