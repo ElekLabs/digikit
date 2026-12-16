@@ -60,7 +60,7 @@
         "name": "Type",
         "short": "TYPE",
         "slot": 1,
-        "template": 204
+        "template": 209
       },
       {
         "default": 0,
@@ -70,7 +70,7 @@
         "name": "Wave",
         "short": "WAVE",
         "slot": 2,
-        "template": 204
+        "template": 209
       },
       {
         "default": 0,
@@ -80,7 +80,7 @@
         "name": "Edit 1",
         "short": "ED1",
         "slot": 4,
-        "template": 204
+        "template": 209
       },
       {
         "default": 16384,
@@ -90,7 +90,7 @@
         "name": "Edit 2",
         "short": "ED2",
         "slot": 5,
-        "template": 204
+        "template": 209
       },
       {
         "default": 0,
@@ -100,7 +100,7 @@
         "name": "Glide",
         "short": "GLID",
         "slot": 6,
-        "template": 204
+        "template": 209
       },
       {
         "default": 25600,
@@ -110,7 +110,7 @@
         "name": "Level",
         "short": "LEV",
         "slot": 7,
-        "template": 204
+        "template": 209
       }
     ]
   }

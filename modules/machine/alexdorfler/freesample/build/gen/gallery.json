@@ -60,7 +60,7 @@
         "name": "Pitch",
         "short": "PTCH",
         "slot": 1,
-        "template": 204
+        "template": 209
       },
       {
         "default": 0,
@@ -70,7 +70,7 @@
         "name": "Start",
         "short": "STRT",
         "slot": 2,
-        "template": 204
+        "template": 209
       },
       {
         "default": 0,
@@ -90,7 +90,7 @@
         "name": "Glide",
         "short": "GLID",
         "slot": 5,
-        "template": 204
+        "template": 209
       }
     ]
   }

@@ -159,15 +159,22 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREESYNTH, "Freesynth", "FSYN");
     dk_page *p = dk_machine_add_page(m, "Freesynth", "FSYN");
 
+    /* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196) */
     dk_param *type = dk_machine_page_add_param(p, "Type", "TYPE", FS_D_TYPE);
+    dk_machine_param_set_row(type, DK_ROW_FADER);
     dk_machine_param_set_range(type, 0, FS_TYPES - 1);
     dk_param *wave = dk_machine_page_add_param(p, "Wave", "WAVE", FS_D_WAVE);
+    dk_machine_param_set_row(wave, DK_ROW_FADER);
     dk_machine_param_set_range(wave, 0, FS_WAVES - 1);
     dk_machine_param_on_click(wave, wave_click, 0);
     dk_param *edit1 = dk_machine_page_add_param(p, "Edit 1", "ED1", FS_D_EDIT1);
+    dk_machine_param_set_row(edit1, DK_ROW_FADER);
     dk_param *edit2 = dk_machine_page_add_param(p, "Edit 2", "ED2", FS_D_EDIT2);
+    dk_machine_param_set_row(edit2, DK_ROW_FADER);
     dk_param *glide = dk_machine_page_add_param(p, "Glide", "GLID", FS_D_GLIDE);
+    dk_machine_param_set_row(glide, DK_ROW_FADER);
     dk_param *level = dk_machine_page_add_param(p, "Level", "LEV", FS_D_LEVEL);
+    dk_machine_param_set_row(level, DK_ROW_FADER);
 
     /* Page 2, after the knob page: TYPE B, WAVE C, EDIT1 E, EDIT2 F, GLIDE G, LEVEL H (the same words as page 1). */
     dk_page *view = dk_machine_add_page(m, "Freesynth WAVE", "FSYN");

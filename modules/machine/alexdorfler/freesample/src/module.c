@@ -182,14 +182,19 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREESAMPLE, "Freesample", "FSMP");
     dk_machine_show_sample_slot(m);
     dk_page *p = dk_machine_add_page(m, "Freesample", "FSMP");
+    /* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196) */
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", FSMP_D_PITCH);
+    dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
     dk_param *start = dk_machine_page_add_param(p, "Start", "STRT", FSMP_D_START);
+    dk_machine_param_set_row(start, DK_ROW_FADER);
     dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
     dk_param *rev = dk_machine_page_add_param(p, "Reverse", "REV", FSMP_D_REV);
+    dk_machine_param_set_row(rev, DK_ROW_FADER);
     dk_machine_param_set_range(rev, 0, 1);
     dk_machine_param_set_row(rev, DK_ROW_ONOFF);
     dk_param *glide = dk_machine_page_add_param(p, "Glide", "GLID", FSMP_D_GLIDE);
+    dk_machine_param_set_row(glide, DK_ROW_FADER);
 
     /* Page 2, after the knob page: ZOOM B, PITCH C, STRT E, REV F, GLID G; the slot is the stock knob D of page 1. */
     dk_page *view = dk_machine_add_page(m, "Freesample WAVE", "FSMP");

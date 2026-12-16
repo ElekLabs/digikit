@@ -173,15 +173,22 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NUSYNTH, "Nusynth", "NSYN");
     dk_machine_show_sample_slot(m);
     dk_page *p = dk_machine_add_page(m, "Nusynth", "NSYN");
+    /* DK_ROW_FADER: a fader is an LFO destination on the MOD page, the plain encoder is not (finding 196) */
     dk_param *osc = dk_machine_page_add_param(p, "Oscillator", "OSC", NU_D_OSC);
+    dk_machine_param_set_row(osc, DK_ROW_FADER);
     dk_machine_param_set_range(osc, 0, NU_OSCS - 1);
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", NU_D_PITCH);
+    dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
     dk_param *edit = dk_machine_page_add_param(p, "Edit", "EDIT", NU_D_EDIT);
+    dk_machine_param_set_row(edit, DK_ROW_FADER);
     dk_param *glide = dk_machine_page_add_param(p, "Glide", "GLID", NU_D_GLIDE);
+    dk_machine_param_set_row(glide, DK_ROW_FADER);
     dk_param *ifx = dk_machine_page_add_param(p, "Insert FX", "IFX", NU_D_IFX);
+    dk_machine_param_set_row(ifx, DK_ROW_FADER);
     dk_machine_param_set_range(ifx, 0, NU_IFXS - 1);
     dk_param *iedit = dk_machine_page_add_param(p, "Insert Edit", "IEDT", NU_D_IEDIT);
+    dk_machine_param_set_row(iedit, DK_ROW_FADER);
 
     /* Page 2, after the knob page: OSC B, PITCH C, EDIT E, GLIDE F, IFX G, its EDIT H (the same words as page 1). */
     dk_page *view = dk_machine_add_page(m, "Nusynth OSC", "NSYN");

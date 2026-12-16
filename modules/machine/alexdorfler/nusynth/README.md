@@ -29,12 +29,12 @@ The original part's other controls are the track's stock ones. Set them there:
 | --- | --- | --- |
 | LEVEL | AMP page, VOL | by ear |
 | PAN | AMP PAN | the same -63 .. +63 |
-| FILTER TYPE, CUTOFF, RESONANCE | FLTR page: TYPE, FREQ, RESO | the stock filter, not the original's models |
+| FILTER TYPE, CUTOFF, RESONANCE | FLTR page: TYPE, FREQ, RESO | the stock filter; the original's models are types of the Freefx module, one for the master or a send |
 | EG INT | FLTR ENV DEPTH | -63 .. +63 to -64 .. +63 |
 | AMP EG ATTACK, DECAY/RELEASE | AMP ATK, DEC (REL) | by ear: the curves differ |
 | EG ON/OFF | AMP ENV mode | AHD for on, a held note for off |
-| MOD TYPE, SPEED, DEPTH | LFO 1 and 2 | the dest, the speed and the depth by ear |
-| MFX | the Freefx module | 16 of the effects, on the master or a send |
+| MOD TYPE, SPEED, DEPTH | LFO 1 to 3 | DEST lists this machine's own knobs: Oscillator, Pitch, Edit, Glide, Insert FX, Insert Edit. For EG+ take EXPO with MODE ONE, for the BPM types a synced MULT |
+| MFX | the Freefx module | one effect at a time, on the master or a send |
 
 Not measured yet: what EDIT does on each oscillator (the original's manual only says it "adjusts the style of the sound"), the
 original's PITCH step (taken as a semitone a step), its unison voice count (four here) and its glide curve. The engine is all
@@ -74,7 +74,7 @@ What EDIT does on the original is not documented; these are this module's own cu
 | 37 | REPEATER | slice: 1/16, 1/24, 1/32, 1/48, 1/64 |
 | 38 | SLICER | length of each sixteenth |
 
-Delay tails end with the note, because the track's amp envelope closes after the effect. Not built: the grooves, the voice assign modes, and the MOD types as such.
+Delay tails end with the note, because the track's amp envelope closes after the effect. Not built: the grooves (use the trigs' velocity and micro timing) and the voice assign modes (a track plays one voice).
 
 ## Oscillators
 
