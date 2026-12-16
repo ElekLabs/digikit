@@ -17,6 +17,7 @@ pub mod glyph;
 mod guard;
 mod hooks;
 pub mod native;
+pub mod playhead;
 pub mod source_pages;
 
 #[cfg(not(feature = "peer-audio"))]

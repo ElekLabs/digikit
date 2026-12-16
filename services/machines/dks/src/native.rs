@@ -12,8 +12,8 @@ use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
-    Event, InputEvent, NativePage, State, Stock, Surface, View, FONT_LARGE, INPUT_EVENT_BYTES,
-    STATE_BYTES,
+    Event, InputEvent, NativePage, State, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
+    INPUT_EVENT_BYTES, STATE_BYTES,
 };
 use dkrt_svc_rt::Outside;
 
@@ -418,8 +418,14 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
     crate::source_pages::sync(view);
     let Some((v, Some(page))) = fw_page(view) else {
+        crate::playhead::drawn(view as usize, None);
         return Draw::Stock as u32;
     };
+    let track = v.track();
+    crate::playhead::drawn(
+        view as usize,
+        (page.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track),
+    );
     let vptr = word(canvas, 0);
     draw_page(
         &page,
@@ -429,6 +435,18 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
         &mut *addr_of_mut!(CLIPPED),
         &mut FwContent,
     ) as u32
+}
+
+/// The track of the page `view` shows when that page asks for the position of its voice (`FLAG_PLAYHEAD`), else `None`: read from the page table and the firmware.
+pub fn asked_track(view: *const u8) -> Option<u32> {
+    let (v, page) = fw_page(view)?;
+    let track = v.track();
+    (page?.flags() & FLAG_PLAYHEAD != 0 && track < 16).then_some(track)
+}
+
+/// Asks the firmware to draw `view` again.
+pub unsafe fn invalidate(view: *const u8) {
+    fwcall::invalidate(view)
 }
 
 /// The second half of an overlay page, after the stock draw.

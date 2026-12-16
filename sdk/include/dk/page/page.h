@@ -42,5 +42,8 @@ struct dk_page_state {
 /* Replacement page one may expand left to 107x53 pixels (global x17..123).
    Mutually exclusive with STOCK_OVERLAY; ordinary pages remain 99x53. */
 #define DK_PAGE_WIDE_CANVAS 2u
+/* The page shows where the voice of its track is playing (<dk/platform/playhead.h>). The owner of the visible page publishes the track while the page is on screen and redraws it about 20
+   times a second while the voice sounds, once more after it ends; a page without the flag costs nothing. Needs machines 0.13.3. */
+#define DK_PAGE_PLAYHEAD 4u
 
 #endif
