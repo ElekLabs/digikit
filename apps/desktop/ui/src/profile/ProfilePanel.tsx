@@ -4,7 +4,6 @@
 // session.ts owns reads and recording commands for the target binding.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { For, Show, createMemo, onCleanup, untrack, type JSX } from 'solid-js';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import {
@@ -23,7 +22,7 @@ import {
 import { cardRefresh } from '../card/card-state';
 import { createDkProfLoader } from '../dkprof-env';
 import { createEmulatorNames, createDeviceNames } from '../log/log-names-backend';
-import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
 import { createRecorder } from './recorder';
 import { createProfileSession } from './session';
 import HistoryGraph from './HistoryGraph';
@@ -125,7 +124,7 @@ export default function ProfilePanel(props: {
     const port = reading()?.port ?? '';
     const d = deviceOfInfoPort(port);
     const version = port.slice(port.indexOf('-') + 1);
-    return d ? `${panels[d].name}${version && version !== port ? ` ${version}` : ''}` : '';
+    return d ? `${deviceNameOf(d)}${version && version !== port ? ` ${version}` : ''}` : '';
   };
   /** What the reading came from: the emulator (a controller to ask for the instruction profiles) or a device. */
   const emu = () => reading()?.emulator ?? onEmulator;

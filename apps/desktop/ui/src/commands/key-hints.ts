@@ -185,31 +185,23 @@ const MARGIN = 4;
  * from left to right, then back from the right edge.
  */
 export function placeCaps(boxes: readonly CapBox[], viewport: { width: number; height: number }): Placed[] {
-  const out: Placed[] = boxes.map((b) => ({
-    left: b.centerX - b.width / 2,
-    top: Math.max(MARGIN, Math.min(b.bottom + GAP, viewport.height - b.height - MARGIN)),
+  const caps = boxes.map((box) => ({
+    box,
+    left: box.centerX - box.width / 2,
+    top: Math.max(MARGIN, Math.min(box.bottom + GAP, viewport.height - box.height - MARGIN)),
   }));
-  const order = boxes.map((_, i) => i).sort((a, b) => out[a].left - out[b].left);
-  const sameRow = (a: number, b: number) => Math.abs(out[a].top - out[b].top) < boxes[a].height;
-  for (let k = 0; k < order.length; k++) {
-    const i = order[k];
-    out[i].left = Math.max(MARGIN, out[i].left);
-    for (let j = k - 1; j >= 0; j--) {
-      const p = order[j];
-      if (!sameRow(p, i)) continue;
-      out[i].left = Math.max(out[i].left, out[p].left + boxes[p].width + GAP);
-      break;
-    }
+  type Cap = (typeof caps)[number];
+  const order = [...caps].sort((a, b) => a.left - b.left);
+  const sameRow = (a: Cap, b: Cap) => Math.abs(a.top - b.top) < a.box.height;
+  for (const [k, cap] of order.entries()) {
+    cap.left = Math.max(MARGIN, cap.left);
+    const before = order.slice(0, k).findLast((other) => sameRow(other, cap));
+    if (before) cap.left = Math.max(cap.left, before.left + before.box.width + GAP);
   }
-  for (let k = order.length - 1; k >= 0; k--) {
-    const i = order[k];
-    out[i].left = Math.min(out[i].left, viewport.width - boxes[i].width - MARGIN);
-    for (let j = k + 1; j < order.length; j++) {
-      const n = order[j];
-      if (!sameRow(n, i)) continue;
-      out[i].left = Math.min(out[i].left, out[n].left - boxes[i].width - GAP);
-      break;
-    }
+  for (const [k, cap] of [...order.entries()].reverse()) {
+    cap.left = Math.min(cap.left, viewport.width - cap.box.width - MARGIN);
+    const after = order.slice(k + 1).find((other) => sameRow(other, cap));
+    if (after) cap.left = Math.min(cap.left, after.left - cap.box.width - GAP);
   }
-  return out;
+  return caps.map(({ left, top }) => ({ left, top }));
 }

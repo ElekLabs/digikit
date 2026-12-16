@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { at } from './at.ts';
+import { at } from '../testing/at.ts';
 import { readPerformanceCaptures } from '../src/profile/performance-capture.ts';
 
 const effect = {

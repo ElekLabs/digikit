@@ -42,6 +42,7 @@ export function createPreviewSymbols(withReleases = false): SymbolsHost {
         );
       if (withReleases) {
         const release = releases.find(({ defaults }) => Object.values(defaults).includes(path)) ?? releases[0];
+        if (!release) throw new Error('the preview has no firmware releases');
         const json = JSON.stringify({
           format: 'dk-addrmap',
           version: 1,

@@ -77,6 +77,7 @@ export default function AnalyzerPlot(props: PlotProps) {
           const fraction = points === 1 ? 0 : point / (points - 1);
           const index = Math.round(fraction * (samples.length - 1));
           const sample = samples[index];
+          if (sample === undefined) continue; // the index is inside the samples: points >= 1 and length >= points
           const normalized = scope ? (sample + 1) / 2 : 1 - sample / SPECTRUM_FLOOR;
           const x = (windowFraction === undefined ? fraction : index * windowFraction) * width;
           y = 1 + (1 - Math.max(0, Math.min(1, normalized))) * (height - 2);

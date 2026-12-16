@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry } from '@digi/dk-session/samples';
 import { test } from 'vitest';
-import { at } from './at.ts';
+import { at } from '../testing/at.ts';
 import {
   confirmDeleteLabel,
   crumbs,

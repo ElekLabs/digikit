@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { defaultFaceplate, faceplateIds, panels, runtimeFaceplateIds } from '@digi/workbench-core/data/faceplates.ts';
+import {
+  defaultFaceplate,
+  faceplateIds,
+  panelOf,
+  panels,
+  runtimeFaceplateIds,
+} from '@digi/workbench-core/data/faceplates.ts';
 
 describe('faceplate choice', () => {
   it('offers only devices with a runtime, and each has a faceplate', () => {
@@ -13,6 +19,11 @@ describe('faceplate choice', () => {
   });
   it('starts on a runtime device with a faceplate', () => {
     expect(runtimeFaceplateIds).toContain(defaultFaceplate);
+  });
+  it('panelOf gives the faceplate of a device and names one that has none', () => {
+    expect(panelOf(defaultFaceplate)).toBe(panels[defaultFaceplate]);
+    expect(() => panelOf('nonesuch')).toThrow("no faceplate for device 'nonesuch'");
+    expect(() => panelOf('toString')).toThrow("no faceplate for device 'toString'");
   });
   it('does not take inherited object keys as devices', () => {
     expect(Object.hasOwn(panels, 'toString')).toBe(false);

@@ -20,7 +20,11 @@ const PREFIX: Record<PartKind, string> = { chip: 'U', connector: 'J', array: 'RN
 export class Refs {
   private readonly count: Partial<Record<PartKind, number>> = {};
 
-  constructor(private readonly random: Random) {}
+  private readonly random: Random;
+
+  constructor(random: Random) {
+    this.random = random;
+  }
 
   next(kind: PartKind): string {
     const n = (this.count[kind] ?? (kind === 'chip' ? 1 : 0)) + this.random.int(1, kind === 'capacitor' ? 4 : 2);

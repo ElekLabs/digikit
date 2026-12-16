@@ -148,7 +148,10 @@ export class LogFollower {
   private namesDue = true;
   private lastNamesNote = '';
 
-  constructor(private o: FollowOptions) {
+  private o: FollowOptions;
+
+  constructor(o: FollowOptions) {
+    this.o = o;
     this.lastAnswer = o.now();
   }
 
