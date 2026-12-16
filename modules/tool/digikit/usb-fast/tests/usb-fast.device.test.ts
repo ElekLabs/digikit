@@ -405,7 +405,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
         };
         link.recv = async (t: number, sig?: AbortSignal) => {
           const r = await recv(t, sig);
-          if (r && r[4] === (BULK_CMD.DATA | 0x40)) m.now--;
+          if (r?.[4] === (BULK_CMD.DATA | 0x40)) m.now--;
           return r;
         };
         return m;

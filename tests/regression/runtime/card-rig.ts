@@ -457,7 +457,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         const raw = await stepping.transport.recv(30_000);
         if (!raw) throw new Error('no reply to the raw request');
         const reply = parseReply(raw);
-        if (reply && reply.seq === seqNo && reply.cmd === cmd) return reply;
+        if (reply?.seq === seqNo && reply.cmd === cmd) return reply;
       }
     },
     async status(cmd, body, version) {

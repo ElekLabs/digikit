@@ -279,7 +279,7 @@ for (;;) {
   let budget = STEP_CHUNK;
   if (untilInstr !== null && scenario.clip_last_chunk) budget = Math.min(untilInstr - elapsed, STEP_CHUNK);
   const ev = events[next];
-  if (scenario.exact_events && ev && ev.at_instr !== undefined && ev.at_instr > elapsed)
+  if (scenario.exact_events && ev?.at_instr !== undefined && ev.at_instr > elapsed)
     budget = Math.min(budget, ev.at_instr - elapsed);
   const snap = call('digi_step', budget);
   const status = snap.status;

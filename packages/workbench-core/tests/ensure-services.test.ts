@@ -41,8 +41,7 @@ function fakeCard(
     list: async () => listed,
     loaded: async () => ({
       modules: [],
-      services:
-        running && running.map((r, index) => ({ kind: 'service', index, version: 0, cf_base: 0, cf_size: 0, ...r })),
+      services: running?.map((r, index) => ({ kind: 'service', index, version: 0, cf_base: 0, cf_size: 0, ...r })),
     }),
     read: async (path: string, at: number, n: number) => {
       const b = files[path]!;

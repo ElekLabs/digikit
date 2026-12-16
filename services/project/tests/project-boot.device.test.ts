@@ -69,7 +69,7 @@ cardRigs(
         rt.clock,
         async () => {
           const r = await run.usb(rt, (dk) => dk.request(CMD_READ)).catch(() => null);
-          return r !== null && r.status === 0 ? Buffer.from(r.body) : null;
+          return r?.status === 0 ? Buffer.from(r.body) : null;
         },
         (b) => b !== null,
         { withinMs: WITHIN_MS, message: `${USER} answers its read command` },

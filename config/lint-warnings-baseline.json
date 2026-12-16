@@ -365,7 +365,7 @@
   "packages/sdkdocs/tests/extract-header.test.ts: typescript/no-unsafe-assignment": 1,
   "packages/sharc-rig-kit/conformance/fx.test.ts: vitest/no-conditional-expect": 1,
   "packages/sharc-rig-kit/conformance/machine.test.ts: vitest/no-conditional-expect": 1,
-  "packages/sharc-rig-kit/src/audio-artifact.ts: typescript/no-unnecessary-condition": 11,
+  "packages/sharc-rig-kit/src/audio-artifact.ts: typescript/no-unnecessary-condition": 10,
   "packages/sharc-rig-kit/src/cases.ts: eslint/no-shadow": 3,
   "packages/sharc-rig-kit/src/pcmpin.ts: eslint/no-shadow": 2,
   "packages/sharc-rig-kit/src/quality-html.ts: typescript/no-unnecessary-condition": 3,

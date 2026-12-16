@@ -322,7 +322,7 @@ export const DONE_ON_CARD = 'On the card. Select it in MODULES on the device, th
 
 /** The fit warning of a row, or ''. */
 export function warningText(r: TransferRow): string {
-  return r.warnings && r.warnings.length ? r.warnings.join('; ') : '';
+  return r.warnings?.length ? r.warnings.join('; ') : '';
 }
 
 /** A small label after a row's name: `tone` colours it (`ok` green, `warn` amber, `dim` grey); `title` is its tooltip. */

@@ -86,7 +86,7 @@ export function viewStackFactsOf(
   where = 'device file',
 ): ViewStackFacts | undefined {
   const ui = file.ui;
-  if (!ui || ui.brain_ptr === undefined) return undefined;
+  if (ui?.brain_ptr === undefined) return undefined;
   const u = `${where} [ui]`;
   return {
     brainPtr: num(ui, 'brain_ptr', u),

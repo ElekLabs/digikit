@@ -98,7 +98,7 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
     await rt.ui.tap('YES', { until: DRAINED });
     await events.next('TEXT_INPUT_DONE');
     await pollUntil(rt.clock, fw.top, (v) => v?.view === manager?.view, { ...WITHIN, message: 'the manager screen is not the top view again' });
-    const saved = await names(h, rt, (n) => n !== null && n.some((x) => x !== ''), 'the settings record holds the name');
+    const saved = await names(h, rt, (n) => n?.some((x) => x !== '') === true, 'the settings record holds the name');
     expect(saved!.length, 'one entry for each track').toBe(16);
     expect(saved!.map((x, i) => (x === '' ? -1 : i)).filter((i) => i >= 0), 'only track 10 has a name').toEqual([9]);
     expect(saved![9]!.length, 'the edit gave a name').toBeGreaterThan(0);

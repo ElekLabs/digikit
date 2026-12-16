@@ -152,7 +152,7 @@ export function fillBoard(copper: Copper, refs: Refs, states: PartState[], targe
     const pool = states.filter((s) => s.part.kind !== 'resistor' && s.part.kind !== 'capacitor');
     const a = pool[random.int(0, pool.length - 1)];
     const far = a && others(pool, a).slice(-4);
-    const b = far && far[random.int(0, far.length - 1)];
+    const b = far?.[random.int(0, far.length - 1)];
     if (!a || !b || !linkParts(copper, a, b, random.int(3, 5), Math.min(hopsOf(a), hopsOf(b)) + 1)) worst.fails++;
   }
 }

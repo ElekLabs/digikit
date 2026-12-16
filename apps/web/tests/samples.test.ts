@@ -58,7 +58,7 @@ class FakeStore {
     const b = this.files.get(path);
     if (!b) throw new DkError({ error: 'verify: E_NOFILE', kind: 'device', status: 'E_NOFILE' });
     const card = Uint8Array.from(b);
-    if (this.corrupt && this.corrupt[0] === path) card[this.corrupt[1]] ^= 1;
+    if (this.corrupt?.[0] === path) card[this.corrupt[1]] ^= 1;
     return sha(offset === undefined ? card : card.subarray(offset, offset + (length as number)));
   }
   async capacity() {

@@ -38,7 +38,7 @@ function callableNodes(
   if (doc && doc.params.length > 0) {
     out.push(para([{ type: 'strong', children: [text('Parameters')] }]));
     out.push(list(doc.params.map((p) => item([code(p.name), text(': '), ...l.inline(oneLine(p.text), selves)]))));
-  } else if (callable && callable.params.some((p) => p.name !== undefined)) {
+  } else if (callable?.params.some((p) => p.name !== undefined)) {
     out.push(para([{ type: 'strong', children: [text('Parameters')] }]));
     out.push(list(callable.params.map((p) => item([code(p.name ?? p.type), text(': '), ...l.code(p.type, selves)]))));
   }

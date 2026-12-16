@@ -85,7 +85,7 @@ export function createEmulatorControls(options: {
   };
   const chooseResume = (on: boolean) => {
     if (signal.aborted) return;
-    if (workspace && workspace.restoreCheckpoint() !== undefined) void workspace.setRestoreCheckpoint(on).catch(fail);
+    if (workspace?.restoreCheckpoint() !== undefined) void workspace.setRestoreCheckpoint(on).catch(fail);
     else firmware.chooseDefaultRestore(on);
   };
 

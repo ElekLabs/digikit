@@ -145,7 +145,7 @@ function layout(animate: boolean) {
 
 function openTile(name: string) {
   const tile = tiles.get(name);
-  if (!tile || !tile.v) return;
+  if (!tile?.v) return;
   clearTimeout(closing);
   open = name;
   const from = tile.el.querySelector('canvas')!.getBoundingClientRect();

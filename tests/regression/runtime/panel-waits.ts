@@ -21,7 +21,7 @@ export async function stableFrameHash(rt: Rt): Promise<string> {
     async () => {
       const hash = await rt.session.frameHash();
       const at = await rt.clock.now();
-      const stable = last !== undefined && hash === last.hash && at - last.at >= STILL_MS;
+      const stable = hash === last?.hash && at - last.at >= STILL_MS;
       // a changed hash restarts the still period; an equal one keeps the first read of it
       if (last === undefined || hash !== last.hash) last = { hash, at };
       return { hash, stable };

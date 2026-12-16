@@ -42,7 +42,7 @@ export const imageJobs = (root) => {
       members: membersOf.get(cell.dev)[set],
     })),
     ...sets
-      .filter((set) => !set.devices || set.devices.includes(cell.dev))
+      .filter((set) => (set.devices ?? [cell.dev]).includes(cell.dev))
       .map((set) => {
         const roots = rootsOn(set.roots, cell.dev, manifests, {
           guard: guards.has(cell.dev),

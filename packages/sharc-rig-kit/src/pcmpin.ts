@@ -276,7 +276,7 @@ function runs(n: number, bad: (i: number) => boolean): [number, number][] {
   for (let i = 0; i < n; i++)
     if (bad(i)) {
       const last = out.at(-1);
-      if (last && last[1] === i - 1) last[1] = i;
+      if (last?.[1] === i - 1) last[1] = i;
       else out.push([i, i]);
     }
   return out;

@@ -299,7 +299,7 @@ async function folders(rig: CardRig): Promise<void> {
   const cap = poolOf(await dk.capacity(), 'core.store');
   check(
     "CAPACITY: a STORE entry with the area's size in KiB, only the system package used, largest 0",
-    cap !== undefined && cap.limit === totalKib && cap.used === systemPackageUsedKib() && cap.largest === 0,
+    cap?.limit === totalKib && cap.used === systemPackageUsedKib() && cap.largest === 0,
     JSON.stringify(cap),
   );
 
@@ -701,7 +701,7 @@ class Link implements DkTransport {
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     const raw = await this.base.recv(timeoutMs, signal);
     const r = raw ? parseReply(raw) : null;
-    if (r && r.cmd === DATA_CMD && this.seqs.includes(r.seq)) this.outstanding--;
+    if (r?.cmd === DATA_CMD && this.seqs.includes(r.seq)) this.outstanding--;
     return raw;
   }
 }

@@ -84,7 +84,10 @@ export interface FollowOptions {
 export const FROZEN_MS = 5000;
 export const POLL_MS = 1000;
 /** Is the window on screen? A hidden window (minimized, on another desktop) asks nothing of the device. */
-export const windowShown = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+export const windowShown = (): boolean => {
+  if (typeof document === 'undefined') return true;
+  return document.visibilityState !== 'hidden';
+};
 /**
  * Is there a runtime log to ask the emulator for? Not while its firmware boots: the guest answers LOG only once its main screen is up
  * (the status's `main_ui_reached`, the FW_READY of the runtime events), so a cold boot (a minute under load) would read as a frozen device.
