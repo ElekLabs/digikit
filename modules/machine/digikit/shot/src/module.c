@@ -125,6 +125,11 @@ static void shot_smp_click(void *arg, uint32_t track)
 {
     int32_t raw;
     (void)arg;
+    /* SPIKE: fine words */
+    dk_machine_param_set(track, SHOT_P_START, 0x1234);
+    dk_machine_param_set(track, SHOT_P_END, 0x5678);
+    if (track < 100)
+        return;
     click_track = track;
     raw = dk_machine_param_get(track, SHOT_P_SMP);
     dk_sample_picker_open_pool(DK_PARAM_IS_ERROR(raw) || raw < 0 ? -1 : (int32_t)(raw >> 8),

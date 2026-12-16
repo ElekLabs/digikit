@@ -23,9 +23,13 @@
           "peer-store-sample.device.test.ts",
           "smp-click.device.test.ts",
           "smp-turn.device.test.ts",
-          "spike-playhead.device.test.ts"
+          "spike-playhead.device.test.ts",
+          "spike-words.device.test.ts"
         ],
-        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "devices": {
+          "where": "capabilities.dsp",
+          "is": "peer"
+        },
         "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, the stock TUNE knob folds into its pitch, and its controls page is drawn over the stock SYN page by the hook of the machine page's draw",
         "modules": [
           "digikit/shot",
@@ -46,6 +50,27 @@
           {
             "module": "digikit/debug",
             "reason": "reports module load status"
+          }
+        ]
+      },
+      {
+        "files": [
+          "spike-record.device.test.ts"
+        ],
+        "firmwareOnly": "spike: the words of the DSP reply record that the stock engine never writes",
+        "devices": [
+          "dt2",
+          "dn2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/debug"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "spike"
           }
         ]
       }
