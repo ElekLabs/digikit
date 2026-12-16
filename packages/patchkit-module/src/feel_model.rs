@@ -1,5 +1,5 @@
 //! `[modules.feel]` of a device file: how the stock encoder turns a module's parameter row (docs/findings/201-stock-encoder-filter.md). The classes are the
-//! stock row configs, the roles say which class, count factors and word scale each role of a module parameter takes. Read by `patchkit gen` for the machines service's tables.
+//! stock row configs, the same bytes on all three firmware images, so they are defined once here ([`stock_class`]); a device file's roles say which class, count factors and word scale each role of a module parameter takes. Read by `patchkit gen` for the machines service's tables.
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -38,10 +38,63 @@ fn one() -> i64 {
     1
 }
 
-/// `[modules.feel]`: the classes by name and the roles by name (the `[modules.templates]` names and `slot`).
+/// `[modules.feel]`: the roles by name (the `[modules.templates]` names and `slot`); a role names one of the stock classes.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeelModel {
-    pub classes: BTreeMap<String, FeelClass>,
     pub roles: BTreeMap<String, FeelRole>,
+}
+
+const fn part(accel: i64, divisor: i64, step: i64, x256: bool) -> FeelPart {
+    FeelPart {
+        accel,
+        divisor,
+        step,
+        x256,
+    }
+}
+
+/// The stock row configs a role can take (finding 201 section 2: the seven config lambdas are byte-identical on the DT2, DN2 and ST images; only the classes the roles use are here:
+/// the stepped note rows X1 and the DN2-only C are used by no role).
+const STOCK_CLASSES: [(&str, FeelClass); 4] = [
+    (
+        "A",
+        FeelClass {
+            nolock: true,
+            normal: part(18, 1, 1, false),
+            coarse: part(2, 3, 1, true),
+        },
+    ),
+    (
+        "B",
+        FeelClass {
+            nolock: true,
+            normal: part(2, 3, 1, true),
+            coarse: part(2, 3, 4, true),
+        },
+    ),
+    (
+        "D",
+        FeelClass {
+            nolock: false,
+            normal: part(0, 6, 1, true),
+            coarse: part(0, 6, 4, true),
+        },
+    ),
+    (
+        "X3",
+        FeelClass {
+            nolock: false,
+            normal: part(1, 4, 1, false),
+            coarse: part(1, 4, 4, false),
+        },
+    ),
+];
+
+/// The stock class named `name` (`A`, `B`, `D` or `X3`), or `None`.
+pub fn stock_class(name: &str) -> Option<FeelClass> {
+    STOCK_CLASSES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, c)| *c)
 }

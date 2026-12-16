@@ -719,27 +719,14 @@ fn feel_roles(short: &str, f: &patchkit_module::feel_model::FeelModel) -> Result
             ));
         }
     }
-    for (name, class) in &f.classes {
-        for (what, part) in [("normal", class.normal), ("coarse", class.coarse)] {
-            if part.divisor < 1
-                || [part.accel, part.divisor, part.step]
-                    .iter()
-                    .any(|v| i32::try_from(*v).is_err())
-            {
-                return Err(err!(
-                    "{short}: [modules.feel.classes.{name}.{what}] needs a divisor of 1 or more and 32-bit numbers"
-                ));
-            }
-        }
-    }
     let mut rows: Vec<FeelRowF> = vec![];
     for role in FEEL_ROLES {
         let Some(row) = f.roles.get(role) else {
             return Err(err!("{short}: [modules.feel.roles.{role}] is missing"));
         };
-        let Some(class) = f.classes.get(&row.class) else {
+        let Some(class) = patchkit_module::feel_model::stock_class(&row.class) else {
             return Err(err!(
-                "{short}: [modules.feel.roles.{role}] names class `{}`, which [modules.feel.classes] does not define",
+                "{short}: [modules.feel.roles.{role}] names class `{}`, which is no stock class (A, B, D, X3)",
                 row.class
             ));
         };
@@ -753,7 +740,7 @@ fn feel_roles(short: &str, f: &patchkit_module::feel_model::FeelModel) -> Result
             ));
         }
         rows.push(FeelRowF {
-            class: *class,
+            class,
             mult: row.mult,
             coarse_mult: row.coarse_mult,
             word_scale: row.word_scale,
@@ -3984,9 +3971,7 @@ mod feel_tests {
     const ALL: [&str; 7] = ["encoder", "fader", "pan", "onoff", "tune", "play", "slot"];
 
     fn model(roles: &[&str], extra: &str) -> FeelModel {
-        let mut t = String::from(
-            "[classes.B]\nnolock = true\nnormal = { accel = 2, divisor = 3, step = 1, x256 = true }\ncoarse = { accel = 2, divisor = 3, step = 4, x256 = true }\n",
-        );
+        let mut t = String::new();
         for r in roles {
             t += &format!("[roles.{r}]\nclass = \"B\"\nmult = 1\ncoarse_mult = 4\n");
         }

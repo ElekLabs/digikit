@@ -615,32 +615,11 @@ tune = 0xee      # 238 TUN1
 play = 0xd5      # DN2 has no PLAY row: falls back to the encoder (shows 0 .. 3)
 
 # How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
-# the same bytes on every device. A class is a stock row config: `nolock` (a step does not charge the lockout bucket) and a normal and a coarse part
-# (accel = the velocity gain p0, divisor = counts per step, step = units per step, x256 = the output is whole units of a 1/256 word). The feel is chosen by the ROLE of
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
 # the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
 # row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
 # the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
 # The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
-[modules.feel.classes.A]
-nolock = true
-normal = { accel = 18, divisor = 1, step = 1, x256 = false }
-coarse = { accel = 2, divisor = 3, step = 1, x256 = true }
-
-[modules.feel.classes.B]
-nolock = true
-normal = { accel = 2, divisor = 3, step = 1, x256 = true }
-coarse = { accel = 2, divisor = 3, step = 4, x256 = true }
-
-[modules.feel.classes.D]
-nolock = false
-normal = { accel = 0, divisor = 6, step = 1, x256 = true }
-coarse = { accel = 0, divisor = 6, step = 4, x256 = true }
-
-[modules.feel.classes.X3]
-nolock = false
-normal = { accel = 1, divisor = 4, step = 1, x256 = false }
-coarse = { accel = 1, divisor = 4, step = 4, x256 = false }
-
 # The Digitone II (finding 201 section 3): continuous 0 .. 127 are B, ATRG (the stepped kind) D, TUN1 A with factors 1 and 3. Its stock PLAY copy 0xd5 is a class B row, but PLAY is a
 # stepped kind and takes D as on the Digitakt II; the sample slot takes X3 (the object exists, no row of it was found).
 
