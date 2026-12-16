@@ -859,4 +859,36 @@ void dk_sample_viewport_zoom(void *vp, int32_t delta);
  */
 uint32_t dk_sample_viewport_frame(uint32_t frames, uint32_t word);
 
+/**
+ * Where the voice of `track` is playing, read now (no callback): 1 and the sample frame in `*frame`
+ * while a voice of the track is sounding, 0 and frame 0 when it is not. The frame is the voice's
+ * cursor, an index into its sample at the sample's own rate, so the call tells nothing of the
+ * device. A negative status says no position can be had and the runtime has logged the cause once
+ * (PLAYHEAD_REFUSED): DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position
+ * source, DK_PLAYHEAD_BAD_TRACK (-2) the track is past 15, DK_PLAYHEAD_NOT_SELECTED (-3) the track
+ * is not the one whose position is published. A page does not select the track: the owner of the
+ * visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
+ * \<dk/page/page.h\>). Only voices that publish a position (\<dk/host/playhead.h\>) answer. See
+ * \<dk/platform/playhead.h\>.
+ *
+ * @param track the track, 0 to 15
+ * @param frame the frame, written on 0 and 1 (not on a negative status)
+ * @return 1 sounding, 0 silent, a negative DK_PLAYHEAD_* status
+ * @since runtime 0.18.4
+ * @note Context: ui.
+ */
+int32_t dk_playhead_position(uint32_t track, uint32_t *frame);
+
+/**
+ * Publish the position of the voices of `track`, or of none when `track` is negative. For the owner
+ * of the visible page (the machines service), not for a page: a page asks with `DK_PAGE_PLAYHEAD`
+ * and reads with `dk_playhead_position`. One track at a time; the same call again changes nothing.
+ * See \<dk/platform/playhead.h\>.
+ *
+ * @param track the track, 0 to 15, or negative for none
+ * @since runtime 0.18.4
+ * @note Context: ui.
+ */
+void dk_playhead_select(int32_t track);
+
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

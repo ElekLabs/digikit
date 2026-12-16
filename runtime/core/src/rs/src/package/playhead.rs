@@ -125,6 +125,35 @@ impl Host for DeviceHost {
     }
 }
 
+/// `dk_playhead_position`: 1 and the frame while the voice of `track` sounds, 0 when it does not, else the negative cause (`-Error::cause`).
+///
+/// # Safety
+/// `frame` is null or points at a writable `u32`; the UI task calls it.
+pub unsafe extern "C" fn dk_playhead_position(track: u32, frame: *mut u32) -> i32 {
+    match position(track) {
+        Ok(p) => {
+            if !frame.is_null() {
+                *frame = p.frame;
+            }
+            p.active as i32
+        }
+        Err(e) => -(e.cause() as i32),
+    }
+}
+
+/// `dk_playhead_select`: publish `track`, or none when it is negative.
+///
+/// # Safety
+/// The UI task calls it.
+pub unsafe extern "C" fn dk_playhead_select(track: i32) {
+    // a refusal is logged once by the owner's wrapper; the call has no status
+    let _ = if track < 0 {
+        clear()
+    } else {
+        select(track as u32)
+    };
+}
+
 #[cfg(test)]
 mod tests;
 

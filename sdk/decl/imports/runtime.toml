@@ -530,3 +530,22 @@ sig = "u32 (u32 frames, u32 word)"
 doc = "The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00, the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the viewport takes."
 params = { frames = "the sample length in frames", word = "the stored START or END word, 0 to 0x7f00" }
 returns = "the frame, 0 to frames"
+
+[[import]]
+name = "dk_playhead_position"
+service = "runtime"
+since = "0.18.4"
+context = "ui"
+sig = "i32 (u32 track, u32 *frame)"
+doc = "Where the voice of `track` is playing, read now (no callback): 1 and the sample frame in `*frame` while a voice of the track is sounding, 0 and frame 0 when it is not. The frame is the voice's cursor, an index into its sample at the sample's own rate, so the call tells nothing of the device. A negative status says no position can be had and the runtime has logged the cause once (PLAYHEAD_REFUSED): DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position source, DK_PLAYHEAD_BAD_TRACK (-2) the track is past 15, DK_PLAYHEAD_NOT_SELECTED (-3) the track is not the one whose position is published. A page does not select the track: the owner of the visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`, <dk/page/page.h>). Only voices that publish a position (<dk/host/playhead.h>) answer. See <dk/platform/playhead.h>."
+params = { track = "the track, 0 to 15", frame = "the frame, written on 0 and 1 (not on a negative status)" }
+returns = "1 sounding, 0 silent, a negative DK_PLAYHEAD_* status"
+
+[[import]]
+name = "dk_playhead_select"
+service = "runtime"
+since = "0.18.4"
+context = "ui"
+sig = "void (i32 track)"
+doc = "Publish the position of the voices of `track`, or of none when `track` is negative. For the owner of the visible page (the machines service), not for a page: a page asks with `DK_PAGE_PLAYHEAD` and reads with `dk_playhead_position`. One track at a time; the same call again changes nothing. See <dk/platform/playhead.h>."
+params = { track = "the track, 0 to 15, or negative for none" }

@@ -64,3 +64,26 @@ mod logging {
         }
     }
 }
+
+mod c_face {
+    use super::super::*;
+    use crate::test_lock::LOCK;
+
+    // The host fixture's DSP link has no playhead record: a read answers the NoSource status, writes no frame, and a negative track clears without a status.
+    #[test]
+    fn a_read_without_a_source_is_a_negative_status_and_leaves_the_frame() {
+        let _g = LOCK.lock_with_package().unwrap();
+        unsafe {
+            *addr_of_mut!(PLAYHEAD) = None;
+            let mut frame = 77u32;
+            dk_playhead_select(3);
+            assert_eq!(dk_playhead_position(3, &mut frame), -1);
+            assert_eq!(frame, 77);
+            assert_eq!(dk_playhead_position(16, &mut frame), -2);
+            assert_eq!(dk_playhead_position(3, core::ptr::null_mut()), -1);
+            dk_playhead_select(-1);
+            dk_playhead_select(-1);
+            *addr_of_mut!(PLAYHEAD) = None;
+        }
+    }
+}

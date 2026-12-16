@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::table;
-use crate::package::{collect, entry};
+use crate::package::{collect, entry, playhead};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -179,6 +179,8 @@ import_table! {
     ("dk_sample_viewport_sync", own dkcontrols::viewport_abi::sync),
     ("dk_sample_viewport_zoom", own dkcontrols::viewport_abi::zoom),
     ("dk_sample_viewport_frame", own dkcontrols::viewport_abi::frame),
+    ("dk_playhead_position", own playhead::dk_playhead_position),
+    ("dk_playhead_select", own playhead::dk_playhead_select),
 }
 
 const _: () = assert!(
@@ -213,6 +215,8 @@ const _: dkrt_sdk::api::DkFilesPendingFn = entry::dk_files_pending;
 const _: dkrt_sdk::api::DkSampleViewportSyncFn = dkcontrols::viewport_abi::sync;
 const _: dkrt_sdk::api::DkSampleViewportZoomFn = dkcontrols::viewport_abi::zoom;
 const _: dkrt_sdk::api::DkSampleViewportFrameFn = dkcontrols::viewport_abi::frame;
+const _: dkrt_sdk::api::DkPlayheadPositionFn = playhead::dk_playhead_position;
+const _: dkrt_sdk::api::DkPlayheadSelectFn = playhead::dk_playhead_select;
 const _: dkrt_sdk::api::DkRecordAddFn = collect::dk_record_add;
 const _: dkrt_sdk::api::DkServiceDeclareKindFn = collect::dk_service_declare_kind;
 const _: dkrt_sdk::api::DkServiceDeclareSlotFn = collect::dk_service_declare_slot;

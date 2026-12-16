@@ -166,4 +166,6 @@ order = [
     "dk_sample_viewport_sync",
     "dk_sample_viewport_zoom",
     "dk_sample_viewport_frame",
+    "dk_playhead_position",
+    "dk_playhead_select",
 ]
