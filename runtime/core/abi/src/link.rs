@@ -24,10 +24,8 @@ pub const WIN_STATS: u8 = 3;
 pub const STATS_ON: u32 = 0;
 pub const STATS_CLEAR: u32 = 1;
 pub const STATS_PERIOD: u32 = 2;
-/// The control words of window 3 that belong to the span channel.
+/// The control words of window 3.
 pub const STATS_CTL_WORDS: u32 = 3;
-/// Window 3 word 3: the track whose playhead the voices publish, plus 1 (0: none). Owned by `playhead::Selection`; only the runtime writes it (`Link::set_playhead_track`).
-pub const PLAYHEAD_TRACK: u32 = 3;
 
 /// One word of a window: `word` is the word offset from the start of the window (window 0: the byte address in the area).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

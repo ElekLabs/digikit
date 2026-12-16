@@ -27,6 +27,12 @@ pub const FRAME_MAX: u32 = (1 << 27) - 1;
 const ACTIVE: u32 = 1 << 31;
 const TRACK_SHIFT: u32 = 27;
 
+/// Window 3 word 3 of the DSP link: the track whose playhead the voices publish, plus 1 (0: none), `Selection::wire`. Only the runtime writes it (`Link::set_playhead_track`).
+/// It lives here, not in `link.rs`, because `link.rs` is part of the service ABI hash (`SVC_ABI_FILES`) and a service never reads this word.
+pub const LINK_WORD: u32 = 3;
+// The one guard against a second owner of the word: it must lie past the span channel's control words (`link::STATS_CTL_WORDS`), which `Link::set_stats_ctl` accepts.
+const _: () = assert!(LINK_WORD >= crate::link::STATS_CTL_WORDS);
+
 /// Where a voice is playing: the frame is the cursor in the sample, at the sample's own rate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Position {

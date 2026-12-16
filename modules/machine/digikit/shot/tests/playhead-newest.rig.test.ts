@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { MachineRig, machineSpec, nw, publish, writePlanes } from '@digi/sharc-rig-kit';
 
 const MODULE = 'digikit/shot';
-const TRACK = 0;
+// Not track 0: a shift or mask that drifted would hide in zeros. The word is built by hand from the vector the Rust test asserts (`pack(5, 123_456) == 0xa801_e240`, runtime/core/abi/src/playhead/tests.rs).
+const TRACK = 5;
 const FRAMES = 200;
 const SAMPLE = readFileSync(path.join(import.meta.dirname, 'rig/ref/pcm-1-2.i16'));
 const I16 = new DataView(SAMPLE.buffer, SAMPLE.byteOffset, SAMPLE.byteLength);
@@ -15,7 +16,8 @@ const PLANES = Array.from({ length: SAMPLE.byteLength / 2 }, (_, i) => I16.getIn
 
 /** Word 2 of a voice's state: the cursor (the frame the next block starts at). */
 const CURSOR = 2;
-const unpack = (word: number) => ({ active: word >>> 31 === 1, track: (word >>> 27) & 15, frame: word & 0x7ffffff });
+/** The word of track 5 with `frame`: bit 31 active, track 5 in bits 27 to 30 (0xa8000000 is the vector's top half). */
+const word = (frame: number) => (0xa8000000 | frame) >>> 0;
 
 async function open(): Promise<MachineRig> {
   const spec = machineSpec(MODULE, 'dn2')!;
@@ -23,7 +25,7 @@ async function open(): Promise<MachineRig> {
   writePlanes((a, w) => rig.poke(a, w), PLANES.slice(0, FRAMES), PLANES.slice(FRAMES, 2 * FRAMES));
   publish((a, w) => rig.poke(a, w), nw(rig.built.data[spec.sampleRecords!]!), 0, FRAMES, 48000, 2);
   rig.poke(nw(rig.built.data._dk_playhead_sel!), TRACK + 1);
-  // slot 0 is the older note and plays the whole sample; slot 1, the newer, plays the first 74 frames and ends first. Both belong to track 0.
+  // slot 0 is the older note and plays the whole sample; slot 1, the newer, plays the first 74 frames and ends first. Both belong to the track.
   const play = { sample: 0, start: 0, play: 768, pitch: 16384 };
   rig.use(0);
   rig.setParams(Object.entries({ ...play, end: 32512 }));
@@ -57,21 +59,21 @@ describe('the playhead of two notes of one track (dn2)', () => {
       await block(rig, [0], [0]);
       // the older note alone (the other slot is called and triggered: it plays from the next block)
       const b1 = await block(rig, [0, 1], [1]);
-      expect(unpack(b1.word)).toEqual({ active: true, track: TRACK, frame: b1.cursors[0] });
+      expect(b1.word).toBe(word(b1.cursors[0]!));
       // the newer note starts: the older voice is called first, the newer last
       const b2 = await block(rig, [0, 1], []);
       expect(b2.cursors[0]).not.toBe(b2.cursors[1]);
-      expect(unpack(b2.word)).toEqual({ active: true, track: TRACK, frame: b2.cursors[1] });
+      expect(b2.word).toBe(word(b2.cursors[1]!));
       // the newer voice is called first, the older last: the older one must not take the word
       const b3 = await block(rig, [1, 0], []);
-      expect(unpack(b3.word)).toEqual({ active: true, track: TRACK, frame: b3.cursors[1] });
+      expect(b3.word).toBe(word(b3.cursors[1]!));
       expect(b3.cursors[0]).not.toBe(b3.cursors[1]);
       // the newer voice ends in this block (it is not published): the older one is published again
       const b4 = await block(rig, [0, 1], []);
-      expect(unpack(b4.word)).toEqual({ active: true, track: TRACK, frame: b4.cursors[0] });
+      expect(b4.word).toBe(word(b4.cursors[0]!));
       // and in the other call order
       const b5 = await block(rig, [1, 0], []);
-      expect(unpack(b5.word)).toEqual({ active: true, track: TRACK, frame: b5.cursors[0] });
+      expect(b5.word).toBe(word(b5.cursors[0]!));
     } finally {
       await rig.close();
     }

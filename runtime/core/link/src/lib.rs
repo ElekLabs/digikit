@@ -19,6 +19,7 @@
 //! If chains, not a `match`: dense arms become a PC-relative jump table, which is not ColdFire code.
 #![cfg_attr(not(any(test, feature = "fake")), no_std)]
 use dkrt_abi::link::*;
+use dkrt_abi::playhead;
 
 mod event;
 #[cfg(any(test, feature = "fake"))]
@@ -127,7 +128,7 @@ impl<T: Transport> Link<T> {
 
     /// Tell the DSP which track's playhead the voices publish (window 3 word 3: `Selection::wire`, the track + 1, 0 none). The same value again changes nothing.
     pub fn set_playhead_track(&mut self, wire: u32) {
-        self.set_live(Slot::new(WIN_STATS as u32, PLAYHEAD_TRACK), wire);
+        self.set_live(Slot::new(WIN_STATS as u32, playhead::LINK_WORD), wire);
     }
 
     fn set_live(&mut self, slot: Slot, value: u32) {

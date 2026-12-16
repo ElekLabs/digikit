@@ -194,3 +194,27 @@ fn the_c_header_of_the_peer_voices_names_the_layout_of_pack() {
     assert_eq!(number("DK_PLAYHEAD_FRAME_MAX"), FRAME_MAX);
     assert_eq!(pack(5, 123_456), 0xa801_e240);
 }
+
+/// The SHARC macro builds the word in `sdk/dsp/contract/dk_playhead.inc`. Its mask, track shift and active bit are the layout of `pack`; the rig test of SHOT's voice
+/// (`playhead-newest.rig.test.ts`) checks the word the real macro publishes against the vector asserted above (`pack(5, 123_456)`).
+#[test]
+fn the_sharc_macro_names_the_layout_of_pack() {
+    let inc = include_str!("../../../../../sdk/dsp/contract/dk_playhead.inc");
+    let number_after_text = |key: &str| -> &str {
+        let at = inc
+            .find(key)
+            .unwrap_or_else(|| panic!("the macro has no `{key}`"));
+        let rest = &inc[at + key.len()..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(rest.len());
+        &rest[..end]
+    };
+    let number_after = |key: &str| -> u32 { number_after_text(key).parse().unwrap() };
+    assert_eq!(
+        u32::from_str_radix(number_after_text("T0 = 0x"), 16).unwrap(),
+        FRAME_MAX
+    );
+    assert_eq!(number_after("T0 = LSHIFT TRACK BY "), TRACK_SHIFT);
+    assert_eq!(1u32 << number_after("T1 = BSET T1 BY "), ACTIVE);
+}
