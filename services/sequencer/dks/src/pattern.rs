@@ -1,6 +1,6 @@
-//! `FirmwarePattern`: the fields of the firmware's live pattern that give a track its length, as the service file reads them (`PatternFields`): the pointer once, then the four fields of that one record.
+//! `FirmwarePattern`: the fields of the firmware's live pattern that give a track its length, as the service file reads them (`PatternFields`): the record once, then the four fields of that one record, a byte at a time (`Layout`).
 //!
-//! The pattern is the record the pointer variable `cf.sequencer.value.pattern_ptr` holds; the track records follow from its start, `cf.sequencer.value.track_record_size` bytes apart. The four
+//! The pattern is the record `pattern_in_use` chooses for the track on every device: the live one (`cf.sequencer.value.pattern_ptr`) or the previous one (`previous_pattern_ptr`) while the track's flag byte (`pattern_track_flag`) is positive; the track records follow from its start, `cf.sequencer.value.track_record_size` bytes apart. The four
 //! offsets (`track_length_offset`, `step_list_offset`, `pattern_length_offset`, `pattern_mode_offset`) are numbers that the port file gives as the address of an extern, as `[object.externs]` of
 //! `module.toml` names them: `patchkit pack` makes each the import `dk_fw_<hash>`. A name the port marks absent for the firmware (a device whose record has no such field) resolves to 0, and the read is `E_NOT_FOUND` (as on a host build, which has no firmware); a null pointer is `E_BUSY`.
 use dkrt_sdk::E_NOT_FOUND;
@@ -13,11 +13,13 @@ pub struct FirmwarePattern;
 mod live {
     use super::*;
     use crate::device_tracks::DeviceTracks;
-    use dkrt_sdk::{E_BUSY, E_RANGE};
-    use dkrt_svc_sequencer::TracksFacet;
+    use dkrt_sdk::E_RANGE;
+    use dkrt_svc_sequencer::{pattern_in_use, Bytes, Layout, TracksFacet};
 
     extern "C" {
         static seq_pattern_ptr: u32;
+        static seq_previous_pattern_ptr: u32;
+        static seq_pattern_track_flag: u8;
         static seq_track_record_size: u8;
         static seq_track_length_offset: u8;
         static seq_step_list_offset: u8;
@@ -33,31 +35,43 @@ mod live {
         }
     }
 
+    /// The firmware's memory, a byte at a time: an odd record size puts a 16-bit field at an odd address, where a 16-bit load is not defined.
+    struct Memory;
+
+    impl Bytes for Memory {
+        fn byte(addr: usize) -> u8 {
+            // SAFETY: an address inside the pattern record `pattern_in_use` chose, at an offset the port's numbers give; a plain byte load
+            unsafe { core::ptr::read_volatile(addr as *const u8) }
+        }
+    }
+
     pub(super) fn read(track: u32) -> Result<TrackFields, Status> {
-        let pointer = number(core::ptr::addr_of!(seq_pattern_ptr).cast())?;
-        let size = number(core::ptr::addr_of!(seq_track_record_size))?;
-        let track_length = number(core::ptr::addr_of!(seq_track_length_offset))?;
-        let step_list = number(core::ptr::addr_of!(seq_step_list_offset))?;
-        let pattern_length = number(core::ptr::addr_of!(seq_pattern_length_offset))?;
-        let mode = number(core::ptr::addr_of!(seq_pattern_mode_offset))?;
+        let layout = Layout::new(
+            number(core::ptr::addr_of!(seq_track_record_size))?,
+            number(core::ptr::addr_of!(seq_track_length_offset))?,
+            number(core::ptr::addr_of!(seq_step_list_offset))?,
+            number(core::ptr::addr_of!(seq_pattern_length_offset))?,
+            number(core::ptr::addr_of!(seq_pattern_mode_offset))?,
+        );
         if track >= DeviceTracks::count() {
             return Err(E_RANGE);
         }
-        // SAFETY: only an address the port resolved is read: the firmware's pattern pointer variable, one aligned word. It is read once: the fields below come from this one record.
-        let pattern = match unsafe { core::ptr::read_volatile(pointer as *const u32) } {
-            0 => return Err(E_BUSY),
-            p => p as usize,
+        let live = number(core::ptr::addr_of!(seq_pattern_ptr).cast())?;
+        let previous = number(core::ptr::addr_of!(seq_previous_pattern_ptr).cast())?;
+        let flags = number(core::ptr::addr_of!(seq_pattern_track_flag))?;
+        // SAFETY: addresses the port resolved: two pointer variables (aligned words) and the flag table (one byte a track; the track is checked against the device's count above)
+        let (live, previous, flag) = unsafe {
+            (
+                core::ptr::read_volatile(live as *const u32) as usize,
+                core::ptr::read_volatile(previous as *const u32) as usize,
+                core::ptr::read_volatile((flags + track as usize) as *const i8),
+            )
         };
-        let record = pattern + track as usize * size;
-        // SAFETY: fields of the live pattern's header and of the track's record at the offsets the port resolved (plain loads); the widths are the ones the firmware's wrap test loads
-        unsafe {
-            Ok(TrackFields {
-                mode: core::ptr::read_volatile((pattern + mode) as *const u8),
-                pattern_length: core::ptr::read_volatile((pattern + pattern_length) as *const i16),
-                track_length: core::ptr::read_volatile((record + track_length) as *const i16),
-                step_list: core::ptr::read_volatile((record + step_list) as *const u8),
-            })
-        }
+        // The three are separate loads and the tick interrupt may switch patterns between them. A mismatch gives one answer from the other record at most, until the next pass's publish
+        // (`shape_mask`) asks again; it is not retried here.
+        // The record is chosen once, and the four fields come from it.
+        let pattern = pattern_in_use(flag, live, previous)?;
+        Ok(layout.fields::<Memory>(pattern, track))
     }
 }
 
