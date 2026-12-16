@@ -1,5 +1,5 @@
 import { withHeapMonitor } from '@digi/dk-session';
-import { emulatorSetHas, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorSetHas, pollUntil, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
@@ -43,13 +43,17 @@ runtimeTests(
       expect(reply.status, 'the module registered its command in init').toBe(0);
       return Buffer.from(reply.body).readInt32BE(16);
     };
-    const press = (key: string) => rt.ui.tap(key, { until: { drained: true } });
     const frame = (tag: string) => shot(session, artifacts, tag);
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const readMem = emulatorRead(session);
     const stack = () => readViewStack(readMem, facts, 32);
     const depth = async () => (await stack()).length;
+    // an input waits for its result: a view opened or closed (the depth), the menu cursor on its row, or the row's event
+    const untilDepth = (n: number, what: string) => ({ state: depth, done: (d: number) => d === n, what });
+    const selected = async () => (await readTopMenu(readMem, facts)).selected;
+    const step = (key: 'UP' | 'DOWN', to: number) =>
+      rt.ui.tap(key, { until: { state: selected, done: (n: number) => n === to, what: `the menu cursor on row ${to}` } });
     const depthIs = (n: number, message: string) => pollEmulated(session, depth, (d) => d === n, { emulatedMs: 20_000, message, retry: true });
     const freeHeap = async (): Promise<number> => {
       let listened = await rt.listen();
@@ -68,23 +72,19 @@ runtimeTests(
     const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
     await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
     const rows = await readTopMenuItems(readMem, facts);
-    for (let i = 0; i < rows; i++) await press('UP');
-    for (let i = 0; i < rows - 1; i++) await press('DOWN');
-    await press('YES');
-    let row = 0;
+    for (let at = await selected(); at > 0; at--) await step('UP', at - 1);
+    for (let at = 0; at < rows - 1; at++) await step('DOWN', at + 1);
+    const settingsDepth = await depth();
+    await rt.ui.tap('YES', { until: { state: depth, done: (d: number) => d > settingsDepth, what: 'the demo menu on the view stack' } });
     const go = async (target: number) => {
-      while (row !== target) {
-        await press(row < target ? 'DOWN' : 'UP');
-        row += row < target ? 1 : -1;
-      }
+      for (let at = await selected(); at !== target; at += at < target ? 1 : -1) await step(at < target ? 'DOWN' : 'UP', at + (at < target ? 1 : -1));
     };
     const menuDepth = await depth();
 
     // the Popup: one new view on the stack, gone by itself when the firmware's countdown ends
     await go(ROW_POPUP);
     const beforePopup = await events();
-    await press('YES');
-    expect(await events(), 'the row ran').toBe(beforePopup + 1);
+    await rt.ui.tap('YES', { until: { state: events, done: (n: number) => n === beforePopup + 1, what: 'the row ran' } });
     await depthIs(menuDepth + 1, 'the popup is not on the view stack');
     const popup = await frame('popup');
     const popupVptr = (await stack())[0]!.vptr;
@@ -107,18 +107,15 @@ runtimeTests(
     ).free;
 
     // and on NO: the same window, closed by its own key handler before the countdown ends
-    await press('YES');
-    await depthIs(menuDepth + 1, 'the second popup is not on the view stack');
+    await rt.ui.tap('YES', { until: untilDepth(menuDepth + 1, 'the second popup on the view stack') });
     expect((await stack())[0]!.vptr, 'the same window class again').toBe(popupVptr);
-    await press('NO');
-    await depthIs(menuDepth, 'the popup did not close on NO');
+    await rt.ui.tap('NO', { until: untilDepth(menuDepth, 'the popup closed on NO') });
     await heapBackAt(start, 'after the popup closed on NO and was swept the free heap is back at its start');
 
     // the Progress: a new top view whose own fields follow what the module sets, closed by the module when the bar is full
     await go(ROW_PROGRESS);
     const beforeProgress = await events();
-    await press('YES');
-    await depthIs(menuDepth + 1, 'the progress is not on the view stack');
+    await rt.ui.tap('YES', { until: untilDepth(menuDepth + 1, 'the progress on the view stack') });
     const progress = (await stack())[0]!;
     expect(progress.vptr, 'a different window class from the popup').not.toBe(popupVptr);
     expect(await word(progress.view, PROGRESS_MAX_AT), 'the module set the bar to its range').toBe(PROGRESS_MAX);
@@ -127,7 +124,8 @@ runtimeTests(
     expect(seen).toBeLessThanOrEqual(PROGRESS_MAX);
     expect(await frame('progress-advanced'), 'the bar moved').not.toBe(first);
     // a window that takes every key: NO does not close it (the module does)
-    await press('NO');
+    // NO changes nothing the test can read: the key is taken, and the progress is still on top
+    await rt.ui.tap('NO', { until: { ms: 200, why: 'the progress takes the key and shows no change to wait for' } });
     expect(await depth(), 'the progress took the key').toBe(menuDepth + 1);
     await depthIs(menuDepth, 'the module did not close the progress when the bar was full');
     expect((await events()) - beforeProgress, 'one event for the open and one per step').toBe(PROGRESS_MAX + 1);
@@ -135,8 +133,7 @@ runtimeTests(
 
     // an unload with a progress open closes it: the window is modal and the module that would close it is gone
     await go(ROW_PROGRESS);
-    await press('YES');
-    await depthIs(menuDepth + 1, 'the second progress is not on the view stack');
+    await rt.ui.tap('YES', { until: untilDepth(menuDepth + 1, 'the second progress on the view stack') });
     const second = (await stack())[0]!;
     expect(await dk.unloadAndWait(moduleStorePath(device, 'test/ui-demo')), 'the unload of a module with a progress open').toEqual({ result: 0, unloaded: true });
     // the unload takes the module's own menu off the stack as well, below the progress: the progress is gone when no stack entry is its view, and the depth ends one under the menu's

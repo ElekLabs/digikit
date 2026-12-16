@@ -1,4 +1,4 @@
-import { emulatorRead, readGrayPng, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead, readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
 import { expect } from 'vitest';
@@ -51,7 +51,6 @@ runtimeTests(
         })),
       };
     };
-    const press = (key: string) => rt.ui.tap(key, { until: { drained: true } });
 
     // SETTINGS: the module's row STORIES is the last; YES opens the view
     const facts = viewStackFacts(device);
@@ -60,12 +59,15 @@ runtimeTests(
     const depth = async () => (await readViewStack(readMem, facts, 32)).length;
     const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
     await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
-    // the menu keeps its cursor and stops at its ends: UP over every row, then DOWN to the last
+    // the menu keeps its cursor and stops at its ends: UP to the first row, then DOWN to the last; each key waits for the cursor to land on its row
+    const selected = async () => (await readTopMenu(readMem, facts)).selected;
+    const step = async (key: 'UP' | 'DOWN', to: number) =>
+      rt.ui.tap(key, { until: { state: selected, done: (n: number) => n === to, what: `the menu cursor on row ${to}` } });
     const rows = await readTopMenuItems(readMem, facts);
-    for (let i = 0; i < rows; i++) await press('UP');
-    for (let i = 0; i < rows - 1; i++) await press('DOWN');
-    await press('YES');
-    const opened = await pollEmulated(session, report, (r) => r.open === 1 && r.boxes !== 0xffffffff, { emulatedMs: 20_000, message: 'the stories view did not open' });
+    for (let at = await selected(); at > 0; at--) await step('UP', at - 1);
+    for (let at = 0; at < rows - 1; at++) await step('DOWN', at + 1);
+    await rt.ui.tap('YES', { until: { state: report, done: (r: Report) => r.open === 1 && r.boxes !== 0xffffffff, what: 'the stories view open' } });
+    const opened = await report();
     expect(opened.count, 'the fixture lists the contract stories of sdk/stories').toBeGreaterThan(0);
 
     const goldenDir = new URL(`../../../../../../sdk/stories/golden/${device}/`, import.meta.url);
@@ -99,10 +101,8 @@ runtimeTests(
     expect(mismatches, 'the stories whose screen differs from the host golden').toEqual([]);
     // keys step through the stories, and NO closes the view
     const at = (await report()).index;
-    await press('RIGHT');
-    await pollEmulated(session, report, (r) => r.index === (at + 1) % opened.count, { emulatedMs: 10_000, message: 'RIGHT did not show the next story' });
-    await press('NO');
-    await pollEmulated(session, report, (r) => r.open === 0, { emulatedMs: 10_000, message: 'NO did not close the view' });
+    await rt.ui.tap('RIGHT', { until: { state: report, done: (r: Report) => r.index === (at + 1) % opened.count, what: 'RIGHT showing the next story' } });
+    await rt.ui.tap('NO', { until: { state: report, done: (r: Report) => r.open === 0, what: 'NO closing the view' } });
     await session.expectNoFault('the stories on the real canvas');
   },
   { dsp: 'zero' },
