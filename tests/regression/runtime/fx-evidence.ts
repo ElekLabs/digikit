@@ -61,7 +61,7 @@ export async function inspect(
       { emulatedMs: 30_000, intervalMs: 500, message: 'the expected modules and results' },
     );
   } catch (error) {
-    throw new Error(`${(error as Error).message}${await moduleResultsNote(session, plan, results)}`);
+    throw new Error(`${(error as Error).message}${await moduleResultsNote(session, plan, results)}`, { cause: error });
   }
   // the effect row is claimed in the commit's WRITE pass: the capacity word follows the module list, so wait for it
   const capacity = await pollEmulated(

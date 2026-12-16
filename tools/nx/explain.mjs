@@ -30,7 +30,7 @@ export const readExplain = (file) => {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
     if (error?.code === 'ENOENT') return {};
-    throw new Error(`cannot read the explain file ${file} of nx affected: ${error.message}`);
+    throw new Error(`cannot read the explain file ${file} of nx affected: ${error.message}`, { cause: error });
   }
 };
 

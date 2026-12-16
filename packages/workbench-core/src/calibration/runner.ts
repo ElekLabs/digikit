@@ -294,6 +294,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
         } catch (e) {
           throw new Error(
             `the run could not put track ${t} on the stock machine before the first case (${e instanceof Error ? e.message : e}): nothing was loaded or changed after that; check that the debug module is selected and the device is not busy, then run again`,
+            { cause: e },
           );
         }
       }

@@ -293,7 +293,7 @@ export function createLibrary({
         try {
           info = dkmod.read(bytes);
         } catch (e) {
-          throw new Error(`${name} is not a valid .dkmod: ${errorText(e)}`);
+          throw new Error(`${name} is not a valid .dkmod: ${errorText(e)}`, { cause: e });
         }
         imported = {
           kind: 'dkmod',

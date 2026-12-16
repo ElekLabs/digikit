@@ -130,7 +130,7 @@ export async function bindServiceSymbols(
     bound.set(runtime.session, await serviceSymbols(runtime, plan, service, opts));
   } catch (e) {
     bound.delete(runtime.session);
-    throw new Error(`symbols of the ${service} service are not available: ${errorText(e)}`);
+    throw new Error(`symbols of the ${service} service are not available: ${errorText(e)}`, { cause: e });
   }
 }
 

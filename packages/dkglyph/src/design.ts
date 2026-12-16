@@ -31,7 +31,7 @@ export function readToml(source: FileSource, file: string): Record<string, unkno
   try {
     return parse(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${baseName(file)}: ${(e as Error).message}`);
+    throw new Error(`${baseName(file)}: ${(e as Error).message}`, { cause: e });
   }
 }
 
