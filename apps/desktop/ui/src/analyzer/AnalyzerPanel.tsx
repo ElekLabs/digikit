@@ -179,7 +179,7 @@ export default function AnalyzerPanel(props: { feed: AnalyzerFeed; mode: Analyze
           <caption class="analyzer-visually-hidden">Stereo measurements</caption>
           <thead>
             <tr>
-              <th />
+              <th aria-label="Channel" />
               <th scope="col">Peak</th>
               <th scope="col">RMS</th>
               <th scope="col" title={pitchHint()}>

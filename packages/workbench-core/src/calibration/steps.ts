@@ -98,7 +98,7 @@ export function parseStepFile(text: string, file: string): StepFile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${errorText(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
   if (doc.schema !== STEPS_SCHEMA) throw new Error(`${file}: schema must be "${STEPS_SCHEMA}"`);
   for (const k of Object.keys(doc))

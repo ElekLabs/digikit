@@ -38,7 +38,7 @@ export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLo
         if (!info.page_sha256) throw new Error('the package carries no page');
         bundle = deps.dkmod.page(bytes);
       } catch (e) {
-        throw new Error(`The page of the package could not be read: ${errorText(e)}`);
+        throw new Error(`The page of the package could not be read: ${errorText(e)}`, { cause: e });
       }
       const hash = await deps.sha256(bundle);
       if (hash !== info.page_sha256)
@@ -50,7 +50,7 @@ export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLo
       try {
         loaded = await deps.importModule(url);
       } catch (e) {
-        throw new Error(`The page of ${info.id} failed to load: ${errorText(e)}`);
+        throw new Error(`The page of ${info.id} failed to load: ${errorText(e)}`, { cause: e });
       } finally {
         // The module is evaluated (nothing in a self-contained bundle imports the URL again), so the object URL ends with the import.
         deps.blobs.revoke(url);

@@ -43,6 +43,7 @@ export async function presetBaselines(
       } catch (error) {
         throw new Error(
           `the cards need prepared ${id} and the prebuilt native plusdrive card builder; ${String(error)}`,
+          { cause: error },
         );
       }
     });

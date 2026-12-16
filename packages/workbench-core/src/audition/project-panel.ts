@@ -340,7 +340,9 @@ export class ProjectPanel {
       );
     } catch (error) {
       if (!(error instanceof PollTimeout)) throw error;
-      throw new Error(`${what}: the confirm ${JSON.stringify(before)} stayed open after ${answer.key}.`);
+      throw new Error(`${what}: the confirm ${JSON.stringify(before)} stayed open after ${answer.key}.`, {
+        cause: error,
+      });
     }
     if (answer.next && screen.top === views.confirm && !answer.next.test(screen.text))
       throw new Error(
@@ -409,6 +411,7 @@ export class ProjectPanel {
       if (!(error instanceof PollTimeout)) throw error;
       throw new Error(
         `${what}: the device shows view ${hex(await state.topView())}, not ${accept.map(hex).join(' or ')}.`,
+        { cause: error },
       );
     }
   }
@@ -549,7 +552,9 @@ export class ProjectPanel {
       );
     } catch (error) {
       if (!(error instanceof PollTimeout)) throw error;
-      throw new Error(`${what}: the device's current project slot is ${await state.currentSlot()}, not ${expected}.`);
+      throw new Error(`${what}: the device's current project slot is ${await state.currentSlot()}, not ${expected}.`, {
+        cause: error,
+      });
     }
   }
 

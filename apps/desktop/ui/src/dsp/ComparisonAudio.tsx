@@ -104,6 +104,7 @@ export default function ComparisonAudio(props: {
                 </button>
                 <Show when={props.urls[index]}>
                   {(url) => (
+                    // oxlint-disable-next-line jsx-a11y/media-has-caption -- a rendered test signal to compare by ear: there is no speech to caption
                     <audio
                       ref={(element) => (audio[index] = element)}
                       preload="metadata"

@@ -31,7 +31,7 @@ export function readToml(source: FileSource, file: string): Record<string, unkno
   try {
     return parse(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${baseName(file)}: ${(e as Error).message}`);
+    throw new Error(`${baseName(file)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
 }
 
@@ -69,7 +69,7 @@ export function loadDesign(dir: string, source: FileSource): DesignRoot {
     }
     catalogue.push({
       id: g.id,
-      group: typeof g.group === 'string' ? g.group : g.id.split('/')[0]!,
+      group: typeof g.group === 'string' ? g.group : (g.id.split('/')[0] ?? ''),
       v1: g.v1 === true,
       note: typeof g.note === 'string' ? g.note : '',
     });

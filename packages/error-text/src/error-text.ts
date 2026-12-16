@@ -18,8 +18,7 @@ function describe(e: unknown): string {
   if (typeof e === 'number' || typeof e === 'boolean' || typeof e === 'bigint') return String(e);
   if (typeof e === 'symbol') return e.toString();
   if (typeof e !== 'object') return typeof e;
-  const message = (e as { message?: unknown }).message;
-  if (typeof message === 'string') return message;
+  if ('message' in e && typeof e.message === 'string') return e.message;
   try {
     const json = JSON.stringify(e);
     if (typeof json !== 'string') return constructorName(e);
@@ -30,6 +29,6 @@ function describe(e: unknown): string {
 }
 
 function constructorName(e: object): string {
-  const name = (e as { constructor?: { name?: unknown } }).constructor?.name;
-  return typeof name === 'string' && name ? name : 'Object';
+  const ctor = e.constructor;
+  return typeof ctor === 'function' && typeof ctor.name === 'string' && ctor.name ? ctor.name : 'Object';
 }

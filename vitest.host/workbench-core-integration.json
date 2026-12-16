@@ -1,0 +1,9 @@
+{
+  "name": "workbench-core-integration",
+  "dir": "packages/workbench-core",
+  "include": "tests/*.integration.test.ts",
+  "conditions": [
+    "browser"
+  ],
+  "testTimeout": 300000
+}

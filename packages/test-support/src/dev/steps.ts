@@ -47,10 +47,10 @@ export function loadKeys(keys: string | undefined): StepDef[] {
 export interface StepEmu {
   readonly clock: Clock;
   readonly ui: {
-    tap(key: Key, opts: { until: Until; held?: Key }): Promise<void>;
-    hold(key: Key, down: boolean, until: Until): Promise<void>;
-    turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void>;
-    wait(until: Until): Promise<void>;
+    tap<T>(key: Key, opts: { until: Until<T>; held?: Key }): Promise<void>;
+    hold<T>(key: Key, down: boolean, until: Until<T>): Promise<void>;
+    turn<T>(encoder: Key, detents: number, opts: { until: Until<T> }): Promise<void>;
+    wait<T>(until: Until<T>): Promise<void>;
   };
   /** The firmware's view stack, top view first; empty when the device has no facts. */
   stack(): Promise<StackView[]>;

@@ -34,6 +34,7 @@ export function settingErrorOf(e: unknown, request: 'get' | 'change' = 'change')
       return request === 'get' ? settingError('invalid-stored', message, revision) : settingError('invalid', message);
     case 'E_MSG':
       return settingError('invalid', message);
+    case undefined:
     default:
       return settingError('unavailable', message);
   }
