@@ -462,7 +462,7 @@ A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters an
 
 ### 5.2 Declaring a machine
 
-A machine is declared in `init`. This is `modules/machine/fadedlimes/analog/src/module.c`:
+A machine is declared in `init`. This is the `src/module.c` of an example machine "Analog" with four parameters:
 
 ```c
 #include <dk/core/module.h>

@@ -38,7 +38,7 @@ A service is planned, not built (see section 4). It will be a module with a role
 ## 2. Files of a module
 
 ```text
-modules/machine/fadedlimes/analog/
+modules/machine/AUTHOR/analog/
   module.toml          identity, [[machine]] list, [uses.<device>] counts
   src/module.c         the entry point and the builder calls
   src/dsp/analog.s     SHARC code
@@ -121,7 +121,7 @@ dk_machine_add / dk_fx_add
 
 Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/sdk.toml`.
 
-The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine, one page, four parameters.
+The shortest example is a machine "Analog" with one page and four parameters:
 
 ```c
 dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
