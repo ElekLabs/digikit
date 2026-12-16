@@ -1,6 +1,6 @@
 # digikit architecture: domain, services and modules
 
-Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
+Status: parked (Em, 2026-12-16) until an independent review ([questions](../plans/service-shape-migration.md#11-independent-review)); it is a proposal, so do not reshape a service to it yet. Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
 
 Sources read: AGENTS.md; `docs/ARCHITECTURE.md` (layers, interfaces A/B/C, ownership table, "Calling module code", "Choosing a site", roles, rules); `docs/TESTING.md` (levels, rules, service contract suite, assembly tests, move procedure); `docs/design/service-shape.md` (which absorbed `docs/design/device-facets.md`); `docs/design/fx-host-model.md`; `docs/design/device-data.md`; `docs/plans/signal-chain-model.md`; `docs/plans/sequencer-change.md`; `docs/plans/shortcuts.md` (8.8b); the code of `services/{machines,fx,lfo,samples,sequencer}`, `runtime/core/abi` (`provider`, `module_callback`, `core_api`, `fw`), `packages/{chain,dkcontrols}`, `services/rows`. Working notes by earlier passes (two architect passes, two domain studies, one map per service group) supply the problem evidence. The service maps were read at `cdbb8953f` (main), a few commits after this branch's base; every `file:line` below was re-read on this branch, and where a map's line differs the branch's line is cited. The DT2 manual in the tree is OS 1.03A; the device is analysed on 1.17 (DN2 1.12).
 
@@ -522,6 +522,20 @@ Two services use it (`shortcuts`, `sequencer`: `sequencer/src/pass_clock.rs`, `s
 A leaf crate is created at the second real use, never before (decision 2). Its home is "compiled into L3"; it has no provider identity and no lifetime.
 
 **Pure-library rule** (service-shape 7.2, 7.3, 7.5). A pure library (`packages/dkcontrols`, `packages/chain`) has no dependency on a repo crate, no `dkrt-abi`, no statics, no device name and no firmware layout; every input is an argument. A shared library (`services/rows`, `services/shared`) may know `dkrt-abi` and `dkrt-sdk` and take `core: &C`, owns rules and not state, and has no provider identity, hooks or `dks/`. `services/bitmap` is a pure library that sits under `services/` (decision 24).
+
+### Registries own identity, the chain owns placement
+
+This is the one statement of the rule; other docs link here.
+
+| Owner | Answers | Changes |
+| --- | --- | --- |
+| A service's registry (`MachineRegistry`, `ShapeRegistry`) | "What is this, and which firmware number does it have?" Also for a member that is not loaded | as modules load and unload |
+| The chain (`dkchain`) | "Where in the audio can it go on this device?" Fixed device data, immutable after `Chain::build` | never at run time |
+| The runtime | "Is it loaded, and can it unload?" It is already the one shared registration path: a module file declares records, and the runtime hands each record to the service that owns its kind (the `Records` trait, `runtime/core/abi/src/provider/parts.rs:15`) | at load and unload |
+
+Nothing registers through the chain. Three reasons: LFO shapes, sequencer features and shortcuts are not in the audio path; the chain is constant while registries change as modules load; and one central owner would couple services that are separate today.
+
+**Extension rule.** A kind of module that processes audio may later name the stage it belongs to (a machine at the voice stage, a filter machine at the filter stage) and ask the chain whether the device has it. Add this only when a second kind needs a placement choice; today only fx has one. Likely triggers: filter machines or a per-track insert (decision 27).
 
 ### Who may call whom
 
@@ -1223,6 +1237,7 @@ Each has a recommendation. The list merges the earlier ten and the service revie
 | 24 | **`services/bitmap` is a pure library:** list it as a leaf in place, or move it to `packages/` (service-shape 7.3) | List it now; move it with the next change that touches it |
 | 25 | **New lint rules:** `no-module-fn-call` (with M5 and decision 18), `no-for-test-accessor` (M2), `no-static-in-pure-lib` (T0), `no-target-cfg-in-neutral` (L2), each with a shrinking baseline; and the facet rules E1, E2, E4, E5 of service-shape 2.10 with Facets 1 | Yes. The migration plan lands the rules in W0 with shrinking baselines (it needs Em's yes); the facet rules E1, E2, E4, E5 land with Facets 1 |
 | 26 | **A uniform member listing.** Whether the workbench lists every collection's members in one format (number, key, source, owning module). It is the trigger for a `Collection` trait (decision 11) and a product choice | The amendment now, the listing later |
+| 27 | **Registries own identity, the chain owns placement.** Nothing registers through the chain; the runtime stays the one registration path; a module kind names a stage only when a second kind needs a placement choice (A3, "Registries own identity, the chain owns placement") | Yes (agreed by Em, 2026-12-16) |
 
 ## Open items
 

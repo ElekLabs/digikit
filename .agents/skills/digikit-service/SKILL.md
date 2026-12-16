@@ -84,7 +84,7 @@ Rules from `services/shortcuts/README.md`:
 - **reload:** `PackageManager::reload` (`manager/reload.rs`) takes the service and its live consumers down and up again. Reloading a service reloads its consumers.
 - **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_stop`. Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
 - **carried state:** the `State` part (`export_max`, `export`, `import`, `VERSION`, `ACCEPTS_FROM`) keeps state across a reload of the service. Examples: `services/project/src/project.rs`, fixture `local-ping`. `import(None)` must work: it starts clean.
-- **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`key_subscribers.h`).
+- **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`keys/src/subscribers.rs`).
 
 ## Calling module code
 
@@ -117,7 +117,7 @@ On a merge conflict in `*.dko.json`, take main's version and regenerate. `dk:dev
 
 **Shortcuts on `core/input`'s key table** (PR #789). The key walker is shared and runs in the UI task before any view, so the platform owns it:
 
-- Platform: `runtime/platform/input/src/cf/key_subscribers.c` and `.h`, `key-walk.s`, and the shared platform table `key_subscribers` (`[[table]]` in its `module.toml`, one routine pointer a row). The first subscriber that returns nonzero consumes the event; else the stock walker runs.
+- Platform: `runtime/platform/input/keys/` (the crate `dkrt-input-keys`: `KeySubscribers`, `KeyCapture`, `KeyWalk`), `runtime/platform/input/src/rs/` (its statics and C seams), `src/cf/key-walk.s`, and the shared platform table `key_subscribers` (`[[table]]` in its `module.toml`, one routine pointer a row). The first subscriber that returns nonzero consumes the event; else the stock walker runs.
 - Service: `services/shortcuts` takes one row of the table with `table_hold_free` in `start_in` (`subscription.rs`) and writes no vacant value: the table clears the row when the service stops. `detach` drops the consumer's actions, bindings and queued calls. No `[[hook]]` in its `module.toml`. The policy (two-key combinations, bindings) stays in the service; `Q_LIST` lists the bindings.
 - Fake: `FakeCore` has the table (`set_tables`) over `FakeRows`; `tests/subscription.rs` covers a missing table, a full one and the clearing at stop.
 - Gate command: `workspace:key-slots` (`node tools/nx/key-slots.mjs`) checks the slot count of the header against `[limits] key_subscribers`.

@@ -115,7 +115,9 @@ function firstCandidate(lane: TraceLane, start: number) {
   let hi = lane.events.length;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (lane.furthestEnd[mid] < start) lo = mid + 1;
+    const reach = lane.furthestEnd[mid];
+    if (reach === undefined) throw new Error(`trace lane ${lane.owner}: no furthest end at event ${mid}`);
+    if (reach < start) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -128,6 +130,7 @@ export function* traceBars(lane: TraceLane, view: TraceView, width: number, hit?
   const last = !hit || hit.x + hit.tolerance >= width - 1 ? end : traceTimeAt(view, hit.x + hit.tolerance, width);
   for (let i = firstCandidate(lane, first); i < lane.events.length; i++) {
     const event = lane.events[i];
+    if (event === undefined) break; // unreachable: i < lane.events.length
     if (event.start > last) break;
     if (event.end < first || (event.duration > 0 && (event.end <= view.start || event.start >= end))) continue;
     const left = Math.max(0, Math.min(width - 1, ((event.start - view.start) / view.span) * width));

@@ -67,11 +67,14 @@ export function createReadGate(o: ReadGateOptions): ReadGate {
       return;
     }
     again = false; // a kept trigger does not make a failed read start at once: the retry below is the next one
-    if (attempt < retryMs.length)
+    const delay = retryMs[attempt];
+    if (delay !== undefined) {
+      attempt++;
       timer = setTimer(() => {
         timer = undefined;
         void start();
-      }, retryMs[attempt++]);
+      }, delay);
+    }
   };
   return {
     request() {

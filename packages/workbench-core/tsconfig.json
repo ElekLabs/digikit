@@ -8,5 +8,5 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["src", "ui", "tests"]
+  "include": ["src", "ui", "testing", "tests"]
 }

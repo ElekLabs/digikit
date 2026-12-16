@@ -20,11 +20,12 @@ export class Copper {
   /** Extra cost per cell shared by the nets of the board, so they bend in the same places. */
   readonly noise: (cx: number, cy: number) => number;
   private id = 1;
+  readonly grid: Grid;
+  readonly random: Random;
 
-  constructor(
-    readonly grid: Grid,
-    readonly random: Random,
-  ) {
+  constructor(grid: Grid, random: Random) {
+    this.grid = grid;
+    this.random = random;
     this.router = new Router(grid);
     this.lineWidth = Math.max(1.2, grid.pitch * 0.22);
     this.noise = this.noiseField(0);

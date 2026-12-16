@@ -12,8 +12,11 @@ export interface WorkspaceFailure {
 
 /** The start was refused by the load; `reason` is the controller's text (what the Log has in full). */
 export class StartRefused extends Error {
-  constructor(readonly reason: string | undefined) {
+  readonly reason: string | undefined;
+
+  constructor(reason: string | undefined) {
     super('Start failed. See the Log.');
+    this.reason = reason;
   }
 }
 

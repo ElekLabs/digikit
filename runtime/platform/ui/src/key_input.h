@@ -4,7 +4,7 @@
 #define DK_UI_KEY_INPUT_H
 #include <stdint.h>
 
-/* The information words of core/input's table, in the order of runtime/platform/input/src/cf/keys_info.h. */
+/* The information words of core/input's table, in the order of runtime/platform/input/src/rs/src/keys_info.rs. */
 enum {
     KEY_INPUT_W_MAGIC,
     KEY_INPUT_W_VERSION,

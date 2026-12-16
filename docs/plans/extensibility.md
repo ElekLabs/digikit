@@ -188,7 +188,7 @@ A platform module declares a table, and patchkit collects the descriptors into o
 # runtime/platform/input/module.toml
 [[table]]
 name = "key_subscribers"
-limit = "key_subscribers"      # a [limits] key; today a #define 4 (runtime/platform/input/src/cf/key_subscribers.h:18)
+limit = "key_subscribers"      # a [limits] key; today `SLOTS` (runtime/platform/input/keys/src/subscribers.rs)
 shared = true
 readers = ["ui"]
 columns = [{ symbol = "key_slots", bytes = 4 }]
