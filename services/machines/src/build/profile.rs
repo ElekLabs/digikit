@@ -1,6 +1,10 @@
 //! The device facts of the lowering (`Profile`).
 use dkrt_abi::mem::iw;
+use dkrt_sdk::rows::ROW_SLOT;
 use dkrt_svc_rows::rows_info::w;
+
+/// The row templates below the sample slot role.
+const TPLS: usize = ROW_SLOT as usize;
 
 /// The device facts of the lowering (a copy of the words of `rows_info` from 65; see core/rows).
 #[derive(Clone, Copy)]
@@ -18,8 +22,8 @@ pub struct Profile {
     pub level_knob: u32,
     pub nslots: u32,
     pub slots: [u32; 8],
-    /// Stock rows by row template: encoder, fader, pan, onoff, tune, play.
-    pub tpl: [u32; 6],
+    /// Stock rows by row template: encoder, fader, pan, onoff, tune, play (the roles below `ROW_SLOT`).
+    pub tpl: [u32; TPLS],
 }
 
 impl Profile {
@@ -38,7 +42,7 @@ impl Profile {
             level_knob: iw(inf, w::P_LEVEL_KNOB),
             nslots: iw(inf, w::P_NSLOTS).min(8),
             slots: [0; 8],
-            tpl: [0; 6],
+            tpl: [0; TPLS],
         };
         let mut i = 0;
         while i < 8 {
@@ -46,7 +50,7 @@ impl Profile {
             i += 1;
         }
         i = 0;
-        while i < 6 {
+        while i < TPLS {
             p.tpl[i] = iw(inf, w::P_TPL + i);
             i += 1;
         }

@@ -47,9 +47,9 @@ Popout menus and most lists. Callers (MenuWithPopoutSideBarsView `0x40115f7a`) p
 - Left pane (shown only for a non-empty title): icon blit at (1, 1); title `draw_box(font, x 3, y_up H-8 = 56, left)`: clear box rows 2..8, capitals 3..7; a 1-px hline under it at y_up H-12 = screen row 11, x 3..36. **[V]**
 - ST: same constants (paint `0x400feff0`; field offsets differ); DN2 pair `0x4011bba8` (VMV), `0x4011c698` (VSMV), ctor `0x4011b8e0`. **[V]**
 
-### Two inverts **[V]** (DT2 `0x401131ae` and `0x401132c0`; DN2 `0x40114b22` and `0x40114c34`; ST `0x400f7fb6` and `0x400f80c8`)
+### Two inverts **[D]** (DT2 `0x401131ae` and `0x401132c0`; DN2 `0x40114b22` and `0x40114c34`; ST `0x400f7fb6` and `0x400f80c8`)
 
-- The plain invert is the fill routine `0x401131ae` with colour -1 (a negative colour toggles; 1 sets, 0 clears): every pixel of the rectangle, corners in any order, clipped, nothing skipped. The compact list (paint `0x40110970` calls the fill and the outline `0x40112e7c`, never the wrapper) inverts its bar this way, square corners. **[V]**
+- The plain invert is the fill routine `0x401131ae` with colour -1 (a negative colour toggles; 1 sets, 0 clears): every pixel of the rectangle, corners in any order, clipped, nothing skipped. The compact list (paint `0x40110970` calls the fill and the outline `0x40112e7c`, never the wrapper) inverts its bar this way, square corners. **[D]** (read from the routines once; no second-agent byte check)
 - The rounded invert is the wrapper `0x401132c0` (`cf.draw.fn.invert_rect`): it outlines the box with `0x40112f92` without the four corner pixels, then calls the fill on the box shrunk by 1. The settings lists, the sample and machine lists, the sampler and the main screen paint their bars through it (58 call sites, read from the callers of the DT2 image). **[D]**
 - The wrapper is only right for a box 3 or more wide and high: at 2 the outline and the shrunk fill cancel and nothing flips, at 1 the outline strays one pixel outside the box on each side (read by simulating the routines). The digikit canvas offers the plain invert only (`invert_rect` = the fill routine); a component that wants the rounded look asks for it in its style (`round`). **[D]**
 
