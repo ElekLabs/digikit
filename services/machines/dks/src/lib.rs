@@ -18,6 +18,7 @@ mod guard;
 mod hooks;
 pub mod native;
 pub mod source_pages;
+pub mod spike;
 
 #[cfg(not(feature = "peer-audio"))]
 dkrt_svc_rt::service!(

@@ -158,6 +158,7 @@ pub unsafe extern "C" fn tick(_ctx: *mut u8) {
     // the knob motions' turning-ended countdown, one step per 100 ms of the block clock
     let blocks = crate::clock::blocks();
     crate::DK_SVC_OWNER.with(|m| m.settle_due(blocks));
+    crate::spike::tick(blocks);
     click_tick(|click| click.run());
 }
 

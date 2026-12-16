@@ -498,17 +498,24 @@ pub fn selected(view: &impl View) -> Option<NativePage> {
 pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u32 {
     crate::source_pages::sync(view);
     let Some((v, Some(page))) = fw_page(view) else {
+        crate::spike::on_draw(view, false);
         return Draw::Stock as u32;
     };
     let vptr = word(canvas, 0);
-    draw_page(
+    let r = draw_page(
         &page,
         &v,
         &mut FwSurface { vptr },
         &mut FwStock { canvas, vptr },
         &mut *addr_of_mut!(CLIPPED),
         &mut FwContent,
-    ) as u32
+    ) as u32;
+    crate::spike::on_draw(view, r == 1);
+    r
+}
+
+pub unsafe fn spike_invalidate(view: *const u8) {
+    fwcall::invalidate(view)
 }
 
 /// The second half of an overlay page, after the stock draw.
