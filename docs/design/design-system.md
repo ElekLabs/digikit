@@ -262,9 +262,11 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 ## 9. Phases
 
-**Status (2026-12-16).** Step 1 (#1157) is merged. Milestone A is merged. This stack (B, C part 1, P1 components, layout, tiers, catalogue, contexts, popup and progress wrappers, findings 203, 206 and 207) goes to one PR on top of it. Findings: 201 (stock encoder filter), 202 (stock interaction conventions, on branch feat/encoder-feel), 203 (stock UI geometry, this branch), [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags), 206 (digikit font metrics), 207 (stock geometry of panels, tags and waveform).
+**Status (2026-12-16).** Merged: step 1 (#1157), milestone A (#1202), the SDK docs (#1211), the docs site (#1225, #1244, #1248), the behaviours (#1232) and the tags plan (#1221). This batch (lane ds-layout, one PR, reviewed as a whole) holds: B (the digikit font, stories, goldens, the on-device viewer), C part 1 (widgets rebuilt on `glyph`, components), the layout layer, the tiers, the catalogue, the contexts, the popup and progress wrappers, the P1 components (`side_panel`, `check_list`, `search_bar`), findings 203, 206 and 207, encoder feel (findings 201 stock encoder filter and 202 stock interaction conventions; the stock filter in dkcontrols, `ListCursor` on the class-E filter, feel by parameter role as device data, `DK_ROW_SLOT`, machines 0.13.1) and the canvas contract pilot (Nx project `canvas-contract`, the seam rule in `test-contract.mjs`). Also: [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags).
 
-**Remaining order:** A merges; this stack's consolidation and PR; the encoder feel PR; the contract pilot; `flags` and the behaviours wired; demo-fixture scenarios; P1 components; the DIGIKIT menu redesign; the stock-wrapper retirements by the A/B (tiers, section 1: tool lists, then dialogs last); module migrations (track-manager, project-manager, mantra); SDK screenshots; the waveform; phase 5; tags (later).
+**Remaining order:** this batch's PR; `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; demo-fixture scenarios; the DIGIKIT menu redesign; module migrations (track-manager, project-manager, mantra); SDK screenshots; the waveform after the service shape; phase 5; tags (later).
+
+**Batch rules:** a reviewer reads the whole batch before Em does; this plan is updated with each batch.
 
 | Phase | Status | Scope |
 | --- | --- | --- |
