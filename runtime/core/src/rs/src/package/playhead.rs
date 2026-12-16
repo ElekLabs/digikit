@@ -5,11 +5,11 @@
 //! - `peer` (Syntakt): the peer voice host has no source yet, so `PeerHost` answers `Err(NoSource)` to both calls and the caller logs it; `none` is the same.
 //!
 //! The functions at the bottom are what a page's SDK call reaches: `select(track)`, `clear()` and `position(track)`. Calling them from the UI task only.
-use crate::package::link::lk;
-use crate::platform::PLATFORM;
+use super::link::lk;
+use crate::package::resident::platform::PLATFORM;
 use core::ptr::addr_of_mut;
 use dkrt_abi::dsp_kind::DspKind;
-use dkrt_abi::platform::Platform;
+use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::playhead::{Error, Host, Playhead, Position};
 
 extern "C" {
