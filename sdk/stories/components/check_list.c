@@ -20,12 +20,13 @@ static void check_list_settings(const dk_canvas *c)
     static const char *names[CHECK_ROWS] = {"MACHINE", "EFFECT", "TOOL", "SERVICE"};
     static const int checked[CHECK_ROWS] = {1, 0, 1, 0};
     const dk_selection_row_style settings = dk_selection_row_style_stock();
+    const dk_selection_row_style check = dk_check_list_style_of(&settings);
     dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height,
                                         DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_sub_canvas row[CHECK_ROWS];
     dk_layout_list_rows(&bar.canvas, settings.pitch, CHECK_ROWS, row);
     for (unsigned i = 0; i < CHECK_ROWS; i++)
-        dk_check_list_draw(&row[i].canvas, checked[i], names[i], i == 1, &settings);
+        dk_check_list_draw(&row[i].canvas, checked[i], names[i], i == 1, &check);
 }
 /* every row checked, the first selected: a dark mark on the lit bar */
 static void check_list_all(const dk_canvas *c)

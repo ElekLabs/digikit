@@ -83,6 +83,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
                                       const dk_side_panel_style *style)
 {
     dk_side_panel_style stock;
+    dk_selection_row_style check_row;
     int32_t w, h, pw, x0, bar, rows, in, sep, left;
     dk_sub_canvas panel, list, strip;
     uint32_t first, shown;
@@ -124,6 +125,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
     if (!bar)
         first = 0;
     shown = view->count - first < (uint32_t)rows ? view->count - first : (uint32_t)rows;
+    check_row = dk_check_list_style_of(&style->row);
     for (uint32_t i = 0; i < shown; i++) {
         dk_sub_canvas row =
             dk_canvas_sub(c, x0, (int32_t)i * style->row.pitch, in, style->row.pitch);
@@ -133,7 +135,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
         int sel = first + i == view->selected;
         dk_text_fit(&row.canvas, fit, dk_text_append(fit, 0, 32, item, 32), room);
         if (view->checked)
-            dk_check_list_draw(&row.canvas, view->checked[first + i], fit, sel, &style->row);
+            dk_check_list_draw(&row.canvas, view->checked[first + i], fit, sel, &check_row);
         else
             dk_selection_row_draw(&row.canvas, 0, fit, sel, &style->row);
     }
