@@ -53,35 +53,34 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
   }
   /**
    * Turn until `read()` is within `tolerance` of `target`, turning back when it overshoots; returns the value reached and the bursts used.
-   * The stock filter's velocity ratchet makes a burst of n events of 4 counts move a value about c n^2 (the events go faster as the burst goes on), so
-   * far from the target the burst has the events that the c measured on the last burst predicts, and near it events of 1 count move a unit each.
-   * Between bursts the clock runs `SETTLE_MS` so that the velocity has decayed (the filter's tick of 100 ms takes it by a third).
+   * What a burst moves depends on the filter's state (finding 201): the first counts after rest are swallowed, the velocity ratchet makes the distance grow faster
+   * than the events, and events of one count ratchet little. So the loop does not predict a distance: far from the target it sends events of 4 counts, near it
+   * events of 1 count, and it scales the events of a burst by what the last burst of that size moved (doubling while one moved almost nothing, at most doubling or
+   * halving otherwise, and a little under what the move predicts), then reads the value again. Between bursts the clock runs `SETTLE_MS` so that the velocity has
+   * decayed (the filter's tick of 100 ms takes it by a third).
    */
   async function turnTo(
     name: string,
     read: () => Promise<number>,
     target: number,
-    { tolerance = 0x40, fine = 0x200, maxBursts = 16, maxEvents = 40 } = {},
+    { tolerance = 0x40, fine = 0x200, maxBursts = 40, maxEvents = 300 } = {},
   ): Promise<{ value: number; bursts: number; trace: number[] }> {
     const trace = [await read()];
-    let c = 0; // the value moved for n^2 events; 0 until measured
-    let sent = 0;
+    const events = { coarse: 3, fine: 8 }; // the events of the next burst, by size
     for (let bursts = 0; bursts < maxBursts; bursts++) {
       const value = trace.at(-1)!;
       if (Math.abs(value - target) <= tolerance) return { value, bursts, trace };
-      const diff = target - value;
-      const dir = diff > 0 ? 1 : -1;
-      if (Math.abs(diff) <= fine) {
-        sent = Math.min(Math.abs(diff), 300);
-        await burst(name, sent, dir);
-      } else {
-        sent = Math.max(2, Math.min(maxEvents, c > 0 ? Math.floor(Math.sqrt(Math.abs(diff) / c)) : 3));
-        await burst(name, sent, dir * 4);
-      }
+      const dir = target > value ? 1 : -1;
+      const size = Math.abs(target - value) > fine ? 'coarse' : 'fine';
+      const sent = events[size];
+      await burst(name, sent, dir * (size === 'coarse' ? 4 : 1));
       await waitClock(clock, SETTLE_MS); // the stock value settles after the last event (nothing observable)
-      trace.push(await read());
-      const moved = Math.abs(trace.at(-1)! - value);
-      if (Math.abs(diff) > fine && moved > 0) c = moved / (sent * sent);
+      const next = await read();
+      trace.push(next);
+      const progress = (next - value) * dir; // negative when it overshot and the burst ended on the other side
+      const left = Math.abs(target - next);
+      const scale = progress >= 8 ? Math.min(2, Math.max(0.5, 0.8 * Math.sqrt(left / progress))) : 2;
+      events[size] = Math.min(maxEvents, Math.max(1, Math.round(sent * scale)));
     }
     const value = trace.at(-1)!;
     if (Math.abs(value - target) > tolerance)
