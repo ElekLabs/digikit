@@ -4,24 +4,32 @@
       "id": "freefx",
       "knobs": [
         {
-          "default": 0.5,
+          "default": 14,
           "display": 0,
-          "max": 1,
+          "max": 15.875,
           "min": 0,
-          "name": "Gain",
-          "short": "GAIN"
+          "name": "Type",
+          "short": "TYPE"
         },
         {
           "default": 1,
           "display": 0,
-          "max": 1.2699999809265137,
+          "max": 1,
           "min": 0,
-          "name": "Level",
-          "short": "LEV"
+          "name": "Edit 1",
+          "short": "EDIT1"
+        },
+        {
+          "default": 0,
+          "display": 0,
+          "max": 1,
+          "min": 0,
+          "name": "Edit 2",
+          "short": "EDIT2"
         }
       ],
       "mix": 127,
-      "tab": "TUB",
+      "tab": "FFX",
       "title": "Freefx"
     }
   ],

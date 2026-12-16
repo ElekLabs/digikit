@@ -80,6 +80,8 @@
   "firmware/README.md": 17,
   "mise-tasks.toml": 70,
   "modules/README.md": 33,
+  "modules/fx/alexdorfler/freefx/build/gen/gallery.json": 1,
+  "modules/fx/alexdorfler/freefx/module.toml": 3,
   "modules/fx/alexdorfler/tube/README.md": 1,
   "modules/fx/alexdorfler/tube/build/gen/gallery.json": 1,
   "modules/fx/alexdorfler/tube/module.toml": 3,
