@@ -50,16 +50,23 @@ export class Linker {
   private linkNodes(nodes: RootContent[], selves: readonly string[], any: boolean): RootContent[] {
     return nodes
       .map((n) => {
-        // a few node kinds are handled here; every other one is walked through its children (the mdast union is too wide to list)
-        if (n.type === 'text') return this.splitText(n.value, selves, any);
-        if (n.type === 'inlineCode') {
-          const m = /^([A-Za-z_]\w*)(\(\))?$/.exec(n.value);
-          return (m?.[1] ? this.link(m[1], [n], selves) : undefined) ?? n;
+        switch (n.type) {
+          case 'text':
+            return this.splitText(n.value, selves, any);
+          case 'inlineCode': {
+            const m = /^([A-Za-z_]\w*)(\(\))?$/.exec(n.value);
+            return (m?.[1] ? this.link(m[1], [n], selves) : undefined) ?? n;
+          }
+          case 'code':
+          case 'html':
+          case 'link':
+          case 'definition':
+            return n;
+          default:
+            return 'children' in n
+              ? ({ ...n, children: this.linkNodes(n.children as RootContent[], selves, any) } as RootContent)
+              : n;
         }
-        if (n.type === 'code' || n.type === 'html' || n.type === 'link' || n.type === 'definition') return n;
-        return 'children' in n
-          ? ({ ...n, children: this.linkNodes(n.children as RootContent[], selves, any) } as RootContent)
-          : n;
       })
       .flat();
   }
