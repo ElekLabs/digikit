@@ -294,7 +294,7 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
       patchkit: fakePatchkit(files, C_MODULE).tools,
       tree,
     }),
-    (e: unknown) => e instanceof CompileError && /cc1 failed \(1\):\ndemo\.c:1: error: boom/.test(e.message),
+    (e: unknown) => e instanceof CompileError && e.message.includes('cc1 failed (1):\ndemo.c:1: error: boom'),
   );
 
   const bad = fakePatchkit(files, C_MODULE).tools;

@@ -21,7 +21,7 @@ export const parseRunLog = (text, name = '') => {
     // "✔  nx run ID  [cache status]"; Nx cuts a long line at the left ("...ID  [existing outputs match the cache, l...")
     const m = /^(?:([✔✖])\s+nx run )?(\.{3}\S+|[\w@./-]+:[\w.-]+)(?:\s+\[(.*))?$/.exec(line.trimEnd());
     if (m && (m[1] || m[2].startsWith('...')))
-      tasks.push({ id: m[2], cached: m[3] !== undefined && /cache/.test(m[3]), failed: m[1] === '✖' });
+      tasks.push({ id: m[2], cached: m[3] !== undefined && m[3].includes('cache'), failed: m[1] === '✖' });
   }
   const failed = new Set();
   const at = lines.indexOf('Failed tasks:');

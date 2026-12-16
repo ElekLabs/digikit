@@ -842,7 +842,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           .map(([kind, h]) => [h, kind === 'hit']),
       );
       // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
-      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
+      const remoteDown = (probe.stderr ?? '').includes('not answering') || probe.status !== 0;
       if (probe.stderr?.trim()) console.log(probe.stderr.trim());
       if (!dir)
         console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');

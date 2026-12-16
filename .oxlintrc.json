@@ -23,6 +23,7 @@
     "typescript/no-unnecessary-type-assertion": "error",
     "import/no-duplicates": "error",
     "typescript/prefer-optional-chain": "error",
+    "typescript/prefer-includes": "error",
     "eslint/preserve-caught-error": "error",
     "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "typescript/no-unsafe-assignment": "warn",

@@ -635,8 +635,8 @@ export const refusalKind = (reason = '') => {
   if (/^all \d+ slots in use/.test(reason)) return 'slots-full';
   if (reason.startsWith('cores ')) return 'core-budget';
   if (reason.startsWith('idle ')) return 'idle-reserve';
-  if (/admit lock held/.test(reason)) return 'ramp-lock';
-  if (/higher-priority/.test(reason)) return 'behind-waiter';
+  if (reason.includes('admit lock held')) return 'ramp-lock';
+  if (reason.includes('higher-priority')) return 'behind-waiter';
   return 'other';
 };
 

@@ -149,7 +149,7 @@ test.skipIf(!have)('worker core: a firmware of the other device, and garbage, ar
   if (existsSync(old)) {
     const c = kit.check(new Uint8Array(readFileSync(old)));
     assert.equal(c.port, null);
-    assert.ok(c.modules.every((m) => !m.ok && /no port/.test(m.error ?? '')));
+    assert.ok(c.modules.every((m) => !m.ok && (m.error ?? '').includes('no port')));
   }
 });
 

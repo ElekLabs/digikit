@@ -181,7 +181,7 @@ test('the library side carries no capacity tag; a not-loaded device row names th
     warnings: ['DSP memory 146 KiB short'],
   });
   expect(localTags(r).map((t) => t.text)).toEqual(['on device']);
-  expect(localTags(r).some((t) => /fit/.test(t.text + (t.title ?? '')))).toBe(false);
+  expect(localTags(r).some((t) => (t.text + (t.title ?? '')).includes('fit'))).toBe(false);
   expect(deviceTags(r, cap).map((t) => t.text)).toEqual(['DSP memory 146 KiB short']);
   expect(capacityTag(r, cap)?.text).not.toMatch(/fit/);
   expect(capacityTag({ ...r, loaded: true }, cap)).toBeUndefined();

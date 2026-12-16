@@ -198,7 +198,7 @@ describe('BulkSession.put', () => {
     dev.mute.clear();
     await s.put(1, 'b', bytes(8192));
     expect(dev.files.get('b')).toEqual(bytes(8192));
-    expect(lines.some((l) => /ABORT, then BEGIN/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes('ABORT, then BEGIN'))).toBe(true);
   });
 
   test('a wrong expected hash is refused by the device (E_HASH, no file); a wrong END hash throws', async () => {
@@ -244,7 +244,7 @@ describe('BulkSession.put', () => {
     expect((await timeoutOf(s.info())).kind).toBe('timeout');
     dev.release(); // the reply to the timed-out INFO arrives late
     expect((await s.info()).align).toBe(512);
-    expect(lines.some((l) => /late reply/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes('late reply'))).toBe(true);
     expect(s.outstanding).toBe(0);
   });
 

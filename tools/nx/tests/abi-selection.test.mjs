@@ -46,7 +46,7 @@ describe('an area with dependents', () => {
   it('treats a classifier error as breaking: the conformance cells join and the note says why', () => {
     const got = areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ error: 'boom' }));
     expect(got.breaking).toBe(true);
-    expect(got.notes.some((n) => /runtime-abi failed \(boom\): treated as breaking/.test(n))).toBe(true);
+    expect(got.notes.some((n) => n.includes('runtime-abi failed (boom): treated as breaking'))).toBe(true);
   });
 
   it('keeps the service ABI table on the contract path, even for a breaking class', () => {

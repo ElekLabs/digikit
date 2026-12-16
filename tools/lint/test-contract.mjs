@@ -102,7 +102,7 @@ export const contractOf = (helper) => {
 export const contractNames = (all) =>
   all.filter((f) => {
     if (!/\.test\.tsx?$/.test(f)) return false; // the Vitest files; a tool's own test may name the tool
-    const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || /contract/.test(basename(f));
+    const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || basename(f).includes('contract');
     return named && !/\.contract\.test\.tsx?$/.test(f);
   });
 
