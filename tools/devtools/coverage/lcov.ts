@@ -47,6 +47,7 @@ export function readLcov(text: string, relative: (path: string) => string | unde
     } else if (!current) continue;
     else if (key === 'DA') {
       const [line, count] = value.split(',').map(Number);
+      if (line === undefined || count === undefined) continue;
       current.lines.set(line, Math.max(current.lines.get(line) ?? 0, count));
     } else if (key === 'FN') {
       const at = value.indexOf(',');

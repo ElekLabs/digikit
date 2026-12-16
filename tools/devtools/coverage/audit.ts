@@ -70,7 +70,7 @@ export function audit(cases: AuditCase[], options: AuditOptions): Audit {
   for (const device of new Set(cases.map((c) => c.device))) {
     const mine = cases.filter((c) => c.device === device).map((c) => ({ c, set: keys(c.lines) }));
     const base = new Set<LineKey>();
-    if (mine.length > 1) for (const k of mine[0].set) if (mine.every((m) => m.set.has(k))) base.add(k);
+    if (mine.length > 1) for (const k of mine[0]?.set ?? []) if (mine.every((m) => m.set.has(k))) base.add(k);
     for (const m of mine) if (options.baselineFiles?.test(m.c.file)) for (const k of m.set) base.add(k);
     baseline[device] = base.size;
     const owners = new Map<LineKey, number>();

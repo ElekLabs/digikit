@@ -31,7 +31,7 @@ import { cloneFile } from '../../packages/test-support/src/clone.ts';
 import { cancelJob, MS } from '../../packages/test-support/src/session-policy.ts';
 import { Session, stepWithProgress } from '../../packages/test-support/src/device/session.ts';
 
-const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
+const FIRMWARE: Record<Exclude<Device, 'st'>, string> = { dt2: '1.17', dn2: '1.12' };
 
 function sha256File(file: string): string {
   const hash = createHash('sha256');
@@ -80,7 +80,7 @@ if (values.device !== 'dn2' && values.device !== 'dt2') {
 if (values.state !== 'first-boot' && values.state !== 'reset') {
   throw new Error(`--state must be first-boot or reset, got ${values.state}`);
 }
-const device: Device = values.device;
+const device: Exclude<Device, 'st'> = values.device;
 const state: 'first-boot' | 'reset' = values.state;
 if (state === 'reset' && device === 'dt2') {
   console.error(

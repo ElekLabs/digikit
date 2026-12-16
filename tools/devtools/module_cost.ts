@@ -58,14 +58,16 @@ function arg(name: string): string | undefined {
   return i < 0 ? undefined : process.argv[i + 1];
 }
 
-const moduleId = process.argv[2];
+const requestedModule = process.argv[2];
 // the devices are those of devices/*.toml, as in wb.mjs; the default is the first that runs the digikit runtime
 const devices = loadWorkbenchDevices(path.join(repo, 'devices'));
 const device = (arg('--device') ?? devices.runtimeIds[0]) as Device;
-if (!moduleId || moduleId.startsWith('--') || !devices.runtimeIds.includes(device)) {
+if (!requestedModule || requestedModule.startsWith('--') || !devices.runtimeIds.includes(device)) {
   console.error(`${USAGE}\ndevices: ${devices.runtimeIds.join(', ')}`);
   process.exit(2);
 }
+// the narrowed value, for the function declarations below (a declaration is hoisted: narrowing does not reach it)
+const moduleId: string = requestedModule;
 const runDir = arg('--run-dir');
 const ownDaemon = process.argv.includes('--emu');
 if (ownDaemon && runDir) {
@@ -234,14 +236,18 @@ function emulator(dir: string, wanted?: string): Emu {
   const cal = calibrate(dir, profileFile ? undefined : caseId);
   const index = readJson<{ captures: { case: string; file?: string }[] }>(path.join(cal, 'run.json')).captures;
   const of = (id: string) =>
-    index
-      .filter((c) => c.case === id && c.file)
-      .map((c) => ({
-        profile: readJson<CalProfileDoc>(path.join(cal, c.file!)),
-        window: readJson<EmuWindow & { loads?: LoadTableJson; loads_unavailable?: string }>(
-          path.join(cal, c.file!.replace(/\.profile\.json$/, '.emu.window.json')),
-        ),
-      }));
+    index.flatMap(({ case: name, file }) =>
+      name === id && file
+        ? [
+            {
+              profile: readJson<CalProfileDoc>(path.join(cal, file)),
+              window: readJson<EmuWindow & { loads?: LoadTableJson; loads_unavailable?: string }>(
+                path.join(cal, file.replace(/\.profile\.json$/, '.emu.window.json')),
+              ),
+            },
+          ]
+        : [],
+    );
   const mine = of(caseId);
   if (!mine.length) throw new Error(`the run has no capture of the case ${caseId}`);
 
@@ -268,6 +274,7 @@ function emulator(dir: string, wanted?: string): Emu {
   });
   const per_block = mean(credits.map((c) => c.credit.per_block));
   const first = credits[0];
+  if (!first) throw new Error(`the run has no capture of the case ${caseId}`);
   const rows = moduleRows(
     mine.map((m) => m.profile),
     moduleId,
