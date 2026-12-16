@@ -865,9 +865,10 @@ uint32_t dk_sample_viewport_frame(uint32_t frames, uint32_t word);
  * cursor, an index into its sample at the sample's own rate, so the call tells nothing of the
  * device. A negative status says no position can be had and the runtime has logged the cause once
  * (PLAYHEAD_REFUSED): DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position
- * source, DK_PLAYHEAD_BAD_TRACK (-2) the track is past 15, DK_PLAYHEAD_NOT_SELECTED (-3) the track
- * is not the one whose position is published. A page does not select the track: the owner of the
- * visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
+ * source, DK_PLAYHEAD_BAD_TRACK (-2) reserved (a track past 15 is never the selected one),
+ * DK_PLAYHEAD_NOT_SELECTED (-3) the track is not the one whose position is published (the page did
+ * not ask, or is not on screen). A page does not select the track: the owner of the visible page
+ * publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
  * \<dk/page/page.h\>). Only voices that publish a position (\<dk/host/playhead.h\>) answer. See
  * \<dk/platform/playhead.h\>.
  *
