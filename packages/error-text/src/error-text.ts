@@ -1,7 +1,16 @@
 const MAX = 200;
 
-/** Readable text of a caught value of any type; never "[object Object]". */
+/** Readable text of a caught value of any type; never "[object Object]", and never throws (it runs inside catch blocks). */
 export function errorText(e: unknown): string {
+  try {
+    return describe(e);
+  } catch {
+    // a throwing getter or a revoked proxy: the value cannot be read at all
+    return 'an unreadable error value';
+  }
+}
+
+function describe(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === 'string') return e;
   if (e === null) return 'null';

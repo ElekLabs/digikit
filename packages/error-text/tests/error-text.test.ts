@@ -38,4 +38,17 @@ describe('errorText', () => {
     expect(errorText(Object.create(null))).not.toBe('[object Object]');
     expect(errorText({ toString: () => 'x' })).not.toContain('[object');
   });
+  it('never throws, even for a value whose message getter throws', () => {
+    const hostile = Object.defineProperty({}, 'message', {
+      get() {
+        throw new Error('no');
+      },
+    });
+    expect(errorText(hostile)).toBe('an unreadable error value');
+  });
+  it('never throws for a revoked proxy', () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(errorText(proxy)).toBe('an unreadable error value');
+  });
 });

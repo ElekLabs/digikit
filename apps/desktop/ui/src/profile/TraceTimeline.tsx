@@ -23,7 +23,11 @@ const MAX_VISIBLE_LANES = 9;
 const BAR_INSET = 5;
 const LANE_COLORS = ['--amber', '--teal', '--ok', '--ink-2'] as const;
 // The colour cycles by lane index; the tuple type makes every slot a known colour.
-const laneColor = (index: number) => LANE_COLORS[(index % LANE_COLORS.length) as 0 | 1 | 2 | 3];
+const laneColor = (index: number) => {
+  const color = LANE_COLORS[index % LANE_COLORS.length];
+  if (color === undefined) throw new Error(`trace timeline: no colour for lane ${index}`);
+  return color;
+};
 
 type TraceModel = ReturnType<typeof traceTimeline>;
 
