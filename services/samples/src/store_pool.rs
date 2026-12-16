@@ -4,7 +4,7 @@
 //! A module is a client (the slots of the pool table, `table.rs`) named to the store by its owner: the consumer id the runtime numbers it by, the one the machines adapter gave the
 //! voice host when it installed the module's voice. Entry `k` of client `c` is entry `k` of the pool the host keeps for that owner. The requests the module's calls leave in the
 //! table are served one at a time, because the host has one command in flight: a load (`load.rs`) is `clear`, `reserve`, `write` chunks in order and `publish`, one store call for each
-//! tick; a clear is `clear`. A host that does not know the owner yet (`E_NOT_FOUND` to the first call of a load) is "not yet": see `load.rs`. One overview (peaks) is kept for each client, the entry last loaded or asked for; another entry's is recounted from its card file when a view asks (`overview.rs`, `recount.rs`). A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
+//! tick; a clear is `clear`. A host that does not know the owner yet (`E_NOT_FOUND` to the first call of a load) is "not yet": see `load.rs`. One overview (peaks) is kept for all clients, the entry last asked for; a load feeds it only for that entry, and another entry's is counted from its card file by a worker job when a view asks (`overview.rs`, `peakwin.rs`). A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
 
 mod load;
 mod overview;
@@ -133,11 +133,6 @@ impl StorePool {
     /// The window source of this backing: the card file of the entry through the store reader.
     pub(crate) fn window_source(&self) -> WindowSource {
         WindowSource::File(self.reader)
-    }
-
-    /// Is a load filling the overview of client `c`? Then an overview counted from a file must not replace it.
-    pub(crate) fn loads_for(&self, c: usize) -> bool {
-        matches!(&self.job, Some(Job::Load { c: loading, .. }) if *loading == c)
     }
 
     /// `dk_sample_pool_peaks`: the overview of entry `index` of client `c` (the caller has checked that the entry is READY with `token`); `E_CHANGED` when the overview is not the
@@ -286,8 +281,8 @@ impl StorePool {
                 }
             }
             Some(Job::Load { c, k, mut load }) => {
-                // the load makes the entry the overview of its client: a want for another entry waits for the load
-                match load.step(&self.store, &mut self.buffer, overviews.client(c)) {
+                // the load feeds the overview only when its entry is the one on screen
+                match load.step(&self.store, &mut self.buffer, overviews, c) {
                     Ok(None) => self.job = Some(Job::Load { c, k, load }),
                     Ok(Some(info)) => {
                         self.finish(core, table, c, k, Ok((info, load.stamp())), info.token)

@@ -334,7 +334,7 @@ fn columns_of_a_width_are_the_bins_of_an_overview() {
         .unwrap()
         {}
         let mut want = Overview::new();
-        want.begin(0, 1, total);
+        want.begin(0, 0, 1, total);
         want.feed(
             0,
             &native(total, channels)[64..64 + total as usize * 2 * channels as usize]
@@ -344,7 +344,7 @@ fn columns_of_a_width_are_the_bins_of_an_overview() {
             channels as usize,
         );
         want.finish();
-        assert_eq!(&out[..], want.bins(0, 1).unwrap(), "{total} {channels}");
+        assert_eq!(&out[..], want.bins(0, 0, 1).unwrap(), "{total} {channels}");
     }
 }
 

@@ -800,11 +800,14 @@ fn the_overview_is_the_one_the_last_load_fed_and_no_other_entry_has_one() {
         dkrt_sdk::E_CHANGED,
         "no tick counts it"
     );
-    // a reload makes its entry the overview
+    // entry 1 is the one asked for: the reload of entry 3 does not throw anything away, and is no overview
     r.set(h, 3, "a.nat");
     r.run(20);
-    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 100);
-    assert_eq!(peaks(&r, 1, token1).0, dkrt_sdk::E_CHANGED);
+    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, dkrt_sdk::E_CHANGED);
+    // that ask made entry 3 the one on screen: its next reload is the overview
+    r.set(h, 3, "b.nat");
+    r.run(20);
+    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 350);
 }
 
 #[test]

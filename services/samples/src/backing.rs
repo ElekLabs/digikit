@@ -145,18 +145,17 @@ impl Backing {
         }
     }
 
-    /// An overview counted by a job (`Counted`): given to the overview of its client, unless a load is filling that one.
+    /// An overview counted by a job (`Counted`): it becomes the overview shown.
     pub(crate) fn take_overview(&self, overviews: &mut Overviews, counted: Counted<'_>) {
-        if let Backing::Store(store) = self {
-            if !store.loads_for(counted.client) {
-                overviews.client(counted.client).fill(
-                    counted.index,
-                    counted.token,
-                    counted.frames,
-                    counted.width,
-                    counted.pairs,
-                );
-            }
+        if let Backing::Store(_) = self {
+            overviews.fill(
+                counted.client,
+                counted.index,
+                counted.token,
+                counted.frames,
+                counted.width,
+                counted.pairs,
+            );
         }
     }
 
