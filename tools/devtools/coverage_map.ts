@@ -48,7 +48,7 @@ const device = deviceLines(cases, {
 const noRuntimeLines = new Set(device.withoutLines.filter((m) => m.startsWith('runtime-')));
 if (noRuntimeLines.size)
   console.warn(
-    `coverage map: no line table for ${[...noRuntimeLines].join(', ')}: the tests that ran on them are marked incomplete`,
+    `coverage map: no line table for ${[...noRuntimeLines].join(', ')}: the tests that ran on them are marked incomplete (the image plan under dist/bytes/images or runtime/core/build is missing: build the runtime to get its lines)`,
   );
 
 const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
