@@ -116,3 +116,5 @@ DT2 manual: 6.1 (navigation, YES select, NO back), 6.3 (FUNC + UP/DOWN moves a m
 - **[O]** The data knob picking characters in text entry.
 - **[O]** DN2 and ST manuals; the DN2/ST variants of the picker and message timing were read by shape.
 - **[O]** What digikit's views receive: the second agent could not read `view_pool.c`.
+
+- **[D]** ST 1.42: under a held step key (TRIG n), the stock sound-parameter setter `SoundParameterSet::vfunc_30` (`0x40013304`, store at `0x40013378`) writes the live sound word `sound + 0x14 + 2 * index` and, through `FUN_40019150` (UIStates, SequencerStates, `FUN_40029faa`), records the p-lock; with no sequencer running nothing restores the word, so the word does not stay at the base value. Recipe: `DIGI_WRITE_WATCH=<word>+4 DIGI_WRITE_WATCH_AFTER=cacr DIGI_WRITE_WATCH_OUT=<file>` on the SMP word; 14 stores from that one PC for 16 events of 4 counts (the first four swallowed by the filter, finding 201), none on release. Our code does not write it.
