@@ -1,0 +1,24 @@
+const MAX = 200;
+
+/** Readable text of a caught value of any type; never "[object Object]". */
+export function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  if (e === null) return 'null';
+  if (e === undefined) return 'undefined';
+  if (typeof e !== 'object') return String(e);
+  const message = (e as { message?: unknown }).message;
+  if (typeof message === 'string') return message;
+  try {
+    const json = JSON.stringify(e);
+    if (typeof json !== 'string') return constructorName(e);
+    return json.length > MAX ? `${json.slice(0, MAX)}…` : json;
+  } catch {
+    return constructorName(e);
+  }
+}
+
+function constructorName(e: object): string {
+  const name = (e as { constructor?: { name?: unknown } }).constructor?.name;
+  return typeof name === 'string' && name ? name : 'Object';
+}
