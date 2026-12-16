@@ -42,6 +42,15 @@
       "outputs": ["{projectRoot}/public/gcc-wasm"],
       "options": { "command": "node apps/web/scripts/gcc-wasm-public.mjs", "cwd": "." }
     },
+    "sync": {
+      "cache": true,
+      "inputs": ["source", "jsToolchain", { "dependentTasksOutputFiles": "dist/sdk-docs/**/*" }],
+      "dependsOn": [{ "projects": ["@digi/sdkdocs"], "target": "docs" }],
+      "outputs": ["{projectRoot}/.astro"],
+      "command": "astro sync",
+      "options": { "cwd": "{projectRoot}" },
+      "description": "astro sync: writes .astro/*.d.ts (the types of astro:content), which the type-aware lint reads, so its result does not depend on whether a site build ran."
+    },
     "check": {
       "cache": true,
       "inputs": [
