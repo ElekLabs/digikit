@@ -37,7 +37,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
             <thead>
               <tr>
                 <th scope="col">Dispatch slot</th>
-                <th scope="col">
+                <th scope="col" aria-label={`Cost per block in ${props.capture.unit}`}>
                   <div class="dsp-blocks-axis">
                     <span>0</span>
                     <span>

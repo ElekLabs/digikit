@@ -48,14 +48,13 @@ function Panel(props: { id: string }): JSX.Element {
           Close
         </button>
       </header>
-      <ul class="sourcefiles" role="listbox" aria-label="Files">
+      <ul class="sourcefiles" aria-label="Files">
         <For each={files()}>
           {(f) => (
             <li>
               <button
                 type="button"
-                role="option"
-                aria-selected={f === path()}
+                aria-current={f === path() ? 'true' : undefined}
                 classList={{ on: f === path() }}
                 onClick={() => setPath(f)}
               >

@@ -147,6 +147,7 @@ export default function ModuleFilesArea(props: {
     size: string;
     invalid?: string;
   }) => (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- a click anywhere on the row selects; the keyboard uses the row's checkbox
     <li class="mf-row" classList={{ sel: r.selected }} data-key={r.key} onClick={r.onSelect}>
       <input
         type="checkbox"

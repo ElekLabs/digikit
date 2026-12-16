@@ -86,6 +86,8 @@
 }
 
 .menu-separator {
+  display: block;
+  border: 0;
   height: 1px;
   margin: 5px 6px;
   background: var(--line-2);
