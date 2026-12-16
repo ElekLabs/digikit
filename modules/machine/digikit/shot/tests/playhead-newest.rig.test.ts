@@ -28,6 +28,7 @@ async function open(): Promise<MachineRig> {
   // slot 0 is the older note and plays the whole sample; slot 1, the newer, plays the first 74 frames and ends first. Both belong to the track.
   const play = { sample: 0, start: 0, play: 768, pitch: 16384 };
   rig.use(0);
+  rig.setOwner(TRACK);
   rig.setParams(Object.entries({ ...play, end: 32512 }));
   rig.select(1);
   rig.setOwner(TRACK);
