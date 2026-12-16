@@ -330,6 +330,8 @@ confirm = 0x4021cd50
 vertical_menu = 0x4021dd98
 # MessageWindow, the stock message. Seen on the DT2 stack in the ui-demo test **[D]**.
 message = 0x4021d30c
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself. Class read from the DT2 firmware database, not measured on DT2 **[O]**.
+popup = 0x4021d8c8
 # MultiChoiceWindow, the stock choice popup. Seen on the DT2 stack in the ui-demo test **[D]**.
 multi_choice = 0x4021d428
 # MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.

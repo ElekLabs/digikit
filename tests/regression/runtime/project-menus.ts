@@ -232,12 +232,22 @@ export async function renameProject(rt: Rt, slot: number): Promise<void> {
 export async function copyPasteProject(rt: Rt, source: number, to: number): Promise<void> {
   await openProjectItem(rt, 2);
   await slotCursor(rt, source);
-  await rt.ui.tap('RECORD', { until: { ms: 500, why: REDRAW }, held: 'FUNC' });
+  await rt.ui.tap('RECORD', { until: { view: 'popup' }, held: 'FUNC' }); // "COPY PROJECT": a popup that closes by itself
+  await listOnTop(rt);
   await slotCursor(rt, to);
-  await rt.ui.tap('STOP', { until: { ms: 500, why: REDRAW }, held: 'FUNC' });
+  await rt.ui.tap('STOP', { until: { stack: topChanged, what: 'the paste asks to replace' }, held: 'FUNC' });
   await rt.ui.tap('YES', { until: { ms: DIALOG_MS, why: SETTLE } }); // Replace ... CONFIRM Y/N: the paste runs with a progress dialog that takes the keys
   await leaveMenus(rt);
 }
+
+/** The project list is the top view again (a popup over it has closed by itself): a cursor move reads the Menu of the top view. */
+const listOnTop = (rt: Rt): Promise<void> =>
+  rt.ui.wait({
+    state: async () => (await rt.ui.stack())[0]?.vptr,
+    done: (top?: number) => top === viewClassOf(rt.session.options.device as Device, 'project_list'),
+    withinMs: 10_000,
+    what: 'the popup over the project list closes',
+  });
 
 /** CLEAR of slot `slot`: MANAGE PROJECTS, the slot, RIGHT, CLEAR, YES to "CLEAR '<name>'? Y/N". */
 export async function clearProject(rt: Rt, slot: number): Promise<void> {
