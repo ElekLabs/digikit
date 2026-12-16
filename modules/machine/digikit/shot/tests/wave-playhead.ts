@@ -58,6 +58,20 @@ type Session = Parameters<typeof grid>[0] & Parameters<typeof pollEmulated>[0] &
  */
 export async function expectPlayhead(
   session: Session,
+  options: { trig: (until: Until) => Promise<unknown>; again?: (until: Until) => Promise<unknown>; frames: string; name: string },
+) {
+  try {
+    await observePlayhead(session, options);
+  } catch (e) {
+    // the screen at the failure is the first thing to look at
+    fs.mkdirSync(options.frames, { recursive: true });
+    fs.writeFileSync(path.join(options.frames, `${options.name}-failed.png`), await session.framePng());
+    throw e;
+  }
+}
+
+async function observePlayhead(
+  session: Session,
   { trig, again, frames, name }: { trig: (until: Until) => Promise<unknown>; again?: (until: Until) => Promise<unknown>; frames: string; name: string },
 ) {
   const read = () => grid(session);
