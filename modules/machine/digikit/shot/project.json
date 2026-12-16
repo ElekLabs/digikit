@@ -158,6 +158,66 @@
             "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
           }
         ]
+      },
+      {
+        "files": [
+          "tests/wave-fine-words.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "ddr"
+        },
+        "dsp": "link",
+        "firmwareOnly": "a fine word (a raw word with a low byte) of START and END through the firmware's save and load, the playback of a p-lock and the LFO tick",
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      },
+      {
+        "files": [
+          "tests/wave-fine-words.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "stock"
+        },
+        "dsp": "link",
+        "firmwareOnly": "a fine word (a raw word with a low byte) of START and END through the firmware's save and load, the playback of a p-lock and the LFO tick",
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug",
+          "test/track-select",
+          "test/stock-pool"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          },
+          {
+            "module": "test/track-select",
+            "reason": "adds the pool entries by path on a device whose samples are the stock +Drive; no behaviour of it is asserted"
+          },
+          {
+            "module": "test/stock-pool",
+            "reason": "the borrowed stock pool those entries live in; no behaviour of it is asserted"
+          }
+        ]
       }
     ]
   }
