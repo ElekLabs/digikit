@@ -32,7 +32,10 @@ test('a notice posted while a modal dialog is open is painted above it', async (
   const rect = await p.eval<{ x: number; y: number; width: number; height: number }>(
     `(() => { const r = ${byRole('button', 'Copy error', { within: ERROR })}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: 1, height: 1 }; })()`,
   );
-  const shot = await p.cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...rect, scale: 1 } });
+  const shot = await p.cdp.send<{ data: string }>('Page.captureScreenshot', {
+    format: 'png',
+    clip: { ...rect, scale: 1 },
+  });
   const red = await p.eval<number>(
     `new Promise((resolve) => {
     const img = new Image();

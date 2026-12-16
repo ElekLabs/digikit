@@ -107,10 +107,10 @@ export async function createDspSide(o: DspSideOptions): Promise<DspSide> {
   const statsEvery = o.statsEvery ?? 150;
   let pcmValues = 0;
   const flush = () => {
-    const n = core.exports.digi_pcm_take() as number;
+    const n = core.exports.digi_pcm_take();
     if (!n) return;
     pcmValues += n;
-    if (o.onPcm) o.onPcm(new Float32Array(core.memory(), core.exports.digi_pcm_ptr() as number, n).slice());
+    if (o.onPcm) o.onPcm(new Float32Array(core.memory(), core.exports.digi_pcm_ptr(), n).slice());
   };
   let lastFast: unknown;
   let statsCalls = 0;
@@ -192,7 +192,7 @@ export async function createCfSide(o: CfSideOptions): Promise<CfSide> {
   });
   const syx = core.put(o.syx);
   const snap = core.put(o.snapshot);
-  const loaded = core.call('digi_load_coupled_remote', syx, o.syx.length, snap, o.snapshot.length);
+  const loaded = core.call<CfSide['loaded']>('digi_load_coupled_remote', syx, o.syx.length, snap, o.snapshot.length);
   core.free(syx, o.syx.length);
   core.free(snap, o.snapshot.length);
   let steps = 0;
@@ -204,7 +204,7 @@ export async function createCfSide(o: CfSideOptions): Promise<CfSide> {
     loaded,
     step(budget = 250_000) {
       const t = performance.now();
-      const snapshot = core.call('digi_step', budget);
+      const snapshot = core.call<{ leds?: string; status: { icount: number; error?: string } }>('digi_step', budget);
       if (snapshot.leds !== undefined) lastLeds = snapshot.leds;
       const status = snapshot.status;
       stepMs += performance.now() - t;

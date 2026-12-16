@@ -46,7 +46,29 @@ const symbolsSnapshot: RuntimeSnapshot = {
   },
 };
 
-export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: Record<string, string> }): Promise<T> {
+/** The fields the mocked commands read from their arguments: the wire shapes are not typed, so a command takes the fields it names. */
+interface WireArgs {
+  code: number;
+  name: string;
+  timeoutMs: number;
+  method: string;
+  params: {
+    code: number;
+    down: boolean;
+    encoder: number;
+    detents: number;
+    runtime: boolean;
+    dsp: boolean;
+    bytes?: string;
+  };
+}
+
+export async function invoke<T>(
+  cmd: string,
+  args?: unknown,
+  _options?: { headers?: Record<string, string> },
+): Promise<T> {
+  const a = (args ?? {}) as WireArgs;
   const workspace = workspaceCommand(cmd, args);
   if (workspace) return workspace.value as T;
   switch (cmd) {
@@ -57,8 +79,8 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'emu_step':
       return (symbols ? symbolsSnapshot : await emulator.snapshot(false)) as T;
     case 'emu_tap':
-      emulator.screen.key(args.code, true);
-      emulator.screen.key(args.code, false);
+      emulator.screen.key(a.code, true);
+      emulator.screen.key(a.code, false);
       return (symbols ? symbolsSnapshot : await emulator.snapshot()) as T;
     case 'emu_audio_status':
       return emulator.audioStatus() as T;
@@ -93,7 +115,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'midi_ports':
       return firmware.midi.ports() as T;
     case 'midi_open':
-      firmware.midi.open(String(args?.name));
+      firmware.midi.open(a.name);
       return undefined as T;
     case 'midi_close':
       firmware.midi.close();
@@ -105,7 +127,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       firmware.midi.send(args as Uint8Array);
       return undefined as T;
     case 'midi_recv':
-      return (await firmware.midi.recv(Number(args?.timeoutMs))) as T;
+      return (await firmware.midi.recv(a.timeoutMs)) as T;
     case 'bulk_list':
       return [] as T;
     case 'imported_folder':
@@ -150,7 +172,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return `${previewHome}/Downloads/${name}` as T;
     }
     case 'emu_call': {
-      const method = String(args?.method);
+      const method = a.method;
       if (symbols && method === 'runtime.maps') {
         const { device, firmware, sha256 } = previewSymbolImage;
         return {
@@ -166,9 +188,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
           symbols: {},
         } as T;
       }
-      if (method === 'input.button') return emulator.screen.key(args.params.code, args.params.down) as T;
-      if (method === 'input.turn') return emulator.screen.turn(args.params.encoder, args.params.detents) as T;
-      if (method === 'firmware.load') return (await emulator.load(!!args.params.runtime, !!args.params.dsp)) as T;
+      if (method === 'input.button') return emulator.screen.key(a.params.code, a.params.down) as T;
+      if (method === 'input.turn') return emulator.screen.turn(a.params.encoder, a.params.detents) as T;
+      if (method === 'firmware.load') return (await emulator.load(!!a.params.runtime, !!a.params.dsp)) as T;
       if (method === 'restart') return (await reloadCard()) as T;
       if (method === 'status')
         return {
@@ -176,9 +198,9 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
           ...emulator.status(),
         } as T;
       if (method.startsWith('card.'))
-        return (await cardCall(method, (args?.params as Record<string, unknown>) ?? {})) as T;
+        return (await cardCall(method, (args as { params?: Record<string, unknown> } | undefined)?.params ?? {})) as T;
       if (method === 'midi.usb.in') {
-        const text = String(args?.params?.bytes ?? '');
+        const text = a.params.bytes ?? '';
         const bytes = Uint8Array.from(text.match(/../g) ?? [], (h) => parseInt(h, 16));
         if (bytes.length) firmware.midi.usbIn(emulator.source.device, bytes);
         return { queued: bytes.length } as T;

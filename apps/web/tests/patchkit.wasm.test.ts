@@ -36,10 +36,27 @@ type Registry = {
   count?: number;
 };
 
+/** The exports of patchkit.wasm that these tests call: offsets and lengths in, a status or an offset out. */
+interface PkExports {
+  memory: WebAssembly.Memory;
+  pk_alloc(len: number): number;
+  pk_apply(...args: number[]): number;
+  pk_verify(...args: number[]): number;
+  pk_dkmod_read(...args: number[]): number;
+  pk_dkmod_page(...args: number[]): number;
+  pk_sharc_object(...args: number[]): number;
+  pk_err_ptr(): number;
+  pk_err_len(): number;
+  pk_out_ptr(): number;
+  pk_out_len(): number;
+  pk_plan_ptr(): number;
+  pk_plan_len(): number;
+}
+
 /** The raw exports of patchkit.wasm (`pk_*`), with the helpers that pass bytes in and read results out. */
 async function load() {
   const { instance } = await WebAssembly.instantiate(new Uint8Array(readFileSync(wasmPath)), {});
-  const x = instance.exports as Record<string, any> & { memory: WebAssembly.Memory };
+  const x = instance.exports as unknown as PkExports;
   const put = (bytes: ArrayLike<number>): [number, number] => {
     const p = x.pk_alloc(bytes.length);
     new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes);

@@ -73,8 +73,14 @@ type Calls = { cmd: string; args: unknown }[];
 const calls = ((window as unknown as { __hostCalls?: Calls }).__hostCalls ??= []);
 
 /** The answer to a workspace command, or `undefined` when the command is not one of the workspace's. */
-export function workspaceCommand(cmd: string, args: any): { value: unknown } | undefined {
+export function workspaceCommand(cmd: string, args: unknown): { value: unknown } | undefined {
   if (!cmd.startsWith('workspace_')) return undefined;
+  // the wire arguments are not typed: a command takes the fields it names
+  const a = args as {
+    input: { firmware: string; runtime: boolean; dsp: boolean; root: string };
+    document: { emulator?: { firmware: { path: string } } };
+    file: string;
+  };
   calls.push({ cmd, args });
   switch (cmd) {
     case 'workspace_slot_root':
@@ -83,10 +89,10 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
     case 'workspace_reset_slot':
       return { value: slot() };
     case 'workspace_create_unsaved':
-      return { value: unsaved(args.input) };
+      return { value: unsaved(a.input) };
     case 'workspace_mount':
       return {
-        value: { card: '/preview/card', firmwarePath: args.document.emulator?.firmware.path },
+        value: { card: '/preview/card', firmwarePath: a.document.emulator?.firmware.path },
       };
     case 'workspace_refollow':
       return { value: { sha256: 'a'.repeat(64), device: DEFAULT_DEVICE } };
@@ -98,9 +104,9 @@ export function workspaceCommand(cmd: string, args: any): { value: unknown } | u
       return { value: ROOT };
     case 'workspace_open':
       // the unsaved slot is a folder of its own: opening it is how the app finds it again
-      return { value: args.file === SLOT ? slot() : saved() };
+      return { value: a.file === SLOT ? slot() : saved() };
     case 'workspace_persist':
-      return { value: { root: args.input.root } };
+      return { value: { root: a.input.root } };
     case 'workspace_quit_listen':
     case 'workspace_quit_ack':
     case 'workspace_quit':

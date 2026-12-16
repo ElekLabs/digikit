@@ -50,9 +50,15 @@ export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), pr
 /** The whole module bundle (every device, with the test fixtures) built by the Nx target `modules-bundle` (`gen-modules.mjs --test-bundle`); the tests only read it. */
 export const testBundlePath = join(root, 'dist/web-test/bundle.json');
 export const siteModulesDir = join(root, 'apps/web/public/modules');
-export const readTestBundle = (): any => {
+/** The bundle as the tests read it: the module and device files (the rest is carried through untouched). */
+export interface TestBundle {
+  modules: { manifest: string; files: Record<string, unknown> }[];
+  ports: unknown[];
+  devices: string[];
+}
+export const readTestBundle = (): TestBundle => {
   if (!existsSync(testBundlePath)) throw new Error(`missing ${testBundlePath}: run nx run @digi/web:modules-bundle`);
-  return JSON.parse(readFileSync(testBundlePath, 'utf8'));
+  return JSON.parse(readFileSync(testBundlePath, 'utf8')) as TestBundle;
 };
 
 /**

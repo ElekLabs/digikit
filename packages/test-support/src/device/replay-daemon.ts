@@ -6,7 +6,21 @@
 //   client     inputs (counted as actions), memory words (the recorded reads), step and status (a virtual emulated clock, always paused)
 import { bytesOfHex, decode8in7, frame, hexOf, type DkTransport, type TraceRecord } from '@digi/dk-session';
 
-type Rec = TraceRecord & Record<string, any>;
+/** A trace line, by kind: the fields a replay reads (`req`: cmd, body, reply, status; `read`: addr, word; `event`: the firmware's log event; `mark`: test). */
+type Rec = TraceRecord & {
+  test: string;
+  cmd: number;
+  body: string;
+  reply: string;
+  status: number;
+  addr: number;
+  word: number;
+  seq: number;
+  t: number;
+  k: number;
+  flags: number;
+  args: number[];
+};
 
 const INSNS_PER_MS = 132_000;
 const LOG = 0x20;
@@ -27,7 +41,9 @@ export class ReplayDaemon {
   /** The first request the trace could not answer; a test that swallowed the thrown error still fails on it. */
   divergence: TraceDivergence | undefined;
 
-  constructor(records: Rec[], test: string) {
+  constructor(trace: TraceRecord[], test: string) {
+    // the trace is parsed JSON: each kind carries the fields of `Rec` that its replay reads
+    const records = trace as Rec[];
     const at = records.findIndex((r) => r.kind === 'mark' && r.test === test);
     if (at < 0) throw new Error(`the trace has no test named '${test}'`);
     const next = records.findIndex((r, i) => i > at && r.kind === 'mark');

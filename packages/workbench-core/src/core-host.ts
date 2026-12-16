@@ -9,6 +9,8 @@
 //
 // Only erasable TypeScript (it also runs under Node's type stripping).
 
+import { errorText } from '@digi/error-text';
+
 export interface KernelStats {
   compiled: number;
   compileMs: number;
@@ -18,12 +20,32 @@ export interface KernelStats {
   runs: number;
 }
 
+/** A wasm export the core calls: numbers in, a number (or nothing) out. */
+type WasmFn = (...args: number[]) => unknown;
+
+/** The exports of the core module that this host and its sessions call (the ABI of `digi_*`); `call` reaches the rest by name. */
+export interface CoreExports {
+  memory: WebAssembly.Memory;
+  digi_alloc(len: number): number;
+  digi_dealloc(ptr: number, len: number): void;
+  digi_result_ptr(): number;
+  digi_result_len(): number;
+  digi_helper_exec: WasmFn;
+  digi_pcm_take(): number;
+  digi_pcm_ptr(): number;
+  digi_dsp_reply(tx: number, len: number, rx: number): number;
+  digi_dsp_link(ptr: number, len: number): void;
+  digi_dsp_render(): void;
+  /** Absent in a core without the AOT kernels. */
+  digi_sharc_aot_blocks?(): number;
+}
+
 export interface Core {
-  exports: Record<string, any>;
+  exports: CoreExports;
   memory(): ArrayBuffer;
   kernels: KernelStats;
   /** Run an ABI function that leaves a JSON result (`digi_result_ptr`). */
-  call(name: string, ...args: number[]): any;
+  call<T = Record<string, unknown>>(name: string, ...args: number[]): T;
   /** Copy bytes into the core; returns the pointer (free with `core.free`). */
   put(bytes: Uint8Array): number;
   free(ptr: number, len: number): void;
@@ -31,13 +53,13 @@ export interface Core {
 
 export async function instantiateCore(
   wasm: BufferSource | Response | Promise<Response> | WebAssembly.Module,
-  extra: Record<string, (...a: number[]) => any> = {},
+  extra: Record<string, WasmFn> = {},
 ): Promise<Core> {
   const kernels: KernelStats = { compiled: 0, compileMs: 0, firstRunMs: 0, wasmBytes: 0, runs: 0 };
   const table: ((ctx: number, st: number) => number)[] = [];
   const ran: number[] = [];
-  let exports: Record<string, any> = {};
-  const memory = () => (exports.memory as WebAssembly.Memory).buffer;
+  let exports = {} as CoreExports;
+  const memory = () => exports.memory.buffer;
   const env = {
     host_wasm_compile(ptr: number, len: number): number {
       const bytes = new Uint8Array(memory(), ptr, len).slice();
@@ -89,23 +111,23 @@ export async function instantiateCore(
   } else {
     instance = (await WebAssembly.instantiateStreaming(wasm as Response | Promise<Response>, { env })).instance;
   }
-  exports = instance.exports as Record<string, any>;
+  exports = instance.exports as unknown as CoreExports;
   const core: Core = {
     exports,
     memory,
     kernels,
-    call(name, ...args) {
-      const code = exports[name](...args) as number;
+    call<T>(name: string, ...args: number[]): T {
+      const fn = (instance.exports as Record<string, unknown>)[name];
+      if (typeof fn !== 'function') throw new Error(`${name}: the core has no such export`);
+      const code = fn(...args) as number;
       const value = JSON.parse(
-        new TextDecoder().decode(
-          new Uint8Array(memory(), exports.digi_result_ptr() as number, exports.digi_result_len() as number),
-        ),
-      );
-      if (code !== 0 || value.error) throw new Error(`${name}: ${value.error ?? code}`);
-      return value.snapshot ?? value;
+        new TextDecoder().decode(new Uint8Array(memory(), exports.digi_result_ptr(), exports.digi_result_len())),
+      ) as Record<string, unknown>;
+      if (code !== 0 || value.error) throw new Error(`${name}: ${value.error ? errorText(value.error) : code}`);
+      return (value.snapshot ?? value) as T;
     },
     put(bytes) {
-      const ptr = exports.digi_alloc(bytes.length) as number;
+      const ptr = exports.digi_alloc(bytes.length);
       if (!ptr && bytes.length) throw new Error('digi_alloc failed');
       new Uint8Array(memory(), ptr, bytes.length).set(bytes);
       return ptr;
