@@ -79,7 +79,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(controls, end, 7);
 
     dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_input, 0);
+    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS | DK_PAGE_PLAYHEAD, range_draw,
+                               range_input, 0);
     dk_machine_page_bind(wave, start, 4);
     dk_machine_page_bind_local(wave, 0, 6);
     dk_machine_page_bind(wave, end, 7);

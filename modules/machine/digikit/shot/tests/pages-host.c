@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <dk_glyphs.h>
+#include <dk/platform/playhead.h>
 #include <dk/ui/metrics/font_metrics.h>
 #include "shot.h"
 
@@ -38,6 +39,16 @@ int32_t dk_sample_pool_info(dk_sample_pool *p, uint32_t i, void *out)
     dk_sample_info value = {48000, 48000, 1, current_token};
     memcpy(out, &value, sizeof(value));
     return 0;
+}
+/* the position the runtime answers (dk_playhead_position): 1 sounding at play_frame, 0 silent, negative: no source */
+static int32_t play_state;
+static uint32_t play_frame;
+int32_t dk_playhead_position(uint32_t track, uint32_t *frame)
+{
+    (void)track;
+    if (play_state == 1)
+        *frame = play_frame;
+    return play_state;
 }
 static int32_t peaks_error = DK_SAMPLE_E_READ;
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t i, uint32_t token, void *out, uint32_t cap)
@@ -221,6 +232,76 @@ static void check_no_overlap(const dk_canvas *canvas, const dk_page_state *state
                 assert(0);
             }
     }
+}
+
+/* The columns of the plot (rows 6..36, x 0..94) that differ between the picture now and the one `base` holds: the playhead, its halo and nothing else. */
+static unsigned differing(unsigned char base[53][107], int *first_x)
+{
+    unsigned n = 0;
+    *first_x = -1;
+    for (int x = 0; x < 95; x++)
+        for (int y = 6; y <= 36; y++)
+            if (bitmap[y][x] != base[y][x]) {
+                if (*first_x < 0)
+                    *first_x = x;
+                n++;
+                break;
+            }
+    return n;
+}
+
+/* The playhead of the wave page: the line follows the frame between the markers, shows for the slot the page showed when the note began to sound, and goes with the note. */
+static void check_playhead(const dk_canvas *canvas)
+{
+    static unsigned char quiet[53][107];
+    dk_page_state f = {.version = 1,
+                       .size = sizeof(f),
+                       .track = 15,
+                       .word_count = 5,
+                       .word_values = {[SHOT_P_START] = 0, [SHOT_P_END] = 127 << 8}};
+    int x0, x1;
+    current_state = DK_SAMPLE_READY;
+    play_state = 0;
+    shot_range_draw(canvas, &f);
+    shot_range_draw(canvas, &f);
+    memcpy(quiet, bitmap, sizeof(quiet));
+    /* sounding: a line, and it moves later with the frame */
+    play_state = 1;
+    play_frame = 12000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) >= 2 && x0 > 0);
+    play_frame = 36000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x1) >= 2 && x1 > x0);
+    /* SMP turned while the note plays: the slot is not the one the note began on, no line */
+    f.word_values[SHOT_P_SMP] = 1 << 8;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 0);
+    /* a negative status (no source) is silence */
+    play_state = DK_PLAYHEAD_NO_SOURCE;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 0);
+    /* the note ended: the next note begins on the slot shown now */
+    play_state = 0;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 0);
+    play_state = 1;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) >= 2);
+    /* a frame outside the markers: no line */
+    play_state = 0;
+    shot_range_draw(canvas, &f);
+    f.word_values[SHOT_P_END] = 64 << 8; /* about frame 24000 */
+    shot_range_draw(canvas, &f);
+    memcpy(quiet, bitmap, sizeof(quiet));
+    play_state = 1;
+    play_frame = 36000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 0);
+    play_frame = 6000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) >= 2);
+    play_state = 0;
 }
 
 int main(void)
@@ -549,5 +630,6 @@ int main(void)
     check_no_overlap(&canvas, &z, "no detail");
     window_fail = 0;
     real_font = 0;
+    check_playhead(&canvas);
     return 0;
 }

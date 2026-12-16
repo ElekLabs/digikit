@@ -5,6 +5,7 @@
 #include <dk/ui/layout/split.h>
 #include <dk/ui/components/waveform.h>
 #include <dk/platform/sample_viewport.h>
+#include <dk/platform/playhead.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
@@ -26,6 +27,10 @@ static dk_sample_viewport viewport
     [16]; /* per track: the zoom, the scroll and the active marker (the runtime's dk_sample_viewport_*) */
 static uint8_t left_range
     [16]; /* page 1 was drawn since the last page-2 draw: the next page-2 draw is an entry */
+/* The slot a track's note sounds. The position does not say which sample sounds, so the page keeps the slot it showed when it first saw the track sounding: a note whose slot is not
+   the one shown (SMP turned during the note) draws no line. A p-locked or modulated slot cannot be told apart on MAIN: it is the slot the page showed (docs/plans/syntakt-pages.md). */
+static uint8_t heard[16];      /* the track was sounding at the last draw */
+static uint8_t heard_slot[16]; /* the slot the page showed then */
 
 /* Pixel width of a string in the firmware's proportional font. Measured from the DN2 1.12
    framebuffer: 1 px between glyphs. Replace it with a firmware-centred text call on the
@@ -235,6 +240,18 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     wave.held_first = pfirst;
     wave.held_span = pspan;
     wave.held_cols = pcols;
+    uint32_t sounding_at = 0;
+    if (dk_playhead_position(f->track, &sounding_at) == 1) {
+        if (!heard[f->track]) {
+            heard[f->track] = 1;
+            heard_slot[f->track] = (uint8_t)slot;
+        }
+        /* only the sample the note plays, and only between the markers: the cursor of a note inside START and END */
+        if (heard_slot[f->track] == slot && sounding_at >= start_frame && sounding_at <= end_frame)
+            wave.playhead = &sounding_at;
+    } else {
+        heard[f->track] = 0;
+    }
     dk_waveform_draw(&plot.canvas, &wave, 0);
     region_values(c, f, view.end_active);
     {
