@@ -63,7 +63,7 @@ fn a_package_in_memory_gives_the_files_the_native_build_writes() {
             "workbench_queries.c"
         ]
     );
-    assert_eq!(memory.query_source.as_deref(), Some("workbench_queries.c"));
+    assert_eq!(memory.sources, ["workbench_queries.c"]);
     assert!(memory.runtime_floor >= crate::sdkgen::workbench_queries_runtime());
     assert!(memory.descriptor.as_ref().is_some_and(|d| !d.is_empty()));
     // the native build's include folder holds the same text

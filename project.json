@@ -300,7 +300,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck", { "projects": ["@digi/web"], "target": "sync" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

@@ -190,7 +190,7 @@ export class Session {
    * out of the load table) calls it first, so the table of that moment is kept too.
    */
   coverageMark: (() => Promise<void>) | undefined;
-  #daemon: Pick<Daemon, 'client' | 'close'>;
+  #daemon: Pick<Daemon, 'client' | 'close'> & { process?: Pick<Daemon['process'], 'pid'> };
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
   #load: FirmwareLoadResult | undefined;
@@ -204,7 +204,11 @@ export class Session {
   #reloading = false;
   #preserveDiagnostics = false;
 
-  private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
+  private constructor(
+    options: SessionOptions,
+    daemon: Pick<Daemon, 'client' | 'close'> & { process?: Pick<Daemon['process'], 'pid'> },
+    ownedDir: string | null,
+  ) {
     this.options = options;
     this.#daemon = daemon;
     this.#ownedDir = ownedDir;
@@ -703,6 +707,11 @@ export class Session {
   /** Why the control socket ended, for the watchdog: null while it is open, and once `close` was asked (a quit ends the socket on purpose). */
   closedReason(): Error | null {
     return this.#closing ? null : this.#daemon.client.closedReason;
+  }
+
+  /** The daemon's process id, for the watchdog's unanswered-poll rule. */
+  daemonPid(): number | undefined {
+    return this.#daemon.process?.pid;
   }
 
   /** The guest-progress waits in flight (see `awaitingGuest`); a plain read of the daemon needs none. */

@@ -158,6 +158,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
       if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
     }
+    // A module with generators (`generators/<name>/`): patchkit makes their wrappers and table from the generator.toml files and compiles each
+    // `generate.c` into its wrapper, with `generators/` on the include path (packages/patchkit-build/src/build/mod.rs `cf_include_dirs`).
+    if (globSync('generators/*/generator.toml', { cwd: join(workspaceRoot, dirname(module.file)) }).length)
+      paths.add(`{workspaceRoot}/${dirname(module.file)}/generators/**/*`);
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);

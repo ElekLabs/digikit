@@ -1,3 +1,4 @@
+import { errorText } from '@digi/error-text';
 import type { DspMode } from '../session-policy.ts';
 import type { ArenaFigures } from './arena.ts';
 import type { DevReloadReport } from './emu.ts';
@@ -48,6 +49,9 @@ function pathDetail(r: DeviceReport): string {
     case 'none':
       return '';
   }
+  // the path comes from the daemon's reload answer: one this tool does not know is shown, not dropped
+  const unknown: unknown = r.path;
+  return ` unknown result ${errorText(unknown)}`;
 }
 
 /** The text of a report: what happened, then the timing, then where the frames are. */

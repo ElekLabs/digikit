@@ -98,6 +98,11 @@ wasmtime); the whole Chromium process tree peaked at 1.0 to 1.3 GB RSS (a page t
 - Not matched: nothing that was compared.
 - **[O]** Modules with a `workbench.toml` need the generated query and descriptor headers (`workbench_descriptor.h`, ...:
   `build::workbench`), which patchkit makes in process; one more export, not done (fixtures with a `workbench` folder were left out).
+- **[C]** The equality above held for modules without platform needs. Once native `pack` wrote a module's `requires` of a platform module (`core/ui`) as a platform need,
+  the browser pack, which had only the one module in its library, dropped it without a word and the files differed by that 12-byte need. The browser pack now reads the
+  `module.toml` of the repository's module roots from the inputs bundle and one rule (`packages/patchkit-module/src/platform_needs.rs`) serves both builds; a `requires`
+  that names no known module is refused in both. `settings-page` (`requires = ["core/ui"]`) is in the equality test of `@digi/web:test-compile`. A module that orders the
+  build by requiring a module outside the repository's roots is refused in the browser (it cannot tell that from a mistake) and accepted natively when the library holds it.
 - **[O]** Rust modules and services (`rustc_codegen_gcc`) are out by design.
 - **[O]** `dko` metadata: `source_sha256` and the `toolchain` record are not computed in the browser (`gcc --version` lines
   and the dependency list from `cc1 -MM`); a site that wants a native-equal `.dko.json` or a build cache needs them.

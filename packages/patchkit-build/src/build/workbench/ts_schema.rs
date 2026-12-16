@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 pub(super) struct TsSchema;
 
 /// A single-quoted TypeScript string literal.
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     let mut out = String::from("'");
     for c in text.chars() {
         match c {

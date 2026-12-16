@@ -43,6 +43,83 @@ mark = "D"
 rule = "fw/sequencer:cf_literal"
 
 [[anchor]]
+name = "cf.sequencer.value.pattern_length_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x21374
+src = 0x4008d1a8
+len = 4
+sha256 = "85a86d112a00824341d393e224571003565a44474a61f7e8e38be205995fac68"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_mode_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x21379
+src = 0x4008d162
+len = 4
+sha256 = "f5013a6df0ea924a3f60a517f5c7c31b75890114e178aa09094e439143e3b6d1"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x43bd8430
+src = 0x4008ce9c
+len = 4
+sha256 = "7a394d426927b6f639ea98a20483b1d267084d1df8957f127fcdd980a6c6b2e1"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.pattern_track_flag"
+cpu = "cf"
+kind = "value"
+addr = 0x43bd84ae
+src = 0x4008ceac
+len = 4
+sha256 = "3d32212a6abc16eb00bf0db917d4bd31fb487a533e29c45031da152fd498627a"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.previous_pattern_ptr"
+cpu = "cf"
+kind = "value"
+addr = 0x43bd8438
+src = 0x4008ceea
+len = 4
+sha256 = "e16c7a6eef6004073a252f52de14cff98e4ce916ba46dea178f29b1ac189016c"
+mark = "D"
+rule = "fw/sequencer:cf_literal"
+
+[[anchor]]
+name = "cf.sequencer.value.step_list_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x458
+src = 0x4008d19a
+len = 2
+sha256 = "7d0547514ac66623537e19199c7512778f274309218112e4678c3fb8bab73db7"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
+name = "cf.sequencer.value.track_length_offset"
+cpu = "cf"
+kind = "value"
+addr = 0x3c9
+src = 0x4008d18c
+len = 2
+sha256 = "8cb5c454b3ec8bc15b0d659ad28ca78ce31b65e0187c26cb219d8db4d517973b"
+mark = "D"
+rule = "fw/sequencer:cf_imm"
+
+[[anchor]]
 name = "cf.sequencer.value.track_record_size"
 cpu = "cf"
 kind = "value"

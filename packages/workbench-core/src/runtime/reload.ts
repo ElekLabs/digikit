@@ -53,6 +53,9 @@ export const reloadLine = (report: ReloadReport): string => {
     case 'boot':
       return `Reload: ${built}booted the new image, ${report.reason ?? 'the core changed'} (${time})`;
   }
+  // the report comes from the daemon: a path this workbench does not know is shown, not dropped
+  const unknown: unknown = report.path;
+  return `Reload: ${built}finished with an unknown result ${errorText(unknown)} (${time})`;
 };
 
 /** An error of `dev.reload` for the status area: the daemon's text, without the method prefix it adds. A build error has the
