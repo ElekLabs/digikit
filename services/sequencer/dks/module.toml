@@ -43,6 +43,8 @@ seq_pass_counter = "cf.sequencer.value.pass_counter"
 
 # The firmware's live pattern (read by `FirmwarePattern` of `src/pattern.rs` in a task, for `dk_sequencer_track_length`): the pattern pointer variable, the track record size and the four field offsets. The offsets are numbers; the port file gives each as the address of its extern.
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
+seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
+seq_pattern_track_flag = "cf.sequencer.value.pattern_track_flag"
 seq_track_record_size = "cf.sequencer.value.track_record_size"
 seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
@@ -61,6 +63,8 @@ devices = ["dn2"]
 seq_pass_counter = "cf.sequencer.value.pass_counter"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
+seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
+seq_pattern_track_flag = "cf.sequencer.value.pattern_track_flag"
 seq_track_record_size = "cf.sequencer.value.track_record_size"
 seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
@@ -79,6 +83,8 @@ devices = ["st"]
 seq_pass_counter = "cf.sequencer.value.pass_counter"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
+seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
+seq_pattern_track_flag = "cf.sequencer.value.pattern_track_flag"
 seq_track_record_size = "cf.sequencer.value.track_record_size"
 seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
