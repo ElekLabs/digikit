@@ -25,10 +25,13 @@
 // 1 / 65536 .. 64 frames per sample, negative for REV and REV.L. MIDI note 60 plays the sample at its own speed. A mono sample (channels 1) uses
 // base_r = base_l: the same samples go to both outputs (centred). REV and FWD play once, then the voice ends; the .L modes loop.
 //
-// State per voice (18 words, all cleared at note-on): the word indices are the SHOT_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
+// State per voice (19 words, all cleared at note-on): the word indices are the SHOT_ST_* defines below. Words 0 .. 5 are the cursor of the kernel
 // (start, end, index, fraction, rate, done), 6 the epoch (token), 7 base_l, 8 base_r, 9 and 10 the gain pair [start, step] for the gain ramp
 // (written every block), 11 the source rate in Hz, 12 the pool index, 13 the play mode 0 .. 3 (every block), 14 the adapter's return address (I13)
-// across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel).
+// across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel), 18 the note's playhead stamp.
+//
+// Playhead (sdk/dsp/contract/dk_playhead.inc): at the end of every block of a voice that is not done, a voice of the selected track publishes its cursor (state word 2, the frame the next
+// block reads first) and the stamp of its note. A voice that is done publishes nothing, so a voice that ended is not active.
 
 #include "dk_machine.inc"
 #include "dsp/contract/call.inc"
@@ -38,6 +41,7 @@
 #include "dsp/sample/pcm16_stereo.inc"
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
+#include "dsp/contract/dk_playhead.inc"
 #include "shot_params.h"
 
 // Voice state word indices (DM(n, I3) with I3 = the state), as in the layout comment above.
@@ -59,12 +63,13 @@
 #define SHOT_ST_FRAMES 15
 #define SHOT_ST_OUT_L 16
 #define SHOT_ST_OUT_R 17
-#define SHOT_ST_WORDS 18
+#define SHOT_ST_STAMP 18
+#define SHOT_ST_WORDS 19
 // Byte offsets of the state words that the kernels take as pointers (4 bytes for each word).
 #define SHOT_ST_BASE_L_BYTES 28
 #define SHOT_ST_GAIN_START_BYTES 36
 #define SHOT_ST_OUT_L_BYTES 64
-#define SHOT_ST_BYTES 72
+#define SHOT_ST_BYTES 76
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
@@ -277,6 +282,15 @@ _shot_render_unforced:
     DK_CALL(_dk_gain_ramp_stereo, _shot_after_gain);
     MODIFY(I7, 1) (NW);
 _shot_render_faded:
+    R4 = DM(DK_IN_W_TRACK, I2);
+    DK_PLAYHEAD_SELECTED(_shot_playhead_skip, R4, R5);
+    R0 = DM(SHOT_ST_DONE, I3);
+    R0 = PASS R0;
+    IF NE JUMP _shot_playhead_skip;       // the voice ended in this block: not active
+    R5 = DM(SHOT_ST_INDEX, I3);           // the cursor
+    R6 = DM(SHOT_ST_STAMP, I3);
+    DK_PLAYHEAD_PUBLISH(_shot_playhead_skip, R4, R5, R6, R7, R8);
+_shot_playhead_skip:
     R0 = DM(SHOT_ST_DONE, I3);            // done: DK_DONE (1) or DK_OK (0)
     R1 = DK_STEREO;
     R0 = R0 OR R1;
@@ -314,6 +328,8 @@ _shot_note_on:
     NOP; NOP; NOP;
     R0 = 1;
     DM(SHOT_ST_DONE, I3) = R0;            // done until the sample is bound and acquired
+    DK_PLAYHEAD_STAMP(R1);
+    DM(SHOT_ST_STAMP, I3) = R1;
     R0 = DM(SHOT_P_SMP, I4);              // SMP word: pool index << 8, or a modulated word anywhere in 0 .. 0x7f00
     R1 = 0;
     R0 = MAX(R0, R1);                     // a negative word selects slot 0

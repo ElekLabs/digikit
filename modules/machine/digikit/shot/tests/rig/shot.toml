@@ -1970,3 +1970,241 @@ kind = "cursor"
 block = 5
 index = 2
 equals = 32
+
+# The playhead (sdk/dsp/contract/dk_playhead.inc): the word the voice publishes for the selected track is the voice's cursor while it sounds, and 0 when it does not.
+
+[[case]]
+name = "the playhead is the cursor: forward (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dt2)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false
+
+[[case]]
+name = "the playhead is the cursor: forward (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 6]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: reverse (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 23040, play = 0, pitch = 16384 }
+blocks = 10
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 4]
+cursor_index = 2
+
+[[case.check]]
+kind = "playhead"
+block = 9
+active = false
+
+[[case]]
+name = "the playhead is the cursor: loop (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 0
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 512, pitch = 16384 }
+blocks = 14
+
+[[case.check]]
+kind = "playhead"
+blocks = [1, 14]
+cursor_index = 2
+
+[[case]]
+name = "the playhead publishes nothing for a track that is not selected (dn2)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+playhead_track = 3
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 5
+
+[[case.check]]
+kind = "playhead"
+blocks = [0, 5]
+active = false

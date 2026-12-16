@@ -13,7 +13,7 @@ const module = path.join(import.meta.dirname, '..');
 const rigDir = path.join(module, 'tests/rig');
 /** The peer voice has no FPU: it computes in fixed point and the float32 reference of the SHARC voice differs in the last bits (and the rate in the last unit of Q16.16); the largest difference is about 1.3e-7. */
 const ATOL = 5e-7;
-const SHARC_ONLY_CHECKS = new Set(['cursor', 'instructions']);
+const SHARC_ONLY_CHECKS = new Set(['cursor', 'instructions', 'playhead']);
 
 let directory = '';
 let binary = '';

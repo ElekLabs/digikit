@@ -28,6 +28,7 @@ static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16
 
 extern const dk_voice_defaults
     shot_defaults; /* the export of src/voice/peer/shot.c that patchkit packs */
+extern const dk_voice_playhead shot_playhead; /* likewise */
 
 enum { NOTE_ON_AT = 0, RENDER_AT = 2, SAMPLE_FRAMES = 4800, TRACK = 3 };
 
@@ -93,6 +94,7 @@ static unsigned payload(uint16_t *out)
         [PEER_VOICE_W_CODE_BYTES] = 4,
         [PEER_VOICE_W_POOL_OFFSET] = offsetof(shot_state, pool),
         [PEER_VOICE_W_POOL_ENTRIES] = SHOT_POOL_ENTRIES,
+        [PEER_VOICE_W_PLAYHEAD_OFFSET] = shot_playhead.state_offset, /* patchkit packs the export */
     };
     /* patchkit packs the defaults the voice exports (shot_defaults, value << 8) */
     for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
@@ -265,6 +267,49 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
     assert(trigger_peak(TRACK) == 0);
 }
 
+/* The playhead of the selected track (<dk/host/playhead.h>): the voice's cursor while it sounds, in frames of the sample, and no word once it has ended. One block of the note at the neutral
+ * pitch is DK_BLOCK frames of the 48 kHz sample. A track that is not selected is not answered, and the track number is the one the word was asked for. */
+static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
+{
+    reset();
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
+    publish_sine(1, 0);
+    knobs(TRACK, 0);
+    knobs(TRACK + 1, 0);
+    wire.playhead_select = TRACK + 1;
+    assert(wire.playhead == 0);
+    stock.start = (uint8_t)(1u << TRACK);
+    frame();
+    stock.start = 0;
+    assert(wire.playhead == dk_playhead_pack(TRACK, PEER_AUDIO_BLOCK_FRAMES));
+    uint32_t last = wire.playhead;
+    unsigned frames = 1;
+    while (wire.playhead) {
+        frame();
+        ++frames;
+        assert(wire.playhead == 0 ||
+               wire.playhead == dk_playhead_pack(TRACK, frames * PEER_AUDIO_BLOCK_FRAMES));
+        assert(frames < 1000);
+        if (wire.playhead)
+            last = wire.playhead;
+    }
+    /* the last block that sounded ended below the end of the sample, and the voice ended in the block after it */
+    assert((last & DK_PLAYHEAD_FRAME_MAX) + PEER_AUDIO_BLOCK_FRAMES >=
+           SAMPLE_FRAMES - PEER_AUDIO_BLOCK_FRAMES);
+    assert((last & DK_PLAYHEAD_FRAME_MAX) < SAMPLE_FRAMES);
+    /* another track is selected while the first plays: its own voice answers, and the first one is not copied */
+    stock.start = (uint8_t)(3u << TRACK);
+    frame();
+    stock.start = 0;
+    assert(wire.playhead == dk_playhead_pack(TRACK, PEER_AUDIO_BLOCK_FRAMES));
+    wire.playhead_select = TRACK + 2;
+    frame();
+    assert(wire.playhead == dk_playhead_pack(TRACK + 1, 2 * PEER_AUDIO_BLOCK_FRAMES));
+    wire.playhead_select = TRACK + 3; /* a track that plays nothing */
+    frame();
+    assert(wire.playhead == 0);
+}
+
 /* MAIN's link to the peer (peer_link.c) is real: the runtime's block clock is a counter. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
 static uint32_t fake_blocks;
 uint32_t dkrt_blocks(void)
@@ -285,6 +330,7 @@ int main(void)
     a_published_sample_is_audible_after_the_machine_is_chosen();
     a_takeover_by_the_same_owner_keeps_the_pool();
     a_takeover_by_another_owner_empties_the_pool();
+    the_playhead_follows_the_cursor_and_ends_with_the_voice();
     puts("ok");
     return 0;
 }

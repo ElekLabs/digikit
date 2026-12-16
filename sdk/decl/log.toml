@@ -465,7 +465,7 @@ args = ["generation", "step", "detail", "-", "-"]
 
 # An event of the peer CPU's receiver, from the ring of the peer's record area (written only while a log sink listens). `code`: 1 the voice guard saw a fault (`a` the voice type, `b` the faults in
 # its window, `c` 1 when it silenced the type); 0x80 the record area is not in a format the drain reads (`a` its magic word, `b` its version and cpu word; generation 0); 0x81 the ring overwrote `a` records
-# before they were read.
+# before they were read; 2 the track of `b` plays the voice type `a`, which declares no playhead (reported once for each install).
 [[log.kind]]
 id = 74
 name = "PEER_EVENT"
@@ -476,3 +476,11 @@ args = ["generation", "code", "a", "b", "c"]
 id = 75
 name = "POOL_NO_WINDOW"
 args = ["entry", "count", "-", "-", "-"]
+
+# A page asked where a track's voice is playing and the device could not say (error level, once for each cause until a selection succeeds, docs/plans/syntakt-pages.md "Waveform page, all devices"). `cause`: 1 the
+# audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published. `track`: the track asked about. A peer voice that declares no
+# playhead is reported by the receiver instead (PEER_EVENT code 2).
+[[log.kind]]
+id = 76
+name = "PLAYHEAD_REFUSED"
+args = ["cause", "track", "-", "-", "-"]
