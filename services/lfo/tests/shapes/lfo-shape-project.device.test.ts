@@ -66,10 +66,9 @@ cardRigs(
       console.info(`ERR page screen: ${await captureRemoteOled(rt2.session, 'lfo-err-page')}`);
 
       // the value survives a save and a load of the project
+      // the panel flows leave the main screen as they found it (the MOD page stays), so the rig keeps its page
       await savePanelProject(rt2);
-      rig2.closed();
       await loadPanelProject(rt2);
-      rig2.closed();
       expect(await rig2.word(KNOB_WORD.WAVE), 'the number survives save and load').toBe(FIRST_SHAPE << 8);
       expect(await modPage(rig2, dest2, 'err-after'), 'the page is the same after the load').toBe(err);
       await rt2.session.expectNoFault('project with a shape number, no lfo.dks');
