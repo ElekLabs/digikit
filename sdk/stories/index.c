@@ -35,6 +35,7 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_layout_list_area,
             dk_stories_layout_list_rows,
             dk_stories_layout_strips,
+            dk_stories_layout_text_fit,
         };
         unsigned c;
         const dk_story *contracts = dk_story_contracts(&c);

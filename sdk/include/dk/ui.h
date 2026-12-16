@@ -41,4 +41,5 @@
 #include <dk/ui/layout/list_rows.h>
 #include <dk/ui/layout/split.h>
 #include <dk/ui/layout/strips.h>
+#include <dk/ui/layout/text_fit.h>
 #endif

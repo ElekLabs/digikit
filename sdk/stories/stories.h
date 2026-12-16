@@ -36,6 +36,7 @@ const dk_story *dk_stories_layout_align(unsigned *count);
 const dk_story *dk_stories_layout_knob_grid(unsigned *count);
 const dk_story *dk_stories_layout_list_area(unsigned *count);
 const dk_story *dk_stories_layout_list_rows(unsigned *count);
+const dk_story *dk_stories_layout_text_fit(unsigned *count);
 const dk_story *dk_stories_layout_strips(unsigned *count);
 
 const dk_story *dk_stories_components_check_list_contract(unsigned *count);
