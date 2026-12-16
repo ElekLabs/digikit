@@ -13,7 +13,9 @@ function fail(message) {
   process.exit(2);
 }
 
-const [first, ...rest] = process.argv.slice(2);
+/** @type {(string | undefined)[]} */
+const given = process.argv.slice(2); // an index past the end reads undefined
+const [first, ...rest] = given;
 const command = first === undefined || first.startsWith('-') ? 'dev' : first;
 const args = command === 'dev' && first?.startsWith('-') ? [first, ...rest] : rest;
 if (!['dev', 'check', 'update'].includes(command)) fail(`unknown command ${command}`);
