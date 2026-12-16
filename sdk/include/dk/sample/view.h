@@ -31,7 +31,7 @@ static inline void dk_sample_view_fill(const dk_canvas *c, dk_sample_view_rect r
     if (y1 > r.bottom)
         y1 = r.bottom;
     if (x0 <= x1 && y0 <= y1)
-        c->fill_rect(x0, y0, x1, y1, color);
+        c->fill_rect(c, x0, y0, x1, y1, color);
 }
 /* Clips the plot to the canvas; returns its width in pixels, 0 when too small. */
 static inline uint32_t dk_sample_view_clip(const dk_canvas *c, dk_sample_view_rect *r)
@@ -317,17 +317,17 @@ static inline void dk_sample_view_rect_q8(const dk_canvas *c, const dk_sample_pe
 static inline void dk_sample_view_play_glyph(const dk_canvas *c, int x, int y, unsigned mode)
 {
     int forward = mode >= 2;
-    c->fill_rect(x, y, x + 12, y, 1);
+    c->fill_rect(c, x, y, x + 12, y, 1);
     for (int i = 0; i < 4; i++) {
         int at = forward ? x + 12 - i : x + i;
-        c->fill_rect(at, y - i, at, y + i, 1);
+        c->fill_rect(c, at, y - i, at, y + i, 1);
     }
     if (mode == 1 || mode == 2) {
-        c->fill_rect(x, y + 6, x + 12, y + 6, 1);
-        c->fill_rect(x, y + 6, x, y + 10, 1);
-        c->fill_rect(x + 12, y + 6, x + 12, y + 10, 1);
-        c->fill_rect(x + 4, y + 10, x + 12, y + 10, 1);
-        c->fill_rect(x + 2, y + 9, x + 4, y + 11, 1);
+        c->fill_rect(c, x, y + 6, x + 12, y + 6, 1);
+        c->fill_rect(c, x, y + 6, x, y + 10, 1);
+        c->fill_rect(c, x + 12, y + 6, x + 12, y + 10, 1);
+        c->fill_rect(c, x + 4, y + 10, x + 12, y + 10, 1);
+        c->fill_rect(c, x + 2, y + 9, x + 4, y + 11, 1);
     }
 }
 #endif

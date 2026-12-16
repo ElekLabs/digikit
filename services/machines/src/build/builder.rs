@@ -63,6 +63,15 @@ impl Builder {
             self.build.param_glyph(prm, glyph);
         }
     }
+    /// Declare the role of a parameter (`DK_ROLE_*`).
+    ///
+    /// # Safety
+    /// `prm` is a parameter handle the builder returned, or null.
+    pub unsafe fn param_role<C: CoreApi>(&mut self, core: &C, prm: *mut u8, role: u32) {
+        if self.build.gate.open_any(core) {
+            self.build.param_role(prm, role);
+        }
+    }
     pub unsafe fn param_latched<C: CoreApi>(&mut self, core: &C, prm: *mut u8) {
         if self.build.gate.open_any(core) {
             self.build.param_latched(prm);
@@ -79,11 +88,11 @@ impl Builder {
         p: *mut u8,
         flags: u32,
         draw: u32,
-        event: u32,
+        input: u32,
         arg: u32,
     ) {
         if self.build.gate.open_any(core) {
-            self.build.page_canvas(p, flags, draw, event, arg);
+            self.build.page_canvas(p, flags, draw, input, arg);
         }
     }
     pub unsafe fn page_bind<C: CoreApi>(&mut self, core: &C, p: *mut u8, prm: *mut u8, slot: u32) {

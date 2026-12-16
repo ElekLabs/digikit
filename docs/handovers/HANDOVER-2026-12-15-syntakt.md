@@ -30,8 +30,9 @@ State of the Syntakt work. PR #1126 is hardware-proven and approved; it merges a
 | Picker opens on the current slot | Syntakt shot picker; next: open at the slot of the current shot |
 | Event record at window 0x5b0 is overwritten by the stock boot fill, so boot steps 1-4 are lost on hardware | Needs another slot; pick one and move the record |
 | Load progress in percent instead of QUEUED | Part of sample-loading phase 2 |
-| Shot overlay page on Syntakt | Done on `feat/st-native-overlay` (d4e2430de); PR after #1126 merges; hardware look pending |
-| The shot's wave page is missing on Syntakt (`page_rows = 0`) | Not started; Em decides. [Plan](../plans/syntakt-pages.md). Finding 177 is corrected: the 0x4022b390 table is a mute-destination list |
+| Shot overlay page on Syntakt | Built on #1220 (`feat/st-second-page`); Em checked it on a real Syntakt 2026-12-16 (SMP and END glyphs, encoders work). Not merged |
+| The shot's wave page is missing on Syntakt (`page_rows = 0`) | Built on #1220; works on a real Syntakt (2026-12-16). Not merged. [Plan](../plans/syntakt-pages.md). Finding 177 is corrected: the 0x4022b390 table is a mute-destination list |
+| Waveform page faults and playhead, all devices | Approved 2026-12-16, built in #1220 after the design-system batch merges. [Plan section](../plans/syntakt-pages.md#waveform-page-all-devices-em-approved-2026-12-16-built-in-1220-after-the-design-system-batch-merges) |
 | Per-target coverage check | Add a check that each target has every declared row, page and hook |
 | Peer-audio MAIN-side logic to Rust | Migrate when touched |
 | FX service on the host model | Audit: borrowed Delay templates, no roles, silent device gaps, late limits, route amounts not p-lockable |
@@ -44,5 +45,5 @@ State of the Syntakt work. PR #1126 is hardware-proven and approved; it merges a
 ## Next
 
 1. Em's choice of loading policy per device, then sample-loading phase 1.
-2. The wave page on Syntakt ([plan](../plans/syntakt-pages.md), Em decides), then the picker and progress display.
+2. Waveform page fixes ([plan](../plans/syntakt-pages.md)), then the picker and progress display.
 3. One batched device and emulator run at the end of the milestone.

@@ -17,7 +17,7 @@ static uint32_t
 
 static void shot_smp_click(void *arg, uint32_t track);
 
-/* The page callbacks of src/pages.c take no state: these adapt them to dk_page_draw_fn and dk_page_event_fn. */
+/* The page callbacks of src/pages.c take no state: these adapt them to dk_page_draw_fn and dk_page_input_fn. */
 static void controls_draw(void *arg, const dk_canvas *c, const dk_page_state *f)
 {
     (void)arg;
@@ -30,10 +30,10 @@ static void range_draw(void *arg, const dk_canvas *c, const dk_page_state *f)
     shot_range_draw(c, f);
 }
 
-static void range_event(void *arg, const dk_page_event *event)
+static void range_input(void *arg, const dk_input_event *event, const dk_page_state *state)
 {
     (void)arg;
-    shot_range_event(event);
+    shot_range_input(event, state);
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -52,6 +52,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
     dk_param *smp = dk_machine_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
     dk_machine_param_set_range(smp, 0, 15);
+    dk_machine_param_set_glyph(smp, &dk_glyph_play_sample);
     dk_machine_param_set_latched(smp);
     dk_machine_param_on_click(smp, shot_smp_click, 0);
     dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", SHOT_D_START);
@@ -64,9 +65,11 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(play, DK_ROW_PLAY);
     dk_param *pitch = dk_machine_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
     dk_machine_param_set_glyph(pitch, &dk_glyph_widget_tune);
+    /* A device with a stock TUNE knob shows this param on it, once; the voice then reads PITCH neutral and the stock TUNE is folded into the note. */
+    dk_machine_param_set_role(pitch, DK_ROLE_TUNE);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
-    dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);
+    dk_machine_page_set_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_input, 0);
     dk_machine_page_bind(controls, pitch, 0);
     dk_machine_page_bind(controls, play, 1);
     dk_machine_page_bind(controls, smp, 3);
@@ -74,7 +77,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(controls, end, 7);
 
     dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
-    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_event, 0);
+    dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS, range_draw, range_input, 0);
     dk_machine_page_bind(wave, start, 4);
     dk_machine_page_bind_local(wave, 0, 6);
     dk_machine_page_bind(wave, end, 7);

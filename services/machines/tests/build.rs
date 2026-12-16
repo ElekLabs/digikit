@@ -450,7 +450,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         ]
     );
     // the voice row: the range of each knob position and the latch of word 1
-    let (rng, latched) = voice_declared(&b, &plan, 0);
+    let (rng, latched) = voice_declared(&b, &DT2, &plan, 0);
     assert_eq!(
         rng,
         [
@@ -465,6 +465,105 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         ]
     );
     assert_eq!(latched, 0b10);
+}
+
+/// A machine whose second param (word 1, default 64) is the tune role.
+fn tuned() -> Box<Build> {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"Tuned\0"), c(b"TUND\0"));
+    let p = b.machine_add_page(m, c(b"Tuned\0"), c(b"T\0"));
+    b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
+    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    b.param_role(pitch, 1);
+    assert_eq!(b.err, 0);
+    b
+}
+
+/// The knob words of the one machine record of a lowering of `tuned`, and the PARAM record of word 1: (template, slot, min, max, def).
+fn tuned_lowered(p: &Profile) -> (Vec<u32>, (u32, u32, u32, u32, u32), ([u32; 8], u32)) {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (buf, _, plan) = lowered(&b, p, &k, 0x1000);
+    let q = 16 + 0x50;
+    let param = (
+        rd(&buf, q + 12),
+        rd(&buf, q + 16),
+        rd(&buf, q + 20),
+        rd(&buf, q + 24),
+        rd(&buf, q + 28),
+    );
+    let m = 16 + 2 * 0x50;
+    let knobs = (0..8).map(|j| rd(&buf, m + 8 + 20 + 4 * j)).collect();
+    (knobs, param, voice_declared(&b, p, &plan, 0))
+}
+
+#[test]
+fn a_tune_role_param_takes_the_stock_tune_knob_when_the_device_has_one() {
+    let (knobs, param, (rng, _)) = tuned_lowered(&DT2);
+    // the stock TUNE knob (position 0) is the param's: no knob of its own, no second TUNE
+    assert_eq!(
+        knobs,
+        [KNOB_PARAM | 1, KNOB_PARAM, 0, 0, 0, 0, 0, 0xd1],
+        "param 1 on knob 0 in place of the stock tune code; word 0 on position 1; nothing on position 2 (the voice's word 1)"
+    );
+    assert_eq!(
+        param,
+        (0xca, 0, 4 * 256, 124 * 256, 64 * 256),
+        "the stock tune row template, its slot, its range"
+    );
+    // the voice reads word 1 at position 2: pinned to its default, the neutral pitch word; the tune word is folded into the pitch
+    assert_eq!(rng[2], 64 * 256 | 64 * 256 << 16);
+    assert_eq!(rng[0], 0, "the tune slot holds no voice word");
+}
+
+#[test]
+fn a_tune_role_param_is_an_ordinary_knob_without_a_stock_tune_slot() {
+    // a machine-row device without a stock tune row
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (knobs, param, (rng, _)) = tuned_lowered(&no_tune);
+    assert_eq!(knobs, [0, KNOB_PARAM, KNOB_PARAM | 1, 0, 0, 0, 0, 0xd1]);
+    assert_eq!(param, (0xcc, 2, 0, 127 * 256, 64 * 256));
+    assert_eq!(rng[2], 127 * 256 << 16);
+    // a page device has no tune slot either
+    let (knobs, param, _) = tuned_lowered(&DN2);
+    assert_eq!(knobs[1], 0, "page devices keep knobs in page records");
+    assert_eq!(param, (0xd5, 25 + 2, 0, 127 * 256, 64 * 256));
+}
+
+/// The peer-CPU voice host clamps by word: a tune-role word is pinned to its default (so the voice reads the neutral pitch word, however the stock sound object holds the knob it does
+/// not have), every other word is its declared range and a word past the machine's parameters is as wide as the host takes.
+#[test]
+fn the_voice_word_ranges_pin_a_tune_role_word_to_its_default() {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let r = voice_word_ranges(&b, &DT2, &plan, 0);
+    assert_eq!(r[0], (0, 127 * 256), "START: declared");
+    assert_eq!(r[1], (64 * 256, 64 * 256), "PITCH on the tune slot: pinned");
+    assert_eq!(r[2], (0, 0xffff), "no parameter");
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (_, _, plan) = lowered(&b, &no_tune, &k, 0x1000);
+    assert_eq!(
+        voice_word_ranges(&b, &no_tune, &plan, 0)[1],
+        (0, 127 * 256),
+        "an ordinary knob keeps its range"
+    );
+}
+
+/// The commit hands `apply` the display step of a tune-role parameter: 8 eighths of a semitone for each unit on the stock TUNE slot, 3 on the module's own knob; 0 for any other parameter.
+#[test]
+fn the_apply_args_give_a_tune_role_param_its_display_step() {
+    let b = tuned();
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let args = apply_args(&b, &DT2, &plan);
+    assert_eq!((args.tune[0], args.tune[1]), (0, 8));
+    let mut no_tune = DT2;
+    no_tune.tune_code = 0;
+    let (_, _, plan) = lowered(&b, &no_tune, &k, 0x1000);
+    assert_eq!(apply_args(&b, &no_tune, &plan).tune[1], 3);
 }
 
 fn shot() -> Box<Build> {
@@ -541,7 +640,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
         (2, 0, 6),
         "local 0 on encoder 6"
     );
-    let args = apply_args(&b, &plan);
+    let args = apply_args(&b, &DN2, &plan);
     assert_eq!(
         (args.click[0], args.native[0], args.native[1]),
         (0x77, 0x88, 0x99)
@@ -947,7 +1046,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
     }
     assert_eq!(recs, count);
     for m in 0..b.nm {
-        let (rng, latched) = voice_declared(b, &plan, m);
+        let (rng, latched) = voice_declared(b, p, &plan, m);
         writeln!(
             s,
             "voice {m} {} {latched:08x}",
@@ -958,7 +1057,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
         )
         .unwrap();
     }
-    let args = apply_args(b, &plan);
+    let args = apply_args(b, p, &plan);
     let clicks = (0..b.nparam)
         .filter(|&i| b.params[i].click != 0 && plan.file[i] != u8::MAX)
         .count();
@@ -1066,7 +1165,13 @@ fn the_lowered_records_of_the_golden_cases_are_the_recorded_bytes() {
     let want: Vec<&str> = want.lines().filter(|l| mine(l)).collect();
     let have: Vec<&str> = text.lines().collect();
     if let Some(at) = (0..want.len().max(have.len())).find(|i| want.get(*i) != have.get(*i)) {
-        panic!("the lowered records differ from {} at the machines' line {}:\n  now:      {}\n  recorded: {}", path.display(), at + 1, have.get(at).unwrap_or(&"(end)"), want.get(at).unwrap_or(&"(end)"));
+        panic!(
+            "the lowered records differ from {} at the machines' line {}:\n  now:      {}\n  recorded: {}",
+            path.display(),
+            at + 1,
+            have.get(at).unwrap_or(&"(end)"),
+            want.get(at).unwrap_or(&"(end)")
+        );
     }
 }
 
@@ -1319,4 +1424,26 @@ fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
         },
         ph
     );
+}
+
+#[test]
+fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
+    assert_eq!(analog().err, 0, "the plain build declares");
+    let mut edge = analog();
+    let page = &mut edge.pages[0] as *mut _ as *mut u8;
+    let h = edge.page_add_param(page, c(b"Edge\0"), c(b"E\0"), 0);
+    edge.param_range(h, -128i32 as u32, 127);
+    assert_eq!(edge.err, 0, "the ends of the word are a range");
+    for (min, max) in [
+        (0, 128),
+        (0, 1 << 24),
+        (-129i32 as u32, 0),
+        (i32::MIN as u32, 0),
+    ] {
+        let mut b = analog();
+        let page = &mut b.pages[0] as *mut _ as *mut u8;
+        let h = b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0);
+        b.param_range(h, min, max);
+        assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
+    }
 }

@@ -11,8 +11,10 @@ This file says who owns which part of the repository and which moves are planned
 | dkupload | Host side of the module upload protocol (`docs/design/digikit-upload.md`): codec, upload state machine, mock device; its wasm build is the mock device of the web tests; the Transfer page, on the site and in the desktop app, uses the TypeScript client of the same protocol (`packages/dk-session`, `packages/workbench-core/src/modules/dktransfer.ts`) | `packages/dkupload`; `packages/workbench-core/src/modules/`, `packages/workbench-core/src/transfer/` |
 | dk-session | Shared TypeScript SysEx client, WASM wrappers, generated protocol constants and injected emulator USB RPC transport | `packages/dk-session` |
 | workbench-core | The workbench code the site and the desktop app share: the Transfer and Firmware apps, jobs, modules, patch, runtime, the `Host` and `EmuRpc` interfaces with their fake and the `NodeHost` for command lines, `KeyValue`, `BlobStore`, `WorkerFactory`, `WasmSource`; Solid pages and styles in `ui/` | `packages/workbench-core` |
+| chain | The signal chain model of a device (routes, buses, stages, sites, slots) and the planner that places an effect on a route; a leaf crate (`no_std`, no repository dependency); `patchkit gen` writes the constant table of each device to `ports/bindings/chain/` | `packages/chain` (`dkchain`), `packages/patchkit/src/chaingen.rs`, `[chain]` of `devices/*.toml` |
 | dkprof | The `dk.profile/1` artifact, names for raw counters, per-function and per-module self aggregates, address lookup and module analysis as the JSON calls of `dkprof.wasm`; the loader is `packages/dk-session/src/dkprof.ts`, the CLI is `wb` (`tools/devtools/wb.mjs`, `wb_prof.mjs`) | `packages/dkprof` |
 | sharc-rig | Call harness for module routines on the generated native core: JSON request (code, DM writes, calls), JSON response (output words, instruction counts, registers, stores); the machine and FX rigs of the T1g plan (`docs/plans/test-architecture.md`) run on it. A separate crate, outside `packages/emulator`, so that editing it does not change the daemon build key | `packages/sharc-rig` |
+| dkcontrols | How a knob turns: `TurnCurve` (counts to a value step, normal and coarse `TurnStep`) and the per-knob `KnobMotion`; pure no_std, applied by the machines service (`packages/dkcontrols/README.md`) | `packages/dkcontrols` |
 | dksharc | Static analysis of a module's DSP section (functions, blocks, DO loops, calls, memory operands, register definitions and uses per instruction and per function) for the workbench; Rust, wasm-ready (`packages/dksharc/README.md`); also the one reader of the DKDS container and the one model of the `.dko` object | `packages/dksharc` |
 | patchkit | Patch planning, building, validation, module builds; the address map writers and `patchkit addr` (`docs/ADDRMAP.md`) | `packages/patchkit`, `packages/dkaddrmap` (the map format and the lookup); `tools/patchkit/patchkit.py`, `tools/patchkit/pk_*.py`, `port_resolve.py`, `machine*.py`, `patched_*.py`, `pluck_ref.py`, `dsp_patch.py`, `tools/patchkit/dsp_patches/`; `modules/`; `runtime/`; `services/`; `ports/`; `sdk/` (the module contract: `sdk/decl`, with `packages/patchkit/src/sdkgen.rs`; generated: `runtime/core/sdk/src/gen_sdk.rs`, `tools/device/dklog_kinds.py`) |
 | control client | Control-socket protocol | `packages/emulator/control` (crate `digi-control`: the `digi-emud` server and the `digi_control` library; the guest `Engine` is `packages/emulator/engine`, crate `digi-engine`); `tools/control/digi_client.py` |
@@ -113,15 +115,41 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
   branch names the same hash and the object parses. The object file in the tree is then made equal to the stored one (written when missing or
   different), so a pull that changes a sidecar never leaves the old object in place. An object the store does not hold is a local build not yet
   published: the file in the tree is used as it is, and a missing one fails naming the object and the hash.
-- Build and publish: `patchkit build` writes new or changed objects (m68k toolchain, so on a developer's machine only). The one publish command
-  is `patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...]`; without files it takes every object of a committed sidecar.
-  Dry run by default (lists what would be added); with `--push` it adds one commit holding only new files on top of the branch and pushes without
-  force. A file already there with other bytes is an error, so publishing never conflicts and never rewrites history. The `pre-push` hook
-  (`lefthook.yml`, `tools/nx/push-objects.mjs`) runs it for the objects of the sidecars the pushed commits changed, and skips when none changed;
-  a changed sidecar whose object is neither built here nor on the store fails the push naming the build command. By hand:
-  `mise run objects:publish`.
-- CI (`ci.yml`, job `objects`): every committed sidecar's `source_sha256` must exist on `origin/objects`; the failure names the missing
-  objects and the command that publishes them.
+- Build: `patchkit build` writes new or changed objects on a developer's machine (m68k toolchain) for iteration and device tests. Rust objects are
+  byte-identical on every host: `rustc_wrapper.rs` replaces cargo's `-C metadata` (which folds in the host triple), and the source hash of a
+  Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish.
+- Publish: CI is the only publisher (`ci.yml`, `tools/ci/`). The one command is `patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...]`:
+  a dry run by default; with `--push` it adds one commit holding only new files on top of the branch and pushes without force. A file already
+  there with other bytes is an error, so publishing never conflicts and never rewrites history. No hook or task runs it on a developer's machine.
+- The toolchain image: `ghcr.io/eleklabs/digikit-toolchain:<hash>` (`tools/ci/toolchain.Dockerfile`; sources and licences in
+  `tools/ci/TOOLCHAIN-SOURCES.md`) holds the m68k GCC, the pinned nightly and codegen-gcc, installed artifacts only. The tag is
+  `tools/ci/toolchain-tag.sh`, a hash of `pins.toml` and the recipe. `.github/workflows/toolchain-image.yml` builds and pushes it when either
+  changes (it skips an existing tag and keeps the last 3 versions); the package must be public. `tools/ci/local-objects.sh` runs the same
+  object build in a local container.
+- Reproducible image: the base image is pinned by digest, the Ubuntu packages come from a dated snapshot of the archive, and rustup, mise and
+  uv are fixed releases checked against their sha256; the Dockerfile holds the pins, so the tag hashes them. The libgcc of the image gets the
+  ColdFire V4e ISA check (`patchkit dko isa-check`) at the start of every object build (`ci-objects.mjs`), because the image build has no
+  patchkit binary (`PK_NO_ISACHECK`).
+- CI (`ci.yml`): job `objects` checks every sidecar against its sources (`patchkit build --check-hash`) and lists the sidecars whose object the
+  store lacks. On a pull request that lists some, job `objects-build` builds every core object in the image (`tools/nx/ci-objects.mjs`,
+  `DIGI_OBJECT_STORE=off`, so the build reads nothing from the store), fails when the sources give a sidecar other than the committed
+  one, and uploads the objects as artifact `ci-objects`; nothing is published. The image is pulled; when it is not in the registry and the
+  pull request changes the pins or the recipe, the job builds it from the Dockerfile (2 to 3 hours, not pushed); otherwise it fails. The
+  `test` job unpacks the artifact over its checkout, next to the sidecars, where every reader takes it as a local build not yet published
+  (patchkit's store, the port-user scan, the layer check), so the readers see the real objects and no check is weakened. `test` runs after
+  `objects-build` and `objects-publish` and fails when objects are missing and the job that produces them did not succeed. On a push to
+  `main`, job `objects-publish` does the same build, publishes the objects (`patchkit objects publish --push`, `contents: write`, one
+  publisher at a time, only adding) and then checks that every committed sidecar's object is on the branch.
+- Sequence of a merge: the PR merges with its sidecars; `main` CI builds and publishes (about 10 to 15 minutes from the image, one run at a
+  time); Pages (`pages.yml`) waits for the sidecars of its commit to be on the branch (`check-objects-published.mjs --wait`, up to 90 minutes)
+  before it builds, so the site never reads an object that is not published yet. A merge that changes the pins also starts the image build on
+  the same push (2 to 3 hours): the publish job waits for the image.
+- The race on `main` and how to recover: until the publish ends, a checkout of `main` has sidecars whose objects are not on the branch.
+  - Pages fails loudly when the objects are still missing after its wait (the publish failed, or the image build took longer): fix the
+    cause, re-run `objects-publish`, then re-run Pages.
+  - `test` on `main` fails when `objects-publish` failed or was skipped with objects missing; re-run it after the publish.
+  - A developer who pulls a merged sidecar before the publish ended gets "not in the object store ... wait for CI on main" or
+    "objects missing from the store": wait for the publish, or `patchkit build` the object locally (m68k toolchain).
 - Readers that list core objects take the committed sidecars as the inventory and read the object files `patchkit build` leaves in the tree:
   `tools/nx/tracked-objects.mjs`, `object-state.mjs` (the sidecars must not change during a gate run), `explain.mjs` and `gate-context.mjs`
   (a changed sidecar counts as a changed object unless the store holds the same bytes for the old and the new hash), `byte-manifest.mjs`.

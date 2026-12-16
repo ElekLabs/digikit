@@ -1,5 +1,7 @@
 # The one owner of git hooks (docs/DEVELOPMENT.md "Git hooks"). Installed by `mise run setup` (`lefthook install`); the hooks live in the
 # shared git dir, so every worktree runs them. Skip once with `LEFTHOOK=0 git ...`.
+# pre-commit runs the commands CI runs, over the staged files only (tools/nx/staged-run.mjs drops the files a merge took unchanged and
+# generated Rust): formatters fix and re-stage (a partially staged file fails the hook), linters check. Slow checks (types, clippy, tests) are `mise run test:changed`.
 commit-msg:
   commands:
     conventional-commits:
@@ -8,27 +10,38 @@ commit-msg:
         if [ -x node_modules/.bin/commitlint ]; then node_modules/.bin/commitlint --edit {1}; else echo 'commit-msg: commitlint skipped (node_modules/.bin/commitlint is missing: pnpm install)' >&2; fi
 
 pre-commit:
-  parallel: true
+  # one at a time: a formatter rewrites files that the linters then read
+  parallel: false
   commands:
-    prettier:
-      glob: '*.{js,mjs,cjs,ts,tsx,jsx,json,css,astro,md}'
-      run: node tools/nx/staged-check.mjs prettier {staged_files}
-    ruff-format:
-      glob: '*.py'
-      run: node tools/nx/staged-check.mjs ruff {staged_files}
-    rustfmt:
+    1-prettier:
+      # `pnpm fmt` (package.json); .prettierignore decides what it leaves alone
+      glob: '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,json,css,html,astro,vue,svelte,yml,yaml,md}'
+      run: node tools/nx/staged-run.mjs --fix node_modules/.bin/prettier --write --ignore-unknown -- {staged_files}
+      stage_fixed: true
+    1-ruff-format:
+      # `mise run fmt:py`; the files of [tool.ruff].include in pyproject.toml
+      glob: &python ['tests/**/*.py', 'tools/**/*.py', 'modules/**/tests/**/*.py', 'runtime/**/tests/**/*.py', 'services/**/tests/**/*.py', 'conftest.py']
+      run: node tools/nx/staged-run.mjs --fix uv run python -m ruff format --no-cache -- {staged_files}
+      stage_fixed: true
+    1-rustfmt:
+      # `mise run fmt:rust`
       glob: '*.rs'
-      run: node tools/nx/staged-check.mjs rustfmt {staged_files}
-    clang-format:
+      run: node tools/nx/staged-run.mjs --fix node tools/nx/rust-fmt.mjs -- {staged_files}
+      stage_fixed: true
+    1-clang-format:
+      # `mise run fmt:c`
       glob: '*.{c,h}'
-      run: node tools/nx/staged-check.mjs clang-format {staged_files}
-    ast-grep:
-      glob: '*.{ts,tsx}'
-      run: node tools/nx/staged-check.mjs ast-grep {staged_files}
-
-pre-push:
-  commands:
-    publish-objects:
-      # Publishes the core objects of the sidecars this push changes (docs/LAYOUT.md "The objects store").
-      use_stdin: true
-      run: node tools/nx/push-objects.mjs {1}
+      run: node tools/nx/staged-run.mjs --fix node tools/nx/c-format.mjs --write -- {staged_files}
+      stage_fixed: true
+    2-ruff-check:
+      # `mise run lint:py`
+      glob: *python
+      run: node tools/nx/staged-run.mjs uv run python -m ruff check --no-cache -- {staged_files}
+    2-oxlint:
+      # `pnpm lint`
+      glob: '*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}'
+      run: node tools/nx/staged-run.mjs node_modules/.bin/oxlint -- {staged_files}
+    2-ast-grep:
+      # the nx target `workspace:test-contract`, whose decision (the baseline) is in tools/lint/test-contract.mjs
+      glob: '*.{ts,tsx,js,mjs,rs}'
+      run: node tools/nx/staged-run.mjs node tools/lint/test-contract.mjs --files -- {staged_files}

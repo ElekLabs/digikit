@@ -1,0 +1,193 @@
+//! `ModuleShortcuts`: the actions and the default key bindings of a module, read from the built image at pack time (docs/plans/shortcuts.md 8.8, 8.8b). No firmware and no running
+//! code: the module exports `dk_module_actions`, `dk_module_actions_count`, `dk_module_key_bindings` and `dk_module_key_bindings_count` (sdk/include/dk/platform), and this reads
+//! the const data and its relocations the way `module_record` (dkm.rs) reads `dk_module`.
+//!
+//! The strings of an entry are `.rodata`: each pointer word carries a base-relative relocation and holds the string's image offset. A callback is a base-relative relocation to a
+//! function of the image. The result becomes the `ACTIONS` and `KEY_BINDINGS` entries of the header (`dkheader::ShortcutsTable`); the runtime reads the callbacks from the loaded module.
+
+mod action_decl;
+mod key_binding_decl;
+
+pub use action_decl::{ActionDecl, ActionKind};
+pub use key_binding_decl::KeyBindingDecl;
+
+use crate::error::*;
+use crate::image_reader::ImageReader;
+use action_decl::ACTION_ENTRY_BYTES;
+use key_binding_decl::KEY_BINDING_ENTRY_BYTES;
+
+/// Most actions a module declares (`[limits.format] module_actions` of sdk/decl).
+pub const MAX_ACTIONS: u32 = dkheader::MODULE_ACTIONS;
+/// Most default key bindings a module declares (`[limits.format] module_key_bindings`).
+pub const MAX_KEY_BINDINGS: u32 = dkheader::MODULE_KEY_BINDINGS;
+/// Largest entry stride read: a later version appends fields, and `size` tells how many.
+const MAX_STRIDE: u32 = 256;
+
+/// The service whose input the key bindings need (a hard need: the module does not load without it).
+pub const INPUT_SERVICE: &str = "shortcuts";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModuleShortcuts {
+    actions: Vec<ActionDecl>,
+    key_bindings: Vec<KeyBindingDecl>,
+}
+
+/// One exported table: its symbols and what a version 1 entry takes.
+struct Exported {
+    table: &'static str,
+    count: &'static str,
+    entry: u32,
+    max: u32,
+}
+
+const ACTIONS: Exported = Exported {
+    table: "dk_module_actions",
+    count: "dk_module_actions_count",
+    entry: ACTION_ENTRY_BYTES,
+    max: MAX_ACTIONS,
+};
+const KEY_BINDINGS: Exported = Exported {
+    table: "dk_module_key_bindings",
+    count: "dk_module_key_bindings_count",
+    entry: KEY_BINDING_ENTRY_BYTES,
+    max: MAX_KEY_BINDINGS,
+};
+
+impl ModuleShortcuts {
+    /// Reads both tables of the module. `relocs` are the module's relocations (image offset, kind) and `symbol` gives the image offset of a global symbol. A module with neither
+    /// table has an empty result; a binding that names an action the module does not declare is refused.
+    pub fn extract(
+        image: &[u8],
+        relocs: &[(u32, u32)],
+        symbol: &dyn Fn(&str) -> Result<Option<u32>>,
+    ) -> Result<ModuleShortcuts> {
+        let r = ImageReader::new(image, relocs);
+        let actions = entries(&r, symbol, &ACTIONS, ActionDecl::read)?;
+        let key_bindings = entries(&r, symbol, &KEY_BINDINGS, KeyBindingDecl::read)?;
+        // the header and the runtime name an action by the hash of its id, so two ids with one hash are as bad as one id twice
+        for (i, a) in actions.iter().enumerate() {
+            for b in &actions[..i] {
+                if b.id() == a.id() {
+                    return Err(err!("action {:?} is declared twice", a.id()));
+                }
+                if dkheader::name_hash(b.id()) == dkheader::name_hash(a.id()) {
+                    return Err(err!(
+                        "actions {:?} and {:?} have the same id hash: rename one",
+                        b.id(),
+                        a.id()
+                    ));
+                }
+            }
+        }
+        for b in &key_bindings {
+            if !actions.iter().any(|a| a.id() == b.action()) {
+                return Err(err!(
+                    "a key binding names action {:?}, which dk_module_actions does not declare",
+                    b.action()
+                ));
+            }
+        }
+        Ok(ModuleShortcuts {
+            actions,
+            key_bindings,
+        })
+    }
+
+    pub fn actions(&self) -> &[ActionDecl] {
+        &self.actions
+    }
+
+    pub fn key_bindings(&self) -> &[KeyBindingDecl] {
+        &self.key_bindings
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.actions.is_empty() && self.key_bindings.is_empty()
+    }
+
+    /// The need the table puts on the module: a hard one on the input service when there are default key bindings. Actions alone need no service.
+    pub fn input_need(&self) -> Option<dkheader::Need> {
+        (!self.key_bindings.is_empty()).then(|| dkheader::Need {
+            service: dkheader::name_hash(INPUT_SERVICE),
+            min_version: 0,
+            hard: true,
+        })
+    }
+
+    /// Refuses a module whose whole header table (`table_bytes`) is over what the boot planner captures for a package (`BOOT_TABLE_MAX`), when the module has actions or key
+    /// bindings: they are what grows the table of a content module, and the load would refuse it.
+    pub fn check_table_bytes(&self, table_bytes: usize) -> Result<()> {
+        if self.is_empty() || table_bytes <= dkheader::table::BOOT_TABLE_MAX {
+            return Ok(());
+        }
+        Err(err!(
+            "the header table with {} actions and {} key bindings is {table_bytes} bytes, over the boot planner's {}-byte limit: declare fewer",
+            self.actions.len(),
+            self.key_bindings.len(),
+            dkheader::table::BOOT_TABLE_MAX
+        ))
+    }
+
+    /// The header items of the actions and of the key bindings.
+    pub fn items(&self) -> Result<(Vec<dkheader::ActionItem>, Vec<dkheader::KeyBindingItem>)> {
+        let actions = self
+            .actions
+            .iter()
+            .map(ActionDecl::item)
+            .collect::<Result<_>>()?;
+        Ok((
+            actions,
+            self.key_bindings.iter().map(KeyBindingDecl::item).collect(),
+        ))
+    }
+}
+
+/// The entries of one exported table: both symbols or neither, a count within the limit, a stride the first entry's `size` gives, the table inside the image.
+fn entries<T>(
+    r: &ImageReader,
+    symbol: &dyn Fn(&str) -> Result<Option<u32>>,
+    e: &Exported,
+    read: fn(&ImageReader, u32) -> Result<T>,
+) -> Result<Vec<T>> {
+    let (table, count) = (symbol(e.table)?, symbol(e.count)?);
+    let (table, count) = match (table, count) {
+        (None, None) => return Ok(vec![]),
+        (Some(t), Some(c)) => (t, c),
+        _ => return Err(err!("{} and {} must be defined together", e.table, e.count)),
+    };
+    let n = r.plain(count, e.count)?;
+    if n == 0 {
+        return Ok(vec![]);
+    }
+    if n > e.max {
+        return Err(err!("{} is {n}: a module has {} at most", e.count, e.max));
+    }
+    let stride = r.plain(table, &format!("{}[0].size", e.table))?;
+    if stride < e.entry || stride % 4 != 0 || stride > MAX_STRIDE {
+        return Err(err!(
+            "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
+            e.table,
+            e.entry
+        ));
+    }
+    let end = u64::from(table) + u64::from(n) * u64::from(stride);
+    if end > r.len() as u64 {
+        return Err(err!("{} runs past the loaded image", e.table));
+    }
+    (0..n)
+        .map(|i| {
+            let at = table + i * stride;
+            let size = r.plain(at, &format!("{}[{i}].size", e.table))?;
+            if size != stride {
+                return Err(err!(
+                    "{}[{i}].size = {size}, not the {stride} of the first entry",
+                    e.table
+                ));
+            }
+            read(r, at)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

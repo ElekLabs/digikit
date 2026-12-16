@@ -10,7 +10,7 @@ pub(super) struct PageSpec<'a> {
     pub title: &'a [u8],
     pub flags: u32,
     pub draw: u32,
-    pub event: u32,
+    pub input: u32,
     pub bindings: &'a [[u32; 3]; ENCODERS],
     pub words: &'a [u32],
     pub arg: u32,
@@ -41,13 +41,15 @@ impl Rep {
 #[derive(Clone)]
 pub struct NativePage {
     draw: u32,
-    event: u32,
+    input: u32,
     flags: u32,
     arg: u32,
     with_arg: bool,
     bindings: [[u32; 3]; ENCODERS],
     word_count: u32,
     word_codes: [u32; 8],
+    /// The display step of each word of the tune role (eighths of a semitone for each unit of the value), 0 for any other word.
+    word_steps: [u8; 8],
     name: Rep,
     descriptor: [u32; 11],
 }
@@ -55,13 +57,14 @@ impl NativePage {
     pub(super) const fn empty() -> Self {
         NativePage {
             draw: 0,
-            event: 0,
+            input: 0,
             flags: 0,
             arg: 0,
             with_arg: false,
             bindings: [[0; 3]; ENCODERS],
             word_count: 0,
             word_codes: [0; 8],
+            word_steps: [0; 8],
             name: Rep::empty(),
             descriptor: [0; 11],
         }
@@ -81,7 +84,7 @@ impl NativePage {
         }
         page.word_count = spec.words.len() as u32;
         page.word_codes[..spec.words.len()].copy_from_slice(spec.words);
-        page.event = spec.event;
+        page.input = spec.input;
         page.flags = spec.flags;
         page.arg = spec.arg;
         page.with_arg = spec.with_arg;
@@ -91,8 +94,8 @@ impl NativePage {
     pub fn draw(&self) -> u32 {
         self.draw
     }
-    pub fn event(&self) -> u32 {
-        self.event
+    pub fn input(&self) -> u32 {
+        self.input
     }
     pub fn arg(&self) -> Option<u32> {
         self.with_arg.then_some(self.arg)
@@ -136,6 +139,17 @@ impl NativePage {
     }
     pub fn word_codes(&self) -> &[u32] {
         &self.word_codes[..self.word_count as usize]
+    }
+    /// The words of parameter `code` have the display step `step`.
+    pub(super) fn set_word_step(&mut self, code: u32, step: u8) {
+        for i in 0..self.word_count as usize {
+            if self.word_codes[i] == code {
+                self.word_steps[i] = step;
+            }
+        }
+    }
+    pub(super) fn word_step(&self, i: usize) -> u8 {
+        self.word_steps[i]
     }
     pub fn level_code(&self) -> u32 {
         self.descriptor[10]

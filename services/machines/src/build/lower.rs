@@ -35,8 +35,10 @@ pub struct Plan {
     pub nfile: usize,
     /// collection param index of file param k
     pub of_file: [u8; MAX_PA],
-    /// knob position of collection param i
+    /// knob position of collection param i (the page knob and the table slot of its PARAM record)
     pub pos: [u8; MAX_PA],
+    /// knob position whose frame halfword the voice reads as the word of collection param i (the same as `pos` unless the param is mapped onto the device's tune slot)
+    pub vpos: [u8; MAX_PA],
     /// word of collection param i within its machine
     pub word: [u8; MAX_PA],
     /// the machine a collection param belongs to
@@ -50,9 +52,30 @@ impl Plan {
             nfile: 0,
             of_file: [0; MAX_PA],
             pos: [0; MAX_PA],
+            vpos: [0; MAX_PA],
             word: [0; MAX_PA],
             machine: [0; MAX_PA],
         }
+    }
+}
+
+/// The role value of `dk_machine_param_set_role` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
+const ROLE_TUNE: u32 = 1;
+const ROW_TUNE: u32 = 4;
+
+/// Is parameter `q` lowered onto the device's tune slot? A tune-role parameter is when the machine page has a stock TUNE knob (the device data's `tune_slot`, seen as a stock tune
+/// row in `tune_code`); on any other device it is an ordinary knob. Key on the profile, never on the device.
+pub fn on_tune_slot(q: &CParam, p: &Profile) -> bool {
+    q.role == ROLE_TUNE && !p.pages && p.tune_code != 0 && (p.tune_slot as usize) < KNOBS
+}
+
+/// Eighths of a semitone for each unit of a tune-role word, as a module reads it for display: the module's own parameter counts 3 (`DK_ROLE_TUNE`: 3/8 of a semitone for each unit), the
+/// device's stock TUNE slot counts one semitone for each unit (8). 0 for a parameter of another role. The service owns the mapping; a module needs no device check.
+pub fn tune_step(q: &CParam, p: &Profile) -> u8 {
+    match (q.role == ROLE_TUNE, on_tune_slot(q, p)) {
+        (false, _) => 0,
+        (true, true) => 8,
+        (true, false) => 3,
     }
 }
 
@@ -114,7 +137,12 @@ pub fn lower(
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;
                 plan.nfile += 1;
-                plan.pos[i] = p.slots[word] as u8;
+                plan.vpos[i] = p.slots[word] as u8;
+                plan.pos[i] = if on_tune_slot(q, p) {
+                    p.tune_slot as u8
+                } else {
+                    p.slots[word] as u8
+                };
                 plan.word[i] = word as u8;
                 plan.machine[i] = m as u8;
                 word += 1;
@@ -128,21 +156,29 @@ pub fn lower(
     while k < plan.nfile {
         let i = plan.of_file[k] as usize;
         let q = &b.params[i];
-        let (gmin, gmax) = match row_range(q.row) {
+        // a parameter on the tune slot is the stock TUNE row: its range and template are the row's
+        let tune = on_tune_slot(q, p);
+        let row = if tune { ROW_TUNE } else { q.row };
+        let (gmin, gmax) = match row_range(row) {
             Some(r) => r,
             None => return Err(E_FORMAT),
         };
-        if q.min < gmin * 256 || q.max > gmax * 256 {
+        if !tune && (q.min < gmin * 256 || q.max > gmax * 256) {
             return Err(E_FORMAT); // the range does not fit the row template
         }
-        let tpl = p.tpl[q.row as usize];
+        let (qmin, qmax) = if tune {
+            (gmin * 256, gmax * 256)
+        } else {
+            (q.min, q.max)
+        };
+        let tpl = p.tpl[row as usize];
         o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
         o.p32(k as u32);
         o.p32(tpl);
         o.p32(p.slot_base + plan.pos[i] as u32);
-        o.p32(q.min as u32);
-        o.p32(q.max as u32);
-        o.p32(q.def as u32);
+        o.p32(qmin as u32);
+        o.p32(qmax as u32);
+        o.p32(q.def.clamp(qmin, qmax) as u32);
         o.text(&q.name, 32);
         o.text(&q.short, 16);
         k += 1;
@@ -288,7 +324,7 @@ pub fn lower(
             }
             o.p32(machine_key(keys, &b.machines[m]));
             o.p32(g.draw.wrapping_sub(base));
-            o.p32(g.event.wrapping_sub(base));
+            o.p32(g.input.wrapping_sub(base));
             o.text(&g.name, TEXT);
             if !v1 {
                 o.p32(index);

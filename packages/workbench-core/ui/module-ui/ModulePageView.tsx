@@ -1,10 +1,10 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { ErrorLine, SettingsGroup } from '@digi/module-ui/ui';
-import Segmented from '../components/Segmented';
-import { formFields, modulePageTabs, type ModulePageTab } from '../../src/module-ui/module-page-tabs';
-import type { ModulePage } from '../../src/module-ui/module-page';
-import SettingField from './SettingField';
+import Segmented from '../components/Segmented.tsx';
+import { formFields, modulePageTabs, type ModulePageTab } from '../../src/module-ui/module-page-tabs.ts';
+import type { ModulePage } from '../../src/module-ui/module-page.ts';
+import SettingField from './SettingField.tsx';
 import './module-page.css';
 
 const TAB_LABEL: Record<ModulePageTab, string> = { page: 'Page', settings: 'Settings' };

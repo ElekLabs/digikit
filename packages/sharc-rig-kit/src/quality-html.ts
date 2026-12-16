@@ -117,7 +117,7 @@ function listening(comparison: Comparison, out: string, index: number): string {
     ${comparison.plots
       .filter(portable)
       .map((plot) => {
-        const label = plotLabels[path.basename(plot).split('-')[0]] ?? 'Comparison plot';
+        const label = plotLabels[path.basename(plot).split('-')[0] ?? ''] ?? 'Comparison plot';
         return `<figure class="plot">
         <figcaption>${label} · waveform, difference and band spectrum</figcaption>
         <a href="${escape(linkUrl(plot))}"><img loading="lazy" src="${escape(linkUrl(plot))}" alt="${label} comparison plot at full size"></a>

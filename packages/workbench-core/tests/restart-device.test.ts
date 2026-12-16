@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { DkSession } from '@digi/dk-session';
-import { restartDevice } from '../src/modules/dktransfer';
+import { restartDevice } from '../src/modules/dktransfer.ts';
 
 afterEach(() => void vi.useRealTimers());
 

@@ -1,9 +1,11 @@
+export { SDK_DOCS_DIR } from './sdk-docs-dir.ts';
 export { checkDocs, type DocCheck, type MissingDoc, type ParamMismatch } from './check-docs.ts';
 export { createCParser } from './c-parser.ts';
 export type { Callable, Param } from './callable.ts';
 export type { DocComment, ParamDoc } from './doc-comment.ts';
 export { flatten, type AnySymbol, type DocSymbol } from './doc-symbol.ts';
 export { extractHeader } from './extract-header.ts';
+export { areaTierOf, frontMatter, pageOrders, type PageMeta } from './front-matter.ts';
 export type { HeaderDoc } from './header-doc.ts';
 export { readHeaders } from './header-files.ts';
 export { renderLlmsFull, renderLlmsTxt } from './llms-index.ts';

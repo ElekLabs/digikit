@@ -17,7 +17,7 @@ import {
   selectEverything,
   tickSelect,
   type RowBox,
-} from './select-core';
+} from './select-core.ts';
 
 export interface PaneSelectOptions {
   /** The rows that can be selected, in list order. */
@@ -85,7 +85,9 @@ export function createPaneSelect(o: PaneSelectOptions) {
     dt.effectAllowed = 'copy';
     const chip = document.createElement('div');
     chip.className = 'dragchip';
-    chip.textContent = d.keys.length === 1 ? (d.keys[0].split('/').pop() ?? '') : `${d.keys.length} items`;
+    const [only] = d.keys;
+    chip.textContent =
+      only !== undefined && d.keys.length === 1 ? (only.split('/').pop() ?? '') : `${d.keys.length} items`;
     document.body.append(chip);
     dt.setDragImage(chip, -8, -8);
     setTimeout(() => chip.remove(), 0);
@@ -110,8 +112,9 @@ export function createPaneSelect(o: PaneSelectOptions) {
       case 'open': {
         // Enter on a focused button presses that button
         const sel = [...o.selected()];
-        if (t.closest('button') || sel.length !== 1 || !o.open) return;
-        o.open(sel[0]);
+        const [only] = sel;
+        if (t.closest('button') || sel.length !== 1 || only === undefined || !o.open) return;
+        o.open(only);
         break;
       }
       case 'move': {

@@ -6,6 +6,7 @@
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
 use crate::package::registry;
 use crate::package::resident::{dlog, settings, worker};
+use dkrt_abi::core_api::ItemsTooSmall;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -136,8 +137,8 @@ impl CoreApi for RealCore {
     fn live_op(&self) -> u32 {
         crate::package::reload::phase()
     }
-    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        crate::package::loader::keys_of(at, service, kind, out)
+    fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
+        crate::package::loader::header_items(at, tag, out)
     }
     fn legacy_state(&self) -> [u8; 32] {
         let map = unsafe { crate::package::resident::selection::legacy_state() };

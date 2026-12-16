@@ -5,7 +5,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@digi/workbench-core/ui/styles/site.css';
 import LivePanel, { type LivePanelApi } from '@digi/workbench-core/ui/components/LivePanel.tsx';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
+import { panelOf } from '@digi/workbench-core/data/faceplates.ts';
 import { parseLeds } from '@digi/workbench-core/runtime/leds.ts';
 import type { RuntimeStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import './panel.css';
@@ -112,9 +112,12 @@ function Faceplate() {
     <main class="faceplate-stage" aria-label="Emulator front panel">
       <Show when={device()} keyed>
         {(name) => (
-          <div class="faceplate" style={{ '--accent': panels[name].accent, '--func-legend': panels[name].func_legend }}>
+          <div
+            class="faceplate"
+            style={{ '--accent': panelOf(name).accent, '--func-legend': panelOf(name).func_legend }}
+          >
             <LivePanel
-              panel={panels[name]}
+              panel={panelOf(name)}
               runtime={() => (connected ? runtime : undefined)}
               onError={setError}
               ref={(api) => (panel = api)}

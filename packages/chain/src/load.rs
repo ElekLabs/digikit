@@ -1,0 +1,190 @@
+//! The loader of the `[chain]` table of a device file (std only).
+
+use crate::build_error::BuildError;
+use crate::bus::{Bus, Format, Layout};
+use crate::chain::Chain;
+use crate::route::Route;
+use crate::site::{Context, Site};
+use crate::slots::Slots;
+use crate::stage::{Cpu, Stage};
+use serde::Deserialize;
+use std::fmt;
+
+/// Why a device file's `[chain]` table did not load.
+#[derive(Debug)]
+pub enum LoadError {
+    /// The file or the table is not valid TOML of the expected shape.
+    Toml(String),
+    /// A word that is not in its closed set (`what` names the key).
+    Word { what: &'static str, value: String },
+    /// The table is not a chain.
+    Build(String),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoadError::Toml(e) => write!(f, "[chain]: {e}"),
+            LoadError::Word { what, value } => {
+                write!(f, "[chain]: {what} \"{value}\" is not known")
+            }
+            LoadError::Build(e) => write!(f, "[chain]: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+#[derive(Deserialize)]
+struct File {
+    chain: Option<Table>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Table {
+    frames: u16,
+    #[serde(default)]
+    bus: Vec<BusRow>,
+    #[serde(default)]
+    stage: Vec<StageRow>,
+    #[serde(default)]
+    site: Vec<SiteRow>,
+    slots: SlotsRow,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BusRow {
+    id: String,
+    format: String,
+    layout: String,
+    channels: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageRow {
+    id: String,
+    cpu: String,
+    reads: Option<String>,
+    writes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SiteRow {
+    id: String,
+    stage: String,
+    anchor: String,
+    serves: String,
+    context: String,
+    bus: String,
+    budget: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SlotsRow {
+    total: u8,
+    send: u8,
+}
+
+fn word<T>(
+    what: &'static str,
+    value: &str,
+    from: impl Fn(&str) -> Option<T>,
+) -> Result<T, LoadError> {
+    from(value).ok_or_else(|| LoadError::Word {
+        what,
+        value: value.to_string(),
+    })
+}
+
+/// The `[chain]` table of one device file, read and with its words resolved; [`ChainData::chain`] checks it.
+#[derive(Debug)]
+pub struct ChainData {
+    frames: u16,
+    buses: Vec<OwnedBus>,
+    stages: Vec<OwnedStage>,
+    sites: Vec<OwnedSite>,
+    slots: Slots,
+}
+
+#[derive(Debug)]
+struct OwnedBus(String, Format, Layout, u8);
+#[derive(Debug)]
+struct OwnedStage(String, Cpu, Option<String>, Option<String>);
+#[derive(Debug)]
+struct OwnedSite(String, String, String, Route, Context, String, Option<u32>);
+
+impl ChainData {
+    /// Read the `[chain]` table of a device file; `None` when the file has none. Other tables are not looked at.
+    pub fn from_device_toml(text: &str) -> Result<Option<ChainData>, LoadError> {
+        let file: File = toml::from_str(text).map_err(|e| LoadError::Toml(e.to_string()))?;
+        let Some(t) = file.chain else { return Ok(None) };
+        let mut buses = vec![];
+        for b in t.bus {
+            buses.push(OwnedBus(
+                b.id,
+                word("bus format", &b.format, Format::from_name)?,
+                word("bus layout", &b.layout, Layout::from_name)?,
+                b.channels,
+            ));
+        }
+        let mut stages = vec![];
+        for s in t.stage {
+            stages.push(OwnedStage(
+                s.id,
+                word("stage cpu", &s.cpu, Cpu::from_name)?,
+                s.reads,
+                s.writes,
+            ));
+        }
+        let mut sites = vec![];
+        for s in t.site {
+            sites.push(OwnedSite(
+                s.id,
+                s.stage,
+                s.anchor,
+                word("site serves", &s.serves, Route::from_name)?,
+                word("site context", &s.context, Context::from_name)?,
+                s.bus,
+                s.budget,
+            ));
+        }
+        let data = ChainData {
+            frames: t.frames,
+            buses,
+            stages,
+            sites,
+            slots: Slots::new(t.slots.total, t.slots.send),
+        };
+        data.chain()?;
+        Ok(Some(data))
+    }
+
+    /// Check the table and make the chain, which borrows its words from this value.
+    pub fn chain(&self) -> Result<Chain<'_>, LoadError> {
+        let buses: Vec<Bus<'_>> = self
+            .buses
+            .iter()
+            .map(|b| Bus::new(&b.0, b.1, b.2, b.3))
+            .collect();
+        let stages: Vec<Stage<'_>> = self
+            .stages
+            .iter()
+            .map(|s| Stage::new(&s.0, s.1, s.2.as_deref(), s.3.as_deref()))
+            .collect();
+        let sites: Vec<Site<'_>> = self
+            .sites
+            .iter()
+            .map(|s| Site::new(&s.0, &s.1, &s.2, s.3, s.4, &s.5, s.6))
+            .collect();
+        Chain::build(self.frames, &buses, &stages, &sites, self.slots)
+            .map_err(|e: BuildError<'_>| LoadError::Build(format!("{e:?}")))
+    }
+}
+
+#[cfg(test)]
+mod tests;

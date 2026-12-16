@@ -1,7 +1,7 @@
 // An in-memory `StoreOps` for the preview and for tests, and a builder of .dkm files with a valid header.
 import { READ_MAX, fileHashHex, type DkEntry, type DkModule, type ModuleState } from '@digi/dk-session';
-import type { StoreFacts, StoreOps } from './ops';
-import { parseDkmHeader, usageOf } from './store';
+import type { StoreFacts, StoreOps } from './ops.ts';
+import { parseDkmHeader, usageOf } from './store.ts';
 
 const KIB = 1024;
 const MIB = 1024 * KIB;

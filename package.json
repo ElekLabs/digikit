@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "pnpm --filter @digi/web dev",
     "build": "pnpm --filter @digi/web build",
-    "lint": "oxlint && node tools/nx/check-patchkit-spawn.mjs && node tools/nx/check-artifact-readers.mjs && node tools/nx/check-port-readers.mjs",
+    "lint": "oxlint --type-aware && node tools/nx/check-patchkit-spawn.mjs && node tools/nx/check-artifact-readers.mjs && node tools/nx/check-port-readers.mjs",
     "fmt": "prettier --write . '!out/**' '!**/target/**' '!**/gen/**' '!**/dist/**' '!**/.astro/**' '!apps/web/.local/**'",
     "fmt:check": "prettier --check . '!out/**' '!**/target/**' '!**/gen/**' '!**/dist/**' '!**/.astro/**' '!apps/web/.local/**' && node tools/nx/c-format.mjs",
     "fmt:c": "node tools/nx/c-format.mjs --write",
@@ -27,6 +27,7 @@
     "eslint-plugin-solid": "0.18.1",
     "nx": "24.0.3",
     "oxlint": "1.87.0",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.9.9",
     "prettier-plugin-astro": "1.1.1",
     "smol-toml": "1.9.0",

@@ -3,7 +3,7 @@
 // faceplate, not an error. The files are bundled as text and parsed here, so every authored faceplate field is kept.
 import { parse } from 'smol-toml';
 import type { PanelKeys } from '@digi/devices';
-import { registry } from './device-profiles';
+import { registry } from './device-profiles.ts';
 
 const faceplateFiles = import.meta.glob('./faceplates/*.toml', {
   query: '?raw',
@@ -64,6 +64,9 @@ export type Leds = {
   color?: string;
   extra?: ExtraLed[];
 };
+/** x0, y0, x1, y1 of a rectangle on the faceplate, in its drawing units. */
+export type Rect = [number, number, number, number];
+export type Point = [number, number];
 export type Text = { text: string; x: number; y: number; style: string };
 export type Panel = {
   name: string;
@@ -71,9 +74,9 @@ export type Panel = {
   func_legend: string;
   /** Wire code of the FUNC key, from the device's LED key table (devices/<device>-leds.toml, `label = "FUNC"`). */
   func: number | undefined;
-  bezel: number[];
-  glass: number[];
-  wordmark: number[];
+  bezel: Rect;
+  glass: Rect;
+  wordmark: Point;
   leds: Leds;
   screws: { x: number; y: number }[];
   keys: Key[];
@@ -85,7 +88,7 @@ type SourceKey = Omit<Key, 'code'> & { key: string };
 type SourceKnob = Omit<Knob, 'push'> & { push?: string };
 type Source = {
   faceplate: { wordmark: string; accent: string; func_legend: string };
-  display: { bezel: number[]; glass: number[]; wordmark: number[] };
+  display: { bezel: Rect; glass: Rect; wordmark: Point };
   leds: Panel['leds'];
   controls: { screws: Panel['screws']; keys: SourceKey[]; knobs: SourceKnob[]; texts: Text[] };
 };
@@ -149,6 +152,13 @@ export const panels: Readonly<Record<string, Panel>> = (() => {
   }
   return out;
 })();
+
+/** The faceplate of a device the caller knows has one; an id without a faceplate throws, naming it. */
+export function panelOf(id: string): Panel {
+  const found = Object.hasOwn(panels, id) ? panels[id] : undefined;
+  if (found === undefined) throw new Error(`no faceplate for device '${id}'`);
+  return found;
+}
 
 /** The devices that have a faceplate, in registry order. */
 export const faceplateIds: readonly string[] = Object.keys(panels);

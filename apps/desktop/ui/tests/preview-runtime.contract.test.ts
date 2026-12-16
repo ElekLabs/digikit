@@ -3,13 +3,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DkSession, hasCap, readSettingsRecord, type DkTransport } from '@digi/dk-session';
 import { CAP, CMD, SERVICE_CMD, STATUS } from '@digi/dk-session/gen_proto';
-import { deviceProfiles, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import { profileOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
 const dev = runtimeDeviceIds[0]!;
 const fixture = {
   dev,
   state: 'runtime',
-  os: deviceProfiles[dev].firmware.at(-1)!.version,
+  os: profileOf(dev).firmware.at(-1)!.version,
   flashMs: 0,
   goneMs: 0,
   sent: 0,

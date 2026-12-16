@@ -211,7 +211,7 @@ send_rows = 2  # parameter rows core/rows reserves for the send page's cells (th
 param_rows = 32
 page_rows = 0
 lfo_waves = 16  # wave numbers core/lfo-table adds to the LFO WAVE parameter (7 .. 22); the lfo service holds shapes for them (at most `[limits.max] lfo_waves` of sdk/sdk.toml)
-key_subscribers = 16    # rows of the platform table key_subscribers (core/input; KEY_SUBSCRIBER_SLOTS of key_subscribers.h, checked by tools/nx/key-slots.mjs)
+key_subscribers = 16    # rows of the platform table key_subscribers (core/input; SLOTS of input/keys/src/subscribers.rs, checked by tools/nx/key-slots.mjs)
 machine_type_rows = 16  # rows of the platform table machine_types, from the first run-time type (core/rows). The first `machine_rows` of them are the run-time types the DSP has voice rows for; the others are gap rows until Phase 2 gives them voice rows
 shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service (at most `[limits.max] shortcut_bindings` of sdk/sdk.toml, its array size)
 
@@ -692,3 +692,65 @@ reserved_slots  = [3]                     # knob 3 is the sample slot of a SAMPL
 slot_floor = 0x3f0
 ddr_base   = 0
 ddr_bytes  = 0
+
+# The signal chain (packages/chain, docs/plans/signal-chain-model.md): the stages of the stock path, the buses between them, and the sites where digikit takes
+# over. A site names its firmware anchor (ports/fw/dsp/fx.toml), never an address; only sites that work today are listed, so a missing route means "not here"
+# (no track insert on this device). The slot counts repeat [limits] fx_slots and send_slots until they move here.
+[chain]
+frames = 32 # a block: the buses hold 64 floats, 32 left and 32 right [D: finding 62]
+
+[[chain.bus]]
+id = "tracks" # 16 track buses of 64 floats, 0x100 bytes apart [D: finding 62]; the stereo planar pairs count as 32 channels
+format = "f32"
+layout = "planar"
+channels = 32
+
+[[chain.bus]]
+id = "return" # the FX return bus the sends driver writes and the master function mixes [D: finding 62]
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.bus]]
+id = "master"
+format = "f32"
+layout = "planar"
+channels = 2
+
+[[chain.stage]]
+id = "tracks"
+cpu = "sharc"
+writes = "tracks"
+
+[[chain.stage]]
+id = "sends" # the sends driver: sums the track buses by their amounts into the return bus
+cpu = "sharc"
+reads = "tracks"
+writes = "return"
+
+[[chain.stage]]
+id = "master" # the master function mixes the track buses and the return
+cpu = "sharc"
+reads = "return"
+writes = "master"
+
+[[chain.site]]
+id = "send"
+stage = "sends"
+anchor = "dsp.fx.fn.send"
+serves = "send"
+context = "task"
+bus = "return"
+
+[[chain.site]]
+id = "master"
+stage = "master"
+anchor = "dsp.fx.fn.entry"
+serves = "master"
+context = "task"
+bus = "master"
+# [open] no `budget`: the SHARC cost of an effect is not measured per site. [open] the boundary of the "sends" and "master" stages inside the master function.
+
+[chain.slots]
+total = 3
+send = 2

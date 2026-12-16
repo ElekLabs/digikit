@@ -137,6 +137,9 @@ pub mod link {
     pub type BlockIsrFrameCallHook =
         unsafe extern "C" fn(len: i32, src: *const u16, reclen: i32, rec: *const u16);
 
+    /// Interrupt context (vector 191, the audio frame). The handler copies words into the mailbox and moves a ring index: no call out, no card I/O, no module code.
+    pub type BlockIsrPumpHook = unsafe extern "C" fn();
+
     /// Private boot-only replacement for the wire-length getter call.
     pub type BootWireSizeHook = unsafe extern "C" fn() -> u32;
 

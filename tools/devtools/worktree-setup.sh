@@ -30,6 +30,13 @@ git -C "$here" merge --ff-only --quiet "$base"
 git -C "$here" config merge.generated-object.name "keep one side; objects-check forces a rebuild"
 git -C "$here" config merge.generated-object.driver true
 
+# A lane whose out/ became a real directory loses the shared toolchains: move it aside (never deleted) and link again.
+if [[ -d $here/out && ! -L $here/out && -e $main/out ]]; then
+  orphan="$here/out.orphan-$(date +%s)"
+  mv "$here/out" "$orphan"
+  echo "repaired: $here/out was a real directory; moved to $orphan and linked to $main/out" >&2
+fi
+
 links=(
   out
   .venv

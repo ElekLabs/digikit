@@ -1,0 +1,565 @@
+use super::*;
+use dkheader::action_kind;
+
+const TRK: u16 = 16;
+const PAGE: u16 = 22;
+const GROUP_TRACK: u16 = 0x101;
+const ON_FN: u32 = 0;
+const SET_FN: u32 = 2;
+
+/// A module image built by hand: two `rts` functions at 0 and 2, then strings and tables, with the relocations a linker would record.
+struct Fx {
+    bytes: Vec<u8>,
+    relocs: Vec<(u32, u32)>,
+    symbols: Vec<(&'static str, u32)>,
+    /// The symbol that starts at the next word written.
+    pending: Option<&'static str>,
+    /// The strings, appended behind the tables at `built` (a compiler keeps the tables of one kind together, and strings in `.rodata`).
+    strings: Vec<String>,
+    fixups: Vec<(u32, usize)>,
+}
+
+impl Fx {
+    fn new() -> Fx {
+        Fx {
+            bytes: vec![0x4e, 0x75, 0x4e, 0x75],
+            relocs: vec![],
+            symbols: vec![],
+            pending: None,
+            strings: vec![],
+            fixups: vec![],
+        }
+    }
+    fn align(&mut self) {
+        while !self.bytes.len().is_multiple_of(4) {
+            self.bytes.push(0);
+        }
+    }
+    fn string(&mut self, s: &str) -> usize {
+        self.strings.push(s.into());
+        self.strings.len() - 1
+    }
+    fn word(&mut self, v: u32) -> u32 {
+        self.align();
+        let at = self.bytes.len() as u32;
+        if let Some(name) = self.pending.take() {
+            self.symbols.push((name, at));
+        }
+        self.bytes.extend_from_slice(&v.to_be_bytes());
+        at
+    }
+    /// A pointer word to `target` with the base-relative relocation of a linked pointer.
+    fn pointer(&mut self, target: u32) -> u32 {
+        let at = self.word(target);
+        self.relocs.push((at, 0));
+        at
+    }
+    /// A pointer word to string `idx`, patched when the strings are placed.
+    fn str_pointer(&mut self, idx: usize) {
+        let at = self.pointer(0);
+        self.fixups.push((at, idx));
+    }
+    fn import_pointer(&mut self) -> u32 {
+        let at = self.word(0);
+        self.relocs.push((at, 1 << 24));
+        at
+    }
+    fn half_pair(&mut self, a: u16, b: u16) {
+        self.word(u32::from(a) << 16 | u32::from(b));
+    }
+    /// Starts a table: its symbol is the first word written after the strings of the entry.
+    fn table(&mut self, name: &'static str) {
+        self.pending = Some(name);
+    }
+    fn count(&mut self, name: &'static str, n: u32) {
+        let at = self.word(n);
+        self.symbols.push((name, at));
+    }
+    fn action(
+        &mut self,
+        id: &str,
+        label: &str,
+        kind: u32,
+        minmax: (i32, i32),
+        fns: (u32, u32, u32),
+    ) {
+        self.action_sized(40, id, label, kind, minmax, fns);
+    }
+    /// An entry whose `size` is `size`: the fields of this version, then the zero words of a newer struct's later fields.
+    fn action_sized(
+        &mut self,
+        size: u32,
+        id: &str,
+        label: &str,
+        kind: u32,
+        minmax: (i32, i32),
+        fns: (u32, u32, u32),
+    ) {
+        let (id, label) = (self.string(id), self.string(label));
+        self.word(size);
+        self.str_pointer(id);
+        self.str_pointer(label);
+        self.word(kind);
+        self.word(minmax.0 as u32);
+        self.word(minmax.1 as u32);
+        for f in [fns.0, fns.1, fns.2] {
+            if f == u32::MAX {
+                self.word(0);
+            } else {
+                self.pointer(f);
+            }
+        }
+        self.word(0); // arg
+        for _ in 40 / 4..size / 4 {
+            self.word(0);
+        }
+    }
+    fn trigger(&mut self, id: &str, label: &str) {
+        self.action(id, label, 1, (0, 0), (ON_FN, u32::MAX, u32::MAX));
+    }
+    fn binding(&mut self, action: &str, hold: u16, press: u16) {
+        let a = self.string(action);
+        self.word(12);
+        self.str_pointer(a);
+        self.half_pair(hold, press);
+    }
+    /// The image with its strings placed behind the tables.
+    fn built(&self) -> Vec<u8> {
+        let mut bytes = self.bytes.clone();
+        for (at, idx) in &self.fixups {
+            let off = bytes.len() as u32;
+            bytes.extend_from_slice(self.strings[*idx].as_bytes());
+            bytes.push(0);
+            bytes[*at as usize..*at as usize + 4].copy_from_slice(&off.to_be_bytes());
+        }
+        bytes
+    }
+    fn extract(&self) -> Result<ModuleShortcuts> {
+        let sym = |n: &str| Ok(self.symbols.iter().find(|s| s.0 == n).map(|s| s.1));
+        ModuleShortcuts::extract(&self.built(), &self.relocs, &sym)
+    }
+    fn refused(&self) -> String {
+        self.extract().expect_err("refused").0
+    }
+}
+
+/// `mantra` (a trigger), `density` (a value) and one binding of `mantra`.
+fn both() -> Fx {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("mantra", "Mantra page");
+    f.action(
+        "density",
+        "Density",
+        2,
+        (0, 32),
+        (u32::MAX, u32::MAX, SET_FN),
+    );
+    f.count("dk_module_actions_count", 2);
+    f.table("dk_module_key_bindings");
+    f.binding("mantra", TRK, PAGE);
+    f.count("dk_module_key_bindings_count", 1);
+    f
+}
+
+#[test]
+fn both_tables_are_read_with_their_strings_and_callbacks() {
+    let t = both().extract().unwrap();
+    let a = t.actions();
+    assert_eq!((a[0].id(), a[0].label()), ("mantra", "Mantra page"));
+    assert_eq!(
+        a[0].kind(),
+        ActionKind::Trigger {
+            on: ON_FN,
+            off: None
+        }
+    );
+    assert_eq!(
+        a[1].kind(),
+        ActionKind::Value {
+            min: 0,
+            max: 32,
+            set: SET_FN
+        }
+    );
+    let b = &t.key_bindings()[0];
+    assert_eq!((b.action(), b.hold(), b.press()), ("mantra", TRK, PAGE));
+}
+
+#[test]
+fn a_binding_may_press_a_key_group() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("solo", "Solo track");
+    f.count("dk_module_actions_count", 1);
+    f.table("dk_module_key_bindings");
+    f.binding("solo", 12, GROUP_TRACK);
+    f.count("dk_module_key_bindings_count", 1);
+    assert_eq!(f.extract().unwrap().key_bindings()[0].press(), GROUP_TRACK);
+}
+
+#[test]
+fn a_module_with_no_tables_or_empty_ones_has_an_empty_result() {
+    assert!(Fx::new().extract().unwrap().is_empty());
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.count("dk_module_actions_count", 0);
+    assert!(f.extract().unwrap().is_empty());
+}
+
+#[test]
+fn a_binding_that_names_an_undeclared_action_is_refused() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("mantra", "Mantra page");
+    f.count("dk_module_actions_count", 1);
+    f.table("dk_module_key_bindings");
+    f.binding("nope", TRK, PAGE);
+    f.count("dk_module_key_bindings_count", 1);
+    assert!(
+        f.refused().contains("names action \"nope\""),
+        "{}",
+        f.refused()
+    );
+}
+
+#[test]
+fn a_string_pointer_must_be_a_base_relative_relocation_into_the_module() {
+    // the action id word is a bare number, not a pointer
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.word(40);
+    f.word(0x30); // id: no relocation
+    f.pointer(0);
+    f.bytes.extend_from_slice(&[0; 28]);
+    f.count("dk_module_actions_count", 1);
+    assert!(
+        f.refused().contains("not a pointer of the module"),
+        "{}",
+        f.refused()
+    );
+    // the id is an import (a string the module does not hold)
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.word(40);
+    f.import_pointer();
+    f.bytes.extend_from_slice(&[0; 32]);
+    f.count("dk_module_actions_count", 1);
+    assert!(f.refused().contains("is an import"), "{}", f.refused());
+    // a pointer past the image
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.word(40);
+    f.pointer(0x9000);
+    f.bytes.extend_from_slice(&[0; 32]);
+    f.count("dk_module_actions_count", 1);
+    assert!(
+        f.refused().contains("outside the loaded image"),
+        "{}",
+        f.refused()
+    );
+}
+
+#[test]
+fn a_string_with_no_end_is_refused() {
+    let mut f = Fx::new();
+    f.bytes.extend(std::iter::repeat_n(b'a', 100));
+    f.table("dk_module_actions");
+    f.word(40);
+    f.pointer(4);
+    f.bytes.extend_from_slice(&[0; 32]);
+    f.count("dk_module_actions_count", 1);
+    assert!(f.refused().contains("no end"), "{}", f.refused());
+}
+
+#[test]
+fn a_callback_must_be_a_relocated_function_of_the_module() {
+    // `on` is a bare number
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    let (id, label) = (f.string("a"), f.string("A"));
+    f.word(40);
+    f.str_pointer(id);
+    f.str_pointer(label);
+    f.word(1);
+    f.word(0);
+    f.word(0);
+    f.word(2); // on: no relocation
+    f.bytes.extend_from_slice(&[0; 12]);
+    f.count("dk_module_actions_count", 1);
+    assert!(
+        f.refused().contains("a pointer carries a relocation"),
+        "{}",
+        f.refused()
+    );
+    // `on` is an import
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    let (id, label) = (f.string("a"), f.string("A"));
+    f.word(40);
+    f.str_pointer(id);
+    f.str_pointer(label);
+    f.word(1);
+    f.word(0);
+    f.word(0);
+    f.import_pointer();
+    f.bytes.extend_from_slice(&[0; 12]);
+    f.count("dk_module_actions_count", 1);
+    assert!(f.refused().contains("is an import"), "{}", f.refused());
+    // a function pointer past the image
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    let (id, label) = (f.string("a"), f.string("A"));
+    f.word(40);
+    f.str_pointer(id);
+    f.str_pointer(label);
+    f.word(1);
+    f.word(0);
+    f.word(0);
+    f.pointer(0x7000);
+    f.bytes.extend_from_slice(&[0; 12]);
+    f.count("dk_module_actions_count", 1);
+    assert!(
+        f.refused().contains("outside the loaded image"),
+        "{}",
+        f.refused()
+    );
+}
+
+#[test]
+fn the_kinds_check_their_own_fields() {
+    type Case = (u32, (i32, i32), (u32, u32, u32), &'static str);
+    let kinds: [Case; 5] = [
+        (1, (0, 0), (u32::MAX, u32::MAX, u32::MAX), "needs `on`"),
+        (
+            1,
+            (0, 5),
+            (ON_FN, u32::MAX, u32::MAX),
+            "no `set`, `min` or `max`",
+        ),
+        (2, (0, 0), (u32::MAX, u32::MAX, SET_FN), "not below max"),
+        (2, (0, 9), (ON_FN, u32::MAX, SET_FN), "no `on` or `off`"),
+        (
+            3,
+            (0, 0),
+            (ON_FN, u32::MAX, u32::MAX),
+            "neither DK_ACTION_TRIGGER",
+        ),
+    ];
+    for (kind, minmax, fns, expect) in kinds {
+        let mut f = Fx::new();
+        f.table("dk_module_actions");
+        f.action("a", "A", kind, minmax, fns);
+        f.count("dk_module_actions_count", 1);
+        assert!(f.refused().contains(expect), "{expect}: {}", f.refused());
+    }
+}
+
+#[test]
+fn an_id_and_a_label_follow_the_rules_of_the_header() {
+    for (id, label) in [
+        ("Bad", "A"),
+        ("", "A"),
+        ("a b", "A"),
+        ("ok", ""),
+        ("ok", "0123456789012345678901234"),
+    ] {
+        let mut f = Fx::new();
+        f.table("dk_module_actions");
+        f.trigger(id, label);
+        f.count("dk_module_actions_count", 1);
+        assert!(f.extract().is_err(), "{id:?} {label:?}");
+    }
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("same", "One");
+    f.trigger("same", "Two");
+    f.count("dk_module_actions_count", 2);
+    assert!(f.refused().contains("declared twice"), "{}", f.refused());
+}
+
+#[test]
+fn the_table_frame_is_checked() {
+    // one symbol without the other
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("a", "A");
+    assert!(f.refused().contains("defined together"), "{}", f.refused());
+    // a stride below the fields this version knows
+    let mut f = Fx::new();
+    f.table("dk_module_key_bindings");
+    f.word(8);
+    f.bytes.extend_from_slice(&[0; 8]);
+    f.count("dk_module_key_bindings_count", 1);
+    assert!(f.refused().contains("at least 12 bytes"), "{}", f.refused());
+    // a second entry whose size differs from the first
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("a", "A");
+    f.trigger("b", "B");
+    let second = f.symbols[0].1 as usize + 40;
+    assert_eq!(f.symbols[0].0, "dk_module_actions");
+    f.bytes[second..second + 4].copy_from_slice(&44u32.to_be_bytes());
+    f.count("dk_module_actions_count", 2);
+    assert!(
+        f.refused().contains("not the 40 of the first entry"),
+        "{}",
+        f.refused()
+    );
+    // a table that runs past the image
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("a", "A");
+    f.count("dk_module_actions_count", 2);
+    assert!(f.refused().contains("runs past"), "{}", f.refused());
+    // too many entries
+    let mut f = Fx::new();
+    f.table("dk_module_key_bindings");
+    f.count("dk_module_key_bindings_count", 9);
+    assert!(f.refused().contains("8 at most"), "{}", f.refused());
+    // a stride that is no multiple of 4, or past the largest read
+    for stride in [42u32, 260] {
+        let mut f = Fx::new();
+        f.table("dk_module_actions");
+        f.word(stride);
+        f.bytes.extend_from_slice(&[0; 300]);
+        f.count("dk_module_actions_count", 1);
+        assert!(
+            f.refused().contains("a multiple of 4, at most"),
+            "{stride}: {}",
+            f.refused()
+        );
+    }
+}
+
+#[test]
+fn the_keys_of_a_binding_are_logical_keys_or_a_group() {
+    for (hold, press, expect) in [
+        (0, PAGE, "not a logical key"),
+        (TRK, 0, "neither a logical key nor a key group"),
+        (TRK, 0x200, "neither a logical key nor a key group"),
+        (TRK, TRK, "also the press key"),
+        (GROUP_TRACK, PAGE, "not a logical key"),
+    ] {
+        let mut f = Fx::new();
+        f.table("dk_module_actions");
+        f.trigger("a", "A");
+        f.count("dk_module_actions_count", 1);
+        f.table("dk_module_key_bindings");
+        f.binding("a", hold, press);
+        f.count("dk_module_key_bindings_count", 1);
+        assert!(
+            f.refused().contains(expect),
+            "{hold} {press}: {}",
+            f.refused()
+        );
+    }
+}
+
+#[test]
+fn only_key_bindings_put_a_hard_need_on_the_input_service() {
+    let t = both().extract().unwrap();
+    let need = t.input_need().unwrap();
+    assert_eq!(
+        (need.service, need.hard),
+        (dkheader::name_hash("shortcuts"), true)
+    );
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("a", "A");
+    f.count("dk_module_actions_count", 1);
+    let actions_only = f.extract().unwrap();
+    assert_eq!(actions_only.actions().len(), 1);
+    assert_eq!(actions_only.input_need(), None);
+}
+
+#[test]
+fn the_header_items_carry_the_hashes_labels_and_entry_offsets() {
+    let t = both().extract().unwrap();
+    let (actions, bindings) = t.items().unwrap();
+    assert_eq!(actions[0].id(), dkheader::name_hash("mantra"));
+    assert_eq!(
+        (actions[1].kind(), actions[1].min(), actions[1].max()),
+        (action_kind::VALUE, 0, 32)
+    );
+    assert_eq!(actions[0].at(), t.actions()[0].at());
+    assert_eq!(bindings[0].action(), dkheader::name_hash("mantra"));
+}
+
+#[test]
+fn an_entry_larger_than_this_version_is_read_by_its_size_and_the_later_fields_are_ignored() {
+    // a newer struct appends two fields: `size` 48 is the stride, the fields this reader knows are where they were
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    for (id, label) in [("mantra", "Mantra page"), ("again", "Again")] {
+        f.action_sized(48, id, label, 1, (0, 0), (ON_FN, u32::MAX, u32::MAX));
+    }
+    f.count("dk_module_actions_count", 2);
+    let t = f.extract().unwrap();
+    assert_eq!(
+        t.actions().iter().map(ActionDecl::id).collect::<Vec<_>>(),
+        ["mantra", "again"]
+    );
+    assert_eq!(t.actions()[1].at() - t.actions()[0].at(), 48);
+}
+
+#[test]
+fn two_ids_with_one_hash_are_refused_as_two_equal_ids_are() {
+    // FNV-1a of both is 0xa1bc9a4f: the header and the runtime name an action by that hash
+    assert_eq!(dkheader::name_hash("glbvs"), dkheader::name_hash("yacxa"));
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("glbvs", "One");
+    f.trigger("yacxa", "Two");
+    f.count("dk_module_actions_count", 2);
+    assert!(f.refused().contains("same id hash"), "{}", f.refused());
+}
+
+#[test]
+fn the_limits_are_the_declared_ones() {
+    assert_eq!(
+        (MAX_ACTIONS, MAX_KEY_BINDINGS),
+        (dkheader::MODULE_ACTIONS, dkheader::MODULE_KEY_BINDINGS)
+    );
+    // 16 actions and 8 bindings are taken, one more of either is not
+    let build = |actions: u32, bindings: u32| {
+        let mut f = Fx::new();
+        f.table("dk_module_actions");
+        for i in 0..actions {
+            f.trigger(&format!("a{i}"), "A");
+        }
+        f.count("dk_module_actions_count", actions);
+        f.table("dk_module_key_bindings");
+        for _ in 0..bindings {
+            f.binding("a0", TRK, PAGE);
+        }
+        f.count("dk_module_key_bindings_count", bindings);
+        f
+    };
+    assert!(build(MAX_ACTIONS, MAX_KEY_BINDINGS).extract().is_ok());
+    assert!(build(MAX_ACTIONS + 1, 1).refused().contains("16 at most"));
+    assert!(
+        build(1, MAX_KEY_BINDINGS + 1)
+            .refused()
+            .contains("8 at most")
+    );
+}
+
+#[test]
+fn a_header_table_over_the_boot_planners_size_refuses_a_module_with_tables() {
+    let t = both().extract().unwrap();
+    let max = dkheader::table::BOOT_TABLE_MAX;
+    assert!(t.check_table_bytes(max).is_ok());
+    assert!(
+        t.check_table_bytes(max + 4)
+            .unwrap_err()
+            .0
+            .contains("boot planner")
+    );
+    // a module with no tables is not this check's concern
+    assert!(
+        ModuleShortcuts::default()
+            .check_table_bytes(max + 4)
+            .is_ok()
+    );
+}

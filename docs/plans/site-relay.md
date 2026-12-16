@@ -19,7 +19,7 @@ Non-goals:
 | --- | --- | --- | --- |
 | 1. Task, UI and above-UI `[[hook]]`, runtime-patched, jumps into service code | services/lfo/dks/module.toml:39-50; machines frametype above_ui, services/machines/dks/module.toml:174-178 | no | yes, by parking tasks (runtime/core/.../package/loader/install.rs:70-135) |
 | 2. Interrupt `[[hook]]` (ports/fw/README.md:74) | No service uses one today. The only interrupt hook is Syntakt gain_index, owned by the flashed core/rows module (ports/fw/machine.toml:949-968, runtime/platform/rows/module.toml:954-958) | no | no: E_BOOT_ONLY (provider_reload.rs:106-139) |
-| 3. Platform table with a bespoke walker | key_subscribers: runtime/platform/input/module.toml:85-94, src/cf/key_subscribers.c:11,48-56; lfo_waves: runtime/platform/lfo-table/module.toml:148-157 | yes | yes, rows (tables/masked_rows.rs, platform_table/take.rs) |
+| 3. Platform table with a bespoke walker | key_subscribers: runtime/platform/input/module.toml:85-94, keys/src/subscribers.rs, keys/src/key_walk.rs; lfo_waves: runtime/platform/lfo-table/module.toml:148-157 | yes | yes, rows (tables/masked_rows.rs, platform_table/take.rs) |
 | 4. Pointer-slot stub `op = "stub"` + `[[slot]]` | docs/PATCHING.md:514-526; patchkit prim.rs cf_guarded_stub | yes | yes, slot words |
 | 5. Direct data or function access via ports/fw anchors and FwMem | runtime/core/abi/src/mem.rs | no | n/a |
 

@@ -34,30 +34,21 @@ fn plain_values_and_pointers_come_back_as_through_the_real_core() {
 }
 
 #[test]
-fn the_keys_of_an_accepted_module_come_through_the_c_shape() {
+fn the_header_items_of_an_accepted_module_come_through_the_c_shape() {
     let _g = lock();
     let ic = ImportCore;
     // no plan accepted index 3: none, as through the real core
-    let (mut a, mut b) = ([9u32; 8], [9u32; 8]);
+    let (mut a, mut b) = ([9u8; 16], [9u8; 16]);
+    assert_eq!(ic.header_items(3, dkheader::tag::KEYS, &mut a), Ok(0));
     assert_eq!(
-        ic.keys_of(
-            3,
-            dkheader::SERVICE_LFO_SHAPE,
-            dkheader::KIND_LFO_SHAPE,
-            &mut a
-        ),
-        0
+        REAL_CORE.header_items(3, dkheader::tag::KEYS, &mut b),
+        Ok(0)
     );
     assert_eq!(
-        REAL_CORE.keys_of(
-            3,
-            dkheader::SERVICE_LFO_SHAPE,
-            dkheader::KIND_LFO_SHAPE,
-            &mut b
-        ),
-        0
+        (a, b),
+        ([9; 16], [9; 16]),
+        "nothing is written for no module"
     );
-    assert_eq!((a, b), ([9; 8], [9; 8]), "no key is written for no module");
 }
 
 #[test]

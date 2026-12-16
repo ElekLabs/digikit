@@ -1,0 +1,34 @@
+---
+// One folder of the SDK menu: its overview page, its pages and its subfolders (this component again), open when it holds the current page.
+import { sdkHref } from './sdk-route.mjs';
+import type { MenuGroup } from './sdk-tree';
+import Self from './SdkMenuGroup.astro';
+
+interface Props {
+  group: MenuGroup;
+  base: string;
+  current?: string;
+}
+const { group, base, current } = Astro.props;
+const holds = (g: MenuGroup): boolean =>
+  g.index?.id === current || g.pages.some((p) => p.id === current) || g.groups.some(holds);
+const pages = [...(group.index ? [{ ...group.index, title: 'Overview' }] : []), ...group.pages];
+---
+
+<li>
+  <details open={holds(group)}>
+    <summary>{group.name}</summary>
+    <ul>
+      {pages.map((p) => (
+        <li>
+          <a href={sdkHref(base, p.id)} aria-current={current === p.id ? 'page' : undefined}>
+            {p.title}
+          </a>
+        </li>
+      ))}
+      {group.groups.map((g) => (
+        <Self group={g} base={base} current={current} />
+      ))}
+    </ul>
+  </details>
+</li>

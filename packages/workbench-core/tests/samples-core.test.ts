@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry } from '@digi/dk-session/samples';
 import { test } from 'vitest';
+import { at } from '../testing/at.ts';
 import {
   confirmDeleteLabel,
   crumbs,
@@ -109,9 +110,9 @@ test('rows: folders first, then files by name; an upload that is not listed yet 
       ['snare', 'drums/snare', 'file', false],
     ],
   );
-  assert.equal(rows[1].status, undefined);
-  assert.deepEqual(rows[2].status, { kind: 'uploading', sent: 5, bytes: 20, message: '', checking: '' });
-  assert.deepEqual(rows[3].status, { kind: 'ok', message: 'device content hash matches\nthe firmware hash' });
+  assert.equal(at(rows, 1).status, undefined);
+  assert.deepEqual(at(rows, 2).status, { kind: 'uploading', sent: 5, bytes: 20, message: '', checking: '' });
+  assert.deepEqual(at(rows, 3).status, { kind: 'ok', message: 'device content hash matches\nthe firmware hash' });
 });
 
 test('the state of an upload: waiting, uploading, verifying, ok, failed', () => {
@@ -189,8 +190,8 @@ test('the local list: folders first, then files by name, then the added files; f
     ['drums/a', 'drums/snare.wav', '+loop.wav'],
     'folders are selectable like files; a selection of rows that are gone is dropped',
   );
-  assert.deepEqual(rows[0].path, 'drums/a');
-  assert.deepEqual(rows[4].path, '', 'an added file is not in the folder');
+  assert.deepEqual(at(rows, 0).path, 'drums/a');
+  assert.deepEqual(at(rows, 4).path, '', 'an added file is not in the folder');
 });
 
 test('the local breadcrumb names the chosen folder; either path separator', () => {
@@ -316,7 +317,7 @@ test('a folder row: pending while an upload fills it, with the state of the uplo
       ['init', 'file', false],
     ],
   );
-  assert.deepEqual(top[0].status, { kind: 'uploading', sent: 15, bytes: 40, message: '', checking: '' });
+  assert.deepEqual(at(top, 0).status, { kind: 'uploading', sent: 15, bytes: 40, message: '', checking: '' });
   // inside it: the files of this level and the folders below, each with its own state
   const inside = sampleRows('loops', [folder('breaks'), file('a', 10)], uploads);
   assert.deepEqual(

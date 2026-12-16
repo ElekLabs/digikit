@@ -1,7 +1,7 @@
 // The devices the site knows, from the registry (devices/*.toml through @digi/devices): names, firmware identities and the
 // short ids. No device is named in code; a device file added to devices/ shows up here.
 import { registry as deviceRegistry } from '@digi/devices/vite';
-import { withWorkbenchFacts } from './workbench-devices';
+import { withWorkbenchFacts } from './workbench-devices.ts';
 import projectFlow from './device-facts/project-flow.toml?raw';
 import stimulus from './device-facts/stimulus.toml?raw';
 
@@ -102,6 +102,13 @@ function profile(id: DeviceId): DeviceProfile {
 export const deviceProfiles: Readonly<Record<DeviceId, DeviceProfile>> = Object.fromEntries(
   deviceIds.map((id) => [id, profile(id)]),
 );
+
+/** The profile of a device the caller knows is in the registry; an id that is not throws, naming it. */
+export function profileOf(id: string): DeviceProfile {
+  const found = Object.hasOwn(deviceProfiles, id) ? deviceProfiles[id] : undefined;
+  if (found === undefined) throw new Error(`no device profile for '${id}'`);
+  return found;
+}
 
 /** The DN2 firmware the private ready inputs (dev server, `/__digi-local/`) were captured from; empty when the registry lacks it. */
 export const localReadyFirmwareSha256 =

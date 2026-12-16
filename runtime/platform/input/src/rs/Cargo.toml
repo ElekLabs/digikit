@@ -1,0 +1,22 @@
+[package]
+name = "dkrt-input"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "core/input as one object: the statics of the key capture and the C seams over them. The rules are the crate dkrt-input-keys"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+dkrt-input-keys = { path = "../../keys" }
+
+# This crate sits inside the repository's cargo workspace tree but is built on its own (`patchkit build`).
+[workspace]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = false
+codegen-units = 1
+debug = false

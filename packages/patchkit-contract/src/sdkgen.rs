@@ -11,6 +11,7 @@ use std::fmt::Write;
 mod c_imports;
 pub use dkdecl as decl;
 mod gen_sdk;
+mod import_doc;
 mod proto;
 pub mod split;
 use proto::proto_consts;
@@ -228,6 +229,14 @@ struct Import {
     /// Required unless `kind` is `helper`.
     sig: Option<String>,
     doc: String,
+    /// What each parameter means, with its unit and range: `params = { name = "meaning, unit, range" }`. A key must be a parameter of `sig`. Only the
+    /// public header's comment reads it (it is prose: no table, no ABI).
+    #[serde(default)]
+    params: BTreeMap<String, String>,
+    /// What the result is, as the header's `@return`.
+    returns: Option<String>,
+    /// A C snippet for the header's `@code` block.
+    example: Option<String>,
     /// The module whose presence the import needs (it is 0 without it).
     requires: Option<String>,
     /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/gen/imports.h>).
@@ -471,6 +480,23 @@ struct FormatLimits {
     record_bytes: u32,
     record_ui_bytes: u32,
     record_align: u32,
+    action_def_bytes: u32,
+    action_def_id: u32,
+    action_def_label: u32,
+    action_def_kind: u32,
+    action_def_min: u32,
+    action_def_max: u32,
+    action_def_on: u32,
+    action_def_off: u32,
+    action_def_set: u32,
+    action_def_arg: u32,
+    key_binding_def_bytes: u32,
+    key_binding_def_action: u32,
+    key_binding_def_hold: u32,
+    key_binding_def_press: u32,
+    module_actions: u32,
+    module_key_bindings: u32,
+    view_shortcuts: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -512,6 +538,23 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_BYTES", f.record_bytes),
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
+        ("ACTION_DEF_BYTES", f.action_def_bytes),
+        ("ACTION_DEF_ID", f.action_def_id),
+        ("ACTION_DEF_LABEL", f.action_def_label),
+        ("ACTION_DEF_KIND", f.action_def_kind),
+        ("ACTION_DEF_MIN", f.action_def_min),
+        ("ACTION_DEF_MAX", f.action_def_max),
+        ("ACTION_DEF_ON", f.action_def_on),
+        ("ACTION_DEF_OFF", f.action_def_off),
+        ("ACTION_DEF_SET", f.action_def_set),
+        ("ACTION_DEF_ARG", f.action_def_arg),
+        ("KEY_BINDING_DEF_BYTES", f.key_binding_def_bytes),
+        ("KEY_BINDING_DEF_ACTION", f.key_binding_def_action),
+        ("KEY_BINDING_DEF_HOLD", f.key_binding_def_hold),
+        ("KEY_BINDING_DEF_PRESS", f.key_binding_def_press),
+        ("MODULE_ACTIONS", f.module_actions),
+        ("MODULE_KEY_BINDINGS", f.module_key_bindings),
+        ("VIEW_SHORTCUTS", f.view_shortcuts),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -909,11 +952,20 @@ pub fn page_knobs() -> usize {
 #[serde(deny_unknown_fields)]
 struct KeysToml {
     order: Vec<String>,
+    groups: Vec<String>,
 }
 
 /// The logical key names of `[keys] order` of the `sdk/decl` this crate was built with: the first is `DK_KEY_` number 1.
 pub fn key_order() -> Vec<String> {
     sdk_embedded().keys.order
+}
+
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a key number is below it.
+pub const KEY_GROUP_BASE: u32 = 0x100;
+
+/// The key group names in the order of their numbers: group `i` is `KEY_GROUP_BASE + i + 1`.
+pub fn key_group_order() -> Vec<String> {
+    sdk_embedded().keys.groups
 }
 
 /// The contract maxima of the `sdk/decl` this crate was built with.
@@ -1700,6 +1752,11 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 }
 
 /// `sdk/include/dk/core/status.h`: the status codes of `[load.status]` and `[protocol.status]` as `DK_E_*`.
+///
+/// The status codes (here) and the log kinds (`log_kinds_h`) are C enums: nothing preprocesses them (no `#if`, no assembler, no bindgen reads these two headers), and
+/// a debugger and `-Wswitch` see the names. Every other generated group stays a `#define`: the keys are `DK_KEY_*` macros in `module_ids.h` (`modgen.rs`) and in `keys.h`
+/// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
+/// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
     let mut s = format!("/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
     for (title, protocol, table) in [
@@ -1714,16 +1771,17 @@ fn status_h(sdk: &Sdk) -> String {
             &sdk.protocol.status,
         ),
     ] {
-        let _ = writeln!(s, "\n/* {title}. */");
+        let _ = writeln!(s, "\n/* {title}. */\nenum {{");
         for (n, st) in by_code(table) {
             let text = st.text.replace("*/", "* /");
             let _ = writeln!(
                 s,
-                "#define {} ({}) /* {text} */",
+                "    {} = {}, /* {text} */",
                 status_name(sdk, protocol, n),
                 st.code
             );
         }
+        s.push_str("};\n");
     }
     s.push_str("\n#endif /* DK_CORE_STATUS_H */\n");
     s
@@ -2126,6 +2184,23 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
         if !matches!(im.kind.as_deref(), None | Some("helper")) {
             return Err(err!("{SOURCE}: {what}: kind is helper"));
         }
+        // every text that goes into a comment of the header
+        let texts = [
+            Some(&im.doc),
+            im.since.as_ref(),
+            im.context.as_ref(),
+            im.requires.as_ref(),
+            im.absent.as_ref(),
+            im.returns.as_ref(),
+            im.example.as_ref(),
+        ];
+        for text in texts.into_iter().flatten().chain(im.params.values()) {
+            if text.contains("*/") {
+                return Err(err!(
+                    "{SOURCE}: {what}: a text that goes into the header's comment holds no comment end"
+                ));
+            }
+        }
         let sig = match &im.sig {
             Some(s) => {
                 let (name, sig) = parse_fn(&what, s, &types, &handles)?;
@@ -2137,6 +2212,16 @@ fn imports_checked(sdk: &Sdk, with_test: bool) -> Result<Vec<(&Import, Option<Si
             None if im.kind.as_deref() == Some("helper") => None,
             None => return Err(err!("{SOURCE}: {what}: needs a sig")),
         };
+        for name in im.params.keys() {
+            if !sig
+                .iter()
+                .any(|sig| sig.args.iter().any(|(_, arg)| arg == name))
+            {
+                return Err(err!(
+                    "{SOURCE}: {what}: params has `{name}`, which is not a parameter of the sig"
+                ));
+            }
+        }
         if let Some(a) = &im.absent {
             let Some(sig) = &sig else {
                 return Err(err!("{SOURCE}: {what}: absent needs a sig"));
@@ -2712,9 +2797,11 @@ fn log_kinds_h(sdk: &Sdk) -> String {
         "/* flags bit 4 of dk_log_event: the event is kept in the small ring (the log's `f_keep`). */\n#define DK_LOG_F_KEEP {}\n",
         sdk.log.f_keep
     );
+    s.push_str("enum {\n");
     for k in &sdk.log.kind {
-        let _ = writeln!(s, "#define DK_LOG_{} {}", k.name, k.id);
+        let _ = writeln!(s, "    DK_LOG_{} = {},", k.name, k.id);
     }
+    s.push_str("};\n");
     s.push_str("\n#endif /* DK_GEN_LOG_KINDS_H */\n");
     s
 }

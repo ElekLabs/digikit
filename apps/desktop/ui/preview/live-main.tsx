@@ -20,7 +20,7 @@ import { resolveEdition } from '@digi/workbench-core/edition/host-edition.ts';
 import { createTauriHost } from '../src/host/tauri-host';
 import { installNativeFeel } from '../src/native/native';
 import LivePanel from '@digi/workbench-core/ui/components/LivePanel.tsx';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
+import { panelOf } from '@digi/workbench-core/data/faceplates.ts';
 import RemotePage from '../src/remote/RemotePage';
 import SidePanels from '../src/layout/SidePanels';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
@@ -70,7 +70,7 @@ function Shell() {
   // as WorkbenchShell.tsx: a memo, so the panels hear of a change of this value only
   const shown = createMemo(() => page() === 'emulator' && !!status());
   const device = () => (status()?.device === 'dt2' ? 'dt2' : 'dn2');
-  const panel = () => panels[device()];
+  const panel = () => panelOf(device());
   (window as unknown as Record<string, unknown>).__live = {
     page: (p: Page) => setPage(p),
     frames: () => frames,
@@ -98,7 +98,7 @@ function Shell() {
           <For each={['emulator', 'transfer', 'remote'] as const}>
             {(p) => (
               <button type="button" class="side" classList={{ on: page() === p }} onClick={() => setPage(p)}>
-                <span>{p[0].toUpperCase() + p.slice(1)}</span>
+                <span>{p.charAt(0).toUpperCase() + p.slice(1)}</span>
               </button>
             )}
           </For>

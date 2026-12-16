@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CliArgs } from './coverage/cli-args.ts';
-import { linesFileOf } from './coverage/device-lines.ts';
+import { ensureLineTables } from './coverage/line-tables.ts';
 import { readProfiles } from './coverage/profiles.ts';
 import { reportTools } from './coverage/tools.ts';
 
@@ -29,21 +29,6 @@ const lcovs = args.options('--lcov');
 const baseline = args.option('--baseline', '');
 const minUnique = args.option('--min-unique', '2');
 const dirs = args.rest.length ? args.rest : [path.relative(root, out) || '.'];
-
-/** The plans of the images the device tests ran on (`dist/bytes/images/<device>/<list>.plan.json`), by the first 8 hex digits of the image's sha256. */
-const planFiles = () => {
-  const found = new Map<string, string>();
-  const images = path.join(root, 'dist/bytes/images');
-  if (!fs.existsSync(images)) return found;
-  for (const device of fs.readdirSync(images))
-    for (const f of fs.readdirSync(path.join(images, device)).filter((n) => n.endsWith('.plan.json'))) {
-      const file = path.join(images, device, f);
-      const sha = (JSON.parse(fs.readFileSync(file, 'utf8')) as { output?: { syx_sha256?: string } }).output
-        ?.syx_sha256;
-      if (sha) found.set(sha.slice(0, 8), file);
-    }
-  return found;
-};
 
 const run = (command: string, argv: string[], env: Record<string, string> = {}) => {
   const r = spawnSync(command, argv, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
@@ -68,29 +53,13 @@ if (host) {
 
 // the modules whose code ran need a line table
 const linesDir = path.join(out, 'lines');
-const modules = new Set<string>();
+const uses: { module: string; device: string }[] = [];
 for (const c of readProfiles(
   dirs.map((d) => path.resolve(root, d)),
   reportTools(root, path.resolve(root, 'dist/modules')),
 ).cases)
-  for (const m of c.insns.keys()) modules.add(m);
-fs.mkdirSync(linesDir, { recursive: true });
-const missing = [...modules].filter((m) => !fs.existsSync(linesFileOf(linesDir, m)));
-if (missing.length) {
-  const patchkit = process.env.DIGI_PATCHKIT ?? path.join(root, 'dist/patchkit/patchkit');
-  if (!fs.existsSync(patchkit)) throw new Error(`missing ${patchkit}: run nx run patchkit:cli`);
-  // a module with no Rust or C object (assembly only) has no table: its lines are missing from the report, which says so
-  const plans = planFiles();
-  for (const module of missing) {
-    const image = /^runtime-([0-9a-f]{8})$/.exec(module)?.[1];
-    const plan = image ? plans.get(image) : undefined;
-    const argv = image ? (plan ? ['lines', '--plan', plan] : []) : ['lines', module];
-    const r = argv.length
-      ? spawnSync(patchkit, ['--root', '.', ...argv, '--out', linesDir], { cwd: root, stdio: 'inherit' })
-      : undefined;
-    if (r?.status !== 0) console.warn(`coverage: no line table for ${module}`);
-  }
-}
+  for (const module of c.insns.keys()) uses.push({ module, device: c.device });
+ensureLineTables(root, linesDir, uses, path.resolve(root, 'dist/modules'));
 
 run('node', [
   'tools/devtools/coverage_report.ts',

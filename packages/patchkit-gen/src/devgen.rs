@@ -208,9 +208,10 @@ struct AdapterPeerAudio {
     main_mailbox: u32,
     /// MAIN's copy of the MAIN-to-peer frame (the peer's copy is `stock_frame`).
     main_frame: u32,
-    /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
-    stats_base: u32,
-    main_stats: u32,
+    /// The peer event record area in the link window (the peer's address, MAIN's address of the same bytes, and its size in bytes).
+    events_base: u32,
+    main_events: u32,
+    events_bytes: u32,
     /// Where the peer holds its copy of the MAIN-to-peer frame (the layout is `PeerFrame` of ports/fw/peer.toml).
     stock_frame: u32,
     /// The peer's free-running counter that the voice counters read.
@@ -237,6 +238,9 @@ struct AdapterPeerAudio {
 
 /// The payload header of a peer voice (`dkheader::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
 const PEER_VOICE_HEADER_BYTES: u64 = 56;
+
+/// The smallest peer event area: the header, the boot record, the ring head and one record (`PeerAudioEvents` of runtime/platform/peer-audio/src/wire.h).
+const PEER_EVENTS_MIN: u32 = 64;
 
 impl AdapterPeerAudio {
     fn constants(&self, device: &str, device_id: u64, dyn_types: (i64, i64)) -> Result<Vec<C>> {
@@ -273,9 +277,13 @@ impl AdapterPeerAudio {
             || slot_used >= u64::from(self.voice_stride)
             || self.peer_mailbox % 512 != 0
             || self.main_mailbox % 512 != 0
-            || self.stats_base % 16 != 0
-            || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
+            || !self.events_base.is_multiple_of(16)
+            || u64::from(self.main_events).wrapping_sub(u64::from(self.events_base))
                 != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
+            || self.events_bytes < PEER_EVENTS_MIN
+            || !self.events_bytes.is_multiple_of(16)
+            || u64::from(self.events_base) + u64::from(self.events_bytes)
+                > u64::from(self.peer_mailbox)
             || !(1..=32).contains(&self.digital_tracks)
             || self.stock_frame % 16 != 0
             || self.main_frame % 16 != 0
@@ -331,8 +339,13 @@ impl AdapterPeerAudio {
             ("PA_PCM", self.pcm_base.into()),
             ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
             ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
-            ("PA_PEER_STATS", self.stats_base.into()),
-            ("PA_MAIN_STATS", self.main_stats.into()),
+            ("PA_EVENTS", self.events_base.into()),
+            ("PA_MAIN_EVENTS", self.main_events.into()),
+            ("PA_EVENTS_BYTES", self.events_bytes.into()),
+            // the format of the record area (`PeerAudioEvents`): 'PEVT', version 1, the peer's cpu id
+            ("PA_EVENTS_MAGIC", 0x5045_5654),
+            ("PA_EVENTS_VERSION", 1),
+            ("PA_EVENTS_CPU_PEER", 1),
             ("PA_STOCK_FRAME", self.stock_frame.into()),
             ("PA_MAIN_FRAME", self.main_frame.into()),
             ("PA_TIMER", self.timer.into()),
@@ -2631,6 +2644,19 @@ pub fn keys_h(facts: &Facts) -> Result<String> {
         "#define DK_KEY_COUNT {} /* the names above, without DK_KEY_NONE */",
         names.len()
     );
+    let _ = writeln!(
+        s,
+        "\n/* A key group instead of one key (a press of a key binding): the keys of a group differ by device. */\n#define DK_KEYGROUP_BASE {:#x}",
+        crate::sdkgen::KEY_GROUP_BASE
+    );
+    for (i, g) in crate::sdkgen::key_group_order().iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "#define DK_KEYGROUP_{} (DK_KEYGROUP_BASE + {})",
+            g.to_ascii_uppercase(),
+            i + 1
+        );
+    }
     for (macro_, stem) in [("TRIG", "TRIG"), ("ENC", "ENC")] {
         let first = format!("{stem}1");
         if let Some(i) = names.iter().position(|n| *n == first) {
@@ -2807,10 +2833,12 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits}};\n"
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
+        crate::sdkgen::KEY_GROUP_BASE
     );
     let mut names = vec![];
     let mut kinds = vec![];
+    let stock = crate::stock_keys::StockKeys::embedded();
     for (dev, e) in &facts.docs {
         let cs = constants(lib, dev, e)?;
         let v = |name: &str| -> Result<u64> {
@@ -2841,6 +2869,21 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             rows.push_str("    ]");
             rows
         };
+        // the keys of each key group on this device (`DK_KEYGROUP_*`, in the order of the group numbers); a group the device lacks is (0, 0)
+        let key_groups = {
+            let mut items = String::from("&[\n");
+            for g in crate::sdkgen::key_group_order() {
+                // a group that no range of logical keys states (the encoders: their labels are no logical keys) has no keys at run time, as a group the device lacks has none; a
+                // binding that presses it is refused at pack (`KeyBindingStock::keys_on`)
+                let (first, count) = match stock.group_range(dev, &g) {
+                    Ok(Some(r)) => (r.first(), r.count()),
+                    _ => (0, 0),
+                };
+                let _ = writeln!(items, "        KeyGroup::new({first}, {count}),");
+            }
+            items.push_str("    ]");
+            items
+        };
         let safe_key = if e.caps & DEV_HAS_SAFE_KEY != 0 {
             format!("Some({})", k.safe_key)
         } else {
@@ -2848,7 +2891,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         };
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
+            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_groups: {key_groups},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
             v("DEVICE_ID")?,
             hex(v("DEVICE_NAME_WORD")? as i64),
             e.digikit.samples_in_store,

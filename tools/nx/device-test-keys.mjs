@@ -25,7 +25,7 @@ const CARD_PORTS = Symbol('card-ports');
 /** Globs of the port folders of every device except `device` (every firmware of each, patch ports included): the folder name comes from `portFolder`, as the card ports'. */
 export const otherPortGlobs = (device, workspaceRoot) =>
   otherShorts(device, workspaceRoot).map((short) => `ports/${portFolder(short, '*')}/**/*`);
-const cardIdentityPorts = (base = process.cwd(), device = undefined) =>
+const cardIdentityPorts = (base = process.cwd(), device) =>
   acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile);
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
@@ -171,8 +171,6 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
-  // guest coverage (docs/TESTING.md "Coverage"): a run with it on writes profiles that a run without it does not, so the two never share a result
-  { env: 'DIGI_COVERAGE' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
@@ -243,7 +241,7 @@ export const PATCHKIT_WASM_DECODER = ['packages/test-support/src/module-path.ts'
 // into negative globs; null (the no-op parent of the device runs) takes the files of every device and no exclusion. A full key holds no
 // placeholder: unchanged. `runs` are the devices of the device runs the no-op parent stands for: a parent whose runs are all without a SHARC DSP holds the
 // no-DSP daemon hash like they do (it holds no daemon key to match).
-export const forDevice = (inputs, device, runs = undefined) => {
+export const forDevice = (inputs, device, runs) => {
   const noDsp = new Set(noDspShorts());
   const cells = new Set(cellShorts());
   const withoutDsp = device ? noDsp.has(device) : !!runs?.length && runs.every((d) => noDsp.has(d));

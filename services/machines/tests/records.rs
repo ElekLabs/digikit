@@ -367,6 +367,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
+        tune: [0; limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -407,7 +408,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
     // version 1: the one page appended to the machine's ordinary pages, its callbacks at the file's image offsets, no argument
     let page = owner.pages().page(0x12, 1).expect("page 1 of type 0x12");
     assert_eq!(
-        (page.draw(), page.event(), page.arg(), page.flags()),
+        (page.draw(), page.input(), page.arg(), page.flags()),
         (BASE + 2, BASE + 4, None, 0)
     );
     assert_eq!(page.title(), b"PAGE");

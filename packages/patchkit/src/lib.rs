@@ -23,6 +23,7 @@ pub use patchkit_firmware::syx;
 pub use patchkit_firmware::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::budget_cli;
+pub use patchkit_gen::chaingen;
 pub use patchkit_gen::devgen;
 pub use patchkit_module::fwgen;
 pub use patchkit_object::addrmap;
@@ -52,8 +53,10 @@ pub use patchkit_module::dkmdsp;
 pub use patchkit_module::dkmod;
 pub use patchkit_module::dkmsynth;
 pub use patchkit_module::header_decode;
+pub use patchkit_module::key_binding_stock;
 pub use patchkit_module::major3;
 pub use patchkit_module::module;
+pub use patchkit_module::module_shortcuts;
 pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;
 pub use patchkit_module::peer_voice;
@@ -78,7 +81,6 @@ pub use patchkit_contract::service_record;
 pub use patchkit_contract::service_registry;
 pub use patchkit_contract::service_resource;
 pub use patchkit_contract::service_use;
-pub use patchkit_contract::shortcut_decl;
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::row_layout;
 pub use patchkit_module::register;

@@ -1,4 +1,3 @@
-// device-literals: allow
 import { previewHome } from './preview-home';
 import type { SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
@@ -43,6 +42,7 @@ export function createPreviewSymbols(withReleases = false): SymbolsHost {
         );
       if (withReleases) {
         const release = releases.find(({ defaults }) => Object.values(defaults).includes(path)) ?? releases[0];
+        if (!release) throw new Error('the preview has no firmware releases');
         const json = JSON.stringify({
           format: 'dk-addrmap',
           version: 1,

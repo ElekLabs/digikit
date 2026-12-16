@@ -8,7 +8,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
-import { pickSine, stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, stableFrameHash, waitPagePopupClosed, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { decodeTables, dynType, selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { ENCODERS, expectLoaded, namedKnobs, tableSymbols, turnChangesOneWord } from './machines-kit.ts';
 
@@ -26,7 +26,10 @@ const DSP_TYPE_CACHE = portAnchorAddress('dt2', FIRMWARE.dt2, 'dsp.voice.value.t
 async function stockFrames(rt: Rt, expected?: string[]): Promise<string[]> {
   const frames: string[] = [];
   for (const key of ['SRC', 'SRC', 'FLTR', 'AMP']) {
+    const keyAt = await rt.clock.now();
     await rt.ui.tap(key, { until: { drained: true } });
+    // the title bar shows the page's popup for a fixed emulated time after the key; the whole frame, header included, is compared once it is closed
+    await waitPagePopupClosed(rt, keyAt);
     // stableFrameHash already polls on state (equal frame over two reads) and its result is the compared value, so it stays
     frames.push(await stableFrameHash(rt));
     // with `expected` (the loaded boot): keep the screen of each page that differs from the stock one

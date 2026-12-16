@@ -3,6 +3,8 @@
 //! `FakeCore` implements `CoreApi` (interface C) and records the calls a service makes. Its link is the real queue (`dkrt-link`) over a model of
 //! `core/dsp-link`. It lives in a crate of its own, below the services and the runtime, so a service crate tests against it without naming the runtime.
 extern crate std;
+#[cfg(feature = "canvas-driver")]
+pub mod canvas_driver;
 pub mod contract;
 mod driver;
 pub mod hook_context;
@@ -16,7 +18,7 @@ mod settle_backing;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
-use dkrt_abi::core_api::{CoreApi, ModuleFn};
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
@@ -173,8 +175,10 @@ pub struct FakeCore {
     pub boot_index: Cell<u32>,
     /// What `CoreApi::live_op` answers (0: no reload runs).
     pub live_op: Cell<u32>,
-    /// What `CoreApi::keys_of` hands out: (selection index, service, kind, keys). Set with `set_keys`; no entry: none.
+    /// The `KEYS` items `CoreApi::header_items` hands out: (selection index, service, kind, keys), one group each. Set with `set_keys`; no entry: none.
     pub keys: RefCell<Vec<(u32, u32, u32, Vec<u32>)>>,
+    /// The items of the other tags `CoreApi::header_items` hands out: (selection index, tag, item count, the items' bytes). Set with `set_header_items`.
+    pub header_items: RefCell<Vec<(u32, u16, usize, Vec<u8>)>>,
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
@@ -217,6 +221,10 @@ pub struct FakeCore {
     /// The loaded content modules (`CoreApi::module_name` and `module_path`): (id, path), each NUL terminated, by record. Empty: `module_name` answers `name` and no module has a path.
     /// An entry with an empty id is an unloaded record (`unload_module`); `CoreApi::call_module` runs only a callback of a loaded one.
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
+    pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
+    /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
+    pub module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
@@ -255,11 +263,18 @@ impl FakeCore {
         }
     }
 
-    /// The module at selection index `at` provides these keys of the local record kind `kind` of `service` (`CoreApi::keys_of`).
+    /// The module at selection index `at` provides these keys of the local record kind `kind` of `service` (`CoreApi::header_items` of the `KEYS` tag, `dkrt_abi::keys::keys_of`).
     pub fn set_keys(&self, at: u32, service: u32, kind: u32, keys: &[u32]) {
         let mut k = self.keys.borrow_mut();
         k.retain(|(a, s, kd, _)| !(*a == at && *s == service && *kd == kind));
         k.push((at, service, kind, keys.to_vec()));
+    }
+
+    /// The header table of the module at selection index `at` holds `count` items of tag `tag`, these bytes (`CoreApi::header_items`); a tag set before is replaced.
+    pub fn set_header_items(&self, at: u32, tag: u16, count: usize, bytes: &[u8]) {
+        let mut items = self.header_items.borrow_mut();
+        items.retain(|(a, t, _, _)| !(*a == at && *t == tag));
+        items.push((at, tag, count, bytes.to_vec()));
     }
 
     /// The image has the table `rows_info` with these words (word 0, the magic, and word 1, the version, are set here): `dkrt_svc_rows::rows_info` finds it through `CoreApi::info`.
@@ -354,6 +369,7 @@ impl FakeCore {
             boot_index: Cell::new(u32::MAX),
             live_op: Cell::new(0),
             keys: RefCell::new(Vec::new()),
+            header_items: RefCell::new(Vec::new()),
             legacy: Cell::new([0; 32]),
             legacy_clear_result: Cell::new(0),
             pool_claims: RefCell::new(Vec::new()),
@@ -378,6 +394,8 @@ impl FakeCore {
             selection_adds: RefCell::new(Vec::new()),
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
+            module_calls: RefCell::new(Vec::new()),
+            module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             jobs: RefCell::new(Vec::new()),
@@ -659,20 +677,38 @@ impl CoreApi for FakeCore {
     fn live_op(&self) -> u32 {
         self.live_op.get()
     }
-    fn keys_of(&self, at: u32, service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
-        match self
-            .keys
-            .borrow()
-            .iter()
-            .find(|(a, s, k, _)| *a == at && *s == service && *k == kind)
-        {
-            Some((_, _, _, v)) => {
-                let n = v.len().min(8);
-                out[..n].copy_from_slice(&v[..n]);
-                n
+    fn header_items(&self, at: u32, tag: u16, out: &mut [u8]) -> Result<usize, ItemsTooSmall> {
+        let (count, bytes) = if tag == dkheader::tag::KEYS {
+            let mut bytes = Vec::new();
+            let mut count = 0;
+            for (a, service, kind, keys) in self.keys.borrow().iter() {
+                if *a == at {
+                    for word in [*service, *kind, keys.len() as u32] {
+                        bytes.extend_from_slice(&word.to_be_bytes());
+                    }
+                    for key in keys {
+                        bytes.extend_from_slice(&key.to_be_bytes());
+                    }
+                    count += 1;
+                }
             }
-            None => 0,
+            (count, bytes)
+        } else {
+            match self
+                .header_items
+                .borrow()
+                .iter()
+                .find(|(a, t, _, _)| *a == at && *t == tag)
+            {
+                Some((_, _, count, bytes)) => (*count, bytes.clone()),
+                None => (0, Vec::new()),
+            }
+        };
+        if bytes.len() > out.len() {
+            return Err(ItemsTooSmall);
         }
+        out[..bytes.len()].copy_from_slice(&bytes);
+        Ok(count)
     }
     fn legacy_state(&self) -> [u8; 32] {
         self.legacy.get()
@@ -831,6 +867,12 @@ impl CoreApi for FakeCore {
             return dkrt_sdk::E_NOT_FOUND;
         }
         self.rec(ServiceCall::CallModule { owner, index });
+        self.module_calls
+            .borrow_mut()
+            .push((owner, f as usize, arg as usize, index));
+        if self.module_code_is_fake.get() {
+            return dkrt_sdk::OK;
+        }
         let prev = self.source.replace(owner);
         f(arg, index);
         self.source.set(prev);
@@ -982,6 +1024,9 @@ impl FakeFw {
 impl Fw for FakeFw {
     fn mode_key_held(&self) -> bool {
         self.held
+    }
+    fn leaves_turn_to_stock(&self) -> bool {
+        false
     }
     fn page_value(&self, view: usize, code: u32) -> i32 {
         self.rec(FwCall::PageValue { view, code });

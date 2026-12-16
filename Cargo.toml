@@ -28,6 +28,7 @@ members = [
     "packages/emulator/sharc-rt",
     "packages/emulator/sharc-stats",
     "packages/emulator/wasm-core",
+    "packages/chain",
     "packages/dkaddrmap",
     "packages/dkports",
     "packages/patchkit-src-id",
@@ -35,6 +36,7 @@ members = [
     "packages/dkprof",
     "packages/dksharc",
     "packages/dkheader",
+    "packages/dkcontrols",
     "packages/dkdecl",
     "packages/dkupload",
     "packages/dkmidi",
@@ -50,6 +52,8 @@ members = [
     "runtime/core/table-fakes",
     "runtime/core/svc-rt",
     "runtime/core/test-support",
+    # the key capture of core/input (no_std, host-tested); its object crate is runtime/platform/input/src/rs
+    "runtime/platform/input/keys",
     # every service is a folder: the crates of services/ and of the test services, and the rules crate that names them (generated)
     "services/*",
     "tests/fixtures/services/*",

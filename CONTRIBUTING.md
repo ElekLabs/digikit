@@ -6,6 +6,9 @@ Read [README.md](README.md) (setup), [docs/LAYOUT.md](docs/LAYOUT.md) (who owns 
 [docs/TESTING.md](docs/TESTING.md) (tests and commands) and
 [docs/MODULE-AUTHORING.md](docs/MODULE-AUTHORING.md) (modules).
 
+[docs/PRINCIPLES.md](docs/PRINCIPLES.md) says what the project values, and
+[docs/ENGINEERING.md](docs/ENGINEERING.md) how that applies to a change. Reviews check against both.
+
 ## Never commit
 
 - Firmware (`*.syx`) or anything derived from it: `firmware/` holds the images and
@@ -48,8 +51,15 @@ state and next steps, not results.
 
 ## Hardware
 
-No patched firmware has been flashed to a device. Do not flash it. Hardware tests come only
-after the emulator shows that the change works.
+Patched firmware has been flashed to and runs on a real Digitakt II, Digitone II and Syntakt.
+Flashing is at your own risk. Before you flash a change:
+
+- Show that it works in the emulator first.
+- Run `mise run patch:preflight` on the image, and flash it only if it prints `PREFLIGHT OK`.
+- Keep the stock `.syx` of your device's version and know the
+  [recovery steps](docs/PATCHING.md#recovery).
+
+Checks that only a real device can prove are in [docs/HARDWARE-CHECKS.md](docs/HARDWARE-CHECKS.md).
 
 ## Agents
 

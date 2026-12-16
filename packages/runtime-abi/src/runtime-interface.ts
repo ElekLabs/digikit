@@ -29,8 +29,8 @@ export interface RuntimeInterface {
 }
 
 // The keys that are words about a declaration, not part of it, and `since` (the runtime version that added an import:
-// a release raises it, and no existing consumer reads it). Every other key counts.
-const PROSE = new Set(['doc', 'text', 'note', 'intro', 'rules', 'desc_doc', 'since']);
+// a release raises it, and no existing consumer reads it), and the header words of an import (`params`, `returns`, `example`). Every other key counts.
+const PROSE = new Set(['doc', 'text', 'note', 'intro', 'rules', 'desc_doc', 'since', 'params', 'returns', 'example']);
 
 // A field or entry point line is "<declaration> // doc".
 const withoutComment = (line: string): string => line.split(' // ')[0]!.trim();

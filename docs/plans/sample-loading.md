@@ -25,4 +25,5 @@ Payoff: a smooth UI during loads on every device, and a basis for progress displ
 ## Open questions for Em
 
 1. Which policy per device: preload within a budget (stock Syntakt style) or on demand (selected slot first)?
+   - Recommendation (proposed, not decided): one policy on every device: the selected sample first, then the rest of the project's pool as memory allows. This is a separate PR from the waveform work ([syntakt-pages](syntakt-pages.md)).
 2. What should DT2 show when the pool is full: stock "SAMPLE POOL FULL", or our own message with the slot?

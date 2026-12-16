@@ -18,37 +18,40 @@ pub type UiSettingsOpenFn = unsafe extern "C" fn(arg: *mut u8);
 /// The callback type `ui_tick_fn` of `[handle.callbacks]`.
 pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
-/// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed. 0 when shown, a negative code when not (another dialog is open, out of memory).
+/// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
+pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
+
+/// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed.
 pub type DkUiConfirmFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
 
-/// `dk_ui_toast`: A short message on the main screen that goes away by itself. 0 when shown, a negative code when not.
+/// `dk_ui_toast`: A short message on the main screen that goes away by itself (hidden while a menu or dialog is open).
 pub type DkUiToastFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> i32;
 
-/// `dk_ui_tick`: Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). 0 when set or removed, a negative code when it cannot be (table full). Rules in <dk/platform/ui.h>.
+/// `dk_ui_tick`: Call `fn(arg)` about every `period_ms` in the UI task (period 0 removes the timer of the pair `fn`, `arg`). Rules in <dk/platform/ui.h>.
 pub type DkUiTickFn = unsafe extern "C" fn(ui: *mut u8, r#fn: Option<UiTickFn>, arg: *mut u8, period_ms: u32) -> i32;
 
-/// `dk_ui_settings_row`: Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. 0 when added, DK_E_CONTRACT (no text or open) or DK_E_NOMEM (no room). Rules in <dk/platform/ui.h>.
+/// `dk_ui_settings_row`: Add a row `text` at the end of the SETTINGS list; `open(arg)` runs on YES. The row goes away when the module unloads. Rules in <dk/platform/ui.h>.
 pub type DkUiSettingsRowFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8, open: Option<UiSettingsOpenFn>, arg: *mut u8) -> i32;
 
 /// `dk_ui_view_close`: Close a screen opened with `dk_ui_view_open`. A handle that is closed already does nothing.
 pub type DkUiViewCloseFn = unsafe extern "C" fn(view: *mut u8);
 
-/// `dk_ui_open`: Open the UI service: `*out` is the handle, the result 0. Without core/ui the result is DK_E_MISSING and `*out` is untouched.
+/// `dk_ui_open`: Open the UI service: `*out` is the handle.
 pub type DkUiOpenFn = unsafe extern "C" fn(ctx: *mut u8, out: *mut *mut u8) -> i32;
 
-/// `dk_ui_menu_open`: Fill and show a menu on top of the current view; negative when it cannot be.
+/// `dk_ui_menu_open`: Fill and show a menu on top of the current view.
 pub type DkUiMenuOpenFn = unsafe extern "C" fn(m: *mut u8) -> i32;
 
 /// `dk_ui_menu_close`: Close a menu.
 pub type DkUiMenuCloseFn = unsafe extern "C" fn(m: *mut u8);
 
-/// `dk_ui_menu_select`: Put the cursor of a menu or list on a row (clamped); call before dk_ui_menu_open to start on the current choice.
+/// `dk_ui_menu_select`: Put the cursor of a menu or list on a row; call before dk_ui_menu_open to start on the current choice.
 pub type DkUiMenuSelectFn = unsafe extern "C" fn(m: *mut u8, row: i32);
 
 /// `dk_ui_menu_refresh`: Fill an open menu again.
 pub type DkUiMenuRefreshFn = unsafe extern "C" fn(m: *mut u8);
 
-/// `dk_ui_menu_is_open`: 1 when the menu is open.
+/// `dk_ui_menu_is_open`: Whether a menu is on the screen.
 pub type DkUiMenuIsOpenFn = unsafe extern "C" fn(m: *const u8) -> i32;
 
 /// `dk_ui_menu_add_text`: Add a row of text without an action.
@@ -72,5 +75,8 @@ pub type DkUiMenuCheckFn = unsafe extern "C" fn(list: *mut u8, row: i32, on: i32
 /// `dk_ui_menu_checked`: 1 when the list row is checked.
 pub type DkUiMenuCheckedFn = unsafe extern "C" fn(list: *const u8, row: i32) -> i32;
 
-/// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to what fits the box, about 25 characters) that the user dismisses with YES or NO; no answer, no callback. 0 when shown or waiting: when another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass. A negative code when not (out of memory, no room on the per-pass list).
+/// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to fit the box) that the user dismisses with YES or NO; no answer, no callback. When another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass.
 pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
+
+/// `dk_ui_view_set_input`: Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away.
+pub type DkUiViewSetInputFn = unsafe extern "C" fn(view: *mut u8, input: Option<UiViewInputFn>);

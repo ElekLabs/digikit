@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { DkSession, ModuleState } from '@digi/dk-session';
-import { addToBootSelection } from '../src/transfer/boot-selection';
+import { addToBootSelection } from '../src/transfer/boot-selection.ts';
 
 const state = (name: string, result: number): ModuleState => ({
   index: 0,

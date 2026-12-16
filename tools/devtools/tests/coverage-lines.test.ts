@@ -70,10 +70,10 @@ describe('lcov', () => {
 describe('audit', () => {
   const lines = (...n: number[]) => new Map([['a.rs', new Set(n)]]);
   const cases = [
-    { device: 'devA', file: 't1', test: 'boots', lines: lines(1, 2) },
-    { device: 'devA', file: 't2', test: 'sends', lines: lines(1, 2, 3, 4) },
-    { device: 'devA', file: 't3', test: 'sends again', lines: lines(1, 2, 3) },
-    { device: 'devA', file: 't4', test: 'routes', lines: lines(1, 2, 5, 6, 7) },
+    { device: 'devA', file: 't1', test: 'boots', startUsed: 'cold', lines: lines(1, 2) },
+    { device: 'devA', file: 't2', test: 'sends', startUsed: 'cold', lines: lines(1, 2, 3, 4) },
+    { device: 'devA', file: 't3', test: 'sends again', startUsed: 'cold', lines: lines(1, 2, 3) },
+    { device: 'devA', file: 't4', test: 'routes', startUsed: 'cold', lines: lines(1, 2, 5, 6, 7) },
   ];
 
   it('leaves out the lines every case ran and counts the lines only one test reaches', () => {

@@ -2037,6 +2037,10 @@ pub fn apply_with(
     let mut writes: Vec<PlanWrite> = vec![];
     let mut all_symbols: BTreeMap<String, u64> = BTreeMap::new();
     let mut addr_entries: Vec<dkaddrmap::Entry> = crate::addrmap::anchor_entries(port);
+    addr_entries.extend(crate::addrmap::peer_entries(
+        mem.peer.as_ref().map(|p| p.extent()),
+        device_info.map_or(&[][..], |d| &d.peer_regions),
+    ));
     for (owner, name, v) in &prim_owner {
         all_symbols.insert(format!("{owner}:{name}"), *v);
     }

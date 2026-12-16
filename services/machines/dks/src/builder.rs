@@ -68,6 +68,11 @@ pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: *const 
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_machine_param_set_role(prm: *mut u8, role: u32) {
+    crate::DK_SVC_OWNER.with(|m| m.builder().param_role(&ImportCore, prm, role));
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_machine_param_set_latched(prm: *mut u8) {
     crate::DK_SVC_OWNER.with(|m| m.builder().param_latched(&ImportCore, prm));
 }
@@ -93,7 +98,7 @@ pub unsafe extern "C" fn dk_machine_page_set_canvas(
     p: *mut u8,
     flags: u32,
     draw: Option<api::PageDrawFn>,
-    event: Option<api::PageEventFn>,
+    input: Option<api::PageInputFn>,
     arg: *mut u8,
 ) {
     crate::DK_SVC_OWNER.with(|m| {
@@ -102,7 +107,7 @@ pub unsafe extern "C" fn dk_machine_page_set_canvas(
             p,
             flags,
             draw.map_or(0, |f| f as usize as u32),
-            event.map_or(0, |f| f as usize as u32),
+            input.map_or(0, |f| f as usize as u32),
             arg as usize as u32,
         )
     });

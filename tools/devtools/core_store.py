@@ -174,6 +174,7 @@ class Keyed:
     legacy: str | None
     flags: dict[str, str]
     spec: dict[str, object]
+    guest: str = ""  # the key of what the library computes, without profile, rustc and flags (core-key.mjs `coreGuestKey`)
 
 
 def key_inputs(plan: Plan, triple: str, rustc: str, root: Path = ROOT) -> Keyed:
@@ -192,7 +193,9 @@ def key_inputs(plan: Plan, triple: str, rustc: str, root: Path = ROOT) -> Keyed:
         answer = json.loads(emud_key.ask("core-key", ["key"], spec))
     except OSError as error:
         raise CoreStoreError(str(error)) from error
-    return Keyed(answer["key"], answer["legacy"], answer["flags"], spec)
+    return Keyed(
+        answer["key"], answer["legacy"], answer["flags"], spec, answer["guest"]
+    )
 
 
 def legacy_library(group: Path, keyed: Keyed) -> Path | None:

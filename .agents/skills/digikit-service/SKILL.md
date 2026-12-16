@@ -50,8 +50,8 @@ Copy `services/shortcuts` (its README says it is the template) or, for a service
 
 **The `service!` macro** (`runtime/core/svc-rt/src/service.rs`, doc comment on top) emits the module record, the ABI word, the owner cell `DK_SVC_OWNER`, the part tables and `dk_svc_declare`. Its form:
 
-    dkrt_svc_rt::service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS,
-        parts = [Records, Tick], hooks = [...], fills = [...],
+    dkrt_svc_rt::service!(Owner, "shortcuts", &[],
+        parts = [Tick, Query], hooks = [...], fills = [...],
         patches = [...], exports = gen_exports::exports(), tick = f);
 
 Each optional list comes in that order. Parts are traits the owner implements: `Records`, `Dsp`, `Tick`, `Query`, `Describe`, `State`, `Payloads`, and `Reentry` (an event queue for a callback that arrives while the owner is busy). The lifecycle part (`Provider`) is always there. `Provider` is in `runtime/core/abi/src/provider/contract.rs`: `declare`, `start_in`, `attach`, `detach`, `can_stop`, `stop`, `settle`, `reload_done`.
@@ -84,11 +84,11 @@ Rules from `services/shortcuts/README.md`:
 - **reload:** `PackageManager::reload` (`manager/reload.rs`) takes the service and its live consumers down and up again. Reloading a service reloads its consumers.
 - **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_stop`. Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
 - **carried state:** the `State` part (`export_max`, `export`, `import`, `VERSION`, `ACCEPTS_FROM`) keeps state across a reload of the service. Examples: `services/project/src/project.rs`, fixture `local-ping`. `import(None)` must work: it starts clean.
-- **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`key_subscribers.h`).
+- **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`keys/src/subscribers.rs`).
 
 ## Calling module code
 
-A service that stores a module's callback (a key handler, a step, a completion) keeps it as a `dkrt_abi::module_callback::ModuleCallback` and fires it with `callback.call(core, index)`; it never calls the function pointer itself. `ModuleCallback::capture(core, f, arg)` takes the running module as the owner (call it from a builder call made in `init`; it refuses outside module code), `ModuleCallback::of(core, owner, f, arg)` is for a record the loader applies. A callback keeps the load generation of its owner's record (`CoreApi::load_generation`) from when it was made; when another file is loaded into that record the core refuses it too. `call` goes to `CoreApi::call_module`: the core makes the module the running source for the call (so `current_source()` and handle checks inside the callback are the module's, and a crash is the module's), restores the earlier source, and refuses an unloaded owner, or a record that took another file since, with `E_NOT_FOUND`. Fire on a task, from a tick: an interrupt hook only queues the call. Drop the module's queued calls in `detach`. Where a record keeps an offset into the image, hide the encoding in one type (shortcuts: `CallbackOffset`). Host tests over `FakeCore` get `call_module` with the owner as `current_source` during the callback, recorded as `ServiceCall::CallModule`; the owner must be loaded (`core.load_module(owner, id)`; `unload_module` and a second `load_module` make an earlier callback stale).
+A service that stores a module's callback (a key handler, a step, a completion) keeps it as a `dkrt_abi::module_callback::ModuleCallback` and fires it with `callback.call(core, index)`; it never calls the function pointer itself. `ModuleCallback::capture(core, f, arg)` takes the running module as the owner (call it from a builder call made in `init`; it refuses outside module code), `ModuleCallback::of(core, owner, f, arg)` is for a record the loader applies. A callback keeps the load generation of its owner's record (`CoreApi::load_generation`) from when it was made; when another file is loaded into that record the core refuses it too. `call` goes to `CoreApi::call_module`: the core makes the module the running source for the call (so `current_source()` and handle checks inside the callback are the module's, and a crash is the module's), restores the earlier source, and refuses an unloaded owner, or a record that took another file since, with `E_NOT_FOUND`. Fire on a task, from a tick: an interrupt hook only queues the call. Drop the module's queued calls in `detach`. Where a record keeps an offset into the image, hide the encoding in one type. A callback in a const table of the module's own image (shortcuts: `dk_module_actions`) is read at `consumer.base() + offset` with the layout the SDK declares (`[limits.format]`), in one view type (`ModuleTables`). Host tests over `FakeCore` get `call_module` with the owner as `current_source` during the callback, recorded as `ServiceCall::CallModule`; the owner must be loaded (`core.load_module(owner, id)`; `unload_module` and a second `load_module` make an earlier callback stale).
 
 ## Tests, by layer
 
@@ -113,10 +113,12 @@ On a merge conflict in `*.dko.json`, take main's version and regenerate. `dk:dev
 
 ## Worked examples
 
+**Tables a module declares (shortcuts).** A service can read what a module declares in const tables of the module without a record kind or a builder call. The packer lists the items under a tag of the header table (`ACTIONS` 19, `KEY_BINDINGS` 20, `packages/dkheader`); the loader keeps the whole table of each selected module (`HeaderTables`, boot and live load and reload alike); the service reads the items of its tags in `Provider::attach` with `CoreApi::header_items(at, tag, out)`, where `at` is `core.boot_index()` while the module loads. The core copies bytes and parses nothing (an absent tag is `Ok(0)`, an `out` too small is `Err(ItemsTooSmall)`; `BOOT_TABLE_MAX` bytes hold any tag): what a tag means and the layout of its items belong to `dkheader` and the service (the decoupling rule, docs/ARCHITECTURE.md). The service never reads the table from `FakeCore` by hand: a test sets the items with `FakeCore::set_header_items` and the module's entries as words of `core.mem`. `dkrt_abi::keys::keys_of(core, at, service, kind, out)` is the same call for the `KEYS` tag.
+
 **Shortcuts on `core/input`'s key table** (PR #789). The key walker is shared and runs in the UI task before any view, so the platform owns it:
 
-- Platform: `runtime/platform/input/src/cf/key_subscribers.c` and `.h`, `key-walk.s`, and the shared platform table `key_subscribers` (`[[table]]` in its `module.toml`, one routine pointer a row). The first subscriber that returns nonzero consumes the event; else the stock walker runs.
-- Service: `services/shortcuts` takes one row of the table with `table_hold_free` in `start_in` (`subscription.rs`) and writes no vacant value: the table clears the row when the service stops. `detach` only ends the builder and drops the consumer's bindings. No `[[hook]]` in its `module.toml`. The policy (two-key combinations, bindings) stays in the service; `Q_LIST` lists the bindings.
+- Platform: `runtime/platform/input/keys/` (the crate `dkrt-input-keys`: `KeySubscribers`, `KeyCapture`, `KeyWalk`), `runtime/platform/input/src/rs/` (its statics and C seams), `src/cf/key-walk.s`, and the shared platform table `key_subscribers` (`[[table]]` in its `module.toml`, one routine pointer a row). The first subscriber that returns nonzero consumes the event; else the stock walker runs.
+- Service: `services/shortcuts` takes one row of the table with `table_hold_free` in `start_in` (`subscription.rs`) and writes no vacant value: the table clears the row when the service stops. `detach` drops the consumer's actions, bindings and queued calls. No `[[hook]]` in its `module.toml`. The policy (two-key combinations, bindings) stays in the service; `Q_LIST` lists the bindings.
 - Fake: `FakeCore` has the table (`set_tables`) over `FakeRows`; `tests/subscription.rs` covers a missing table, a full one and the clearing at stop.
 - Gate command: `workspace:key-slots` (`node tools/nx/key-slots.mjs`) checks the slot count of the header against `[limits] key_subscribers`.
 
@@ -128,7 +130,7 @@ The contrast is the rule above: lfo's UI sites are hooks; the tick and walker si
 
 - [ ] Layer choice stated: each firmware site has its context recorded, and the hook or table decision is explained.
 - [ ] Finding written and indexed; `ports/fw` declaration with `users`.
-- [ ] No device ids in hand-written code: `node tools/nx/device-literals.mjs` (use `--write` only after you removed literals).
+- [ ] No branch on a device name in hand-written code: `node tools/lint/test-contract.mjs` (rule `no-device-branch`).
 - [ ] Generated objects rebuilt (`build-objects`, `build --tree runtime`, `--tree services`), `patchkit:objects-check` passes. `patchkit gen --check` is clean.
 - [ ] Size before and after: `dist/patchkit/patchkit --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
 - [ ] `core/runtime:test-assembly` passes.

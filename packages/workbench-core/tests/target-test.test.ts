@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { at } from '../testing/at.ts';
 import type { TakeCheckResult } from '../src/host/target-fixture.ts';
 import type { EffectTake } from '../src/audition/capture.ts';
 import { parseTargetScenario } from '../src/audition/target-scenario.ts';
@@ -94,7 +95,7 @@ describe('target-test scenarios', () => {
     ['dry" or "wet', scenarioText.replace('other = "dry"', 'other = "mid"')],
     ['needs the rig', scenarioText.replace('kind = "peak"', 'kind = "instructions"')],
     ['finite number', scenarioText.replace('max = 0.9', 'max = nan')],
-    ['five', scenarioText.split('[[steps]]\naction = "check"')[0]],
+    ['five', scenarioText.split('[[steps]]\naction = "check"').slice(0, 1).join('')],
     ['capture dry', scenarioText.replace('take = "dry"', 'take = "wet"')],
     ['set a positive send', scenarioText.replace('value = 96', 'value = 0')],
   ])('rejects invalid %s', (message, text) => {
@@ -169,10 +170,12 @@ describe('target-test runs', () => {
     ]);
     expect(ops.capture).toHaveBeenCalledTimes(2);
     expect(ops.verifyEffect).toHaveBeenCalledBefore(ops.setSend);
-    expect(ops.setSend.mock.invocationCallOrder[0]).toBeLessThan(ops.capture.mock.invocationCallOrder[0]);
-    expect(ops.capture.mock.invocationCallOrder[0]).toBeLessThan(ops.setSend.mock.invocationCallOrder[1]);
-    expect(ops.setSend.mock.invocationCallOrder[1]).toBeLessThan(ops.capture.mock.invocationCallOrder[1]);
-    expect(result.steps[2].evidence).not.toHaveProperty('pcm');
+    const [send0, send1] = ops.setSend.mock.invocationCallOrder;
+    const [capture0, capture1] = ops.capture.mock.invocationCallOrder;
+    expect(send0).toBeLessThan(capture0 ?? Number.NaN);
+    expect(capture0).toBeLessThan(send1 ?? Number.NaN);
+    expect(send1).toBeLessThan(capture1 ?? Number.NaN);
+    expect(at(result.steps, 2).evidence).not.toHaveProperty('pcm');
   });
 
   it('hands each check its spec and both takes, records its evidence and runs the checks after a failed one', async () => {

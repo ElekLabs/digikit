@@ -21,6 +21,10 @@
    "owner": "typescript:packages/test-support",
    "purpose": "Set to 1: the daemon records which ColdFire instructions of the loaded code run, from boot, and each device test case writes its window as a dk.profile/1 (docs/TESTING.md Coverage); unset: off"
   },
+  "DIGI_GATE_COVERAGE": {
+   "owner": "ts:tools/nx",
+   "purpose": "Set to 1 by the full gate: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"
+  },
   "DIGI_COVERAGE_OUT": {
    "owner": "typescript:tests/regression",
    "purpose": "The directory the coverage profiles of a device test run are written to (an Nx task sets its declared output); default out/coverage"
@@ -508,6 +512,10 @@
   "DIGI_OBJECT_REMOTE": {
    "owner": "rust:packages/patchkit",
    "purpose": "Git remote that holds the `objects` branch of the objects store (default origin)."
+  },
+  "DIGI_OBJECT_STORE": {
+   "owner": "rust:packages/patchkit",
+   "purpose": "`off` makes the objects store invisible: every core object is what its sources build here (the CI object build)."
   },
   "DIGI_PK_ROOT": {
    "owner": "ts:tests/regression",

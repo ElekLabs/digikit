@@ -10,10 +10,9 @@
 // ticked is shown.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import { isCancelled, isNoRuntime } from '@digi/workbench-core/modules/backend.ts';
 import { cardRefresh } from '../card/card-state';
-import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
 import { freeTitle, moduleRows, noteText, segmentTitle, slotCells, usedText, widthPct } from './memory-core';
 import { readMemory, type MemoryReading } from './memory-backend';
 import { createReadGate } from '../emulator/read-gate-core';
@@ -124,7 +123,7 @@ export default function MemoryPanel(props: {
 
   const device = () => {
     const d = deviceOfInfoPort(reading()?.port ?? '');
-    return d ? panels[d].name : '';
+    return d ? deviceNameOf(d) : '';
   };
 
   return (

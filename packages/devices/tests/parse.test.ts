@@ -1,4 +1,3 @@
-// device-literals: allow (the last test checks the repository's own device files)
 import { describe, expect, test } from 'vitest';
 import { loadDevices, parse } from '../src/node.ts';
 import { registry as bundled } from '../src/vite.ts';

@@ -1,5 +1,3 @@
-// device-literals: allow
-
 use std::path::PathBuf;
 
 use dkaddrmap::Cpu;
@@ -19,7 +17,7 @@ fn fixture(cpu: Cpu) -> (TempDir, PathBuf, Connection) {
     let path = dir.path().join("renamed source.sqlite");
     let db = Connection::open(&path).unwrap();
     let functions = match cpu {
-        Cpu::Cf => "image TEXT, entry INTEGER, end INTEGER, name TEXT",
+        Cpu::Cf | Cpu::Peer => "image TEXT, entry INTEGER, end INTEGER, name TEXT",
         Cpu::Sharc => "image TEXT, entry_sw INTEGER, end_sw INTEGER, name TEXT, label TEXT",
     };
     db.execute_batch(&format!(

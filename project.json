@@ -2,17 +2,6 @@
   "name": "workspace",
   "$schema": "node_modules/nx/schemas/project-schema.json",
   "targets": {
-    "device-literals": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
-      "outputs": [],
-      "options": {
-        "command": "node tools/nx/device-literals.mjs",
-        "cwd": "."
-      },
-      "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
-    },
     "test-names": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -66,18 +55,16 @@
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/tools/lint/test-contract.mjs",
         "{workspaceRoot}/tools/lint/rules/*.yml",
         "{workspaceRoot}/sgconfig.yml",
         "{workspaceRoot}/config/test-contract-baseline.json",
         "{workspaceRoot}/config/preview-selectors-baseline.json",
-        "{workspaceRoot}/tools/lint/*.mjs",
-        "{workspaceRoot}/apps/desktop/ui/tests/preview/*.ts",
         "{workspaceRoot}/config/gate.json",
-        "{workspaceRoot}/tests/regression/**/*.ts",
-        "{workspaceRoot}/packages/*/src/**/*.ts",
-        "{workspaceRoot}/**/*.test.ts",
-        "{workspaceRoot}/**/*.test.mjs",
+        "{workspaceRoot}/**/*.ts",
+        "{workspaceRoot}/**/*.tsx",
+        "{workspaceRoot}/**/*.js",
+        "{workspaceRoot}/**/*.mjs",
+        "{workspaceRoot}/**/*.rs",
         "{workspaceRoot}/**/package.json",
         { "externalDependencies": ["@ast-grep/cli"] }
       ],
@@ -86,7 +73,7 @@
         "command": "node tools/lint/test-contract.mjs",
         "cwd": "."
       },
-      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only, a tsc script is named `typecheck`. The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
+      "description": "The test-file convention: a unit or contract test imports no boot or daemon helper (ast-grep rules in tools/lint/rules), a shared helper has a sibling `<name>.contract.test.ts`, a name with \"contract\" holds contract tests only, a tsc script is named `typecheck`; and no product code branches on a device name (no-device-branch). The first two ratchet against config/test-contract-baseline.json (`--write` regenerates it; `lint` depends on it)."
     },
     "fixed-waits": {
       "executor": "nx:run-commands",
@@ -168,7 +155,7 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/nx/key-slots.mjs",
-        "{workspaceRoot}/runtime/platform/input/src/cf/key_subscribers.h",
+        "{workspaceRoot}/runtime/platform/input/keys/src/subscribers.rs",
         "{workspaceRoot}/devices/*.toml",
         { "externalDependencies": [] }
       ],
@@ -177,7 +164,7 @@
         "command": "node tools/nx/key-slots.mjs",
         "cwd": "."
       },
-      "description": "KEY_SUBSCRIBER_SLOTS of runtime/platform/input/src/cf/key_subscribers.h is `[limits] key_subscribers` of every device file (`lint` depends on it)."
+      "description": "`SLOTS` of runtime/platform/input/keys/src/subscribers.rs is `[limits] key_subscribers` of every device file (`lint` depends on it)."
     },
     "test-source": {
       "executor": "nx:run-commands",
@@ -313,7 +300,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
-      "dependsOn": ["device-literals", "test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -330,6 +317,7 @@
         "{workspaceRoot}/**/*.vue",
         "{workspaceRoot}/**/*.svelte",
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/**/tsconfig*.json",
         "jsToolchain",
         "jsLintTooling"
       ],
@@ -378,12 +366,12 @@
     "rust-fmt": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml"],
+      "inputs": ["{workspaceRoot}/**/*.rs", "{workspaceRoot}/Cargo.toml", "{workspaceRoot}/mise.toml", "{workspaceRoot}/tools/nx/rust-fmt.mjs"],
       "options": {
-        "command": "node tools/nx/rust-env.mjs -- cargo fmt --check -p elektron-native-boot -p sharc-peer -p digi-wasm-core -p coldfire -p device-profile -p dt2-firmware-loader -p emmc-card -p periph -p live-audio -p machine -p patchkit -p dkupload -p dkports -p sharc-rt -p plusdrive-format -p dksample -p sharc-fast-wasm -p sharc-fast-cl -p sharc-native -p sharc-rig -p sharc-gen -p sharc-stats -p bootstrap-emu -p digi-control -p digi-engine -p digi-coupled -p dkmidi -p dkbulk -p dkui-host -p digiemu-desktop -p dkheader -p dkrt-sdk -p dkrt-abi -p dkrt-fit -p dkrt-lifecycle -p dkrt-link -p dkrt-svc-rt -p dkrt-test-support -p dkrt-svc-fx -p dkrt-svc-rows -p dkrt-svc-bitmap -p dkrt-svc-machines -p dkrt-svc-lfo -p dkrt-svc-shortcuts -p dkrt-svc-samples -p dkrt-svc-project -p dkrt-svc-sequencer && node tools/nx/rust-env.mjs -- cargo fmt --check --manifest-path runtime/core/src/rs/Cargo.toml",
+        "command": "node tools/nx/rust-fmt.mjs --check",
         "cwd": "."
       },
-      "description": "Workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs."
+      "description": "cargo fmt --check over the workspace crates except dkfw, whose crate root is generated, plus the runtime crate in runtime/core/src/rs (tools/nx/rust-fmt.mjs holds the list)."
     }
   }
 }
