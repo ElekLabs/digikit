@@ -248,7 +248,10 @@ jobs:
       - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.missing != '0'
         run: tar -xvf out/ci-objects/objects.tar | wc -l
       # libasound2-dev: the audio crates; clang: the C that dkui-host compiles in its build script
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
+      # The runner image lists Microsoft's package server, which we take nothing from; when it refuses a request, apt-get update fails the job.
+      - run: |
+          sudo rm -f $(grep -rl packages.microsoft.com /etc/apt/sources.list.d)
+          sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
       - uses: jdx/mise-action@v5.2.7
         with:
           install: false
