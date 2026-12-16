@@ -29,7 +29,7 @@ extern const uint8_t dk_fw_page_fx_key_list __asm__("cf.page.data.fx_key_list");
 extern const uint8_t dk_fw_page_fx_view_list __asm__("cf.page.data.fx_view_list");
 /* Address operand of pea at ParameterPageView generic knob draw+0xda; the operand points to the live RAM font object. Hash the code operand, not mutable RAM. Used only through bounded canvas text. Syntakt 1.42: the operand (0x443db230) of the `pea` before the label `draw_fmt` call of `ParameterPageView::vfunc_4` (0x4003a244, +0xfa). */
 extern const uint8_t dk_fw_page_native_font_operand __asm__("cf.page.data.native_font_operand");
-/* Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 200), so the count is capacity only. */
+/* Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 208), so the count is capacity only. */
 extern const uint8_t dk_fw_page_source_pages_capacity __asm__("cf.page.site.source_pages.capacity");
 
 #endif

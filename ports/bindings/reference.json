@@ -10070,7 +10070,7 @@
         "rust": "dkfw::page::source_code"
       },
       "cpu": "cf",
-      "doc": "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged. On the Syntakt (1.42, 0x40044c54, `SourcePageView::vfunc_47`; `lea -0x14(SP),SP; movem.l ...`, 8 bytes) every code of a knob comes from it (turn, held-trig p-lock, value readout, knob draw; finding 200), and it ignores the page index: the service answers for the pages after the first.",
+      "doc": "Native source-page encoder-to-parameter-code entry (vtable slot 47), stack (view, encoder). Callback page PARAM bindings return an existing code; page zero and stock mappings resume unchanged. On the Syntakt (1.42, 0x40044c54, `SourcePageView::vfunc_47`; `lea -0x14(SP),SP; movem.l ...`, 8 bytes) every code of a knob comes from it (turn, held-trig p-lock, value readout, knob draw; finding 208), and it ignores the page index: the service answers for the pages after the first.",
       "file": "devices/fw/page.toml",
       "kind": "fn",
       "mark": "D",
@@ -11645,7 +11645,7 @@
       "devices": [
         "st"
       ],
-      "doc": "Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 200), so the count is capacity only.",
+      "doc": "Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 208), so the count is capacity only.",
       "file": "devices/fw/page.toml",
       "kind": "site",
       "mark": "D",
