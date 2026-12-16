@@ -1,7 +1,7 @@
 // The TIA decision (tools/nx/tia) over fakes: what a change reaches in the coverage map, and what the map cannot vouch for.
 import { describe, expect, it } from 'vitest';
 import { hitLines, parseDiff } from '../tia/diff-parse.mjs';
-import { decide } from '../tia/select.mjs';
+import { decide, markDerived } from '../tia/select.mjs';
 import { runShadow } from '../tia/shadow.mjs';
 import { typeOnlyChange } from '../tia/type-strip.mjs';
 import { wideClassOf } from '../tia/wide-class.mjs';
@@ -151,6 +151,35 @@ describe('decide: renames, deletions and type-only changes', () => {
       changes: [change('helper.ts', { typeOnly: true })],
     });
     expect(r.skip).toEqual([id('a')]);
+  });
+});
+
+describe('decide: a rebuilt committed object comes with its source change', () => {
+  const entries = [entry('a', { 'mod/src/x.c': [10] }), entry('b', { 'mod/src/y.c': [3] })];
+  const sidecar = change('mod/build/ui.dko.prov.json', { hunks: undefined });
+  const selected = [
+    {
+      id: id('a'),
+      why: [
+        { rule: 'owner', file: 'mod/src/x.c' },
+        { rule: 'owner', file: 'mod/build/ui.dko.prov.json' },
+      ],
+    },
+    { id: id('b'), why: [{ rule: 'owner', file: 'mod/build/ui.dko.prov.json' }] },
+  ];
+  it('narrows by the source lines and does not treat the sidecar as unmapped', () => {
+    const r = run({ selected, entries, changes: [change('mod/src/x.c'), sidecar], now: { 'mod/src/x.c': 'new' } });
+    expect(r.keep).toEqual([id('a')]);
+    expect(r.skip).toEqual([id('b')]);
+  });
+  it('keeps the runs picked for a sidecar that changed with no source of its module', () => {
+    const r = run({ selected, entries, changes: [change('other/src/z.c'), sidecar] });
+    expect(r.keep).toEqual([id('a'), id('b')]);
+    expect(r.runs[1].reasons[0]).toMatchObject({ kind: 'unmapped', file: 'mod/build/ui.dko.prov.json' });
+  });
+  it('marks only the sidecars a source change of the same module explains', () => {
+    const out = markDerived([change('mod/src/x.c'), sidecar, change('b/build/q.dko.prov.json')]);
+    expect(out.map((c) => c.derived)).toEqual([undefined, ['mod/src/x.c'], undefined]);
   });
 });
 

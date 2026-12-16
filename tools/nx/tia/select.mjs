@@ -17,6 +17,21 @@ export const parseTarget = (id) => {
   return m ? { project: m[1], stem: m[2], device: m[3] } : undefined;
 };
 
+const SIDECAR = /^(.*)\/build\/[^/]+\.dko\.prov\.json$/;
+
+/**
+ * A rebuilt committed object (its sidecar `<module>/build/x.dko.prov.json`, which holds only the hash of the sources) is the effect of the source
+ * changes beside it, not a change of its own: the map attributes the code to those source lines. A sidecar that changes with no source of its module
+ * in the diff (a toolchain or dependency rebuild) stays a change of its own. Returns the changes with the explained sidecars marked `derived`.
+ */
+export const markDerived = (changes) =>
+  changes.map((c) => {
+    const dir = SIDECAR.exec(c.path)?.[1];
+    if (dir === undefined) return c;
+    const from = changes.filter((o) => o !== c && !SIDECAR.test(o.path) && o.path.startsWith(`${dir}/`) && !o.typeOnly);
+    return from.length ? { ...c, derived: from.map((o) => o.path) } : c;
+  });
+
 const entryKey = (device, stem) => `${device}/${stem}`;
 const MAX_LINES = 6;
 
@@ -43,9 +58,10 @@ export const decide = ({
   wideClass,
   hitLines,
 }) => {
-  const effective = changes.filter((c) => !c.typeOnly);
+  const marked = markDerived(changes);
+  const effective = marked.filter((c) => !c.typeOnly && !c.derived);
   const byPath = new Map();
-  for (const c of changes) {
+  for (const c of marked) {
     byPath.set(c.path, c);
     if (c.oldPath) byPath.set(c.oldPath, c);
   }
@@ -75,7 +91,7 @@ export const decide = ({
       for (const [file, { sha256, lines }] of Object.entries(e.files)) {
         if (hashAt(file) === sha256) continue;
         const change = byPath.get(file);
-        if (change?.typeOnly) continue;
+        if (change?.typeOnly || change?.derived) continue;
         const key = `${change ? 'changed' : 'stale'} ${file}`;
         if (found.has(key)) continue;
         if (!change) {
@@ -109,7 +125,7 @@ export const decide = ({
       const c = byPath.get(w.file);
       const wideFile = wide.find((x) => x.file === c?.path);
       if (wideFile) reasons.push({ kind: 'wide', ...wideFile, rule: w.rule });
-      else if (c && !c.typeOnly && !mapped.has(c.path) && !mapped.has(c.oldPath))
+      else if (c && !c.typeOnly && !c.derived && !mapped.has(c.path) && !mapped.has(c.oldPath))
         reasons.push({ kind: c.status === 'A' ? 'new-file' : 'unmapped', file: w.file, rule: w.rule });
     }
     return { id, keep: reasons.length > 0, reasons };
