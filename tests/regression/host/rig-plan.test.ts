@@ -2,8 +2,8 @@ import { expect, test, vi } from 'vitest';
 import type { Device } from '@digi/test-support';
 
 const facts = vi.hoisted(() => ({ ready: new Set<string>(), dsp: new Set<string>() }));
-vi.mock('@digi/test-support', async (original) => ({
-  ...(await original<typeof import('@digi/test-support')>()),
+vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original) => ({
+  ...(await original<typeof import('../../../packages/test-support/src/firmware-inputs.ts')>()),
   hasPrebuiltImages: (device: string) => facts.ready.has(device),
   hasDsp: (device: string) => facts.dsp.has(device),
 }));
