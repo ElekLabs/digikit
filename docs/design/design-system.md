@@ -9,7 +9,7 @@ Status (2026-12-16): phases R, 1, 4 and 4b done; phase 3 step 1 (PR #1157) and m
 A digikit design system for module UI on the device and in the apps.
 
 - One glyph set, authored in TypeScript (`.glyph.mjs`, previewed live). It is generated into the SDK as C and into the apps as JSON.
-- SDK UI components with two styles. The stock style is the firmware's own components, the default look of each device. The digikit style is drawn with our glyphs and looks the same on every device.
+- SDK UI components with two styles. The stock style is the stock look, feel and defaults of each device, which our own components replicate (measured from the firmware, section 1 tiers); the firmware's own components are interim bridges until each is replaced (section 1, "The stock wrappers are a bridge"). The digikit style is drawn with our glyphs and looks the same on every device.
 - Our own machines and FX default to the digikit glyphs for their parameters, with overrides.
 
 ### Tiers
@@ -70,7 +70,7 @@ Names a user sees (labels, docs, menus) follow the Elektron manual's terms: page
 | glyph | 1-bit artwork from the set. Kinds: static, value, states. |
 | row template | The stock parameter row a param borrows (`DK_ROW_*`; formerly `DK_GLYPH_*`, kept as deprecated aliases). |
 | component | An SDK UI element with a device-neutral API. |
-| stock style | A component drawn by the firmware's own code. |
+| stock style | The stock look, feel and defaults of a component, which our own component replicates. A firmware-drawn view is a bridge to it (section 1). |
 | digikit style | A component drawn with our glyphs. |
 | overlay | A module's own `glyphs/` folder. |
 
@@ -94,7 +94,7 @@ Names a user sees (labels, docs, menus) follow the Elektron manual's terms: page
 | `runtime/platform/ui/src/digikit/<component>.c` | Digikit implementation of a component. |
 | `ports/fw/ui.toml` | Firmware declarations for stock components. Per-device differences live in `devices/*.toml` `[ui]` and `[capabilities]`; code branches on capabilities, never on a device name. |
 
-Nothing derived from firmware is copied: the stock style calls the firmware at run time.
+Nothing derived from firmware is copied: our components replicate measured values; while a firmware-drawn bridge exists, it calls the firmware at run time.
 
 Glyph families:
 
@@ -158,7 +158,7 @@ Left for phase 2:
 
 ## 6. Components (phase 3)
 
-Stock style wraps the firmware components that finding 188 verified on DT2 1.17, DN2 1.12 and ST 1.42:
+Interim bridges (one rule, section 1: each is replaced by its own component after an A/B, in the bridge order written there): the firmware components that finding 188 verified on DT2 1.17, DN2 1.12 and ST 1.42 are wrapped until then:
 
 - confirm, multichoice, message, popup, progress, text window, name view, lists, toast, scrollbar, draw primitives.
 - Large confirm (DT2, ST) and blocker (DT2) sit behind `[capabilities]`.
@@ -377,7 +377,7 @@ The SDK draws and takes input the way common UI toolkits do (Android `onDraw(Can
 | Owner context | The caller's own state, extended by its owner only: `dk_page_state` for machine pages (track, knob values, parameter snapshot, level), the view `arg` for tool views | The owning service or the platform | Borrowed for one call |
 | Callbacks | `draw(void *arg, const dk_canvas *, const <owner state> *)`, `input(void *arg, const dk_input_event *, const <owner state> *)` (a tool view has no owner state: `input(arg, event)`, returning 1 for a used key); `arg` is the module's own pointer, given at registration | Module | |
 | Drawn components (digikit style) | Plain functions over `dk_canvas` (no macros, no objects): title bar, selection row, hint strip, page dots, value bar, scrollbar, the knob, level and sample widgets, and the layout functions of section 6. No state of their own; the caller passes it | SDK | None to manage |
-| Firmware components (stock style) | Wrappers over the firmware's own objects (finding 188): confirm, message, toast, choice, popup, progress, text window, list | `runtime/platform/ui` | Owned by a view (section 7) |
+| Firmware components (interim bridges, section 1) | Wrappers over the firmware's own objects (finding 188): confirm, message, toast, choice, popup, progress, text window, list; each is replaced by its own component after an A/B | `runtime/platform/ui` | Owned by a view (section 7) |
 | Text | The firmware font on the device (stock look). The digikit font (sdk/design: our own 1-bit shapes with the stock metrics, measured identical on two devices, matched by content on the third [O]) for the host reference canvas, the preview and goldens; its generated width table `dk/ui/metrics/font_metrics.h` is the one text measure (`dk_ui_px_of` reads it) | Firmware (device), SDK (host) | Static data |
 | Glyphs | Assets compiled into the module; drawn by `dk_canvas.glyph`; the frame for a value from one C helper and the Rust `dkrt-svc-bitmap`, both checked against one golden table | Module (pixels), SDK (frame choice) | Static data |
 
