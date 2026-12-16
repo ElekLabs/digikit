@@ -1653,6 +1653,36 @@ pub mod window {
         assert!(core::mem::offset_of!(NameView, allow_empty) == 0x94);
     };
 
+    /// PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1).
+    #[repr(C)]
+    pub struct PopupWindow {
+        pub _pad0: [u8; 96],
+        pub countdown: u32,
+        pub _pad1: [u8; 60],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PopupWindow>() == 0xa0);
+        assert!(core::mem::offset_of!(PopupWindow, countdown) == 0x60);
+    };
+
+    /// ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui).
+    #[repr(C)]
+    pub struct ProgressWindow {
+        pub _pad0: [u8; 108],
+        pub value: u32,
+        pub max: u32,
+        pub indeterminate: u8,
+        pub _pad1: [u8; 19],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ProgressWindow>() == 0x88);
+        assert!(core::mem::offset_of!(ProgressWindow, value) == 0x6c);
+        assert!(core::mem::offset_of!(ProgressWindow, max) == 0x70);
+        assert!(core::mem::offset_of!(ProgressWindow, indeterminate) == 0x74);
+    };
+
     unsafe extern "C" {
         /// `ConfirmWindow(this, title, text, cb, flag)`: `title` and `text` point at COW `std::string`s (each cut to 80 chars; an empty `text` gives one line), `cb` is a `std::function<void(bool)>` that the constructor clones into +0x5c, `flag` is stored at +0x6c (0: the TRIG keys 0x19 to 0x28 are swallowed). The key handler (0x401114f0) closes the window on press of key 10 (YES) and calls cb(true), on key 12 (NO) and calls cb(false); it sets +0x4c to 1 or 2, and every other key is handled (modal). Allocate 0x8c bytes as a make_shared block: 0x10 control block, then the object at +0x10; push with `cf.view.fn.view_controller_push(brain view manager, &sp, 0)` (as the stock call sites that use 0x4011c08a do) or with `cf.view.fn.view_push` on a view that is on the stack. The shared_ptr is {object, control block}; release your own count after the push (`cf.string.fn.shared_ptr.release`). core/ui does the first.
         #[link_name = "cf.window.fn.confirm_ctor"]
@@ -1699,6 +1729,24 @@ pub mod window {
     }
 
     // cf.window.fn.popup_make: no sig yet
+
+    unsafe extern "C" {
+        /// `PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5).
+        #[link_name = "cf.window.fn.popup_text_ctor"]
+        pub fn popup_text_ctor(this: *mut u8, text: *const u32);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager).
+        #[link_name = "cf.window.fn.progress_ctor"]
+        pub fn progress_ctor(this: *mut u8, title: *const u8);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt.
+        #[link_name = "cf.window.fn.progress_set"]
+        pub fn progress_set(this: *mut u8, value: i32, max: i32);
+    }
 
     unsafe extern "C" {
         /// Shows a short message on the main screen: if the byte at `UIStates+0x45` is 0, formats `fmt` with vsnprintf into 256 bytes, keeps up to 32 characters in the string at `UIStates+0x48`, sets the timeout at +0x4c and requests a redraw. The text shows for a short time and then goes away; no view is pushed.

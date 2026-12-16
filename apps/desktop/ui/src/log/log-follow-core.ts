@@ -21,6 +21,7 @@ import { CAP, LOG_KIND, LOG_LEVELS } from '@digi/dk-session/gen_proto';
 import type { LogInput, Origin } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogNames } from '@digi/dk-session/log-names';
 import { hasLogcfg } from './log-level-core.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the follower needs of a protocol session (a `DkSession` with `followSession`, or a fake). */
 export interface FollowSession {
@@ -148,7 +149,10 @@ export class LogFollower {
   private namesDue = true;
   private lastNamesNote = '';
 
-  constructor(private o: FollowOptions) {
+  private o: FollowOptions;
+
+  constructor(o: FollowOptions) {
+    this.o = o;
     this.lastAnswer = o.now();
   }
 
@@ -316,7 +320,7 @@ export class LogFollower {
       why = names.unavailable();
     } catch (e) {
       if (isCancelled(e)) throw e;
-      why = `the load table could not be read (${e instanceof Error ? e.message : String(e)})`;
+      why = `the load table could not be read (${errorText(e)})`;
     }
     if (why && why !== this.lastNamesNote) this.say(`${this.o.origin}: names unavailable: ${why}`);
     this.lastNamesNote = why ?? '';

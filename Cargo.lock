@@ -1235,7 +1235,6 @@ dependencies = [
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
  "dkrt-svc-machines",
- "dkrt-svc-shortcuts",
 ]
 
 [[package]]
@@ -1341,6 +1340,10 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-test-support",
 ]
+
+[[package]]
+name = "dkrt-input-keys"
+version = "0.1.0"
 
 [[package]]
 name = "dkrt-lifecycle"
@@ -1469,7 +1472,6 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
- "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]
@@ -1494,6 +1496,7 @@ dependencies = [
 name = "dkrt-test-support"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "dkheader",
  "dkrt-abi",
  "dkrt-link",
@@ -1518,10 +1521,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkstories"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-svc-bitmap",
+ "dkrt-svc-machines",
+ "dkrt-test-support",
+ "png 0.18.1",
+ "serde_json",
+]
+
+[[package]]
 name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkrt-input-keys",
 ]
 
 [[package]]

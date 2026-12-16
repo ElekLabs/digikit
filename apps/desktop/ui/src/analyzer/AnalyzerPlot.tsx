@@ -2,6 +2,7 @@ import { createEffect, on, onCleanup, onMount } from 'solid-js';
 import { Application, Graphics } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { SPECTRUM_FLOOR, type AnalyzerFrame, type EnvelopeFrame } from './frame';
+import { errorText } from '@digi/error-text';
 
 export type AnalyzerMode = 'Scope' | 'Spectrum';
 
@@ -31,7 +32,7 @@ export default function AnalyzerPlot(props: PlotProps) {
         resolution: Math.min(2, window.devicePixelRatio),
       });
     } catch (error) {
-      if (!disposed) props.unavailable(error instanceof Error ? error.message : String(error));
+      if (!disposed) props.unavailable(errorText(error));
       return;
     }
     if (disposed) {
@@ -77,6 +78,7 @@ export default function AnalyzerPlot(props: PlotProps) {
           const fraction = points === 1 ? 0 : point / (points - 1);
           const index = Math.round(fraction * (samples.length - 1));
           const sample = samples[index];
+          if (sample === undefined) continue; // the index is inside the samples: points >= 1 and length >= points
           const normalized = scope ? (sample + 1) / 2 : 1 - sample / SPECTRUM_FLOOR;
           const x = (windowFraction === undefined ? fraction : index * windowFraction) * width;
           y = 1 + (1 - Math.max(0, Math.min(1, normalized))) * (height - 2);

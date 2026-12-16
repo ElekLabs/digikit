@@ -37,10 +37,13 @@ export class PreviewPage {
   /** The shortcut modifier of this platform as the CDP bit: Command on macOS, Control elsewhere. */
   mod = CTRL;
   private query = '';
-  constructor(
-    private readonly tab: Tab,
-    private readonly base: string,
-  ) {}
+  private readonly tab: Tab;
+  private readonly base: string;
+
+  constructor(tab: Tab, base: string) {
+    this.tab = tab;
+    this.base = base;
+  }
 
   /** The DevTools session of the tab, for what the page cannot see of itself (a screenshot of a clip). */
   get cdp() {

@@ -4,21 +4,19 @@
 // itself: it asks the target's INFO once (when shown or when the target changes) for the device the active calibration belongs to.
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { Show, createEffect, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
-import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { cardRefresh } from '../../card/card-state';
 import { createDkProfLoader } from '../../dkprof-env';
-import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { deviceNameOf, deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
 import CalibrationSection from './CalibrationSection';
 import { calibrationTexts } from './calibration-data';
 import { createCalibrator } from './calibration-backend';
 import { createCalibrationState } from './calibration-state';
 import type { CalibrationHub } from './calibration-hub';
+import { errorText } from '@digi/error-text';
 import '../../card/card-panel.css';
 import '../profile-panel.css';
-
-const asText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function CalibrationPanel(props: {
   visible: boolean;
@@ -54,7 +52,7 @@ export default function CalibrationPanel(props: {
   const deviceName = () => {
     const d = device();
     const version = port().slice(port().indexOf('-') + 1);
-    return d ? `${panels[d].name}${version && version !== port() ? ` ${version}` : ''}` : '';
+    return d ? `${deviceNameOf(d)}${version && version !== port() ? ` ${version}` : ''}` : '';
   };
 
   // the run fails when the selected target changes under it
@@ -104,7 +102,7 @@ export default function CalibrationPanel(props: {
       const refused = props.hub.active.load(file.name, await file.text(), device());
       setError(refused ?? '');
     } catch (e) {
-      setError(`${file.name}: ${asText(e)}`);
+      setError(`${file.name}: ${errorText(e)}`);
     }
   };
 

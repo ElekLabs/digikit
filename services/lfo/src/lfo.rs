@@ -172,7 +172,15 @@ impl<C: CoreApi> Provider<C> for Lfo {
         while k < self.modules {
             // the shape keys of the module (none for one the plan refused)
             let mut keys = [0u32; 8];
-            let have = core.keys_of(k as u32, SERVICE_LFO_SHAPE, KIND_LFO_SHAPE, &mut keys);
+            // the copy holds the largest table, so `Err` (a copy too small) does not occur; such a module would have no shapes
+            let have = dkrt_abi::keys::keys_of(
+                core,
+                k as u32,
+                SERVICE_LFO_SHAPE,
+                KIND_LFO_SHAPE,
+                &mut keys,
+            )
+            .unwrap_or(0);
             let mut i = 0;
             while i < have && self.n < STICKY_KEYS {
                 self.at[self.n] = k as u8;

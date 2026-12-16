@@ -20,6 +20,7 @@ import { sessionStatsSource } from '../calibration/stats.ts';
 import { resolveRef, type Op } from '../calibration/steps.ts';
 import { runId } from './profile-artifact.ts';
 import { parseRunLine, type CalFiles, type RunEvent } from './calibration-view.ts';
+import { errorText } from '@digi/error-text';
 
 /** The module files of the library for the target: what the runner installs and selects. */
 export interface RunModules {
@@ -298,7 +299,7 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
   } catch (e) {
     const cause = e instanceof CalibrationRunError ? e.cause : e;
     if (cause instanceof Stopped) out.stopped = true;
-    else out.error = e instanceof Error ? e.message : String(e);
+    else out.error = errorText(e);
   }
   return out;
 }

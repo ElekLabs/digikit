@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.12.1"
+version = "0.13.2"
 name = "machines service"
 category = "core"
 role = "service"
@@ -25,6 +25,13 @@ conflicts = []
 name = "param"
 kind = 1
 len = 0x50
+claims = { param_rows = 1 }
+
+# The parameter record with its role (`DK_ROW_*`, the feel its turn follows) after the texts. A file written before it has the first kind: its role is the first role that copies the row's template.
+[[service.record]]
+name = "param_v2"
+kind = 7
+len = 0x54
 claims = { param_rows = 1 }
 
 [[service.record]]
@@ -131,7 +138,7 @@ name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
 devices = ["dt2", "dn2", "st"]
 
-# A source view that serves every track with one page vector (finding 200): the page count is written live (`SourcePages`), the vector is built with room for the most
+# A source view that serves every track with one page vector (finding 208): the page count is written live (`SourcePages`), the vector is built with room for the most
 # pages a machine has (the capacity patch) and the multi-track edit asks the code of the page for each track.
 [[patch]]
 name = "cf.page.hook.source_pages.capacity"
@@ -223,6 +230,10 @@ path = "build/gen/adapter-{dev}.inc"
 [[gen]]
 kind = "rust-click-ids"
 path = "../src/click_ids/tables.rs"
+
+[[gen]]
+kind = "rust-feel-rows"
+path = "../src/feel/tables.rs"
 
 [[object]]
 path = "build/machines-dsp-dt2.dko.json"

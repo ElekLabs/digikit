@@ -45,6 +45,12 @@ impl<'a> PackageHeader<'a> {
         None
     }
 
+    /// The items of the entry `t` as the table holds them: (item count, payload bytes); `None` when the table has no such entry. The bytes are the format's, read by whoever
+    /// owns the tag (`item_bytes` gives the size of a fixed item): the runtime's `CoreApi::header_items` copies them and parses nothing.
+    pub fn items(&self, t: u16) -> Option<(usize, &'a [u8])> {
+        self.entry(t)
+    }
+
     /// The bytes of the whole table.
     pub fn bytes(&self) -> &'a [u8] {
         self.bytes

@@ -3,6 +3,7 @@ import type { Callable } from './callable.ts';
 import type { DocComment } from './doc-comment.ts';
 import type { DocSymbol } from './doc-symbol.ts';
 import type { HeaderDoc } from './header-doc.ts';
+import { areaTierOf, frontMatter } from './front-matter.ts';
 import { Linker, relativeLink } from './linker.ts';
 import { printMarkdown } from './markdown-text.ts';
 import { sectionsOf, titleOf } from './page-layout.ts';
@@ -163,15 +164,16 @@ export interface RenderedPage {
 }
 
 /** The Markdown page of one header: front matter, breadcrumb, then the body with every known SDK name linked through `index`. */
-export function renderPageWith(header: HeaderDoc, index: SymbolIndex): RenderedPage {
+export function renderPageWith(header: HeaderDoc, index: SymbolIndex, order = 1): RenderedPage {
   const l = new Linker(index, pagePath(header));
-  const front = [
-    '---',
-    `title: ${JSON.stringify(header.path)}`,
-    `header: ${JSON.stringify(header.path)}`,
-    `symbols: ${JSON.stringify(header.symbols.map((s) => s.name))}`,
-    '---',
-  ];
+  const front = frontMatter({
+    title: header.path,
+    header: header.path,
+    symbols: header.symbols.map((s) => s.name),
+    ...areaTierOf(folderOf(header)),
+    order,
+    kind: 'header',
+  });
   const body = printMarkdown([breadcrumb(header), ...bodyNodes(header, l)]);
-  return { markdown: `${front.join('\n')}\n\n${body}`, links: l.made };
+  return { markdown: `${front}${body}`, links: l.made };
 }

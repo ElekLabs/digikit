@@ -101,10 +101,12 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          export packs the folder without build/ deterministically (default out/patch/<id>-<version>.dkmod; a module with workbench/index.tsx also
                                          packs its page bundle, dist/module-pages/<id>/index.js or --page); import checks every sha256 and refuses author core, type framework and a known
                                          id without --replace (default target: the first PATCHKIT_MODULES folder); read prints the package as JSON
-  workbench-ts MODDIR [--write|--check]  the TypeScript settings file MODDIR/workbench/gen/settings.ts from MODDIR/workbench.toml, and from
-                                         MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js and .d.ts and <name>.methods there
-                                         (needs node): printed, written (--write; refuses a removed or reordered method), or checked
-                                         (--check: exit 1 and the paths when missing or different). A module with neither has nothing to do.
+  workbench-ts MODDIR [--write|--check]  the files MODDIR/workbench/gen/ holds: settings.ts and workbench_descriptor.h from MODDIR/workbench.toml,
+                                         generators.ts and the C of the generators (<name>_params.h, <name>_generator.c, generators_table.c) from
+                                         MODDIR/generators/*/generator.toml, and from MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js
+                                         and .d.ts and <name>.methods (needs node): their paths printed, written (--write; refuses a removed or
+                                         reordered method), or checked (--check: exit 1 and the paths when missing or different). A module with
+                                         none of them has nothing to do.
                                          --tree DIR: every module under DIR only.
   objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]
                                          do two objects hold the same code up to names, order and addresses? (proof for moves of Rust items;
@@ -585,7 +587,6 @@ fn run(a: Args) -> Result<()> {
                 let lib = selected_library(&a.root, &selected_source(rest)?, true, &[], &only)?;
                 let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
                 let facts = patchkit::devgen::Facts::from_dir(&a.root.join("devices"))?;
-                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
                 if only.is_empty() {
                     patchkit::devgen::check_device_tables(&lib, &facts)?;
                     patchkit::row_layout::check(&lib, &a.root)?;
@@ -596,7 +597,7 @@ fn run(a: Args) -> Result<()> {
                     }
                     let mut files = patchkit::modgen::generate(&lib, &models, m.id())?;
                     files.extend(patchkit::devgen::generate(&lib, &facts, m.id())?);
-                    files.extend(patchkit::modgen::module_ids(&lib, m.id(), &stock)?);
+                    files.extend(patchkit::modgen::module_ids(&lib, m.id())?);
                     for (rel, text) in files {
                         emit(m.dir.join(rel), text)?;
                     }
@@ -811,14 +812,6 @@ plan.json {}",
                     id,
                     &m.manifest.module.needs_device,
                 )?;
-                // a declared default that takes a stock key combination is a warning: the module still packs
-                let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
-                let decls =
-                    patchkit::shortcut_decl::ShortcutDecls::parse(id, &m.manifest.shortcuts)?;
-                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
-                for w in decls.stock_warnings(&stock, &devices)? {
-                    eprintln!("warning: {w}");
-                }
             }
             let opts = patchkit::pack::PackOptions {
                 device: flag(rest, "--device"),
@@ -828,6 +821,7 @@ plan.json {}",
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
                 workbench: None,
+                known_manifests: vec![],
             };
             let packed = patchkit::pack::pack_module(&lib, id, &opts)?;
             let service = packed.dkm.role == patchkit::dkm::ROLE_SERVICE;
@@ -845,7 +839,9 @@ plan.json {}",
             // a default key binding that takes a stock key combination is a warning: the file is still written
             if let Some(m) = lib.get(id) {
                 let stock = patchkit::stock_keys::StockKeys::load(&a.root.join("devices"))?;
-                let devices = patchkit::shortcut_decl::target_devices(&m.manifest.module.ports);
+                let devices = patchkit::port::target_devices(
+                    m.manifest.module.ports.iter().map(String::as_str),
+                );
                 let bindings = patchkit::key_binding_stock::BindingKeys::of_file(&packed.bytes)?;
                 let check = patchkit::key_binding_stock::KeyBindingStock::new(&stock);
                 for w in check.warnings(id, &devices, &bindings)? {

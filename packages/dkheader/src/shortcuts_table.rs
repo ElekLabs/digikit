@@ -97,7 +97,7 @@ impl ActionItem {
     }
 
     /// Reads an item; `None` for a short slice, a label that is not printable text, an unknown kind or a nonzero reserved half word.
-    pub(crate) fn read(b: &[u8]) -> Option<ActionItem> {
+    pub fn read(b: &[u8]) -> Option<ActionItem> {
         let b: &[u8; ACTION_BYTES] = b.get(..ACTION_BYTES)?.try_into().ok()?;
         let item = ActionItem {
             id: u32_at(b, 0),
@@ -151,7 +151,8 @@ impl KeyBindingItem {
         out[10..12].copy_from_slice(&self.press.to_be_bytes());
     }
 
-    pub(crate) fn read(b: &[u8]) -> Option<KeyBindingItem> {
+    /// Reads an item; `None` for a short slice.
+    pub fn read(b: &[u8]) -> Option<KeyBindingItem> {
         let b = b.get(..KEY_BINDING_BYTES)?;
         Some(KeyBindingItem {
             action: u32_at(b, 0),
@@ -171,21 +172,33 @@ pub(crate) fn shortcut_item_ok(tg: u16, body: &[u8], g: usize) -> bool {
     }
 }
 
-/// The checked view of the shortcuts entries of a header.
+/// The checked view of the shortcuts entries: the items of `ACTIONS` and of `KEY_BINDINGS`, whole items one after the other.
 #[derive(Clone, Copy)]
 pub struct ShortcutsTable<'a> {
-    header: PackageHeader<'a>,
+    actions: &'a [u8],
+    key_bindings: &'a [u8],
 }
 
 impl<'a> ShortcutsTable<'a> {
+    /// The entries of a packed header.
     pub fn of(header: PackageHeader<'a>) -> ShortcutsTable<'a> {
-        ShortcutsTable { header }
+        let items = |t| header.items(t).map_or(&[][..], |e| e.1);
+        ShortcutsTable::from_items(items(tag::ACTIONS), items(tag::KEY_BINDINGS))
+    }
+
+    /// The items as bytes, from wherever they were copied (`CoreApi::header_items` gives a service the bytes of one tag): `actions` holds whole `ACTIONS` items and `key_bindings`
+    /// whole `KEY_BINDINGS` items; an empty slice is a tag the module does not carry.
+    pub fn from_items(actions: &'a [u8], key_bindings: &'a [u8]) -> ShortcutsTable<'a> {
+        ShortcutsTable {
+            actions,
+            key_bindings,
+        }
     }
 
     /// The `ACTIONS` items.
     pub fn actions(&self) -> impl Iterator<Item = ActionItem> + 'a {
-        let body = self.header.entry(tag::ACTIONS).map_or(&[][..], |e| e.1);
-        body.as_chunks::<ACTION_BYTES>()
+        self.actions
+            .as_chunks::<ACTION_BYTES>()
             .0
             .iter()
             .filter_map(|c| ActionItem::read(c))
@@ -193,11 +206,8 @@ impl<'a> ShortcutsTable<'a> {
 
     /// The `KEY_BINDINGS` items.
     pub fn key_bindings(&self) -> impl Iterator<Item = KeyBindingItem> + 'a {
-        let body = self
-            .header
-            .entry(tag::KEY_BINDINGS)
-            .map_or(&[][..], |e| e.1);
-        body.as_chunks::<KEY_BINDING_BYTES>()
+        self.key_bindings
+            .as_chunks::<KEY_BINDING_BYTES>()
             .0
             .iter()
             .filter_map(|c| KeyBindingItem::read(c))

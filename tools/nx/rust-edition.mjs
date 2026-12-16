@@ -52,10 +52,10 @@ const readFs = (d, name) => {
   return existsSync(p) ? readFileSync(p, 'utf8') : null;
 };
 
-/** rustfmt arguments for a staged file, cached per directory within one run. */
+/** rustfmt arguments for a file, cached per directory within one run. */
 export function rustfmtArgs(file) {
   const dir = dirname(file);
   if (!cache.has(dir)) cache.set(dir, resolve(dir, readFs));
   const { edition, configDir } = cache.get(dir);
-  return ['--edition', edition, ...(configDir ? ['--config-path', configDir] : []), '--emit', 'stdout'];
+  return ['--edition', edition, ...(configDir ? ['--config-path', configDir] : [])];
 }

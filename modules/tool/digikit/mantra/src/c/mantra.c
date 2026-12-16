@@ -3,7 +3,7 @@
 
 #include <dk/core/log.h>
 
-#include "generators/generators.h"
+#include "generators.h"
 #include "lanes.h"
 #include "workbench_descriptor.h"
 
@@ -111,7 +111,7 @@ void mantra_on_pass(void *arg, uint32_t event)
     lane l;
     if (track >= track_count || !(driven >> track & 1u) || !lanes_for_track(track, track_count, &l))
         return;
-    const generator *g = generators_find(l.generator);
+    const dk_generator_info *g = generators_find(l.generator);
     if (!g)
         return;
     uint32_t length = length_of(track);
@@ -119,7 +119,8 @@ void mantra_on_pass(void *arg, uint32_t event)
         return;
     for (uint32_t b = 0; b < GENERATOR_MASK_BYTES; ++b)
         mask_now[track][b] = next_mask[track][b];
-    generators_mask(g, &l.params, pass + 1u, length, next_mask[track]);
+    const int32_t values[4] = {(int32_t)l.params.density, (int32_t)l.params.variant, 0, 0};
+    generators_mask(g, values, pass + 1u, length, track, next_mask[track]);
     (void)dk_sequencer_shape_mask(sequencer, track, pass + 1u, next_mask[track]);
 }
 

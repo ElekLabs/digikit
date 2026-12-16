@@ -1,4 +1,4 @@
-/* Host driver for the lifecycle of digikit/mantra: the module's own C (mantra_module.c, mantra.c, lanes.c, the generators) over fake imports of the SDK. It checks what the module does
+/* Host driver for the lifecycle of digikit/mantra: the module's own C (mantra_module.c, mantra.c, lanes.c, the generators and the generated descriptor header) over fake imports of the SDK. It checks what the module does
  * with the sequencer service and the settings, with no firmware: a lane in the settings makes the module claim its track, the pass event makes it publish the next pass's mask (the
  * generator's, for those settings), a lane taken away releases the track. A UI timer callback runs as the UI module, not as mantra, so the fake service refuses the calls made from one (DK_E_CONTEXT, as the firmware does): the claim must come from the module's own tick. The fake
  * service has the contract of sdk/decl/imports/sequencer.toml: a claim is refused for a track the device lacks or another owner holds, a mask only for an owned track. Aborts on the first failure. */
@@ -8,9 +8,10 @@
 #include <string.h>
 
 #include <dk/core/module.h>
-#include <dk/platform/shortcuts.h>
+#include <dk/platform/actions.h>
+#include <dk/platform/key_bindings.h>
 
-#include "../src/c/generators/generators.h"
+#include "../src/c/generators.h"
 #include "../src/c/mantra_page.h"
 #include "../src/c/lanes.h"
 #include "../src/c/mantra.h"
@@ -53,28 +54,11 @@ int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
     timer_arg = arg;
     return 0;
 }
-int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);
 int32_t dk_workbench_register(dk_module_ctx *ctx, const uint8_t *d, uint32_t n)
 {
     (void)ctx;
     (void)d;
     (void)n;
-    return 0;
-}
-int32_t dk_shortcuts_open(dk_module_ctx *ctx, dk_shortcuts **out)
-{
-    (void)ctx;
-    *out = (dk_shortcuts *)1;
-    return 0;
-}
-int32_t dk_shortcuts_bind(dk_shortcuts *sc, const dk_shortcut_def *def, dk_shortcuts_action_fn *on,
-                          dk_shortcuts_action_fn *off, void *arg)
-{
-    (void)sc;
-    (void)def;
-    (void)on;
-    (void)off;
-    (void)arg;
     return 0;
 }
 uint32_t dk_device_track_count(void)
@@ -156,12 +140,44 @@ void mantra_page_open(void *arg, uint32_t index)
     (void)index;
 }
 
-/* ---- the fake settings: lane 1 drives `track` (1-based) with the generator `generator` at `density` */
+/* ---- the fake settings: the byte store behind the generated accessors of workbench_descriptor.h (the encoding is theirs and has its own checks). */
+struct dk_settings {
+    struct {
+        char key[16];
+        uint8_t bytes[4];
+        uint32_t len;
+        int used;
+    } entries[16];
+};
 static dk_settings settings;
 int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out)
 {
     (void)ctx;
     *out = &settings;
+    return 0;
+}
+int32_t dk_settings_get(dk_settings *s, const char *key, void *out, uint32_t cap)
+{
+    for (unsigned i = 0; i < 16; ++i) {
+        if (s->entries[i].used && strcmp(s->entries[i].key, key) == 0) {
+            assert(cap >= s->entries[i].len);
+            memcpy(out, s->entries[i].bytes, s->entries[i].len);
+            return (int32_t)s->entries[i].len;
+        }
+    }
+    return DK_E_NOT_FOUND;
+}
+int32_t dk_settings_put(dk_settings *s, const char *key, const void *value, uint32_t len)
+{
+    assert(len <= 4 && strlen(key) < 16);
+    unsigned at = 0;
+    while (at < 16 && s->entries[at].used && strcmp(s->entries[at].key, key) != 0)
+        ++at;
+    assert(at < 16);
+    strcpy(s->entries[at].key, key);
+    memcpy(s->entries[at].bytes, value, len);
+    s->entries[at].len = len;
+    s->entries[at].used = 1;
     return 0;
 }
 
@@ -203,9 +219,9 @@ static void ui_passes(uint32_t n)
 
 static void lane_one(uint32_t track, uint32_t generator, uint32_t density)
 {
-    settings.track[0] = (int32_t)track;
-    settings.gen[0] = (uint8_t)generator;
-    settings.dens[0] = (int32_t)density;
+    assert(wb_setting_track1_put(&settings, (int32_t)track) == DK_OK);
+    assert(wb_setting_gen1_put(&settings, (uint8_t)generator) == DK_OK);
+    assert(wb_setting_dens1_put(&settings, (int32_t)density) == DK_OK);
 }
 
 static void a_lane_in_the_settings_makes_the_module_claim_its_track_without_any_page_or_timer(void)
@@ -233,8 +249,8 @@ static void the_pass_event_publishes_the_generators_mask_for_the_next_pass(void)
     const uint32_t pass = 5;
     tell_pass(pass, 0u);
     uint8_t want[GENERATOR_MASK_BYTES];
-    const generator_params params = {4, 0};
-    generators_mask(generators_find(GENERATOR_GRAVITY), &params, pass + 1u, 16, want);
+    const int32_t values[4] = {4, 0, 0, 0};
+    generators_mask(generators_find(GENERATOR_GRAVITY), values, pass + 1u, 16, 0, want);
     assert(mask_calls == 1 && mask_track == 0 && mask_pass == pass + 1u);
     assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0);
     /* gravity at density 4 rests steps: the mask is no all-steps mask */
@@ -249,15 +265,15 @@ static void the_mask_is_made_for_the_length_the_firmware_gives_each_pass(void)
     lane_one(1, GENERATOR_GRAVITY, 4);
     load();
     ui_passes(1);
-    const generator_params params = {4, 0};
+    const int32_t values[4] = {4, 0, 0, 0};
     uint8_t want[GENERATOR_MASK_BYTES];
     track_steps = 12;
     tell_pass(5u, 0u);
-    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 6, 12, want);
+    generators_mask(generators_find(GENERATOR_GRAVITY), values, 6, 12, 0, want);
     assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0 && "the length of this pass");
     track_steps = 64;
     tell_pass(6u, 0u);
-    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 7, 64, want);
+    generators_mask(generators_find(GENERATOR_GRAVITY), values, 7, 64, 0, want);
     assert(memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0 && "read again in the next pass");
     assert(length_asked == 2);
 }
@@ -271,9 +287,9 @@ static void a_device_without_a_track_length_gets_sixteen_steps(void)
     track_result = DK_E_NOT_FOUND;
     track_steps = 40; /* not read: the call failed */
     tell_pass(5u, 0u);
-    const generator_params params = {4, 0};
+    const int32_t values[4] = {4, 0, 0, 0};
     uint8_t want[GENERATOR_MASK_BYTES];
-    generators_mask(generators_find(GENERATOR_GRAVITY), &params, 6, 16, want);
+    generators_mask(generators_find(GENERATOR_GRAVITY), values, 6, 16, 0, want);
     assert(mask_calls == 1 && memcmp(mask_seen, want, GENERATOR_MASK_BYTES) == 0);
 }
 

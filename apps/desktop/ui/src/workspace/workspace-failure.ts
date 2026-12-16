@@ -1,4 +1,5 @@
 import { WorkspaceMountError } from '@digi/workbench-core/host/workspace.ts';
+import { errorText } from '@digi/error-text';
 
 /** A failed start or save, as a notice: its message and the action the user can take. */
 export interface WorkspaceFailure {
@@ -12,8 +13,11 @@ export interface WorkspaceFailure {
 
 /** The start was refused by the load; `reason` is the controller's text (what the Log has in full). */
 export class StartRefused extends Error {
-  constructor(readonly reason: string | undefined) {
+  readonly reason: string | undefined;
+
+  constructor(reason: string | undefined) {
     super('Start failed. See the Log.');
+    this.reason = reason;
   }
 }
 
@@ -40,7 +44,7 @@ export function startFailure(error: unknown): WorkspaceFailure {
       return { message: 'Firmware changed since this workspace was saved.', action: 'use-current-firmware' };
     return { message: `Start failed.${shortReason(error.reason)}` };
   }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   return error instanceof WorkspaceMountError && error.kind === 'firmware-missing'
     ? { message, action: 'locate-firmware' }
     : { message };
@@ -54,6 +58,6 @@ function shortReason(reason: string | undefined): string {
 
 /** A failed save: one short sentence, with the reason when it is short (the Log has all of it). */
 export function saveFailure(error: unknown): WorkspaceFailure {
-  const short = shortReason(error instanceof Error ? error.message : String(error)).replace(' See the Log.', '');
+  const short = shortReason(errorText(error)).replace(' See the Log.', '');
   return { message: `Workspace not saved.${short}` };
 }

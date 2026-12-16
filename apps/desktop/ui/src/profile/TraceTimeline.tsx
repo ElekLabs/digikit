@@ -15,13 +15,19 @@ import {
   zoomTraceView,
   type TraceView,
 } from './trace-timeline';
+import { errorText } from '@digi/error-text';
 import './trace-timeline.css';
 
 const LANE_HEIGHT = 28;
 const MAX_VISIBLE_LANES = 9;
 const BAR_INSET = 5;
-const LANE_COLORS = ['--amber', '--teal', '--ok', '--ink-2'];
-const laneColor = (index: number) => LANE_COLORS[index % LANE_COLORS.length];
+const LANE_COLORS = ['--amber', '--teal', '--ok', '--ink-2'] as const;
+// The colour cycles by lane index; the tuple type makes every slot a known colour.
+const laneColor = (index: number) => {
+  const color = LANE_COLORS[index % LANE_COLORS.length];
+  if (color === undefined) throw new Error(`trace timeline: no colour for lane ${index}`);
+  return color;
+};
 
 type TraceModel = ReturnType<typeof traceTimeline>;
 
@@ -277,7 +283,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
         resolution: Math.min(2, window.devicePixelRatio),
       });
     } catch (error) {
-      if (!disposed) setRenderError(error instanceof Error ? error.message : String(error));
+      if (!disposed) setRenderError(errorText(error));
       return;
     }
     if (disposed) {
@@ -312,10 +318,11 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
       }
       graphic.stroke({ color: grid, width: 1, alpha: 0.25 });
 
-      for (let i = first; i < last; i++) {
+      for (const [offset, lane] of props.model.lanes.slice(first, last).entries()) {
+        const i = first + offset;
         const y = i * LANE_HEIGHT - top;
         const color = styles.getPropertyValue(laneColor(i)).trim() || '#f3b52c';
-        for (const bar of traceBars(props.model.lanes[i], range, width)) {
+        for (const bar of traceBars(lane, range, width)) {
           graphic.rect(bar.left, y + BAR_INSET, bar.width, LANE_HEIGHT - BAR_INSET * 2);
         }
         graphic.fill({ color, alpha: 0.74 });
@@ -339,7 +346,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
           draw();
           setRenderError('');
         } catch (error) {
-          setRenderError(error instanceof Error ? error.message : String(error));
+          setRenderError(errorText(error));
         }
       });
     };

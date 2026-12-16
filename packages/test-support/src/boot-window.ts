@@ -4,6 +4,7 @@ import { parse as parseToml } from 'smol-toml';
 import { repoRoot, type Device } from './firmware-inputs.ts';
 import type { Clock } from './emulated-clock.ts';
 import { readWord, type ReadMemory } from './guest-memory.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The boot window (docs/TESTING.md "The boot window"): a device whose firmware ends its boot with a ConfirmWindow (a title and "PRESS Y/N TO CLOSE") has it on top of the view stack.
@@ -203,7 +204,7 @@ export async function readTopView(read: ReadMemory, facts: BootWindowFacts): Pro
       titleBytes: await read(title, Math.max(facts.title.length + 1, 40)),
     });
   } catch (error) {
-    return { kind: 'unknown', why: error instanceof Error ? error.message : String(error) };
+    return { kind: 'unknown', why: errorText(error) };
   }
 }
 
@@ -249,15 +250,26 @@ function menuField(struct: string, field: string): number {
   return f.off;
 }
 
-/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
-export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+/** The stock menu on top of the view stack (such as SETTINGS): its item count and selected row (`Menu +0x10`). Throws on an empty stack. */
+export async function readTopMenu(
+  read: ReadMemory,
+  facts: ViewStackFacts,
+): Promise<{ items: number; selected: number }> {
   const [top] = await readViewStack(read, facts);
   if (!top) throw new Error('the view stack is empty');
   const word = readWord(read);
   const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
   const begin = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_begin'));
   const end = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_end'));
-  return (end - begin) / MENU_ITEM_BYTES;
+  return {
+    items: (end - begin) / MENU_ITEM_BYTES,
+    selected: await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected')),
+  };
+}
+
+/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
+export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  return (await readTopMenu(read, facts)).items;
 }
 
 /** Is the bottom view of the firmware's view stack the MainScreenView (the main screen is reached; overlays may sit above it)? undefined when a read fails: read again. */

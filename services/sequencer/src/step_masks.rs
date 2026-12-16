@@ -21,12 +21,16 @@ struct Mask {
     /// The pass number the mask is for (the pending mask) or came in force at (the mask in force).
     pass: u32,
     bits: [u8; MASK_BYTES],
+    /// The step-list count of the track when the mask was published (1 to 128), 0 for a track with no list. The builder's step runs to the track length, not the list count, so the bit index is
+    /// `step % list`, the position in the pass, as the firmware's builder reduces it. When the count does not divide the length, the position restarts where the step wraps, as it does in the firmware.
+    list: u8,
 }
 
 const NONE: Mask = Mask {
     held: false,
     pass: 0,
     bits: [0; MASK_BYTES],
+    list: 0,
 };
 
 struct Table {
@@ -45,7 +49,7 @@ impl Table {
         }
     }
 
-    fn publish(&mut self, track: usize, pass: u32, bits: [u8; MASK_BYTES]) {
+    fn publish(&mut self, track: usize, pass: u32, bits: [u8; MASK_BYTES], list: u8) {
         let pass = PassNumber::of(pass);
         if track < TRACKS {
             // A module publishes the mask of pass N + 1 as soon as it hears pass N begin, which can be before the interrupt has built the first trig of N (and so before `admits` took
@@ -60,6 +64,7 @@ impl Table {
                 held: true,
                 pass,
                 bits,
+                list,
             };
         }
     }
@@ -79,6 +84,11 @@ impl Table {
             self.late[track] = self.late[track].wrapping_add(1);
         }
         let mask = &self.in_force[track];
+        let step = if mask.list == 0 {
+            step
+        } else {
+            step % u32::from(mask.list)
+        };
         !mask.held || step >= STEPS || mask.bits[(step / 8) as usize] >> (step % 8) & 1 != 0
     }
 
@@ -97,9 +107,9 @@ pub struct StepMasks;
 
 impl StepMasks {
     /// `mask` is the step mask of `track` for pass `pass`: it takes its place when the track's pass counter reaches `pass`. Replaces an earlier mask not yet in force. Only the owner of the
-    /// track calls it (the service checks `TrackOwners`).
-    pub fn publish<C: CoreApi>(core: &C, track: u32, pass: u32, mask: [u8; MASK_BYTES]) {
-        DKRT_SEQ_MASKS.with(core, |t| t.publish(track as usize, pass, mask));
+    /// track calls it (the service checks `TrackOwners`). `list` is the step-list count of the track at this moment (task context), 0 for none: the mask indexes `step % list` while it is in force.
+    pub fn publish<C: CoreApi>(core: &C, track: u32, pass: u32, mask: [u8; MASK_BYTES], list: u8) {
+        DKRT_SEQ_MASKS.with(core, |t| t.publish(track as usize, pass, mask, list));
     }
 
     /// Whether the trig of `track` at `step` plays in pass `pass`: one masked section, no owner, no allocation. The interrupt calls it.

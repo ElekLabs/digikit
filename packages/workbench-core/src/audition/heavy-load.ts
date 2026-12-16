@@ -4,6 +4,7 @@
 import type { Clock } from '@digi/dk-session';
 import { PollTimeout } from '@digi/dk-session';
 import type { HeapSummary, HeapWatch } from './heavy-heap.ts';
+import { errorText } from '@digi/error-text';
 
 export type StepOutcome = 'pass' | 'fail' | 'stall';
 
@@ -99,7 +100,7 @@ export class HeavyLoad {
       detail = done ?? undefined;
     } catch (caught) {
       outcome = isStall(caught) ? 'stall' : 'fail';
-      error = caught instanceof Error ? caught.message : String(caught);
+      error = errorText(caught);
     } finally {
       bound.cancel();
     }

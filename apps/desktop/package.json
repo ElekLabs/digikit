@@ -19,6 +19,7 @@
     "@types/node": "22.15.0"
   },
   "dependencies": {
+    "@digi/error-text": "workspace:*",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@tauri-apps/api": "2.12.1",

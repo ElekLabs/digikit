@@ -21,6 +21,18 @@ it('draws the page widgets inside their bounds', () => {
   runHostC('sdk/tests/page/widgets.c');
 }, 40_000);
 
+it('draws the parameter row cell by cell, with the selection and the range of each draw', () => {
+  runHostC('sdk/tests/page/param_row.c');
+}, 40_000);
+
+it('decides what the drawn components show at their limits', () => {
+  runHostC('sdk/tests/page/components.c');
+}, 40_000);
+
+it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and draws inside them', () => {
+  runHostC('sdk/tests/ui/layout.c');
+}, 40_000);
+
 it('draws and clips the sample view', () => {
   runHostC('sdk/tests/sample/view.c');
 }, 40_000);

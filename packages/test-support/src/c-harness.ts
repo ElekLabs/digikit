@@ -7,14 +7,14 @@ import { repoRoot } from './firmware-inputs.ts';
 
 /** How a host C program is built: the owner's sources, include paths and defines. Relative paths resolve against the repository root. */
 export interface CHarnessOptions {
-  sources: string[];
-  includes?: string[];
+  sources: readonly string[];
+  includes?: readonly string[];
   /** `NAME` or `NAME=value`, without `-D`. */
-  defines?: string[];
+  defines?: readonly string[];
   /** The language standard; `null` leaves the compiler default. */
   std?: string | null;
   /** The warning flags; the default is `-Wall -Wextra -Werror`. */
-  warnings?: string[];
+  warnings?: readonly string[];
   optimize?: string;
 }
 

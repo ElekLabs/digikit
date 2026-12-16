@@ -1,14 +1,14 @@
-import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expect, test } from 'vitest';
+import { overlayAt } from './overlay-screen.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { POSITION, SHOT_TRACK, secondPageRig, tap } from './second-page-rig.ts';
+import { POSITION, SHOT_TRACK, onScreen, secondPageRig } from './second-page-rig.ts';
 
 // An LFO whose destination is a wave page parameter of a SHOT track moves that parameter and not another. The wave page's codes are the codes of
 // SHOT's own parameter rows (the page binds START and END, which the first page holds too), so the LFO's destination list and the CC mapping, both keyed by code, need no change
-// (finding 200; statically the rows are in the table: `ck_native` refuses a binding to a parameter the machine does not own). Only the firmware shows that the LFO reaches the
+// (finding 208; statically the rows are in the table: `ck_native` refuses a binding to a parameter the machine does not own). Only the firmware shows that the LFO reaches the
 // word. Written, not run: the destination is chosen by the LFO's DEST control (CC 105 of LFO 1, the array index of the destination word, and DEPTH CC 109; services/lfo/tests/shapes/lfo-rig.ts).
 
 // the index of a knob position's word in the Sound array (the formula of `storedKnobWord`)
@@ -24,8 +24,7 @@ describeOn('st', 'SHOT wave page parameter as an LFO destination on the Syntakt'
   // LFO writes are not in devices/syntakt.toml). Needs the Syntakt's own LFO destination path (ModDestListView, finding 177) before it can run.
   test.skip('an LFO on START moves START and leaves PLAY', async () => {
     await withShot([SHOT_TRACK], async ({ rt, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (s) => overlayAt(s) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
       const start0 = await word(SHOT_TRACK, POSITION.start);
       const play0 = await word(SHOT_TRACK, POSITION.play);
       // LFO 1 of the selected track: DEST = the index of START's word in the Sound array, DEPTH full

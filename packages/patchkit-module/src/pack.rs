@@ -19,6 +19,9 @@ pub struct PackOptions {
     pub ports: Option<std::result::Result<crate::port::Registry, String>>,
     /// What the module's Workbench declaration adds, for a module that has no folder to read it from (a package in memory: `wasm::workbench_files`).
     pub workbench: Option<WorkbenchPart>,
+    /// The `module.toml` texts of modules that are not in the library but that the module may `requires` (the browser packs from a library of the one module and reads the
+    /// firmware's platform modules from the repository's side of the build). See `platform_needs::KnownModules`.
+    pub known_manifests: Vec<String>,
 }
 
 /// The parts of a Workbench declaration that a pack needs besides the compiled objects: the runtime it asks for and its descriptor bytes.
@@ -461,10 +464,19 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         &crate::dkm::Declared {
             service_imports: &m.manifest.service_imports,
             runtime_floor,
-            platform_requires: &platform_requires(lib, m),
+            platform_requires: &crate::platform_needs::KnownModules::new(lib, &o.known_manifests)?
+                .platform_needs(m)?,
         },
     )?;
     let dkm = crate::dkm::Dkm::parse(&bytes)?;
+    // the default key bindings must be bindable on every device the module is for, whichever path packs (the CLI, the browser, a card build)
+    let devices = crate::port::target_devices(m.manifest.module.ports.iter().map(String::as_str));
+    crate::key_binding_stock::KeyBindingStock::new(&crate::stock_keys::StockKeys::embedded())
+        .check(
+            &devices,
+            &crate::key_binding_stock::BindingKeys::of_dkm(&dkm)?,
+        )
+        .map_err(|e| err!("{id}: {e}"))?;
     Ok(Packed {
         bytes,
         dkm,
@@ -476,27 +488,6 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
             .map(|p| p.source_sha256.clone()),
         dsp: dsp_obj,
     })
-}
-
-/// The ids a module `requires` that are platform modules of the image (`category = "core"`, `role = "adapter"`): each is a platform need of the file, which the image's
-/// `platform_set` meets. The other `requires` order a build and are no need of the file. A service file's `requires` are not packed as needs yet: the images carry no `platform_set`
-/// until `patchkit apply` writes it (the tables lane), and every service of the repository requires a platform module, so each would be refused by every image.
-fn platform_requires(lib: &Library, m: &crate::module::Module) -> Vec<String> {
-    if m.manifest.module.role == Some(crate::module::ModuleRole::Service) {
-        return Vec::new();
-    }
-    m.manifest
-        .module
-        .requires
-        .iter()
-        .filter(|id| {
-            lib.get(id).is_some_and(|r| {
-                r.manifest.module.category == "core"
-                    && r.manifest.module.role == Some(crate::module::ModuleRole::Adapter)
-            })
-        })
-        .cloned()
-        .collect()
 }
 
 #[cfg(test)]
@@ -667,6 +658,14 @@ mod tests {
             Ok(_) => panic!("the module must be refused"),
             Err(e) => e.0,
         }
+    }
+
+    /// A module that requires an id no pack knows is refused with the module and the id, instead of losing the need without a word.
+    #[test]
+    fn a_requires_that_is_no_known_module_is_refused() {
+        let lib = library("requires = [\"core/nowhere\"]\n", &[("cf", "a.dko.json")]);
+        let e = refused(&lib, None);
+        assert!(e.contains("test/pk") && e.contains("core/nowhere"), "{e}");
     }
 
     #[test]

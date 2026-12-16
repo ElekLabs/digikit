@@ -167,6 +167,55 @@ codegen = false
 doc = "The vtable pointer that the ProgressWindow constructor (0x401196c4 on DT2 1.17) stores at +0 of its object; the anchor is that vtable. A device test recognises the \"VERIFYING FILE SYSTEM...\" view by it (the [ui.boot_window] progress_vptr fact of the device file)."
 
 [[fn]]
+name = "cf.window.fn.popup_text_ctor"
+cpu = "cf"
+sig = "void (u8 *this, const u32 *text)"
+rule = { kind = "cf_func", hash = "236d91c53950a37e07e9a2c58472e7f3", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/ui"]
+doc = "`PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5)."
+
+[[struct]]
+name = "cf.window.struct.PopupWindow"
+size = 0xa0
+fields = [
+  { name = "countdown", off = 0x60, type = "u32" },
+]
+mark = "D"
+users = ["core/ui"]
+doc = "PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1)."
+
+[[fn]]
+name = "cf.window.fn.progress_ctor"
+cpu = "cf"
+sig = "void (u8 *this, const char *title)"
+rule = { kind = "cf_func", hash = "7397a868cd0e5f31adde276fb9c248cf", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/ui"]
+doc = "`ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager)."
+
+[[fn]]
+name = "cf.window.fn.progress_set"
+cpu = "cf"
+sig = "void (u8 *this, i32 value, i32 max)"
+rule = { kind = "cf_func", hash = "a186419ce2934a8ada9e73295af87e77", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/ui"]
+doc = "`ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt."
+
+[[struct]]
+name = "cf.window.struct.ProgressWindow"
+size = 0x88
+fields = [
+  { name = "value", off = 0x6c, type = "u32" },
+  { name = "max", off = 0x70, type = "u32" },
+  { name = "indeterminate", off = 0x74, type = "u8" },
+]
+mark = "D"
+users = ["core/ui"]
+doc = "ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui)."
+
+[[fn]]
 name = "cf.window.fn.name_ctor"
 cpu = "cf"
 sig = "void (u8 *this, const u32 *prompt, const u32 *initial, i32 number, i32 maxlen, u8 show_number, const u32 *number_fmt, const std_function *done)"

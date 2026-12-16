@@ -473,6 +473,16 @@
         },
         {
           "claims": {
+            "param_rows": 1
+          },
+          "dsp": null,
+          "generic": false,
+          "kind": 7,
+          "len": 84,
+          "name": "param_v2"
+        },
+        {
+          "claims": {
             "types": 1,
             "voice_rows": 1
           },
@@ -518,7 +528,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.12.1"
+      "version": "0.13.2"
     },
     {
       "hash": "0xf4bd82be",
@@ -547,35 +557,10 @@
     {
       "hash": "0xcc015000",
       "manifest": "services/shortcuts/dks/module.toml",
-      "pools": [
-        {
-          "aggregate": "sum",
-          "draws_from": null,
-          "hash": "0x1b1cc8c3",
-          "id": "shortcuts.bindings",
-          "label": "KEYS",
-          "limit": "profile:shortcut_bindings",
-          "limit_kind": "budget",
-          "name": "bindings",
-          "scale": null,
-          "title": "key bindings",
-          "unit": "bindings"
-        }
-      ],
-      "records": [
-        {
-          "claims": {
-            "bindings": 1
-          },
-          "dsp": null,
-          "generic": false,
-          "kind": 1,
-          "len": 60,
-          "name": "shortcut"
-        }
-      ],
+      "pools": [],
+      "records": [],
       "service": "shortcuts",
-      "version": "0.11.1"
+      "version": "0.12.0"
     }
   ],
   "tables": [

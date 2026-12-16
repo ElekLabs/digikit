@@ -318,13 +318,12 @@ fn table_with_needs(
         record_kind_needs(&mut needs, &kinds);
     }
     needs.extend_from_slice(&local.needs);
-    // default key bindings tie the module to the input service, softly: it loads without it. After the manifest's needs, so a hard need of the same service (`extra_services`)
-    // stays the one entry of it and wins.
-    if let Some(n) = shortcuts
-        .input_need()
-        .filter(|n| !needs.iter().any(|x| x.service == n.service))
-    {
-        needs.push(n);
+    // default key bindings tie the module to the input service: a hard need, since nothing else brings it. One entry per service; a need of the manifest's is made hard.
+    if let Some(n) = shortcuts.input_need() {
+        match needs.iter_mut().find(|x| x.service == n.service) {
+            Some(x) => x.hard = true,
+            None => needs.push(n),
+        }
     }
     // the owner of a payload is a hard need: the file cannot load without the service that installs its body
     for p in payloads {

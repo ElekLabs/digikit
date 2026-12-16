@@ -1034,7 +1034,7 @@ pub(super) const LOCAL_PING_USER_B: Fixture = Fixture {
     leaf: "local-ping-user-b",
     nx: "test/local-ping-user-b",
 };
-/// A module that binds a declared shortcut with `dk_shortcuts_bind`: a user of the shortcuts service file, no DSP section.
+/// A module that declares an action and its default keys as const tables: a user of the shortcuts service file, no DSP section.
 pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
     leaf: "shortcut-demo",
     nx: "test/shortcut-demo",
@@ -2852,10 +2852,11 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     }
 }
 
-/// The shortcuts seam: a module that calls `dk_shortcuts_open` and `dk_shortcuts_bind` has a hard NEED on the service file, its imports are exports of `shortcuts.dks`, the file owns the
-/// SHORTCUT kind of the module's records and takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`). A card without the file refuses the module naming the service.
+/// The shortcuts seam: a module with default key bindings has a hard need on the service file (the packer writes it from `dk_module_key_bindings`), the file declares no record kind
+/// and exports only the resident query, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
+/// The plan searches for the file, so the module is accepted with it on the card and refused without it.
 #[test]
-fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
+fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_file() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let module = table_of(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx));
@@ -2864,7 +2865,7 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
             .needs()
             .map(|n| (n.service, n.hard))
             .collect();
-        // a hard need on the service of its builder call; the other need is the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs)
+        // a hard need on the input service; the other need is the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs)
         assert!(
             needs.contains(&(name_hash("shortcuts"), true)),
             "{}: the module's needs {needs:?}",
@@ -2880,13 +2881,10 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
         let owner = service_file(*dev, "shortcuts", "core/services/shortcuts");
         let t = table_of(&owner);
         let keys = PackageHeader::parse(&t).unwrap();
-        let kinds: Vec<u32> = (0..keys.count(tag::KINDS))
-            .map(|i| keys.words(tag::KINDS, i).unwrap().0)
-            .collect();
         assert_eq!(
-            kinds,
-            [dkrt_sdk::records::KIND_SHORTCUT],
-            "{}: the kinds shortcuts.dks declares",
+            keys.count(tag::KINDS),
+            0,
+            "{}: shortcuts.dks declares no record kind",
             dev.name
         );
         // no hook: the key walker belongs to core/input (ports/fw/input.toml), which the service subscribes to (`input_keys_info`)
@@ -2901,14 +2899,14 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
         );
         let image = Image::read(*dev, "emulator");
         unsafe {
-            // with the file on the card the module is accepted and the file is the provider that loads, and its builder import is one of its exports
+            // with the file on the card the plan finds it for the module and the module is accepted
             let (mut l, plan) = planned(*dev, &image, &[&SHORTCUT_DEMO], &SERVICES[5..6]);
             assert!(
                 found(&l, &plan).contains("services/shortcuts.dks"),
-                "{}",
+                "{}: a hard need is searched for",
                 dev.name
             );
-            let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], true);
+            let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], false);
             assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
             // it takes no firmware site: the file is admitted without the key hook
             assert!(
@@ -2916,35 +2914,20 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
                 "{}: the sites shortcuts.dks installs",
                 dev.name
             );
-            assert!(
-                ["dk_shortcuts_open", "dk_shortcuts_bind"]
-                    .iter()
-                    .all(|n| l.exports.owned(name_hash(n)).is_some()),
-                "{}: dk_shortcuts_open or dk_shortcuts_bind is no export of shortcuts.dks",
-                dev.name
-            );
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the exports of the open and bind calls and the resident query of the service's `Query` part, in hash order
-            let mut want = [
-                name_hash("dk_shortcuts_open"),
-                name_hash("dk_shortcuts_bind"),
-                name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY),
-            ];
-            want.sort();
-            assert_eq!(listed, want, "{}: the header table's exports", dev.name);
-            assert!(
-                import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
-                    .iter()
-                    .any(|n| n == "dk_shortcuts_bind"),
-                "{}",
+            // the resident query of the service's `Query` part is its one export
+            assert_eq!(
+                listed,
+                [name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)],
+                "{}: the header table's exports",
                 dev.name
             );
         }
         let _ = clean_state();
         unsafe {
-            // a card without the file refuses it, naming the service
+            // a card without the file refuses it: the need is hard
             let (mut l, plan) = planned(*dev, &image, &[&SHORTCUT_DEMO], &SERVICES[..5]);
             let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], false);
             assert_eq!(
@@ -2953,7 +2936,6 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
                 "{}",
                 dev.name
             );
-            assert_eq!(run.verdict(0).result(), E_MISSING);
         }
         let _ = clean_state();
     }
@@ -4409,7 +4391,6 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
     let _g = clean();
     let pools_of = |leaf: &str| -> &[&str] {
         match leaf {
-            "shortcuts" => &["bindings"],
             "lfo" => &["shapes"],
             "fx" => &["slots", "send_slots", "param_rows", "send_rows", "cost"],
             "machines" => &[

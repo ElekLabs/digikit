@@ -11,7 +11,8 @@ and the device profiles (`devices/*.toml`).
 | `decl/` | The contract spec, one TOML file per concern (below): the runtime version, the imports with their `service`, `since` and `context`, machine and effect layouts, log kinds, protocol numbers, limits, settings. | yes |
 | `include/dk/core/` | The module contract: `<dk/core/module.h>` (`dk_module_def`, `dk_module_ctx` and the prototypes of every import), `<dk/core/log.h>`, `<dk/core/mem.h>`, `<dk/core/time.h>` (the runtime services), `<dk/core/trace.h>` (trace marks), `<dk/core/bytes.h>` (big-endian 32-bit access, header only), `<dk/core/text.h>` (bounded text: length, copy, equal, append, concatenate, number text, truncation, size and time text), `<dk/core/path.h>` (join, parent, leaf) and `<dk/core/status.h>` (the `DK_E_*` status codes; generated, do not edit). No device access. | `module.h`, `log.h`, `mem.h`, `time.h`, `trace.h`, `bytes.h`, `text.h`, `path.h` yes; `status.h` no |
 | `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `param.h` (read and write a machine parameter from a `dk_machine_param_on_click` callback), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
-| `include/dk/page/` | Pages: `page.h` (the frame and event of a canvas page, the page flags) and `widgets.h` (small page widgets). | yes |
+| `include/dk/page/` | Pages: `page.h` (the frame and event of a canvas page, the page flags). | yes |
+| `include/dk/ui/` | The design system in tiers: `metrics/`, `widgets/`, `components/`, `layout/`, `screens/`, `stock/`, and `dk/ui.h` including them (docs/design/design-system.md). | yes |
 | `include/dk/chooser/` | The slot list chooser (`chooser.h`) and its pure functions of row sort order and pool row text (`logic.h`). | yes |
 | `include/dk/settings/` | `page.h`: a saved settings page from a table of fields (bool, int, enum). | yes |
 | `include/dk/sample/` | Sample components: `pool.h` (per-module stereo sample pool), `view.h` (waveform drawing for native pages) and `picker.h` (on-device sample picker for a 16-entry pool). | yes |
@@ -94,8 +95,27 @@ callback argument. A new builder call is an `[[import]]` and the `build::*` func
 - The naming rules (`dk_<area>_<verb>`, `ctx` and `arg`, `_fn` callback types) are in [docs/plans/sdk.md](../docs/plans/sdk.md) section 10.
 
 The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `platform/host.h`, `settings.h`, `files.h`, `io.h`, `hash32.h`,
-`intro.h`, `param.h`, `samples.h`, `shortcuts.h`, `ui.h`, `input.h`, `usb_bulk.h`, `dsp_link.h` and `debug.h`, and `page/page.h` for canvas pages. The logical key names
+`intro.h`, `param.h`, `samples.h`, `ui.h`, `input.h`, `usb_bulk.h`, `dsp_link.h` and `debug.h`, and `page/page.h` for canvas pages. The logical key names
 (`DK_KEY_TRK`, `DK_KEY_TRIG(n)`, type `dk_key`) are in the generated `gen/keys.h`: `patchkit gen` writes them from `[input.keys]` of the device files.
+
+Actions and their default keys are not calls: a module exports two const tables, and the shortcuts service binds them when the module loads. `platform/actions.h` declares `dk_module_actions`
+(an action: id, label, trigger callbacks `on`/`off` or a value range) and `platform/key_bindings.h` declares `dk_module_key_bindings` (the keys of an action: a hold key and a press key or key group):
+
+```c
+static void open_page(void *arg, uint32_t index) { /* ... */ }
+
+const dk_action_def dk_module_actions[] = {
+    {.size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page", .kind = DK_ACTION_TRIGGER, .on = open_page},
+};
+const uint32_t dk_module_actions_count = 1;
+
+const dk_key_binding_def dk_module_key_bindings[] = {
+    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+};
+const uint32_t dk_module_key_bindings_count = 1;
+```
+
+`index` is 0 for a single key and the place of the pressed key for a key group (`DK_KEYGROUP_TRACK`). `module.toml` has no shortcut section (`[[shortcut]]` is refused). A module with default key bindings has a hard need on the `shortcuts` service (patchkit writes it): it loads with it.
 
 ## DspHost v1
 

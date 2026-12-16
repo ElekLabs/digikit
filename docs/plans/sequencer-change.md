@@ -60,8 +60,8 @@ Stock offers A:B conditions and a step probability (the A:B maximum is not print
 | every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
-| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]** |
-| generate a trig on an empty step | Create | event alloc and schedule | later |
+| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work (service shape 2.9, step 4) |
+| generate a trig on an empty step | Create | event alloc and schedule | later; also needs a declared capability **[O]**, same as Repeat |
 
 A gate runs at the call site before any event exists, so it shares `Verdict::Skip` with Silence. Silence stays first and wins: a silenced track never reaches a rule.
 
@@ -220,13 +220,15 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 
 - **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
 - **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
-- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt's record (0x499 bytes) has no located field **[O]**: until it is found, the call returns `E_NOT_FOUND` there and mantra uses 16, noted in docs/HARDWARE-CHECKS.md.
+- **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt 1.42 is located (finding 196 section 15) and the service reads it (2026-12-16); its device test counts the step counter against the answer. One rule on all three devices: the previous pattern while the track's flag byte is positive, else the live one (finding 196 section 15). Mantra's 16-step fallback is reached only when the call answers `E_NOT_FOUND` (a host build, or a port without the values) or `E_BUSY` (no live pattern yet); on the three devices the call answers before the first play.
+- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
+- **Correction (2026-12-16):** the builder's step runs to the track length while the list is the pass, so the mask is indexed by `step % list count`, as the firmware's builder does; the service keeps the count beside each published mask (finding 196 section 5).
 
-### 12.2 Generated descriptor header for host tests (alongside)
+### 12.2 Generated descriptor header for host tests (done, 2026-12-16)
 
-`workbench_descriptor.h` is the last generated file hand-copied into mantra's host tests: patchkit writes it only into a build's temporary folder. Patchkit writes it as a tracked generated file with a freshness check, and the host test includes it. About half a day.
+`workbench_descriptor.h` was the last generated file hand-copied into mantra's host tests. Patchkit now also writes it, and the generators' C (12.9), as tracked files in the module's `workbench/gen/`, the way it already writes `settings.ts`: `patchkit workbench-ts MODDIR --write`, with `--check` as the module's `workbench-ts-check` target (so a stale file fails the merge gate). That is the choice the repo already makes for `module_ids.h` (a tracked file, a freshness check, host tests that need no build); the build itself still generates the same text into its temporary folder, so a stale tracked file cannot change a build. The host lifecycle test includes the real header over a fake byte store behind `dk_settings_get` and `dk_settings_put`; `tests/host/workbench_descriptor.h` is gone. The two other modules with a `workbench.toml` (bootscreen, settings-a) get the tracked header too; nothing reads it there.
 
 ### 12.3 Every voice track, each off by default
 
@@ -248,7 +250,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 
 Like stock Euclid mode, the trig keys show the pattern a track will actually play. While a generator's parameters are being edited, the LEDs update as an encoder turns; steps the mask rests show dim or off. The playhead keeps advancing over them as it does today (Em, 2026-12-14): the firmware lights the playhead step separately from the trig bits (0x400f5600 and `FUN_4003094a`, section 8.1), so the hook changes only the colour of rested trig steps and never the playhead.
 - A rested step is a step with a programmed trig that mantra does not play on this pass. Today the LEDs show programmed trigs only, so a rested step lights like a playing one.
-- **Route:** a hook at the per-key LED setter of the grid refresh (DT2 about 0x40070384, exact site **[O]**; DN2 and Syntakt refresh paths **[O]**) takes mantra's mask through the sequencer service and passes another colour for rested steps.
+- **Route:** a hook at the per-key LED setter of the grid refresh (sites for all three devices in [finding 205](../findings/205-trig-leds-and-trig-writes.md), **[D]**: read once, not yet tried on the emulator) takes mantra's mask through the sequencer service and passes another colour for rested steps.
 - **[O]** whether a module view may drive the trig LEDs directly while it is open (an LED API in core/ui), which would avoid the hook while the page is shown. A static read decides which, first.
 - About 2 to 3 days; medium confidence.
 
@@ -283,43 +285,49 @@ Em's first hardware test on DN2 found:
 - It gives the compare-and-set revision to the effective value (whichever layer answers), not only the record's.
 - It covers this with tests at the module-UI and overlay level.
 
-### 12.9 The generator convention (Em, 2026-12-14)
+### 12.9 The generator convention (Em, 2026-12-14; first part built 2026-12-16)
 
 A generator follows one convention, modelled on shader playgrounds such as ShaderToy: a standard entry function, standard inputs, and declared parameters that become the controls.
 
-- **Layout:** one folder per generator, `generators/<name>/`:
-  - `generator.toml` holds the name, a one-line description and `[[param]]` entries: name, label, kind (`value` with a range, or `choice` with labels) and default. At most four parameters per generator.
+- **Built (first part, 2026-12-16):** the layout, the standard function, the declarations and what patchkit generates, below, for the two existing generators. It did not wait for the key-handling steps of 12.7: nothing in it touches keys or the page. Mantra's lanes, its typed settings and its page work as before, and the patterns are the same (checked mask by mask against the old code, over every offset and map, density 0 to 128, length 1 to 128 and pass 0 to 63).
+- **Moved to 12.8 (needs mantra's own per-track storage; the device page also needs the key steps):** the device and workbench UI built from the declarations, the per-track and per-generator value storage, `mantra.proto` and the Generators query, and the wasm preview. They read the table (`dk_generators`) and `workbench/gen/generators.ts` that exist now.
+- **Layout:** one folder per generator, `generators/<name>/` (found by convention; the folder name is the name):
+  - `generator.toml` holds the name, a label, a one-line description and `[[param]]` entries: name, label, kind (`value` with `min` and `max`, or `choice` with `choices`) and `default` (a number, or the label of a choice). At most four parameters per generator. Patchkit refuses, naming the file: more than four, a duplicate or invalid name, a name that is not the folder's, an empty choice list, a default out of range or not a choice, a missing `generate.c`, a name that is a C keyword, text with `??` (a trigraph), and two choices that leave the same C name (the error names the file and the entry).
   - `generate.c` holds the standard function.
 - **The standard function:** `void generate(const <name>_params *p, const dk_generator_inputs *in, uint8_t mask[16])`.
-  - `in` carries the built-in inputs: pass number, track length, track index and a seed.
+  - `in` carries the built-in inputs: pass number, track length and track index. The first version had named a seed too; nothing says where it would come from and no generator uses one, so there is none. `dk_generator_inputs` is passed by pointer and can grow when a generator needs one.
   - It is pure and deterministic: no SDK calls, no globals, no allocation. That is what makes a generator safe to load from a user, cheap to test (host tests over the function) and previewable.
-  - Steps past the track length stay owned by `generators_mask`, as today.
-- **Parameters are declared in the manifest, not in C** (no C macros in the SDK). Patchkit generates, from `generator.toml`, a typed params struct per generator (`p->density`, `p->map`) and the table of generators, as `workbench.toml` generates settings getters today. That one declaration drives the C code, the device menu and the workbench page.
-- **Several built-ins in one binary:** they cannot all export `generate`, so patchkit generates a wrapper per generator (a unique symbol) and the table. The author writes only the standard function.
+  - Steps past the track length stay owned by `generators_mask` in mantra, which also limits the length to 128 steps.
+- **Parameters are declared in the manifest, not in C** (no C macros in the SDK). Patchkit generates, from the `generator.toml` files, a typed params struct per generator (`p->density`, `p->map`) with an enum name per choice (`GRAVITY_MAP_BROKEN`), and the table of generators (`dk_generators`: name, label, description, each parameter's name, label, kind, range, default and choice labels, and the wrapper), as it generates `workbench_descriptor.h` from `workbench.toml`. `workbench/gen/generators.ts` holds the same declarations for the workbench page. That one declaration drives the C code, the device menu and the workbench page.
+- **Several built-ins in one binary:** they cannot all export `generate`, so patchkit generates a wrapper per generator in a file of its own, which includes the author's `generate.c` under another name for `generate` (the one `#define` is in the generated file, never in the author's), so symbols and static helpers of two generators never meet. The wrapper, `<name>_generator(values[4], inputs, mask)`, takes the values as a plain array, clamps each to its declared range (a choice to its last label) and fills the typed struct. The author writes only the standard function; `generate.c` compiles inside its wrapper.
 - **Storage:** values are stored per track and per generator (switching a track's generator keeps the other generator's values), in mantra's own settings keys (12.8).
 - **The UI is built from the declarations:** the device menu (12.8) and the workbench page (12.4) list a track's generator, then that generator's parameters with their labels and ranges. Nothing in the UI is generator-specific; "variation follows generator" disappears, since each generator names its own parameters.
-- **The preview runs the real generators:** the workbench compiles the same `generate.c` to wasm with its existing C toolchain. The preview needs no device and still has one implementation.
+- **The preview runs the real generators:** the workbench compiles the same `generate.c` to wasm with its existing C toolchain. The preview needs no device and still has one implementation. The browser module build compiles the generated wrappers and table with a module's first C object (`pk_workbench_files` lists them as `sources`). Tried on 2026-12-16 (the real WebAssembly toolchain, `test-compile`): mantra builds there and its code, data and imports equal the native pack's byte for byte; only the header table differs, by the platform need `core/ui` that the native pack records from `requires` and the browser's one-module library cannot see (a gap for every module that requires a platform module, not specific to generators). The mantra case joins `test-compile` when that is closed.
 - **User generators (12.6)** use the same folder layout, uploaded as their own loadable unit. Mantra finds the standard entry by name, as the loader finds `dk_module`.
 - **Later, if a generator needs memory** (a mutating loop): an optional state buffer, the counterpart of ShaderToy's buffers. Not in the first version.
-- **The two existing generators move to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken).
-- **Size:** about one day on top of 12.8.
+- **The two existing generators moved to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken). A lane's stored `generator` choice (0 spiral, 1 gravity) is looked up by name from mantra's own mapping, so it does not depend on the order of the folders. That mapping is interim (12.8 replaces the three lanes); a host test fails when a choice of the setting finds no generator or the mapped names and the folders differ in number.
+- **Size:** the first part took about a day; the rest is part of 12.8.
 
 ### 12.10 Bake: record the generated trigs into the pattern (Em, 2026-12-14)
 
 A bake writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit.
 - **What a bake keeps:** the current pass's mask, or a chosen pass from the preview. The rested steps' trigs are cleared and the playing ones kept, with their locks as they are. A generator whose pattern changes every pass (spiral) bakes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a bake may write conditions instead; that is a refinement, not the first version.
 - **Bake is a trigger action** (shortcuts.md 8.8b) with a default key binding, and a page command.
+- **What the firmware does today** ([finding 205](../findings/205-trig-leds-and-trig-writes.md), DT2, **[D]**): its setters keep the note records right, so a bake calls them. Trig edits have no undo; UNDO CLEAR restores a one-slot clipboard of the whole track. What marks the project as changed is **[O]**.
 - **The risk:** a safe pattern-write path. It writes the trig bits and the note records (2.2), goes through the project service so the project's dirty or save state and undo stay correct, and never writes mid-pass (the bar line or a stopped transport). Start with a static read of how the firmware itself writes and undoes trigs (the panel's trig toggle and its undo), and settle whether undo can cover a bake.
+- **No hard need on project:** bake must not make the sequencer service or mantra hard-depend on the project service; both work without it. Either the bake path sits where a hard need on project is acceptable (for example a separate bake module), or it uses a soft need (today's meaning: never refuses its consumer, used if loaded; load-if-available is deferred, docs/plans/shortcuts.md 8.8b). Decide when 12.10 is planned **[O]**.
 - **Tests:** unit tests of mask to trig bits over a fake pattern; one device test that a baked track with mantra off sounds like the generated pass.
 - Its own milestone, after 12.8 and 12.9. It is the mantra form of item 9, Bake, in section 9.
 
 ### 12.7 Order
 
-1. 12.1 track length (merged, #1155), with 12.2 alongside.
-2. The stuck-key fix (docs/plans/shortcuts.md "Key capture and release") before any more key-driven pages.
-3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview.
+1. 12.1 track length: merged (#1155). 12.2 alongside: done (2026-12-16), with the first part of 12.9 (generators in `generators/<name>/`).
+2. The key-handling steps the editor waits on (docs/plans/shortcuts.md section 8.13): step 1, key capture (merged, #1189); step 2a, action and key-binding tables (merged, #1212); step 2b, the service binds from the tables (PR #1222); step 2c, key capture in Rust (PR #1230); then step 3, view-scoped tables, and step 4, opt-in pass-through, the encoder hook and mantra's page using them.
+3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview. The first part of 12.9 is done. Next: the per-track storage, `mantra.proto` and the workbench page with the preview, which touch no keys. Only the device page waits for steps 3 and 4 of item 2.
 4. 12.5 the effective pattern on the LEDs.
 5. 12.10 bake.
 6. 12.6 later, planned separately.
+
+Related: docs/plans/shortcuts.md 8.17 (actions and binders) describes how mantra's generator parameters become value or choice actions later; docs/design/domain-model.md (draft, Syntakt/machines session) is related.
 
 Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.

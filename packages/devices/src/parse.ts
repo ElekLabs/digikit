@@ -3,6 +3,7 @@
 // validator of the tables themselves; this file checks the words and the links between the tables it reads.
 import { parse as parseToml } from 'smol-toml';
 import { parsePanelKeys, type PanelKeys } from './panel-keys.ts';
+import { errorText } from '@digi/error-text';
 
 /** A device id: the `[device] short` of a device file (`dt2`). `Registry.device` validates it. */
 export type Device = string;
@@ -112,6 +113,8 @@ export interface DeviceRecord {
   acceptance?: Acceptance;
   /** `[midi]`; absent when the file has none. */
   midi?: MidiMap;
+  /** `[screen]`: the display size in pixels (the host reference canvas of sdk/stories draws at this size); absent when the file has none. */
+  screen?: { width: number; height: number };
   /** `[limits]`: the runtime's whole-number limits by key (`machine_rows`, `param_rows`, `page_rows`, `arena_bytes`...); empty when the file has none. */
   limits: Readonly<Record<string, number>>;
   /** `[digikit] dsp_area_bytes`: the reserved DSP area in L2; absent when the file has no `[digikit]` or no such key. */
@@ -385,7 +388,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     try {
       doc = parseToml(files[file] as string) as Table;
     } catch (e) {
-      throw new Error(`devices/${file}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`devices/${file}: ${errorText(e)}`);
     }
     if (doc.device === undefined) continue;
     const d = need(file, '[device]', doc.device, isTable);
@@ -415,6 +418,13 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     if (watches) rec.parameterWatches = watches;
     const st = storage(file, doc.storage);
     if (st) rec.storage = st;
+    if (doc.screen !== undefined) {
+      const sc = need(file, '[screen]', doc.screen, isTable);
+      rec.screen = {
+        width: need(file, '[screen] width', sc.width, isInt),
+        height: need(file, '[screen] height', sc.height, isInt),
+      };
+    }
     if (doc.digikit !== undefined && doc.patch === undefined)
       throw new Error(`devices/${file}: [digikit] needs [patch]: a runtime target must be patchable`);
     if (doc.patch !== undefined && rec.syxId === undefined)

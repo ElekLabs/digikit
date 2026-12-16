@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { createConnection, DISCONNECT_GRACE_MS } from '../src/transfer/connection-state.ts';
 import { deviceProfiles, runtimeDeviceIds } from '../src/data/device-profiles.ts';
+import { at } from '../testing/at.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -19,9 +20,12 @@ it('dispose while disconnected stops the grace timer', () => {
 it('a lost optional request changes nothing and starts no re-read; a lost core request does both', () => {
   const lost = vi.fn();
   const c = createRoot(() => createConnection({ deviceName: async () => 'x' }, undefined, { lost }));
+  const id = at(runtimeDeviceIds, 0);
+  const profile = deviceProfiles[id];
+  if (!profile) throw new Error(`no device profile for ${id}`);
   c.noteConnection({
     type: 'answered',
-    device: { id: runtimeDeviceIds[0]!, name: deviceProfiles[runtimeDeviceIds[0]!].name },
+    device: { id, name: profile.name },
   });
   c.noteConnection({ type: 'lost', reason: 'no reply', optional: true });
   expect(c.connection().state).toBe('connected');

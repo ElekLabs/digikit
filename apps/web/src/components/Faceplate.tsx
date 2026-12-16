@@ -21,6 +21,7 @@ import { benchRequested, runBench } from '../runtime/bench';
 import { devEnabled } from '../dev';
 import { identify } from '@digi/workbench-core/patch/identify.ts';
 import { handoffStore, takeHandoff } from '../patch/handoff';
+import { errorText } from '@digi/error-text';
 import './faceplate.css';
 
 /** What the emulator page says for a firmware of a device the site does not offer. */
@@ -197,7 +198,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
       if (firmwareFile === file) {
         setPaused(true);
         setLoaded(false);
-        setStatus(error instanceof Error ? error.message : String(error));
+        setStatus(errorText(error));
       }
     } finally {
       if (!kept) coupledSink?.close();
@@ -220,9 +221,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
         if (item.device && Object.hasOwn(panels, item.device)) setDevice(item.device);
         void choose(new File([item.bytes], item.name));
       })
-      .catch((error) =>
-        setStatus(`Could not read the patched firmware: ${error instanceof Error ? error.message : String(error)}`),
-      );
+      .catch((error) => setStatus(`Could not read the patched firmware: ${errorText(error)}`));
   });
   const exportDiagnostics = async () => {
     try {

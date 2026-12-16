@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { isLoading, StallCounter, unansweredLimit } from '@digi/dk-session';
 
 /** The status fields the watchdog reads (the daemon's `status` reply has more). */
@@ -28,6 +29,17 @@ export interface WatchedSession {
   /** The oldest wait in flight that can end only when the guest runs (an emulated-clock or firmware-event wait), or undefined. */
   guestWait?(): string | undefined;
   runDir?: string;
+  /** The daemon's process id, when known: an unanswered poll then counts only while the daemon's CPU time stands still (see `startNoProgressWatchdog`). */
+  daemonPid?(): number | undefined;
+}
+
+/** The accumulated CPU time of a process as `ps` prints it (changes whenever the process runs), or undefined when it cannot be read. */
+function cpuTimeOf(pid: number): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile('ps', ['-o', 'time=', '-p', String(pid)], (error, out) =>
+      resolve(error ? undefined : out.trim() || undefined),
+    );
+  });
 }
 
 export interface Watchdog {
@@ -43,6 +55,10 @@ export interface WatchdogOptions {
   stalledPolls?: number;
   /** How many polls in a row may get no reply at all (the next one falls due while the last is outstanding) before the session is closed (default 1.5 times the stalled polls). */
   unansweredPolls?: number;
+  /** Reads the daemon's CPU time as a string that changes when it runs (default: `ps`); a seam for tests. */
+  cpuTime?: (pid: number) => Promise<string | undefined>;
+  /** How long (ms) a status poll may stay unanswered whatever the daemon's CPU time does (default 10 minutes, above the longest gap a loaded host showed, about 3 minutes): a spinning daemon with a dead control thread. */
+  silentMs?: number;
   log?: (line: string) => void;
 }
 
@@ -62,7 +78,8 @@ const DEFAULT_POLL_MS = 5000;
  *   reset or a snapshot restore lowers them): a change in either direction is progress.
  * - The control socket closed or failed (`closedReason`): at the next poll, whatever it answered.
  * - UNANSWEREDPOLLS polls in a row got no reply (a poll still outstanding when the next falls due counts): a deadlocked or SIGSTOPped daemon.
- *   One reply, however late, resets it, so a loaded host that answers slowly never trips; a reply that is an error does the same (the socket
+ *   One reply, however late, resets it, so a loaded host that answers slowly never trips; so does a daemon whose CPU time moved since the
+ *   last unanswered poll (`daemonPid`): a starved control thread on a loaded host is a daemon that runs, a stopped or deadlocked one is not; a reply that is an error does the same (the socket
  *   is alive).
  * - The emulator is paused with no job and a wait that needs the guest to run is pending (`guestWait`: an emulated-clock or firmware-event wait,
  *   declared with `Session.awaitingGuest`): it can never end, and counts like a stalled poll. A paused emulator with no such wait is idle on
@@ -88,6 +105,10 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
   let busy = false;
   let tripped: string | undefined;
   let lastParts: unknown[] | undefined;
+  let lastCpu: string | undefined;
+  /** Polls in a row that fell due with the last one still outstanding, whatever the CPU time did. */
+  let silent = 0;
+  const silentLimit = Math.ceil((options.silentMs ?? 600_000) / intervalMs);
   /** The progress fields that changed during the session: the log shows them at stop when DIGI_WATCHDOG_LOG is set. */
   const moved = new Set<string>();
 
@@ -112,11 +133,13 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
 
   const trip = (status: WatchedStatus, parts: unknown[], waiting: string | undefined): void => {
     const { dsp_frames: frames, cf, job } = status;
-    const named = FIELDS.flatMap((field, i) => (parts[i] === undefined ? [] : [`${field}=${String(parts[i])}`])).join(
-      ', ',
-    );
+    const named = FIELDS.flatMap((field, i) =>
+      parts[i] === undefined ? [] : [`${field}=${JSON.stringify(parts[i])}`],
+    ).join(', ');
     const pc =
-      cf?.pc === undefined ? '' : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : String(cf.pc)}`;
+      cf?.pc === undefined
+        ? ''
+        : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : JSON.stringify(cf.pc)}`;
     const why = waiting === undefined ? '' : `waiting on a paused emulator: ${waiting}; `;
     close(
       `${why}no emulated progress in ${stalled} answered status polls (stalled counters: ${named || 'none read'}; frames ${frames}, mainloop ${cf?.mainloop_hits}, icount ${cf?.icount}, job ${JSON.stringify(job)}${pc})`,
@@ -129,6 +152,22 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     if (ended) return close(`the control socket closed: ${ended.message}`);
     if (busy) {
       // the last poll is still outstanding at the next one's due time
+      silent += 1;
+      if (silent >= silentLimit) {
+        return close(
+          `no reply to a status poll for ${silent} polls of ${intervalMs} ms, whatever the daemon's CPU time did (a dead control thread?)`,
+        );
+      }
+      const pid = session.daemonPid?.();
+      if (pid !== undefined) {
+        const cpu = await (options.cpuTime ?? cpuTimeOf)(pid);
+        if (cpu !== undefined && lastCpu !== undefined && cpu !== lastCpu) {
+          lastCpu = cpu;
+          looks.reply();
+          return;
+        }
+        lastCpu ??= cpu;
+      }
       const unanswered = looks.miss();
       if (unanswered >= missedLimit)
         close(`no reply to ${unanswered} status polls in a row of ${intervalMs} ms (a deadlocked or stopped daemon?)`);
@@ -139,6 +178,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
       const status = (await (session.watchStatus ? session.watchStatus() : session.status())) as
         WatchedStatus | undefined;
       looks.reply();
+      silent = 0;
       if (stopped || !status) return;
       // A cold boot or card load is a job too: a paused daemon that loads is not idle.
       const loading = isLoading(status);
@@ -166,6 +206,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     } catch {
       // An error reply shows the socket is alive: not unanswered, and neither a stall nor progress. A closed socket ends the session.
       looks.reply();
+      silent = 0;
       const ended = session.closedReason?.();
       if (ended && !stopped) close(`the control socket closed: ${ended.message}`);
     } finally {

@@ -1,7 +1,7 @@
 // The preview's named MIDI ports. DkSession probes these devices and the firmware sender uses the same wire.
 import { decode8in7, encode8in7, RPC_PING, RPC_SOFTWARE_VERSION } from '@digi/dk-session';
 import { CAP, CMD, PROTO_VERSION, SERVICE_CMD, STATUS } from '@digi/dk-session/gen_proto';
-import { deviceProfiles, runtimeDeviceIds, type DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
+import { profileOf, runtimeDeviceIds, type DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
 import type { PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts';
 import { FakeUpgrade } from '@digi/workbench-core/testing/fakeflash.ts';
 import { packedVersion, previewRuntimeVersion } from './runtime-version';
@@ -44,10 +44,10 @@ export function createFirmwareMidi(query: URLSearchParams, fixture: FirmwareFixt
   const configuredFixture = firmwareScene || query.has('fwstate') || query.has('fwos');
   const unidentified = query.has('unidentified');
   const profiles = firmwareScene
-    ? [deviceProfiles[fixture.dev]]
+    ? [profileOf(fixture.dev)]
     : page === 'run' && !query.has('fwdev')
-      ? [deviceProfiles[fixture.dev]]
-      : runtimeDeviceIds.map((id) => deviceProfiles[id]);
+      ? [profileOf(fixture.dev)]
+      : runtimeDeviceIds.map(profileOf);
   const devices = new Map<string, Device>(
     profiles.map((profile) => {
       const configured = configuredFixture && profile.short === fixture.dev;
@@ -112,8 +112,10 @@ export function createFirmwareMidi(query: URLSearchParams, fixture: FirmwareFixt
       return;
     }
     const body = decode8in7(msg.subarray(6, msg.length - 1));
-    const seq = (body[0] << 8) | body[1];
-    const type = body[4];
+    const [high, low, , , type] = body;
+    // a request too short to carry a sequence and a type gets no reply, as from the device
+    if (high === undefined || low === undefined || type === undefined) return;
+    const seq = (high << 8) | low;
     switch (type) {
       case RPC_PING:
         push(to, device.upgrade.reply(seq, type, concat([0], cs(device.profile.name))));
@@ -251,7 +253,7 @@ export function createFirmwareMidi(query: URLSearchParams, fixture: FirmwareFixt
     },
     /** The emulator target's `midi.usb.in`: one message to the runtime of `device`. */
     usbIn(device: string, bytes: Uint8Array) {
-      emulatorLink.name = portOf(deviceProfiles[device]!);
+      emulatorLink.name = portOf(profileOf(device));
       void answer(emulatorLink, bytes);
     },
     /** The emulator target's `midi.usb.out`: the replies so far, as hex. */

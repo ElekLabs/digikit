@@ -6,8 +6,8 @@ use super::*;
 /// The callback type `page_draw_fn` of `[handle.callbacks]`.
 pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
 
-/// The callback type `page_event_fn` of `[handle.callbacks]`.
-pub type PageEventFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8);
+/// The callback type `page_input_fn` of `[handle.callbacks]`.
+pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
 
 /// The callback type `param_click_fn` of `[handle.callbacks]`.
 pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
@@ -30,7 +30,7 @@ pub type DkMachinePageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const
 /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
 pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-/// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
+/// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that floor, so an older machines refuses the module with the version refusal.
 pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
 
 /// `dk_machine_param_set_glyph`: Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob.
@@ -45,8 +45,8 @@ pub type DkMachineParamSetRoleFn = unsafe extern "C" fn(prm: *mut u8, role: u32)
 /// `dk_machine_param_on_click`: Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page.
 pub type DkMachineParamOnClickFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamClickFn>, arg: *mut u8);
 
-/// `dk_machine_page_set_canvas`: Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `event` run in the UI task with `arg`.
-pub type DkMachinePageSetCanvasFn = unsafe extern "C" fn(p: *mut u8, flags: u32, draw: Option<PageDrawFn>, event: Option<PageEventFn>, arg: *mut u8);
+/// `dk_machine_page_set_canvas`: Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `input` run in the UI task with `arg`. `input` gets the encoder turns of the page's LOCAL controls as a `dk_input_event` next to the page state.
+pub type DkMachinePageSetCanvasFn = unsafe extern "C" fn(p: *mut u8, flags: u32, draw: Option<PageDrawFn>, input: Option<PageInputFn>, arg: *mut u8);
 
 /// `dk_machine_page_bind`: On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7).
 pub type DkMachinePageBindFn = unsafe extern "C" fn(p: *mut u8, prm: *mut u8, slot: u32);

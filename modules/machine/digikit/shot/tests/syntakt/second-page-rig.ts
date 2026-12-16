@@ -9,6 +9,7 @@ import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runt
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/test-support';
+import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { enc } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
@@ -24,7 +25,9 @@ export const device = 'st' as const;
 export const SHOT_TRACK = 3;
 export const OTHER_SHOT_TRACK = 4;
 export const STOCK_TRACK = 1;
-export const tap = { holdMs: 40, until: { drained: true } } as const;
+/** A tap that ends when the frame shows its result: `done` reads the screen. */
+export const onScreen = (rt: { session: Parameters<typeof grid>[0] }, done: (screen: boolean[][]) => boolean, what: string) =>
+  ({ state: () => grid(rt.session), done, what, withinMs: 10_000 }) as const;
 
 /** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page, and the encoder its wave page binds it to (src/module.c). */
 const profile = deviceProfile(device);

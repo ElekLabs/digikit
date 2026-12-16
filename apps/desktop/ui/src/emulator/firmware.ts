@@ -24,10 +24,9 @@ import { createFirmwareLoad } from './firmware/load';
 import { createProvisioning } from './firmware/provision';
 import { createFirmwareSource } from './firmware/source';
 import type { SessionRuntime } from './session';
+import { errorText } from '@digi/error-text';
 
 export type { LoadResult, LoadSpec } from './firmware/load';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type FirmwareRuntime = Pick<
   SessionRuntime,
@@ -262,8 +261,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       });
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;
-      setError(message(e));
-      logInput(failureEntry('reset', 'reset', message(e)));
+      setError(errorText(e));
+      logInput(failureEntry('reset', 'reset', errorText(e)));
     }
   };
 

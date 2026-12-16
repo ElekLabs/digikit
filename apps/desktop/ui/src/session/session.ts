@@ -44,6 +44,7 @@ import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices/notices';
 import { createWorkingCopy } from './working-copy';
 import { createWriter } from './writer';
+import { errorText } from '@digi/error-text';
 
 export interface SessionDeps {
   host: WorkspaceHost;
@@ -363,10 +364,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        deps.notices.post(
-          { tone: 'error', text: `Choosing firmware failed. ${e instanceof Error ? e.message : String(e)}` },
-          e,
-        );
+        deps.notices.post({ tone: 'error', text: `Choosing firmware failed. ${errorText(e)}` }, e);
         return null;
       }
     },

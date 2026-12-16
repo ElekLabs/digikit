@@ -2,6 +2,7 @@
 // Written without TS-only runtime syntax so node can import it.
 
 import { DkError, type DkTransport } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 
 /** The parts of the Web MIDI API this file uses. */
 export interface MidiPortLike {
@@ -52,7 +53,7 @@ export async function requestAccess(): Promise<MidiAccessLike> {
   } catch (e) {
     const name = (e as { name?: string } | null)?.name;
     if (name === 'SecurityError' || name === 'NotAllowedError') throw new Error(SYSEX_DENIED);
-    throw new Error(`Web MIDI could not start: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`Web MIDI could not start: ${errorText(e)}`);
   }
 }
 

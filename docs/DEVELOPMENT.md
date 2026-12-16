@@ -43,8 +43,7 @@ mise run setup      # uv sync, pnpm install, lefthook install
 into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
-- `pre-commit`: format checks (prettier, `ruff format`, rustfmt, clang-format) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
-  type check or tests: `mise run test:changed` does those.
+- `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
 - No `pre-push` hook: developers never publish objects. CI builds and publishes them when the sidecars merge to `main` ([objects store](LAYOUT.md#the-objects-store)).
 
 ## Review DSP reports in Workbench
@@ -328,6 +327,7 @@ Test runs print compact output by default; read a failed task with `node tools/n
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
+node tools/nx/overlap.mjs --gated SHA   # does what landed on main since a gated head overlap the branch? the device tasks to re-prove, or none (docs/TESTING.md "Re-proving after main moves")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the basic device check
@@ -552,7 +552,13 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ## SDK documentation
 
-`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md).
+`mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
+
+### Fonts and stories
+
+The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
+
+The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates the data files `font_metrics.h` includes (`sdk/include/dk/ui/metrics/font_*.inc`, numbers only), the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device (`mise run dk:stories` opens it in a browser faceplate on the emulator) ([README](../tests/fixtures/modules/design-stories/README.md)). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
 
 ## Runtime interface contract
 
@@ -568,7 +574,8 @@ From the repository root after [setup](#setup), with the [DN2 firmware](#firmwar
 
 ```sh
 mise run dk:menu       # the real SETTINGS > DIGIKIT menu
-mise run dk:ui-demo    # the SDK UI controls fixture
+mise run dk:stories    # the SDK component stories drawn by the firmware (design-stories viewer)
+mise run dk:ui-demo    # the SDK UI controls fixture and the firmware components
 mise run dk:module pluck  # a runtime module: its machine page (a machine) or DIGIKIT MODULES, selected on its card
 ```
 

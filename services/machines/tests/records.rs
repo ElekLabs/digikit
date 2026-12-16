@@ -121,6 +121,15 @@ fn param(index: u32, slot: u32, min: i32, max: i32, def: u32, name: &str) -> (u3
     (KIND_PARAM, b)
 }
 
+/// A parameter record of the kind with the role: as `param`, with the range of knob units 0 to 127 and `role` (a `DK_ROW_*` value) after the texts.
+fn param_with_role(index: u32, slot: u32, role: u32) -> (u32, Vec<u8>) {
+    let (_, v1) = param(index, slot, 0, 127 * 256, 0, "SAMPLE");
+    let mut b = std::vec![0u8; LEN_PARAM_V2 as usize - 8];
+    b[..v1.len()].copy_from_slice(&v1);
+    put(&mut b, 72, role);
+    (KIND_PARAM_V2, b)
+}
+
 /// An action record: the parameter (index in the file) whose click runs the callback at image offset `off`.
 fn action(pi: u32, off: u32) -> (u32, Vec<u8>) {
     let mut b = std::vec![0u8; LEN_ACTION as usize - 8];
@@ -299,6 +308,33 @@ fn a_table_with_more_rows_than_the_state_has_or_no_table_refuses_the_records_tha
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), E_NO_REGISTRY);
 }
 
+/// A sample-slot row loaded from a file keeps its slot feel (finding 201 section 1, class X3 with a word scale of 256: a step of one slot per 4 counts after the dead zone of two events): the role is in the record, not guessed from the
+/// stock row the record copies (a slot copies the encoder row). A record of the first kind has no role and takes the one its template names.
+#[test]
+fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let turn_of = |rec: (u32, Vec<u8>)| {
+        let core = core();
+        let mut owner = Box::new(Machines::new());
+        assert_eq!(attach(&mut owner, &core, &section(&[rec])), OK);
+        let mut value = 0;
+        (0..8)
+            .map(|_| {
+                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value) }.unwrap();
+                let step = next - value;
+                value = next;
+                step
+            })
+            .collect::<Vec<i32>>()
+    };
+    assert_eq!(
+        turn_of(param_with_role(0, SLOT_BASE, 6)),
+        [0, 0, 256, 0, 0, 0, 0, 256]
+    );
+    let (_, old) = param(0, SLOT_BASE, 0, 127 * 256, 0, "OLD");
+    assert_ne!(turn_of((KIND_PARAM, old)), [0, 0, 256, 0, 0, 0, 0, 256]);
+}
+
 #[test]
 fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -408,7 +444,7 @@ fn a_native_page_record_registers_its_page_in_the_owner_and_other_kinds_do_nothi
     // version 1: the one page appended to the machine's ordinary pages, its callbacks at the file's image offsets, no argument
     let page = owner.pages().page(0x12, 1).expect("page 1 of type 0x12");
     assert_eq!(
-        (page.draw(), page.event(), page.arg(), page.flags()),
+        (page.draw(), page.input(), page.arg(), page.flags()),
         (BASE + 2, BASE + 4, None, 0)
     );
     assert_eq!(page.title(), b"PAGE");

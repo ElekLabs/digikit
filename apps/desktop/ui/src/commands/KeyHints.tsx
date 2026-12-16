@@ -86,10 +86,16 @@ export default function KeyHints(props: { held: Accessor<HeldModifiers | undefin
   onCleanup(() => sizeWatch.disconnect());
 
   const placed = createMemo(() => {
-    const list = targets().filter((t) => sizes()[t.key]);
-    const boxes: CapBox[] = list.map((t) => ({ ...t, ...sizes()[t.key] }));
-    const spots = placeCaps(boxes, viewport());
-    return new Map(list.map((t, i) => [t.key, spots[i]]));
+    // a cap is placed once its own size is known: the targets without one wait for the next measure
+    const sized = targets().flatMap((t) => {
+      const size = sizes()[t.key];
+      return size ? [{ key: t.key, box: { ...t, ...size } satisfies CapBox }] : [];
+    });
+    const spots = placeCaps(
+      sized.map((s) => s.box),
+      viewport(),
+    );
+    return new Map(sized.flatMap((s, i) => (spots[i] ? [[s.key, spots[i]] as const] : [])));
   });
 
   return (

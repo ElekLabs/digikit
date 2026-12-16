@@ -1,20 +1,20 @@
-import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { ENCODER, overlayAt } from './overlay-screen.ts';
-import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, secondPageRig, sourceView, tap } from './second-page-rig.ts';
+import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, secondPageRig, sourceView } from './second-page-rig.ts';
 
 // SHOT's wave page is the second page of the SRC view on the Syntakt, as on the other devices. The firmware has one view for every track: the machines service writes its page
 // count from the machine type of the current track (`SourcePages`) and answers the knob codes of the second page. Written, not run: batch with the device runs of the pages work.
-// The first page is the stock SYN page with SHOT's overlay (two frames, overlay-screen.ts); the wave page is a wide canvas without it, so "the overlay is gone" is how the test
+// The first page is the stock SYN page with SHOT's overlay (its slot glyph, overlay-screen.ts); the wave page is a wide canvas without it, so "the overlay is gone" is how the test
 // tells the wave page is drawn. The first page's knobs are the bindings of SHOT's overlay page (ENC B PLAY, D SMP, E START, H END, as on the other devices) and the wave page binds START to ENC E and END to ENC H: a turn that
 // reaches the wrong page's code, or the stock layout, moves the wrong word.
 
 describeOn('st', 'SHOT second page on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT second page');
+  const overlay = (s: boolean[][]) => overlayAt(s) !== undefined;
   const settled = (rt: Parameters<Parameters<typeof withShot>[1]>[0]['rt'], find: (s: boolean[][]) => boolean, message: string) =>
     pollUntil(rt.clock, () => grid(rt.session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
 
@@ -22,18 +22,18 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
   /** Presses the SYN key and waits until the firmware view shows page `n`, then until the screen holds still: a frame without the overlay alone is also a page still being drawn. */
   const pageTo = async (rt: Ctx['rt'], view: Awaited<ReturnType<typeof sourceView>>, n: number) => {
     // the tests of this file share one session, so the view keeps the page the last test left
-    if ((await view.page()) === n) return void (await stableFrameHash(rt));
+    const shown = (s: boolean[][]) => overlay(s) === (n === 0);
+    if ((await view.page()) === n) return void (await settled(rt, shown, `page ${n} is drawn`));
     // measured: the firmware drops a SYN press that follows another within about 800 ms (a press 400 ms after one moves the page once, not twice)
     await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
-    await rt.ui.tap('SYN', tap);
+    await rt.ui.tap('SYN', { state: () => view.page(), done: (p) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 });
     await pollEmulated(rt.session, () => view.page(), (p) => p === n, { emulatedMs: 4000, message: `the SYN key moves the view to page ${n}` });
-    await stableFrameHash(rt);
+    await settled(rt, shown, `page ${n} is drawn`);
   };
 
   test('the SYN key pages to the wave page of a SHOT track and back; a stock track has one page', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await settled(rt, (s) => overlayAt(s) !== undefined, 'page one: the overlay is drawn');
       await pageTo(rt, view, 1);
@@ -42,22 +42,18 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await settled(rt, (s) => overlayAt(s) !== undefined, 'the key pages back to the first page');
       // the page index is clamped when the track changes: on page two, a stock track shows its one page
       await pageTo(rt, view, 1);
-      await rt.ui.tap(`TRIG ${STOCK_TRACK}`, tap);
-      await pollEmulated(rt.session, () => view.page(), (p) => p === 0, { emulatedMs: 4000, message: 'the stock track clamps the page index to its one page' });
-      await stableFrameHash(rt);
+      await rt.ui.tap(`TRIG ${STOCK_TRACK}`, { state: () => view.page(), done: (p) => p === 0, what: 'the stock track clamps the page index to its one page', withinMs: 10_000 });
       await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
-      await rt.ui.tap('SYN', tap);
-      await stableFrameHash(rt);
+      await rt.ui.tap('SYN', { state: () => view.page(), done: (p) => p === 0, what: 'the SYN key is taken on the stock track' });
+      // the index is the view's, shared by the tracks: back on SHOT it is still the first page only if the SYN key did not page the stock track (the later input's result follows the earlier one)
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'back on SHOT the index is the first page: the SYN key did not page the stock track'));
       expect(await view.page(), 'the SYN key does not page on a stock track').toBe(0);
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await settled(rt, (s) => overlayAt(s) !== undefined, 'back on SHOT the index was clamped to the first page');
     });
   });
 
   test('the first page knobs are the overlay bindings: B turns PLAY, D SMP, E START, H END', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt);
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 0);
       await settled(rt, (s) => overlayAt(s) !== undefined, 'the first page is drawn');
@@ -80,8 +76,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
 
   test('a turn on the wave page changes the wave page parameter and no other', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
@@ -115,8 +110,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
 
   test('the wave page draws the loaded sample: peaks above and below the centre line', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt);
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       // the Syntakt's overview is the entry loaded last, asked again until it is this one's: a flat line is the failure
@@ -127,8 +121,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
 
   test('ZOOM (ENC G, a local control of the wave page) turns on the Syntakt and repaints the readout', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt);
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
@@ -146,8 +139,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
 
   test('a turn under the held step key on the wave page records no base change', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
@@ -167,8 +159,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
   // yet. The per-track code lookup the hook answers is covered by the `SourcePages::multi_code` unit tests.
   test.skip('the multi-track edit writes the wave page parameter of each SHOT track and nothing on a stock track', async () => {
     await withShot([SHOT_TRACK, OTHER_SHOT_TRACK], async ({ rt, base, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');

@@ -89,6 +89,7 @@ import { profCommand, profSpans } from './wb_prof.mjs';
 import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { speedLine } from './wb_speed.mjs';
 import { transferCommand } from './wb_transfer.mjs';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the patchkit rule (tools/emulator/native_target.py): a worktree builds into its own target dir; no generated core is the "nogen" key
@@ -253,7 +254,7 @@ function storageOf(id) {
   try {
     device = devices.get(id);
   } catch (e) {
-    fail(e instanceof Error ? e.message : String(e));
+    fail(errorText(e));
   }
   if (!device.storage) fail(`the ${device.name} profile has no [storage]`);
   return device.storage;
@@ -273,7 +274,7 @@ async function infoAndKind(session) {
   try {
     who = await identifyDevice(session, devices);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     fail(
       `cannot identify the device: ${message}; --device ID names it when it does not answer Ping (one of: ${devices.ids.join(', ')})`,
       1,
@@ -294,7 +295,7 @@ function locate(found, arg, intent) {
   try {
     return { locations, ...resolveSamplePath(locations, arg, intent) };
   } catch (e) {
-    fail(e instanceof Error ? e.message : String(e));
+    fail(errorText(e));
   }
 }
 

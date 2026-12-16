@@ -12,6 +12,7 @@
 //! - [`silence::Silence`]: stage 1, the combined skip mask in a [`dkrt_abi::shared::Shared`] static the interrupt reads in a masked section, never through the owner.
 //! - [`skip_claims::SkipClaims`]: which module wants which tracks skipped; the mask is their union.
 //! - [`track_length::TrackLength`]: how many steps a track plays before it wraps, by the firmware's rule, over [`pattern_fields::PatternFields`] (the firmware's pattern fields, a seam).
+//! - [`pattern_record::pattern_in_use`] and [`pattern_record::Layout`]: which of the firmware's two pattern records a track plays, and how its four fields are read (a byte at a time; plain code over numbers and bytes).
 //! - [`tracks_facet::TracksFacet`]: the device's track count, one impl a device from its profile; the owner is generic over it.
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]
@@ -25,6 +26,7 @@ pub mod pass_clock;
 pub mod pass_counters;
 pub mod pass_number;
 pub mod pattern_fields;
+pub mod pattern_record;
 pub mod sequencer;
 pub mod shape_log;
 pub mod silence;
@@ -43,6 +45,7 @@ pub use pass_clock::PassClock;
 pub use pass_counters::PassCounters;
 pub use pass_number::PassNumber;
 pub use pattern_fields::{PatternFields, TrackFields};
+pub use pattern_record::{pattern_in_use, Bytes, Layout};
 pub use sequencer::Sequencer;
 pub use shape_log::ShapeLog;
 pub use silence::Silence;

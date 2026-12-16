@@ -15,7 +15,7 @@
  * @return the raw value, a halfword from -0x8000 to 0x7fff (unit * 256); DK_PARAM_E_STATE outside
  * the flow of a click; DK_PARAM_E_ARG when track is above 15, the module has no such word, or (on a
  * track other than the page's) the firmware has no parameter object for it
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: ui.
  */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);
@@ -30,7 +30,7 @@ int32_t dk_machine_param_get(uint32_t track, uint32_t word);
  * @return 0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track
  * is above 15, the module has no such word, or the firmware has no parameter object for it;
  * DK_PARAM_E_HELD while a mode key (TRIG, FUNC) is held
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: ui.
  */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
@@ -49,7 +49,7 @@ int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
  * @return the machine handle; a placeholder handle (the setters ignore it) when the call is outside
  * init, the module declares more machines than its header counts, or a name is NULL, empty or too
  * long
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
@@ -63,7 +63,7 @@ dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name,
  * knobs in page rows
  * @return the page handle; a placeholder handle when m is not a machine of this module, the module
  * declares more pages than its header counts, or a name is NULL, empty or too long
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
@@ -80,7 +80,7 @@ dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_
  * @return the parameter handle; a placeholder handle when p is not a page of this module, the
  * module declares more parameters than its header counts, or a name is NULL, empty or too long
  * (more parameters than the page has knobs refuses the module at the commit)
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
@@ -93,19 +93,20 @@ dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *sh
  * template
  * @param max highest value in knob units (the raw value is 256 times it); it must fit the row
  * template
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
 /**
  * Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the
- * commit refuses the module.
+ * commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that
+ * floor, so an older machines refuses the module with the version refusal.
  *
  * @param prm a parameter from dk_machine_page_add_param
  * @param row a DK_ROW_* template; a row that is not a template, or one the range does not fit,
  * refuses the module at the commit
- * @since machines 0.12.0
+ * @since machines 0.13.1
  * @note Context: init.
  */
 void dk_machine_param_set_row(dk_param *prm, uint32_t row);
@@ -117,7 +118,7 @@ void dk_machine_param_set_row(dk_param *prm, uint32_t row);
  *
  * @param prm a parameter from dk_machine_page_add_param
  * @param glyph a dk_glyph_\<family\>_\<name\> of the module, from \<dk_glyphs.h\>
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
@@ -126,7 +127,7 @@ void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
  * Latch the parameter at note_on (machines 0.8.2).
  *
  * @param prm a parameter from dk_machine_page_add_param
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_set_latched(dk_param *prm);
@@ -139,7 +140,7 @@ void dk_machine_param_set_latched(dk_param *prm);
  *
  * @param prm
  * @param role
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_set_role(dk_param *prm, uint32_t role);
@@ -150,24 +151,26 @@ void dk_machine_param_set_role(dk_param *prm, uint32_t role);
  * @param prm a parameter from dk_machine_page_add_param
  * @param fn called as fn(arg, track) on a click of the knob
  * @param arg passed to fn unchanged
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
 
 /**
  * Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or
- * 0), `draw` and `event` run in the UI task with `arg`.
+ * 0), `draw` and `input` run in the UI task with `arg`. `input` gets the encoder turns of the
+ * page's LOCAL controls as a `dk_input_event` next to the page state.
  *
  * @param p a page from dk_machine_add_page
  * @param flags DK_PAGE_STOCK_OVERLAY, DK_PAGE_WIDE_CANVAS or 0
  * @param draw draws the page, called as draw(arg, frame) in the UI task
- * @param event receives the key and encoder events, called as event(arg, event) in the UI task
- * @param arg passed to draw and event
- * @since machines 0.12.0
+ * @param input receives the encoder turns of the page's local controls, called as input(arg, event,
+ * state) in the UI task
+ * @param arg passed to draw and input
+ * @since machines 0.13.0
  * @note Context: init.
  */
-void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_event_fn *event, void *arg);
+void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_input_fn *input, void *arg);
 
 /**
  * On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7).
@@ -176,7 +179,7 @@ void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *dra
  * @param prm a parameter of the machine, from dk_machine_page_add_param
  * @param slot encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses
  * the module at the commit
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
@@ -189,7 +192,7 @@ void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
  * @param local the page's local control number
  * @param slot encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses
  * the module at the commit; its turns arrive in the event callback
- * @since machines 0.12.0
+ * @since machines 0.13.0
  * @note Context: init.
  */
 void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);

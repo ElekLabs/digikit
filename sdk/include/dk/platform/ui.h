@@ -44,11 +44,12 @@
    row's check mark. The encoder changes a value row; changed is called only when the value moves.
    In a list, RIGHT opens the side panel; choosing a panel row closes the panel, then runs the row.
    LEFT or NO closes the panel. NO on a menu goes back. */
-#ifndef DK_UI_H
-#define DK_UI_H
+#ifndef DK_PLATFORM_UI_H
+#define DK_PLATFORM_UI_H
 #include <stdint.h>
 #include <dk/gen/imports.h>
 #include <dk/platform/canvas.h>
+#include <dk/platform/input_event.h>
 #include <dk/gen/keys.h>
 
 /* Label limits include the terminator. Plain text rows in a list scroll when selected. */
@@ -130,9 +131,15 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
    `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
    are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
+   `dk_ui_view_set_input(view, input)` (runtime 0.18.1) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
+   (<dk/platform/input_event.h>): DK_INPUT_KEY with the same logical key and press or release as `key`, or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H),
+   the signed detents and the coarse flag. With `input` set the view's `key` is not called. `input` returns 1 when it used a key (0 passes it on, as `key`
+   does); a turn is always used, so it does not edit what the view covers. Without `input` a view gets no turns and they go on to the stock view below, as
+   before. Set it right after `dk_ui_view_open`, in the same callback; NULL takes it away. Not for an overlay: it gets no events.
    A view gets the repeats and the release of every key whose press it took, whichever view is on top when the key comes up, and no release of a key whose press it did not take. When the view
    closes with a key it took still down, `key` gets that key's release first, marked DK_UI_KEY_SYNTHETIC, while the view is still valid (it opens no view then); the real release that follows is not
-   delivered. A view's `key` returning 1 for a press takes the key. */
+   delivered. A view's `key` (or its `input`) returning 1 for a press takes the key. A view with `input` gets the repeats
+   and releases as DK_INPUT_KEY events; the event has no synthetic mark, a release made up at close is a plain release. */
 #define DK_UI_KEY_DOWN 1u
 #define DK_UI_KEY_SYNTHETIC                                                                        \
     0x80000000u /* a release the system made up because the view closed with the key down */
@@ -150,6 +157,23 @@ typedef struct dk_ui_view_desc {
 } dk_ui_view_desc;
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
+
+/* ---- Stock popup and progress windows ----
+   Two more firmware windows (finding 188), pushed like the dialogs, each held by a handle that the caller closes itself: there is no cleanup macro, and a module never frees a window.
+     dk_ui_popup *dk_ui_popup_open(ui, text)       the stock Popup: a short box with `text` (23 characters at most) that closes by itself after the firmware's timeout;
+                                                   NO closes it on the Digitakt II and Digitone II (the stock key handler), on the
+                                                   Syntakt that is open until the device test has shown it; every other key is
+                                                   swallowed while it is open. NULL when out of memory or no handle is free.
+     void dk_ui_popup_close(popup)                 closes it before its timeout. The handle stays valid until the firmware has removed the window, however it closed (timeout, NO or this
+                                                   call), so closing a popup that closed itself is a no-op.
+     dk_ui_progress *dk_ui_progress_open(ui, title) the stock Progress: a box with `title` (23 characters at most) and a bar at 0 of 1. It takes every key and never closes by itself:
+                                                   the owner must close it (a module that forgets leaves the screen blocked until it unloads, which closes it).
+     void dk_ui_progress_set(progress, value, max) the bar shows value / max and the window redraws. value is held to 0..max (below 0 empty, above max full); max < 1 is an
+                                                   empty bar; a max above 1048575 is scaled down with value (same proportion), so nothing overflows.
+     void dk_ui_progress_close(progress)           closes it.
+   Release is close, then the firmware's own sweep runs the window's destructor and frees it (finding 188, section 5); nothing is pushed, popped or closed from a destructor or a detach
+   callback. Room for DK_UI_WINDOWS popups and progress windows together, shared by all modules; a window of a module that unloads is closed. Context: ui. Since runtime 0.18.2. */
+#define DK_UI_WINDOWS 4
 
 /* ---- A row in SETTINGS ----
    `dk_ui_settings_row(ui, text, open, arg)`, in `init` only: adds a row `text` (up to DK_UI_ROW - 1 characters) at the end of the SETTINGS list.

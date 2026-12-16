@@ -11,6 +11,7 @@ import RigCaseList from './RigCaseList';
 import LiveRigReport from './LiveRigReport';
 import { createRigProgress, type RigProgress } from './rig-progress';
 import Audition, { createAuditionState, type AuditionTarget } from './Audition';
+import { errorText } from '@digi/error-text';
 import './dsp-page.css';
 
 type OpenedReport = { root: string; folder?: string; report: QualityReport; sha256: string };
@@ -71,7 +72,7 @@ export default function DspPage(props: {
       try {
         return { modules: await rig.listModules() };
       } catch (cause) {
-        return { error: `Modules failed to load. ${cause instanceof Error ? cause.message : String(cause)}` };
+        return { error: `Modules failed to load. ${errorText(cause)}` };
       }
     },
   );
@@ -100,7 +101,7 @@ export default function DspPage(props: {
       try {
         return { reports: await rig.listReports(module) };
       } catch (cause) {
-        return { error: `DSP reports not found. ${cause instanceof Error ? cause.message : String(cause)}` };
+        return { error: `DSP reports not found. ${errorText(cause)}` };
       }
     },
   );
@@ -164,7 +165,7 @@ export default function DspPage(props: {
       await work(current);
     } catch (cause) {
       if (current()) {
-        const message = `${failure[kind]} ${cause instanceof Error ? cause.message : String(cause)}`;
+        const message = `${failure[kind]} ${errorText(cause)}`;
         if (kind === 'run') setRunErrors((previous) => new Map(previous).set(module, message));
         else if (kind === 'open' || moduleId() === module) setError(message);
       }
@@ -245,7 +246,7 @@ export default function DspPage(props: {
               await load(candidate.folder, current, undefined, module);
               return;
             } catch (cause) {
-              lastError = cause instanceof Error ? cause.message : String(cause);
+              lastError = errorText(cause);
             }
           }
           if (current()) setLatestError(`Could not open a DSP report. ${lastError}`);
@@ -282,7 +283,7 @@ export default function DspPage(props: {
       });
       setFixtureResult({ ...selection, ...outcome });
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
+      const message = errorText(cause);
       setFixtureResult({ ...selection, error: `Could not run the target fixture. ${message}` });
     } finally {
       fixtureAbort = undefined;

@@ -11,6 +11,7 @@ const TRACK_RECORD = 'cf.sequencer.value.track_record_size'; // the bytes of one
 const TRACK_NOTE = 'cf.sequencer.value.track_note_offset'; // the track's default note in its record
 const DRAINED = { drained: true } as const;
 const PATTERN_LENGTH = 'cf.sequencer.value.pattern_length_offset'; // the pattern's length (u16) from its start, in force while the pattern mode byte is 0
+const STEP_LIST = 'cf.sequencer.value.step_list_offset'; // the track's step list: its count byte, from the track record's start
 const STEP = 'cf.sequencer.value.current_step'; // u8[16], the current step of each track
 const WITHIN = { withinMs: 30_000, intervalMs: 100 } as const;
 
@@ -69,4 +70,16 @@ export async function setPatternLength(rt: TestRuntime, device: Device, steps: n
   const written = await word(rt.session, lengthAt - (lengthAt % 4));
   const shift = (2 - (lengthAt % 4)) * 8;
   if (((written >>> shift) & 0xffff) !== steps) throw new Error(`the pattern length did not read back as ${steps}`);
+}
+
+/** Track `track` (1 based) plays its first `count` steps as the step list: count byte, then the identity list as s16 (the layout of finding 196 section 5), written from task context as the list is followed there. The pass then wraps at `count` while the step the trig builder gets runs to the track length. Each byte is read back before it returns. Pattern activation zeroes the count, so call it after the pattern is the one that plays. */
+export async function setStepList(rt: TestRuntime, device: Device, track: number, count: number): Promise<void> {
+  const declared = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);
+  const pattern = await word(rt.session, declared(PATTERN_PTR));
+  const countAt = pattern + (track - 1) * declared(TRACK_RECORD) + declared(STEP_LIST);
+  const list = Array.from({ length: count }, (_, i) => i.toString(16).padStart(4, '0')).join('');
+  await rpc(rt.session, 'mem.cf.write', { addr: countAt, hex: count.toString(16).padStart(2, '0') + list });
+  const written = await word(rt.session, countAt - (countAt % 4));
+  if (((written >>> ((3 - (countAt % 4)) * 8)) & 0xff) !== count)
+    throw new Error(`the step list count did not read back as ${count}`);
 }

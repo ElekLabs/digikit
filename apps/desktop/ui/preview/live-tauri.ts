@@ -15,7 +15,7 @@ const bytes = async (url: string): Promise<ArrayBuffer> => {
 export { Channel, convertFileSrc, isTauri } from './tauri-mock';
 
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const device = encodeURIComponent(String(args?.device ?? ''));
+  const device = encodeURIComponent(typeof args?.device === 'string' ? args.device : '');
   switch (cmd) {
     case 'emu_call':
       return (await post(String(args?.method), args?.params)) as T;

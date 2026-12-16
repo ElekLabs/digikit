@@ -29,7 +29,7 @@ export function screenBytes(image: ImageData): Uint8Array {
   for (let y = 0; y < OLED_HEIGHT; y++)
     for (let x = 0; x < OLED_WIDTH; x++) {
       const i = (Math.floor((y + 0.5) * ch) * width + Math.floor((x + 0.5) * cw)) * 4;
-      if ((data[i] + data[i + 1] + data[i + 2]) / 3 >= 128) setOledPixel(buf, x, y);
+      if (data.subarray(i, i + 3).reduce((sum, value) => sum + value, 0) / 3 >= 128) setOledPixel(buf, x, y);
     }
   return buf;
 }
@@ -37,6 +37,9 @@ export function screenBytes(image: ImageData): Uint8Array {
 /** The named fixture, or the captured Digikit menu used by the interactive preview. */
 export async function queryFrame(): Promise<Uint8Array> {
   const name = new URLSearchParams(location.search).get('frame');
-  const url = name ? images[`../../../web/public/images/${name}.png`] : undefined;
-  return framePixels(url ?? images['../../../web/public/images/device-digikit.png']);
+  const url =
+    (name ? images[`../../../web/public/images/${name}.png`] : undefined) ??
+    images['../../../web/public/images/device-digikit.png'];
+  if (url === undefined) throw new Error('the preview has no device-digikit.png frame');
+  return framePixels(url);
 }

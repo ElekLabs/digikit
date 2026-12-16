@@ -1,4 +1,5 @@
 import type { AnalyzerHost, AnalyzerPcm } from '@digi/workbench-core/host/host.ts';
+import { errorText } from '@digi/error-text';
 
 type Source = Parameters<AnalyzerHost['open']>[0];
 export type AnalyzerStatus = { kind: 'pending' | 'waiting' | 'live' } | { kind: 'error'; message: string };
@@ -59,7 +60,7 @@ export function createAnalyzerStream(
     } catch (error) {
       if (revision === request && wanted !== null) {
         wanted = null;
-        report({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+        report({ kind: 'error', message: errorText(error) });
         await closeActive();
       }
     } finally {

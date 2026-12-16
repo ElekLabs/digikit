@@ -16,8 +16,7 @@ import { shapeTargetReport } from '../../packages/workbench-core/src/audition/fi
 import type { CheckTakes } from '../../packages/workbench-core/src/host/target-fixture.ts';
 import type { Target } from '../../packages/workbench-core/src/transfer/target.ts';
 import { emulatorAudio, usbAudio } from './reference_capture.ts';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 interface Command {
   script: string;
@@ -186,7 +185,7 @@ export async function targetTestCommand({
         rmdirSync(reservation); // Release an unused output directory and preserve any capture evidence.
       } catch {}
     }
-    console.error('wb: ' + message(error));
+    console.error('wb: ' + errorText(error));
     return 1;
   } finally {
     process.removeListener('SIGINT', interrupt);

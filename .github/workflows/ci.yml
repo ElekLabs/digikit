@@ -5,6 +5,9 @@ name: CI
 on:
   # every pull request, also one stacked on another branch
   pull_request:
+  # The merge queue (docs/TESTING.md "Re-proving after main moves"): the jobs behave as on a pull request, on the merge group's
+  # commit (main plus the queued pull requests ahead of it plus this one), against the group's base commit.
+  merge_group:
   push:
     branches: [main]
   # Weekly backstop for under-selection: the whole level `test`, against the repository's root commit and without the Nx cache,
@@ -20,11 +23,11 @@ permissions:
 # (a newer push waits, and replaces any older waiting run).
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   commits:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -38,9 +41,15 @@ jobs:
           install: false
       - run: mise install node pnpm
       - run: pnpm install --frozen-lockfile
+      # a pull request: its base..head; a merge group: the group's base..head (the merge commit and the commits queued with it)
       - name: Commit messages
-        run: pnpm exec commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+        env:
+          FROM: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TO: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: pnpm exec commitlint --from "$FROM" --to "$TO" --verbose
+      # a merge group has no title: the queue's merge commit message is made from the pull request title at enqueue time
       - name: Pull request title
+        if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: echo "$TITLE" | pnpm exec commitlint
@@ -62,7 +71,7 @@ jobs:
       present: ${{ steps.image.outputs.present }}
     steps:
       - uses: actions/checkout@v7.0.1
-      # a pull request cannot publish: the objects its sidecars name are missing from the store until it merges, and are listed
+      # a pull request (or merge group) cannot publish: the objects its sidecars name are missing from the store until it merges, and are listed
       - id: published
         run: node tools/nx/check-objects-published.mjs --report
       - id: image
@@ -99,7 +108,7 @@ jobs:
   # not built yet or was deleted, so run toolchain-image.yml.
   objects-build:
     needs: objects
-    if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
+    if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.missing != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     permissions:
@@ -112,7 +121,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Toolchain image
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           if [ "${{ needs.objects.outputs.present }}" = true ]; then
@@ -219,7 +228,7 @@ jobs:
           [ "$R_OBJECTS" = success ] || { echo "::error::job objects: $R_OBJECTS"; fail=1; }
           if [ "$fail" = 0 ] && [ "$MISSING" != 0 ]; then
             case "$EVENT" in
-              pull_request) [ "$R_BUILD" = success ] || { echo "::error::$MISSING object(s) are not in the store and job objects-build: $R_BUILD"; fail=1; } ;;
+              pull_request | merge_group) [ "$R_BUILD" = success ] || { echo "::error::$MISSING object(s) are not in the store and job objects-build: $R_BUILD"; fail=1; } ;;
               push) [ "$R_PUBLISH" = success ] || { echo "::error::$MISSING object(s) are not in the store and job objects-publish: $R_PUBLISH"; fail=1; } ;;
               *) echo "::error::$MISSING object(s) are not in the store and no job builds them on $EVENT"; fail=1 ;;
             esac
@@ -231,15 +240,18 @@ jobs:
           fetch-depth: 0
       # the objects the store does not hold yet (a pull request's), built by objects-build: put next to their sidecars, where the readers
       # of the store (patchkit, the port-user scan) take them as a local build not yet published
-      - if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.missing != '0'
         uses: actions/download-artifact@v4.3.0
         with:
           name: ci-objects
           path: out/ci-objects
-      - if: github.event_name == 'pull_request' && needs.objects.outputs.missing != '0'
+      - if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.objects.outputs.missing != '0'
         run: tar -xvf out/ci-objects/objects.tar | wc -l
       # libasound2-dev: the audio crates; clang: the C that dkui-host compiles in its build script
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
+      # The runner image lists Microsoft's package server, which we take nothing from; when it refuses a request, apt-get update fails the job.
+      - run: |
+          sudo rm -f $(grep -rl packages.microsoft.com /etc/apt/sources.list.d)
+          sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
       - uses: jdx/mise-action@v5.2.7
         with:
           install: false
@@ -282,7 +294,7 @@ jobs:
         id: base
         env:
           EVENT: ${{ github.event_name }}
-          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
             echo "sha=$(git rev-list --max-parents=0 HEAD | tail -n 1)" >> "$GITHUB_OUTPUT"

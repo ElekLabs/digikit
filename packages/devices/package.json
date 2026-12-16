@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@digi/error-text": "workspace:*",
     "smol-toml": "1.9.0"
   },
   "devDependencies": {

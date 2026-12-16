@@ -14,7 +14,12 @@ export interface DeviceLineInputs {
   mapFile: (device: string, module: string) => string;
 }
 
-export const linesFileOf = (dir: string, module: string) => path.join(dir, `${module.replaceAll('/', '-')}.lines.json`);
+/** The line table file of a module: `<id>.<device>.lines.json` when the module has several objects (the table holds those of that device), else `<id>.lines.json`. */
+export const linesFileOf = (dir: string, module: string, device?: string) => {
+  const base = module.replaceAll('/', '-');
+  const own = device ? path.join(dir, `${base}.${device}.lines.json`) : undefined;
+  return own && fs.existsSync(own) ? own : path.join(dir, `${base}.lines.json`);
+};
 
 export interface DeviceLines {
   /** Every line that has code in a module with a line table, hit or not (lines with count 0), and the functions among them. */
@@ -31,8 +36,12 @@ const readJson = <T>(file: string): T | undefined =>
 /** Lines hit are counted in cases: a line's count is the number of cases that ran it. */
 export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): DeviceLines {
   const tables = new Map<string, LinesFile | undefined>();
-  const tableOf = (module: string) =>
-    tables.get(module) ?? tables.set(module, readJson<LinesFile>(linesFileOf(inputs.linesDir, module))).get(module);
+  const tableOf = (module: string, device: string) => {
+    const key = `${device}\0${module}`;
+    return (
+      tables.get(key) ?? tables.set(key, readJson<LinesFile>(linesFileOf(inputs.linesDir, module, device))).get(key)
+    );
+  };
   const coverage: Coverage = new Map();
   const perCase = new Map<CoverageCase, LineSets>();
   const withoutLines = new Set<string>();
@@ -55,7 +64,7 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
     const mine: LineSets = new Map();
     perCase.set(c, mine);
     for (const [module, offsets] of c.insns) {
-      const table = tableOf(module);
+      const table = tableOf(module, c.device);
       if (!table) {
         withoutLines.add(module);
         continue;

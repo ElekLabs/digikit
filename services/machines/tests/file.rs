@@ -510,6 +510,13 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
     }
 }
 
+/// The 8 counts that open a knob at rest (the stock dead zone swallows them): the next turn of encoder 2 steps.
+fn warm(fw: &ReentrantFw, v: *const u8) {
+    let t = [0u32, 0, 0, 3, 8, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None, "the dead zone stores nothing");
+}
+
 /// A turn of the encoder under a module's parameter row steps the value by the row's range and stores it through the stock setter; a page with no module row loaded leaves the turn to the stock page.
 #[test]
 fn a_turn_of_a_module_row_is_stepped_by_the_service() {
@@ -524,6 +531,7 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     let v = view.as_ptr() as *const u8;
     let ev = |enc: u32, delta: i32| [0u32, 0, 0, enc + 1, delta as u32, 0];
     let fw = ReentrantFw::new();
+    warm(&fw, v);
     let turn = ev(2, 1);
     // SAFETY: the view and the event are zeroed words of the size the hook reads
     let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
@@ -542,7 +550,7 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     assert_eq!(fw.stored.get(), None);
 }
 
-/// The coarse byte of the event reaches the row's motion (the placeholder curve steps a coarse turn as a normal one), and the file's tick settles the knobs without a stamp armed.
+/// The coarse byte of the event reaches the row's motion (the placeholder curve steps a coarse turn as a normal one), and the file's tick settles the knobs while the countdown still runs.
 #[test]
 fn a_coarse_turn_of_a_module_row_reaches_the_motion_and_the_tick_settles_quietly() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -554,15 +562,16 @@ fn a_coarse_turn_of_a_module_row_reaches_the_motion_and_the_tick_settles_quietly
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let fw = ReentrantFw::new();
-    // encoder 2, 5 counts, the coarse byte (word 5) set: the page's value (18) plus two units
+    warm(&fw, v);
+    // encoder 2, 5 counts, the coarse byte (word 5) set: the page's value (18) plus five units
     let turn = [0u32, 0, 0, 3, 5, 1];
     let consumed = unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) };
     assert!(consumed);
-    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1200 + (2 << 8)));
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1200 + (5 << 8)));
     assert_eq!(
         DK_SVC_OWNER.with(|m| m.settle_knobs()),
         Some(false),
-        "the placeholder arms no turning-ended countdown"
+        "the turn armed the countdown: it has not ended"
     );
 }
 
@@ -606,7 +615,8 @@ fn a_turn_on_a_tune_role_row_steps_the_stock_word_in_the_stock_range() {
     let v = view.as_ptr() as *const u8;
     let fw = ReentrantFw::new();
     fw.value.set(64 * 256);
-    for (counts, want) in [(4, 65 * 256), (-4, 63 * 256), (40, 74 * 256)] {
+    warm(&fw, v);
+    for (counts, want) in [(4, 68 * 256), (-4, 60 * 256), (40, 104 * 256)] {
         let t = [0u32, 0, 0, 3, counts as u32, 0];
         assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
         assert_eq!(fw.stored.get().map(|s| s.2), Some(want), "{counts}");
@@ -625,6 +635,7 @@ fn a_turn_on_a_row_with_a_negative_range_steps_below_zero() {
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let fw = ReentrantFw::new();
+    warm(&fw, v);
     let turn = |counts: i32| [0u32, 0, 0, 3, counts as u32, 0];
     for (value, counts, want) in [(0, -1, -0x100), (-0x400, -2, -0x500), (0xfe00, 1, -0x100)] {
         fw.value.set(value);
@@ -650,6 +661,7 @@ fn a_turn_with_a_step_key_held_is_left_to_the_stock_page() {
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let fw = ReentrantFw::new();
+    warm(&fw, v);
     fw.step_held.set(true);
     let t = [0u32, 0, 0, 3, 1, 0];
     assert!(!unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
@@ -683,6 +695,7 @@ fn a_turn_on_a_stock_row_passes_and_on_any_modules_row_is_stepped() {
     }
     assert_eq!(fw.stored.get(), None);
     fw.code.set(None);
+    warm(&fw, v);
     assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
     assert!(fw.stored.get().is_some());
 }

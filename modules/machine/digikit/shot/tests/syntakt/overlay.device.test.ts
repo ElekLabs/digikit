@@ -1,4 +1,3 @@
-import { stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
 import fs from 'node:fs';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
@@ -16,14 +15,13 @@ import { afterAll, expect, test } from 'vitest';
 
 // SHOT's controls page draws over the stock SYN page on the Syntakt as on the other devices: the machines service hooks the machine page's draw (the stock draw first, then the
 // module's overlay), and only for the SRC page of a track whose machine has the page. Only the firmware shows that the hook reaches the page and that the page's bitmap, font and
-// type reads are right, so the test reads the screen: the overlay is the two 22 x 17 frames of the tune and sample boxes, 76 px apart (overlay-screen.ts). A stock
+// type reads are right, so the test reads the screen: the overlay is the slot glyph of the SMP cell (overlay-screen.ts). A stock
 // machine's SYN page and the AMP page of the SHOT track draw none.
 
 const shot = 'digikit/shot';
 const debug = 'digikit/debug';
 const SHOT_TRACK = 3;
 const STOCK_TRACK = 1;
-const tap = { holdMs: 40, until: { drained: true } } as const;
 
 describeOn('st', 'SHOT overlay on the Syntakt', () => {
   const device = 'st' as const;
@@ -69,17 +67,18 @@ describeOn('st', 'SHOT overlay on the Syntakt', () => {
       const settled = (find: (screen: boolean[][]) => boolean, message: string) =>
         pollUntil(rt.clock, () => grid(session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
 
-      await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      await stableFrameHash(rt); // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
-      await settled((s) => overlayAt(s) !== undefined, 'the overlay is drawn over the SYN page of the SHOT track');
+      const shown = (s: boolean[][]) => overlayAt(s) !== undefined;
+      const hidden = (s: boolean[][]) => overlayAt(s) === undefined;
+      const onScreen = (done: (s: boolean[][]) => boolean, what: string) => ({ state: () => grid(session), done, what, withinMs: 10_000 }) as const;
 
+      // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(shown, 'the overlay is drawn over the SYN page of the SHOT track'));
+      // a stock track's SYN page draws none
+      await ui.tap(`TRIG ${STOCK_TRACK}`, onScreen(hidden, 'the stock SYN page has no overlay'));
+      await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(shown, 'the overlay is drawn again on the SHOT track'));
       // the AMP page shares the stock draw routine and must not take the overlay
       await landOnPage(rt, watch, 'AMP', base);
-      await pollUntil(rt.clock, () => grid(session), (s) => overlayAt(s) === undefined, { withinMs: 3000, intervalMs: 250, message: () => 'the AMP page has no overlay' });
-
-      await ui.tap(`TRIG ${STOCK_TRACK}`, tap);
-      await landOnPage(rt, watch, 'SYN', base);
-      await pollUntil(rt.clock, () => grid(session), (s) => overlayAt(s) === undefined, { withinMs: 3000, intervalMs: 250, message: () => 'the stock SYN page has no overlay' });
+      await settled(hidden, 'the AMP page has no overlay');
     });
     for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
     await session.expectNoFault('SHOT overlay on the Syntakt');

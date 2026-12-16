@@ -27,9 +27,9 @@ static void draw(void *arg, const dk_canvas *canvas)
     track_text_label(label, track);
     int32_t x0 = STRIP_MARGIN, x1 = (int32_t)canvas->width - 1 - STRIP_MARGIN;
     int32_t y1 = (int32_t)canvas->height - 1 - STRIP_BOTTOM, y0 = y1 - STRIP_HEIGHT + 1;
-    canvas->fill_rect(x0, y0, x1, y1, 0);
-    canvas->frame_rect(x0, y0, x1, y1, 1);
-    canvas->text(x0 + TEXT_PAD, y0 + TEXT_TOP, label);
+    canvas->fill_rect(canvas, x0, y0, x1, y1, 0);
+    canvas->frame_rect(canvas, x0, y0, x1, y1, 1);
+    canvas->text(canvas, x0 + TEXT_PAD, y0 + TEXT_TOP, label);
     name_line_draw(canvas, x0 + TEXT_PAD, y0 + TEXT_TOP + TM_GLYPH_H + LINE_GAP,
                    x1 - x0 + 1 - 2 * TEXT_PAD, track_names_name_of(names, track));
 }

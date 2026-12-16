@@ -11,6 +11,7 @@ import {
 import { parseStepFile, type StepLibrary } from '../calibration/steps.ts';
 import type { Capture } from '../calibration/runner.ts';
 import type { DispatchRow } from '../calibration/effects.ts';
+import { errorText } from '@digi/error-text';
 
 /** A `dk.profile/1` document as the section reads it (the calibration fields only). */
 export interface CalProfileDoc {
@@ -270,7 +271,7 @@ export function readCaptureSet(files: readonly { name: string; text: string }[])
     try {
       v = JSON.parse(f.text);
     } catch (e) {
-      throw new Error(`${f.name}: not JSON (${e instanceof Error ? e.message : String(e)})`);
+      throw new Error(`${f.name}: not JSON (${errorText(e)})`);
     }
     const o = v as { schema?: string; profile?: string; captures?: unknown };
     if (o?.schema === CAPTURES_SCHEMA) {

@@ -5,7 +5,7 @@
 #include "../../../src/canvas_map.h"
 
 static char log_buf[2048];
-static dk_canvas canvas;
+static ui_canvas canvas;
 static ui_canvas_fw fw;
 
 static void add(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -55,49 +55,45 @@ void cv_begin(int rect_from_bottom)
     fw.text_width = r_width;
     ui_canvas_bind(&canvas, &fw);
 }
-void cv_end(void)
-{
-    ui_canvas_unbind();
-}
 const char *cv_log(void)
 {
     return log_buf;
 }
 uint32_t cv_width(void)
 {
-    return canvas.width;
+    return canvas.canvas.width;
 }
 uint32_t cv_height(void)
 {
-    return canvas.height;
+    return canvas.canvas.height;
 }
 void cv_text(int x, int y, const char *s)
 {
-    canvas.text(x, y, s);
+    canvas.canvas.text(&canvas.canvas, x, y, s);
 }
 void cv_fill(int x0, int y0, int x1, int y1, int c)
 {
-    canvas.fill_rect(x0, y0, x1, y1, c);
+    canvas.canvas.fill_rect(&canvas.canvas, x0, y0, x1, y1, c);
 }
 void cv_invert(int x0, int y0, int x1, int y1)
 {
-    canvas.invert_rect(x0, y0, x1, y1);
+    canvas.canvas.invert_rect(&canvas.canvas, x0, y0, x1, y1);
 }
 void cv_frame(int x0, int y0, int x1, int y1, int c)
 {
-    canvas.frame_rect(x0, y0, x1, y1, c);
+    canvas.canvas.frame_rect(&canvas.canvas, x0, y0, x1, y1, c);
 }
 int cv_text_width(const char *s)
 {
-    return canvas.text_width(s);
+    return canvas.canvas.text_width(&canvas.canvas, s);
 }
 void cv_text_in(int x, int y, int font, const char *s)
 {
-    canvas.text_in(x, y, (dk_font)font, s);
+    canvas.canvas.text_in(&canvas.canvas, x, y, (dk_font)font, s);
 }
 int cv_text_width_in(int font, const char *s)
 {
-    return canvas.text_width_in((dk_font)font, s);
+    return canvas.canvas.text_width_in(&canvas.canvas, (dk_font)font, s);
 }
 
 /* blit and glyph: what the firmware blit is given. */
@@ -120,9 +116,9 @@ void cv_blit_begin(void)
 }
 void cv_blit(const uint32_t *columns, uint32_t w, uint32_t h, int x, int y)
 {
-    canvas.blit(columns, w, h, x, y);
+    canvas.canvas.blit(&canvas.canvas, columns, w, h, x, y);
 }
 void cv_glyph(const dk_glyph *g, uint32_t frame, int x, int y)
 {
-    canvas.glyph(g, frame, x, y);
+    canvas.canvas.glyph(&canvas.canvas, g, frame, x, y);
 }

@@ -19,6 +19,7 @@ import type { MonitorState } from '../remote/audio';
 import { auditionMedia } from './audition-media';
 import ComparisonAudio from './ComparisonAudio';
 import TargetTest from './TargetTest';
+import { errorText } from '@digi/error-text';
 import '../analyzer/analyzer-panel.css';
 
 const AnalyzerPlot = lazy(() => import('../analyzer/AnalyzerPlot'));
@@ -45,7 +46,6 @@ export interface AuditionTarget {
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 const level = (value: number) => (value ? dbfs(value).toFixed(1) : '−∞');
 type Recording = { take: EffectTake; media: ReturnType<typeof auditionMedia> };
 
@@ -192,7 +192,7 @@ function Takes(props: {
         setDry(next);
       } else setWet(next);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(message(cause));
+      if (!lifetime.signal.aborted) setError(errorText(cause));
     } finally {
       batch(() => {
         setRecording(undefined);
@@ -207,7 +207,7 @@ function Takes(props: {
     try {
       await target.saveWav(recording.media.wav, `${stem}-${kind}.wav`);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not save WAV. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Could not save WAV. ${errorText(cause)}`);
     }
   }
 

@@ -272,7 +272,9 @@ export const explainOf = (base) => {
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, 'affected.json');
+  // One file per call: out/ is shared by the lanes and sessions, so a fixed name let a call read the explain another session's
+  // `nx affected` (a different base or head) had just written: a selection of 226 device runs for a change that selects 25.
+  const file = resolve(dir, `affected-${process.pid}.json`);
   rmSync(file, { force: true });
   const done = spawnSync(
     'node',
@@ -299,6 +301,8 @@ export const explainOf = (base) => {
   } catch (error) {
     console.error(`test:subset: ${error.message}`);
     process.exit(2);
+  } finally {
+    rmSync(file, { force: true });
   }
   explainCache.set(base, explain);
   return explain;
