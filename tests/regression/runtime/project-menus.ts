@@ -33,13 +33,32 @@ const dialogCloses = (rt: Rt, open: number, what: string): Promise<void> =>
 const DIALOG_MS = 2000;
 
 /**
+ * SETTINGS, then the PROJECT menu on top. After a project save the firmware may open SETTINGS with the PROJECT menu already over it (both are on the stack once SETTINGS is
+ * there), so the key ends on either top view and the PROJECT row is taken only when the list is on top. The lists do not wrap and keep their cursor between visits: the cursor goes to PROJECT, the first row.
+ */
+async function openProjectMenu(rt: Rt): Promise<void> {
+  const device = rt.session.options.device as Device;
+  const [settings, menu] = [viewClassOf(device, 'settings'), viewClassOf(device, 'project_menu')];
+  await rt.ui.tap('SETTINGS', {
+    until: {
+      state: async () => (await rt.ui.stack())[0]?.vptr,
+      done: (top?: number) => top === settings || top === menu,
+      withinMs: 10_000,
+      what: 'the SETTINGS list or the PROJECT menu is the top view',
+    },
+  });
+  if ((await rt.ui.stack())[0]!.vptr === settings) {
+    await moveCursor(rt, 0);
+    await rt.ui.tap('YES', { until: { view: 'project_menu' } });
+  }
+}
+
+/**
  * SETTINGS, PROJECT, then item `item` of it (0 LOAD PROJECT, 1 SAVE PROJECT AS, 2 MANAGE PROJECTS) opened. The PROJECT menu keeps its cursor between visits and does not wrap, so the
  * cursor is moved to the row from wherever it stands. Returns the view of the item list (the observer's snapshot, once the list is on top).
  */
 async function openProjectItem(rt: Rt, item: number): Promise<void> {
-  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
-  await moveCursor(rt, 0); // PROJECT, the first row (the list keeps its cursor between visits)
-  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
+  await openProjectMenu(rt);
   await moveCursor(rt, item);
   await rt.ui.tap('YES', { until: { view: 'project_list' } });
 }
@@ -156,11 +175,8 @@ export async function loadPanelProject(
   const { session } = rt;
   const since = await events?.mark();
   const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
-  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
-  // The SETTINGS list keeps its cursor between visits, and the lists do not wrap: the cursor goes to PROJECT, the first row. Then PROJECT, LOAD PROJECT, the project and its confirmation.
-  await moveCursor(rt, 0);
-  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
-  await moveCursor(rt, 0);
+  await openProjectMenu(rt);
+  await moveCursor(rt, 0); // LOAD PROJECT; then the list, the project and its confirmation
   await rt.ui.tap('YES', { until: { view: 'project_list' } });
   await rt.ui.tap('YES', { until: { stack: topChanged, what: 'the project is chosen' } });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.
