@@ -10,17 +10,17 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 /**
  * What only the firmware shows of the key capture of core/input: the stock `TrackSelectionView` is pushed by the TRK press and leaves on the TRK release, so the release must reach it
  * although a module page (mantra's, opened by [TRK]+[PAGE]) is the top view by then. Hold TRK, tap PAGE, release TRK inside the page, tap NO, tap PLAY (the stock "clear TRK preset" dialog
- * is TRK held + PLAY): the stack is what it was before the script, no dialog opened, and the capture table is empty. The page opens on every device (each device's TRK key id comes from its device file). Waits are on view-stack changes, never wall time. The capture rules are unit tests (`key-subscribers.test.ts`, `runtime/platform/ui/host/tests/views.rs`).
+ * is TRK held + PLAY): the stack is what it was before the script, no dialog opened, and the capture table is empty. The page opens on every device (each device's TRK key id comes from its device file). Waits are on view-stack changes, never wall time. The capture rules are unit tests (`runtime/platform/input/keys/src/key_walk/tests.rs`, `runtime/platform/ui/host/tests/views.rs`).
  */
 const MANTRA = 'digikit/mantra';
 const INFO = 'input_keys_info';
-// the words of `input_keys_info` (src/cf/keys_info.h): version, the capture table and its length, the counters and their number
+// the words of `input_keys_info` (src/rs/src/keys_info.rs): version, the capture table and its length, the counters and their number
 const W_VERSION = 1;
 const W_CAPTURE = 9;
 const W_CAPTURE_LEN = 10;
 const W_COUNTERS = 11;
 const W_COUNTERS_LEN = 12;
-// the counters (`enum key_counter`, src/cf/key_capture.h)
+// the counters (`Counters`, runtime/platform/input/keys/src/counters.rs)
 const KC_MASKED = 0;
 const KC_RANGE = 1;
 const KC_ORPHAN = 2;

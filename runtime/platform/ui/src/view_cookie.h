@@ -1,4 +1,4 @@
-/* core/ui: the cookie of a module view, the 24-bit word that core/input keeps for a key that the view took (key_receiver.h `ROUTED`): the pool slot and the reuse count of the slot above it.
+/* core/ui: the cookie of a module view, the 24-bit word that core/input keeps for a key that the view took (the `View` receiver of core/input, `keys/src/receiver.rs`): the pool slot and the reuse count of the slot above it.
    core/input treats it as an opaque number and hands it back to the route function. The same word is the argument of a deferred close (view_pool.c). Pure functions: no state. */
 #ifndef DK_UI_VIEW_COOKIE_H
 #define DK_UI_VIEW_COOKIE_H

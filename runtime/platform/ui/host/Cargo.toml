@@ -9,6 +9,8 @@ description = "Host test harness for <dk/platform/ui.h>: a fake of every dk_ui_*
 path = "src/lib.rs"
 
 [dependencies]
+# core/input's KeyCapture, the real owner that tests/c/views.c runs through src/key_capture.rs
+dkrt-input-keys = { path = "../../input/keys" }
 
 [build-dependencies]
 cc = "1"
