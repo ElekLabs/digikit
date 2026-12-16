@@ -452,3 +452,39 @@ A behaviour (a menu list's cursor and scroll, a value row's step, a popup's choi
 - `SidePanel`: per view, left and right; NO goes back, then closes.
 
 **Next:** the `flags` word on `dk_input_event` after A merges; the C hookup; a `ui-demo` Behaviours row beside stock; key-script stories; one conformance device test per behaviour. This must land before C part 2's module migrations.
+
+### Key and turn routing (Em's decision, 2026-12-16)
+
+The rules follow stock defaults where that makes sense. A module departs from them only by declaring it on its view.
+
+**Evidence.**
+
+- Byte check by a second agent: DT2 decoded, DN2 and ST compared by shape. The stock menu key handler consumes only arrows, YES, NO, level push and encoder clicks; every other key goes to `View::vfunc_2`, which returns 0. The walker goes top-down and stops at the first non-zero return. Menus consume every turn. The global views act on the keys that are passed down: transport, track selection and the main screen.
+- DN2 1.12 on the emulator, inside SETTINGS and inside PATTERN over SETTINGS: PLAY and STOP work and the menu stays open; a parameter page key closes all stacked menus and changes the page in one press; TRK + TRIG selects a track with the TRK overlay above the menu; FUNC alone shows the FUNC overlay; NO closes the top menu only; plain TRIG reaches the hidden screens (its effect on step data or sound was not observed, the DSP was off).
+- Stock dialog turns, one DN2 reading: ConfirmWindow and PopupWindow keep the encoder stub that returns 0 (turns pass); MessageWindow, LargeConfirmWindow, BlockerWindow and MultiChoiceWindow return 1 (turns consumed).
+- Not run: DT2 and ST. Open: PAGE, PTN and SONG. Findings 202 and 204.
+
+**Order of handling, above every surface.**
+
+1. Shortcut bindings first: the shortcuts service sees a key before any view and claims matching chords (TRK + PAGE, mantra, wins over a page-key rule). Planned: a page's own binding beats a global one on the same keys while that page is on top.
+2. The top view, by its surface type (table).
+3. Keys it does not consume continue down the stack to the stock global views, as in stock.
+
+The core/ui view pool routes only digikit views (full pages and overlays opened with `dk_ui_view_open`). Stock dialogs and machine or FX parameter pages are firmware views, which the firmware routes; their rows describe stock behaviour.
+
+| Surface | Turns | Keys it consumes | Keys it passes on | Enforced by | Status |
+| --- | --- | --- | --- | --- | --- |
+| Full page: list screen (tool views, DIGIKIT menu) | Every turn, used or not (planned). The level encoder moves the selection (class E); encoders 1-8 adjust the selected row. | Arrows, YES, NO (closes or steps back), level push, encoder clicks, LEFT/RIGHT for side panels, and any key the page uses (it returns 1). | Transport, TRK + TRIG, FUNC and its combos, TEMPO. Plain TRIG the page does not use stops at the page (decision (b), below). | view pool | A page with no `input` passes turns on today; the turn rule is planned. A parameter page key closes the page and passes on, with both press and release (planned: today a close requested inside a key callback waits for that key's release and the pool claims the key, so the stock page gets the press without the release, the stuck-key class #1189 fixed). |
+| Full page: parameter screen (digikit canvas pages) | Every turn, used or not (planned). Encoders 1-8 turn parameters with the stock feel by role. | YES/NO where the page uses them, encoder clicks, any key the page uses. | Transport, TRK + TRIG, FUNC and its combos, TEMPO. Page keys: a tap cycles the page's own pages, a hold peeks (202). Unused plain TRIG stops at the page. | view pool (digikit pages); firmware (stock machine and FX pages) | The turn rule is planned, as above. |
+| Display overlay (no input) | Passes all. | None. | All, to the page below. | view pool (`DK_UI_VIEW_OVERLAY`) | Exists. |
+| Interactive overlay (side panel, value popup) | Passes turns unless it owns a value (as stock TEMPO does). | Its own navigation and YES/NO. | Everything else, to the page below. | view pool | Planned: not a view type yet (the side panel draws inside its page today). |
+| Dialog (stock confirm, choice, message, progress; our own components later) | Per stock class: confirm and popup pass turns; message, large confirm, blocker and multi-choice consume them. | Modal: confirm and choice act on a YES/NO tap; FUNC goes to the view default (202); progress consumes every key. | TRIG only when the confirm's constructor flag allows it (stock). | firmware (stock dialogs) | Stock behaviour. Our own dialog components copy it when they replace the wrappers (the bridge rule, section 1). |
+| Keys with no logical name | Not applicable | None | Pass, as stock does. | view pool | Planned fix: the pool takes them for a page today. |
+
+**Plain TRIG a page does not use: option (b), Em's decision, 2026-12-16.** A page that uses a trig consumes it, so it declares nothing. A full page stops plain trigs it does not use, so no hidden step or sound changes; TRK + TRIG and transport pass on. The TRK overlay above the page is expected to handle TRK + TRIG, to be proven on one of our pages. The other options (pass as stock, or depend on the page kind) were rejected: the first brings back the hidden-change problem, the second needs two rules.
+
+**Overrides (not built until the first real use).** A module departs from its surface's defaults only by declaring on its view the keys and turns it takes over (for example a future performance mode). A takeover lasts while that view is open; the defaults return on close, unload or fault. One way out always works. Its key stays open until the first takeover mode, when it is chosen after checking what stock leaves unused; the rule itself is kept. Plain NO cannot be it, because every stock menu consumes it. One place in the view pool (Rust) decides the default, so an override has one place to plug in.
+
+**The event.** `dk_input_event` maps one to one onto dkcontrols' `ControlEvent` and `EventFlags`: `kind` (key or encoder); `control`, a role and not a raw key id (the router maps device ids to roles from device data, finding 202 section 1; the encoder roles add the level encoder, which ui.h lacks today: it defines encoders A to H only); `flags` (u16), exactly the EventFlags bits (down, FUNC, double, repeat, tap, hold, long hold); `delta`, and `coarse`, the single pushed/coarse state (finding 201). `pressed` is removed because it duplicates the DOWN bit, a clean break while there are few users. The Rust types (repr(C)) own the layout, and a size and offset test checks the SDK header.
+
+**Planned implementation.** Owned by the shortcuts and key-handling session after the view pool moves to Rust, each step test-first: the turn rule (a full page takes every turn); keys with no logical name pass; a page with no handler passes keys by these rules; unused plain TRIG stops at the page; a page key closes a list page and reaches the stock page with both its press and its release. Then, in that session's step 3, mantra, project-manager and track-manager return 0 for the keys they do not use (today they return 1 for every key themselves).
