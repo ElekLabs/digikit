@@ -54,33 +54,46 @@ impl SampleViewport {
     /// The page is entered: START is the active marker and is brought into the view (to the centre when it is outside). A sample or width that differs from the last call resets
     /// the view first.
     pub fn enter(&mut self, frames: u32, width: u32, start: u32, end: u32) {
-        if !self.fit(frames, width, start, end) {
-            self.start = start;
-            self.end = end;
-            self.end_active = 0;
-            self.bring_in(start);
-        }
+        self.take(true, frames, width, start, end);
     }
 
     /// Takes the markers at a draw: the marker that differs from the last call becomes the active one (START when both differ) and the view follows it. A sample or width that
     /// differs from the last call resets the view. Repeating a call with the same inputs changes nothing.
     pub fn sync(&mut self, frames: u32, width: u32, start: u32, end: u32) -> ViewportReading {
-        if !self.fit(frames, width, start, end) {
-            let (marker, before) = if start != self.start {
-                (Some(0), self.start)
-            } else if end != self.end {
-                (Some(1), self.end)
-            } else {
-                (None, 0)
-            };
-            self.start = start;
-            self.end = end;
-            if let Some(end_active) = marker {
-                self.end_active = end_active;
-                self.follow(self.marker(), before);
-            }
-        }
+        self.take(false, frames, width, start, end);
         self.reading()
+    }
+
+    /// `enter` (when `entering`) or `sync` without the reading: the one copy of the logic of both, which the C calls reach.
+    pub(crate) fn take(&mut self, entering: bool, frames: u32, width: u32, start: u32, end: u32) {
+        // A new sample or width resets to the whole sample at START and takes the markers.
+        if frames != self.frames || width != self.width {
+            *self = SampleViewport {
+                frames,
+                width,
+                start,
+                end,
+                ..SampleViewport::new()
+            };
+            return;
+        }
+        let (marker, before) = if entering || start != self.start {
+            (Some(0), self.start)
+        } else if end != self.end {
+            (Some(1), self.end)
+        } else {
+            (None, 0)
+        };
+        self.start = start;
+        self.end = end;
+        let Some(end_active) = marker else { return };
+        self.end_active = end_active;
+        let (at, span) = (self.marker(), self.span());
+        if entering {
+            self.bring_in(at, span);
+        } else {
+            self.follow(at, before, span);
+        }
     }
 
     /// Turns the zoom by `delta` steps (clamped from the whole sample to one frame per column), keeping the active marker at its place in the plot. It uses the sample and width of
@@ -90,8 +103,7 @@ impl SampleViewport {
             return;
         }
         let (first, span) = (self.first, self.span());
-        let step = (self.step as i32).saturating_add(delta).clamp(0, self.last_step() as i32);
-        self.step = step as u32;
+        self.step = self.step.saturating_add_signed(delta).min(self.last_step());
         let new_span = self.span();
         let at = self.marker();
         let offset = if at >= first && at - first <= span {
@@ -99,7 +111,7 @@ impl SampleViewport {
         } else {
             new_span / 2
         };
-        self.first = self.fit_first(at.saturating_sub(offset));
+        self.first = self.fit_first(at.saturating_sub(offset), new_span);
     }
 
     /// The view as of the last call.
@@ -122,21 +134,6 @@ impl SampleViewport {
         }
     }
 
-    /// Resets to the whole sample at START when the sample or width differs from the last call, and takes the markers; false when nothing changed.
-    fn fit(&mut self, frames: u32, width: u32, start: u32, end: u32) -> bool {
-        if frames == self.frames && width == self.width {
-            return false;
-        }
-        *self = SampleViewport {
-            frames,
-            width,
-            start,
-            end,
-            ..SampleViewport::new()
-        };
-        true
-    }
-
     /// The frame of the active marker.
     fn marker(&self) -> u32 {
         if self.end_active == 1 {
@@ -148,7 +145,13 @@ impl SampleViewport {
 
     /// The visible frames at the zoom step: the sample over the ratio, never fewer than one frame per column.
     fn span(&self) -> u32 {
-        fraction(self.frames, 256, ratio_q8(self.step)).max(self.least())
+        self.span_at(self.step).max(self.least())
+    }
+
+    /// The visible frames at zoom step `z` before the one-frame-per-column floor.
+    #[inline(never)]
+    fn span_at(&self, z: u32) -> u32 {
+        fraction(self.frames, 256, ratio_q8(z))
     }
 
     /// The fewest frames the view shows: one for each column (one at all while the width is 0).
@@ -159,36 +162,32 @@ impl SampleViewport {
     /// The step at which the view shows one frame per column.
     fn last_step(&self) -> u32 {
         let least = self.least();
-        (0..STEPS_MAX)
-            .find(|&z| fraction(self.frames, 256, ratio_q8(z)) <= least)
-            .unwrap_or(STEPS_MAX)
+        (0..STEPS_MAX).find(|&z| self.span_at(z) <= least).unwrap_or(STEPS_MAX)
     }
 
-    /// `first` held to the sample: the view stays inside `0 ..= frames`.
-    fn fit_first(&self, first: u32) -> u32 {
-        first.min(self.frames - self.span())
+    /// `first` held to the sample: the view of `span` frames stays inside `0 ..= frames`.
+    fn fit_first(&self, first: u32, span: u32) -> u32 {
+        first.min(self.frames - span)
     }
 
-    /// Centres the view on `at` when it is outside.
-    fn bring_in(&mut self, at: u32) {
-        let span = self.span();
+    /// Centres the view of `span` frames on `at` when it is outside.
+    fn bring_in(&mut self, at: u32, span: u32) {
         if at < self.first || at - self.first > span {
-            self.first = self.fit_first(at.saturating_sub(span / 2));
+            self.first = self.fit_first(at.saturating_sub(span / 2), span);
         }
     }
 
     /// Moves the view so the marker `at`, moved from `before`, is inside it: at the edge it left by, or at the centre after a move larger than the view.
-    fn follow(&mut self, at: u32, before: u32) {
-        let span = self.span();
+    fn follow(&mut self, at: u32, before: u32, span: u32) {
         if at >= self.first && at - self.first <= span {
             return;
         }
         if at.abs_diff(before) > span {
-            self.bring_in(at);
+            self.bring_in(at, span);
         } else if at < self.first {
-            self.first = self.fit_first(at);
+            self.first = self.fit_first(at, span);
         } else {
-            self.first = self.fit_first(at - span);
+            self.first = self.fit_first(at - span, span);
         }
     }
 }
@@ -198,13 +197,23 @@ fn ratio_q8(z: u32) -> u32 {
     (EIGHTH[(z % 8) as usize] as u32) << (z / 8)
 }
 
-/// `value * n / d` without a 64-bit product: halves `value` and `d` while the remainder part would overflow.
+/// `value * n / d` without a 64-bit product: halves `value` and `d` while the remainder part would overflow. One copy: every caller reaches it by a call.
+#[inline(never)]
 fn fraction(mut value: u32, n: u32, mut d: u32) -> u32 {
-    while n != 0 && value % d > u32::MAX / n && d > 1 {
+    if n == 0 {
+        return 0;
+    }
+    // black_box keeps the compiler from turning the test into a 32-bit overflow check, which this target expands to a long sequence.
+    let most = core::hint::black_box(u32::MAX / n);
+    loop {
+        let rest = value % d;
+        if rest <= most || d <= 1 {
+            // No overflow: `rest * n` fits by the loop's test and the sum is at most `value * n / d`, which the callers keep within a frame count (wrapping arithmetic keeps the overflow checks out of the one copy).
+            return (value / d).wrapping_mul(n).wrapping_add(rest.wrapping_mul(n) / d);
+        }
         value >>= 1;
         d >>= 1;
     }
-    (value / d) * n + (value % d) * n / d
 }
 
 #[cfg(test)]

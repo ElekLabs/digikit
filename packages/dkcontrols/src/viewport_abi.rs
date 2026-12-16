@@ -37,12 +37,8 @@ pub unsafe extern "C" fn sync(vp: *mut u8, input: *const u8, out: *mut u8) {
         &*(input as *const ViewportInput),
     );
     let out = out as *mut ViewportReading;
-    if i.entering != 0 {
-        vp.enter(i.frames, i.width, i.start, i.end);
-        *out = vp.reading();
-    } else {
-        *out = vp.sync(i.frames, i.width, i.start, i.end);
-    }
+    vp.take(i.entering != 0, i.frames, i.width, i.start, i.end);
+    *out = vp.reading();
 }
 
 /// `dk_sample_viewport_zoom(vp, delta)`.

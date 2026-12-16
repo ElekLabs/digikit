@@ -1,5 +1,5 @@
 //! The SDK's `dk_sample_viewport_*` calls for a host C test: the one Rust implementation (`packages/dkcontrols`) under the import names. The runtime's import table points at the same functions.
-//! Built by the C test with `rustc --crate-type staticlib` over a `dkcontrols` rlib (see modules/machine/digikit/shot/tests/pages.hostc.test.ts).
+//! Built by the C test with `rustc --crate-type staticlib` over a `dkcontrols` rlib (a host test of C code that calls the viewport imports).
 #![no_std]
 
 use dkcontrols::viewport_abi;
