@@ -117,16 +117,16 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
 
     // the Workbench's way in: the module's queries over the USB session, each call stepping emulated time until the answer is there
     const turnedOn = answer(
-      await asking(rt, async (mantra) => {
-        const seen = answer(await mantra.getTracks({ firstTrack: 0 }));
-        return mantra.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [DENSITY], revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
+      await asking(rt, async (client) => {
+        const seen = answer(await client.getTracks({ firstTrack: 0 }));
+        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [DENSITY], revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
       }),
     );
     expect(turnedOn, 'SetTrack writes the track').toMatchObject({ changed: false, track: { track: TRACK, on: true, generator: GENERATOR, values: [DENSITY, VARIANT] } });
     // the module claims the track in its next UI pass: GetState lists it among the driven tracks (a bounded number of calls, each a step of emulated time)
     let driven = false;
     for (let ask = 0; ask < STATE_ASKS && !driven; ask++) {
-      const state = answer(await asking(rt, (mantra) => mantra.getState({})));
+      const state = answer(await asking(rt, (client) => client.getState({})));
       driven = state.driven.some((d) => d.track === TRACK);
     }
     expect(driven, 'GetState lists the track as driven').toBe(true);
@@ -159,7 +159,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
 
     const gated = await play('gated');
     // what the module reports of the pass last heard: the mask in force names the generator's own steps (it is the same in every pass) and every step from the track's length
-    const state = answer(await asking(rt, (mantra) => mantra.getState({})));
+    const state = answer(await asking(rt, (client) => client.getState({})));
     const heard = state.driven.find((d) => d.track === TRACK);
     const stepsOf = (mask: Uint8Array, length: number) => Array.from({ length }, (_, step) => step).filter((step) => ((mask[step >> 3]! >> (step & 7)) & 1) === 1);
     expect(heard?.heard, 'GetState: a pass was heard').toBe(true);

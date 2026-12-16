@@ -85,6 +85,11 @@ export class TrackEdits {
     return this.#notices.get().get(track);
   }
 
+  /** Asked again after each wait: the page can close while a request is out. */
+  #isClosed() {
+    return this.#closed;
+  }
+
   /** The page is gone: nothing more is written or shown. */
   close() {
     this.#closed = true;
@@ -156,9 +161,9 @@ export class TrackEdits {
     });
     if (!sent) return;
     if (this.#inflight.get(track) === sent.version) this.#inflight.delete(track);
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     const current = this.#drafts.get().get(track);
-    const newer = !!current && current.version !== sent.version;
+    const newer = current !== undefined && current.version !== sent.version;
     if (!outcome.ok) {
       if (!newer) this.#dropDraft(track);
       this.#setNotice(track, { field: sent.field, kind: 'error', text: queryErrorText(outcome.error) });
@@ -170,13 +175,13 @@ export class TrackEdits {
     if (reply.changed) {
       // someone else changed the track: show what the device holds
       await this.#host.reread();
-      if (this.#closed) return;
+      if (this.#isClosed()) return;
       if (this.#drafts.get().get(track)?.version === sent.version) this.#dropDraft(track, true);
       this.#setNotice(track, { field: sent.field, kind: 'changed', text: 'This track was changed on the device. Its settings are shown.' });
     } else {
       if (!newer && !this.#held.has(track)) this.#dropDraft(track);
       // a newer draft that waits for the values of a generator now has them: the device's answer holds what it stored
-      if (newer && current && !current.valuesKnown && reply.track && reply.track.generator === current.generator) {
+      if (newer && !current.valuesKnown && reply.track?.generator === current.generator) {
         this.#setDraft(track, { ...current, values: reply.track.values, valuesKnown: true });
       }
       // a write may have met another writer's change; reading again is the only way to know
@@ -194,7 +199,7 @@ export class TrackEdits {
       values: draft.given ? [...draft.values] : [],
       revision: this.#host.revision(track),
     });
-    if (out.ok && !this.#closed) this.#host.wrote(out.value.revision, out.value.track);
+    if (out.ok && !this.#isClosed()) this.#host.wrote(out.value.revision, out.value.track);
     return out;
   }
 

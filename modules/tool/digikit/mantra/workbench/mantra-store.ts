@@ -111,7 +111,8 @@ export class MantraStore {
 
   /** The length of `track` in steps as the device last said, the longest a track can be before it has. */
   length(track: number): number {
-    return this.#lengths.get().get(track) || MAX_LENGTH;
+    const known = this.#lengths.get().get(track);
+    return known === undefined || known === 0 ? MAX_LENGTH : known; // 0: the device has no length now
   }
 
   /** The next passes of the selected track from the one in force; none while the track is off, gone or not yet read. */
@@ -130,11 +131,11 @@ export class MantraStore {
 
   /** Starts reading. Safe to call again after a failure: it reads again. */
   async open() {
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     this.#opened = true;
     this.#status.set('loading');
     const failure = await this.#load();
-    if (this.#closed) return;
+    if (this.#isClosed()) return;
     if (failure) {
       this.#failure.set(failure);
       this.#status.set('failed');
@@ -143,6 +144,11 @@ export class MantraStore {
     this.#status.set('ready');
     this.#poll();
     this.#refreshPreview();
+  }
+
+  /** Asked again after each wait: the page can close while a request is out. */
+  #isClosed() {
+    return this.#closed;
   }
 
   /** Stops asking the device. The page is gone. */
@@ -221,14 +227,14 @@ export class MantraStore {
 
   async #load(): Promise<string | undefined> {
     const declared = await readDeclared(this.#service, (run) => this.#read(run));
-    if (this.#closed) return undefined;
+    if (this.#isClosed()) return undefined;
     if (!declared.ok) return queryErrorText(declared.error);
     this.#generators.set(declared.value);
     const error = await this.#readTracks();
     if (error) return queryErrorText(error);
     // the state too, so the first thing the page shows already has the steps that play; a poll that fails here is the poll's business
     const state = await this.#read(() => this.#service.getState({}));
-    if (state.ok && !this.#closed) this.#state.set(state.value);
+    if (state.ok && !this.#isClosed()) this.#state.set(state.value);
     return undefined;
   }
 
@@ -240,14 +246,14 @@ export class MantraStore {
   async #readTracks(): Promise<QueryError | undefined> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const tracks: Track[] = [];
-      let revision: number | undefined;
+      let revision = 0;
       let first = 0;
       let moved = false;
       for (;;) {
         const out = await this.#read(() => this.#service.getTracks({ firstTrack: first }));
-        if (this.#closed) return undefined;
+        if (this.#isClosed()) return undefined;
         if (!out.ok) return out.error;
-        revision ??= out.value.revision;
+        if (tracks.length === 0) revision = out.value.revision;
         if (out.value.revision !== revision) {
           moved = true;
           break;
@@ -258,11 +264,18 @@ export class MantraStore {
       }
       if (moved) continue;
       this.#device.set(tracks);
-      this.#revision = revision ?? 0;
+      this.#revision = revision;
       if (this.#selected.get() >= tracks.length) this.#selected.set(0);
       return undefined;
     }
     return undefined;
+  }
+
+  /** Whether a read was asked for while one was going, and forgets it. */
+  #takeFetchAgain() {
+    const again = this.#fetchAgain;
+    this.#fetchAgain = false;
+    return again;
   }
 
   /** Reads the tracks again; asks while one read is going just make it run once more. */
@@ -272,13 +285,11 @@ export class MantraStore {
       return this.#fetching;
     }
     const run = (async () => {
-      do {
-        this.#fetchAgain = false;
-        await this.#readTracks();
-      } while (this.#fetchAgain && !this.#closed);
+      do await this.#readTracks();
+      while (this.#takeFetchAgain() && !this.#isClosed());
     })().finally(() => {
       this.#fetching = undefined;
-      if (!this.#closed) this.#refreshPreview();
+      if (!this.#isClosed()) this.#refreshPreview();
     });
     this.#fetching = run;
     return run;
@@ -287,12 +298,12 @@ export class MantraStore {
   // Polling: one small request, then the next after the pause, so they never pile up.
 
   #poll() {
-    if (this.#closed || !this.#visible || this.#polling || this.#pollTimer) return;
+    if (this.#isClosed() || !this.#visible || this.#polling || this.#pollTimer) return;
     this.#polling = true;
     void (async () => {
       const out = await this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({}));
       this.#polling = false;
-      if (this.#closed) return;
+      if (this.#isClosed()) return;
       if (out.ok) {
         this.#lost.set(false);
         this.#state.set(out.value);
@@ -311,7 +322,7 @@ export class MantraStore {
   }
 
   #refreshPreview() {
-    if (this.#closed || this.#status.get() !== 'ready') return;
+    if (this.#isClosed() || this.#status.get() !== 'ready') return;
     const track = this.#selected.get();
     const device = this.#device.get().find((t) => t.track === track);
     if (!device) {
@@ -328,7 +339,7 @@ export class MantraStore {
     this.#previewSig = sig;
     void (async () => {
       const out = await this.#queue.submit(PRIORITY.preview, 'preview', () => this.#service.preview({ track, passes: PASSES_SHOWN }));
-      if (this.#closed || this.#previewSig !== sig) return;
+      if (this.#isClosed() || this.#previewSig !== sig) return;
       if (out.ok) {
         this.#preview.set({ track, reply: out.value });
         this.#lengths.set((now) => new Map(now).set(track, out.value.length));

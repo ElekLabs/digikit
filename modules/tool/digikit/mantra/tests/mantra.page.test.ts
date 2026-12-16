@@ -202,7 +202,7 @@ describe('a control the user holds', () => {
     amount.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(device.tracks[0]?.values[0]).toBe(40));
     const select = (n: number) =>
-      (allByRole(host, 'button').find((b) => b.classList.contains('mt-select') && b.textContent?.startsWith(String(n))) as HTMLButtonElement).click();
+      (allByRole(host, 'button').find((b) => b.classList.contains('mt-select') && b.textContent.startsWith(String(n))) as HTMLButtonElement).click();
     select(2);
     device.changeOnDevice(0, { values: [12, 0] });
     await vi.waitFor(() => expect(device.revision).toBeGreaterThan(1));
@@ -245,7 +245,7 @@ describe('a number that follows the length of the track', () => {
     expect(device.tracks[0]?.values).toEqual([100]);
     // a longer track gets the stored value back
     device.previewLength = 128;
-    (allByRole(host, 'button').find((b) => b.classList.contains('mt-select') && b.textContent?.startsWith('2')) as HTMLButtonElement).click();
+    (allByRole(host, 'button').find((b) => b.classList.contains('mt-select') && b.textContent.startsWith('2')) as HTMLButtonElement).click();
     await vi.waitFor(() => expect((byRole(host, 'slider', 'Hits') as HTMLInputElement).max).toBe('128'));
     expect((byRole(host, 'slider', 'Hits') as HTMLInputElement).value).toBe('100');
   });

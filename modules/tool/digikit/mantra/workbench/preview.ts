@@ -43,8 +43,7 @@ const fakeTrack = (generator: string | undefined, length: number, on: boolean, d
   saved: generator && density !== undefined ? { [generator]: defaults(generator).map((d, i) => (i === 0 ? density : d)) } : {},
 });
 
-const first = generators[0]?.name;
-const second = generators[1]?.name ?? first;
+const [first, second = first] = generators.map((g) => g.name);
 
 /** Sixteen tracks: every state, and lengths from 8 to 128 steps. */
 function makeTracks(): FakeTrack[] {

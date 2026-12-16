@@ -9,7 +9,7 @@ const ROLES: Record<string, string> = {
   img: '[role=img]',
 };
 
-const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent.replace(/\s+/g, ' ').trim();
 
 export function allByRole(root: ParentNode, role: string, name?: string | RegExp): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(ROLES[role] ?? `[role=${role}]`)].filter((el) =>

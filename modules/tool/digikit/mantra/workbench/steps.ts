@@ -38,7 +38,7 @@ export function stripText(mask: Uint8Array, length: number): string {
 
 /** The steps the strip of a track draws: those of its length (a bar at most), a bar when the length is not known. */
 export function stripSteps(length: number | undefined): number[] {
-  return Array.from({ length: Math.min(STEPS_PER_ROW, length || STEPS_PER_ROW) }, (_, i) => i);
+  return Array.from({ length: length ? Math.min(STEPS_PER_ROW, length) : STEPS_PER_ROW }, (_, i) => i);
 }
 
 /** The row names of the next passes: "Now", "+1", "+2"... */
