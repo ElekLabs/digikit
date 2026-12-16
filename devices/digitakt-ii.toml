@@ -320,6 +320,8 @@ help_bubble = 0x40216f14
 settings = 0x40203c74
 # ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Class read from the DT2 firmware database (`fw.py sql` on the vtables), not measured on DT2 **[O]**.
 project_menu = 0x40203b28
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save): a stock menu, so the View sub-object of the stack. Class read from the DT2 firmware database (the View sub-object vtable of ProjectManager), not measured on DT2 **[O]**.
+project_list = 0x40203694
 # NameView, the name editor of a project slot. Class read from the DT2 firmware database (`fw.py class`, vtable + 8), not measured on DT2 **[O]**.
 name_editor = 0x4021d5ac
 # ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Class read from the DT2 firmware database (`fw.py class`, vtable + 8), not measured on DT2 **[O]**.

@@ -41,7 +41,7 @@ async function openProjectItem(rt: Rt, item: number): Promise<void> {
   await moveCursor(rt, 0); // PROJECT, the first row (the list keeps its cursor between visits)
   await rt.ui.tap('YES', { until: { view: 'project_menu' } });
   await moveCursor(rt, item);
-  await rt.ui.tap('YES', { until: { stack: topChanged, what: 'the project item list opens' } });
+  await rt.ui.tap('YES', { until: { view: 'project_list' } });
 }
 
 /** Move the list cursor to row `row` of the list on top (SAVE PROJECT AS and MANAGE PROJECTS list the 128 slots, so the row is the slot; LOAD PROJECT lists the saved ones). */
@@ -151,7 +151,7 @@ export async function loadPanelProject(
   await moveCursor(rt, 0);
   await rt.ui.tap('YES', { until: { view: 'project_menu' } });
   await moveCursor(rt, 0);
-  await rt.ui.tap('YES', { until: { stack: topChanged, what: 'the project list opens' } });
+  await rt.ui.tap('YES', { until: { view: 'project_list' } });
   await rt.ui.tap('YES', { until: { stack: topChanged, what: 'the project is chosen' } });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.
   let loaded: RuntimeEvent | undefined;
