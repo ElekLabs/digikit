@@ -117,10 +117,18 @@ enum {
         DK_PARAM_TEXT_Y + 1 /* the rows a replaced glyph clears: down to the label's first row */
 };
 
-/* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
-static void clear_cell(const dk_canvas *cell, int x, int w)
+/* The box of `cell`'s sprite rows at columns x..x+w-1 of the cell's box, made from the grid that holds the cell: a column left of the cell (x = -1) lies in the grid, where the
+   cell's own box would cut it. */
+static dk_sub_canvas cell_area(const dk_canvas *grid, const dk_sub_canvas *cell, int x, int w,
+                               int h)
 {
-    dk_sub_canvas area = dk_canvas_sub(cell, x, 0, w, CLEAR_ROWS);
+    return dk_canvas_sub(grid, cell->x + x, cell->y, w, h);
+}
+
+/* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
+static void clear_cell(const dk_canvas *grid, const dk_sub_canvas *cell, int x, int w)
+{
+    dk_sub_canvas area = cell_area(grid, cell, x, w, CLEAR_ROWS);
     area.canvas.fill_rect(&area.canvas, 0, 0, w - 1, CLEAR_ROWS - 1, 0);
 }
 
@@ -138,7 +146,7 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     dk_layout_knob_grid(&grid.canvas, 0, CELL_SLOT + 1, cell);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    clear_cell(&cell[0].canvas, TUNE_CLEAR_X, TUNE_CLEAR_W);
+    clear_cell(&grid.canvas, &cell[0], TUNE_CLEAR_X, TUNE_CLEAR_W);
     {
         dk_sub_canvas tune_box =
             dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
@@ -146,13 +154,13 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
         dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune,
                      ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH]);
     }
-    clear_cell(&cell[CELL_PLAY].canvas, PLAY_CLEAR_X, PLAY_CLEAR_W);
+    clear_cell(&grid.canvas, &cell[CELL_PLAY], PLAY_CLEAR_X, PLAY_CLEAR_W);
     dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,
                               unit(f->word_values[SHOT_P_PLAY]));
-    clear_cell(&cell[CELL_SLOT].canvas, SLOT_CLEAR_X, SLOT_CLEAR_W);
+    clear_cell(&grid.canvas, &cell[CELL_SLOT], SLOT_CLEAR_X, SLOT_CLEAR_W);
     {
         dk_sub_canvas slot_box =
-            dk_canvas_sub(&cell[CELL_SLOT].canvas, SLOT_X, 0, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
+            cell_area(&grid.canvas, &cell[CELL_SLOT], SLOT_X, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
         dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
                      sample_visual(ready, status), 0);
     }
