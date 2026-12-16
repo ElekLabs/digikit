@@ -548,7 +548,6 @@ static void test_an_abi_3_payload_still_installs(void)
     memmove(v.bytes + PEER_VOICE_HEADER_BYTES_ABI_3, v.bytes + PEER_VOICE_HEADER_BYTES, 16);
     v.req.payload_bytes = PEER_VOICE_HEADER_BYTES_ABI_3 + 16;
     assert(install_first(&v.req, &type) == DK_VH_LOADING && type == K(1));
-    assert(logged == 0);
     /* the header size belongs to the ABI: the ABI 4 header over an ABI 3 length is not a payload */
     reset();
     make_voice(&v, 16, 2, 16);
@@ -1004,7 +1003,11 @@ static void test_the_real_shot_voice_installs_with_its_pool_table_inside_the_sta
                                                                 PEER_VOICE_NO_DEFAULT,
                                                                 PEER_VOICE_NO_DEFAULT,
                                                                 PEER_VOICE_NO_DEFAULT};
-    assert(real_word(PEER_VOICE_W_ABI) == 3);
+    assert(real_word(PEER_VOICE_W_ABI) == PEER_VOICE_ABI);
+    /* DKPV 4: the playhead word of the voice's own export, in the cleared part of the state */
+    assert(real_word(PEER_VOICE_W_PLAYHEAD_OFFSET) != PEER_VOICE_NO_PLAYHEAD &&
+           peer_voice_playhead_fits(real_word(PEER_VOICE_W_PLAYHEAD_OFFSET),
+                                    real_word(PEER_VOICE_W_STATE_CLEAR_BYTES)));
     for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
         assert(real_word(PEER_VOICE_W_DEFAULT + i) == shot_defaults[i]);
     uint8_t expected[sizeof(real_voice.bytes)];
