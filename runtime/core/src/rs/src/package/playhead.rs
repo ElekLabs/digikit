@@ -161,19 +161,25 @@ fn owner() -> &'static mut Playhead<DeviceHost> {
     slot.get_or_insert_with(|| Playhead::new(DeviceHost::of(DspKind::of(PLATFORM.device_id()))))
 }
 
-/// Say a refusal once for its cause (the `PLAYHEAD_REFUSED` error event). The result passes through unchanged.
+/// Say a refusal once for its cause (the `PLAYHEAD_REFUSED` error event). One copy of the log call for every caller.
+#[inline(never)]
+fn refused(error: Error, track: u32) {
+    if owner().first_refusal(error) {
+        // SAFETY: the UI task is the only caller, as for every `dlog::ev` of the package
+        unsafe {
+            dlog::ev(
+                dkrt_sdk::logk::PLAYHEAD_REFUSED,
+                dkrt_sdk::logk::F_ERROR,
+                [error.cause(), track, 0, 0, 0],
+            )
+        };
+    }
+}
+
+/// The result passes through unchanged; a refusal is said once.
 fn reported<T>(result: Result<T, Error>, track: u32) -> Result<T, Error> {
     if let Err(error) = result {
-        if owner().first_refusal(error) {
-            // SAFETY: the UI task is the only caller, as for every `dlog::ev` of the package
-            unsafe {
-                dlog::ev(
-                    dkrt_sdk::logk::PLAYHEAD_REFUSED,
-                    dkrt_sdk::logk::F_ERROR,
-                    [error.cause(), track, 0, 0, 0],
-                )
-            };
-        }
+        refused(error, track);
     }
     result
 }
