@@ -16,7 +16,7 @@ use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, LEN_ACTION, LEN_MACHINE,
     LEN_PAGE, LEN_PARAM, LEN_PARAM_V2,
 };
-use dkrt_sdk::{limits, E_FORMAT};
+use dkrt_sdk::{limits, rows, E_FORMAT};
 use dkrt_svc_rows::rows_info::MACH_TEXT;
 
 /// The `what` of each problem.
@@ -75,15 +75,12 @@ pub fn is_param(kind: u32) -> bool {
     kind == KIND_PARAM || kind == KIND_PARAM_V2
 }
 
-/// The largest role a parameter record names (`DK_ROW_SLOT`, the last row template).
-const ROLE_MAX: u32 = 6;
-
 /// A `KIND_PARAM_V2` record's role: a `DK_ROW_*` value.
 ///
 /// # Safety
 /// `b` points at the body of a record of `LEN_PARAM_V2` bytes.
 pub unsafe fn param_role(b: *const u8) -> bool {
-    rd32(b.add(PARAM_ROLE_AT)) <= ROLE_MAX
+    (rd32(b.add(PARAM_ROLE_AT)) as usize) < rows::ROW_COUNT
 }
 
 /// Where the role is in the body of a `KIND_PARAM_V2` record, after the two texts.

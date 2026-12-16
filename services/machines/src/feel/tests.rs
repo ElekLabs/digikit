@@ -1,8 +1,11 @@
 use super::*;
 use dkcontrols::TurnStep;
+use dkrt_sdk::rows::{ROW_COUNT, ROW_SLOT};
 
 /// The `DK_ROW_*` values, one role each.
-const ROLES: [u32; 7] = [0, 1, 2, 3, 4, 5, 6];
+fn roles() -> impl Iterator<Item = u32> {
+    0..ROW_COUNT as u32
+}
 
 /// The classes of docs/findings/201-stock-encoder-filter.md section 2, written out independently of the device files: (nolock, normal, coarse) of the `(p0, div, step, x256)` triples.
 fn class_b() -> (bool, TurnStep, TurnStep) {
@@ -40,17 +43,18 @@ fn expected(role: u32, tune_coarse: i32) -> TurnCurve {
     let (class, mult, coarse, scale) = match role {
         3 | 5 => (class_d(), 1, 8, 1),
         4 => (class_a(), 1, tune_coarse, 1),
-        6 => (class_x3(), 1, 4, 256),
+        ROW_SLOT => (class_x3(), 1, 4, 256),
         _ => (class_b(), 1, 4, 1),
     };
     TurnCurve::new(class.0, class.1, class.2, mult, coarse).with_word_scale(scale)
 }
 
 #[test]
-fn every_device_gives_every_role_its_class_of_finding_201() {
+fn every_device_gives_every_role_its_class() {
+    // Classes A, B and D are stock on every image; the slot class X3 is stock on the DT2 and DN2 only: on the Syntakt (id 3, no X3 row, finding 201 section 3) it is our decision.
     // the device ids of the device files: 1 and 2 give the tune a coarse factor of 3, 3 gives it 12
     for (device, tune) in [(1, 3), (2, 3), (3, 12)] {
-        for role in ROLES {
+        for role in roles() {
             assert_eq!(
                 curve(device, role),
                 Some(expected(role, tune)),
@@ -62,6 +66,12 @@ fn every_device_gives_every_role_its_class_of_finding_201() {
 
 #[test]
 fn a_role_past_the_table_or_a_device_without_data_has_no_curve() {
-    assert_eq!(curve(1, 7), None);
+    assert_eq!(curve(1, ROW_COUNT as u32), None);
     assert_eq!(curve(99, 0), None);
+}
+
+/// The Syntakt has no sample-slot row in its firmware (finding 201 section 3): its slot role takes the class X3 by our decision, not by a firmware fact.
+#[test]
+fn the_syntakt_slot_role_takes_x3_by_digikit_decision() {
+    assert_eq!(curve(3, ROW_SLOT), Some(expected(ROW_SLOT, 12)));
 }

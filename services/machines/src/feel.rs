@@ -5,6 +5,15 @@ use dkcontrols::{TurnCurve, TurnStep};
 
 mod tables;
 
+/// Every device's table has one row for each declared role (`DK_ROW_*`), so a role added to the declaration without its feel rows (or the reverse) fails to build.
+const _: () = {
+    let mut i = 0;
+    while i < tables::DEVICES.len() {
+        assert!(tables::DEVICES[i].rows.len() == dkrt_sdk::rows::ROW_COUNT);
+        i += 1;
+    }
+};
+
 /// One part of a class in the generated form: accel, divisor, step and the x256 flag.
 type Part = (i32, i32, i32, bool);
 

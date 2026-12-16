@@ -68,7 +68,7 @@ Row template blocks are 16 bytes copied to `row+4`, `{row+4, row+8, row+0xc, cfg
 | bipolar tune | A 0xca {1,3,6} | A 0xee {1,3,6} | A 0x9e {1,12,6} |
 | sample slot | X3 (4 rows) | X3 object, no row found | none |
 
-Whole-table counts: DT2 275 rows (B 148, D 71, F 16, A 23+2, X3 4, X1 5); DN2 321 (B 196, D 69, A 39+4, C 2, F 4); ST 505 (B 159, D 71, A 79, F 4, X1-like 3 on rows 0x14, 0x15, 0x1d). **[V]** per-id rows on DT2; DN2 and ST from the init-code parse (**[D]**; ST rows 279 and above rest on register-copy tracking). DT2 PLAY is class D, not B as an early first pass had it **[C]**. ST has no sample-slot row. **[C]** Module rows no longer inherit the class of the stock row they copy for storage: the feel is chosen by the parameter's role (section 5b).
+Whole-table counts: DT2 275 rows (B 148, D 71, F 16, A 23+2, X3 4, X1 5); DN2 321 (B 196, D 69, A 39+4, C 2, F 4); ST 505 (B 159, D 71, A 79, F 4, X1-like 3 on rows 0x14, 0x15, 0x1d) **[D]**. Per-id rows on DT2 **[V]**. DN2 and ST rows from the init-code parse **[D]**. ST rows 279 and above rest on register-copy tracking **[D]**. DT2 PLAY is class D, not B as an early first pass had it **[C]**. ST has no sample-slot row **[D]** (none found in the parse); digikit gives ST the slot class X3 as a decision (section 5b), not a firmware fact. **[C]** Module rows no longer inherit the class of the stock row they copy for storage: the feel is chosen by the parameter's role (section 5b).
 
 ## 4. Encoders are endless
 

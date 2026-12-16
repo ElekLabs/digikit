@@ -61,10 +61,9 @@ impl Plan {
 
 /// The role value of `dk_machine_param_set_role` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
 const ROLE_TUNE: u32 = 1;
-const ROW_TUNE: u32 = 4;
-/// The row template of a sample slot (`DK_ROW_SLOT`): it stores in the stock row of `DK_ROW_ENCODER` (`ROW_ENCODER`) and differs only in the feel of its turn.
-pub const ROW_SLOT: u32 = 6;
-const ROW_ENCODER: u32 = 0;
+/// The sample slot row template (`ROW_SLOT`) stores in the stock row of `ROW_ENCODER` and differs only in the feel of its turn.
+pub use dkrt_sdk::rows::ROW_SLOT;
+use dkrt_sdk::rows::{ROW_ENCODER, ROW_TUNE};
 
 /// The role (`DK_ROW_*`) whose feel the turn of parameter `q` follows: its row template, `DK_ROW_TUNE` for a parameter lowered onto the stock tune slot.
 pub fn feel_role(q: &CParam, p: &Profile) -> u32 {
