@@ -34,7 +34,7 @@ function merge(into: Table, from: Table, where: string): void {
 
 /** The contract of the folder's files (or of one document's text). */
 export function readSdk(source: SdkSource): Table {
-  if (typeof source === 'string') return parse(source) as Table;
+  if (typeof source === 'string') return parse(source);
   const out: Table = {};
   const imports: Table[] = [];
   for (const path of Object.keys(source).sort()) {

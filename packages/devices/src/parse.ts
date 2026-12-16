@@ -343,7 +343,7 @@ function midiMap(file: string, v: unknown): MidiMap | undefined {
       throw new Error(`devices/${file}: [midi.params] ${name} needs cc or nrpn`);
     params[name] = out;
   }
-  return { trackChannels: chans as number[], params };
+  return { trackChannels: chans, params };
 }
 
 function parameterWatches(file: string, v: unknown, firmware: readonly Firmware[]): DeviceRecord['parameterWatches'] {
@@ -384,7 +384,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
   for (const file of Object.keys(files).sort()) {
     let doc: Table;
     try {
-      doc = parseToml(files[file] as string) as Table;
+      doc = parseToml(files[file] as string);
     } catch (e) {
       throw new Error(`devices/${file}: ${errorText(e)}`, { cause: e });
     }

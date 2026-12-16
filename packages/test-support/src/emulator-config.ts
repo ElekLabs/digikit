@@ -42,7 +42,7 @@ export interface TierOptions {
 export function resolveTiers(o: TierOptions): TierResolution {
   const environ = o.environ ?? process.env;
   const slot = o.slot ?? '';
-  const entry = ((o.config[o.digest] as Entry | undefined) ?? {}) as Entry;
+  const entry = (o.config[o.digest] as Entry | undefined) ?? {};
   const off = environ.DIGI_EMU_FAST === '0';
   const add: Record<string, string> = {};
   const explicit: Record<string, string> = {};
@@ -51,7 +51,7 @@ export function resolveTiers(o: TierOptions): TierResolution {
     const full = name + slot;
     if (name === FALLBACK && o.fallback === false) continue;
     if (environ[full] !== undefined) {
-      explicit[full] = environ[full] as string;
+      explicit[full] = environ[full];
       sources[full] = 'env';
       continue;
     }

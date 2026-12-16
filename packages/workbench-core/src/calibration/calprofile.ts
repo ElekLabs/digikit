@@ -86,7 +86,7 @@ function number(file: string, doc: Record<string, unknown>, key: string, min: nu
 export function parseCalProfile(text: string, file: string): CalProfile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
@@ -127,9 +127,7 @@ export function parseCalProfile(text: string, file: string): CalProfile {
       id: c.id,
       steps: ref(file, `case ${c.id}`, c),
       modules: mods,
-      ...(c.teardown !== undefined
-        ? { teardown: ref(file, `case ${c.id} teardown`, c.teardown as Record<string, unknown>) }
-        : {}),
+      ...(c.teardown !== undefined ? { teardown: ref(file, `case ${c.id} teardown`, c.teardown) } : {}),
     };
   });
   const ids = new Set<string>();
@@ -177,7 +175,7 @@ export const CALCASE_SCHEMA = 'dk.calcase/1';
 export function parseCalCase(text: string, file: string): CalCaseFile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }

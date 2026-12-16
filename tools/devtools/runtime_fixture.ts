@@ -136,9 +136,9 @@ try {
     const stepSeconds = (s: number) => stepWithProgress(session!.client, s * 1000 * MS);
     const dk = new DkSession(new EmuUsbTransport(call, { stepInstructions: 20_000_000 }), {
       clock: steppedClock(
-        () => session!.watchStatus() as never,
+        () => session!.watchStatus(),
         (instructions) => session!.client.step(instructions),
-        { cancel: cancelJob(session!.client) },
+        { cancel: cancelJob(session.client) },
       ),
     });
     await stepSeconds(15);

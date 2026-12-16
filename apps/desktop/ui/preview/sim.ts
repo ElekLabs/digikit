@@ -137,8 +137,8 @@ const dirs = new Map<string, LocalFile[]>([
     '',
     [
       ...WAVS.map(([n, mb]) => ({ name: `${n}.wav`, size: Math.round(mb * MiB), kind: 'converted' as Kind })),
-      { name: 'amen_slices.dksmp', size: Math.round(2.0 * MiB), kind: 'native' as Kind },
-      { name: 'notes.txt', size: 812, kind: 'unchanged' as Kind },
+      { name: 'amen_slices.dksmp', size: Math.round(2.0 * MiB), kind: 'native' },
+      { name: 'notes.txt', size: 812, kind: 'unchanged' },
     ],
   ],
   ['Drums', wavs(['808_kick_a', '808_kick_b', '808_snare', '808_hat'], 900)],
@@ -149,9 +149,9 @@ const dirs = new Map<string, LocalFile[]>([
   [
     'MIDI',
     [
-      { name: 'bassline_a.mid', size: 2 * KiB, kind: 'unchanged' as Kind },
-      { name: 'bassline_b.mid', size: 3 * KiB, kind: 'unchanged' as Kind },
-      { name: 'drums_swing.mid', size: 5 * KiB, kind: 'unchanged' as Kind },
+      { name: 'bassline_a.mid', size: 2 * KiB, kind: 'unchanged' },
+      { name: 'bassline_b.mid', size: 3 * KiB, kind: 'unchanged' },
+      { name: 'drums_swing.mid', size: 5 * KiB, kind: 'unchanged' },
     ],
   ],
   ['one-shots', wavs(['clap_a', 'clap_b', 'rim', 'cowbell', 'zap'], 180)],
@@ -159,8 +159,8 @@ const dirs = new Map<string, LocalFile[]>([
   [
     'Presets',
     [
-      { name: 'kit_a.json', size: 6 * KiB, kind: 'unchanged' as Kind },
-      { name: 'kit_b.json', size: 7 * KiB, kind: 'unchanged' as Kind },
+      { name: 'kit_a.json', size: 6 * KiB, kind: 'unchanged' },
+      { name: 'kit_b.json', size: 7 * KiB, kind: 'unchanged' },
     ],
   ],
   ['Presets/empty', []],

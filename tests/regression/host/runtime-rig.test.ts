@@ -232,7 +232,7 @@ test('setup-only mode runs the image and card setup, starts no daemon and stops 
   const startWatchdog = vi.fn();
   const { steps, release } = fakeSteps({
     setupOnly: () => true,
-    prepareImage: async () => void order.push('image') as undefined,
+    prepareImage: async () => void order.push('image'),
     prepareCards: async () => void order.push('cards'),
     startSession,
     startWatchdog,

@@ -1,6 +1,6 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import { emulatorClock, deviceKeys, MS, readViewStack, viewStackFacts, type Device, type StackView } from '../index.ts';
+import { emulatorClock, deviceKeys, MS, readViewStack, viewStackFacts, type StackView } from '../index.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
@@ -20,7 +20,7 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
   // Built on first use: a host test of a helper (a fake session) never reads the view stack, and the device data it needs exists only for a device.
   let facts: ReturnType<typeof viewStackFacts> | undefined;
   const views = async () => {
-    facts ??= viewStackFacts(session.options.device as Device);
+    facts ??= viewStackFacts(session.options.device);
     if (!facts) throw new Error(`no view stack facts for ${session.options.device}`);
     return readViewStack(emulatorRead(session), facts);
   };

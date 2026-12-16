@@ -389,7 +389,7 @@ describe(`${title}: filter leaves`, () => {
           const authoritative = await words(stereo!, CONTROL, size);
           if (corruptHistory) {
             // Deliberately alias all audited histories/snapshots to the left end state.
-            for (const i of histories) stereo!.poke(CONTROL + 0x100 + i, (await stereo!.peek(CONTROL + i)) as number);
+            for (const i of histories) stereo!.poke(CONTROL + 0x100 + i, (await stereo!.peek(CONTROL + i)));
           }
           await filterCall(stereo!, family, 'right', histories, coefficients);
           await filterCall(left!, family, 'left', histories, coefficients);
@@ -487,7 +487,7 @@ describe(`${title}: filter leaves`, () => {
           await filterCall(stereo, family, 'left', histories, shared, writes);
           const authoritative = await words(stereo, CONTROL, size);
           if (fault === 'advanced-controls') await filterCall(stereo, family, 'prepare', histories, shared);
-          else if (fault === 'shared-history') for (const i of histories) stereo.poke(CONTROL + 0x100 + i, (await stereo.peek(CONTROL + i)) as number);
+          else if (fault === 'shared-history') for (const i of histories) stereo.poke(CONTROL + 0x100 + i, (await stereo.peek(CONTROL + i)));
           await filterCall(stereo, family, 'right', histories, shared, writes);
           await filterCall(left, family, 'left', histories, shared, writes);
           await filterCall(right, family, 'left', histories, shared, writes);
@@ -618,8 +618,8 @@ describe(`${title}: gain`, () => {
             expect(range(19).some((i) => JSON.stringify(expected.slice(i, i + 14)) === JSON.stringify(originalRight.slice(i, i + 14)))).toBe(true);
           }
           expect(await words(stereo, LEFT, 32)).not.toEqual(actual);
-          phases.push((await stereo.peek(CONTROL + 7)) as number);
-          markers.push((await stereo.peek(CONTROL + 10)) as number);
+          phases.push((await stereo.peek(CONTROL + 7)));
+          markers.push((await stereo.peek(CONTROL + 10)));
           for (const s of sessions) for (const output of s === stereo ? [LEFT, RIGHT] : [LEFT]) expect(finite(await words(s, output, 32))).toBe(true);
         }
         // The first attack crosses the -1 clamp in block 2, then reaches phase 1 or the finite hold/phase 4 path. Entry control 1 later restarts
@@ -1034,7 +1034,7 @@ describe(`${title}: ordered route`, () => {
           const leftScratch = await words(stereo, ORDER_SCRATCH, 32);
           if (fault === 'shared-history') {
             for (const [base, indices] of [[FIRST, [24, 25]], [UY, [9, 10]]] as const)
-              for (const i of indices) stereo.poke(base + 0x100 + i, (await stereo.peek(base + i)) as number);
+              for (const i of indices) stereo.poke(base + 0x100 + i, (await stereo.peek(base + i)));
           } else if (fault === 'advanced-gain') {
             await orderedCall(stereo, 'left', 'prepare');
           }
@@ -1066,7 +1066,7 @@ describe(`${title}: ordered route`, () => {
             expect(snapshots.gain).not.toEqual(snapshots.blend);
             for (const plane of [...snapshots.planes, snapshots.prefix, snapshots.scratch, snapshots.blend, snapshots.gain]) expect(finite(plane)).toBe(true);
           }
-          phases.push((await left.peek(ORDER_GAIN + 7)) as number);
+          phases.push((await left.peek(ORDER_GAIN + 7)));
         }
         expect(phases).toEqual([2, 2, 1, 1]);
         if (fault !== null) expect(differences.some(Boolean)).toBe(true);

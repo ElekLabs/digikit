@@ -294,7 +294,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
-      if (list[next]) select(list[next]!.node.path);
+      if (list[next]) select(list[next].node.path);
     } else if (e.key === 'ArrowRight' && cur?.dir && !open().has(cur.path)) {
       e.preventDefault();
       toggle(cur.path);
@@ -464,7 +464,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
                   <h4>Header</h4>
                   <dl>
                     <Field k="Name" v={h().name} />
-                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : (h().role as string)} />
+                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : h().role} />
                     <Field k="Version" v={h().version} />
                     <Field k="Needs runtime" v={h().runtime} />
                     <Field k="Trace build" v={h().trace ? 'yes' : 'no'} />

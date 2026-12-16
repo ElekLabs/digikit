@@ -682,7 +682,7 @@ test('buildView with services: no port file for the firmware refuses the modules
     v.refusals?.map((r) => [r.module, r.kind]),
     [['someone/pluck', 'no-port']],
   );
-  assert.equal(v.modules[0]!.services?.[0]?.state, 'not on device');
+  assert.equal(v.modules[0].services?.[0]?.state, 'not on device');
 });
 
 test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is replaced, an equal one and one the workbench lacks stay', async () => {

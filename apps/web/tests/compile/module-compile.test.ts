@@ -79,7 +79,7 @@ function devicesOf(name: string): string[] {
   const manifest = parse(readFileSync(join(root, `tests/fixtures/modules/${name}/module.toml`), 'utf8')) as {
     targets: Record<string, string>;
   };
-  return [...new Set(Object.keys(manifest.targets).map((t) => t.split('-')[0]!))];
+  return [...new Set(Object.keys(manifest.targets).map((t) => t.split('-')[0]))];
 }
 
 // c-demo needs the ColdFire libgcc helpers; settings-a has a `workbench.toml` (the settings header) and a `workbench/*.proto` (the query codec), whose

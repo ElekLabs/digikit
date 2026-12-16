@@ -16,11 +16,11 @@ interface SiteIndex {
   ports?: Record<string, Pack[]>;
 }
 
-const packUrls = import.meta.glob('../../../../dist/workbench-preview/*/*.{dkm,dks,dkport}', {
+const packUrls = import.meta.glob<string>('../../../../dist/workbench-preview/*/*.{dkm,dks,dkport}', {
   eager: true,
   import: 'default',
   query: '?url',
-}) as Record<string, string>;
+});
 
 export function createPreviewLibrary() {
   const index: SiteIndex = JSON.parse(indexText);

@@ -1,4 +1,4 @@
-import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
+import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock } from '@digi/test-support';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +32,7 @@ export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
  * package): the install then uploads nothing, so a stale or missing file fails here and is never uploaded over USB behind the test's back. */
 export async function expectSeededCard(runtime: PatchedSession, module: RuntimeModule): Promise<void> {
   const { session, dk } = runtime;
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const { modules, services, port, storePaths } = loadCardFiles(device, module.id);
   const want = new Map<string, string>([[SYSTEM_PACKAGE_STORE_PATH, fileHashHex(fs.readFileSync(systemPackageFile()))]]);
   modules.forEach((m, i) => want.set(storePaths[i]!, fileHashHex(fs.readFileSync(m.file))));
@@ -60,7 +60,7 @@ export async function expectModuleLoad(
   const storePath = moduleStorePathOf(module.id, bytes);
   // The debug module is loaded next to every module (the cell reads its LOG); for the debug module itself, once.
   const names = [...new Set([DEBUG_MODULE, module.id])];
-  const device = session.options.device as Device;
+  const device = session.options.device;
   // the service files the module needs (services/<name>.dks) go on the card with it; the port file of the device's firmware goes with a service that has a hard NEED of `port`
   // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
   const needed = neededServices([artifact]);

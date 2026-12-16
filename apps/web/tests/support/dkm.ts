@@ -139,7 +139,7 @@ export function withTable(
   const b = base.slice();
   new DataView(b.buffer).setUint32(0x38, role);
   const stamp = JSON.stringify([role, needs, provides]);
-  for (let i = 0; i < stamp.length; i++) b[0x71 + (i % 15)]! ^= stamp.charCodeAt(i);
+  for (let i = 0; i < stamp.length; i++) b[0x71 + (i % 15)] ^= stamp.charCodeAt(i);
   headers.derive(base, b, {
     role,
     ...(role === 1 ? { group: 'Services' as const } : {}),

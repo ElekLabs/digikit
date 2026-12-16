@@ -1,5 +1,4 @@
 import { expect } from 'vitest';
-import type { Device } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -79,7 +78,7 @@ async function menuObjects(rt: TestRuntime, index: number): Promise<number> {
 
 async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus');
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
@@ -143,7 +142,7 @@ const heapUntil = (rt: TestRuntime, done: (free: number) => boolean, message: st
 
 async function expectMenusFreed(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus-heap');
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');

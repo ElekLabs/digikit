@@ -46,7 +46,7 @@ export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas
     const tier = e.data.tier;
     const target = tier
       ? (area.groups.find((t) => t.name === tier) ??
-        area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1]!)
+        area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1])
       : area;
     if (e.data.kind === 'index') {
       target.index = pageOf(e);

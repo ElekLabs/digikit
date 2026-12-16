@@ -72,7 +72,7 @@ export function parseDevArgs(argv: string[]): DevArgs {
   if (!preset && values.test === undefined && positionals.length !== 1) throw new Error(USAGE);
   if (!preset && values['no-panel']) throw new Error('--no-panel belongs to a preset');
   if (values.stop && (values.watch || values.boot)) throw new Error('--stop does not combine with --watch or --boot');
-  const devices = values.device!.split(',').filter(Boolean);
+  const devices = values.device.split(',').filter(Boolean);
   if (!devices.length) throw new Error('--device names at least one device');
   if (preset && devices.length !== 1) throw new Error('a preset opens one device');
   if (values.test !== undefined && devices.length !== 1) throw new Error('--test runs on one device');
@@ -81,13 +81,13 @@ export function parseDevArgs(argv: string[]): DevArgs {
     devices,
     keys: values.keys,
     store: parseStore(values.store),
-    trace: values.trace!,
+    trace: values.trace,
     out: values.out,
-    stop: values.stop!,
-    json: values.json!,
-    watch: values.watch!,
-    boot: values.boot!,
-    requireFresh: values['require-fresh']!,
+    stop: values.stop,
+    json: values.json,
+    watch: values.watch,
+    boot: values.boot,
+    requireFresh: values['require-fresh'],
     preset,
     panel: preset !== undefined && !values['no-panel'],
     test: values.test,

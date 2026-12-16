@@ -11,7 +11,7 @@ export default function ScreenFocusView(props: { source: ScreenFrame; onRestore:
   onMount(() => {
     if (!area) return;
     const measure = () => {
-      const box = area!.getBoundingClientRect();
+      const box = area.getBoundingClientRect();
       setScale(
         fitIntegerScale({ width: box.width, height: box.height }, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT }),
       );

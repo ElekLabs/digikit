@@ -680,7 +680,7 @@ export function onDeviceWithPending(view: TransferView, p: Progress | undefined,
       file_size: m.bytes,
       on_card: 'no',
       loaded: false,
-    } as TransferRow);
+    });
     have.add(m.path);
   }
   return rows.sort((a, b) => a.path.localeCompare(b.path));

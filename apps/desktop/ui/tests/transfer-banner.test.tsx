@@ -113,8 +113,8 @@ test("a refused install: the banner renders the run's warning and error, once, a
   expect(root.querySelectorAll('.refusals').length).toBe(0);
   expect([...root.querySelectorAll('.err button')].filter((b) => b.textContent === 'Open Emulator').length).toBe(1);
   expect([...root.querySelectorAll('.err button')].filter((b) => /copy/i.test(b.textContent ?? '')).length).toBe(1);
-  expect(root.querySelector('.err')!.textContent!.split(entries[0]!.text).length - 1).toBe(1);
-  expect(root.textContent!.split(entries[0]!.text).length - 1).toBe(2); // the banner and the drawer row
+  expect(root.querySelector('.err')!.textContent.split(entries[0].text).length - 1).toBe(1);
+  expect(root.textContent.split(entries[0].text).length - 1).toBe(2); // the banner and the drawer row
 });
 
 test('the recovery button comes from the entry data and opens the page the data names', async () => {
@@ -171,7 +171,7 @@ test('an upload failure with no refusal: an error entry in the banner and in the
   await clickInstall();
   const errors = logStore.entries().filter((e) => e.level === 'error');
   expect(errors.length).toBe(1);
-  expect(bannerTexts(root)).toEqual([errors[0]!.text]);
-  expect(root.querySelector('ol')?.textContent).toContain(errors[0]!.text);
+  expect(bannerTexts(root)).toEqual([errors[0].text]);
+  expect(root.querySelector('ol')?.textContent).toContain(errors[0].text);
   expect(root.textContent).toContain('Failed');
 });

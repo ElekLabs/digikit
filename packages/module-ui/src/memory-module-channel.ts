@@ -121,7 +121,7 @@ export function createMemoryModuleChannel(
       if (limits && request.length > limits.request) return { ok: false, error: { kind: 'too-big' } };
       const result = (await options.service?.call(method, request)) ?? { ok: false, error: { kind: 'unknown-method' } };
       if (limits && result.ok && result.reply.length > limits.reply) return { ok: false, error: { kind: 'too-big' } };
-      return structuredClone(result) as QueryResult;
+      return structuredClone<QueryResult>(result);
     },
     subscribe(listener) {
       listeners.add(listener);

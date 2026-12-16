@@ -80,7 +80,7 @@ function readModule(manifest: string, scoped = false): RuntimeModule | undefined
     type,
     contract: type === 'machine' ? 1 : type === 'fx' ? 2 : 3,
     dsp: dynamic === true && !shipsCode,
-    ports: (ports as string[] | undefined) ?? [],
+    ports: (ports) ?? [],
     patchSet,
     ...(upload === true ? { upload } : {}),
   };

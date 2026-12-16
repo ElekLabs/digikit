@@ -23,7 +23,7 @@ function fakes(over: Partial<EmulatorSteps> = {}) {
   const steps: EmulatorSteps = {
     env: () => ({}),
     start: vi.fn(async (options) => {
-      options.onSession?.(session as unknown as Session);
+      options.onSession?.(session);
       return session as unknown as Session;
     }),
     startWatchdog: vi.fn(() => watchdog),
@@ -54,7 +54,7 @@ test('a failed start after the connection stops the watchdog and closes the daem
   const steps: EmulatorSteps = {
     ...base.steps,
     start: vi.fn(async (options) => {
-      options.onSession?.(base.session as unknown as Session);
+      options.onSession?.(base.session);
       throw new Error('load failed');
     }),
   };

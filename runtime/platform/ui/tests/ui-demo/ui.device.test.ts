@@ -1,4 +1,4 @@
-import { encoder, renderShots, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { encoder, renderShots, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
@@ -22,7 +22,7 @@ runtimeTests(
   'SDK UI without DSP',
   async (rt) => {
     const { session, dk } = rt;
-    const device = session.options.device as Device;
+    const device = session.options.device;
     const artifacts = liveArtifacts(session, 'sdk-ui-zero');
     await installModule(dk, 'test/ui-demo', moduleArtifact(device, 'test/ui-demo'), { device, session });
     expect((await session.status()).dsp).toBe('zero');

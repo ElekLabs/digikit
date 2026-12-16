@@ -94,7 +94,7 @@ test('the prepared card holds the files and the selection the after-boot install
   assert.ok(
     card.files.some((f) => f.path.startsWith('ports/')) && card.files.some((f) => f.path === 'services/fx.dks'),
   );
-  assert.deepEqual(card.files[0]!.path, SYSTEM_PACKAGE_PATH);
+  assert.deepEqual(card.files[0].path, SYSTEM_PACKAGE_PATH);
 });
 
 test('the request names the store paths and where the host reads each, and carries no bytes', async () => {
@@ -105,7 +105,7 @@ test('the request names the store paths and where the host reads each, and carri
     request.files.map((f) => f.path),
     card.files.map((f) => f.path),
   );
-  assert.deepEqual(request.files[0]!.from, { kind: 'package' });
+  assert.deepEqual(request.files[0].from, { kind: 'package' });
   assert.deepEqual(request.files.find((f) => f.path === 'services/fx.dks')!.from, {
     kind: 'library',
     device: 'a-device',

@@ -124,7 +124,7 @@ test.skipIf(!have)(
     const files: Record<string, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii' };
     for (const [name, path] of Object.entries(images)) {
       const set = (
-        parse(readFileSync(join(root, 'devices', `${files[name]!}.toml`), 'utf8')) as {
+        parse(readFileSync(join(root, 'devices', `${files[name]}.toml`), 'utf8')) as {
           patch_sets: { device: string[] };
         }
       ).patch_sets.device;

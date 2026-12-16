@@ -56,7 +56,7 @@ function tagNodes(doc: DocComment | undefined, l: Linker, selves: string[]): Roo
     ...doc.notes.map((n): RootContent => ({ type: 'blockquote', children: l.blocks(n, selves) as never })),
     ...(doc.see.length > 0
       ? [
-          para([{ type: 'strong', children: [text('See also')] } as PhrasingContent]),
+          para([{ type: 'strong', children: [text('See also')] }]),
           list(doc.see.map((s) => item(l.inline(oneLine(s), selves, true)))),
         ]
       : []),

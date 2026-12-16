@@ -103,7 +103,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       // TUNE is on the page once: SHOT's pitch parameter is mapped onto the stock TUNE knob (position tune_slot), not shown beside it. The stock knob's word is the
       // pitch the peer folds into the note, and a turn of it moves the knob the page draws (device data decides the position, never the device name).
       const tuneGlyph = glyphById(glyphSet(), 'widget/tune');
-      const tunePosition = profile.adapter!.peer_audio!.tune_slot!;
+      const tunePosition = profile.adapter!.peer_audio!.tune_slot;
       const tuneEnc = `ENC ${'ABCDEFGH'[tunePosition]}`;
       const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, tunePosition)) >> 8;
       const places = (screen: boolean[][]) => new Set(found(screen, tuneGlyph).map((h) => `${h.x},${h.y}`)).size;

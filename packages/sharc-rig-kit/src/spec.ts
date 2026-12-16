@@ -117,7 +117,7 @@ type Toml = Record<string, any>; // oxlint-disable-line no-explicit-any
 const tomlCache = new Map<string, Toml>();
 function readToml(file: string): Toml {
   let t = tomlCache.get(file);
-  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8')) as Toml));
+  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8'))));
   return t;
 }
 const manifest = (moddir: string): Toml => readToml(path.join(moddir, 'module.toml'));

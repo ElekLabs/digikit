@@ -110,7 +110,7 @@ function prepare(dir: string) {
 function makeTarget(link: ReferenceLink, map: MidiMap, emu: EmuRpcCall | undefined, devices: Registry) {
   const { session } = link;
   const clock = session.clock;
-  const panelKeys = devices.get(spec.port.split('-')[0]!).panelKeys;
+  const panelKeys = devices.get(spec.port.split('-')[0]).panelKeys;
   const remoteInput = Input.remote(session, clock, {
     button: (key) => (typeof key === 'number' ? key : panelKeys.code(key)),
     encoder: (key) => {
@@ -145,7 +145,7 @@ function verifyFirmware(info: { port: string; fw_id?: string | null }, devices: 
   const sha256 = firmware.stock_firmware_sha256;
   if (!sha256 || !record.firmware.some((f) => f.version === version && f.sha256 === sha256))
     throw new Error(`The target did not identify the stock ${spec.port} firmware hash.`);
-  return { record, firmware: { ...firmware, stock_firmware_sha256: sha256 }, version: version! };
+  return { record, firmware: { ...firmware, stock_firmware_sha256: sha256 }, version: version };
 }
 
 async function observeBeforeCapture(

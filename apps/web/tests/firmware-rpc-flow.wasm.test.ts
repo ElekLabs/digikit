@@ -79,8 +79,8 @@ function fake(opts: Opts = {}) {
     machine: async (image, chunk) => kit!.rpcFlash(image, chunk),
     send(m) {
       const body = decode8in7(m.subarray(6, m.length - 1));
-      const seq = (body[0]! << 8) | body[1]!;
-      const ty = body[4]!;
+      const seq = (body[0] << 8) | body[1];
+      const ty = body[4];
       const p = body.subarray(5);
       const dv = new DataView(p.buffer, p.byteOffset, p.byteLength);
       if (ty === 0x50) {

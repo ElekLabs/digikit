@@ -84,15 +84,15 @@ describe('audit', () => {
     expect(by['sends']).toMatchObject({ beyondBaseline: 2, unique: 1 });
     expect(by['sends again']).toMatchObject({ beyondBaseline: 1, unique: 0 });
     expect(by['routes']).toMatchObject({ beyondBaseline: 3, unique: 3 });
-    expect(by['sends again']!.flags).toContain('merge-or-drop');
-    expect(by['routes']!.flags).toEqual([]);
+    expect(by['sends again'].flags).toContain('merge-or-drop');
+    expect(by['routes'].flags).toEqual([]);
   });
 
   it('flags a test whose lines a lower level covers, and counts the overlap per file', () => {
     const result = audit(cases, { minUnique: 0, lower: new Map([['unit', lines(3, 4, 99)]]) });
     const by = Object.fromEntries(result.tests.map((t) => [t.test, t]));
     expect(by['sends']).toMatchObject({ lowerCovered: 2, flags: expect.arrayContaining(['move-down']) });
-    expect(by['routes']!.flags).not.toContain('move-down');
+    expect(by['routes'].flags).not.toContain('move-down');
     expect(result.overlap).toEqual([{ file: 'a.rs', device: 7, both: { unit: 2 } }]);
   });
 

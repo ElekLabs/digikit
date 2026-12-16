@@ -64,7 +64,7 @@ cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_
         const raw = await intro(h);
         expect(raw.equals(lastFrame), 'not the module frame').toBe(false);
         stock ??= raw;
-        expect(raw.equals(stock!), 'the same stock intro every time').toBe(true);
+        expect(raw.equals(stock), 'the same stock intro every time').toBe(true);
         await expectPollEmulated(h.session, async () => (await bootInfo(h.session, h.plan)).uiReached, (value) => expect(value).toBe(1), { emulatedMs: 30000 });
       },
     );

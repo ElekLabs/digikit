@@ -73,7 +73,7 @@ const prepared = (name: string, n: number, salt?: number): Prepared => {
   const b = bytes(n, salt);
   const stored = new Uint8Array(n + 16);
   stored.set(b);
-  return { name, bytes: b, stored, kind: 'converted' } as Prepared;
+  return { name, bytes: b, stored, kind: 'converted' };
 };
 
 // DkSession ends a request by `Date.now()` against its 50 ms deadline. The clock stands still here (only Date is faked), so a slow host cannot pass the deadline; the fake drive answers or returns null at once, so nothing waits on the clock.

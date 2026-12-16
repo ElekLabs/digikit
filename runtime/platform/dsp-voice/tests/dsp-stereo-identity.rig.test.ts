@@ -116,7 +116,7 @@ describe(title, () => {
 
   it.each(Object.keys(STAGES))('with equal input R equals L bit for bit: %s', async (name) => {
     const stage = STAGES[name]!;
-    const blocks = await identicalRun(rig, name, RESET[name] ? rig.sym[RESET[name]!] : undefined);
+    const blocks = await identicalRun(rig, name, RESET[name] ? rig.sym[RESET[name]] : undefined);
     blocks.forEach(({ left, right }, n) => {
       expect(left, `block ${n}`).toEqual(right);
       expect(

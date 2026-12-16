@@ -16,7 +16,7 @@ const add = (sets: LineSets, file: string, line: number) => {
 /** Every line that has code: the lines a hit can count against. */
 export function instrumentedLines(table: LinesFile): LineSets {
   const out: LineSets = new Map();
-  for (const [, , file, line] of table.ranges) add(out, table.files[file]!, line);
+  for (const [, , file, line] of table.ranges) add(out, table.files[file], line);
   return out;
 }
 
@@ -25,9 +25,9 @@ export function hitLines(table: LinesFile, offsets: readonly number[]): LineSets
   const out: LineSets = new Map();
   let r = 0;
   for (const at of offsets) {
-    while (r < table.ranges.length && table.ranges[r]![1] <= at) r++;
+    while (r < table.ranges.length && table.ranges[r][1] <= at) r++;
     const range = table.ranges[r];
-    if (range && range[0] <= at) add(out, table.files[range[2]]!, range[3]);
+    if (range && range[0] <= at) add(out, table.files[range[2]], range[3]);
   }
   return out;
 }
@@ -38,9 +38,9 @@ export function lineAt(table: LinesFile, offset: number): { file: string; line: 
   let hi = table.ranges.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (table.ranges[mid]![1] <= offset) lo = mid + 1;
+    if (table.ranges[mid][1] <= offset) lo = mid + 1;
     else hi = mid;
   }
   const range = table.ranges[lo];
-  return range && range[0] <= offset ? { file: table.files[range[2]]!, line: range[3] } : undefined;
+  return range && range[0] <= offset ? { file: table.files[range[2]], line: range[3] } : undefined;
 }

@@ -55,7 +55,7 @@ export function viewChanged(
 }
 
 function factsOf(rt: Rt): MachineListFacts {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const facts = machineListFacts(device);
   if (!facts) throw new Error(`${device} has no [ui.machine_list] facts in its device file`);
   return facts;

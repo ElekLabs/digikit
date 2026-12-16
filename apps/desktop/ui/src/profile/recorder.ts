@@ -451,7 +451,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         maps: inputs.maps,
         loads: inputs.loads,
         top: 40,
-      }) as typeof report;
+      });
     }
     return dspView(report, modules, headroom);
   }

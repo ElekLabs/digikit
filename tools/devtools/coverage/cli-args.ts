@@ -14,12 +14,12 @@ export class CliArgs {
 
   option(name: string, fallback: string): string {
     const i = this.rest.indexOf(name);
-    return i < 0 ? fallback : this.rest.splice(i, 2)[1]!;
+    return i < 0 ? fallback : this.rest.splice(i, 2)[1];
   }
 
   options(name: string): string[] {
     const found: string[] = [];
-    for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) found.push(this.rest.splice(i, 2)[1]!);
+    for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) found.push(this.rest.splice(i, 2)[1]);
     return found;
   }
 
@@ -28,7 +28,7 @@ export class CliArgs {
     const found: string[] = [];
     for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) {
       this.rest.splice(i, 1);
-      while (this.rest[i] && !this.rest[i]!.startsWith('--')) found.push(this.rest.splice(i, 1)[0]!);
+      while (this.rest[i] && !this.rest[i].startsWith('--')) found.push(this.rest.splice(i, 1)[0]);
     }
     return found;
   }

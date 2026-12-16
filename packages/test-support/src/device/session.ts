@@ -94,7 +94,7 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
         return result;
       };
     },
-  }) as Client;
+  });
 }
 
 export interface SessionOptions {

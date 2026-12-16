@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
-import { panels, type Panel as PanelData } from '@digi/workbench-core/data/faceplates.ts';
+import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import { siteDeviceNamesText, siteFaceplateIds, siteOffers } from '../firmware/site-policy';
 
 import {
@@ -75,7 +75,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
   let runtimeReady: Promise<EmulatorRuntime | undefined> | undefined;
   let live: LivePanelApi | undefined;
   let firmwareFile: File | undefined;
-  const panel = () => panels[device()] as PanelData;
+  const panel = () => panels[device()];
   const clearCanvas = () => live?.clear();
   const update = (event: RuntimeUpdate) => {
     if (event.type === 'error') {

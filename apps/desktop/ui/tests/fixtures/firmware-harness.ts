@@ -2,6 +2,7 @@ import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { ModuleInstaller } from '@digi/workbench-core/firmware/module-installer.ts';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import type { EmuLaunch, EmuSource } from '@digi/workbench-core/host/host.ts';
+import { at } from '@digi/workbench-core/testing';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareInfo, LoadOptions, RuntimeSnapshot } from '@digi/workbench-core/runtime/runtime.ts';
@@ -12,7 +13,7 @@ import { onTestFinished, vi } from 'vitest';
 import { createEmulatorControls, type ControlsWorkspace } from '../../src/emulator/controls';
 import { createEmulatorFirmware, type LoadSpec } from '../../src/emulator/firmware';
 
-export const device = registry.runtimeIds[0]!;
+export const device = at(registry.runtimeIds, 0);
 export const launch: EmuLaunch = { loaded: false, syx: null, runtime: null, card: null };
 export const snapshot: RuntimeSnapshot = {
   status: {

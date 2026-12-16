@@ -1892,7 +1892,7 @@ export class DkSession {
         if (row >= st.rows) break;
         const kind = row < modules ? 'module' : row < modules + 3 ? 'phase' : 'poll';
         const index = kind === 'module' ? row : kind === 'phase' ? row - modules : row - modules - 3;
-        spans.push({ row, kind: kind as 'module' | 'phase' | 'poll', index, ...r });
+        spans.push({ row, kind: kind, index, ...r });
       }
     }
     return {

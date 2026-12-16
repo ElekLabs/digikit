@@ -17,7 +17,6 @@ import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { peakBetween, peakTone } from '@digi/signal';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
-import type { Device } from '@digi/test-support';
 import { expectedWindow, onset, setSmp, tone, trackApi as sharedTrackApi } from './shot-support.ts';
 import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -208,7 +207,7 @@ async function captureNote(
   during: (clock: PcmClock) => Promise<void>,
 ): Promise<Capture> {
   const tapReport = async () =>
-    (await session.client.call('pcm.tap', { action: 'report' })) as { samples: number; window_rms: number[] };
+    await session.client.call<{ samples: number; window_rms: number[] }>('pcm.tap', { action: 'report' });
   const floats = async () => (await tapReport()).samples;
   await session.client.call('pcm.tap', { action: 'start' });
   await session.client.call('pcm.tap', { action: 'capture', path: file });
@@ -478,7 +477,7 @@ runtimeTests(
       // word 4 of `_dv_params`, the parameter words that core/dsp-voice builds every block and passes to SHOT as R12 (the words SHOT actually
       // reads); the buffer is rewritten only while a voice renders. The stock encoder accelerates by event rate, so the knob is turned in fast
       // bursts, with TRIG 1 held (not on the TUNE slot: see below).
-      const device = session.options.device as Device;
+      const device = session.options.device;
       const tuneSlot = deviceProfile(device).adapter?.machine?.tune_slot;
       const PITCH_OCTAVE = tuneSlot === undefined ? 0x6000 : 0x4000 + 12 * 256;
       const mem = memory(session);

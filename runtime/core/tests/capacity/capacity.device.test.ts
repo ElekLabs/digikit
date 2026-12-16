@@ -238,8 +238,8 @@ cardRigs('capacity, coupled', { dsp: 'link', roots: COUPLED_ROOTS, hold: true, s
           dspHolesAfter: async (before) => {
             const probe = await synthEntries(rig, 'coupled-dsp-probe', before);
             const DSP_AREA = needPool((await bootEntries(rig, 'coupled-dsp-probe', [refEntry, ...probe])).cap, 'core.dsp_area');
-            dspLeft = DSP_AREA!.limit - DSP_AREA!.used - DSP_AREA!.largest;
-            return { largest: DSP_AREA!.largest, free: DSP_AREA!.limit - DSP_AREA!.used };
+            dspLeft = DSP_AREA.limit - DSP_AREA.used - DSP_AREA.largest;
+            return { largest: DSP_AREA.largest, free: DSP_AREA.limit - DSP_AREA.used };
           },
         },
       );

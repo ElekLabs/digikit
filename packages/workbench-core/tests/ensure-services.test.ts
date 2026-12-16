@@ -75,7 +75,7 @@ test('a module whose service is not on the card gets it uploaded before the load
     'modules/b.dkm': file(0, {}),
   });
   const events: { event: string }[] = [];
-  const refused = await ensureNeededServices(s, headers, ['modules/a.dkm'], deps, (e) => events.push(e as never));
+  const refused = await ensureNeededServices(s, headers, ['modules/a.dkm'], deps, (e) => events.push(e));
   expect(refused).toEqual([]);
   expect(puts).toEqual(['services/machines.dks']);
   puts.length = 0;
@@ -139,14 +139,13 @@ test('the library files of a device list the services and port files by their st
         read: async (_device, path) => files[path]!,
       },
     },
-    needs: async () =>
-      ({
-        header: (b: Uint8Array) => headers.header(b),
-        read: () => ({ error: 'none' }),
-        of: () => null,
-        fit: () => ({ each: [], set: null, line: '' }),
-        keys: () => ({ repeat: null, shared: null, missing: null }),
-      }) as never,
+    needs: async () => ({
+      header: (b: Uint8Array) => headers.header(b),
+      read: () => ({ error: 'none' }),
+      of: () => null,
+      fit: () => ({ each: [], set: null, line: '' }),
+      keys: () => ({ repeat: null, shared: null, missing: null }),
+    }),
   });
   const listed = await app.loadLibraryFiles('dev');
   expect(listed.map((f) => f.path)).toEqual(['services/machines.dks', 'ports/dev-1.12.dkport']);
@@ -170,7 +169,7 @@ test('a service that runs is never uploaded: a different file is told as held, t
   const run = async (running: { name: string; hash: string }[] | null) => {
     const card = fakeCard(files, [there, module], running);
     const events: { event: string }[] = [];
-    await ensureNeededServices(card.s, headers, ['modules/a.dkm'], deps, (e) => events.push(e as never));
+    await ensureNeededServices(card.s, headers, ['modules/a.dkm'], deps, (e) => events.push(e));
     return { puts: card.puts, events };
   };
   // it runs and no module on the card or loaded needs it: the list says so, not a guess from the modules

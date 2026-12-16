@@ -354,7 +354,7 @@ export function runtimeRig(
     const tag = `case-${++cases}`;
     if (watch && prepared) await watch.endCase(runtime.session, prepared.plan);
     await resolved.evidence.caseEnd?.(runtime, tag);
-    if (host.coverage) await host.coverage!.endCase(runtime.session);
+    if (host.coverage) await host.coverage.endCase(runtime.session);
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);

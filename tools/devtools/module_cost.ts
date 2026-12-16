@@ -267,7 +267,7 @@ function emulator(dir: string, wanted?: string): Emu {
     return { credit: moduleCredit(report, moduleId, TOP), window, host: hostRates(sharc.metrics) };
   });
   const per_block = mean(credits.map((c) => c.credit.per_block));
-  const first = credits[0]!;
+  const first = credits[0];
   const rows = moduleRows(
     mine.map((m) => m.profile),
     moduleId,
@@ -347,7 +347,7 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
     for (const m of t.metrics) l.push(`  fast tier: not available (${m.na_reason})`);
     return l;
   }
-  const rows = (series: string): Row[] => t.annotations.filter((a) => a.series === series) as unknown as Row[];
+  const rows = (series: string): Row[] => t.annotations.filter((a) => a.series === series);
   const roots = rows('emu.sharc.tier');
   const declines = rows('emu.sharc.tier.decline');
   const exits = rows('emu.sharc.tier.exit');

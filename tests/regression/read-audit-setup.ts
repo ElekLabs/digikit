@@ -48,7 +48,7 @@ function install() {
   fs.openSync = function (this: unknown, file: fs.PathLike, flags: fs.OpenMode = 'r', mode?: fs.Mode | null) {
     if (readOnly(flags)) note(file);
     return open.call(this, file, flags, mode);
-  } as typeof fs.openSync;
+  };
   const promises = fs.promises as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   for (const [name, listing] of [['readFile', false] as const, ['readdir', true] as const]) {
     const original = promises[name]!;

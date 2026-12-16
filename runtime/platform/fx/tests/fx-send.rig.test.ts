@@ -424,7 +424,7 @@ describe('core/fx send route: the send hook', () => {
         let want = [...ramp01];
         for (const i of [1, 2]) {
           let bus: number[];
-          [bus, olds[i - 1]!] = sendBus(rows[i]!.amounts!, olds[i - 1]!);
+          [bus, olds[i - 1]] = sendBus(rows[i]!.amounts!, olds[i - 1]!);
           want = addReturn(want, half(bus), 1.0, n === 0 ? 'in' : 'steady');
         }
         const b = await rig.sendBlock();

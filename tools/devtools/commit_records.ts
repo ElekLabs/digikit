@@ -150,7 +150,7 @@ try {
   const latched: number[] = Array.from({ length: result.commit.machineRows }, () => 0);
   const log = await dk.readLog();
   for (const e of log) {
-    if (e.kind === latchKind && e.args[0] === index && e.args[1]! < latched.length) latched[e.args[1]!] = e.args[2]!;
+    if (e.kind === latchKind && e.args[0] === index && e.args[1] < latched.length) latched[e.args[1]] = e.args[2]!;
   }
   // the rows the module's effects take (`MODULE_FX_ROWS`, logged by the fx service in its declare pass; absent for a module without an effect page): they are not in the record block
   const fxKind = (LOG_KIND as Record<string, number>).MODULE_FX_ROWS;

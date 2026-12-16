@@ -1,4 +1,4 @@
-import { type Device, readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
+import { readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.ts';
 import { REDRAW, type Rt } from './panel-waits.ts';
@@ -34,7 +34,7 @@ export const isRouteTitle = (title: string, id: string): boolean =>
  */
 export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slots: number) {
   const { session } = runtime;
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const facts = viewStackFacts(device);
   if (!facts) throw new Error(`${device} has no [ui] facts`);
   const read = emulatorRead(session);

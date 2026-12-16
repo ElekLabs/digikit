@@ -53,7 +53,7 @@ function requestsOf(args: DevArgs, deps: CliDeps): { requests: DevRequest[]; key
       };
     else preset = modulePreset(name, device, deps.io.patchSets(device), deps.manifests()).preset;
   }
-  if (preset?.only && args.devices.some((d) => d !== preset!.only))
+  if (preset?.only && args.devices.some((d) => d !== preset.only))
     throw new Error(`this preset is written for ${preset.only}`);
   const base = preset?.request ?? { target: args.target!, store: args.store, trace: args.trace };
   const requests = args.devices.map((device) => ({ ...base, device: device as Device }));

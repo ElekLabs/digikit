@@ -96,7 +96,7 @@ function argsOf(file: string, v: unknown): Args {
 export function parseStepFile(text: string, file: string): StepFile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }

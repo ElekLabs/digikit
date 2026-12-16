@@ -57,7 +57,7 @@ test('inputs wait for the firmware to take them, wait:MS is the explicit escape,
     );
     assert.ok(seen.every((s) => s.stack[0] === '1:2*' && /^[0-9a-f]{8}$/.test(s.frame)));
     assert.equal(seen[4]!.shot, path.join(dir, 'menu.png'));
-    const png = fs.readFileSync(seen[4]!.shot!);
+    const png = fs.readFileSync(seen[4]!.shot);
     assert.deepEqual([...png.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
     assert.equal(png.readUInt32BE(16), 512); // 4x OLED: 128 x 64 becomes 512 x 256
   } finally {

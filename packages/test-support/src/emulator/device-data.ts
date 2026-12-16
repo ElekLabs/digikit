@@ -112,7 +112,7 @@ export const portHead = (device: Device, firmware: string) =>
 /** One concern file of the port (`concern` as `portConcernOf` gives it): its anchors and hooks, read from that one file. A missing file is an error; `optional` gives an empty file. */
 export function portConcern(device: Device, firmware: string, concern: string, optional = false): PortFile {
   const text = ownerConcern(portId(device, firmware), concern, optional);
-  return text === undefined ? {} : (parse(text) as PortFile);
+  return text === undefined ? {} : parse(text);
 }
 
 /** The whole port: the head and every concern file merged, anchors sorted by name. Prefer `portHead` and `portConcern`: they read one file. */

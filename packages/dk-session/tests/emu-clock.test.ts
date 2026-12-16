@@ -78,7 +78,7 @@ test('pauseEmulated fails with the emulator state when emulated time stands stil
 
 test('a poll on emulatedClock trips when the clock stands still and no job runs', async () => {
   let n = 0;
-  const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 5000, cf: { icount: n++ } }) as EmuStatus);
+  const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 5000, cf: { icount: n++ } }));
   const out = poll(clock, async () => 0, Boolean, {
     withinMs: 1000,
     intervalMs: 5,
@@ -91,14 +91,15 @@ test('a poll on emulatedClock trips when the clock stands still and no job runs'
   for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(10);
   const error = await out;
   assert.ok(error instanceof Error && /emulated clock stuck/.test(error.message), String(error));
-  assert.ok(/mode paused/.test((error as Error).message), String(error));
+  assert.ok(/mode paused/.test(error.message), String(error));
 });
 
 test("a job's icount counts as movement while the clock stands still", async () => {
   let icount = 0;
-  const clock = emulatedClock(
-    async () => ({ audio: { frames: 1000 }, job: { kind: 'boot', icount: (icount += 1000) } }) as EmuStatus,
-  );
+  const clock = emulatedClock(async () => ({
+    audio: { frames: 1000 },
+    job: { kind: 'boot', icount: (icount += 1000) },
+  }));
   let reads = 0;
   const out = poll(clock, async () => ++reads > 30, Boolean, {
     withinMs: 1000,
@@ -270,7 +271,7 @@ async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs
 test('steppedClock: a step whose count stays frozen fails after the stalled readings with the last count', async () => {
   const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 10_000);
   assert.ok(error instanceof Error && /no progress in 3 status readings/.test(error.message), String(error));
-  assert.match((error as Error).message, /99/);
+  assert.match(error.message, /99/);
 });
 
 test('steppedClock: a status that never answers fails the step after M unanswered readings', async () => {

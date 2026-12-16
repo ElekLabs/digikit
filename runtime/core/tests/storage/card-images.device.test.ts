@@ -427,7 +427,7 @@ for (const device of DEVICES) {
           Uint8Array.from({ length: 768 }, (_, i) => i & 255),
         ),
       );
-      const after = await kit.after('oldcard', session.cardPath!);
+      const after = await kit.after('oldcard', session.cardPath);
       const hb = sectorOf(after, headerB);
       const ha = sectorOf(after, first);
       expect(hb.subarray(0, 4).toString(), 'header B at the new place').toBe('DKST');

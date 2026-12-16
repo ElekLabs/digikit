@@ -46,7 +46,7 @@ export function isLoading(status: ProgressStatus | undefined): boolean {
 }
 
 function icount(counts: object | null | undefined): unknown {
-  return (counts as { icount?: unknown } | null | undefined)?.icount;
+  return counts && 'icount' in counts ? counts.icount : undefined;
 }
 
 /**

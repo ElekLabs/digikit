@@ -19,6 +19,7 @@
     "typescript/unbound-method": "off",
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
     "eslint/preserve-caught-error": "error",
     "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "typescript/no-unsafe-assignment": "warn",

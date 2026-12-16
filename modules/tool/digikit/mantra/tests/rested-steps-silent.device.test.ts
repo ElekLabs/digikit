@@ -61,7 +61,7 @@ const choiceIndex = (id: string, label: string): number => {
 const integerDefault = (id: string): number => {
   const s = setting(id);
   if (s.kind !== 'integer') throw new Error(`${id} is no integer setting of ${MANTRA}`);
-  return s.default as number;
+  return s.default;
 };
 
 const GENERATOR = choiceIndex('gen1', 'Gravity');

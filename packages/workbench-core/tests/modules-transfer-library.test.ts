@@ -20,7 +20,7 @@ function folder(files: Record<string, Uint8Array> = {}) {
     folder: async () => ({ path: '/data/modules', custom: false }),
     setFolder: async () => ({ path: '/data/modules', custom: false }),
     scan: async () => [...m].map(([path, b]) => ({ path, size: b.length })),
-    read: async (name) => m.get(name)!.slice().buffer as ArrayBuffer,
+    read: async (name) => m.get(name)!.slice().buffer,
     keep: async (name, bytes) => (calls.push(`keep ${name}`), m.set(name, bytes), name),
     remove: async (name) => void m.delete(name),
   };

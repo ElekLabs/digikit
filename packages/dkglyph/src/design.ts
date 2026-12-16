@@ -29,7 +29,7 @@ export function readToml(source: FileSource, file: string): Record<string, unkno
   const text = source.text(file);
   if (text === undefined) return undefined;
   try {
-    return parse(text) as Record<string, unknown>;
+    return parse(text);
   } catch (e) {
     throw new Error(`${baseName(file)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }

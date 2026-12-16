@@ -39,7 +39,7 @@ const { cases, totals, ships } = readProfiles(dirs, reportTools(root, path.resol
 if (cases.length === 0)
   throw new Error(`no raw coverage files under ${dirs.join(', ')} (run device tests with DIGI_COVERAGE=1)`);
 const report = aggregate(cases, totals, minTests);
-const target = out || dirs[0]!;
+const target = out || dirs[0];
 fs.mkdirSync(target, { recursive: true });
 fs.writeFileSync(path.join(target, 'coverage.json'), JSON.stringify(report, null, 1));
 let md = markdown(report, top);
@@ -66,7 +66,7 @@ function lineCoverage(cases: CoverageCase[], ships: Map<string, string>, linesDi
     const rel = file.startsWith('/') ? (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : undefined) : file;
     return rel && !rel.startsWith('node_modules/') ? rel : undefined;
   };
-  for (const level of new Set(hostFiles.map((h) => h.split('=')[0]!))) {
+  for (const level of new Set(hostFiles.map((h) => h.split('=')[0]))) {
     const files = hostFiles.filter((h) => h.startsWith(`${level}=`)).map((h) => h.slice(level.length + 1));
     const merged = mergeLcov(
       files.map((f) => fs.readFileSync(f, 'utf8')),

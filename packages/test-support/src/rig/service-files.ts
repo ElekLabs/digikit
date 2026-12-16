@@ -24,7 +24,7 @@ export function neededServices(files: string[]): CardService[] {
     for (const line of fs.readFileSync(list, 'utf8').split('\n').filter(Boolean)) {
       const v = JSON.parse(line) as { service: string; module_id: string };
       // the card gets that service's pack (moduleArtifact checks it again when the harness loads it)
-      requireDeclared('pack', v.module_id.split('/').at(-1)!);
+      requireDeclared('pack', v.module_id.split('/').at(-1));
       found.set(v.service, { service: v.service, moduleId: v.module_id });
     }
   }

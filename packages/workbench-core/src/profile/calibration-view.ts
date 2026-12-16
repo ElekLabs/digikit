@@ -278,7 +278,7 @@ export function readCaptureSet(files: readonly { name: string; text: string }[])
       if (!Array.isArray(o.captures)) throw new Error(`${f.name}: ${CAPTURES_SCHEMA} without captures`);
       if (typeof o.profile === 'string') profile = o.profile;
       docs.push(...(o.captures as CalProfileDoc[]));
-    } else if (o?.schema === 'dk.profile/1') docs.push(o as CalProfileDoc);
+    } else if (o?.schema === 'dk.profile/1') docs.push(o);
     else throw new Error(`${f.name}: neither ${CAPTURES_SCHEMA} nor dk.profile/1`);
   }
   for (const d of docs) checkCapture(d, files.length === 1 ? files[0]!.name : files.map((f) => f.name).join(', '));
