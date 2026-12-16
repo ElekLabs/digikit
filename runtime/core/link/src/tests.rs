@@ -391,7 +391,10 @@ fn the_stats_control_words_reach_window_3_only_through_set_stats_ctl() {
     assert!(l.set_stats_ctl(STATS_ON, 1));
     assert!(l.set_stats_ctl(STATS_CLEAR, 7));
     assert!(l.set_stats_ctl(STATS_PERIOD, 666_582));
-    assert!(!l.set_stats_ctl(3, 1), "no fourth control word");
+    assert!(
+        !l.set_stats_ctl(PLAYHEAD_TRACK, 1),
+        "word 3 is the playhead's, not a stats word"
+    );
     unsafe { settle_all(&mut l) };
     let mut w = l.t.words();
     w.sort();
@@ -429,4 +432,16 @@ fn requests_log_submit_start_done_and_error_events() {
         kinds,
         vec![EV_SUBMIT, EV_SUBMIT, EV_START, EV_DONE, EV_START, EV_ERROR]
     );
+}
+
+#[test]
+fn the_playhead_track_reaches_window_3_word_3_once_for_a_repeated_value() {
+    let mut l = link();
+    l.set_playhead_track(5);
+    l.set_playhead_track(5);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.t.words(), vec![(3, PLAYHEAD_TRACK, 5)]);
+    l.set_playhead_track(0);
+    unsafe { settle_all(&mut l) };
+    assert_eq!(l.confirmed(Slot::new(3, PLAYHEAD_TRACK)), Some(0));
 }

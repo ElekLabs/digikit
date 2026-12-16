@@ -47,6 +47,7 @@ pub mod package;
 pub mod package_platform;
 pub mod plan;
 pub mod platform;
+pub mod playhead;
 pub mod profiles;
 pub mod provider;
 pub mod record_mask;
