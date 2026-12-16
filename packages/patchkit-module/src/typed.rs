@@ -12,6 +12,7 @@
 //! generator (`modgen.rs`: gallery JSON).
 
 use crate::error::*;
+use crate::feel_model::FeelModel;
 use crate::module::Manifest;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -109,6 +110,8 @@ pub struct ModulesSection {
     /// `[modules.templates]`: stock parameter rows a module parameter copies by name.
     #[serde(default)]
     pub templates: BTreeMap<String, i64>,
+    /// `[modules.feel]`: how a turn steps the row of each template.
+    pub feel: Option<FeelModel>,
 }
 
 #[derive(Clone, Debug)]
@@ -117,6 +120,7 @@ pub struct DeviceModel {
     pub knobs: KnobModel,
     pub frame: Option<FrameModel>,
     pub templates: BTreeMap<String, i64>,
+    pub feel: Option<FeelModel>,
     /// Knob position of the stock tune (`[adapter.machine] tune_slot`).
     pub tune_slot: Option<usize>,
     /// Knob positions of a machine's module parameters, in order (`[adapter.machine] param_slots`).
@@ -178,6 +182,7 @@ impl Models {
                         knobs: m.knobs,
                         frame: m.frame,
                         templates: m.templates,
+                        feel: m.feel,
                         tune_slot: slots.tune_slot,
                         param_slots,
                     },

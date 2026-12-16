@@ -117,6 +117,21 @@ impl Applied {
                 rd32(b.add(16)),
                 rd32(b.add(20)),
             );
+            // the role whose feel the turn follows: the builder's, or for records from a file the first role that copies the stock row
+            let mut role = 0u32;
+            if let Some(a) = args {
+                if np < a.row.len() {
+                    role = a.row[np] as u32;
+                }
+            } else {
+                let mut i = 6u32;
+                while i > 0 {
+                    i -= 1;
+                    if iw(inf, w::P_TPL + i as usize) == tpl {
+                        role = i;
+                    }
+                }
+            }
             // the table row, with the registry row of core/rows as its second column (published last)
             let row =
                 dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
@@ -128,7 +143,7 @@ impl Applied {
                 return e;
             }
             // the range the turn of the row steps by
-            steps.set(k, min as i32, max as i32);
+            steps.set(k, min as i32, max as i32, core.device_id(), role);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {

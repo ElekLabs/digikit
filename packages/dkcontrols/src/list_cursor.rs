@@ -7,8 +7,8 @@ const PUSH_FACTOR: i32 = 8;
 const MAX_ROWS: usize = 5000;
 
 /// The selection and scroll window of a list or menu, as the stock key handler keeps them (finding 202 section 2). Owns the selection, the top of the window and the
-/// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (device data owns the feel; the stock list encoder is
-/// class E of finding 201, 6 counts per row).
+/// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (the stock list encoder is class E of finding 201: 6 counts
+/// per row, the lockout on, a dead zone of 8 counts from rest).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListCursor {
     count: usize,
