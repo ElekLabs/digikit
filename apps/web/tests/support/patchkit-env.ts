@@ -56,9 +56,20 @@ export interface TestBundle {
   ports: unknown[];
   devices: string[];
 }
+const isTestBundle = (v: unknown): v is TestBundle =>
+  typeof v === 'object' &&
+  v !== null &&
+  'modules' in v &&
+  Array.isArray(v.modules) &&
+  'ports' in v &&
+  Array.isArray(v.ports) &&
+  'devices' in v &&
+  Array.isArray(v.devices);
 export const readTestBundle = (): TestBundle => {
   if (!existsSync(testBundlePath)) throw new Error(`missing ${testBundlePath}: run nx run @digi/web:modules-bundle`);
-  return JSON.parse(readFileSync(testBundlePath, 'utf8')) as TestBundle;
+  const bundle: unknown = JSON.parse(readFileSync(testBundlePath, 'utf8'));
+  if (!isTestBundle(bundle)) throw new Error(`${testBundlePath}: not a module bundle (modules, ports, devices)`);
+  return bundle;
 };
 
 /**

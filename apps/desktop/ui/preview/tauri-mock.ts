@@ -9,6 +9,7 @@ import * as firmware from './firmware-mock';
 import { sim } from './sim';
 import { previewSymbolImage } from './symbols-mock';
 import { workspaceCommand } from './workspace-mock';
+import { fields, num, text } from './wire-fields';
 
 const query = new URLSearchParams(location.search);
 // `seed`: a fixed clock, so time-relative views (the utilization window) are the same on every run
@@ -46,29 +47,13 @@ const symbolsSnapshot: RuntimeSnapshot = {
   },
 };
 
-/** The fields the mocked commands read from their arguments: the wire shapes are not typed, so a command takes the fields it names. */
-interface WireArgs {
-  code: number;
-  name: string;
-  timeoutMs: number;
-  method: string;
-  params: {
-    code: number;
-    down: boolean;
-    encoder: number;
-    detents: number;
-    runtime: boolean;
-    dsp: boolean;
-    bytes?: string;
-  };
-}
-
 export async function invoke<T>(
   cmd: string,
   args?: unknown,
   _options?: { headers?: Record<string, string> },
 ): Promise<T> {
-  const a = (args ?? {}) as WireArgs;
+  const a = fields(args);
+  const params = fields(a.params);
   const workspace = workspaceCommand(cmd, args);
   if (workspace) return workspace.value as T;
   switch (cmd) {
@@ -79,8 +64,8 @@ export async function invoke<T>(
     case 'emu_step':
       return (symbols ? symbolsSnapshot : await emulator.snapshot(false)) as T;
     case 'emu_tap':
-      emulator.screen.key(a.code, true);
-      emulator.screen.key(a.code, false);
+      emulator.screen.key(num(a.code), true);
+      emulator.screen.key(num(a.code), false);
       return (symbols ? symbolsSnapshot : await emulator.snapshot()) as T;
     case 'emu_audio_status':
       return emulator.audioStatus() as T;
@@ -115,7 +100,7 @@ export async function invoke<T>(
     case 'midi_ports':
       return firmware.midi.ports() as T;
     case 'midi_open':
-      firmware.midi.open(a.name);
+      firmware.midi.open(text(a.name));
       return undefined as T;
     case 'midi_close':
       firmware.midi.close();
@@ -127,7 +112,7 @@ export async function invoke<T>(
       firmware.midi.send(args as Uint8Array);
       return undefined as T;
     case 'midi_recv':
-      return (await firmware.midi.recv(a.timeoutMs)) as T;
+      return (await firmware.midi.recv(num(a.timeoutMs))) as T;
     case 'bulk_list':
       return [] as T;
     case 'imported_folder':
@@ -172,7 +157,7 @@ export async function invoke<T>(
       return `${previewHome}/Downloads/${name}` as T;
     }
     case 'emu_call': {
-      const method = a.method;
+      const method = text(a.method);
       if (symbols && method === 'runtime.maps') {
         const { device, firmware, sha256 } = previewSymbolImage;
         return {
@@ -188,20 +173,19 @@ export async function invoke<T>(
           symbols: {},
         } as T;
       }
-      if (method === 'input.button') return emulator.screen.key(a.params.code, a.params.down) as T;
-      if (method === 'input.turn') return emulator.screen.turn(a.params.encoder, a.params.detents) as T;
-      if (method === 'firmware.load') return (await emulator.load(!!a.params.runtime, !!a.params.dsp)) as T;
+      if (method === 'input.button') return emulator.screen.key(num(params.code), !!params.down) as T;
+      if (method === 'input.turn') return emulator.screen.turn(num(params.encoder), num(params.detents)) as T;
+      if (method === 'firmware.load') return (await emulator.load(!!params.runtime, !!params.dsp)) as T;
       if (method === 'restart') return (await reloadCard()) as T;
       if (method === 'status')
         return {
           mode: sim.paused ? 'paused' : 'running',
           ...emulator.status(),
         } as T;
-      if (method.startsWith('card.'))
-        return (await cardCall(method, (args as { params?: Record<string, unknown> } | undefined)?.params ?? {})) as T;
+      if (method.startsWith('card.')) return (await cardCall(method, params)) as T;
       if (method === 'midi.usb.in') {
-        const text = a.params.bytes ?? '';
-        const bytes = Uint8Array.from(text.match(/../g) ?? [], (h) => parseInt(h, 16));
+        const hex = text(params.bytes ?? '');
+        const bytes = Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
         if (bytes.length) firmware.midi.usbIn(emulator.source.device, bytes);
         return { queued: bytes.length } as T;
       }

@@ -23,6 +23,22 @@ type Report = {
   renderedPcm: boolean;
 };
 
+const isReport = (v: unknown): v is Report =>
+  typeof v === 'object' &&
+  v !== null &&
+  'underrunSeconds' in v &&
+  typeof v.underrunSeconds === 'number' &&
+  'fades' in v &&
+  typeof v.fades === 'number' &&
+  'highWaterSeconds' in v &&
+  typeof v.highWaterSeconds === 'number' &&
+  'portAttached' in v &&
+  typeof v.portAttached === 'boolean' &&
+  'receivedPcm' in v &&
+  typeof v.receivedPcm === 'boolean' &&
+  'renderedPcm' in v &&
+  typeof v.renderedPcm === 'boolean';
+
 function processor() {
   let Processor: (new () => Worklet) | undefined;
   const reports: Report[] = [];
@@ -30,7 +46,12 @@ function processor() {
     sampleRate: 48000,
     Float32Array,
     AudioWorkletProcessor: class {
-      port = { postMessage: (value: unknown) => reports.push(value as Report) };
+      port = {
+        postMessage: (value: unknown) => {
+          assert.ok(isReport(value), 'the worklet posted a report of the expected shape');
+          reports.push(value);
+        },
+      };
     },
     registerProcessor: (_name: string, ctor: new () => Worklet) => {
       Processor = ctor;
@@ -228,7 +249,8 @@ test('underrun duration includes the partial quantum and subsequent rebuffering'
   assert.equal(p.underrunFrames, 160);
   p.sinceReport = 12000;
   render(4);
-  const report = reports.at(-1)!;
+  const report = reports.at(-1);
+  assert.ok(report);
   assert.equal(report.underrunSeconds, 164 / 48000);
   assert.equal(report.fades, 1);
   assert.equal(report.highWaterSeconds, 12000 / 48000);

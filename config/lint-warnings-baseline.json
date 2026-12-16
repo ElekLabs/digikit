@@ -449,7 +449,6 @@
   "packages/workbench-core/src/calibration/effects.ts: typescript/no-unnecessary-condition": 3,
   "packages/workbench-core/src/calibration/runner.ts: eslint/no-shadow": 1,
   "packages/workbench-core/src/clipboard.ts: typescript/no-unnecessary-condition": 1,
-  "packages/workbench-core/src/core-host.ts: typescript/no-unsafe-call": 1,
   "packages/workbench-core/src/dsp-worker.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/firmware/default-modules-core.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/firmware/firmware-flow.ts: typescript/no-unnecessary-condition": 5,

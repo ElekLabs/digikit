@@ -60,7 +60,12 @@ async function fakeServer(handler: Handler, { serial = false }: { serial?: boole
 
 test('call returns the result and maps errors', async () => {
   const srv = await fakeServer((method, params, reply) => {
-    if (method === 'step') reply({ result: { icount: (params as { instructions: number }).instructions } });
+    if (method === 'step')
+      reply({
+        result: {
+          icount: typeof params === 'object' && params !== null && 'instructions' in params ? params.instructions : 0,
+        },
+      });
     else reply({ error: { code: 6, message: 'guest fault', data: { pc: 1 } } });
   });
   const c = await connect(srv.sock);

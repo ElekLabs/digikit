@@ -9,7 +9,7 @@
 // it); the DSP worker's fast tier runs wasm kernels compiled from the loaded
 // image at run time (core-host.ts). Only erasable TypeScript.
 
-import { instantiateCore, type Core } from './core-host.ts';
+import { instantiateCore, recordOf, type Core } from './core-host.ts';
 import { LinkClient, LinkServer, MAX_PAYLOAD } from './sab-link.ts';
 
 export interface DspSideOptions {
@@ -178,6 +178,17 @@ export interface CfSide {
   stats(): { steps: number; stepMs: number; waitedMs: number; requests: number; frames: number };
 }
 
+/** The `status` of a coupled-core snapshot: the ColdFire's instruction count, whether it is ready, and its error when it stopped. */
+function statusOf(snapshot: Record<string, unknown>): { ready: boolean; icount: number; error?: string } {
+  const status = recordOf(snapshot.status, 'status');
+  const out: { ready: boolean; icount: number; error?: string } = {
+    ready: status.ready === true,
+    icount: Number(status.icount),
+  };
+  if (typeof status.error === 'string') out.error = status.error;
+  return out;
+}
+
 export async function createCfSide(o: CfSideOptions): Promise<CfSide> {
   const client = new LinkClient(o.link);
   let core: Core;
@@ -192,7 +203,9 @@ export async function createCfSide(o: CfSideOptions): Promise<CfSide> {
   });
   const syx = core.put(o.syx);
   const snap = core.put(o.snapshot);
-  const loaded = core.call<CfSide['loaded']>('digi_load_coupled_remote', syx, o.syx.length, snap, o.snapshot.length);
+  const loaded = {
+    status: statusOf(core.call('digi_load_coupled_remote', syx, o.syx.length, snap, o.snapshot.length)),
+  };
   core.free(syx, o.syx.length);
   core.free(snap, o.snapshot.length);
   let steps = 0;
@@ -204,9 +217,9 @@ export async function createCfSide(o: CfSideOptions): Promise<CfSide> {
     loaded,
     step(budget = 250_000) {
       const t = performance.now();
-      const snapshot = core.call<{ leds?: string; status: { icount: number; error?: string } }>('digi_step', budget);
-      if (snapshot.leds !== undefined) lastLeds = snapshot.leds;
-      const status = snapshot.status;
+      const snapshot = core.call('digi_step', budget);
+      if (typeof snapshot.leds === 'string') lastLeds = snapshot.leds;
+      const status = statusOf(snapshot);
       stepMs += performance.now() - t;
       steps++;
       return status;

@@ -110,6 +110,13 @@ export function profileOf(id: string): DeviceProfile {
   return found;
 }
 
+/** The newest firmware release the registry lists for a device. */
+export function latestFirmware(id: string): FirmwareIdentity {
+  const newest = profileOf(id).firmware.at(-1);
+  if (newest === undefined) throw new Error(`no firmware listed for '${id}'`);
+  return newest;
+}
+
 /** The DN2 firmware the private ready inputs (dev server, `/__digi-local/`) were captured from; empty when the registry lacks it. */
 export const localReadyFirmwareSha256 =
   deviceProfiles.dn2?.firmware.find((firmware) => firmware.version === '1.11')?.sha256 ?? '';

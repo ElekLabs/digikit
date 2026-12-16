@@ -370,7 +370,9 @@ test('install: skip the same file hash, upload the rest with capped progress, VE
   assert.deepEqual(events.at(-1), { event: 'done', restarted: false, selected: [] });
   const prog = events.filter((e) => e.event === 'progress');
   assert.ok(prog.length > 1 && prog.length <= PROGRESS_EVENTS + 1, String(prog.length)); // 40 chunks, a few events
-  assert.deepEqual([prog.at(-1)!.sent, prog.at(-1)!.bytes], [20000, 20000]);
+  const lastProgress = prog.at(-1);
+  assert.ok(lastProgress);
+  assert.deepEqual([lastProgress.sent, lastProgress.bytes], [20000, 20000]);
   assert.ok(prog.every((e) => e.id === 'test/big'));
   assert.deepEqual(
     events.filter((e) => e.event === 'verify').map((e) => e.ok),
@@ -448,7 +450,9 @@ test('the upload progress callback: at most a tenth apart, always the last', () 
   const many: TransferEvent[] = [];
   const cb2 = uploadProgress((e) => many.push(e), 'a/c', 5);
   for (let n = 1; n <= 5; n++) cb2(n, 5);
-  assert.equal(many.at(-1)!.sent, 5);
+  const lastMany = many.at(-1);
+  assert.ok(lastMany);
+  assert.equal(lastMany.sent, 5);
   assert.ok(many.length <= PROGRESS_EVENTS + 1);
 });
 
@@ -573,7 +577,8 @@ test('install with services: no port file for the firmware refuses the module th
     (e) => events.push(e),
     depsOf([lfo, fx], { ports: [portFile('other', FW_OTHER)] }),
   );
-  const refusal = events.find((e) => e.event === 'refuse')!.refusal!;
+  const refusal = events.find((e) => e.event === 'refuse')?.refusal;
+  assert.ok(refusal);
   assert.deepEqual([refusal.module, refusal.kind, refusal.fw], ['someone/pluck', 'no-port', FW]);
   assert.match(serviceRefusalText(refusal), /needs the port file for this firmware version/);
   assert.deepEqual(out.uploaded, ['someone/shot']);
@@ -607,7 +612,12 @@ test('install with services: a module the services cannot serve is named and ski
     (e) => events.push(e),
     depsOf([fx]),
   );
-  const refusals = events.filter((e) => e.event === 'refuse').map((e) => e.refusal!);
+  const refusals = events
+    .filter((e) => e.event === 'refuse')
+    .map((e) => {
+      assert.ok(e.refusal);
+      return e.refusal;
+    });
   assert.deepEqual(
     refusals.map((r) => r.module),
     ['someone/pluck'],
