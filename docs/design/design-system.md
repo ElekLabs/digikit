@@ -466,7 +466,7 @@ The rules follow stock defaults where that makes sense. A module departs from th
 
 **Order of handling, above every surface.**
 
-1. Shortcut bindings first: the shortcuts service sees a key before any view and claims matching chords (TRK + PAGE, mantra, wins over a page-key rule). Planned: a page's own binding beats a global one on the same keys while that page is on top.
+1. The innermost scope first (planned; Em: "modules use shortcut service to define their shortcuts and the scope for the UI component type they use.. and the normal layering / stacking of rules applies"). Scopes nest component, then page, then global, and the innermost open scope that uses a chord wins. Component navigation chords are fixed (ListCursor: FUNC + UP/DOWN; TextField: FUNC + YES and FUNC + NO; and so on). A module may scope its own shortcut to a component type it uses, for example its list, and the shortcuts manager shows conflicts. Mechanism: dkcontrols owns each behaviour's chord list as data next to its code; a page declares its active component scopes on its view; the shortcuts service's matcher reads the top view's scope stack and those lists. Owner: the shortcuts session, after the Rust view pool. Until then the shortcuts service sees a key before any view and claims matching chords (TRK + PAGE, mantra, wins over a page-key rule).
 2. The top view, by its surface type (table).
 3. Keys it does not consume continue down the stack to the stock global views, as in stock.
 
