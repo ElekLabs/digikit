@@ -6,9 +6,16 @@
 // Maps of the built modules come from `library.readMaps` for both.
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { DkProf } from '@digi/dk-session/dkprof';
-import { createLogNames, type LogNames, type NameSources, type RuntimeMaps } from '@digi/dk-session/log-names';
+import {
+  createLogNames,
+  type LogNames,
+  type NameSources,
+  type RuntimeMaps,
+  stockImageHash,
+  type NameSession,
+  type ShipSource,
+} from '@digi/dk-session/log-names';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
-import { stockImageHash, type NameSession, type ShipSource } from '@digi/dk-session/log-names';
 import { deviceOfInfoPort } from '@digi/workbench-core/data/device-profiles.ts';
 
 type SymbolHost = Pick<Host, 'library' | 'symbols'>;

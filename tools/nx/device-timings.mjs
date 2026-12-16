@@ -5,10 +5,9 @@
 // task held its emulator slot (slot wait excluded) in `<git common dir>/emu-slots/durations/`: one file per target,
 // overwritten by the next passed run, so a file whose mtime lies outside the run window is marked `*` (another run).
 // Project, test file and DSP mode (coupled = DIGI_EMU_DSP sharc) come from the Nx project graph (.nx/workspace-data).
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stripAnsi } from './failures.mjs';
 

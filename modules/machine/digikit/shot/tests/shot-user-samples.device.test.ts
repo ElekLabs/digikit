@@ -1,4 +1,4 @@
-import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.ts';
+import { expectNoRefusedCalls,serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
@@ -13,7 +13,6 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { peakBetween, peakTone } from '@digi/signal';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';

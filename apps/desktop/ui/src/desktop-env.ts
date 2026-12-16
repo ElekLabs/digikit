@@ -3,7 +3,7 @@
 import { EmuBulkLink, type BulkOpener, type UsbPortAddresses } from '@digi/dk-session';
 import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
-import type { SamplesSlot, TransferEnv } from '@digi/workbench-core/transfer/env.ts';
+import type { SamplesSlot, TransferEnv, TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card/card-state';
 import { hostSystemPackage } from '@digi/workbench-core/runtime/system-package-source.ts';
@@ -23,7 +23,6 @@ import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-tra
 import { toolchainInputsId } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
 import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
-import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED = 'The emulator is paused, so the transfer cannot run. Press Run, then try again.';
 

@@ -4,10 +4,9 @@
 // Run after the targets ran: `node tools/nx/cargo-depfiles.mjs`. Exit 1 on uncovered files.
 // Run-time reads (std::fs) are not in dep-info: HERMETIC crates must have none.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { matchesGlob } from 'node:path';
 import { workspaceMembers } from './cargo-members.mjs';
 import { DAEMON_NODSP_EXTRA, HERMETIC, LIB_TESTS, pathDeps } from './cargo.mjs';
 

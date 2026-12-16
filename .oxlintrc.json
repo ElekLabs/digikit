@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "jsPlugins": ["eslint-plugin-solid"],
+  "plugins": ["oxc", "typescript", "unicorn", "import"],
   "categories": {
     "correctness": "error"
   },
@@ -20,6 +21,7 @@
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-unnecessary-type-assertion": "error",
+    "import/no-duplicates": "error",
     "eslint/preserve-caught-error": "error",
     "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "typescript/no-unsafe-assignment": "warn",

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DkModule } from '@digi/dk-session';
-import { hasCap } from '@digi/dk-session';
+import { type DkModule,needPool,poolOf,type PoolEntry,hasCap } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -44,7 +43,6 @@ import {
   type SynthSpec,
   type Want,
 } from '@digi/regression/runtime/synth.ts';
-import { needPool, poolOf, type PoolEntry } from '@digi/dk-session';
 
 /**
  * Capacity of the runtime on the real memory map (docs/plans/capacity-isolation.md; ledger docs/plans/ledgers/debug-card-safe.md, sections capacity,

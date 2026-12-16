@@ -14,9 +14,9 @@ import {
   rpcRequest,
   splitMessages,
   u32,
-  type DkTransport,
+  type DkTransport,needPool,poolOf
 } from '@digi/dk-session';
-import { word } from '@digi/test-support';
+import { word,wordBase } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { blob, sha, statusOf } from '@digi/regression/runtime/upload-bytes.ts';
@@ -24,13 +24,11 @@ import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { listing, type Files } from '@digi/regression/runtime/card-store.ts';
 import { pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { options } from '@digi/regression/runtime/devices.ts';
+import { FIRMWARE, options } from '@digi/regression/runtime/devices.ts';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
-import { wordBase } from '@digi/test-support';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { liveCheck as check } from '@digi/regression/runtime/artifacts.ts';
-import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles, systemPackageUsedKib } from '@digi/regression/runtime/system-package.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import {
@@ -48,7 +46,6 @@ import {
   usbSend,
   usbTake,
 } from '@digi/regression/runtime/upload-kit.ts';
-import { needPool, poolOf } from '@digi/dk-session';
 
 /** Python tools/patchkit/pk_digikit_upload.py: the `quick`, `ops`, `folders`, `stock`, `txfull` and `screenshot` parts. */
 

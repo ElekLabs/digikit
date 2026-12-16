@@ -13,6 +13,11 @@ import {
   splitMessages,
   storeSpace,
   type DkTransport,
+  concat,
+  fileHashHex,
+  hexOf,
+  poolHash,
+  poolOf,
 } from '@digi/dk-session';
 import { CAP, CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { Prepared } from '@digi/dk-session/dksample';
@@ -33,7 +38,6 @@ import {
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
-import { concat, fileHashHex, hexOf, poolHash, poolOf } from '@digi/dk-session';
 import {
   deletePaths,
   dependencyBadge,
