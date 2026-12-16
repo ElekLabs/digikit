@@ -284,9 +284,9 @@ int main(void)
         assert(glyph_calls == 3);
         {
             char fit[33];
-            dk_side_panel_fit(&c, "ABCDEFGHIJKLMNOP", 36, fit);
+            dk_text_fit(&c, fit, dk_text_append(fit, 0, 32, "ABCDEFGHIJKLMNOP", 32), 36);
             assert(!strcmp(fit, "ABCDEFGHI"));
-            dk_side_panel_fit(&c, "ABC", 0, fit);
+            dk_text_fit(&c, fit, dk_text_append(fit, 0, 32, "ABC", 32), 0);
             assert(fit[0] == 0);
         }
     }

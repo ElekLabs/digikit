@@ -5,6 +5,7 @@
 #ifndef DK_UI_COMPONENTS_TITLE_BAR_H
 #define DK_UI_COMPONENTS_TITLE_BAR_H
 #include <dk/platform/canvas.h>
+#include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/strips.h>
 
 enum { DK_TITLE_BAR_TEXT_MAX = 63 /* the characters of a title that are looked at */ };
@@ -57,17 +58,8 @@ static inline void dk_title_bar_draw(const dk_canvas *c, const char *text,
         c->text_width(c, text) > style->shorten_px) {
         /* n characters of the start fit: the title is ".." and the last n - 2 characters */
         uint32_t len = 0, fit, from;
-        while (text[len] && len < DK_TITLE_BAR_TEXT_MAX) {
-            head[len] = text[len];
-            len++;
-        }
-        fit = len;
-        while (fit > 0) {
-            head[fit] = 0;
-            if (c->text_width(c, head) <= style->shorten_px)
-                break;
-            fit--;
-        }
+        len = dk_text_append(head, 0, DK_TITLE_BAR_TEXT_MAX, text, DK_TITLE_BAR_TEXT_MAX);
+        fit = dk_text_fit(c, head, len, style->shorten_px);
         if (text[len] == 0 && fit >= 2 && fit < len) {
             from = len - (fit - 2);
             head[0] = '.';

@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/knob_grid.h>
+#include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/knob_grid.h>
 #include <dk/ui/widgets/encoder.h>
 
@@ -61,17 +62,12 @@ struct dk_param_cell {
 static inline void dk_param_text(const dk_canvas *c, int32_t y, const char *text)
 {
     char cut[DK_PARAM_TEXT_MAX + 1];
-    uint32_t n = 0;
+    uint32_t n;
     int32_t w;
     if (!text || !c->text || !c->text_width)
         return;
-    while (text[n] && n < DK_PARAM_TEXT_MAX) {
-        cut[n] = text[n];
-        n++;
-    }
-    cut[n] = 0;
-    while (n > 0 && c->text_width(c, cut) > (int32_t)c->width)
-        cut[--n] = 0;
+    n = dk_text_append(cut, 0, DK_PARAM_TEXT_MAX, text, DK_PARAM_TEXT_MAX);
+    n = dk_text_fit(c, cut, n, (int32_t)c->width);
     if (n == 0)
         return;
     w = c->text_width(c, cut);

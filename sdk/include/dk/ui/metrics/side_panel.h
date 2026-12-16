@@ -9,8 +9,6 @@
 enum {
     DK_PANEL_LEFT_W = 44,  /* the left panel: columns 0..43 (finding 207 section 1 [V]) */
     DK_PANEL_RIGHT_W = 61, /* the right panel: columns 67..127 */
-    DK_PANEL_H = 64,       /* full screen height, no title bar */
-    DK_PANEL_ROWS = 8,     /* rows of items: pitch 8 (the compact list), no title */
     DK_PANEL_GAP =
         4, /* clear columns past the panel's inner edge: 44..47 on the left, 63..66 on the right */
     DK_PANEL_SEP =
@@ -23,8 +21,7 @@ enum {
     DK_PANEL_TAB_BASE_ROWS = 3,
     DK_PANEL_TAB_APEX_ROW = 2, /* the apex: 1 pixel on the notch's middle row */
     DK_PANEL_MAIN_X_WITH_LEFT =
-        2, /* where the list under the panels sits (for the layout of a screen that has them): x 2 with a left panel */
-    DK_PANEL_MAIN_X1_WITH_RIGHT = 125 /* and ends at column 125 with a right panel */
+        2 /* where the list under the panels sits (for the layout of a screen that has them): x 2 with a left panel */
 };
 
 #endif

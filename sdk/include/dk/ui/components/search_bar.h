@@ -6,6 +6,7 @@
 #ifndef DK_UI_COMPONENTS_SEARCH_BAR_H
 #define DK_UI_COMPONENTS_SEARCH_BAR_H
 #include <dk/platform/canvas.h>
+#include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/search_bar.h>
 
 /** The measurements and wording of a search bar. Plain data: copy a style, change a field, pass it. */
@@ -69,16 +70,13 @@ static inline void dk_search_bar_draw(const dk_canvas *c, const char *value,
     right = (int32_t)c->width - 1;
     c->fill_rect(c, 0, 0, right, style->height - 1, 0);
     c->fill_rect(c, 0, style->rule_y, right, style->rule_y, 1);
-    for (const char *p = style->label; p && *p && n < 32; p++)
-        line[n++] = *p;
-    if (style->quoted && n < 32)
-        line[n++] = '"';
+    n = dk_text_append(line, 0, 32, style->label, 32);
+    if (style->quoted)
+        n = dk_text_append(line, n, 32, "\"", 1);
     room = style->max_chars < 0 ? 0 : (uint32_t)style->max_chars;
-    for (const char *p = value; p && *p && room && n < 32 - (style->quoted ? 1u : 0u); p++, room--)
-        line[n++] = *p;
-    if (style->quoted && n < 32)
-        line[n++] = '"';
-    line[n] = 0;
+    n = dk_text_append(line, n, style->quoted ? 31 : 32, value, room);
+    if (style->quoted)
+        n = dk_text_append(line, n, 32, "\"", 1);
     c->text(c, style->text_x, style->text_y, line);
     if (style->hint) {
         int32_t x = right + 1 - c->text_width(c, style->hint);

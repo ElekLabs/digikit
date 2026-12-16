@@ -12,6 +12,7 @@
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/components/selection_row.h>
 #include <dk/ui/layout/list_area.h>
+#include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/side_panel.h>
 
 /** The side of the box a panel is on. */
@@ -57,14 +58,8 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
     return s;
 }
 
-/**
- * Draws the tab of a panel: the 2 x 5 notch cleared (column `at` and the one beside it toward `inward`), a 3 pixel base on column `base_x` and the 1 pixel apex on `apex_x`.
- * @param c the list box, which has the calls
- * @param at the first column of the notch
- * @param inward 1 or -1: the side of `at` of the notch's second column
- * @param base_x the base's column
- * @param apex_x the apex's column
- */
+/* Internal to dk_side_panel_draw, not API: the tab of a panel, drawn on raw columns: the 2 x 5 notch cleared (column `at` and the one beside it toward `inward`), a 3 pixel base on column
+   `base_x` and the 1 pixel apex on `apex_x`. */
 static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inward, int32_t base_x,
                                      int32_t apex_x)
 {
@@ -76,27 +71,6 @@ static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inw
     c->fill_rect(c, base_x, top + DK_PANEL_TAB_BASE_ROW, base_x,
                  top + DK_PANEL_TAB_BASE_ROW + DK_PANEL_TAB_BASE_ROWS - 1, 1);
     c->fill_rect(c, apex_x, top + DK_PANEL_TAB_APEX_ROW, apex_x, top + DK_PANEL_TAB_APEX_ROW, 1);
-}
-
-/**
- * Draws the panel's text so that it fits: `text` cut by whole characters until it is no wider than `max_px` (the text call takes 32 characters at most).
- * @param c the box
- * @param text the text; NULL draws nothing
- * @param max_px the room in pixels; 0 or less draws nothing
- * @param out room for 33 characters; written: the text that fits
- */
-static inline void dk_side_panel_fit(const dk_canvas *c, const char *text, int32_t max_px,
-                                     char out[33])
-{
-    uint32_t n = 0;
-    for (const char *p = text; p && *p && n < 32; p++)
-        out[n++] = *p;
-    out[n] = 0;
-    if (max_px < 1)
-        n = 0;
-    while (n && c->text_width && c->text_width(c, out) > max_px)
-        out[--n] = 0;
-    out[n] = 0;
 }
 
 /**
@@ -157,7 +131,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
         int32_t room = in - style->text_trim - (view->checked ? DK_CHECK_INDENT : 0);
         char fit[33];
         int sel = first + i == view->selected;
-        dk_side_panel_fit(&row.canvas, item, room, fit);
+        dk_text_fit(&row.canvas, fit, dk_text_append(fit, 0, 32, item, 32), room);
         if (view->checked)
             dk_check_list_draw(&row.canvas, view->checked[first + i], fit, sel, &style->row);
         else
