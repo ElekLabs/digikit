@@ -103,6 +103,9 @@ enum {
         1, /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
     CELL_SLOT = 3,
     TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
+    TUNE_DOT_X =
+        1, /* the fraction dot: a pixel in the bottom-left corner of the knob box, outside its ring */
+    TUNE_DOT_Y = DK_PARAM_KNOB_H - 2,
     TUNE_CLEAR_X =
         1, /* the columns each replaced glyph clears, from its cell's box (cell widths less the columns kept) */
     TUNE_CLEAR_W = DK_PARAM_CELL_W - 2,
@@ -151,8 +154,12 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
         dk_sub_canvas tune_box =
             dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
         /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
-        dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune,
-                     ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH]);
+        int eighths = ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH];
+        dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune, eighths);
+        /* a pitch between whole semitones is marked by a dot (digikit's own: the stock tune knob draws none) */
+        if (eighths % 8)
+            tune_box.canvas.fill_rect(&tune_box.canvas, TUNE_DOT_X, TUNE_DOT_Y, TUNE_DOT_X,
+                                      TUNE_DOT_Y, 1);
     }
     clear_cell(&grid.canvas, &cell[CELL_PLAY], PLAY_CLEAR_X, PLAY_CLEAR_W);
     dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,

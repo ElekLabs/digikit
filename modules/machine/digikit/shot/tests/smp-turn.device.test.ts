@@ -82,7 +82,7 @@ for (const device of DEVICES)
       } },
     }).fresh();
 
-    test('a turn of SMP steps the slot and repaints its box, a p-lock turn leaves it, a semitone of TUNE repaints the glyph', async () => {
+    test('a turn of SMP steps the slot and repaints its box, a p-lock turn leaves it, a semitone of TUNE repaints the glyph without a fraction dot', async () => {
       const rt = handle.runtime;
       const { dk, session, ui } = rt;
       await expectRuntimeBoot(rt);
@@ -162,9 +162,13 @@ for (const device of DEVICES)
           const tuneAt = placeOf(start, 'widget/tune', false)!;
           expect(tuneAt, 'the tune glyph is on the page').toBeDefined();
           const tuneArea = (s: boolean[][]) => area(s, tuneAt.x, tuneAt.y, tuneAt.w, tuneAt.h);
+          // the fraction dot of the tune cell (pages.c TUNE_DOT): lit only between whole semitones, and the module reads the stock word in declared units, so a whole semitone leaves it dark
+          const dotLit = (s: boolean[][]) => s[tuneAt.y + tuneAt.h - 2]![tuneAt.x + 1]!;
+          expect(dotLit(await grid(session)), 'no fraction dot at rest').toBe(false);
           const tuneStart = tuneArea(await grid(session));
           expect((await turns.turnUntilMoved(tuneEnc, tuneOf, STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
-          await settled((s) => tuneArea(s) !== tuneStart, 'the tune glyph repaints after a turn of TUNE');
+          const tuned = await settled((s) => tuneArea(s) !== tuneStart, 'the tune glyph repaints after a turn of TUNE');
+          expect(dotLit(tuned), 'one semitone of TUNE is whole: no fraction dot').toBe(false);
         }
       });
       await session.expectNoFault(`SMP turn on the ${device} overlay`);

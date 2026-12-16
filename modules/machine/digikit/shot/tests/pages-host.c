@@ -10,6 +10,7 @@ sample_view shot_samples;
 static unsigned queries, current_token = 1;
 static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
+static int dots;
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
 uint32_t dk_stub_columns[DK_STUB_TUNE_FRAMES * 17];
@@ -145,6 +146,8 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
                 bitmap[y][x] = color != 0;
     if (a == 0 && b == 21 && c == 94 && d == 21)
         center_lines++;
+    if (a == c && b == d && color == 1)
+        dots++; /* a one pixel lit fill: the tune cell's fraction dot (the only one the controls page draws) */
 }
 
 static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
@@ -228,11 +231,15 @@ int main(void)
        frame + 1), so the column shows what the page passed, not the widget's frame mapping (the widget's own stories cover that). */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
     f.word_steps[SHOT_P_PITCH] = 8; /* a stock TUNE slot: one semitone is 8 eighths */
+    dots = 0;
     shot_controls_draw(&canvas, &f);
     assert(tune_column == 8 + 192 + 1);
+    assert(dots == 0);              /* a whole semitone: no fraction dot */
     f.word_steps[SHOT_P_PITCH] = 3; /* the module's own knob: 3 eighths for each unit */
+    dots = 0;
     shot_controls_draw(&canvas, &f);
     assert(tune_column == 3 + 192 + 1);
+    assert(dots == 1); /* 3 eighths: between semitones */
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
