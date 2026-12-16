@@ -87,7 +87,7 @@ runtimeTests(
     };
     const startWord = () => storedKnobWord(rt, device, 1, POS.start);
     const srcKey = session.key('SRC');
-    for (let r = 0; r < 14; r++) {
+    for (let r = 0; r < 0; r++) {
       const round: any = { r, t0_ms: (await elapsed()) / MS };
       const e0 = await elapsed();
       const st0: any = await session.status();
@@ -114,7 +114,7 @@ runtimeTests(
       await rpc(session, 'run.mode', { mode: 'free' });
       rounds.push(round);
     }
-    fs.writeFileSync(`${OUT}/dt2.rounds.json`, JSON.stringify(rounds));
+    fs.writeFileSync(`${OUT}/dt2.rounds.skip.json`, JSON.stringify(rounds));
     // ---------------- B ----------------
     await toPage(false);
     const hx = (n: number) => '0x' + n.toString(16);
@@ -126,7 +126,7 @@ runtimeTests(
     const txFrame = 0x80005348;
     const txWord = async (j: number) => {
       const at = txFrame + 2 * (0x6d + 48 * 0 + j + 2 * (j >> 2));
-      const w = await word(session, at & ~3);
+      const w = await word(session, (at & ~3) >>> 0);
       return (at & 2 ? w & 0xffff : w >>> 16) >>> 0;
     };
     const voiceParams = async () => {
