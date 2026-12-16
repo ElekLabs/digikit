@@ -15,11 +15,14 @@ const literal = (name: Name | undefined) =>
       : String(new RegExp(name.source, name.flags.replace(/[gy]/g, '')));
 
 export class Locator {
-  constructor(
-    private readonly call: string,
-    /** What the locator says in a failure message. */
-    readonly label: string,
-  ) {}
+  private readonly call: string;
+  /** What the locator says in a failure message. */
+  readonly label: string;
+
+  constructor(call: string, label: string) {
+    this.call = call;
+    this.label = label;
+  }
 
   /** The first match, or null: the locator as an expression. */
   toString(): string {

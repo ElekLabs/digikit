@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dbfs, frequencyAt } from '@digi/signal';
 import { FFT_SIZE, SPECTRUM_FLOOR, type AnalyzerInput } from '../src/analyzer/frame';
 import { createAnalyzerMeasurement } from '../src/analyzer/measurement';
+import { at } from '@digi/workbench-core/testing';
 
 const RATE = 48000;
 
@@ -47,9 +48,10 @@ describe('analyzer measurements', () => {
     const left = new Float32Array(FFT_SIZE);
     const triggered = analyze(block(left, right));
     expect(triggered.triggered).toBe(true);
-    expect(triggered.scope[1][0]).toBeGreaterThanOrEqual(0);
-    expect(triggered.scope[1][0]).toBeLessThan(0.03);
-    expect(triggered.scope[1][1]).toBeGreaterThan(triggered.scope[1][0]);
+    const right0 = at(triggered.scope[1], 0);
+    expect(right0).toBeGreaterThanOrEqual(0);
+    expect(right0).toBeLessThan(0.03);
+    expect(at(triggered.scope[1], 1)).toBeGreaterThan(right0);
     const freeRunning = analyze(block(left, right, { trigger: false }));
     expect(freeRunning.triggered).toBe(false);
     expect(freeRunning.scope[1].at(-1)).toBe(right.at(-1));
@@ -71,7 +73,7 @@ describe('analyzer measurements', () => {
     const analyze = createAnalyzerMeasurement();
     const low = tone(220, 0.15);
     const high = tone(440, 0.5);
-    const mixed = Float32Array.from(low, (value, index) => value + high[index]);
+    const mixed = Float32Array.from(low, (value, index) => value + at(high, index));
     expect(analyze(block(mixed)).fundamental[0]).toBeCloseTo(220, 0);
   });
 

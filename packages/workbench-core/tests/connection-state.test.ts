@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 import { createConnection, DISCONNECT_GRACE_MS } from '../src/transfer/connection-state.ts';
 import { deviceProfiles, runtimeDeviceIds } from '../src/data/device-profiles.ts';
-import { at } from './at.ts';
+import { at } from '../testing/at.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
