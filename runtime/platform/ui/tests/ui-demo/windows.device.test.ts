@@ -124,8 +124,8 @@ runtimeTests(
     expect(seen).toBeLessThanOrEqual(PROGRESS_MAX);
     expect(await frame('progress-advanced'), 'the bar moved').not.toBe(first);
     // a window that takes every key: NO does not close it (the module does)
-    // NO changes nothing the test can read: the key is taken, and the progress is still on top
-    await rt.ui.tap('NO', { until: { ms: 200, why: 'the progress takes the key and shows no change to wait for' } });
+    // NO shows no change of its own: wait for the bar to take one more step after the key, then the progress is still on top
+    await rt.ui.tap('NO', { until: { state: () => word(progress.view, PROGRESS_VALUE), done: (v: number) => v > seen, what: 'the bar one step further after NO' } });
     expect(await depth(), 'the progress took the key').toBe(menuDepth + 1);
     await depthIs(menuDepth, 'the module did not close the progress when the bar was full');
     expect((await events()) - beforeProgress, 'one event for the open and one per step').toBe(PROGRESS_MAX + 1);
