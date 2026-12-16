@@ -6,7 +6,9 @@ export function errorText(e: unknown): string {
   if (typeof e === 'string') return e;
   if (e === null) return 'null';
   if (e === undefined) return 'undefined';
-  if (typeof e !== 'object') return String(e);
+  if (typeof e === 'number' || typeof e === 'boolean' || typeof e === 'bigint') return String(e);
+  if (typeof e === 'symbol') return e.toString();
+  if (typeof e !== 'object') return typeof e;
   const message = (e as { message?: unknown }).message;
   if (typeof message === 'string') return message;
   try {

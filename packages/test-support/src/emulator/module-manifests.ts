@@ -38,7 +38,7 @@ function manifestOf(file: string): ModuleManifest | undefined {
     object?: { place?: string }[];
   };
   const m = doc.module ?? {};
-  const id = String(m.id ?? '');
+  const id = typeof m.id === 'string' ? m.id : '';
   if (!id) return undefined;
   return {
     id,

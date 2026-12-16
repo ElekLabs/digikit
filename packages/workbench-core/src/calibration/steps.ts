@@ -282,7 +282,8 @@ function resolveOne(s: Record<string, unknown> & { action: string }, ctx: Resolv
       let nrpn: readonly unknown[] | undefined;
       if (s.param !== undefined) nrpn = paramOf(s, ctx, where).nrpn;
       else if (Array.isArray(s.nrpn)) nrpn = s.nrpn;
-      if (!nrpn) throw new Error(`${where}: ${s.param ?? 'the step'} has no NRPN on this device`);
+      if (!nrpn)
+        throw new Error(`${where}: ${typeof s.param === 'string' ? s.param : 'the step'} has no NRPN on this device`);
       const value14 =
         s.value14 !== undefined
           ? int(s.value14, 'value14', 0, 16383, where)

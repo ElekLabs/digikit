@@ -30,6 +30,10 @@ describe('errorText', () => {
     expect(errorText(42)).toBe('42');
     expect(errorText(true)).toBe('true');
   });
+  it('names a function or a symbol', () => {
+    expect(errorText(() => 1)).toBe('function');
+    expect(errorText(Symbol('s'))).toBe('Symbol(s)');
+  });
   it('never gives [object Object]', () => {
     expect(errorText(Object.create(null))).not.toBe('[object Object]');
     expect(errorText({ toString: () => 'x' })).not.toContain('[object');
