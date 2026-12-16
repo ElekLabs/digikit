@@ -6,6 +6,7 @@ import type { MantraStore, TrackView } from './mantra-store';
 
 /** The selected track: its switch, its generator, the generator's parameters (all from the device's declaration) and the next passes. */
 export default function TrackDetails(props: { store: MantraStore; view: TrackView }) {
+  // oxlint-disable-next-line solid/reactivity -- the store belongs to the page and does not change while it is open
   const store = props.store;
   const generator = () => store.generator(props.view.generator);
   const notice = () => store.notice(props.view.track);

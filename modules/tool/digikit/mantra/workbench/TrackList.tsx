@@ -6,6 +6,7 @@ import { stripSteps, stripText } from './steps';
 
 /** Every voice track as a row: its number, the switch, its generator and the steps that play now. The row's button selects the track. */
 export default function TrackList(props: { store: MantraStore }) {
+  // oxlint-disable-next-line solid/reactivity -- the store belongs to the page and does not change while it is open
   const store = props.store;
 
   /** The generator's label as the row shows it. */
