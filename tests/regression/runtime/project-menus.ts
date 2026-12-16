@@ -124,9 +124,19 @@ async function tapForEvent(
 async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
   const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
-  await rt.ui.tap('SETTINGS', { held: 'FUNC', until: { stack: topChanged, what: 'the save dialog opens' } });
-  // A project that has no slot yet gets the slot list: YES opens the name editor, YES saves. A project with a slot gets the confirmation: YES saves. The class of the view says which.
-  const confirm = (await rt.ui.stack())[0]!.vptr === viewClassOf(rt.session.options.device as Device, 'confirm');
+  const device = rt.session.options.device as Device;
+  const [confirmClass, listClass] = [viewClassOf(device, 'confirm'), viewClassOf(device, 'project_list')];
+  // A project that has no slot yet gets the slot list: YES opens the name editor, YES saves. A project with a slot gets the confirmation: YES saves. The class of the top view says which.
+  await rt.ui.tap('SETTINGS', {
+    held: 'FUNC',
+    until: {
+      state: async () => (await rt.ui.stack())[0]?.vptr,
+      done: (top?: number) => top === confirmClass || top === listClass,
+      withinMs: 10_000,
+      what: 'the save dialog (the project list or the confirmation) is the top view',
+    },
+  });
+  const confirm = (await rt.ui.stack())[0]!.vptr === confirmClass;
   if (!confirm) await rt.ui.tap('YES', { until: { view: 'name_editor' } });
   if (!events) {
     // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
