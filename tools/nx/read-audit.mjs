@@ -25,13 +25,6 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { foundationsOf } from './foundations.mjs';
 import { CELLS, READY_FILES, SAMPLES_DIR, readyOverrideVar, syxPath } from './device-inputs.mjs';
-import {
-  DRIVER_ROOTS,
-  DRIVER_SUBJECT_DIRS,
-  driverSubjectsOf,
-  DRIVER_SUBJECT_FILES,
-  HARNESS_DIRS,
-} from './device-test-keys.mjs';
 
 // Paths the run itself produces or the toolchain owns: never inputs. Narrow prefixes only: the rest of out/ (ready dirs, gen dirs, core outputs, stale
 // run outputs) is a generated input the key must hold, so it is checked (a proxy below, or a gap).
@@ -239,18 +232,6 @@ export const EXCLUSIONS = [
     },
   },
   {
-    category: 'driver',
-    kinds: ['reads', 'modules'],
-    // The code a test drives the device with (DRIVER_ROOTS): its own host tests cover it, so a merge or narrow key leaves it out on purpose
-    // (device-test-keys.mjs `withoutDriver`; full keys keep it). DRIVER_SUBJECT_FILES and HARNESS_DIRS are not driver code: they stay in the key.
-    match: (path, inputs) =>
-      DRIVER_ROOTS.some((root) => path.startsWith(root)) &&
-      !DRIVER_SUBJECT_FILES.includes(path) &&
-      !(inputs.driverSubjects ?? []).includes(path) &&
-      !DRIVER_SUBJECT_DIRS.some((dir) => path.startsWith(dir)) &&
-      !HARNESS_DIRS.some((dir) => path.startsWith(dir)),
-  },
-  {
     category: 'foundation',
     kinds: ['reads', 'modules'],
     // The files that more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs).
@@ -343,7 +324,6 @@ const taskInputs = async (project, target) => {
     ...inputs,
     root: (await projects.get(project)).root,
     foundations: (foundations ??= foundationsOf(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))),
-    driverSubjects: driverSubjectsOf((await projects.get(project)).metadata?.runtimeAcceptance ?? []),
     patterns: declared.map((input) => input?.dependentTasksOutputFiles).filter(Boolean),
   };
 };

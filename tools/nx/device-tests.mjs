@@ -8,6 +8,7 @@ import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { packAliasesTarget } from './module-build.mjs';
+import { isProverFile, proverRuns } from './foundations.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
   declaredArtifacts,
@@ -365,6 +366,8 @@ const fileTargets = (
   const build = (list, recList = recs, siblingTests = [], suffix, stripOut) =>
     deviceParts(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
+      // a prover (the basic device check and the canary run it) holds every foundation: a foundation edit reruns it (foundations.mjs `proverRuns`)
+      ...(list.some((t) => opts.proves?.(t)) ? { foundations: undefined, proverFoundations: opts.foundations } : {}),
       narrow: true,
       siblingTests,
       stripName: stripName(suffix),
@@ -545,6 +548,7 @@ export const testOnlyNodes = (
   foundations,
 ) => {
   const modulesUnderTestDefined = new Set();
+  const provers = proverRuns(workspaceRoot);
   for (const [file, config] of testOwners) {
     const root = dirname(file);
     const tests = globSync('**/*.device.test.ts', { cwd: join(workspaceRoot, root) })
@@ -613,6 +617,7 @@ export const testOnlyNodes = (
         services: serviceLeaves(byId),
         serviceIds: services,
         foundations: foundations(),
+        proves: (file) => isProverFile(provers, config.name, file),
         base: workspaceRoot,
         buildGuard: (run) => guard.has(`${config.name}:${run}`),
       },

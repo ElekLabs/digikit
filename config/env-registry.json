@@ -361,6 +361,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "1 turns on the emulator cache-flush check; patchkit proof runs set it with DIGI_WRITE_WATCH"
   },
+  "DIGI_FRESH_PROOF": {
+   "owner": "ts:tools/nx",
+   "purpose": "Salt that mise run test:fresh sets so the named device runs get a new cache key and run for real; an input of every device key, never set otherwise."
+  },
   "DIGI_FW_EMU_SOCKET": {
    "owner": "python:tools/emulator",
    "purpose": "Control socket path of the emulator for the web Firmware page test; set by os_upgrade_rig.py"
