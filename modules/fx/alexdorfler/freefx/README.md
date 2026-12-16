@@ -3,6 +3,8 @@
 One effect processor of a classic groovebox, for the master or a send. TYPE picks the effect, EDIT1 and EDIT2 are its two controls, MIX blends dry
 and wet. TYPE is the knob divided by 2, so every second step is a new type; 94 and above is the last.
 
+The TYPE cell shows the effect's name in place of the knob (`glyphs/fx/type-name.glyph.mjs`; its order is that of `src/freefx.h`).
+
 | TYPE knob | Effect | EDIT1 | EDIT2 |
 | --- | --- | --- | --- |
 | 0 | Reverb | time, 0.3 to 10 s | level |
