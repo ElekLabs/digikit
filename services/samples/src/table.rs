@@ -192,6 +192,25 @@ impl PoolTable {
         Some(s.plen)
     }
 
+    /// The client of `handle` and the info of entry `index` if it is READY with `token`; its stored path goes into `path`, NUL-terminated: what a peak window reads.
+    pub(crate) fn window_entry(
+        &self,
+        handle: u32,
+        index: u32,
+        token: u32,
+        path: &mut [u8; PATH + 1],
+    ) -> Result<(usize, Info), i32> {
+        let c = self.client(handle)?;
+        let info = self.info(c, index)?;
+        if info.token != token {
+            return Err(dkrt_sdk::E_CHANGED);
+        }
+        let s = &self.slots[c][index as usize];
+        path[..s.plen].copy_from_slice(&s.path[..s.plen]);
+        path[s.plen] = 0;
+        Ok((c, info))
+    }
+
     /// The client of `handle` if entry `index` is READY with `token`.
     pub(crate) fn peak_info(&self, handle: u32, index: u32, token: u32) -> Result<usize, i32> {
         let c = self.client(handle)?;

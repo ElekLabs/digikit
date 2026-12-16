@@ -44,6 +44,17 @@ impl Samples {
         }
     }
 
+    /// Test support: a service over a SampleStore backing.
+    #[cfg(test)]
+    pub(crate) fn with_store(
+        pool: crate::store_pool::StorePool,
+        table: &'static PoolCell,
+    ) -> Samples {
+        let mut samples = Samples::new(Pool::none(), table);
+        samples.backing = Backing::Store(pool);
+        samples
+    }
+
     /// Does module record `rec` hold a track table?
     pub fn has_table(&self, rec: usize) -> bool {
         self.tracks.has(rec)
@@ -116,20 +127,17 @@ impl Samples {
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        self.peaks.window(
+        let target = self.backing.window_target(
             core,
-            jobs,
-            done,
+            self.table,
             &self.tracks,
             &self.pool,
             handle,
             index,
             token,
-            first,
-            frames,
-            columns,
-            out,
-            capacity,
+        );
+        self.peaks.window(
+            core, jobs, done, target, index, token, first, frames, columns, out, capacity,
         )
     }
 
@@ -140,8 +148,16 @@ impl Samples {
 
     /// The pool event `PeakDone` (applied by `Reentry::apply`): a peak-window job ended; its window takes the result or starts the newer request.
     pub(crate) fn peak_done<C: CoreApi>(&mut self, core: &C, job: &PeakJob) {
-        self.peaks
-            .finish(core, self.tracks.core(), job, self.pool.window_step());
+        let source = self.backing.window_source(&self.pool);
+        self.peaks.finish(
+            core,
+            |client, index, token| {
+                self.backing
+                    .window_alive(core, self.table, &self.tracks, client, index, token)
+            },
+            job,
+            source,
+        );
     }
 
     /// The pool event `pool_lost` (applied by `Reentry::apply`): the backing was lost, all handles are invalid.
@@ -171,7 +187,8 @@ impl<C: CoreApi> Provider<C> for Samples {
         Ok(())
     }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
-        self.backing.detach(core, self.table, consumer.get());
+        self.backing
+            .detach(core, self.table, &mut self.peaks, consumer.get());
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::tracks::TrackCore;
 use core::cell::{Cell, RefCell};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::sample_tracks::{Env, FileId, Inspect, Load, Strack};
@@ -132,7 +133,7 @@ fn req(first: u32) -> Req {
 impl Fixture {
     fn link() -> Link {
         Link {
-            hook: test_hook,
+            source: WindowSource::Adapter(test_hook),
             done: test_done,
         }
     }
@@ -165,8 +166,13 @@ impl Fixture {
             let PoolEvent::PeakDone { job } = event else {
                 panic!("a peak-window end is a PeakDone");
             };
-            self.pw
-                .finish(&self.core, &self.tracks, unsafe { &*job }, Some(test_hook));
+            let tracks = &self.tracks;
+            self.pw.finish(
+                &self.core,
+                |c, i, t| tracks.peak_handle(c, i as usize, t).is_ok(),
+                unsafe { &*job },
+                Some(WindowSource::Adapter(test_hook)),
+            );
         }
     }
 

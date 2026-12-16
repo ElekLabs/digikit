@@ -1,6 +1,6 @@
 //! Peak windows for `sample_pool_peaks_window`: min/max of `columns` equal parts of a frame range of a READY pool slot. The PCM is
-//! read in the worker task (`worker.rs`) through the optional adapter hook `dkpool_window_step` (dkrt_pool.h); the UI task only
-//! starts, polls and copies.
+//! read in the worker task by the backing's window source (`window_source.rs`: the adapter's `dkpool_window_step` or the entry's card file); the UI task only
+//! starts, polls and copies. This file owns the rest of a window for every backing: the request, the job, supersede, cancel and the result.
 //!
 //! One window per sample-tracks client. A request is a key (slot index, token, first frame, frame count, columns). States (`Window`, in the owner, UI task only):
 //!   Idle    nothing requested, or the last result is not valid any more
@@ -18,8 +18,8 @@
 //! The UI task touches a cell only in `Idle` and `Done`, the worker task only in `Posted` and `Running`; each phase is one aligned word store through a [`Handoff`] (a volatile `u32` with a release fence before the store and an acquire fence after a read). A new key while a
 //! job runs goes to `next`; the old job is cancelled and, when its end arrives as a `PeakDone` event (`Samples::peak_done`), the job for `next` starts. So a window never has two jobs.
 use crate::events::PoolEvent;
-use crate::pool::{Pool, WindowStepFn};
-use crate::tracks::{TrackCore, Tracks, CLIENTS};
+use crate::table::POOL_CLIENTS as CLIENTS;
+use crate::window_source::WindowSource;
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
@@ -88,8 +88,6 @@ pub(crate) struct Window {
     has_next: bool,
     /// The client went away while Pending: the end of the job ends in Idle.
     abandon: bool,
-    /// The asks of a window the backing cannot serve (it has no `dkpool_window_step`).
-    unserved: u32,
 }
 
 const WINDOW0: Window = Window {
@@ -100,7 +98,6 @@ const WINDOW0: Window = Window {
     next: REQ0,
     has_next: false,
     abandon: false,
-    unserved: 0,
 };
 
 /// The peak windows of the owner, one per client.
@@ -125,8 +122,8 @@ struct JobData {
     key: Key,
     handle: Handle,
     path: [u8; PATH + 1],
-    /// The adapter's `dkpool_window_step` hook.
-    hook: Option<WindowStepFn>,
+    /// What reads the frames (`None` only in a cell that never ran a job).
+    source: Option<WindowSource>,
     /// The job-end entry, kept for the job that follows this one on the same window.
     done: Option<JobDoneFn>,
     /// `columns` pairs of int16 min, max; written by the worker.
@@ -155,7 +152,7 @@ impl PeakJob {
                 key: KEY0,
                 handle: REQ0.handle,
                 path: [0; PATH + 1],
-                hook: None,
+                source: None,
                 done: None,
                 result: [0; 2 * WINDOW_MAX],
                 cursor: 0,
@@ -205,7 +202,7 @@ impl Default for PeakJobs {
     }
 }
 
-/// Worker task. Calls the adapter for one chunk and returns its value (1: more). It touches only the cell, and only while the phase is Posted or Running.
+/// Worker task. Calls the window source for one chunk and returns its value (1: more). It touches only the cell, and only while the phase is Posted or Running.
 unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
     let job = &*(ctx as *const PeakJob);
     match job.phase.phase() {
@@ -214,8 +211,8 @@ unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
         _ => return E_CONTRACT,
     }
     let d = job.data.get();
-    match read_volatile(addr_of!((*d).hook)) {
-        Some(hook) => hook(
+    match read_volatile(addr_of!((*d).source)) {
+        Some(source) => source.step(
             addr_of!((*d).handle),
             addr_of!((*d).path) as *const u8,
             (*d).key.first,
@@ -244,18 +241,20 @@ fn check_args(out: *const u8, frames: u32, columns: u32, capacity: u32) -> Resul
     Ok(())
 }
 
-/// Does the slot of the key still hold the same load?
-fn alive(tracks: &TrackCore, client: usize, key: &Key) -> bool {
-    tracks
-        .peak_handle(client, key.index as usize, key.token)
-        .is_ok()
-}
-
-/// What `start` needs besides the request: the adapter's hook and the job-end entry (the file's: it posts the end to the owner).
+/// What `start` needs besides the request: the backing's window source and the job-end entry (the file's: it posts the end to the owner).
 #[derive(Clone, Copy)]
 pub(crate) struct Link {
-    pub(crate) hook: WindowStepFn,
+    pub(crate) source: WindowSource,
     pub(crate) done: JobDoneFn,
+}
+
+/// What a backing resolves a call of a module to: the client's window, the entry's handle (its frame count is the range the window may take), the NUL-terminated path of its
+/// card file, and the source that reads it.
+pub(crate) struct Target {
+    pub(crate) client: usize,
+    pub(crate) handle: Handle,
+    pub(crate) path: [u8; PATH + 1],
+    pub(crate) source: WindowSource,
 }
 
 /// Zero the result, set the cursor and post the job for `req`. 0, or the error of `job_post` (the state is Idle then).
@@ -272,7 +271,7 @@ fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: 
         write_volatile(addr_of_mut!((*d).key), req.key);
         write_volatile(addr_of_mut!((*d).handle), req.handle);
         write_volatile(addr_of_mut!((*d).path), req.path);
-        write_volatile(addr_of_mut!((*d).hook), Some(link.hook));
+        write_volatile(addr_of_mut!((*d).source), Some(link.source));
         write_volatile(addr_of_mut!((*d).done), Some(link.done));
         let mut i = 0;
         while i < 2 * WINDOW_MAX {
@@ -386,12 +385,14 @@ impl PeakWindows {
     }
 
     /// The end of a job (the `PeakDone` event, applied after the call it arrived in): a newer request waits in `next`: start it. Otherwise take the result.
+    ///
+    /// `alive(client, index, token)`: does the entry still hold the same load? (Supplied by the backing: a reloaded, cleared or unloaded entry drops the result.)
     pub(crate) fn finish<C: CoreApi>(
         &mut self,
         core: &C,
-        tracks: &TrackCore,
+        alive: impl Fn(usize, u32, u32) -> bool,
         cell: &PeakJob,
-        hook: Option<WindowStepFn>,
+        source: Option<WindowSource>,
     ) {
         // the phase first: only in `DONE` is the cell the UI task's
         if cell.phase.phase() != DONE {
@@ -416,8 +417,8 @@ impl PeakWindows {
         if w.has_next {
             w.has_next = false;
             let req = w.next;
-            if let (Some(hook), Some(done)) = (hook, done) {
-                start(core, cell, w, &req, Link { hook, done });
+            if let (Some(source), Some(done)) = (source, done) {
+                start(core, cell, w, &req, Link { source, done });
             } else {
                 w.state = State::Idle;
             }
@@ -436,12 +437,12 @@ impl PeakWindows {
             State::Failed(status)
         };
         // the slot was loaded again meanwhile: the next call asks again
-        if !alive(tracks, w.client, &w.cur) {
+        if !alive(w.client, w.cur.index, w.cur.token) {
             w.state = State::Idle;
         }
     }
 
-    /// `sample_pool_peaks_window`, UI task.
+    /// `sample_pool_peaks_window`, UI task. `target` is what the backing made of the call (`Backing::window_target`).
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
@@ -451,9 +452,7 @@ impl PeakWindows {
         core: &C,
         jobs: &PeakJobs,
         done: JobDoneFn,
-        tracks: &Tracks,
-        pool: &Pool,
-        handle: u32,
+        target: Result<Target, i32>,
         index: u32,
         token: u32,
         first: u32,
@@ -462,37 +461,14 @@ impl PeakWindows {
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        let c = match tracks.client(handle) {
-            Ok(c) => c,
+        let target = match target {
+            Ok(t) => t,
             Err(e) => return e,
         };
         if let Err(e) = check_args(out, frames, columns, capacity) {
             return e;
         }
-        let hook = match pool.window_step() {
-            Some(h) => h,
-            None => {
-                // a backing without windows is a missing implementation, not an empty answer: log it (the first ask, then every 64th) and answer E_CONTRACT
-                let w = &mut self.win[c];
-                if w.unserved.is_multiple_of(64) {
-                    // SAFETY: the core's log call
-                    unsafe {
-                        core.log(
-                            dkrt_sdk::logk::POOL_NO_WINDOW,
-                            dkrt_sdk::logk::F_ERROR,
-                            [(c as u32) << 8 | index, w.unserved + 1, 0, 0, 0],
-                        )
-                    };
-                }
-                w.unserved = w.unserved.wrapping_add(1);
-                return E_CONTRACT;
-            }
-        };
-        let h = match tracks.core().peak_handle(c, index as usize, token) {
-            Ok(h) => h,
-            Err(e) => return e,
-        };
-        if first as u64 + frames as u64 > h.frames as u64 {
+        if first as u64 + frames as u64 > target.handle.frames as u64 {
             return E_RANGE;
         }
         let mut req = REQ0;
@@ -503,17 +479,15 @@ impl PeakWindows {
             frames,
             columns,
         };
-        req.handle = h;
-        match tracks.core().path(c, index as usize) {
-            Ok(p) => {
-                core::ptr::copy_nonoverlapping(p.as_ptr(), req.path.as_mut_ptr(), p.len());
-                req.path[p.len()] = 0;
-            }
-            Err(e) => return e,
-        }
-        let w = &mut self.win[c];
-        w.client = c;
-        lookup(core, &jobs.job[c], w, &req, Link { hook, done }, out)
+        req.handle = target.handle;
+        req.path = target.path;
+        let w = &mut self.win[target.client];
+        w.client = target.client;
+        let link = Link {
+            source: target.source,
+            done,
+        };
+        lookup(core, &jobs.job[target.client], w, &req, link, out)
     }
 
     /// Test support: put the window of `client` in the Pending state as a started job would.

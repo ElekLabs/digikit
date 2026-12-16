@@ -6,6 +6,7 @@
 //! Memory: `BINS` pairs of 16 bit (2 kB) for each of `STORE_CLIENTS` clients, in the owner like the track core; all-zero bytes are the empty set (`init`).
 
 use super::STORE_CLIENTS;
+use crate::extrema::widen;
 use core::cell::Cell;
 use core::mem::MaybeUninit;
 
@@ -56,8 +57,7 @@ impl Overview {
         for frame in pcm.chunks_exact(channels) {
             let pair = &mut self.bins[col as usize];
             for &value in frame {
-                pair[0] = pair[0].min(value);
-                pair[1] = pair[1].max(value);
+                widen(pair, value);
             }
             left -= 1;
             if left == 0 {

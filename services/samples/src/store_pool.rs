@@ -9,9 +9,11 @@
 mod load;
 mod overview;
 mod recount;
+mod window;
 
 use crate::table::{PoolCell, Req};
 use crate::tracks::ENTRIES;
+use crate::window_source::WindowSource;
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};
@@ -25,6 +27,7 @@ use dkrt_sdk::{
 use load::Load;
 pub(crate) use overview::Overviews;
 use recount::Recount;
+pub(crate) use window::step as window_step;
 
 // A job is the one thing in flight and lives in the owner: there is no allocator to box the load.
 #[allow(clippy::large_enum_variant)]
@@ -122,10 +125,14 @@ impl StorePool {
     }
 
     /// The module with consumer id `owner` is gone: its pool closes and every entry the host holds for it is cleared.
-    pub(crate) fn release<C: CoreApi>(&mut self, core: &C, table: &PoolCell, owner: u8) {
-        let Some(c) = self.owner.iter().position(|o| *o == owner && owner != 0) else {
-            return;
-        };
+    /// The client slot it held, when it had one.
+    pub(crate) fn release<C: CoreApi>(
+        &mut self,
+        core: &C,
+        table: &PoolCell,
+        owner: u8,
+    ) -> Option<usize> {
+        let c = self.owner.iter().position(|o| *o == owner && owner != 0)?;
         self.leaving[c] = true;
         table.with(core, |t| t.close_client(c));
         match &self.job {
@@ -135,6 +142,12 @@ impl StorePool {
             Some(Job::Recount { c: counting, .. }) if *counting == c => self.job = None,
             _ => {}
         }
+        Some(c)
+    }
+
+    /// The window source of this backing: the card file of the entry through the store reader.
+    pub(crate) fn window_source(&self) -> WindowSource {
+        WindowSource::File(self.reader)
     }
 
     /// `dk_sample_pool_peaks`: the overview of entry `index` of client `c` (the caller has checked that the entry is READY with `token`); `E_CHANGED` when the overview is not the
@@ -363,4 +376,4 @@ impl StorePool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
