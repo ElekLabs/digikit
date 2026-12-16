@@ -5,16 +5,16 @@ and wet. TYPE is the knob divided by 8.
 
 | TYPE knob | Effect | EDIT1 | EDIT2 |
 | --- | --- | --- | --- |
-| 0 | Reverb | not written yet: passes the input | |
-| 8 | BPM sync delay | not written yet | |
+| 0 | Reverb | time, 0.3 to 10 s | level |
+| 8 | BPM sync delay | not written yet: passes the input | |
 | 16 | Short delay | time, 1 to 168 ms | depth and feedback |
 | 24 | Mod delay | not written yet | |
 | 32 | Grain shifter | not written yet | |
 | 40 | Chorus/flanger | speed (0 stops) | chorus to flanger |
 | 48 | Phaser | speed (0 stops) | depth |
 | 56 | Ring mod | frequency, 20 Hz to 5 kHz | balance |
-| 64 | Talking mod | not written yet | |
-| 72 | Pitch shifter | not written yet | |
+| 64 | Talking mod | vowel, a-e-i-o-u | formant pitch, 64 is neutral |
+| 72 | Pitch shifter | two octaves down to two up, 64 is off | balance |
 | 80 | Compressor | sensitivity | attack |
 | 88 | Distortion | gain | level |
 | 96 | Decimator | sampling frequency, 48 kHz down to 750 Hz | bits, 16 down to 2 |

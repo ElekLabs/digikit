@@ -6,6 +6,9 @@
 // limits the output to +-7.9 (the level bound of the contract is 8).
 //
 // Types (e1 = EDIT1, e2 = EDIT2):
+//   REVERB        mono in, two allpass diffusers, four lines (43 .. 74 ms) with a Hadamard mix, decay 0.3 2^(5 e1) s, level e2
+//   TALKING MOD   three band passes (Q 8) at the formants of a-e-i-o-u (e1), moved by e2 an octave down .. up, mono
+//   PITCH SHIFTER two fading taps in a 43 ms window, -2 .. 2 octaves (e1, dry in the middle), balance e2, the wet part mono
 //   SHORT DELAY   d = 48 + 8000 e1^2 samples (1 .. 168 ms), each side repeats into the other: wet and feedback 0.7 e2
 //   CHO/FLG       rate 0.05 2^(7 e1) Hz (0 at e1 = 0), centre 96 + 576 (1 - e2) samples, sweep 0.6 of it, feedback 0.7 e2, the sides in opposite phase
 //   PHASER        four first-order allpasses, 200 Hz .. 6.4 kHz, rate as CHO/FLG, feedback 0.6 e2, half wet at e2 = 1
@@ -77,6 +80,46 @@
     F0 = FX + F1; \
     DM(W, I5) = R0
 
+// The reverb's lines are segments of one ring of 16384 words (both delay rings together) whose origin R15 moves back one word a sample: a word
+// written at AT is read LEN samples later at AT + LEN. R12 = the ring's byte address, R14 = its mask.
+#define FFX_RV_AT(AT) \
+    R0 = AT; \
+    R0 = R15 + R0; \
+    R0 = R0 AND R14; \
+    R0 = LSHIFT R0 BY 2; \
+    R0 = R0 + R12; \
+    I4 = R0
+
+// An allpass diffuser of the reverb, g = 0.6 (F13): v = x + g d, y = d - g v. F5 = x and y.
+#define FFX_RV_AP(AT, LEN) \
+    FFX_RV_AT(AT + LEN); \
+    R1 = DM(0, I4); \
+    F2 = F1 * F13; \
+    F2 = F5 + F2; \
+    FFX_RV_AT(AT); \
+    DM(0, I4) = R2; \
+    F2 = F2 * F13; \
+    F5 = F1 - F2
+
+// The end of a line through its damping (word W) and its decay (word G).
+#define FFX_RV_LINE(OUT, END, W, G) \
+    FFX_RV_AT(END); \
+    R1 = DM(0, I4); \
+    R0 = DM(W, I5); \
+    F1 = F1 - F0; \
+    F1 = F1 * F11; \
+    F0 = F0 + F1; \
+    DM(W, I5) = R0; \
+    R1 = DM(G, I5); \
+    OUT = F0 * F1
+
+// A line's decay for one pass: 2^(-9.9658 LEN / (48000 T)), F10 = -9.9658 / (48000 T).
+#define FFX_RV_GAIN(LENF, G) \
+    R1 = LENF; \
+    F2 = F10 * F1; \
+    DK_EXP2(F0, F2, R3, F4, R1, F1); \
+    DM(G, I5) = R0
+
 _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = the parameter words
     I5 = R4;
     I2 = R8;
@@ -143,6 +186,15 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     R0 = FREEFX_T_HPF;
     COMP(R6, R0);
     IF EQ JUMP _ffx_filter;
+    R0 = FREEFX_T_REVERB;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_reverb;
+    R0 = FREEFX_T_TALK;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_talk;
+    R0 = FREEFX_T_PITCH;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_pitch;
     JUMP _ffx_dry;
 
 // Another type: clear the state, and the delay lines unless the adapter just did.
@@ -623,6 +675,253 @@ _ffx_filter_end: DM(I1, M6) = R0;
 _ffx_filter_side: NOP;
     JUMP _ffx_done;
 
+// ---- REVERB: mono in, two diffusers, four lines with a Hadamard mix ----
+_ffx_reverb:
+    R1 = 0xc0a00000;
+    F2 = F8 * F1;
+    DK_EXP2(F0, F2, R3, F4, R1, F1);      // 1 / T = 2^(-5 e1) / 0.3 s
+    R1 = 0xba356bf7;
+    F10 = F0 * F1;
+    FFX_RV_GAIN(0x45005000, 20);
+    FFX_RV_GAIN(0x45261000, 21);
+    FFX_RV_GAIN(0x45483000, 22);
+    FFX_RV_GAIN(0x455f3000, 23);
+    R0 = I5;
+    R1 = S_RING_L_B;
+    R12 = R0 + R1;
+    R14 = 16383;
+    R15 = DM(S_W, I5);
+    R11 = 0x3f19999a;                          // damping, about 7 kHz
+    R13 = 0x3f19999a;
+    LCNTR = DK_BLOCK, DO _ffx_reverb_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R0 = DM(32, I0);
+        F5 = F5 + F0;
+        R0 = 0x3e800000;
+        F5 = F5 * F0;
+        FFX_RV_AP(11700, 241);
+        FFX_RV_AP(12000, 683);
+        FFX_RV_LINE(F6, 2053, 16, 20);
+        FFX_RV_LINE(F7, 4757, 17, 21);    // 2100 + 2657
+        FFX_RV_LINE(F8, 8003, 18, 22);    // 4800 + 3203
+        FFX_RV_LINE(F10, 11621, 19, 23);  // 8050 + 3571
+        F0 = F6 - F8;                     // the two sides
+        F0 = F0 * F9;
+        R1 = DM(0, I0);
+        F1 = F0 + F1;
+        DM(0, I1) = R1;
+        F0 = F7 - F10;
+        F0 = F0 * F9;
+        R1 = DM(32, I0);
+        F1 = F0 + F1;
+        DM(32, I1) = R1;
+        F1 = F6 + F7;                     // the Hadamard mix, halved
+        F2 = F6 - F7;
+        F3 = F8 + F10;
+        F4 = F8 - F10;
+        F6 = F1 + F3;
+        F7 = F2 + F4;
+        F8 = F1 - F3;
+        F10 = F2 - F4;
+        R1 = 0x3f000000;
+        F6 = F6 * F1;
+        F7 = F7 * F1;
+        F8 = F8 * F1;
+        F10 = F10 * F1;
+        F6 = F6 + F5;
+        F7 = F7 + F5;
+        F8 = F8 + F5;
+        F10 = F10 + F5;
+        FFX_RV_AT(0);
+        DM(0, I4) = R6;
+        FFX_RV_AT(2100);
+        DM(0, I4) = R7;
+        FFX_RV_AT(4800);
+        DM(0, I4) = R8;
+        FFX_RV_AT(8050);
+        DM(0, I4) = R10;
+        R1 = 1;
+        R0 = R15 - R1;
+        R15 = R0 AND R14;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+_ffx_reverb_end: NOP;
+    JUMP _ffx_delay_fix;
+
+// ---- TALKING MOD: the sum of both sides through three formants. EDIT1 walks a-e-i-o-u, EDIT2 moves them an octave down or up ----
+_ffx_talk:
+    R1 = 0x40800000;
+    F0 = F8 * F1;
+    R1 = 0x407fef9e;
+    F0 = MIN(F0, F1);
+    R2 = TRUNC F0;                        // the vowel
+    F1 = FLOAT R2;
+    F10 = F0 - F1;                        // the way to the next
+    R0 = R2 + R2;
+    R0 = R0 + R2;
+    R0 = LSHIFT R0 BY 2;
+    R1 = _ffx_vowels;
+    R0 = R0 + R1;
+    I2 = R0;
+    R1 = 0x40010410;
+    F2 = F9 * F1;
+    R1 = 0x3f820820;
+    F2 = F2 - F1;
+    DK_EXP2(F11, F2, R3, F4, R1, F1);
+    R1 = 0x37aec33e;
+    F11 = F11 * F1;                       // the offset over 48 kHz
+    I4 = I1;                              // the sum starts at 0
+    R0 = 0;
+    LCNTR = DK_BLOCK, DO _ffx_talk_zero UNTIL LCE;
+        NOP;
+_ffx_talk_zero: DM(I4, M6) = R0;
+    R15 = 0x3f000000;                     // the formants' levels 1, 0.6, 0.36, halved for the sum of both sides
+    I3 = I5;
+    R0 = DM(16, I3);
+    LCNTR = 3, DO _ffx_talk_band UNTIL LCE;
+        R0 = DM(0, I2);
+        R1 = DM(3, I2);
+        R2 = DM(I2, M6);
+        F1 = F1 - F0;
+        F1 = F1 * F10;
+        F0 = F0 + F1;
+        F2 = F0 * F11;
+        DK_TAN(F7, F2, F3, F4, F5, R1, F1); // g
+        R8 = 0x3e000000;                     // k = 1 / Q, Q = 8
+        F0 = F7 + F8;
+        F0 = F0 * F7;
+        R1 = 0x3f800000;
+        F2 = F0 + F1;
+        R4 = 0x40000000;
+        DK_RECIP(F12, F2, F4, F0);        // a1
+        F13 = F12 * F7;                   // a2
+        F14 = F13 * F7;                   // a3
+        F8 = F8 * F15;                    // the band's output gain: unity at its peak times the level
+        R5 = DM(16, I3);
+        R6 = DM(17, I3);
+        I4 = I0;
+        LCNTR = DK_BLOCK, DO _ffx_talk_loop UNTIL LCE;
+            R0 = DM(0, I4);
+            R1 = DM(32, I4);
+            F0 = F0 + F1;
+            F3 = F0 - F6;                 // v3
+            F0 = F12 * F5;
+            F1 = F13 * F3;
+            F2 = F0 + F1;                 // v1
+            F0 = F13 * F5;
+            F1 = F14 * F3;
+            F0 = F0 + F1;
+            F4 = F0 + F6;                 // v2
+            F0 = F2 + F2;
+            F5 = F0 - F5;
+            F0 = F4 + F4;
+            F6 = F0 - F6;
+            F0 = F2 * F8;
+            R1 = DM(0, I1);
+            F0 = F0 + F1;
+            DM(I1, M6) = R0;
+            R0 = DM(I4, M6);
+_ffx_talk_loop: NOP;
+        DM(16, I3) = R5;
+        DM(17, I3) = R6;
+        R0 = DM(I3, M6);
+        R0 = DM(I3, M6);
+        R0 = I1;                          // back to the start of the block
+        R1 = 128;
+        R0 = R0 - R1;
+        I1 = R0;
+        R1 = 0x3f19999a;
+        F15 = F15 * F1;
+        NOP;
+_ffx_talk_band: NOP;
+    LCNTR = DK_BLOCK, DO _ffx_talk_right UNTIL LCE;
+        R0 = DM(0, I1);
+        DM(32, I1) = R0;
+        R0 = DM(I1, M6);
+_ffx_talk_right: NOP;
+    JUMP _ffx_limit;
+
+// ---- PITCH SHIFTER: the sum of both sides, two taps half a window apart that fade into each other ----
+_ffx_pitch:
+    R1 = 0x40810410;
+    F2 = F8 * F1;
+    R1 = 0x40020820;
+    F2 = F2 - F1;                         // -2 .. 2 octaves
+    F0 = ABS F2;
+    R1 = 0x3c23d70a;
+    COMP(F0, F1);
+    IF LT JUMP _ffx_dry;                  // the middle: no shift, no delay
+    DK_EXP2(F0, F2, R3, F4, R1, F1);
+    R1 = 0x3f800000;
+    F0 = F1 - F0;
+    R1 = 0x3a000000;                 // the window, 2048 samples
+    F10 = F0 * F1;                        // the step of the tap's phase
+    R11 = DM(S_PHASE, I5);
+    R15 = DM(S_W, I5);
+    R14 = RING_MASK;
+    R0 = I5;
+    R1 = S_RING_L_B;
+    R12 = R0 + R1;
+    LCNTR = DK_BLOCK, DO _ffx_pitch_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R0 = DM(32, I0);
+        F5 = F5 + F0;
+        R0 = 0x3f000000;
+        F5 = F5 * F0;
+        R0 = LSHIFT R15 BY 2;
+        R0 = R0 + R12;
+        I4 = R0;
+        DM(0, I4) = R5;
+        F11 = F11 + F10;                  // the phase, 0 .. 1
+        R4 = 0x3f800000;
+        F0 = F11 - F4;
+        COMP(F11, F4);
+        IF GE R11 = R0;
+        F0 = F11 + F4;
+        R1 = 0;
+        COMP(F11, F1);
+        IF LT R11 = R0;
+        F13 = F11 + F11;                  // the first tap's weight 1 - |2 p - 1|
+        F13 = F13 - F4;
+        F13 = ABS F13;
+        F13 = F4 - F13;
+        R0 = 0x45000000;
+        F6 = F11 * F0;
+        R0 = 0x40000000;
+        F6 = F6 + F0;
+        FFX_TAP(R7, F7, F6, R12);
+        F7 = F7 * F13;
+        R0 = 0x3f000000;
+        F6 = F11 + F0;                    // the second tap, half a window on
+        F0 = F6 - F4;
+        COMP(F6, F4);
+        IF GE R6 = R0;
+        R0 = 0x45000000;
+        F6 = F6 * F0;
+        R0 = 0x40000000;
+        F6 = F6 + F0;
+        FFX_TAP(R8, F8, F6, R12);
+        F13 = F4 - F13;
+        F8 = F8 * F13;
+        F7 = F7 + F8;
+        F7 = F7 * F9;                     // balance
+        F4 = F4 - F9;
+        R0 = DM(0, I0);
+        F0 = F0 * F4;
+        F0 = F0 + F7;
+        DM(0, I1) = R0;
+        R0 = DM(32, I0);
+        F0 = F0 * F4;
+        F0 = F0 + F7;
+        DM(32, I1) = R0;
+        R1 = 1;
+        R0 = R15 + R1;
+        R15 = R0 AND R14;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+_ffx_pitch_end: NOP;
+    DM(S_PHASE, I5) = R11;
+
 _ffx_delay_fix:
     DM(S_W, I5) = R15;
 // The types that step I1 by one a frame end 32 words in: the limiter starts at the block again.
@@ -673,6 +972,12 @@ _ffx_lfo:
     RTS;
 
 .SECTION/DM seg_dmda;
+// The three formants of a, e, i, o, u in Hz (published averages of a male voice).
+.VAR _ffx_vowels[15] = 0x44368000, 0x44884000, 0x45188000,
+    0x44048000, 0x44e60000, 0x451b0000,
+    0x43870000, 0x450f2000, 0x453c2000,
+    0x440e8000, 0x44520000, 0x4516a000,
+    0x43960000, 0x44598000, 0x450c0000;
 // dk_fx_desc: magic, contract, n_params, state_bytes, max_call_depth, stack_bytes.
 .GLOBAL _freefx_desc;
 .VAR _freefx_desc = DK_FX_MAGIC;

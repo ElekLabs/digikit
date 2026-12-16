@@ -2,27 +2,6 @@
 # The first block of a case is dry (the type changes from none). Tone amplitudes are read after the smoothing and the filters settled.
 
 [[case]]
-name = "a type that is not written passes the input: reverb"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [0.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
 name = "a type that is not written passes the input: BPM delay"
 observe = "scratch"
 
@@ -75,48 +54,6 @@ amp = 0.5
 
 [[case.step]]
 params_f32 = [4.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
-name = "a type that is not written passes the input: talking mod"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [8.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
-name = "a type that is not written passes the input: pitch"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [9.25, 0.5, 0.5]
 blocks = 200
 
 [[case.check]]
@@ -724,6 +661,225 @@ blocks = 6
 [[case.step]]
 params_f32 = [2.25, 0.7, 0.9]
 blocks = 6
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.9
+
+[[case]]
+name = "REVERB with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [0.25, 0.5, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 200
+
+[[case]]
+name = "REVERB rings on both sides after an impulse"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [0.25, 0.8, 1.0]
+blocks = 190
+
+[[case.check]]
+kind = "peak"
+blocks = [60, 190]
+min = 0.005
+max = 0.5
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [60, 190]
+min = 0.005
+max = 0.5
+channel = "right"
+
+[[case]]
+name = "REVERB with a short time is gone after 0.25 s"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [0.25, 0.0, 1.0]
+blocks = 198
+
+[[case.check]]
+kind = "peak"
+blocks = [48, 90]
+min = 0.001
+max = 0.5
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [170, 198]
+min = 0.0
+max = 0.0045
+channel = "left"
+
+[[case]]
+name = "REVERB at the longest time stays bounded on a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 220.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [0.25, 1.0, 1.0]
+blocks = 3000
+
+[[case.check]]
+kind = "peak"
+blocks = [2000, 3000]
+min = 0.5
+max = 6.0
+channel = "left"
+
+[[case]]
+name = "TALKING MOD passes the first formant of a"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 730.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [8.25, 0.0, 0.5039370078740157]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 730.0
+amp = 0.5
+tol = 0.06
+skip_blocks = 200
+
+[[case]]
+name = "TALKING MOD stops what is between the formants of i"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 900.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [8.25, 0.5, 0.5039370078740157]
+blocks = 400
+
+[[case.check]]
+kind = "peak"
+blocks = [200, 400]
+min = 0.0
+max = 0.08
+channel = "left"
+
+[[case]]
+name = "PITCH SHIFTER in the middle passes the input"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [9.25, 0.5039370078740157, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 200
+
+[[case]]
+name = "PITCH SHIFTER an octave up removes the input tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 500.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [9.25, 0.7519685039370079, 1.0]
+blocks = 600
+
+[[case.check]]
+kind = "rms"
+blocks = [200, 600]
+min = 0.15
+max = 0.4
+channel = "left"
+
+[[case.check]]
+kind = "tone"
+freq = 500.0
+amp = 0.0
+tol = 0.01
+skip_blocks = 200
+
+[[case]]
+name = "the sides of a walk with REVERB, TALKING MOD and PITCH SHIFTER stay finite"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [0.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [8.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [9.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [0.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [14.25, 0.7, 0.9]
+blocks = 20
+
+[[case.step]]
+params_f32 = [9.25, 0.7, 0.9]
+blocks = 20
 
 [[case.check]]
 kind = "finite"
