@@ -24,6 +24,19 @@
       },
       {
         "files": [
+          "sequencer-length.device.test.ts"
+        ],
+        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "dsp": "zero",
+        "modules": [
+          "test/sequencer-skip",
+          "core/services/sequencer"
+        ],
+        "firmwareOnly": "the length the service reads from the live pattern against where the firmware's step counter wraps; the fields and the choice of the record are unit tests of the crate, the step counter and the answer before the first play are what only the firmware shows",
+        "sources": ["sdk/decl/imports/sequencer.toml", "sdk/decl/services/sequencer.toml"]
+      },
+      {
+        "files": [
           "sequencer-audio.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
