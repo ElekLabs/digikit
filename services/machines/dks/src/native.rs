@@ -79,8 +79,9 @@ mod fwcall {
     }
     pub const BLIT: super::BlitFn = dkfw::draw::blit;
     pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
-        call_if_bound(dkfw::draw::invert_rect as usize, (), || {
-            dkfw::draw::invert_rect(bitmap, x0, y0, x1, y1, -1)
+        // the plain invert is the fill routine with colour -1; `cf.draw.fn.invert_rect` also skips the four corners (finding 203 section 4)
+        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
+            dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
         })
     }
     /// The large ROM font's data, or null where the firmware has none (the anchor links 0).

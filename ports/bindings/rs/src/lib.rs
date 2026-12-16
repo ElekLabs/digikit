@@ -23,12 +23,6 @@ pub mod draw {
     }
 
     unsafe extern "C" {
-        /// Orders the corners, then calls rect and fill_rect on the same box. The roles of `color` in the second call are not fully read; the stock menu uses it for the selection bar.
-        #[link_name = "cf.draw.fn.invert_rect"]
-        pub fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
-    }
-
-    unsafe extern "C" {
         /// Draws the outline of the rectangle x0, y0 to x1, y1 (four lines) in a Bitmap.
         #[link_name = "cf.draw.fn.rect"]
         pub fn rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);

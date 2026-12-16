@@ -1,7 +1,7 @@
 //! The fake of the firmware's drawing calls that keeps the pixels, for the canvas contract (canvas.contract.test.txt): compiled by path into the conformance test of each Rust `dk_canvas`
 //! provider (the machine page's `services/machines/src/native_page/canvas/conformance.rs` and the stories host's `packages/dkstories/src/canvas_c/conformance.rs`), which bring `Surface`,
-//! `GlyphStock`, `Blit`, `FONT_LARGE`, `HEIGHT` and `WIDTH` into scope. Test code only.
-use super::{Blit, GlyphStock, Surface, FONT_LARGE, HEIGHT, WIDTH};
+//! `GlyphStock`, `Blit`, `FONT_LARGE`, `invert_pixels`, `HEIGHT` and `WIDTH` into scope. Test code only.
+use super::{invert_pixels, Blit, GlyphStock, Surface, FONT_LARGE, HEIGHT, WIDTH};
 use std::vec;
 use std::vec::Vec;
 
@@ -76,6 +76,6 @@ impl Surface for Pixels {
         self.each(x0, y0, x1, y1, |_| color != 0);
     }
     fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        self.each(x0, y0, x1, y1, |p| !p);
+        invert_pixels(x0, y0, x1, y1, |x, y| self.each(x, y, x, y, |p| !p));
     }
 }

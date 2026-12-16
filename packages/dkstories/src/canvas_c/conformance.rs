@@ -3,7 +3,7 @@
 //! (services/machines/src/native_page/canvas/conformance.rs, runtime/platform/ui/host/tests/canvas_conformance.rs). Every case runs through the C driver, which draws with the table.
 use super::run as run_story;
 use dkrt_svc_bitmap::glyph::{Blit, Stock as GlyphStock};
-use dkrt_svc_machines::native_page::{Canvas, Surface, FONT_LARGE};
+use dkrt_svc_machines::native_page::{invert_pixels, Canvas, Surface, FONT_LARGE};
 use dkrt_test_support::canvas_driver::*;
 use std::ffi::{c_int, CString};
 
@@ -48,7 +48,13 @@ fn op(op: &[&str]) -> Result<(), String> {
             }
             "blit" => {
                 let cols = hex(&op[5..]);
-                sd_blit(cols.as_ptr(), int(op[1]) as u32, int(op[2]) as u32, int(op[3]), int(op[4]));
+                sd_blit(
+                    cols.as_ptr(),
+                    int(op[1]) as u32,
+                    int(op[2]) as u32,
+                    int(op[3]),
+                    int(op[4]),
+                );
             }
             "glyph" => {
                 let cols = hex(&op[7..]);
