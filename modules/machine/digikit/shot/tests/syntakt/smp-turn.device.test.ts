@@ -9,7 +9,6 @@ import { storeSampleCard } from '../store-sample-card.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { pollUntil, scheduledTurns } from '@digi/test-support';
 import { area, found, glyphById, glyphSet, grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { ENCODER, enc } from './overlay-screen.ts';
@@ -96,13 +95,13 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       const tuneGlyph = glyphById(glyphSet(), 'widget/tune');
       const tunePosition = profile.adapter!.peer_audio!.tune_slot!;
       const tuneEnc = `ENC ${'ABCDEFGH'[tunePosition]}`;
-      const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, tunePosition)) >> 8;
+      const tuneOf = async () => await storedKnobWord(rt, device, SHOT_TRACK, tunePosition);
       const places = (screen: boolean[][]) => new Set(found(screen, tuneGlyph).map((h) => `${h.x},${h.y}`)).size;
       expect(places(await grid(session)), 'one pitch knob on the page').toBe(1);
       const tune0 = await tuneOf();
-      // one detent moves the stock TUNE word by one unit (the stock filter's dead zone is for the stepped slot, not for this knob)
-      await turns.burst(tuneEnc, 1, 1);
-      await pollEmulated(session, tuneOf, (n) => n === tune0 + 1, { emulatedMs: 4000, message: 'a turn of the stock TUNE knob moves its word, which the peer folds into SHOT\'s pitch' });
+      // TUNE has the stock encoder filter too (finding 201: from rest the first counts are swallowed): turn until it moves, and assert the direction, not a step
+      const moved = await turns.turnUntilMoved(tuneEnc, tuneOf);
+      expect(moved.value, 'a turn of +1 on the stock TUNE knob raises its word, which the peer folds into SHOT\'s pitch').toBeGreaterThan(tune0);
       await pollUntil(rt.clock, () => grid(session), (screen) => places(screen) === 1, {
         withinMs: 10_000,
         intervalMs: 250,

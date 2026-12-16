@@ -64,8 +64,10 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const turn = { play: -1, smp: 1, start: 1, end: -1 } as const;
       for (const k of ['play', 'smp', 'start', 'end'] as const) {
         const before = await read();
-        await turns.burst(enc(ENCODER[k]), 1, turn[k]);
-        await pollEmulated(rt.session, async () => (await read())[all.indexOf(k)]!, (n) => n === before[all.indexOf(k)]! + turn[k], { emulatedMs: 4000, message: `ENC ${'ABCDEFGH'[ENCODER[k]]} moves ${k.toUpperCase()}` });
+        // the stock encoder filter (finding 201) swallows the first counts: turn until the word moves, and assert the direction, not a step
+        const at = all.indexOf(k);
+        const moved = await turns.turnUntilMoved(enc(ENCODER[k]), async () => (await read())[at]!, turn[k] * 4);
+        expect(Math.sign(moved.value - before[at]!), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
         const after = await read();
         all.forEach((other, i) => {
           if (other !== k) expect(after[i], `a turn of ${k.toUpperCase()} leaves ${other.toUpperCase()}`).toBe(before[i]);
@@ -84,13 +86,14 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const play0 = await word(SHOT_TRACK, POSITION.play);
       const turns = scheduledTurns(rt.session, rt.clock);
       // ENC E is START on the wave page; PLAY (ENC B on the first page) is not touched
-      await turns.burst(enc(WAVE_ENCODER.start), 1, 1);
-      await pollEmulated(rt.session, () => word(SHOT_TRACK, POSITION.start), (n) => n === start0 + 1, { emulatedMs: 4000, message: 'START moves' });
+      const startMoved = await turns.turnUntilMoved(enc(WAVE_ENCODER.start), () => word(SHOT_TRACK, POSITION.start), 4);
+      expect(startMoved.value, 'START moves up').toBeGreaterThan(start0);
       expect(await word(SHOT_TRACK, POSITION.play), 'PLAY stays').toBe(play0);
       const end0 = await word(SHOT_TRACK, POSITION.end);
       // END starts at its maximum, so the turn goes down
-      await turns.burst(enc(WAVE_ENCODER.end), 1, -1);
-      await pollEmulated(rt.session, () => word(SHOT_TRACK, POSITION.end), (n) => n === end0 - 1, { emulatedMs: 4000, message: 'END moves' });
+      const endMoved = await turns.turnUntilMoved(enc(WAVE_ENCODER.end), () => word(SHOT_TRACK, POSITION.end), -4);
+      expect(endMoved.value, 'END moves down').toBeLessThan(end0);
+      await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
   });
 
@@ -116,6 +119,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       // the Syntakt's overview is the entry loaded last, asked again until it is this one's: a flat line is the failure
       const screen = await settled(rt, (s) => { const c = plotColumns(s); return c.above >= 10 && c.below >= 10; }, 'the plot has peaks above and below the centre line');
       expect(plotColumns(screen).above).toBeGreaterThanOrEqual(10);
+      await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
   });
 
@@ -134,6 +138,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await turns.burst(enc(WAVE_ENCODER.zoom), 1, -4);
       await settled(rt, (s) => readout(s) === readout(before), 'turning back restores x1.0');
       expect(readout(zoomed)).not.toBe(readout(before));
+      await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
   });
 
@@ -150,6 +155,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await rt.session.client.inputButton(stepKey, false);
       expect([await word(SHOT_TRACK, POSITION.start), await word(SHOT_TRACK, POSITION.play)], 'a p-lock turn leaves the base words: START is the locked parameter, PLAY is not touched').toEqual(before);
       // [O] the lock's parameter (START, not PLAY) is read back once a step-lock reader exists for the Syntakt; the held-trig path is the one the stock page uses for the code
+      await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
   });
 
