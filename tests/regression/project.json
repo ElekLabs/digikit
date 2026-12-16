@@ -36,7 +36,8 @@
             "@digi/dk-session",
             "@digi/dkbs",
             "@digi/sharc-rig-kit",
-            "@digi/signal"
+            "@digi/signal",
+            "@digi/error-text"
           ]
         },
         "jsToolchain"

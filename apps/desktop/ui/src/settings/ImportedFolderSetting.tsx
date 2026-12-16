@@ -5,6 +5,7 @@ import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import { chooseImportedFolder, useDefaultImportedFolder } from './imported-folder-core';
+import { errorText } from '@digi/error-text';
 
 /** The Settings section for the folder of imported modules: the `.dkmod` and `.dkm` files added in Transfer are kept there. */
 export default function ImportedFolderSetting(props: {
@@ -21,7 +22,7 @@ export default function ImportedFolderSetting(props: {
       const next = await action();
       if (next) mutate(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   };
   return (

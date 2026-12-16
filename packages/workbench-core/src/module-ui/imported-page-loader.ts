@@ -3,6 +3,7 @@
 // The bundle carries its own runtime (Solid), so its `mount` renders into an element the shell owns; the shell and the page share no reactive root.
 import { isModulePage, MODULE_PAGE_API, type ModulePageDefinition } from '@digi/module-ui';
 import type { DkmodInfo, DkmodReader } from '../library/dkmod-reader.ts';
+import { errorText } from '@digi/error-text';
 
 /** Everything that touches the environment, so a test gives fakes. */
 export interface ImportedPageDeps {
@@ -26,8 +27,6 @@ export interface ImportedPageLoader {
   /** Loads the page of an imported package (the bytes of its `.dkmod`); throws a readable error for a page that does not match its hash, is of another contract version or fails to load. */
   load(dkmod: Uint8Array): Promise<ImportedPage>;
 }
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLoader {
   return {

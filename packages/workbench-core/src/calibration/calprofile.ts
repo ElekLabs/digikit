@@ -1,6 +1,7 @@
 // Calibration profiles (`dk.calprofile/1`): what to play and how long to capture. Pure; the runner plays them.
 import { parse as parseToml } from 'smol-toml';
 import type { Args, StepRef } from './steps.ts';
+import { errorText } from '@digi/error-text';
 
 export const CALPROFILE_SCHEMA = 'dk.calprofile/1';
 /** The case the fit takes the stock load from: it loads no modules. */
@@ -87,7 +88,7 @@ export function parseCalProfile(text: string, file: string): CalProfile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`);
   }
   if (doc.schema !== CALPROFILE_SCHEMA) throw new Error(`${file}: schema must be "${CALPROFILE_SCHEMA}"`);
   const known = [
@@ -178,7 +179,7 @@ export function parseCalCase(text: string, file: string): CalCaseFile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`);
   }
   if (doc.schema !== CALCASE_SCHEMA) throw new Error(`${file}: schema must be "${CALCASE_SCHEMA}"`);
   for (const k of Object.keys(doc))

@@ -3,6 +3,7 @@
 import { parse as parseToml } from 'smol-toml';
 import type { MidiMap } from '@digi/devices';
 import type { ExpectedEffectRoute } from './effects.ts';
+import { errorText } from '@digi/error-text';
 
 export const STEPS_SCHEMA = 'dk.steps/1';
 
@@ -97,7 +98,7 @@ export function parseStepFile(text: string, file: string): StepFile {
   try {
     doc = parseToml(text) as Record<string, unknown>;
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`);
   }
   if (doc.schema !== STEPS_SCHEMA) throw new Error(`${file}: schema must be "${STEPS_SCHEMA}"`);
   for (const k of Object.keys(doc))

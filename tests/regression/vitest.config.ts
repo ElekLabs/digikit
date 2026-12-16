@@ -27,6 +27,7 @@ const alias = [
   { find: /^@digi\/dkbs$/, replacement: at('../../packages/dkbs/src/index.ts') },
   { find: /^@digi\/module-ui$/, replacement: at('../../packages/module-ui/src/index.ts') },
   { find: /^@digi\/signal$/, replacement: at('../../packages/signal/src/index.ts') },
+  { find: /^@digi\/error-text$/, replacement: at('../../packages/error-text/src/index.ts') },
   { find: /^@digi\/workbench-core\/(?!ui\/)(.*)$/, replacement: `${at('../../packages/workbench-core/src')}/$1` },
   { find: /^@digi\/dk-session$/, replacement: at('../../packages/dk-session/src/index.ts') },
   { find: /^@digi\/dk-session\/(.*)$/, replacement: `${at('../../packages/dk-session/src')}/$1.ts` },

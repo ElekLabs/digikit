@@ -16,6 +16,7 @@ import type { FirmwareProfile, ProfileSymbolKind, SymbolsHost } from '@digi/work
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { Platform } from '@digi/workbench-core/platform.ts';
 import { explainError, symbolFileState } from '../settings/symbol-file-state';
+import { errorText } from '@digi/error-text';
 import './firmware-symbols.css';
 
 type SourceKind = Parameters<SymbolsHost['choose']>[0];
@@ -31,8 +32,6 @@ const profileKinds: { kind: ProfileSymbolKind; label: string }[] = [
   { kind: 'sharc', label: 'SHARC database' },
   { kind: 'catalog', label: 'SHARC catalog' },
 ];
-
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export default function FirmwareSymbols(props: {
   shown: boolean;
@@ -56,7 +55,7 @@ export default function FirmwareSymbols(props: {
         const [files, profiles] = await Promise.all([props.symbols.list(), props.symbols.profiles?.() ?? []]);
         return { files, profiles, error: '' };
       } catch (error) {
-        return { files: [], profiles: [], error: errorMessage(error) };
+        return { files: [], profiles: [], error: errorText(error) };
       }
     },
   );
@@ -107,7 +106,7 @@ export default function FirmwareSymbols(props: {
     try {
       await action();
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(errorText(error));
     } finally {
       if (props.shown) await refetch();
       setWorking(false);

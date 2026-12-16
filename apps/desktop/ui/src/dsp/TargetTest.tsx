@@ -20,6 +20,7 @@ import {
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { AuditionTarget } from './Audition';
+import { errorText } from '@digi/error-text';
 
 type Script = { name: string; text: string };
 type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
@@ -28,7 +29,6 @@ type Takes = NonNullable<TargetReport['takes']>;
 /** The name the journal recorded for the original project's slot. */
 const originalName = (left: { originalSlot: number; slots: { slot: number; name: string }[] }) =>
   left.slots.find((entry) => entry.slot === left.originalSlot)?.name;
-const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 function stepLabel(step: TargetStep): string {
   switch (step.action) {
@@ -67,7 +67,7 @@ export default function TargetTest(props: {
     try {
       return { scripts: (await props.target.listScenarios?.(props.module)) ?? [] };
     } catch (cause) {
-      return { scripts: [], error: `Target scripts failed to list. ${message(cause)}` };
+      return { scripts: [], error: `Target scripts failed to list. ${errorText(cause)}` };
     }
   });
   const [selected, setSelected] = createSignal('0');
@@ -98,7 +98,7 @@ export default function TargetTest(props: {
         const plan = planProvision(rows, [...flow.ids, props.module]);
         return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
       } catch (cause) {
-        return { ok: false as const, error: `Device modules failed to read. ${message(cause)}` };
+        return { ok: false as const, error: `Device modules failed to read. ${errorText(cause)}` };
       }
     },
   );
@@ -134,7 +134,7 @@ export default function TargetTest(props: {
         throw new Error(`Select ${parsed.module} to run this script. The selected module is ${props.module}.`);
       return { parsed };
     } catch (cause) {
-      return { error: `${script.name} · ${message(cause)}` };
+      return { error: `${script.name} · ${errorText(cause)}` };
     }
   });
   // Slots are 1 to 128 on the device's own screens; the flow takes them 0-based.
@@ -174,7 +174,7 @@ export default function TargetTest(props: {
       const text = await file.text();
       if (!lifetime.signal.aborted) setOpened({ name: file.name, text });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Could not open script. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Could not open script. ${errorText(cause)}`);
     } finally {
       if (!lifetime.signal.aborted) setReading(false);
     }
@@ -236,7 +236,7 @@ export default function TargetTest(props: {
       });
       if (!signal.aborted) setReport(result);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(message(cause));
+      if (!lifetime.signal.aborted) setError(errorText(cause));
     } finally {
       batch(() => {
         setRunning(false);
@@ -259,7 +259,7 @@ export default function TargetTest(props: {
     try {
       await provision(port, [...plan.ids, props.module], plan.needed);
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Device setup failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Device setup failed. ${errorText(cause)}`);
     } finally {
       batch(() => {
         setProvisioning(false);
@@ -283,7 +283,7 @@ export default function TargetTest(props: {
         onNotice: setNotice,
       });
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Restoring the original project failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Restoring the original project failed. ${errorText(cause)}`);
     } finally {
       batch(() => {
         setRestoring(false);
@@ -306,7 +306,7 @@ export default function TargetTest(props: {
         `${stem}-target-test.json`,
       );
     } catch (cause) {
-      if (!lifetime.signal.aborted) setError(`Saving the target report failed. ${message(cause)}`);
+      if (!lifetime.signal.aborted) setError(`Saving the target report failed. ${errorText(cause)}`);
     }
   }
 
@@ -552,7 +552,7 @@ export default function TargetTest(props: {
                       <button
                         type="button"
                         onClick={() =>
-                          void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(message(cause)))
+                          void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(errorText(cause)))
                         }
                       >
                         Open Report Folder

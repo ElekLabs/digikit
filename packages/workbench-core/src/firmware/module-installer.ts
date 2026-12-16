@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 import { isCancelled } from '../modules/backend.ts';
 import { DefaultModuleError, installsDefaults, type DefaultProgress } from './default-modules-core.ts';
 import type { FirmwareEnv } from './env.ts';
+import { errorText } from '@digi/error-text';
 
 /** The run of the default modules after a flash, as the Firmware page shows it. */
 export type PostRun =
@@ -36,8 +37,6 @@ export interface ModuleInstallerPorts {
   install: NonNullable<FirmwareEnv['defaultModules']>['install'] | undefined;
   log: (entry: { level: 'info' | 'error'; text: string; detail?: string }) => void;
 }
-
-const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function createModuleInstaller({ ticked, install, log }: ModuleInstallerPorts) {
   const [postRun, setPostRun] = createSignal<PostRun>({ kind: 'idle' });
@@ -76,13 +75,13 @@ export function createModuleInstaller({ ticked, install, log }: ModuleInstallerP
         kind: 'failed',
         message: named
           ? `Default module ${e.message}. The firmware flash is done; install it on the Transfer page.`
-          : `Default modules: ${message(e)}. The firmware flash is done.`,
+          : `Default modules: ${errorText(e)}. The firmware flash is done.`,
       });
       log({
         level: 'error',
-        text: named ? `default module ${e.message} failed` : `default modules failed: ${message(e)}`,
+        text: named ? `default module ${e.message} failed` : `default modules failed: ${errorText(e)}`,
       });
-      return { kind: 'failed', ...(named ? { moduleId: e.id } : {}), message: message(e) };
+      return { kind: 'failed', ...(named ? { moduleId: e.id } : {}), message: errorText(e) };
     }
   }
 

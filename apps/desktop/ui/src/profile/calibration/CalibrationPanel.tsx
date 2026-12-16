@@ -14,10 +14,9 @@ import { calibrationTexts } from './calibration-data';
 import { createCalibrator } from './calibration-backend';
 import { createCalibrationState } from './calibration-state';
 import type { CalibrationHub } from './calibration-hub';
+import { errorText } from '@digi/error-text';
 import '../../card/card-panel.css';
 import '../profile-panel.css';
-
-const asText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function CalibrationPanel(props: {
   visible: boolean;
@@ -103,7 +102,7 @@ export default function CalibrationPanel(props: {
       const refused = props.hub.active.load(file.name, await file.text(), device());
       setError(refused ?? '');
     } catch (e) {
-      setError(`${file.name}: ${asText(e)}`);
+      setError(`${file.name}: ${errorText(e)}`);
     }
   };
 

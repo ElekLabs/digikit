@@ -45,6 +45,7 @@ import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
 import { PyRandom } from './prng.ts';
 import { DEVICES, fxSpec, machineSpec, type Device } from './spec.ts';
+import { errorText } from '@digi/error-text';
 
 export type Toml = Record<string, unknown>;
 
@@ -868,7 +869,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           try {
             failure = evaluate(t, check, dir, rigKey(module, isFx ? 'fx' : device, name), evidence);
           } catch (error) {
-            failure = error instanceof Error ? error.message : String(error);
+            failure = errorText(error);
           }
           add(check.kind, failure, evidence);
         }
@@ -880,7 +881,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
       } catch (error) {
         if (!o.onCase) throw error;
         detail.status = 'error';
-        detail.message = error instanceof Error ? error.message : String(error);
+        detail.message = errorText(error);
       }
       o.onCase?.(detail);
     }

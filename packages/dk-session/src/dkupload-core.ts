@@ -38,6 +38,7 @@ import {
   type ParameterKey,
   type ParameterObserverState,
 } from './parameter-observer.ts';
+import { errorText } from '@digi/error-text';
 
 export interface DkInfo {
   protocol: number;
@@ -1237,7 +1238,7 @@ export class DkSession {
       if (!(failure instanceof DkError && failure.kind === 'cancelled'))
         this.onLink?.(
           false,
-          failure instanceof Error ? failure.message : String(failure),
+          errorText(failure),
           cmd === GCMD.INFO && failure instanceof DkError && failure.kind === 'timeout',
           OPTIONAL_COMMANDS.has(cmd),
         );
@@ -2343,7 +2344,7 @@ export class DkSession {
         if (e instanceof DkError && e.kind === 'cancelled') throw e;
         silent = true;
         if (e instanceof DkError && e.kind === 'device' && e.status === 'E_PROTO') throw e;
-        last = e instanceof Error ? e.message : String(e);
+        last = errorText(e);
         if (e instanceof DkError && e.kind === 'refused') throw e;
       }
       await clock.pause(pollMs);

@@ -15,6 +15,7 @@ import {
   zoomTraceView,
   type TraceView,
 } from './trace-timeline';
+import { errorText } from '@digi/error-text';
 import './trace-timeline.css';
 
 const LANE_HEIGHT = 28;
@@ -278,7 +279,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
         resolution: Math.min(2, window.devicePixelRatio),
       });
     } catch (error) {
-      if (!disposed) setRenderError(error instanceof Error ? error.message : String(error));
+      if (!disposed) setRenderError(errorText(error));
       return;
     }
     if (disposed) {
@@ -341,7 +342,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
           draw();
           setRenderError('');
         } catch (error) {
-          setRenderError(error instanceof Error ? error.message : String(error));
+          setRenderError(errorText(error));
         }
       });
     };

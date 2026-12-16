@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { errorText } from '@digi/error-text';
 
 export interface Example {
   name: string;
@@ -20,7 +21,7 @@ export async function discoverExamples(dir: string): Promise<Example[]> {
       const mod = await import(`${pathToFileURL(file).href}?v=${statSync(file).mtimeMs}`);
       if ('ticks' in mod && 'draw' in mod) found.push({ name, file });
     } catch (e) {
-      found.push({ name, file, error: e instanceof Error ? e.message : String(e) });
+      found.push({ name, file, error: errorText(e) });
     }
   }
   return found;
