@@ -19,6 +19,7 @@ pub mod module;
 pub mod module_shortcuts;
 pub mod module_summary;
 pub mod pack;
+pub mod platform_needs;
 pub mod peer_voice;
 pub mod prim;
 pub mod register;
