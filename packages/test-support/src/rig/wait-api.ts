@@ -23,7 +23,12 @@ const recordWait = (r: WaitRecord): void => {
 };
 
 /** A patched session with the clock, `listen` and `ui` added (also for one built by hand). `readStack`: the view stack reader of a host test whose fake daemon has no guest memory for it (by default the firmware's stack is read from guest memory). */
-export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackView[]>): TestRuntime {
+export function withWaitApi(
+  ps: PatchedSession,
+  readStack?: () => Promise<StackView[]>,
+  /** `observer`: the rig of a free-running runtime, whose protocol calls are not refused: a named view then ends on the VIEW_CHANGED of digikit/debug when the card has it. A card rig pauses the daemon and takes every protocol call through its own `usb`, so its `Ui` reads the stack from guest memory. */
+  { observer: observed = false }: { observer?: boolean } = {},
+): TestRuntime {
   const { session, dk } = ps;
   const clock = emulatorClock(session);
   let current: RuntimeEvents | undefined;
@@ -59,7 +64,7 @@ export function withWaitApi(ps: PatchedSession, readStack?: () => Promise<StackV
       session,
       readStack ?? views,
       (name) => viewClassOf(session.options.device as Device, name),
-      observer,
+      observed ? observer : undefined,
     ),
   };
 }
