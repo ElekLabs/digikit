@@ -1,5 +1,6 @@
+// The host contract of the menu cursor moves (`menu-cursor.ts`): the presses and the end of each over a fake menu. The real firmware's `selected` word is left to the device check of this group.
 import { expect, test } from 'vitest';
-import { moveCursor, type MenuCursor } from '../runtime/menu-cursor.ts';
+import { moveCursor, type MenuCursor } from './menu-cursor.ts';
 
 type Tap = (key: string, o: { until: { state: () => Promise<number>; done: (n: number) => boolean } }) => Promise<void>;
 
