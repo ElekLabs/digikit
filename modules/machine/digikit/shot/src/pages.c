@@ -46,7 +46,7 @@ static void text_centered(const dk_canvas *canvas, int centre2, int y, const cha
     canvas->text(canvas, left, y, s);
 }
 
-/* The underline sits on the row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row. */
+/* The underline sits on the label row, just under the value row (the 6-row text box at y 41 covers rows 41..46). */
 static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned value, int underline)
 {
     char text[12];
@@ -60,7 +60,7 @@ static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned va
     if (underline) {
         int w = text_width(at);
         int left = (centre2 - (w ? w - 1 : 0)) / 2;
-        canvas->fill_rect(canvas, left, LABEL_ROW - 1, left + w - 1, LABEL_ROW - 1, 1);
+        canvas->fill_rect(canvas, left, LABEL_ROW, left + w - 1, LABEL_ROW, 1);
     }
 }
 

@@ -1198,7 +1198,7 @@ mod tests {
     fn encode_parse_round_trip() {
         let r = sample();
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE);
         assert_eq!(Register::parse(&b).unwrap(), r);
     }
 
@@ -1206,7 +1206,7 @@ mod tests {
     fn page_round_trip() {
         let r = with_page();
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE + LEN_PAGE);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE + LEN_PAGE);
         assert_eq!(Register::parse(&b).unwrap(), r);
         let mut bad = with_page();
         bad.pages[0].type_no = 17;
@@ -1252,7 +1252,7 @@ mod tests {
         let mut r = sample();
         r.effects.push(effect());
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE + LEN_EFFECT);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE + LEN_EFFECT);
         assert_eq!(Register::parse(&b).unwrap(), r);
         // the manifest's view of it
         let d = crate::typed::FxDef {
@@ -1403,7 +1403,7 @@ mod tests {
             &b[HEADER..HEADER + 8],
             &[
                 dkheader::name_hash("machines").to_be_bytes(),
-                [0, KIND_PARAM as u8, 0, LEN_PARAM as u8]
+                [0, KIND_PARAM_V2 as u8, 0, LEN_PARAM_V2 as u8]
             ]
             .concat()[..]
         );

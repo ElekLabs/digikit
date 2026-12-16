@@ -79,6 +79,9 @@ pub fn is_param(kind: u32) -> bool {
 const ROLE_MAX: u32 = 6;
 
 /// A `KIND_PARAM_V2` record's role: a `DK_ROW_*` value.
+///
+/// # Safety
+/// `b` points at the body of a record of `LEN_PARAM_V2` bytes.
 pub unsafe fn param_role(b: *const u8) -> bool {
     rd32(b.add(PARAM_ROLE_AT)) <= ROLE_MAX
 }
