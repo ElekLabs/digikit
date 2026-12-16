@@ -2,8 +2,9 @@
 // Pure: every effect (reading hashes, git ancestry) is passed in, so host tests run it over fakes. It only narrows what the project
 // selection picked; what it cannot judge it keeps, with the reason.
 //
+// What the map cannot vouch for contributes exactly what the project selection picked for that file; mapped files narrow; the union is the set.
 // A device run `project:test-device--<stem>--<dev>` is judged by the map entries of that test file and device (`<stem> <name>`):
-//   keep  basic check, a select-wide change, no map, an `incomplete` or stale entry, the Syntakt, a change to a file the map does not know
+//   keep  basic check, a select-wide file it was selected for, no map, an `incomplete` or stale entry, the Syntakt, a change to a file the map does not know
 //         that the selection picked it for, a selection reason with no file;
 //   reach a file of one of its entries changed since the map (hash differs), with the old-side lines the change touches;
 //   skip  none of these: the map shows the test cannot reach what changed.
@@ -98,7 +99,6 @@ export const decide = ({
   const judged = selected.map(({ id, why = [] }) => {
     if (basicIds.has(id) || why.some((w) => w.rule === 'basic-check'))
       return { id, keep: true, reasons: [{ kind: 'basic-check' }] };
-    if (wide.length) return { id, keep: true, reasons: wide.map((w) => ({ kind: 'wide', ...w })) };
     const got = reach(id);
     const reasons = [...got.keep, ...got.reach];
     for (const w of why) {
@@ -107,19 +107,19 @@ export const decide = ({
         continue;
       }
       const c = byPath.get(w.file);
-      if (c && !c.typeOnly && !mapped.has(c.path) && !mapped.has(c.oldPath))
+      const wideFile = wide.find((x) => x.file === c?.path);
+      if (wideFile) reasons.push({ kind: 'wide', ...wideFile, rule: w.rule });
+      else if (c && !c.typeOnly && !mapped.has(c.path) && !mapped.has(c.oldPath))
         reasons.push({ kind: c.status === 'A' ? 'new-file' : 'unmapped', file: w.file, rule: w.rule });
     }
     return { id, keep: reasons.length > 0, reasons };
   });
 
   const chosen = new Set(selected.map((s) => s.id));
-  const add = wide.length
-    ? []
-    : universe
-        .filter((id) => !chosen.has(id) && parseTarget(id)?.device !== 'st')
-        .map((id) => ({ id, reasons: reach(id).reach }))
-        .filter((a) => a.reasons.length);
+  const add = universe
+    .filter((id) => !chosen.has(id) && parseTarget(id)?.device !== 'st')
+    .map((id) => ({ id, reasons: reach(id).reach }))
+    .filter((a) => a.reasons.length);
 
   // The line-level view, for the shadow comparison: a kept run stays under line level unless every reason is a changed file whose
   // touched lines the test never ran.

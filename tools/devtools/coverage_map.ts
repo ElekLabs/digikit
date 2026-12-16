@@ -44,12 +44,12 @@ const device = deviceLines(cases, {
       : path.join(maps, dev, `${module.split('/').at(-1)}.addrmap.json`),
 });
 
-// A runtime with no line table (its image's plan is gone: a test that applies its own modules live keeps the plan in a run directory) leaves the resident
-// code out of a test's lines. The entry says so (`incomplete`): a consumer must run such a test, never read its absent files as "does not touch them".
-const noRuntimeLines = new Set(device.withoutLines.filter((m) => m.startsWith('runtime-')));
-if (noRuntimeLines.size)
+// A runtime or module with no line table (a runtime's image plan is gone: a test that applies its own modules live keeps the plan in a run directory; a
+// module the line tool could not read) leaves its code out of a test's lines. The entry says so (`incomplete`): a consumer must run such a test, never read its absent files as "does not touch them".
+const noLines = new Set(device.withoutLines);
+if (noLines.size)
   console.warn(
-    `coverage map: no line table for ${[...noRuntimeLines].join(', ')}: the tests that ran on them are marked incomplete (the image plan under dist/bytes/images or runtime/core/build is missing: build the runtime to get its lines)`,
+    `coverage map: no line table for ${[...noLines].join(', ')}: the tests that ran on them are marked incomplete (a runtime: its image plan under dist/bytes/images or runtime/core/build is missing, build the runtime; a module: patchkit lines made no table for it)`,
   );
 
 const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -76,7 +76,7 @@ for (const c of cases) {
     entry = { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() };
     tests.set(id, entry);
   }
-  for (const module of c.insns.keys()) if (noRuntimeLines.has(module)) entry.incomplete.add(module);
+  for (const module of c.insns.keys()) if (noLines.has(module)) entry.incomplete.add(module);
   for (const [file, lines] of device.perCase.get(c) ?? []) {
     const into = entry.lines.get(file) ?? entry.lines.set(file, new Set()).get(file)!;
     for (const line of lines) into.add(line);

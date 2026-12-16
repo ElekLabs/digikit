@@ -81,9 +81,18 @@ describe('decide: what the map cannot vouch for is kept', () => {
     expect(r.skip).toEqual([]);
     expect(r.runs.map((x) => x.reasons[0].kind)).toEqual(['no-map', 'incomplete', 'stale-commit', 'st-unverified']);
   });
-  it('keeps every run when a header, data or generated file changed', () => {
-    const r = run({ selected: sel(), entries, changes: [change('inc/a.h')] });
+  it('keeps the runs selected for a header, data or generated file and narrows the others', () => {
+    const r = run({
+      selected: [
+        { id: id('a'), why: [{ rule: 'owner', file: 'inc/a.h' }] },
+        { id: id('b'), why: [{ rule: 'owner', file: 'x.c' }] },
+      ],
+      entries: [...entries, entry('b', { 'y.c': [1] })],
+      changes: [change('inc/a.h'), change('x.c')],
+      now: { 'x.c': 'new' },
+    });
     expect(r.keep).toEqual([id('a')]);
+    expect(r.skip).toEqual([id('b')]);
     expect(r.wide).toEqual([{ file: 'inc/a.h', class: 'header' }]);
     expect(wideClassOf('ports/dn2-1.12/x.toml')).toBe('data');
     expect(wideClassOf('services/x/src/lib.rs')).toBeUndefined();
@@ -145,7 +154,7 @@ describe('decide: renames, deletions and type-only changes', () => {
 });
 
 describe('decide: runs the map adds', () => {
-  it('lists a run outside the selection whose map reaches the change, and none when a file is select-wide', () => {
+  it('lists a run outside the selection whose map reaches the change', () => {
     const entries = [entry('a', { 'x.c': [10] }), entry('b', { 'y.c': [1] })];
     const args = {
       selected: [],
@@ -155,7 +164,6 @@ describe('decide: runs the map adds', () => {
       now: { 'x.c': 'new' },
     };
     expect(run(args).add.map((a) => a.id)).toEqual([id('a')]);
-    expect(run({ ...args, changes: [...args.changes, change('z.h')] }).add).toEqual([]);
   });
 });
 
