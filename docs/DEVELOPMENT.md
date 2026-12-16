@@ -43,8 +43,7 @@ mise run setup      # uv sync, pnpm install, lefthook install
 into the shared git dir, so every worktree and lane runs them (by hand: `lefthook install`). `LEFTHOOK=0 git ...` skips them once. The hooks are shared by all worktrees: on a branch without `lefthook.yml` (before it has merged `main`) lefthook finds no config and runs nothing, so merge `main` into a lane before running `lefthook install`.
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
-- `pre-commit`: format checks (prettier, `ruff format`, rustfmt, clang-format) of the staged content of each file (`tools/nx/staged-check.mjs`) and the ast-grep rules, under a few seconds. No
-  type check or tests: `mise run test:changed` does those.
+- `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
 - No `pre-push` hook: developers never publish objects. CI builds and publishes them when the sidecars merge to `main` ([objects store](LAYOUT.md#the-objects-store)).
 
 ## Review DSP reports in Workbench

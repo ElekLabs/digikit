@@ -46,14 +46,19 @@ export default function AnalyzerPanel(props: { feed: AnalyzerFeed; mode: Analyze
     const current = frame();
     const at = cursor();
     if (!data || !current || at === null) return '';
-    const index = Math.round(at * (data[0].length - 1));
+    const [leftData, rightData] = data;
+    const index = Math.round(at * (leftData.length - 1));
+    const left = leftData[index];
+    const right = rightData[index];
+    // a cursor outside the plotted samples (an empty plot, a stale position) reads nothing
+    if (left === undefined || right === undefined) return '';
     if (mode() === 'Scope') {
       const ms = (index * 1000) / current.rate;
-      return `${ms.toFixed(2)} ms · L ${data[0][index].toFixed(3)} FS · R ${data[1][index].toFixed(3)} FS`;
+      return `${ms.toFixed(2)} ms · L ${left.toFixed(3)} FS · R ${right.toFixed(3)} FS`;
     }
-    const frequency = frequencyAt(index / (data[0].length - 1), current.rate);
+    const frequency = frequencyAt(index / (leftData.length - 1), current.rate);
     const level = (sample: number) => (sample <= SPECTRUM_FLOOR ? `≤ ${SPECTRUM_FLOOR}` : formatDb(sample));
-    return `${formatHz(frequency)} · L ${level(data[0][index])} dBFS · R ${level(data[1][index])} dBFS`;
+    return `${formatHz(frequency)} · L ${level(left)} dBFS · R ${level(right)} dBFS`;
   });
 
   const activity = () => {

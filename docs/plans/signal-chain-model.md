@@ -1,6 +1,9 @@
 # Signal chain model: stages, sites, routes, placements
 
 Status: agreed with Em 2026-12-11 (decisions in section 9). P1 in progress. Marks as in AGENTS.md ([read] seen in the tree or the inputs, [inferred], [open]).
+Today no product code uses `dkchain`: only `packages/patchkit-gen` links it (it generates `ports/bindings/chain`, `git grep dkchain`). Step F5 of the
+[service shape migration](service-shape-migration.md) is its first real use (`services/fx` onto `Planner`). The boundary between this crate and the
+service registries is in [domain-model](../design/domain-model.md#registries-own-identity-the-chain-owns-placement) (decision 9 below).
 Inputs: `st-fx/design.md`, `st-fx/sites-and-headroom.md`, `st-preamp/design.md`, and a read of `services/fx/src/fxsend/route.rs`,
 `sdk/sdk.toml`, `devices/{digitakt-ii,syntakt}.toml`, `ports/fw/dsp/fx.toml`, `docs/plans/sdk-versioning-by-service.md`, `docs/design/device-data.md`.
 I did not read `docs/ARCHITECTURE.md` or the `check:layers` config: where the crate sits in the layer list is [open] (section 4).
@@ -94,6 +97,37 @@ Gaps [open]: DT2 has no `Track` site (none declared, so the Planner refuses it: 
 Sites share one SHARC hook today (`dsp.fx.fn.entry` calls both stages), so `site_for(Master)` and `site_for(Send)` bind to the same
 anchor on DT2 but to different anchors on Syntakt. The Chain does not hide that: a `Site` has an anchor, two Sites may share one, and
 patchkit applies each anchor once. DN2 anchors (FUN_1c1f1e) are in fx.toml but comment says "not wired yet" for the send on DT2/DN2 history: [open] verify state.
+
+### 2b. Attach points move inside their stage (F5, decision 10)
+
+Today `[[chain.site]]` is a separate table that names its stage (`stage = "sends"`). F5 moves it into the stage as an `attach` key, so a site
+cannot name a stage that is not there and the bus needs no repeat:
+
+```toml
+[[chain.stage]]
+id = "sends"
+cpu = "sharc"
+reads = ["tracks"]
+writes = "return"
+attach = { route = "send", anchor = "dsp.fx.fn.send", context = "task" }
+```
+
+Where each field of today's `[[chain.site]]` (`devices/*.toml`, `packages/chain/src/site.rs`, `load.rs`) goes:
+
+| Field | Goes to | Note |
+| --- | --- | --- |
+| `id` | dropped; the attach point is named by its stage id | [open] DT2 and DN2 call the send site `send` on the stage `sends`; the generated bindings and `render.rs` print the site id, so their output changes name. A `Placement` stores the site index, not the id |
+| `stage` | implied: the stage that holds the `attach` key | |
+| `anchor` | `attach.anchor` | a name in `ports/`, never an address |
+| `serves` | `attach.route` | still one route per attach point |
+| `context` | `attach.context` | required, no default: it is a firmware fact. Only `render.rs` reads it today; nothing decides on it yet |
+| `bus` | default: the bus the stage writes; `attach.bus` may name one of the stage's reads | both real sites (`send` on `return`, `master` on `master`) are the written bus. `Chain::build` still checks the bus is one of the stage's reads or its write |
+| `budget` | `attach.budget` | optional number; the planner reads it (`planner.rs:51`) and refuses with `Budget` |
+
+[open] The sketch cannot express a stage with two attach points (for example one stage serving `master` and `send` at two anchors). No device needs
+it: the real data has one attach point per stage, and the DT2 master function is already split into the stages `sends` and `master`. If a stage ever
+needs two, `attach` becomes an array of tables; do not add it before then. [open] The older `before` / `around` / `after` boundary words of
+section 2 are not in the real tables (a site binds to a stage as a whole) and stay out.
 
 ## 3. Route vocabulary and generation
 
@@ -199,3 +233,5 @@ loader reject a Track site on the wrong bus, so cutting it loses that check].
 6. `[chain.slots]` replaces `fx_slots`/`send_slots` in P4.
 7. SHARC asm keeps buses and addresses; only counts and route numbers are generated into it.
 8. A stage reads a short fixed-size list of buses, checked in `Chain::build` (each bus read was written by an earlier stage), so the DT2 and DN2 `master` can read the track buses and the return; it lands in F5 of the [service shape migration](service-shape-migration.md). Whether the Syntakt `main` reads anything besides `mix` is [open]. (Em, 2026-12-16)
+9. Registries own identity, the chain owns placement. A service registry (`MachineRegistry`, `ShapeRegistry`) says what a member is and which firmware number it has, loaded or not; the chain says where in the audio it can go on this device and is fixed after `Chain::build`; the runtime says whether it is loaded and is the one registration path (the `Records` trait). Nothing registers through the chain. A module kind that processes audio may later name its stage and ask the chain whether the device has it, only when a second kind needs a placement choice (today only fx does; likely triggers: filter machines, a per-track insert). The one statement is in [domain-model](../design/domain-model.md#registries-own-identity-the-chain-owns-placement), decision 27. (Em, 2026-12-16)
+10. The smaller F5 data change. Beside decision 8, attach points move inside their stage (`attach = { route, anchor, ... }`, section 2b); the bus of an attach point defaults to the bus its stage writes. Out of scope until a per-track insert is built: finer modelling of the signal path, a generated diagram, any graph type. The format stays TOML and addresses stay in `ports/`. (Em, 2026-12-16)

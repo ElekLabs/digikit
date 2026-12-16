@@ -1,7 +1,7 @@
 // Per-target card sessions and faceplate controls for the browser Workbench.
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
-import { deviceOfPort, deviceProfiles } from '@digi/workbench-core/data/device-profiles.ts';
+import { deviceOfPort, profileOf } from '@digi/workbench-core/data/device-profiles.ts';
 import { previewEmulatorDevice } from './card-mock';
 import { DkError, DkSession, RPC_SOFTWARE_VERSION, RPC_PING } from '@digi/dk-session';
 import type { createPreviewStores } from './module-store';
@@ -18,7 +18,7 @@ export function previewSessions(stores: ReturnType<typeof createPreviewStores>, 
   const began = Date.now();
   return createSessionHub((transport, opts, key) => {
     const session = new DkSession(transport, { timeoutMs: 6000, ...opts });
-    const profile = deviceProfiles[deviceOfPort(key) ?? previewEmulatorDevice(query)];
+    const profile = profileOf(deviceOfPort(key) ?? previewEmulatorDevice(query));
     const screen = screens.get(key) ?? createPreviewScreen(profile.short);
     screens.set(key, screen);
     const midi = key.startsWith('midi:');

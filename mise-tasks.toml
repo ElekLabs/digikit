@@ -371,9 +371,27 @@ description = "The SHARC core's tests under PyPy 3.11 (slow; needs uv and a PyPy
 run = ["pnpm nx:pilot run workspace:rust-fmt", "pnpm nx:pilot run-many -t rust-clippy"]
 description = "cargo fmt --check on the crates listed in the workspace rust-fmt target and cargo clippy on every workspace crate (the per-crate rust-clippy target)"
 
+# One fix task per language: each is the command of CI's check in fix mode (fmt-check, lint:py, workspace:rust-fmt).
+# The pre-commit hook runs the same commands over the staged files.
+["fmt:js"]
+run = "pnpm fmt"
+description = "prettier --write over the web files (fmt-check fails on a difference)"
+
+["fmt:py"]
+run = "uv run python -m ruff format --no-cache"
+description = "ruff format on the files of [tool.ruff].include in pyproject.toml (lint:py checks)"
+
+["fmt:rust"]
+run = "node tools/nx/rust-fmt.mjs"
+description = "cargo fmt on the crates of tools/nx/rust-fmt.mjs and the runtime crate (workspace:rust-fmt checks)"
+
 ["fmt:c"]
 run = "pnpm fmt:c"
 description = "Format the hand-written C with the pinned clang-format (fmt-check fails on a difference)"
+
+[fmt]
+depends = ["fmt:js", "fmt:py", "fmt:rust", "fmt:c"]
+description = "Fix the formatting of every language: prettier, ruff format, cargo fmt, clang-format"
 
 [lint]
 depends = ["lint:py", "lint:rust"]

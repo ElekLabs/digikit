@@ -36,9 +36,9 @@ const files = () =>
 const isTest = (f) => /\.test\.(?:ts|tsx|mjs)$/.test(f);
 
 /** Every ast-grep match of tools/lint/rules, parsed. */
-const scan = () => {
+const scan = (only = []) => {
   // ast-grep exits 1 when a rule matches; a run that wrote nothing and failed is a broken rule.
-  const run = spawnSync(join(root, 'node_modules/.bin/ast-grep'), ['scan', '--json=stream'], {
+  const run = spawnSync(join(root, 'node_modules/.bin/ast-grep'), ['scan', '--json=stream', ...only], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -110,7 +110,7 @@ export const contractNames = (all) =>
 
 /**
  * The ast-grep findings that fail, judged as CI does: a boot-import file passes when the baseline lists it, every finding of another
- * rule fails. One owner for the check and for the pre-commit hook (tools/nx/staged-check.mjs).
+ * rule fails. One owner for the check and for the pre-commit hook (`--files FILE...`).
  */
 export const findingProblems = (matches, was) => [
   ...[...bootImports(matches).keys()]
@@ -160,7 +160,16 @@ const ratchet = (label, now, was, hint) => {
   return problems;
 };
 
+/** The pre-commit form: the ast-grep rules over the given files only, judged by findingProblems (no repository-wide ratchet: a baselined file that is deleted or renamed fails only in CI). */
+const mainFiles = (only) => {
+  const problems = findingProblems(scan(only), baseline());
+  for (const p of problems) console.error(`  ${p}`);
+  process.exit(problems.length > 0 ? 1 : 0);
+};
+
 const main = () => {
+  const dash = process.argv.indexOf('--files');
+  if (dash !== -1) return mainFiles(process.argv.slice(dash + 1));
   const all = files();
   const matches = scan();
   const boot = [...bootImports(matches).keys()].sort();

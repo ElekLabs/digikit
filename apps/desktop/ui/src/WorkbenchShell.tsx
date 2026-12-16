@@ -35,7 +35,7 @@ import {
   type ModulePageLoaders,
 } from '@digi/workbench-core/module-ui/module-page-registry.ts';
 import LivePanel, { type LivePanelApi } from '@digi/workbench-core/ui/components/LivePanel.tsx';
-import { defaultFaceplate, panels } from '@digi/workbench-core/data/faceplates.ts';
+import { defaultFaceplate, panelOf, panels } from '@digi/workbench-core/data/faceplates.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { runHostFixture } from '@digi/workbench-core/audition/host-fixture.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
@@ -441,7 +441,7 @@ export default function WorkbenchShell(
   });
   // The focus holds on the Run page of the emulator for one device; leaving either ends it.
   const screenFocus = createScreenFocus(() => (page() === 'run' && isEmulator() ? device() : undefined));
-  const panel = () => panels[device()];
+  const panel = () => panelOf(device());
   const audioProcessor = () =>
     audioProcessorLabel(registry.ids.includes(device()) ? registry.get(device()) : undefined);
   const inventoryConnected = createMemo(() => connectionState() === 'connected');
