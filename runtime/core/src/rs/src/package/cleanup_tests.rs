@@ -752,6 +752,16 @@ pub extern "C" fn dl_playhead(_: *mut u32) -> i32 {
     -1
 }
 
+// core/peer-audio's playhead calls, absent in this host fixture.
+#[no_mangle]
+pub extern "C" fn peer_audio_playhead_select(_wire: u32) -> i32 {
+    -1
+}
+#[no_mangle]
+pub extern "C" fn peer_audio_playhead(_word: *mut u32) -> i32 {
+    -1
+}
+
 // core/dsp-link's feed of the stats pages, a no-op in this host fixture.
 #[no_mangle]
 pub extern "C" fn dl_stats_hook(feed: usize) {

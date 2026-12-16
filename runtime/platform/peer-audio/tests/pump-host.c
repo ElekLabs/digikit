@@ -45,7 +45,7 @@ static void link_up(void)
 static void reset(void)
 {
     memset(&wire, 0, sizeof(wire));
-    wire.version = PEER_AUDIO_V9;
+    wire.version = PEER_AUDIO_V10;
     wire.epoch = 1;
     link_up();
     for (uint32_t type = 0; type <= PEER_AUDIO_VOICE_TYPES; ++type)
@@ -174,7 +174,7 @@ static void test_a_peer_that_is_not_there_is_left_alone(void)
     peer_link_poll();
     peer_audio_pump();
     assert(wire.request == 0);
-    wire.version = PEER_AUDIO_V9;
+    wire.version = PEER_AUDIO_V10;
     link_up(); /* the same epoch moves again: the peer kept its state */
     peer_audio_pump();
     assert(wire.request == 1);
@@ -231,7 +231,7 @@ static void test_an_answer_of_another_epoch_is_dropped(void)
     wire.epoch = 2;
     peer_link_poll();
     assert(peer_link_state() == PEER_LINK_LOST);
-    wire.version = PEER_AUDIO_V9;
+    wire.version = PEER_AUDIO_V10;
     link_up();
     assert(peer_link_state() == PEER_LINK_RUNNING && peer_link_epoch() == 2);
     wire.request = wire.response = pending; /* even a word that looks like its answer */

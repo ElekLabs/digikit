@@ -72,6 +72,7 @@ pub const SEQ_CLAIM_REFUSED: u16 = 71;
 pub const SEQ_MASK_LATE: u16 = 72;
 pub const PEER_STAGE: u16 = 73;
 pub const PEER_EVENT: u16 = 74;
+pub const PLAYHEAD_REFUSED: u16 = 75;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

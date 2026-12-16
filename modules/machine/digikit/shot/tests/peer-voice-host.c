@@ -483,6 +483,8 @@ static void test_refusals_send_nothing(void)
         {51, 0x04},              /* a pool offset without entries */
         {55, 0x11},              /* more pool entries than the host keeps */
         {59, 0x01},              /* a default that is neither none nor a knob word */
+        {91, 0x06},              /* a playhead word that is not whole */
+        {91, 0x20}, /* a playhead word outside the cleared bytes (state 16, cleared 8) */
     };
     for (unsigned i = 0; i < sizeof(damage) / sizeof(damage[0]); ++i) {
         memcpy(v.bytes, good, sizeof(good));
@@ -533,6 +535,26 @@ static void test_refusals_send_nothing(void)
     v.req.payload_bytes = sizeof(big);
     assert(install_first(&v.req, &type) == DK_E_NOMEM);
     assert(logged == 0);
+}
+
+/* A payload packed before the playhead (ABI 3, an 88-byte header, the code right after it) is a voice without one: it installs like before, so a module built earlier needs no repack. */
+static void test_an_abi_3_payload_still_installs(void)
+{
+    uint32_t type = K(1);
+    reset();
+    Voice v;
+    make_voice(&v, 16, 2, 16);
+    put32(v.bytes + 4 * PEER_VOICE_W_ABI, PEER_VOICE_ABI_3);
+    memmove(v.bytes + PEER_VOICE_HEADER_BYTES_ABI_3, v.bytes + PEER_VOICE_HEADER_BYTES, 16);
+    v.req.payload_bytes = PEER_VOICE_HEADER_BYTES_ABI_3 + 16;
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == K(1));
+    assert(logged == 0);
+    /* the header size belongs to the ABI: the ABI 4 header over an ABI 3 length is not a payload */
+    reset();
+    make_voice(&v, 16, 2, 16);
+    v.req.payload_bytes = PEER_VOICE_HEADER_BYTES_ABI_3 + 16;
+    type = K(1);
+    assert(install_first(&v.req, &type) == DK_E_FORMAT);
 }
 
 static void test_a_refusal_of_the_peer_frees_the_type_and_the_host(void)
@@ -1021,6 +1043,7 @@ int main(int argc, char **argv)
     test_the_type_is_the_machine_type_exact_or_refused();
     test_silent_voice_reserves_parks_and_is_taken_over();
     test_refusals_send_nothing();
+    test_an_abi_3_payload_still_installs();
     test_the_pool_stays_for_the_same_owner_and_geometry();
     test_a_refusal_of_the_peer_frees_the_type_and_the_host();
     test_retire_is_loading_until_the_peer_answers_and_then_frees();

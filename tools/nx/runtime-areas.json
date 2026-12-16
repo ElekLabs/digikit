@@ -24,6 +24,7 @@
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/abi/src/playhead.rs",
     "runtime/core/abi/src/playhead/selection.rs",
+    "runtime/core/abi/src/playhead/refusals.rs",
     "runtime/core/src/rs/src/package/playhead.rs",
     "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",

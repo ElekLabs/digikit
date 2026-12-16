@@ -15,6 +15,7 @@
 #ifndef SHOT_VOICE_H
 #define SHOT_VOICE_H
 #include <dk/gen/machine.h>
+#include <dk/host/playhead.h>     /* dk_voice_playhead */
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/host/voice_defaults.h>
 #include <dk/sample/pool.h>
@@ -54,6 +55,8 @@ typedef struct shot_state {
     uint32_t done;
     int32_t index; /* the cursor: frame ... */
     uint32_t frac; /* ... and fraction, 0 .. 65535 */
+    uint32_t
+        playhead; /* the word the voice host hands to the page (<dk/host/playhead.h>): the cursor while the voice sounds, else 0 */
     dk_sample_pool_entry pool[SHOT_POOL_ENTRIES];
 } shot_state;
 

@@ -12,10 +12,12 @@
 //! the caller sees `Playhead`, whose methods are the same on every device. A device whose host has no source answers `Err(NoSource)`, and the caller logs it: nothing is guessed.
 use core::fmt;
 
+mod refusals;
 mod selection;
 #[cfg(test)]
 mod tests;
 
+pub use refusals::Refusals;
 pub use selection::Selection;
 
 /// The tracks a packed word can name.
@@ -49,6 +51,17 @@ pub enum Error {
     Track,
     /// The track is not the selected one: no voice publishes for it.
     NotSelected,
+}
+
+impl Error {
+    /// The `cause` argument of the `PLAYHEAD_REFUSED` log event (sdk/decl/log.toml).
+    pub const fn cause(self) -> u32 {
+        match self {
+            Error::NoSource => 1,
+            Error::Track => 2,
+            Error::NotSelected => 3,
+        }
+    }
 }
 
 impl fmt::Display for Error {
@@ -97,6 +110,7 @@ pub trait Host {
 pub struct Playhead<H: Host> {
     host: H,
     selection: Selection,
+    refusals: Refusals,
 }
 
 impl<H: Host> Playhead<H> {
@@ -104,6 +118,7 @@ impl<H: Host> Playhead<H> {
         Playhead {
             host,
             selection: Selection::new(),
+            refusals: Refusals::new(),
         }
     }
 
@@ -119,7 +134,13 @@ impl<H: Host> Playhead<H> {
         }
         self.host.publish(next.wire())?;
         self.selection = next;
+        self.refusals.reset();
         Ok(())
+    }
+
+    /// Whether `error` is the first of its cause since the selection last changed: the caller logs exactly then, so a page that asks at every redraw logs once.
+    pub fn first_refusal(&mut self, error: Error) -> bool {
+        self.refusals.first(error)
     }
 
     /// Publish nothing. The same call again sends nothing.
@@ -130,6 +151,7 @@ impl<H: Host> Playhead<H> {
         }
         self.host.publish(next.wire())?;
         self.selection = next;
+        self.refusals.reset();
         Ok(())
     }
 

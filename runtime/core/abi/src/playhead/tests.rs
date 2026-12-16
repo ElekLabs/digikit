@@ -1,6 +1,6 @@
 use super::*;
-use std::vec;
 use std::vec::Vec;
+use std::{format, vec};
 
 #[test]
 fn a_packed_word_reads_back_for_its_track() {
@@ -145,4 +145,52 @@ fn a_track_past_the_word_is_not_selected() {
     let mut s = Selection::new();
     assert!(!s.select(TRACKS));
     assert_eq!(s.selected(), None);
+}
+
+#[test]
+fn a_refusal_is_news_once_for_each_cause_until_the_selection_changes() {
+    let mut p = Playhead::new(Fake::default());
+    assert!(p.first_refusal(Error::NoSource));
+    assert!(
+        !p.first_refusal(Error::NoSource),
+        "the second redraw is quiet"
+    );
+    assert!(p.first_refusal(Error::NotSelected), "another cause is news");
+    p.select(2).unwrap();
+    assert!(
+        p.first_refusal(Error::NoSource),
+        "a new selection starts again"
+    );
+    p.select(2).unwrap();
+    assert!(
+        !p.first_refusal(Error::NoSource),
+        "the same selection again does not"
+    );
+}
+
+/// The peer voices build the word in C (`dk_playhead_pack`, sdk/include/dk/host/playhead.h). The numbers of that header are the layout of `pack`, and the vector below is asserted by the host test of SHOT's peer voice
+/// (the host test of a peer voice, `peer-frame-host.c`) against the C function.
+#[test]
+fn the_c_header_of_the_peer_voices_names_the_layout_of_pack() {
+    let header = include_str!("../../../../../sdk/include/dk/host/playhead.h");
+    let number = |name: &str| -> u32 {
+        let line = header
+            .lines()
+            .find(|l| l.starts_with(&format!("#define {name} ")))
+            .unwrap_or_else(|| panic!("playhead.h has no {name}"));
+        let text = line
+            .split_whitespace()
+            .nth(2)
+            .unwrap()
+            .trim_end_matches('u');
+        match text.strip_prefix("0x") {
+            Some(hex) => u32::from_str_radix(hex, 16).unwrap(),
+            None => text.parse().unwrap(),
+        }
+    };
+    assert_eq!(number("DK_PLAYHEAD_ACTIVE"), ACTIVE);
+    assert_eq!(number("DK_PLAYHEAD_TRACK_SHIFT"), TRACK_SHIFT);
+    assert_eq!(number("DK_PLAYHEAD_TRACKS"), TRACKS);
+    assert_eq!(number("DK_PLAYHEAD_FRAME_MAX"), FRAME_MAX);
+    assert_eq!(pack(5, 123_456), 0xa801_e240);
 }
