@@ -179,6 +179,7 @@ fn client(stream: UnixStream, dispatcher: Dispatcher) {
         return;
     };
     let writer = Arc::new(Mutex::new(stream));
+    let mut hold = MirrorHold::default();
     for line in BufReader::new(read_half).lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -188,7 +189,16 @@ fn client(stream: UnixStream, dispatcher: Dispatcher) {
             Ok(request) if request.method == "events.subscribe" => {
                 subscribe(&dispatcher, &writer, request)
             }
-            Ok(request) => dispatcher.handle_request(request),
+            Ok(request) => {
+                let asked = hold.asked(&request.method, &request.params);
+                let response = dispatcher.handle_request(request);
+                if let (Some(held), Some(r)) = (asked, &response)
+                    && r.get("error").is_none()
+                {
+                    hold.set(held);
+                }
+                response
+            }
             Err(response) => Some(response),
         };
         if let Some(response) = response
@@ -197,6 +207,10 @@ fn client(stream: UnixStream, dispatcher: Dispatcher) {
             break;
         }
     }
+    // The client is gone (closed, or crashed): the card mirror's hold it set is not left behind.
+    hold.release(|method, params| {
+        let _ = dispatcher.handle().call(method, params);
+    });
 }
 
 /// `events.subscribe {kinds?}`: answer, then push every matching event on this
@@ -238,3 +252,36 @@ fn subscribe(
         Err(e) => error_response(id, &RpcError::new(code::IO, e.to_string())),
     })
 }
+
+/// The `card.mirror_hold` a connection has set: released when the connection ends, so a test client that crashes does not leave
+/// the app's mirror held.
+#[derive(Default)]
+struct MirrorHold {
+    held: bool,
+}
+
+impl MirrorHold {
+    /// The hold a request asks for, if it is `card.mirror_hold {hold: bool}`.
+    fn asked(&self, method: &str, params: &Value) -> Option<bool> {
+        if method == "card.mirror_hold" {
+            params.get("hold").and_then(Value::as_bool)
+        } else {
+            None
+        }
+    }
+
+    /// The request was answered without an error.
+    fn set(&mut self, held: bool) {
+        self.held = held;
+    }
+
+    /// The connection ends: release the hold this client left.
+    fn release(&mut self, call: impl FnOnce(&str, Value)) {
+        if std::mem::take(&mut self.held) {
+            call("card.mirror_hold", json!({"hold": false}));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

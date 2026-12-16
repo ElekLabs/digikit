@@ -75,6 +75,48 @@ test('a daemon that never answers a poll trips after the unanswered limit, not b
   expect(dog.tripped).toMatch(/no reply to 18 status polls in a row/);
 });
 
+test('a daemon that never answers but burns CPU is not closed; one whose CPU time stands still is', async () => {
+  let cpu = 0;
+  let spinning = true;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = { status: () => new Promise(() => {}), close, daemonPid: () => 42 };
+  const dog = startNoProgressWatchdog(session, {
+    ...options,
+    cpuTime: async () => String(spinning ? cpu++ : cpu),
+  });
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(close).not.toHaveBeenCalled();
+  spinning = false;
+  await vi.advanceTimersByTimeAsync(100_000);
+  expect(dog.tripped).toMatch(/no reply to 18 status polls/);
+});
+
+test('a daemon that burns CPU but never answers is closed after the absolute silent limit', async () => {
+  let cpu = 0;
+  const close = vi.fn(async () => {});
+  const session: WatchedSession = { status: () => new Promise(() => {}), close, daemonPid: () => 42 };
+  const dog = startNoProgressWatchdog(session, { ...options, silentMs: 600_000, cpuTime: async () => String(cpu++) });
+  await vi.advanceTimersByTimeAsync(590_000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(dog.tripped).toMatch(/whatever the daemon's CPU time did/);
+});
+
+test('a slow reply resets the absolute silent count', async () => {
+  let n = 0;
+  const close = vi.fn(async () => {});
+  // each poll is answered after 45 s (nine polls late), under the 100 s silent limit
+  const session: WatchedSession = {
+    status: () => new Promise((resolve) => setTimeout(() => resolve(free(++n)), 45_000)),
+    close,
+    daemonPid: () => 42,
+  };
+  let cpu = 0;
+  startNoProgressWatchdog(session, { ...options, silentMs: 100_000, cpuTime: async () => String(cpu++) });
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(close).not.toHaveBeenCalled();
+});
+
 test('the unanswered limit is larger than the stalled limit by default', async () => {
   const close = vi.fn(async () => {});
   const session: WatchedSession = { status: () => new Promise(() => {}), close };
