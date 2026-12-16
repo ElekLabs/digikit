@@ -2,7 +2,8 @@
 // meaning into the words; this file does, for the two services a host knows: `machines` (five words) and `fx` (one word per effect row). The fixture
 // tests/fixtures/protocol/modules-reply.json is written by the runtime's encoder test and read by every decoder (here and tools/device/dkupload.py).
 import { CAP, PROVIDER_MAX, REC_CEIL, SERVICE_RECORD_BASE } from './gen_proto.ts';
-import { DkError, type DkEffectRow, type DkModule, type DkService } from './dkupload-core.ts';
+import type { DkEffectRow, DkModule, DkService } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 
 /** What a host says when the device's MODULES records end at `dsp_len` (a runtime before 0.13.0 does not set the `MODULE_SECTIONS` capability). */
 export const OLD_MODULES = 'Update the firmware: this runtime lists modules in an older layout';
