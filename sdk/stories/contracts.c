@@ -20,6 +20,7 @@ const dk_story *dk_story_contracts(unsigned *count)
             dk_stories_components_side_panel_contract,
             dk_stories_components_title_bar_contract,
             dk_stories_components_value_bar_contract,
+            dk_stories_components_waveform_contract,
             dk_stories_widgets_choice_icon_contract,
             dk_stories_widgets_encoder_contract,
             dk_stories_widgets_indicator_contract,

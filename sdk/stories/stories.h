@@ -11,6 +11,11 @@ void dk_story_value_bars(const dk_canvas *c, const uint32_t values[DK_STORY_VALU
 void dk_story_choice_family(const char *const ids[DK_STORY_CHOICE_OPTIONS],
                             const dk_glyph *out[DK_STORY_CHOICE_OPTIONS]);
 
+/* The waveform stories' shared box (95 x 31 centred on the page) and test audio: the overview is a burst, `loud` is full scale in every bin. */
+enum { DK_STORY_WAVE_BINS = 512 };
+dk_sub_canvas dk_story_waveform_box(const dk_canvas *c);
+void dk_story_waveform_peaks(dk_sample_peak out[DK_STORY_WAVE_BINS], int loud);
+
 const dk_story *dk_stories_text(unsigned *count);
 const dk_story *dk_stories_widgets_encoder(unsigned *count);
 const dk_story *dk_stories_widgets_level(unsigned *count);
@@ -25,6 +30,7 @@ const dk_story *dk_stories_components_check_list(unsigned *count);
 const dk_story *dk_stories_components_search_bar(unsigned *count);
 const dk_story *dk_stories_components_side_panel(unsigned *count);
 const dk_story *dk_stories_components_selection_row(unsigned *count);
+const dk_story *dk_stories_components_waveform(unsigned *count);
 const dk_story *dk_stories_components_hint_strip(unsigned *count);
 const dk_story *dk_stories_components_page_dots(unsigned *count);
 const dk_story *dk_stories_components_value_bar(unsigned *count);
@@ -49,6 +55,7 @@ const dk_story *dk_stories_components_selection_row_contract(unsigned *count);
 const dk_story *dk_stories_components_side_panel_contract(unsigned *count);
 const dk_story *dk_stories_components_title_bar_contract(unsigned *count);
 const dk_story *dk_stories_components_value_bar_contract(unsigned *count);
+const dk_story *dk_stories_components_waveform_contract(unsigned *count);
 const dk_story *dk_stories_widgets_choice_icon_contract(unsigned *count);
 const dk_story *dk_stories_widgets_encoder_contract(unsigned *count);
 const dk_story *dk_stories_widgets_indicator_contract(unsigned *count);

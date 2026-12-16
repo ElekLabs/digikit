@@ -29,6 +29,7 @@ sources = [
   "../../../../sdk/stories/components/side_panel.contract.c",
   "../../../../sdk/stories/components/title_bar.contract.c",
   "../../../../sdk/stories/components/value_bar.contract.c",
+  "../../../../sdk/stories/components/waveform.contract.c",
   "../../../../sdk/stories/contracts.c",
   "../../../../sdk/stories/run.c",
   "../../../../sdk/stories/widgets/choice_icon.contract.c",

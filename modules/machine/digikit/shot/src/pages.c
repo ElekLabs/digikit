@@ -3,12 +3,15 @@
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/split.h>
+#include <dk/ui/components/waveform.h>
 #include <dk/platform/sample_viewport.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
 enum {
+    PLOT_TOP = 6, /* the plot box: 95 x 31 from row 6 (the waveform component draws only in it) */
+    PLOT_H = 31,
     LABEL_ROW =
         47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
     PLOT_GAP = 1,
@@ -176,10 +179,11 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 1);
+    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
     uint32_t real = ready == 0 ? info.frames : 0;
     uint32_t frames =
         real ? real : 127; /* no sample: a normalized region with markers and the zero line */
-    dk_sample_view_rect plot = {0, 6, PLOT_WIDTH - 1, 36};
+    dk_sub_canvas plot = dk_canvas_sub(c, 0, PLOT_TOP, (int32_t)PLOT_WIDTH, PLOT_H);
     unsigned bins = 0;
     const dk_sample_peak *peaks = ready == 0 ? sample_view_peaks(&shot_samples, &bins) : 0;
     /* The markers are frames of the whole stored word, so a fine word (a click of a zoomed knob) moves them. Entering the page (after page 1 was drawn) makes START the active
@@ -210,8 +214,28 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     /* Exact window not ready: keep drawing the last ready one (rescaled) where it covers the viewport. */
     if (real && !window)
         prev = sample_view_last_window(&shot_samples, slot, info.token, &pfirst, &pspan, &pcols);
-    dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
-                               pfirst, pspan, pcols, start_frame, end_frame, 2048);
+    dk_waveform_view wave = {0};
+    /* No sample and a sample still loading draw no peaks (never a transient answer as data); a backing that cannot serve a window says so, until a window answers. */
+    wave.status = sample_visual(ready, status) == DK_SLOT_LOADING ? DK_WAVEFORM_LOADING
+                  : ready                                         ? DK_WAVEFORM_EMPTY
+                  : needs_window && !window && sample_view_window_failed(&shot_samples)
+                      ? DK_WAVEFORM_NO_DETAIL
+                      : DK_WAVEFORM_READY;
+    wave.frames = frames;
+    wave.first = first;
+    wave.span = span;
+    wave.start_frame = start_frame;
+    wave.end_frame = end_frame;
+    wave.active = view.end_active ? DK_WAVEFORM_END : DK_WAVEFORM_START;
+    wave.overview = peaks;
+    wave.bins = bins;
+    wave.window = window;
+    wave.window_cols = count;
+    wave.held = prev;
+    wave.held_first = pfirst;
+    wave.held_span = pspan;
+    wave.held_cols = pcols;
+    dk_waveform_draw(&plot.canvas, &wave, 0);
     region_values(c, f, view.end_active);
     {
         /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
@@ -219,14 +243,7 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
         dk_sub_canvas part[2];
         dk_layout_rows_sized(c, 2, PLOT_GAP, sizes, part);
         dk_sub_canvas zoom_box = dk_canvas_sub(&part[1].canvas, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
-        /* A backing that cannot serve a window (a missing implementation, logged by the samples service) says so in the readout's place instead of drawing a flat line. */
-        if (needs_window && sample_view_window_failed(&shot_samples)) {
-            const dk_canvas *z = &zoom_box.canvas;
-            z->text(z, (ZOOM_W - z->text_width(z, "NO DETAIL")) / 2, (ZOOM_ROWS - 6) / 2,
-                    "NO DETAIL");
-        } else {
-            dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
-        }
+        dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
     }
 }
 

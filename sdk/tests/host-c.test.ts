@@ -33,8 +33,8 @@ it('lays out boxes by splitting, insetting, anchoring and the stock layouts, and
   runHostC('sdk/tests/ui/layout.c');
 }, 40_000);
 
-it('draws and clips the sample view', () => {
-  runHostC('sdk/tests/sample/view.c');
+it('draws the waveform and its marks inside the box', () => {
+  runHostC('sdk/tests/ui/waveform.c');
 }, 40_000);
 
 it('reads and writes big-endian 32-bit fields', () => {

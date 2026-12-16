@@ -10,6 +10,7 @@
 #include <dk/ui/metrics/page_dots.h>
 #include <dk/ui/metrics/slot.h>
 #include <dk/ui/metrics/value_bar.h>
+#include <dk/ui/metrics/waveform.h>
 #include <dk/ui/metrics/zoom.h>
 #include <dk/ui/metrics/knob_grid.h>
 #include <dk/ui/metrics/scrollbar.h>
@@ -32,6 +33,7 @@
 #include <dk/ui/components/search_bar.h>
 #include <dk/ui/components/selection_row.h>
 #include <dk/ui/components/side_panel.h>
+#include <dk/ui/components/waveform.h>
 #include <dk/ui/components/title_bar.h>
 #include <dk/ui/components/value_bar.h>
 #include <dk/ui/layout/align.h>

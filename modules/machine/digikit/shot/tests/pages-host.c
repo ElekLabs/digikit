@@ -1,14 +1,16 @@
 /* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom readout. */
 #include <assert.h>
+#include <stdio.h>
 #include <stddef.h>
 #include <string.h>
 #include <dk_glyphs.h>
+#include <dk/ui/metrics/font_metrics.h>
 #include "shot.h"
 
 sample_view shot_samples;
 
 static unsigned queries, current_token = 1;
-static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
+static int current_state = DK_SAMPLE_READY, available, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
@@ -76,9 +78,33 @@ int32_t dk_sample_pool_peaks_window(dk_sample_pool *pool, uint32_t i, uint32_t t
     }
     return (int32_t)columns;
 }
+/* The rectangles of the texts and glyphs drawn while `record` is set (the overlap checks at the end): the real font's advance of each character (the glyph and its spacing), the widest a text can be. */
+static int record, real_font;
+typedef struct {
+    int x, y, w, h;
+    char name[16];
+} rect_t;
+static rect_t rects[16];
+static unsigned rect_count;
+static int advance_width(const char *s)
+{
+    int w = 0;
+    for (; *s; s++)
+        w += dk_font_char_width(0, *s) + DK_FONT_SMALL_SPACING;
+    return w;
+}
+static void note_rect(int x, int y, int w, int h, const char *name)
+{
+    assert(rect_count < sizeof rects / sizeof rects[0]);
+    rects[rect_count] = (rect_t){x, y, w, h, ""};
+    strncpy(rects[rect_count].name, name, sizeof rects[0].name - 1);
+    rect_count++;
+}
 static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
     (void)self;
+    if (record)
+        note_rect(x, y, advance_width(s), 6, s);
     if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
             assert(x == 5);
@@ -103,6 +129,8 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 static int32_t text_width(const dk_canvas *self, const char *s)
 {
     (void)self;
+    if (real_font)
+        return advance_width(s);
     return (int32_t)strlen(s) * 4;
 }
 static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
@@ -134,9 +162,8 @@ static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uin
                  int32_t y)
 {
     (void)self;
-    (void)h;
-    (void)x;
-    (void)y;
+    if (record)
+        note_rect(x, y, (int)w, (int)h, "glyph");
     /* a sub canvas draws a glyph through `blit`; the tune glyph is the only one 17 wide */
     if (w == 17)
         tune_column = columns[0] >> 20;
@@ -150,8 +177,6 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
         for (int x = a; x <= c; x++)
             if (x >= 0 && x < 107 && y >= 0 && y < 53)
                 bitmap[y][x] = color != 0;
-    if (a == 0 && b == 21 && c == 94 && d == 21)
-        center_lines++;
 }
 
 static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
@@ -168,6 +193,34 @@ static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_
     rect(self, a, d, c, d, color);
     rect(self, a, b, a, d, color);
     rect(self, c, b, c, d, color);
+}
+
+/* Whether two rectangles share a pixel. */
+static int meets(const rect_t *a, const rect_t *b)
+{
+    return a->x < b->x + b->w && b->x < a->x + a->w && a->y < b->y + b->h && b->y < a->y + a->h;
+}
+/* One draw of the range page: its texts and glyphs must not meet each other (labels, values, the zoom readout and NO DETAIL), and the text inside the plot must lie in the plot's box. */
+static void check_no_overlap(const dk_canvas *canvas, const dk_page_state *state, const char *what)
+{
+    rect_count = 0;
+    record = 1;
+    shot_range_draw(canvas, state);
+    record = 0;
+    for (unsigned i = 0; i < rect_count; i++) {
+        assert(rects[i].x >= 0 && rects[i].x + rects[i].w <= 107);
+        if (!strcmp(rects[i].name,
+                    "NO DETAIL")) /* inside the plot's box, rows 6..36 and columns 0..94 */
+            assert(rects[i].y >= 6 && rects[i].y + rects[i].h <= 37 &&
+                   rects[i].x + rects[i].w <= 95);
+        for (unsigned j = i + 1; j < rect_count; j++)
+            if (meets(&rects[i], &rects[j])) {
+                fprintf(stderr, "%s: %s (%d,%d,%d) meets %s (%d,%d,%d)\n", what, rects[i].name,
+                        rects[i].x, rects[i].y, rects[i].w, rects[j].name, rects[j].x, rects[j].y,
+                        rects[j].w);
+                assert(0);
+            }
+    }
 }
 
 int main(void)
@@ -199,7 +252,7 @@ int main(void)
     range_draw = 1;
     shot_range_draw(&canvas, &f);
     shot_range_draw(&canvas, &f);
-    assert(queries == 1 && center_lines == 2);
+    assert(queries == 1 && bitmap[21][50] == 1); /* no peaks: the zero line */
     /* Values are centred on the labels (canvas 15.5 and 93.5): "0" is 4 wide, "127" is 13 wide. */
     assert(start_x == 14 && end_x == 87);
     /* Wide origin x17 preserves global E/H value positions x33/x105. */
@@ -257,9 +310,9 @@ int main(void)
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
     range_draw = 1;
-    /* Draws without peaks show a centre line; the two-digit draw above adds one to the count. */
+    /* The last draw had no sample (UNUSED): the zero line and no peaks. */
     assert(empty == 0 && sample_view_peaks(&shot_samples, &bins) == 0 && bins == 0 &&
-           center_lines == 8);
+           bitmap[21][50] == 1);
     current_state = DK_SAMPLE_READY;
     current_token = 4;
     shot_range_draw(&canvas, &f);
@@ -461,5 +514,40 @@ int main(void)
     shot_range_draw(&canvas, &f);
     shot_range_draw(&canvas, &f);
     assert(queries == before + 4);
+    /* Values, labels and the zoom readout do not meet at any value or zoom, with the real font's widest advance: every START and END from 0 to 127 (the widest is 127), then every zoom step up to the largest readout (xMAX), on a track of its own. */
+    real_font = 1;
+    current_state = DK_SAMPLE_READY;
+    available = 1;
+    current_token = 30;
+    dk_page_state z = f;
+    z.track = 5;
+    z.word_values[SHOT_P_START] = 0;
+    z.word_values[SHOT_P_END] = 127 << 8;
+    for (unsigned a = 0; a < 128; a += (a < 12 || a > 120) ? 1 : 7)
+        for (unsigned b = 0; b < 128; b += (b < 12 || b > 120) ? 1 : 7) {
+            z.word_values[SHOT_P_START] = (int32_t)(a << 8);
+            z.word_values[SHOT_P_END] = (int32_t)(b << 8);
+            check_no_overlap(&canvas, &z, "values");
+        }
+    z.word_values[SHOT_P_START] = 127 << 8;
+    z.word_values[SHOT_P_END] = 127 << 8;
+    event.kind = DK_INPUT_ENCODER;
+    event.control = 0;
+    event.delta = 1;
+    for (unsigned step = 0; step < 200; step++) {
+        shot_range_input(&event, &z);
+        check_no_overlap(&canvas, &z, "zoom");
+    }
+    /* NO DETAIL, at the deepest zoom the backing has no window for: inside the plot, away from the labels. */
+    window_fail = 1;
+    rect_count = 0;
+    record = 1;
+    no_detail = 0;
+    shot_range_draw(&canvas, &z);
+    record = 0;
+    assert(no_detail == 1);
+    check_no_overlap(&canvas, &z, "no detail");
+    window_fail = 0;
+    real_font = 0;
     return 0;
 }
