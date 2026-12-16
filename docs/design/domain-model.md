@@ -1098,7 +1098,7 @@ One open step per lane (`tools/devtools/lane.sh NAME [BASE]`), pruned when merge
 | Signal chain (`dkchain`) | The owner of Route and placement; fx adopts it in P3 and P4 (F5). `Attachment` is the Instance's route state |
 | FX host model | Roles and value kinds in the fx service; the layout owner joins its step 1 (F4); the parameter model is shared with machines (F6) |
 | Sequencer change | Overlay only is the owned-versus-view rule (decision 5). 12.8: the device page is the editor and mantra's per-track settings stay its own keys; 12.9: the generator convention, one producer shape; 12.10: bake needs the service-surface rule, as a soft import |
-| Shortcuts (8.8b, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17 [open], not on this branch); modules offer actions through header items (step 2b); default key bindings give a SOFT need on `shortcuts`; the action kind is "command" (glossary) |
+| Shortcuts (8.8b, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17 [open], not on this branch); modules offer actions through exported tables (step 2b); default key bindings give a SOFT need on `shortcuts`; the action kind is "command" (glossary) |
 | Design system | The UI layer above the domain; no domain type enters components. Machines own and generate machine pages (phase 5): Composition stays a named part |
 | Extension model | Record kinds with one owner (A3) |
 
