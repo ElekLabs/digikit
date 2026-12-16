@@ -101,7 +101,7 @@ Six pure behaviours, each `(state, event) -> action`, with the verified correcti
 
 Stays the firmware's: the stock windows themselves (`dk_ui_confirm`, `dk_ui_choice(_at)`, `dk_ui_message`, `dk_ui_toast`, `dk_ui_text_input`), repeat, hold, double and tap stamping, chord memory, encoder batching. The pure behaviours serve module-drawn views that need the same feel.
 
-**Plug-in seam (agreed).** The encoder feel lives in the crate `packages/dkinteraction` (`EncoderFeel::turn` / `tick`, `FeelParams`, `RowFeelState`), wired into the machines service by the #1126 follow-up.
+**Plug-in seam.** The encoder feel lives in the crate `packages/dkcontrols` (`KnobMotion::turn` / `settle`, with the class parts `TurnStep` and the count factors `TurnCurve`), wired into the machines service by #1213.
 
 ## 8. Manual cross-check
 
