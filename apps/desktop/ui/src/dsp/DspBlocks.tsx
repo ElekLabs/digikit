@@ -29,6 +29,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
         </span>
       </header>
       <Show when={ranked().length} fallback={<p class="dsp-blocks-empty">No active DSP dispatch slots</p>}>
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table scrolls in this region: keyboard users scroll it only if it takes focus */}
         <div class="dsp-blocks-scroll" role="region" aria-label="Ranked dispatch slots" tabIndex={0}>
           <table
             class="dsp-blocks-table"

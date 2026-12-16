@@ -64,6 +64,7 @@ function Panel(props: { id: string }): JSX.Element {
           )}
         </For>
       </ul>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a long source text scrolls in this block: keyboard users scroll it only if it takes focus */}
       <pre class="sourcetext" tabindex={0} aria-label={path()}>
         {text.loading ? 'Loading…' : text()}
       </pre>

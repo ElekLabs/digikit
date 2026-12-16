@@ -59,7 +59,7 @@
         "jsx-a11y/role-has-required-aria-props": "error",
         "jsx-a11y/media-has-caption": "error",
         "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
-        "jsx-a11y/no-noninteractive-tabindex": "off",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
         "jsx-a11y/no-noninteractive-element-interactions": "off",
         "jsx-a11y/prefer-tag-over-role": "off"
       }
