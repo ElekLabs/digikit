@@ -4,8 +4,18 @@
 
 enum { CHECK_ROWS = 4 };
 
-/* the settings style: a check list in the stock settings bar (82 columns, rounded), through the layout */
+/* the stock compact style (the default): checked and unchecked rows, one selected; the unchecked keep the indent */
 static void check_list_showcase(const dk_canvas *c)
+{
+    static const char *names[CHECK_ROWS] = {"ALL", "KICK", "SNARE", "HAT"};
+    static const int checked[CHECK_ROWS] = {0, 1, 0, 1};
+    dk_sub_canvas row[CHECK_ROWS];
+    dk_layout_list_rows(c, DK_LIST_COMPACT_PITCH, CHECK_ROWS, row);
+    for (unsigned i = 0; i < CHECK_ROWS; i++)
+        dk_check_list_draw(&row[i].canvas, checked[i], names[i], i == 2, 0);
+}
+/* digikit's choice, not the stock list: a check list in the stock settings bar (82 columns, rounded), through the layout */
+static void check_list_settings(const dk_canvas *c)
 {
     static const char *names[CHECK_ROWS] = {"MACHINE", "EFFECT", "TOOL", "SERVICE"};
     static const int checked[CHECK_ROWS] = {1, 0, 1, 0};
@@ -16,16 +26,6 @@ static void check_list_showcase(const dk_canvas *c)
     dk_layout_list_rows(&bar.canvas, settings.pitch, CHECK_ROWS, row);
     for (unsigned i = 0; i < CHECK_ROWS; i++)
         dk_check_list_draw(&row[i].canvas, checked[i], names[i], i == 1, &settings);
-}
-/* the stock compact style (the default): checked and unchecked rows, one selected; the unchecked keep the indent */
-static void check_list_compact(const dk_canvas *c)
-{
-    static const char *names[CHECK_ROWS] = {"ALL", "KICK", "SNARE", "HAT"};
-    static const int checked[CHECK_ROWS] = {0, 1, 0, 1};
-    dk_sub_canvas row[CHECK_ROWS];
-    dk_layout_list_rows(c, DK_LIST_COMPACT_PITCH, CHECK_ROWS, row);
-    for (unsigned i = 0; i < CHECK_ROWS; i++)
-        dk_check_list_draw(&row[i].canvas, checked[i], names[i], i == 2, 0);
 }
 /* every row checked, the first selected: a dark mark on the lit bar */
 static void check_list_all(const dk_canvas *c)
@@ -55,16 +55,16 @@ static void check_list_long(const dk_canvas *c)
 
 static const dk_story check_list_stories[] = {
     {"check-list-showcase", check_list_showcase, 0,
-     "a check list in the stock settings style: the mark 4 columns wide, the text after it; the second row is selected (finding 207 section 2)",
-     DK_STORY_SCREEN},
-    {"check-list-compact", check_list_compact, 0,
      "the stock compact check list (the default): checked rows draw the mark, unchecked ones keep its indent",
-     DK_STORY_SCREEN},
+     DK_STORY_PAGE},
+    {"check-list-settings", check_list_settings, 0,
+     "digikit's choice, not the stock list: the check list in the settings bar style (82 columns, rounded), the second row selected (finding 207 section 2)",
+     DK_STORY_PAGE},
     {"check-list-all", check_list_all, 0,
-     "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_SCREEN},
-    {"check-list-none", check_list_none, 0, "no row checked: the indent only", DK_STORY_SCREEN},
+     "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_PAGE},
+    {"check-list-none", check_list_none, 0, "no row checked: the indent only", DK_STORY_PAGE},
     {"check-list-long", check_list_long, 0, "a text too long for the row is cut at the box's edge",
-     DK_STORY_SCREEN},
+     DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_check_list(unsigned *count)

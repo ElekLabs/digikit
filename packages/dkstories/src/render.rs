@@ -3,11 +3,11 @@ use crate::c_canvas::run;
 use crate::font::Fonts;
 use crate::image::Image;
 use crate::screen::Screen;
-use crate::screen_canvas::ScreenCanvas;
 use crate::story::Draw as StoryDraw;
 use crate::surface::HostSurface;
 use dkrt_svc_machines::native_page::{
     draw_page, Canvas, Clipped, Content, Draw, InputEvent, NativePage, PageTable, State, View,
+    HEIGHT, WIDE_WIDTH,
 };
 
 /// The view of the page: the first page of machine type 3, track 0.
@@ -50,7 +50,42 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
     fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
 }
 
-/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas. A `screen` story draws on the whole screen (`screen_canvas.rs`), any other on the machines page canvas.
+/// A screen story: the production canvas over a surface of the screen's size (at most 64 rows), read back as an image. Rows count from the bottom in the plane.
+fn render_screen(
+    story: StoryDraw,
+    fonts: &Fonts,
+    width: usize,
+    height: usize,
+) -> Result<(Image, u64), String> {
+    if height > 64 {
+        return Err(format!(
+            "a screen of {height} rows has no plane here (64 at most)"
+        ));
+    }
+    let mut plane = vec![0u32; 2 * width];
+    // SAFETY: `plane` is alive and in place until the image is read, past the surface
+    let mut surface =
+        unsafe { HostSurface::new(plane.as_mut_ptr(), width as i32, height as i32, fonts) };
+    let mut canvas = Canvas::screen(&mut surface, width as u32, height as u32);
+    let clipped = run(&mut canvas, |page, cut| story.run(page, cut));
+    let mut pixels = vec![0u8; width * height];
+    for y in 0..height {
+        let row = height - 1 - y;
+        for x in 0..width {
+            pixels[y * width + x] = (plane[2 * x + row / 32] >> (31 - row % 32) & 1) as u8;
+        }
+    }
+    Ok((
+        Image {
+            width,
+            height,
+            pixels,
+        },
+        clipped,
+    ))
+}
+
+/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas. A `screen` story draws on the whole screen (the same production canvas over a surface of the screen's size), any other on the machines page canvas.
 pub fn render(
     story: StoryDraw,
     screen: bool,
@@ -59,9 +94,7 @@ pub fn render(
     height: usize,
 ) -> Result<(Image, u64), String> {
     if screen {
-        let mut canvas = ScreenCanvas::new(width, height, fonts);
-        let clipped = run(&mut canvas, |page, cut| story.run(page, cut));
-        return Ok((canvas.into_image(), clipped));
+        return render_screen(story, fonts, width, height);
     }
     let mut table = PageTable::new(0);
     let bindings = [[0u32; 3]; 8];
@@ -88,7 +121,7 @@ pub fn render(
     let mut clipped = Box::new(Clipped::empty());
     let [plane0, _] = clipped.plane_ptrs();
     // SAFETY: the planes belong to `clipped`, which is boxed and outlives the surface
-    let mut surface = unsafe { HostSurface::new(plane0, fonts) };
+    let mut surface = unsafe { HostSurface::new(plane0, WIDE_WIDTH as i32, HEIGHT, fonts) };
     let mut screen = Screen::new(width, height);
     let mut content = StoryContent { story, clipped: 0 };
     let drawn = draw_page(

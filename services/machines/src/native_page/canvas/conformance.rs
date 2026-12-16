@@ -1,6 +1,6 @@
 //! The canvas contract on the machine page provider: the cases of sdk/tests/canvas/cases.txt (calls, exact pixels), through the page `Canvas` over a fake of the firmware's drawing
 //! calls that keeps the pixels. The tool-screen provider runs the same file (runtime/platform/ui/host/tests/canvas_conformance.rs).
-use super::{Canvas, HEIGHT, MASK_WORDS};
+use super::{Canvas, HEIGHT};
 use crate::native_page::{CCanvas, Surface, FONT_LARGE};
 use dkrt_svc_bitmap::glyph::{Blit, Shape, Stock as GlyphStock, KIND_STATIC};
 use std::ffi::{c_int, CString};
@@ -205,9 +205,8 @@ impl Target for ViaC {
 /// image, which only the ColdFire has).
 fn run(case: &Case) -> Result<Vec<String>, String> {
     let mut px = Pixels::new();
-    let mut mask = [0u32; MASK_WORDS];
     {
-        let mut c = Canvas::new(&mut px, WIDTH as u32, false, &mut mask);
+        let mut c = Canvas::new(&mut px, WIDTH as u32, None);
         if case.ops.iter().any(|op| op[0] == "sub") {
             let root = CCanvas::new(&mut c);
             unsafe { sd_begin(root.as_ptr()) };

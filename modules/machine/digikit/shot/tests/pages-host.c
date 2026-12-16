@@ -12,6 +12,12 @@ static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
+uint32_t dk_stub_columns[DK_STUB_TUNE_FRAMES * 17];
+static void dk_stub_columns_init(void)
+{
+    for (uint32_t i = 0; i < DK_STUB_TUNE_FRAMES; i++)
+        dk_stub_columns[i * 17] = (i + 1) << 20;
+}
 static uint32_t
     tune_column; /* the first column of the last 17 wide blit: frame + 1 in bits 20 and up (the stub tune glyph) */
 
@@ -159,9 +165,10 @@ static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_
 
 int main(void)
 {
-    (void)
-        dk_glyph_play_slot; /* the stub glyphs of the slot and the zoom are read by pages.c only */
+    /* the stub glyphs of the slot and the zoom are read by pages.c only: name them here against the unused-variable warning */
+    (void)dk_glyph_play_slot;
     (void)dk_glyph_play_zoom;
+    dk_stub_columns_init();
     static int pool_token;
     dk_canvas canvas = {.width = 107,
                         .height = 53,
@@ -217,27 +224,23 @@ int main(void)
     /* The range-cell guard covers the range page only: the controls page draws outside it. */
     range_draw = 0;
     shot_controls_draw(&canvas, &f);
-    /* The tune glyph shows (value - 64) * the step the service reports, in eighths of a semitone, as the frame of its 25 frames over -192..192 (frame i of the stub has i + 1 as
-       its first column): one semitone on a stock TUNE slot (step 8) is 8 eighths, frame 13; three units of the module's own knob (step 3) are 3 eighths, frame 12. */
+    /* The page passes the tune widget (value - 64) * the step the service reports, in eighths of a semitone; the stub glyph has a frame for each eighth (frame = eighths + 192, column
+       frame + 1), so the column shows what the page passed, not the widget's frame mapping (the widget's own stories cover that). */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
-    f.word_steps[SHOT_P_PITCH] = 8;
+    f.word_steps[SHOT_P_PITCH] = 8; /* a stock TUNE slot: one semitone is 8 eighths */
     shot_controls_draw(&canvas, &f);
-    assert(tune_column == 14);
-    f.word_steps[SHOT_P_PITCH] = 3;
+    assert(tune_column == 8 + 192 + 1);
+    f.word_steps[SHOT_P_PITCH] = 3; /* the module's own knob: 3 eighths for each unit */
     shot_controls_draw(&canvas, &f);
-    assert(tune_column == 13);
-    /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a value near the top of the module's own knob (step 3, 183 eighths). */
+    assert(tune_column == 3 + 192 + 1);
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(tune_column == 1);
-    f.word_values[SHOT_P_PITCH] = 88 << 8;
-    shot_controls_draw(&canvas, &f);
-    assert(tune_column == 25);
+    assert(tune_column == -24 * 8 + 192 + 1);
     f.word_values[SHOT_P_PITCH] = 125 << 8;
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(tune_column == 24);
+    assert(tune_column == 61 * 3 + 192 + 1);
     /* A service older than machines 0.12.1 sends a state without word_steps (size below sizeof): the page draws nothing, it never reads the missing words. */
     tune_column = 0;
     f.size = offsetof(dk_page_state, word_steps);

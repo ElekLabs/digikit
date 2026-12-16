@@ -6,7 +6,7 @@ use crate::surface::HostSurface;
 use dkrt_svc_machines::native_page::Canvas;
 use std::ffi::{c_char, CStr};
 
-/// What the C table draws on: a canvas that has the calls of the header, the machines page canvas (a page story) or the whole screen (`screen_canvas.rs`, a screen story).
+/// What the C table draws on: a canvas that has the calls of the header, the machines page canvas (a page story) or the whole screen (the same canvas over a screen-sized surface, a screen story).
 pub trait Target {
     fn width(&self) -> u32;
     fn height(&self) -> u32;

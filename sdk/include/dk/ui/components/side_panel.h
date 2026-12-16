@@ -11,6 +11,7 @@
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/components/selection_row.h>
+#include <dk/ui/layout/list_area.h>
 #include <dk/ui/metrics/side_panel.h>
 
 /** The side of the box a panel is on. */
@@ -67,13 +68,14 @@ static inline dk_side_panel_style dk_side_panel_style_stock(void)
 static inline void dk_side_panel_tab(const dk_canvas *c, int32_t at, int32_t inward, int32_t base_x,
                                      int32_t apex_x)
 {
-    int32_t top = DK_PANEL_TAB_CLEAR_TOP,
-            bottom = DK_PANEL_TAB_CLEAR_TOP + DK_PANEL_TAB_CLEAR_ROWS - 1;
+    /* centred in the box height: rows 29..33 on the stock 64 rows (finding 207 section 1) */
+    int32_t top = ((int32_t)c->height - DK_PANEL_TAB_CLEAR_ROWS) / 2,
+            bottom = top + DK_PANEL_TAB_CLEAR_ROWS - 1;
     c->fill_rect(c, at, top, at, bottom, 0);
     c->fill_rect(c, at + inward, top, at + inward, bottom, 0);
-    c->fill_rect(c, base_x, DK_PANEL_TAB_BASE_TOP, base_x,
-                 DK_PANEL_TAB_BASE_TOP + DK_PANEL_TAB_BASE_ROWS - 1, 1);
-    c->fill_rect(c, apex_x, DK_PANEL_TAB_APEX_ROW, apex_x, DK_PANEL_TAB_APEX_ROW, 1);
+    c->fill_rect(c, base_x, top + DK_PANEL_TAB_BASE_ROW, base_x,
+                 top + DK_PANEL_TAB_BASE_ROW + DK_PANEL_TAB_BASE_ROWS - 1, 1);
+    c->fill_rect(c, apex_x, top + DK_PANEL_TAB_APEX_ROW, apex_x, top + DK_PANEL_TAB_APEX_ROW, 1);
 }
 
 /**
@@ -108,6 +110,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
 {
     dk_side_panel_style stock;
     int32_t w, h, pw, x0, bar, rows, in, sep, left;
+    dk_sub_canvas panel, list, strip;
     uint32_t first, shown;
     if (!c || !view || !c->fill_rect || !c->text || c->width < 1)
         return;
@@ -136,7 +139,11 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
     dk_side_panel_tab(c, sep, left ? 1 : -1, sep, sep + (left ? 1 : -1));
     rows = style->row.pitch > 0 ? h / style->row.pitch : 0;
     bar = view->count > (uint32_t)rows;
-    in = pw - (bar ? DK_LIST_SCROLL_W + DK_LIST_SCROLL_GAP : 0);
+    panel = dk_canvas_sub(c, x0, 0, pw, h);
+    list = panel;
+    if (bar)
+        dk_layout_list_area_w(&panel.canvas, style->scrollbar.width, &list, &strip);
+    in = (int32_t)list.canvas.width;
     first = view->first;
     if (bar && first > view->count - (uint32_t)rows)
         first = view->count - (uint32_t)rows;
@@ -157,8 +164,6 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
             dk_selection_row_draw(&row.canvas, 0, fit, sel, &style->row);
     }
     if (bar) {
-        dk_sub_canvas strip =
-            dk_canvas_sub(c, x0 + pw - style->scrollbar.width, 0, style->scrollbar.width, h);
         dk_scrollbar_draw(&strip.canvas, first, (uint32_t)rows, view->count, &style->scrollbar);
     }
 }

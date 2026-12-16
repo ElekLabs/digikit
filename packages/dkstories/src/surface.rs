@@ -1,23 +1,31 @@
 //! The host `Surface`: what the firmware's draw routines do to the page bitmap, over plane 0 of the clipped bitmap, with the digikit font in place of the ROM fonts.
 use crate::font::{Font, Fonts};
 use dkrt_svc_bitmap::glyph::{Blit, Stock as GlyphStock};
-use dkrt_svc_machines::native_page::{Surface, FONT_LARGE, HEIGHT, WIDE_WIDTH};
+use dkrt_svc_machines::native_page::{Surface, FONT_LARGE};
 
-/// Plane 0 of a `Clipped` held by raw pointer, as the firmware's bitmap points at the planes; the owner keeps the `Clipped` alive and in place.
+/// A `width` x `height` plane of two words a column (at most 64 rows), held by raw pointer, as the firmware's bitmap points at the planes: plane 0 of a `Clipped` for a page, a buffer of
+/// the screen's size for a screen story; the owner keeps it alive and in place.
 pub struct HostSurface<'a> {
     plane0: *mut u32,
+    width: i32,
+    height: i32,
     fonts: &'a Fonts,
 }
 
 impl<'a> HostSurface<'a> {
     /// # Safety
-    /// `plane0` points at the first plane of a `Clipped` that outlives the surface and does not move.
-    pub unsafe fn new(plane0: *mut u32, fonts: &'a Fonts) -> Self {
-        HostSurface { plane0, fonts }
+    /// `plane0` points at `2 * width` words (`height` at most 64) that outlive the surface and do not move.
+    pub unsafe fn new(plane0: *mut u32, width: i32, height: i32, fonts: &'a Fonts) -> Self {
+        HostSurface {
+            plane0,
+            width,
+            height,
+            fonts,
+        }
     }
     /// `row` counts from the bottom.
     fn put(&mut self, x: i32, row: i32, on: bool) {
-        if !(0..WIDE_WIDTH as i32).contains(&x) || !(0..HEIGHT).contains(&row) {
+        if !(0..self.width).contains(&x) || !(0..self.height).contains(&row) {
             return;
         }
         let word = 2 * x as usize + row as usize / 32;
@@ -29,7 +37,7 @@ impl<'a> HostSurface<'a> {
         }
     }
     fn flip(&mut self, x: i32, row: i32) {
-        if !(0..WIDE_WIDTH as i32).contains(&x) || !(0..HEIGHT).contains(&row) {
+        if !(0..self.width).contains(&x) || !(0..self.height).contains(&row) {
             return;
         }
         // SAFETY: as in `put`
