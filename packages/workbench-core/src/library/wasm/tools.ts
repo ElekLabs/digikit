@@ -78,6 +78,8 @@ export interface PatchkitTools {
   pack(
     bundle: {
       ports: never[];
+      /** The `module.toml` texts of the repository's modules: the ids a module may require (`knownManifests` in module-build.ts). */
+      known: string[];
       modules: {
         manifest: string;
         files: Record<string, string>;

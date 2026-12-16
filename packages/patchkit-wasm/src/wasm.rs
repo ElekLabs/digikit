@@ -21,6 +21,9 @@ struct Bundle {
     /// Device files (`devices/*.toml`): the knob models the typed module sections are lowered with.
     #[serde(default)]
     devices: Vec<String>,
+    /// The `module.toml` texts of the firmware's modules that the bundle does not carry, for the modules a packed module may `requires` (`pack::PackOptions::known_manifests`).
+    #[serde(default)]
+    known: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -471,6 +474,7 @@ pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<(Vec<u8>, St
         device: (!device.is_empty()).then(|| device.to_string()),
         ports: Some(Ok(reg)),
         workbench,
+        known_manifests: parts.known,
         ..Default::default()
     };
     let packed = crate::pack::pack_module(&lib, id, &o)?;

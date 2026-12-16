@@ -819,6 +819,7 @@ plan.json {}",
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
                 workbench: None,
+                known_manifests: vec![],
             };
             let packed = patchkit::pack::pack_module(&lib, id, &opts)?;
             let service = packed.dkm.role == patchkit::dkm::ROLE_SERVICE;
