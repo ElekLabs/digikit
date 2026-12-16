@@ -1,4 +1,5 @@
-import { emulatorRead, readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead } from '@digi/test-support/device';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
 import { expect } from 'vitest';
