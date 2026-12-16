@@ -34,7 +34,7 @@ pub mod test_source;
 pub mod toolchain;
 pub mod wire;
 mod workbench;
-pub use workbench::{Generated, TsFile, generate as workbench_generate};
+pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
 use crate::dko::{Dko, Provenance, provenance_path};
 use crate::error::*;
@@ -181,7 +181,7 @@ impl ModuleToml {
         workbench::Header::read(root, moddir, self.id(), self.module.name.as_deref())
     }
 
-    /// The object that takes the generated query and glyph sources: the first ColdFire object with a C source (two would define it twice).
+    /// The object that takes the generated query, generator and glyph sources: the first ColdFire object with a C source (two would define it twice).
     fn query_object(&self) -> Option<&ObjectToml> {
         self.built().find(|o| {
             kind_of(&o.sources) == Kind::Cf && o.sources.iter().any(|s| s.ends_with(".c"))
@@ -207,10 +207,10 @@ impl ModuleToml {
         header: Option<&workbench::Header>,
     ) -> Vec<PathBuf> {
         let mut paths: Vec<PathBuf> = o.sources.iter().map(|s| moddir.join(s)).collect();
-        if let Some(generated) = header.and_then(workbench::Header::queries_source)
+        if let Some(header) = header
             && self.query_object().is_some_and(|q| q.path == o.path)
         {
-            paths.push(generated.to_path_buf());
+            paths.extend(header.generated_sources().iter().cloned());
         }
         paths
     }
@@ -251,10 +251,10 @@ fn manifest(moddir: &Path) -> Result<ModuleToml> {
     ModuleToml::parse(&toolchain::read_text(&p)?).map_err(|e| err!("{}: {e}", p.display()))
 }
 
-/// The generated TypeScript settings file of the module in `moddir`; `None` when it has no `workbench.toml`.
-pub fn workbench_ts(moddir: &Path) -> Result<Option<TsFile>> {
+/// The generated files of the module in `moddir` that are committed in `workbench/gen/` (settings, generators; none for a module with neither).
+pub fn workbench_gen_files(moddir: &Path) -> Result<Vec<GenFile>> {
     let manifest = manifest(moddir)?;
-    TsFile::read(moddir, manifest.id(), manifest.module.name.as_deref())
+    GenFile::read(moddir, manifest.id(), manifest.module.name.as_deref())
 }
 
 /// The least runtime a packed module needs for its Workbench settings descriptor: 0 without `workbench.toml` or with a version 1
@@ -378,6 +378,10 @@ fn kind_of(sources: &[String]) -> Kind {
 /// The include directories of a ColdFire C or assembly object of the module.
 pub fn cf_include_dirs(root: &Path, moddir: &Path) -> Vec<PathBuf> {
     let mut v = vec![moddir.join("build/gen"), moddir.join("src")];
+    // the generators' shared header and the folders the generated wrappers include `generate.c` from
+    if moddir.join("generators").is_dir() {
+        v.push(moddir.join("generators"));
+    }
     v.extend(
         toolchain::global_include_dirs(true)
             .iter()
