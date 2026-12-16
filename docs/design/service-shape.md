@@ -1,6 +1,6 @@
 # digikit service shape: services, device facets and components
 
-Status: agreed for W0 and W1 (2026-12-16); later waves open as marked. Nothing here is built unless marked **[today]**.
+Status: parked (Em, 2026-12-16) until an independent review ([questions](../plans/service-shape-migration.md#11-independent-review)); it is a proposal, so do not reshape a service to it yet. Nothing here is built unless marked **[today]**.
 
 How this relates. This document is the normative reference for what every service looks like: its crate and file layout, its device facets and port seams (the rules for one path on every device), its framework pieces, the pattern catalogue, the other component kinds, and how each is enforced. [domain-model.md](domain-model.md) stays the why: the problems, the layers, the parts of a service, the order of moves (Part C), the test strategy and the decisions. It cites the sections here for what a service looks like; this document cites its Part C moves (M1, M2, L2, S2 and so on). It absorbs and replaces the former `device-facets.md`, whose rules, enforcement rules and decisions now live in section 2. Section 10 lists the changes this document asked of domain-model.md; they are applied there.
 
@@ -710,6 +710,8 @@ Decision 11 says: no `Collection` trait; a convention of members with `Origin::{
 - **The trigger to revisit stays** and gets a concrete candidate: a host query that lists the members of any collection in one row format (number, ID, origin, owning module). lfo and shortcuts each answer `Q_LIST` with their own payload today (`services/lfo/src/query.rs:12`; `services/shortcuts/src/query.rs:22`). If the workbench is to show "what is registered where" uniformly, that query is the second consumer and the trait is then worth it. That is a product choice (11.2).
 
 **Record beside decision 11: no generic `Registry<T>` now.** Only the numbering is common (`FirmwareIdAllocator`). Machines have missing-machine placeholders and voice rows; lfo has wave-table rows that fall back to the stock sine; fx has slots and routes. Each service keeps its own registry (`MachineRegistry`, `ShapeRegistry`). Revisit after the LFO pilot and M2: if two registries turn out nearly identical, a generic one is then worth drawing.
+
+A registry answers identity only; where a member may sit in the audio is the chain's job and nothing registers through it: see [registries own identity, the chain owns placement](domain-model.md#registries-own-identity-the-chain-owns-placement).
 
 Rejected: a `Collection<Member>` trait now. It has no generic caller, so it would be exactly the abstraction for a hypothetical user that the constraint forbids.
 
