@@ -713,6 +713,23 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
 }
 
 #[test]
+fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
+    let mut b = analog();
+    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
+    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    b.page_canvas(g, 2 | 4, 0x1400, 0x1500, 0);
+    b.page_bind_local(g, 0, 0);
+    let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
+    let n = buf.len() - 0x98;
+    assert_eq!(kind(&buf, n), KIND_NATIVE_PAGE_V2);
+    assert_eq!(
+        (rd(&buf, n + 8 + 40), rd(&buf, n + 8 + 44)),
+        (1, 6),
+        "page 1, wide and playhead flags"
+    );
+}
+
+#[test]
 fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refused() {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
