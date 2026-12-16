@@ -215,7 +215,7 @@ test('the pack is given the module.toml of the repository modules in the inputs,
   const { runner } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
   await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
-  assert.deepEqual([...log.pack[0]!.known].sort(), ['lfo', 'tool', 'ui']);
+  assert.deepEqual(log.pack[0]!.known.toSorted(), ['lfo', 'tool', 'ui']);
 });
 
 test('several sources are merged with ld -r; the package files and module_ids.h are in the tree for the compiler', async () => {
