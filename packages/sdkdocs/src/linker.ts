@@ -6,6 +6,11 @@ import type { SymbolIndex } from './symbol-index.ts';
 const ident = /(?<![\w])([A-Za-z_]\w*)(\(\))?/g;
 const sdkPrefix = /^(dk_|DK_)/;
 
+/** A node kind the switch above does not list: a type error when the mdast union grows. */
+const unreachable = (n: never): never => {
+  throw new Error(`unlinked markdown node: ${JSON.stringify(n)}`);
+};
+
 /** Where `to` (a path under the output folder) is, as a relative link from the page `from`. */
 export function relativeLink(from: string, to: string): string {
   return posix.relative(posix.dirname(from), to) || posix.basename(to);
@@ -57,15 +62,35 @@ export class Linker {
             const m = /^([A-Za-z_]\w*)(\(\))?$/.exec(n.value);
             return (m?.[1] ? this.link(m[1], [n], selves) : undefined) ?? n;
           }
+          // no text of its own to link, or a link already
           case 'code':
           case 'html':
           case 'link':
           case 'definition':
+          case 'break':
+          case 'image':
+          case 'imageReference':
+          case 'thematicBreak':
+          case 'yaml':
+          case 'footnoteReference':
             return n;
+          // the rest hold children: they are walked, the node kept as it is
+          case 'blockquote':
+          case 'delete':
+          case 'emphasis':
+          case 'footnoteDefinition':
+          case 'heading':
+          case 'linkReference':
+          case 'list':
+          case 'listItem':
+          case 'paragraph':
+          case 'strong':
+          case 'table':
+          case 'tableCell':
+          case 'tableRow':
+            return Object.assign({}, n, { children: this.linkNodes(n.children, selves, any) });
           default:
-            return 'children' in n
-              ? ({ ...n, children: this.linkNodes(n.children as RootContent[], selves, any) } as RootContent)
-              : n;
+            return unreachable(n);
         }
       })
       .flat();

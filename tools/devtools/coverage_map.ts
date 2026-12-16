@@ -70,9 +70,11 @@ const tests = new Map<
 >();
 for (const c of cases) {
   const id = `${c.device}/${idOf(c.file, c.test)}`;
-  const entry =
-    tests.get(id) ??
-    tests.set(id, { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() }).get(id)!;
+  let entry = tests.get(id);
+  if (!entry) {
+    entry = { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() };
+    tests.set(id, entry);
+  }
   for (const module of c.insns.keys()) if (noRuntimeLines.has(module)) entry.incomplete.add(module);
   for (const [file, lines] of device.perCase.get(c) ?? []) {
     const into = entry.lines.get(file) ?? entry.lines.set(file, new Set()).get(file)!;

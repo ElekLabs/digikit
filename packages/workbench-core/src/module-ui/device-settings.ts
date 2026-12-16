@@ -9,6 +9,7 @@ import {
   type RawSetting,
   type SettingError,
 } from '@digi/module-ui';
+import { errorText } from '@digi/error-text';
 
 /** The settings requests of a module channel: what the device adapter and the memory channel both give. */
 export type ModuleSettingsChannel = Pick<
@@ -18,7 +19,7 @@ export type ModuleSettingsChannel = Pick<
 
 /** The typed error of a failed exchange. A status the device sends for a setting maps to its code; anything else means the module is out of reach. */
 export function settingErrorOf(e: unknown, request: 'get' | 'change' = 'change'): SettingError {
-  const message = e instanceof Error ? e.message : String(e);
+  const message = errorText(e);
   const status = e instanceof DkError ? e.status : undefined;
   const revision = e instanceof DkError ? e.revision : undefined;
   switch (status) {
@@ -33,6 +34,7 @@ export function settingErrorOf(e: unknown, request: 'get' | 'change' = 'change')
       return request === 'get' ? settingError('invalid-stored', message, revision) : settingError('invalid', message);
     case 'E_MSG':
       return settingError('invalid', message);
+    case undefined:
     default:
       return settingError('unavailable', message);
   }

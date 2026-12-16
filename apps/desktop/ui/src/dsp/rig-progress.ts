@@ -43,6 +43,11 @@ export function createRigProgress(module: string) {
         if (added.length) setState('sections', event.section, (ids) => [...ids, ...added]);
         return;
       }
+      case 'caseStarted':
+      case 'blockProgress':
+      case 'checkFinished':
+      case 'caseFinished':
+        break; // per-case events: applied below
     }
 
     const entry = state.cases[event.id];

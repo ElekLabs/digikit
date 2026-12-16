@@ -10,7 +10,8 @@ const read = vi.hoisted(() => ({ next: undefined as undefined | (() => Promise<u
 vi.mock('@digi/workbench-core/modules/dktransfer.ts', () => ({ readLoadedModules: () => read.next!() }));
 
 const pm = { name: 'project-manager', index: 1, uiInstance: 3 } as DkModule;
-const device = { id: runtimeDeviceIds[0]!, name: profileOf(runtimeDeviceIds[0]!).name };
+const [firstDevice = ''] = runtimeDeviceIds;
+const device = { id: firstDevice, name: profileOf(firstDevice).name };
 const lostReply = { type: 'lost', reason: 'no reply from the device' } as const;
 
 // The device: `info` answers or fails, as the cable does.

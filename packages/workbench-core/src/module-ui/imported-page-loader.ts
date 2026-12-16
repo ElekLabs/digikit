@@ -3,6 +3,7 @@
 // The bundle carries its own runtime (Solid), so its `mount` renders into an element the shell owns; the shell and the page share no reactive root.
 import { isModulePage, MODULE_PAGE_API, type ModulePageDefinition } from '@digi/module-ui';
 import type { DkmodInfo, DkmodReader } from '../library/dkmod-reader.ts';
+import { errorText } from '@digi/error-text';
 
 /** Everything that touches the environment, so a test gives fakes. */
 export interface ImportedPageDeps {
@@ -27,8 +28,6 @@ export interface ImportedPageLoader {
   load(dkmod: Uint8Array): Promise<ImportedPage>;
 }
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLoader {
   return {
     async load(bytes) {
@@ -39,7 +38,7 @@ export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLo
         if (!info.page_sha256) throw new Error('the package carries no page');
         bundle = deps.dkmod.page(bytes);
       } catch (e) {
-        throw new Error(`The page of the package could not be read: ${errorText(e)}`);
+        throw new Error(`The page of the package could not be read: ${errorText(e)}`, { cause: e });
       }
       const hash = await deps.sha256(bundle);
       if (hash !== info.page_sha256)
@@ -51,7 +50,7 @@ export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLo
       try {
         loaded = await deps.importModule(url);
       } catch (e) {
-        throw new Error(`The page of ${info.id} failed to load: ${errorText(e)}`);
+        throw new Error(`The page of ${info.id} failed to load: ${errorText(e)}`, { cause: e });
       } finally {
         // The module is evaluated (nothing in a self-contained bundle imports the URL again), so the object URL ends with the import.
         deps.blobs.revoke(url);

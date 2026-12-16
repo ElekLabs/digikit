@@ -33,7 +33,9 @@ export function isNavigable(item: MenuItem): boolean {
     case 'check':
     case 'submenu':
       return !item.disabled;
-    default:
+    case 'separator':
+    case 'header':
+    case 'info':
       return false;
   }
 }

@@ -45,6 +45,7 @@ import type { RigOpener } from './ops.ts';
 import { linkedSha256 } from './place.ts';
 import { PyRandom } from './prng.ts';
 import { DEVICES, fxSpec, machineSpec, type Device } from './spec.ts';
+import { errorText } from '@digi/error-text';
 
 export type Toml = Record<string, unknown>;
 
@@ -406,7 +407,7 @@ function inRange(what: string, value: number, c: Toml): string | null {
 /** The signal a check looks at: the output blocks of its range, one channel of an effect (left unless `channel`). */
 function signal(t: Trace, c: Check): number[] {
   if (t.kind === 'machine') return slice(c.channel === 'right' ? (t.right ?? []) : t.out, c.blocks);
-  const ch = String(c.channel ?? 'left');
+  const ch = typeof c.channel === 'string' ? c.channel : 'left';
   const part = (b: number[]) => (ch === 'right' ? b.slice(32) : ch === 'both' ? b : b.slice(0, 32));
   return slice(t.out.map(part), c.blocks);
 }
@@ -590,7 +591,7 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       expected({ of: c.of ?? 'steady' });
       return worst <= num(c, 'max')
         ? null
-        : `${worst} instructions in a block (${String(c.of ?? 'steady')}), limit ${num(c, 'max')}`;
+        : `${worst} instructions in a block (${typeof c.of === 'string' ? c.of : 'steady'}), limit ${num(c, 'max')}`;
     }
     case 'tone': {
       const y = x();
@@ -868,7 +869,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           try {
             failure = evaluate(t, check, dir, rigKey(module, isFx ? 'fx' : device, name), evidence);
           } catch (error) {
-            failure = error instanceof Error ? error.message : String(error);
+            failure = errorText(error);
           }
           add(check.kind, failure, evidence);
         }
@@ -880,7 +881,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
       } catch (error) {
         if (!o.onCase) throw error;
         detail.status = 'error';
-        detail.message = error instanceof Error ? error.message : String(error);
+        detail.message = errorText(error);
       }
       o.onCase?.(detail);
     }

@@ -6,6 +6,7 @@ import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { crossings, swing, type Sample } from './lfo-fit.ts';
+import { errorText } from '@digi/error-text';
 
 export * from './lfo-fit.ts';
 
@@ -178,7 +179,7 @@ export class LfoRig {
         );
       } catch (e) {
         png = await captureRemoteOled(this.rt.session, 'lfo-turn-fail');
-        throw new Error(`${e instanceof Error ? e.message : String(e)} (screen ${png})`);
+        throw new Error(`${errorText(e)} (screen ${png})`, { cause: e });
       }
     }
     let smooth = -1;
@@ -220,8 +221,7 @@ export class LfoRig {
           `Sound word first ${hex(first)}, last ${hex(seen)}; emulated time ${now} ms; mainloop_hits ${hits}; ` +
           `CC channel 1, track 1 factory channel ${midi?.track_channels[0] ?? 'unknown'}; ` +
           `sound base ${hex(this.soundBase)} (kit_ptr ${hex(fx.kit_ptr)}); ` +
-          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`,
-      );
+          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`, { cause: err });
     }
     let last = -1;
     await pollUntil(

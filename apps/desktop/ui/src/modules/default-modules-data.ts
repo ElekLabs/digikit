@@ -6,6 +6,7 @@ import { DkError, type DkSession } from '@digi/dk-session';
 import type { Edition, SupportsDevice } from '@digi/workbench-core/edition/edition.ts';
 import { manifestDevices } from '@digi/workbench-core/library/manifest.ts';
 import type { DefaultModuleEntry } from '@digi/workbench-core/firmware/default-modules-core.ts';
+import { errorText } from '@digi/error-text';
 
 // the one-line summary of a module is in its own module.toml
 const manifests = import.meta.glob('../../../../../modules/*/*/*/module.toml', {
@@ -57,7 +58,7 @@ export async function waitForRuntime(
       last = 'the firmware answers but has no digikit runtime';
     } catch (e) {
       if (e instanceof DkError && e.kind === 'cancelled') throw e;
-      last = e instanceof Error ? e.message : String(e);
+      last = errorText(e);
     }
     if (now() >= end)
       throw new Error(`the runtime does not answer INFO within ${Math.round(limits.ms / 1000)} s (${last})`);

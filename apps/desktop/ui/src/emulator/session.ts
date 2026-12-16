@@ -3,6 +3,7 @@ import type { EmuLaunch, Host } from '@digi/workbench-core/host/host.ts';
 import type { EmulatorRuntime, RuntimeUpdate } from '@digi/workbench-core/runtime/runtime.ts';
 import { createNativeRuntime } from '../native/native-runtime';
 import type { BuildInfo } from './pgo-warning';
+import { errorText } from '@digi/error-text';
 
 type SessionOptions = {
   host: Pick<Host, 'emu' | 'rpc'>;
@@ -36,7 +37,7 @@ export function createEmulatorSession(options: SessionOptions) {
       const launch = await options.host.emu.launch();
       if (!signal.aborted) await handlers.applyLaunch(launch);
     } catch (error) {
-      update({ type: 'error', error: error instanceof Error ? error.message : String(error) });
+      update({ type: 'error', error: errorText(error) });
     }
   };
   const start = async (handlers: SessionHandlers) => {

@@ -133,11 +133,13 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
 
   const trip = (status: WatchedStatus, parts: unknown[], waiting: string | undefined): void => {
     const { dsp_frames: frames, cf, job } = status;
-    const named = FIELDS.flatMap((field, i) => (parts[i] === undefined ? [] : [`${field}=${String(parts[i])}`])).join(
-      ', ',
-    );
+    const named = FIELDS.flatMap((field, i) =>
+      parts[i] === undefined ? [] : [`${field}=${JSON.stringify(parts[i])}`],
+    ).join(', ');
     const pc =
-      cf?.pc === undefined ? '' : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : String(cf.pc)}`;
+      cf?.pc === undefined
+        ? ''
+        : `, last pc ${typeof cf.pc === 'number' ? `0x${cf.pc.toString(16)}` : JSON.stringify(cf.pc)}`;
     const why = waiting === undefined ? '' : `waiting on a paused emulator: ${waiting}; `;
     close(
       `${why}no emulated progress in ${stalled} answered status polls (stalled counters: ${named || 'none read'}; frames ${frames}, mainloop ${cf?.mainloop_hits}, icount ${cf?.icount}, job ${JSON.stringify(job)}${pc})`,

@@ -421,7 +421,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
 | `dynamic` | `true` for a machine or an effect. The templates set it. |
 | `ports` | Firmware versions the module names: `["dt2-1.17", "dn2-1.12"]`. |
-| `requires`, `conflicts` | Other module ids. Empty for most content modules. |
+| `requires`, `conflicts` | Other module ids. Empty for most content modules. Each id in `requires` must be a module of the repository: a platform module of the firmware (`category = "core"`, `role = "adapter"`, such as `core/ui`) is written to the file as a platform need that the device checks before it loads the module; any other module only orders the build. An id that is no module is refused when packing, in the native and the browser build alike, naming the module and the id. |
 | `site` | `false` keeps a developer tool off the public site. The desktop workbench still has it. Leave it out for a module meant for users. |
 
 `[targets]` records the test status for each firmware: `untested`, `experimental` or `stable`.

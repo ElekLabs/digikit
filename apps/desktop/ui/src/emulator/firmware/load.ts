@@ -19,8 +19,7 @@ import { resumeLine, resumeOutcome, type ResumeFacts, type ResumeOutcome } from 
 import type { FirmwareBuildInfo } from './build-info';
 import type { Provisioned, Setup } from './provision';
 import type { FirmwareSource } from './source';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { errorText } from '@digi/error-text';
 
 /**
  * What the controller loads for the emulator: derived by the emulator target at each boot (from the document for the workspace's card), so a
@@ -169,7 +168,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
         if (deps.status()) await buildInfo.refresh();
         return cancelled();
       }
-      const detail = message(e);
+      const detail = errorText(e);
       deps.setError(detail);
       deps.setFailed(starting);
       deps.setReloadNote(loadFailure(name, detail));

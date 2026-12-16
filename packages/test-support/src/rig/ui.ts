@@ -12,9 +12,10 @@ const viewLog = process.env.DIGI_VIEWLOG
   : undefined;
 
 /** What a `Ui` call waits for after its input. */
-export type Until =
+/** `T` is what a `state` reads and `done` judges (inferred from the call). */
+export type Until<T = unknown> =
   | { event: LogKindName; match?: (e: RuntimeEvent) => boolean; withinMs?: number }
-  | { state: () => Promise<unknown>; done: (v: any) => boolean; withinMs?: number; what?: string }
+  | { state: () => Promise<T>; done: (v: T) => boolean; withinMs?: number; what?: string }
   | { drained: true; withinMs?: number } // status.cf.input_pending === 0 && status.scheduled_inputs === 0
   // The firmware's view stack (guest memory, no debug module): `'changed'` is any change of the stack since just before the input (a view opened, closed or replaced);
   // a function sees the stack now (top view first) and before the input. Use it after an input that opens or closes a view (SETTINGS, a YES/NO modal, a pattern list);
@@ -25,7 +26,7 @@ export type Until =
 /** What identifies a view stack: the objects and classes, top first. */
 export const stackKey = (stack: StackView[]): string => stack.map((v) => `${v.view}:${v.vptr}`).join(',');
 
-const untilKind = (until: Until): string =>
+const untilKind = <T>(until: Until<T>): string =>
   'event' in until
     ? 'event'
     : 'state' in until
@@ -61,7 +62,7 @@ export class Ui {
     this.session = session;
   }
 
-  async tap(key: Key, opts: { until: Until; holdMs?: number; held?: Key }): Promise<void> {
+  async tap<T>(key: Key, opts: { until: Until<T>; holdMs?: number; held?: Key }): Promise<void> {
     const { until, holdMs = 20, held } = opts;
     const start = performance.now();
     const before = await this.stackBefore(until);
@@ -80,12 +81,12 @@ export class Ui {
     }
   }
 
-  async hold(key: Key, down: boolean, until: Until): Promise<void> {
+  async hold<T>(key: Key, down: boolean, until: Until<T>): Promise<void> {
     await this.input.button(key, down);
     await this.wait(until);
   }
 
-  async turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void> {
+  async turn<T>(encoder: Key, detents: number, opts: { until: Until<T> }): Promise<void> {
     const start = performance.now();
     const before = await this.stackBefore(opts.until);
     const logged = await this.logStack('before', `turn ${encoder}`, opts.until);
@@ -98,7 +99,7 @@ export class Ui {
     }
   }
 
-  private async logStack(phase: 'before' | 'after', input: string, until: Until): Promise<boolean> {
+  private async logStack<T>(phase: 'before' | 'after', input: string, until: Until<T>): Promise<boolean> {
     if (!viewLog || !this.views) return false;
     const stack = await this.views();
     appendFileSync(
@@ -114,14 +115,14 @@ export class Ui {
     return this.views();
   }
 
-  private async stackBefore(until: Until): Promise<StackView[] | undefined> {
+  private async stackBefore<T>(until: Until<T>): Promise<StackView[] | undefined> {
     if (!('view' in until)) return undefined;
     if (!this.views) throw new Error('this Ui has no view stack reader');
     return this.views();
   }
 
   /** `before` is the stack before the input (taken by `tap` and `turn`); a bare `wait({ view })` reads it now, so it waits for the next change. */
-  async wait(until: Until, before?: StackView[]): Promise<void> {
+  async wait<T>(until: Until<T>, before?: StackView[]): Promise<void> {
     if ('view' in until) {
       const read = this.views;
       if (!read) throw new Error('this Ui has no view stack reader');

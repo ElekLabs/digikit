@@ -7,6 +7,7 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
 import { FFT_SIZE, type AnalyzerInput, type AnalyzerResult } from './frame';
 import { createAnalyzerStream, type AnalyzerStatus } from './stream';
+import { errorText } from '@digi/error-text';
 
 function pcmTail(samples: number[], count: number) {
   return Float32Array.from(samples.slice(samples.length - count), (value) => (Number.isFinite(value) ? value : 0));
@@ -112,7 +113,7 @@ export function createAnalyzerFeed(options: {
         }
         stream.select(kind === 'none' ? null : kind === 'midi' ? 'remote' : 'emulator');
       } catch (error) {
-        workerFailed(error instanceof Error ? error.message : String(error));
+        workerFailed(errorText(error));
       }
     }),
   );

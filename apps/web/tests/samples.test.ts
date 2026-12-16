@@ -89,11 +89,11 @@ const session = ({ store = new FakeStore() } = {}) => {
   const drive = new FakeDrive();
   const rpc = new DkSession(drive, { timeoutMs: 50 });
   const used = { rpc: 0, store: 0 };
-  const s: Record<string, (...a: any[]) => unknown> = {
+  const s: Record<string, (...a: never[]) => unknown> = {
     rpc: (...a: Parameters<DkSession['rpc']>) => (used.rpc++, rpc.rpc(...a)),
   };
   for (const m of ['info', 'list', 'mkdir', 'put', 'delete', 'verify', 'capacity'] as const)
-    s[m] = (...a: any[]) => (used.store++, (store[m] as (...a: any[]) => unknown)(...a));
+    s[m] = (...a: unknown[]) => (used.store++, (store[m] as (...a: unknown[]) => unknown)(...a));
   return { s: s as unknown as SamplesOptions['session'], drive, store, used };
 };
 

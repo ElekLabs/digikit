@@ -108,9 +108,9 @@ export async function loadSet(design: DesignRoot, name: string): Promise<LoadedS
   return {
     dir,
     source: design.source,
-    name: String(meta.name ?? name),
-    title: String(meta.title ?? meta.name ?? name),
-    description: String(meta.description ?? ''),
+    name: typeof meta.name === 'string' ? meta.name : name,
+    title: typeof meta.title === 'string' ? meta.title : typeof meta.name === 'string' ? meta.name : name,
+    description: typeof meta.description === 'string' ? meta.description : '',
     isDefault: name === design.defaultSet,
     sizes: design.sizes,
     margins: design.margins,

@@ -2,6 +2,7 @@ import { createEffect } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { LogWriter } from './log/log';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
+import { errorText } from '@digi/error-text';
 
 const tokenPattern = /var\((--mark-[a-z0-9-]+)\)/g;
 
@@ -64,7 +65,7 @@ export function syncAppIcon(deps: {
         const png = await render(resolveMark(mark, markTokens(deps.root)));
         await deps.host.shell.setAppIcon(png);
       } catch (e) {
-        deps.log.logEvent('app', 'warn', `app icon not updated: ${e instanceof Error ? e.message : String(e)}`);
+        deps.log.logEvent('app', 'warn', `app icon not updated: ${errorText(e)}`);
       }
     })();
   });

@@ -1,7 +1,7 @@
 // The preview's Firmware page prepares images with the real patchkit WASM and module bundle.
 import { previewHome } from './preview-home';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
-import { profileOf } from '@digi/workbench-core/data/device-profiles.ts';
+import { latestFirmware, profileOf } from '@digi/workbench-core/data/device-profiles.ts';
 import { createFirmwareMidi, portOf } from './firmware-midi';
 import bundleUrl from '../../../../dist/workbench-preview/bundle.json?url';
 import wasmUrl from '../../../web/public/patchkit.wasm?url';
@@ -12,7 +12,7 @@ export const firmwarePort = portOf(profileOf(dev));
 export const fw = {
   dev,
   state: q.get('fwstate') ?? 'stock',
-  os: q.get('fwos') ?? profileOf(dev).firmware.at(-1)!.version,
+  os: q.get('fwos') ?? latestFirmware(dev).version,
   flashMs: Number(q.get('fwflash') ?? 3000),
   goneMs: Number(q.get('fwgone') ?? 4000),
   sent: 0,

@@ -9,6 +9,7 @@ import type { PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts'
 import type { FirmwareInfo, RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import { PAUSED } from '../desktop-env';
+import { errorText } from '@digi/error-text';
 
 export interface FlashStatus {
   session: number;
@@ -24,7 +25,6 @@ export interface FlashStatus {
 }
 
 const digest = /^[a-f0-9]{64}$/;
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Controller status and the selected emulator's USB session are distinct sources of evidence. */
 export function createEmulatorFlash(

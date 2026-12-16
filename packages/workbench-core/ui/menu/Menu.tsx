@@ -112,7 +112,7 @@ export default function Menu(props: {
         else acted = false;
         break;
       }
-      default:
+      case 'ignore':
         acted = false;
     }
     if (acted) e.preventDefault();
@@ -120,6 +120,7 @@ export default function Menu(props: {
   };
 
   return (
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- keys of the focused row bubble to the menu (roving focus on the rows)
     <div class="menu" role="menu" aria-label={props.label} ref={(el) => props.ref?.(el)} onKeyDown={onKeyDown}>
       {/* Index, not For: an items list is rebuilt whenever a signal it reads ticks, and a keyed row would be replaced under the pointer
           (hover lost, the click landing on a removed node). A row stays, its fields follow the item at its position. */}
@@ -129,7 +130,7 @@ export default function Menu(props: {
           return (
             <Switch>
               <Match when={row().kind === 'separator'}>
-                <div class="menu-separator" role="separator" />
+                <hr class="menu-separator" />
               </Match>
               <Match when={row().kind === 'header'}>
                 <div class="menu-header" role="presentation">

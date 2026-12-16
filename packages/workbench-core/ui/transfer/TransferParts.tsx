@@ -164,6 +164,7 @@ const [dropHover, setDropHover] = createSignal<string>();
  * it (a checklist), a double click opens a folder, and the text is not selectable. */
 export function ListRow(props: ListRowProps): JSX.Element {
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- a click on the row selects; its button and checkbox are the keyboard path
     <li
       data-key={props.rowKey}
       data-drop={props.dropPath}
@@ -381,6 +382,7 @@ function DependencyTooltip(props: {
 export function UpRow(props: { disabled: boolean; onUp: () => void; dropPath?: string; title: string }): JSX.Element {
   return (
     <ul class="rows uprows">
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the Up button inside takes the keyboard; its click bubbles to this row */}
       <li
         class="uprow"
         data-drop={props.dropPath}

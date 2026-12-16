@@ -10,6 +10,7 @@
         "hostTests",
         "{workspaceRoot}/vitest.host/sharc-rig-kit.json",
         "{workspaceRoot}/packages/signal/src/**/*",
+        "{workspaceRoot}/packages/error-text/src/**/*",
         "!{projectRoot}/conformance/**/*"
       ],
       "outputs": [],
