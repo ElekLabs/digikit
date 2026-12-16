@@ -36,7 +36,7 @@ const STEP = 4;
 // The encoders of SHOT's control page (src/module.c dk_machine_page_bind: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
 // the machine page's logical key; the panel of the Digitone II prints it SYN
 const PAGE_KEY = 'SRC';
-// The overlay's boxes (sdk/include/dk/page/widgets.h): the tune box at the canvas origin, the slot box 76 px right of it, both 22 x 17.
+// The overlay's boxes (modules/machine/digikit/shot/src/pages.c): the tune box at the canvas origin, the slot box 76 px right of it, both 22 x 17.
 const BOX = { w: 22, h: 17, slotDx: 76, pointX: 3, pointY: 14 } as const;
 
 /** The screen positions of the 22 x 17 frames whose four sides are lit. */
