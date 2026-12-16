@@ -89,18 +89,14 @@ runtimeTests(
     const srcKey = session.key('SRC');
     for (let r = 0; r < 14; r++) {
       const round: any = { r, t0_ms: (await elapsed()) / MS };
-      await rpc(session, 'cf.profile', { enable: true, core: 'main' });
       const e0 = await elapsed();
+      const st0: any = await session.status();
       await waitClock(clock, 2000);
       const e1 = await elapsed();
-      const prof = await rpc<any>(session, 'cf.profile', { core: 'main' });
+      const st1: any = await session.status();
       round.window_ms = (e1 - e0) / MS;
-      round.prof_keys = Object.keys(prof);
-      if (r === 0) round.prof_full = prof;
-      round.paths = prof.paths;
-      round.pcs = (prof.pc_samples ?? []).slice(0, 400);
-      round.idle = { idle_pc: prof.idle_pc, host_ns: prof.host_ns, icount: prof.icount };
-      await rpc(session, 'cf.profile', { enable: false, core: 'main' });
+      round.st0 = st0;
+      round.st1 = st1;
       await rpc(session, 'run.mode', { mode: 'paused' });
       round.turn = await latency(() => session.client.inputTurn(encoder('ENC E'), 1), startWord);
       await advance(100);
