@@ -69,3 +69,27 @@ kind = "peak"
 blocks = [32, 64]
 min = 0.245
 max = 0.255
+
+# Left 0.4 and right -0.4 for 96 blocks: each channel has its own DC blocker, so both settle to silence.
+[[case]]
+name = "the DC blocker of each channel settles on its own offset"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/opposite-dc.f32"
+
+[[case.step]]
+params_f32 = [0.0, 1.0]
+blocks = 96
+
+[[case.check]]
+kind = "peak"
+blocks = [94, 96]
+max = 0.02
+
+[[case.check]]
+kind = "peak"
+channel = "right"
+blocks = [94, 96]
+max = 0.02
