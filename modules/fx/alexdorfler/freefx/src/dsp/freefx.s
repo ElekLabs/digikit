@@ -1,6 +1,5 @@
 // alexdorfler/freefx: the effect processor of a classic groovebox, one effect of the FX contract (<dk/gen/fx.h>) with sixteen types.
-// Knobs: TYPE (p0, 0 .. 15.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h; a type that is
-// not written yet passes the input. A change of TYPE clears the state and the delay lines and plays that block dry. EDIT1 and EDIT2 are smoothed
+// Knobs: TYPE (p0, 0 .. 15.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h. A change of TYPE clears the state and the delay lines and plays that block dry. EDIT1 and EDIT2 are smoothed
 // once per block (a quarter of the way).
 // Blocks are planar: 32 left, then 32 right. Every type reads left at (0, I0) and right at (32, I0) and writes the same places of I1; _ffx_done
 // limits the output to +-7.9 (the level bound of the contract is 8).
@@ -9,6 +8,9 @@
 //   REVERB        mono in, two allpass diffusers, four lines (43 .. 74 ms) with a Hadamard mix, decay 0.3 2^(5 e1) s, level e2
 //   TALKING MOD   three band passes (Q 8) at the formants of a-e-i-o-u (e1), moved by e2 an octave down .. up, mono
 //   PITCH SHIFTER two fading taps in a 43 ms window, -2 .. 2 octaves (e1, dry in the middle), balance e2, the wet part mono
+//   BPM DELAY     a note length from the song's tempo (e1, _ffx_notes), the sides feed each other: wet and feedback 0.7 e2
+//   MOD DELAY     the same on the sum of both sides, the taps swept +-2 ms at 0.7 Hz in opposite phase
+//   GRAIN SHIFTER the first slice of a quarter note repeats until the next one (e1, _ffx_slices), balance e2. The quarters run free of the pattern
 //   SHORT DELAY   d = 48 + 8000 e1^2 samples (1 .. 168 ms), each side repeats into the other: wet and feedback 0.7 e2
 //   CHO/FLG       rate 0.05 2^(7 e1) Hz (0 at e1 = 0), centre 96 + 576 (1 - e2) samples, sweep 0.6 of it, feedback 0.7 e2, the sides in opposite phase
 //   PHASER        four first-order allpasses, 200 Hz .. 6.4 kHz, rate as CHO/FLG, feedback 0.6 e2, half wet at e2 = 1
@@ -40,6 +42,17 @@
 #define S_G 11
 #define S_H 12
 #define S_Z 16
+#define S_M 24
+#define S_COUNT 25
+#define S_TICK 26
+#define S_ACC_L 27
+#define S_ACC_R 28
+#define S_PREV_L 29
+#define S_PREV_R 30
+#define S_CUR_L 31
+#define S_CUR_R 32
+#define S_TAP_L 33
+#define S_TAP_R 34
 #define S_WORDS 64
 #define S_RING_L_B 256
 #define S_RING_R_B 33024
@@ -48,6 +61,7 @@
 
 .SECTION/PM seg_pmco;
 .GLOBAL _freefx_process;
+.EXTERN _dv_frame_hw;
 
 // The sample D (a float, 1 .. 8190) frames back in the ring at byte address BASE, linearly interpolated. R15 = write index, R14 = mask.
 #define FFX_TAP(OUTR, OUTF, D, BASE) \
@@ -79,6 +93,15 @@
     F1 = F7 * FY; \
     F0 = FX + F1; \
     DM(W, I5) = R0
+
+// One end of a note delay's line: the sample pair R1 frames back (an integer in R1), left in the high half. R15 = write index, R14 = mask, R12 = base.
+#define FFX_PAIR(OUTR) \
+    R0 = R15 - R1; \
+    R0 = R0 AND R14; \
+    R0 = LSHIFT R0 BY 2; \
+    R0 = R0 + R12; \
+    I4 = R0; \
+    OUTR = DM(0, I4)
 
 // The reverb's lines are segments of one ring of 16384 words (both delay rings together) whose origin R15 moves back one word a sample: a word
 // written at AT is read LEN samples later at AT + LEN. R12 = the ring's byte address, R14 = its mask.
@@ -195,7 +218,13 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     R0 = FREEFX_T_PITCH;
     COMP(R6, R0);
     IF EQ JUMP _ffx_pitch;
-    JUMP _ffx_dry;
+    R0 = FREEFX_T_BPM;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_note;
+    R0 = FREEFX_T_MODDLY;
+    COMP(R6, R0);
+    IF EQ JUMP _ffx_note;
+    JUMP _ffx_grain;
 
 // Another type: clear the state, and the delay lines unless the adapter just did.
 _ffx_change:
@@ -921,6 +950,323 @@ _ffx_pitch:
         R0 = DM(I1, M6);
 _ffx_pitch_end: NOP;
     DM(S_PHASE, I5) = R11;
+    JUMP _ffx_delay_fix;
+
+// ---- The tempo: F10 = the samples of a quarter note. The frame copy of the ColdFire holds tempo times 120 in halfword 108 (finding 195). ----
+_ffx_quarter:
+    R0 = FREEFX_TEMPO_HW;
+    CALL _dv_frame_hw;
+    F0 = FLOAT R0;
+    R2 = 0x46610000;                       // outside 30 .. 300 BPM: 120
+    R1 = 0x45610000;
+    COMP(F0, F1);
+    IF LT R0 = R2;
+    R1 = 0x470ca000;
+    COMP(F0, F1);
+    IF GT R0 = R2;
+    R3 = 0x4da4cb80;
+    R4 = 0x40000000;
+    DK_DIV(F10, F3, F0, F4, F1, F2);
+    RTS;
+
+// ---- BPM SYNC DELAY and MOD DELAY (R6 = the type) ----
+// One ring of 16384 words, a word holds a left and a right 16-bit sample. A time that does not fit is recorded at a half, a quarter or an eighth of
+// the rate (M samples make one, averaged going in and interpolated coming out); one that still does not fit plays at half its length.
+_ffx_note:
+    DM(S_H, I5) = R6;
+    CALL _ffx_quarter;
+    R0 = DM(FREEFX_EDIT1_WORD, I3);
+    R1 = _ffx_notes;
+    CALL _ffx_pick;
+    F10 = F10 * F0;                       // the time in samples
+    R1 = 0x467a0000;
+    R2 = 0x3f000000;
+    R11 = 1;                              // M
+    LCNTR = 3, DO _ffx_note_rate UNTIL LCE;
+        F3 = F10 * F2;
+        R4 = R11 + R11;
+        COMP(F10, F1);
+        IF GT R10 = R3;
+        IF GT R11 = R4;
+_ffx_note_rate: NOP;
+    LCNTR = 3, DO _ffx_note_fold UNTIL LCE;
+        F3 = F10 * F2;
+        COMP(F10, F1);
+        IF GT R10 = R3;
+        NOP;
+_ffx_note_fold: NOP;
+    R0 = DM(S_M, I5);                     // another rate: what the ring holds is void
+    COMP(R0, R11);
+    IF EQ JUMP _ffx_note_same;
+    DM(S_M, I5) = R11;
+    R0 = 0;
+    DM(S_COUNT, I5) = R0;
+    DM(S_TICK, I5) = R0;
+    DM(S_ACC_L, I5) = R0;
+    DM(S_ACC_R, I5) = R0;
+    DM(S_PREV_L, I5) = R0;
+    DM(S_PREV_R, I5) = R0;
+    DM(S_CUR_L, I5) = R0;
+    DM(S_CUR_R, I5) = R0;
+_ffx_note_same:
+    F0 = FLOAT R11;
+    R4 = 0x40000000;
+    DK_RECIP(F13, F0, F4, F1);            // 1 / M
+    R0 = DM(S_H, I5);
+    R1 = FREEFX_T_BPM;
+    COMP(R0, R1);
+    R7 = 0;                               // the sweep of MOD DELAY in samples of the line, +-2 ms
+    IF EQ JUMP _ffx_note_still;
+    R2 = DM(S_PHASE, I5);                 // 0.7 Hz
+    R0 = 0x39f4aaf1;
+    F2 = F2 + F0;
+    R1 = 0x3f800000;
+    F0 = F2 - F1;
+    COMP(F2, F1);
+    IF GE R2 = R0;
+    DM(S_PHASE, I5) = R2;
+    F0 = F2 + F2;
+    F0 = F0 - F1;
+    F0 = ABS F0;
+    F0 = F0 + F0;
+    F0 = F0 - F1;
+    R1 = 0x42c00000;
+    F0 = F0 * F1;
+    F7 = F0 * F13;
+_ffx_note_still:
+    R1 = 0x40800000;                           // the shortest tap, with room for the interpolation
+    F0 = F10 + F7;
+    F0 = MAX(F0, F1);
+    DM(S_TAP_L, I5) = R0;
+    F0 = F10 - F7;
+    F0 = MAX(F0, F1);
+    DM(S_TAP_R, I5) = R0;
+    R1 = 0x3f333333;
+    F9 = F9 * F1;                         // wet and feedback
+    R15 = DM(S_W, I5);
+    R14 = 16383;
+    R0 = I5;
+    R1 = S_RING_L_B;
+    R12 = R0 + R1;
+    LCNTR = DK_BLOCK, DO _ffx_note_end UNTIL LCE;
+        R5 = DM(0, I0);
+        R6 = DM(32, I0);
+        R0 = DM(S_TICK, I5);
+        R1 = 1;
+        R8 = R0 + R1;
+        DM(S_TICK, I5) = R8;
+        F4 = FLOAT R8;
+        F4 = F4 * F13;                    // the way from the last tap to this one
+        R0 = DM(S_PREV_L, I5);
+        R1 = DM(S_CUR_L, I5);
+        F1 = F1 - F0;
+        F1 = F1 * F4;
+        F0 = F0 + F1;
+        F0 = F0 * F9;
+        F0 = F0 + F5;
+        DM(0, I1) = R0;
+        R0 = DM(S_PREV_R, I5);
+        R1 = DM(S_CUR_R, I5);
+        F1 = F1 - F0;
+        F1 = F1 * F4;
+        F0 = F0 + F1;
+        F0 = F0 * F9;
+        F0 = F0 + F6;
+        DM(32, I1) = R0;
+        R0 = DM(S_H, I5);                 // MOD DELAY records the sum
+        R1 = FREEFX_T_BPM;
+        F2 = F5 + F6;
+        R3 = 0x3f000000;
+        F2 = F2 * F3;
+        COMP(R0, R1);
+        IF NE R5 = R2;
+        IF NE R6 = R2;
+        R0 = DM(S_ACC_L, I5);
+        F0 = F0 + F5;
+        DM(S_ACC_L, I5) = R0;
+        R0 = DM(S_ACC_R, I5);
+        F0 = F0 + F6;
+        DM(S_ACC_R, I5) = R0;
+        COMP(R8, R11);
+        IF LT JUMP _ffx_note_next;
+        R0 = 0;
+        R5 = DM(S_ACC_L, I5);
+        R6 = DM(S_ACC_R, I5);
+        DM(S_ACC_L, I5) = R0;
+        DM(S_ACC_R, I5) = R0;
+        DM(S_TICK, I5) = R0;
+        F5 = F5 * F13;
+        F6 = F6 * F13;
+        R0 = DM(S_CUR_L, I5);
+        DM(S_PREV_L, I5) = R0;
+        R0 = DM(S_CUR_R, I5);
+        DM(S_PREV_R, I5) = R0;
+        R10 = 0x38800000;         // a sample of the line is 1 / 16384
+        R3 = DM(S_TAP_L, I5);             // the left tap
+        R1 = TRUNC F3;
+        F2 = FLOAT R1;
+        F7 = F3 - F2;
+        FFX_PAIR(R2);
+        R2 = ASHIFT R2 BY -16;
+        F8 = FLOAT R2;
+        R0 = 1;
+        R1 = R1 + R0;
+        FFX_PAIR(R2);
+        R2 = ASHIFT R2 BY -16;
+        F2 = FLOAT R2;
+        F2 = F2 - F8;
+        F2 = F2 * F7;
+        F8 = F8 + F2;
+        F8 = F8 * F10;
+        R3 = DM(S_TAP_R, I5);             // the right tap
+        R1 = TRUNC F3;
+        F2 = FLOAT R1;
+        F7 = F3 - F2;
+        FFX_PAIR(R2);
+        R2 = LSHIFT R2 BY 16;
+        R2 = ASHIFT R2 BY -16;
+        F4 = FLOAT R2;
+        R0 = 1;
+        R1 = R1 + R0;
+        FFX_PAIR(R2);
+        R2 = LSHIFT R2 BY 16;
+        R2 = ASHIFT R2 BY -16;
+        F2 = FLOAT R2;
+        F2 = F2 - F4;
+        F2 = F2 * F7;
+        F4 = F4 + F2;
+        F4 = F4 * F10;
+        R2 = DM(S_COUNT, I5);             // the ring is silent until it holds the time
+        COMP(R2, R1);
+        R0 = 0;
+        IF LE R8 = R0;
+        IF LE R4 = R0;
+        R0 = 1;
+        R2 = R2 + R0;
+        R2 = MIN(R2, R14);
+        DM(S_COUNT, I5) = R2;
+        DM(S_CUR_L, I5) = R8;
+        DM(S_CUR_R, I5) = R4;
+        F0 = F4 * F9;                     // the sides feed each other
+        F5 = F5 + F0;
+        F0 = F8 * F9;
+        F6 = F6 + F0;
+        R0 = 0x46800000;
+        F5 = F5 * F0;
+        F6 = F6 * F0;
+        R0 = 0x46fffe00;
+        F5 = CLIP F5 BY F0;
+        F6 = CLIP F6 BY F0;
+        R5 = TRUNC F5;
+        R6 = TRUNC F6;
+        R5 = LSHIFT R5 BY 16;
+        R0 = 0xffff;
+        R6 = R6 AND R0;
+        R5 = R5 OR R6;
+        R0 = LSHIFT R15 BY 2;
+        R0 = R0 + R12;
+        I4 = R0;
+        DM(0, I4) = R5;
+        R1 = 1;
+        R0 = R15 + R1;
+        R15 = R0 AND R14;
+_ffx_note_next:
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+        NOP;
+_ffx_note_end: NOP;
+    JUMP _ffx_delay_fix;
+
+// ---- GRAIN SHIFTER: of every quarter note the first slice is recorded and repeated until the next quarter. EDIT1 makes the slice shorter. ----
+_ffx_grain:
+    CALL _ffx_quarter;
+    R0 = DM(FREEFX_EDIT1_WORD, I3);
+    R1 = _ffx_slices;
+    CALL _ffx_pick;
+    F8 = F10 * F0;                        // the slice in samples
+    R1 = 0x467a0000;
+    R2 = 0x3f000000;
+    F3 = F8 * F2;
+    COMP(F8, F1);
+    IF GT R8 = R3;
+    F3 = F8 * F2;
+    COMP(F8, F1);
+    IF GT R8 = R3;
+    R8 = TRUNC F8;
+    R10 = TRUNC F10;
+    R11 = DM(S_A, I5);                    // the place in the quarter
+    R13 = DM(S_B, I5);                    // the place in the slice
+    R7 = DM(S_C, I5);                     // the running slice and quarter (0: start now)
+    R15 = DM(S_D, I5);
+    R0 = I5;
+    R1 = S_RING_L_B;
+    R12 = R0 + R1;
+    R14 = 0x3f800000;
+    LCNTR = DK_BLOCK, DO _ffx_grain_end UNTIL LCE;
+        R0 = 0;
+        COMP(R11, R15);                   // a new quarter takes the knob and the tempo
+        IF GE R11 = R0;
+        IF GE R13 = R0;
+        IF GE R7 = R8;
+        IF GE R15 = R10;
+        R5 = DM(0, I0);
+        R6 = DM(32, I0);
+        F2 = F5 + F6;
+        R3 = 0x3f000000;
+        F2 = F2 * F3;
+        R0 = LSHIFT R13 BY 2;
+        R0 = R0 + R12;
+        I4 = R0;
+        R3 = DM(0, I4);
+        COMP(R11, R7);                    // the first slice: record and play the input
+        IF LT R3 = R2;
+        DM(0, I4) = R3;
+        R0 = R7 - R13;                    // 48 samples of fade at both ends of a slice
+        R0 = MIN(R0, R13);
+        F0 = FLOAT R0;
+        R1 = 0x3caaaaab;
+        F0 = F0 * F1;
+        F0 = MIN(F0, F14);
+        F3 = F3 * F0;
+        F3 = F3 * F9;                     // balance
+        F4 = F14 - F9;
+        F0 = F5 * F4;
+        F0 = F0 + F3;
+        DM(0, I1) = R0;
+        F0 = F6 * F4;
+        F0 = F0 + F3;
+        DM(32, I1) = R0;
+        R1 = 1;
+        R11 = R11 + R1;
+        R0 = R13 + R1;
+        R13 = R0;
+        R1 = 0;
+        COMP(R13, R7);
+        IF GE R13 = R1;
+        R0 = DM(I0, M6);
+        R0 = DM(I1, M6);
+        NOP;
+_ffx_grain_end: NOP;
+    DM(S_A, I5) = R11;
+    DM(S_B, I5) = R13;
+    DM(S_C, I5) = R7;
+    DM(S_D, I5) = R15;
+    JUMP _ffx_limit;
+
+// F0 = the entry of the 16-word table at R1 that the knob value F0 (0 .. 1) picks, eight knob steps an entry.
+_ffx_pick:
+    R2 = 0x417e0000;
+    F0 = F0 * F2;
+    R2 = 0;
+    F0 = MAX(F0, F2);
+    R2 = 0x41700000;
+    F0 = MIN(F0, F2);
+    R0 = TRUNC F0;
+    R0 = LSHIFT R0 BY 2;
+    R0 = R0 + R1;
+    I4 = R0;
+    R0 = DM(0, I4);
+    RTS;
 
 _ffx_delay_fix:
     DM(S_W, I5) = R15;
@@ -972,6 +1318,12 @@ _ffx_lfo:
     RTS;
 
 .SECTION/DM seg_dmda;
+// BPM SYNC DELAY, MOD DELAY: the times in quarter notes, 1/64 1/32 1/16T 1/16 1/8T 1/16. 1/8 1/4T 1/8. 1/4 1/2T 1/4. 1/2 1/1T 1/2. 1/1.
+.VAR _ffx_notes[16] = 0x3d800000, 0x3e000000, 0x3e2aaaab, 0x3e800000, 0x3eaaaaab, 0x3ec00000, 0x3f000000, 0x3f2aaaab,
+    0x3f400000, 0x3f800000, 0x3faaaaab, 0x3fc00000, 0x40000000, 0x402aaaab, 0x40400000, 0x40800000;
+// GRAIN SHIFTER: the slices in quarter notes.
+.VAR _ffx_slices[16] = 0x3f000000, 0x3eaaaaab, 0x3e800000, 0x3e4ccccd, 0x3e2aaaab, 0x3e000000, 0x3dcccccd, 0x3daaaaab,
+    0x3d800000, 0x3d4ccccd, 0x3d2aaaab, 0x3d000000, 0x3ccccccd, 0x3caaaaaa, 0x3c800000, 0x3c2aaaab;
 // The three formants of a, e, i, o, u in Hz (published averages of a male voice).
 .VAR _ffx_vowels[15] = 0x44368000, 0x44884000, 0x45188000,
     0x44048000, 0x44e60000, 0x451b0000,
@@ -984,5 +1336,5 @@ _ffx_lfo:
 .VAR _freefx_desc1 = DK_FX_V1;
 .VAR _freefx_desc2 = FREEFX_KNOBS;
 .VAR _freefx_desc3 = 65792;
-.VAR _freefx_desc4 = 1;
+.VAR _freefx_desc4 = 2;
 .VAR _freefx_desc5 = 0;

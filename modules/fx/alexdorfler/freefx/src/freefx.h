@@ -24,3 +24,5 @@
 #define FREEFX_T_EQ 13
 #define FREEFX_T_LPF 14
 #define FREEFX_T_HPF 15
+// The halfword of the DSP's frame copy that holds the song's tempo times 120 (docs/findings/195-song-tempo-on-the-dsp.md).
+#define FREEFX_TEMPO_HW 108

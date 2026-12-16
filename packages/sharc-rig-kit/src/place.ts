@@ -259,6 +259,8 @@ function buildMachineUncached(sp: MachineSpec, withoutSpans: boolean): MachineBu
   };
 }
 
+/** The stand-in of `_dv_frame_hw` (core/dsp-voice), through which an effect reads the song's tempo. */
+const FX_FRAME_HW = path.join(ROOT, 'packages/sharc-rig-kit/standins/frame-hw.s');
 export const FX_AUTO_STATES = 4; // a Row with `state = ""` gets `_fx_auto_state<row>`, this many bytes of poisoned bss each
 export const FX_AUTO_STATE_BYTES = 4096;
 export const FX_MASTER = 0x2009e000; // byte address of the 64 master floats
@@ -300,6 +302,7 @@ function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', with
     fxObject(FX_SEND[device]!),
     fxObject(FX_DISPATCH[device]!, withoutSpans),
     ...sources.map((s) => fxObject(s)),
+    fxObject(FX_FRAME_HW), // last, so the modules' code keeps its place
   ];
   const layout = placeData(objs, DATA_BASE);
   let { end: addr } = layout;
@@ -339,7 +342,7 @@ function buildFxUncached(sources: readonly string[], device: 'dt2' | 'dn2', with
     inits,
     symbols,
     moduleCode: objs
-      .slice(FX_FIXED_OBJECTS)
+      .slice(FX_FIXED_OBJECTS, -1)
       .map((o, i) => [bases[FX_FIXED_OBJECTS + i]!, bases[FX_FIXED_OBJECTS + i]! + o.parcels]),
     moduleData: own.slice(FX_FIXED_OBJECTS).flat(),
   };

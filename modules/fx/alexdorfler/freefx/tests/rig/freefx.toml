@@ -2,69 +2,6 @@
 # The first block of a case is dry (the type changes from none). Tone amplitudes are read after the smoothing and the filters settled.
 
 [[case]]
-name = "a type that is not written passes the input: BPM delay"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [1.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
-name = "a type that is not written passes the input: mod delay"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [3.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
-name = "a type that is not written passes the input: grain"
-observe = "scratch"
-
-[case.input]
-kind = "sine"
-freq = 1000.0
-amp = 0.5
-
-[[case.step]]
-params_f32 = [4.25, 0.5, 0.5]
-blocks = 200
-
-[[case.check]]
-kind = "tone"
-freq = 1000.0
-amp = 0.5
-tol = 0.001
-skip_blocks = 100
-channel = "left"
-
-[[case]]
 name = "SHORT DELAY with EDIT2 0 is dry"
 observe = "scratch"
 
@@ -880,6 +817,228 @@ blocks = 20
 [[case.step]]
 params_f32 = [9.25, 0.7, 0.9]
 blocks = 20
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "peak"
+max = 7.9
+
+[[case]]
+name = "BPM DELAY at 1/16 repeats after 6000 samples and crosses"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [1.25, 0.2047244094488189, 1.0]
+blocks = 400
+
+[[case.check]]
+kind = "peak"
+blocks = [10, 188]
+min = 0
+max = 0
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [188, 192]
+min = 0.17
+max = 0.36
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [10, 375]
+min = 0
+max = 0
+channel = "right"
+
+[[case.check]]
+kind = "peak"
+blocks = [376, 380]
+min = 0.08
+max = 0.25
+channel = "right"
+
+[[case]]
+name = "BPM DELAY at 1/4 runs at half the rate and keeps the time"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [1.25, 0.5826771653543307, 1.0]
+blocks = 800
+
+[[case.check]]
+kind = "peak"
+blocks = [10, 750]
+min = 0
+max = 0
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [750, 755]
+min = 0.08
+max = 0.3
+channel = "left"
+
+[[case]]
+name = "BPM DELAY passes a tone at its level"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 440.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [1.25, 0.2047244094488189, 0.5]
+blocks = 180
+
+[[case.check]]
+kind = "tone"
+freq = 440.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 10
+
+[[case]]
+name = "BPM DELAY at 1/1 stays bounded on a loud tone"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 220.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [1.25, 1.0, 1.0]
+blocks = 8000
+
+[[case.check]]
+kind = "peak"
+blocks = [6000, 8000]
+min = 0.5
+max = 4.5
+channel = "left"
+
+[[case]]
+name = "MOD DELAY repeats the left input on both sides"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [3.25, 0.2047244094488189, 1.0]
+blocks = 230
+
+[[case.check]]
+kind = "peak"
+blocks = [183, 197]
+min = 0.05
+max = 0.2
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [183, 197]
+min = 0.05
+max = 0.2
+channel = "right"
+
+[[case]]
+name = "GRAIN SHIFTER with EDIT2 0 is dry"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [4.25, 0.5, 0.0]
+blocks = 300
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.5
+tol = 0.001
+skip_blocks = 100
+
+[[case]]
+name = "GRAIN SHIFTER repeats the first slice on both sides"
+observe = "scratch"
+
+[case.input]
+kind = "table"
+file = "ref/impulse-left.f32"
+
+[[case.step]]
+params_f32 = [4.25, 0.8976377952755905, 1.0]
+blocks = 80
+
+[[case.check]]
+kind = "peak"
+blocks = [13, 15]
+min = 0.15
+max = 0.26
+channel = "left"
+
+[[case.check]]
+kind = "peak"
+blocks = [25, 27]
+min = 0.15
+max = 0.26
+channel = "right"
+
+[[case]]
+name = "a walk through the tempo types stays finite and bounded"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 300.0
+amp = 0.9
+
+[[case.step]]
+params_f32 = [1.25, 0.2, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [3.25, 0.9, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [4.25, 0.5, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [1.25, 1.0, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [2.25, 0.4, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [4.25, 1.0, 0.9]
+blocks = 60
+
+[[case.step]]
+params_f32 = [3.25, 0.1, 0.9]
+blocks = 60
 
 [[case.check]]
 kind = "finite"
