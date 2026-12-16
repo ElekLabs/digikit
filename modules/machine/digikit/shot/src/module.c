@@ -61,6 +61,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
     dk_param *end = dk_machine_page_add_param(knobs, "End", "END", SHOT_D_END);
     dk_machine_param_set_glyph(end, &dk_glyph_play_end_knob);
+    /* START and END stop SHOT_MIN_GAP_RAW apart on every page and for every knob; a p-lock turn stays with the stock firmware (docs: dk_machine_param_set_bound) */
+    dk_machine_param_set_bound(start, end, SHOT_MIN_GAP_RAW);
     dk_param *play = dk_machine_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
     dk_machine_param_set_glyph(play, &dk_glyph_play_mode);
     dk_machine_param_set_range(play, 0, 3);

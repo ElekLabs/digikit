@@ -163,4 +163,6 @@ order = [
     "dk_ui_progress_open",
     "dk_ui_progress_set",
     "dk_ui_progress_close",
+    "dk_machine_param_set_bound",
+    "dk_machine_param_set_turn_scale",
 ]

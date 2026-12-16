@@ -185,6 +185,12 @@ impl Machines {
         self.steps.set(k, min, max, u32::MAX, 0);
     }
 
+    /// A bound between parameter rows `lower` and `upper`, as `apply` sets it from the commit's arguments.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_bound_for_test(&mut self, lower: usize, upper: usize, gap: u32) -> bool {
+        self.steps.set_bound(lower, upper, gap)
+    }
+
     /// Whether any loaded module owns a parameter row: the turn of the machine page asks the firmware only then.
     ///
     /// # Safety
@@ -213,8 +219,19 @@ impl Machines {
         self.steps.range(k)
     }
 
-    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) from `value`, stepped by the row's curve and clamped to
-    /// its range; `None` when no loaded module owns that row.
+    /// The code of the row the bound of the module parameter row with code `code` names (`dk_machine_param_set_bound`), for the caller to read its stored word; `None` for a row
+    /// with no bound.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_partner<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
+        let first = crate::records::param_first(core);
+        let k = code.wrapping_sub(first) as usize;
+        Some(first.wrapping_add(self.steps.bound(k)?.partner() as u32))
+    }
+
+    /// The raw value of the module parameter row with code `code` on `track` after a turn of `counts` (with the event's coarse byte) from `value`, stepped by the row's curve and
+    /// scale, held against `partner` (the stored word of the row `row_partner` named) and clamped to its range; `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
@@ -222,13 +239,52 @@ impl Machines {
         &mut self,
         core: &C,
         code: u32,
-        counts: i32,
-        coarse: bool,
-        value: i32,
+        track: u32,
+        (counts, coarse): (i32, bool),
+        (value, partner): (i32, Option<i32>),
     ) -> Option<i32> {
         self.row_range(core, code)?;
         let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
-        self.steps.turn(k, counts, coarse, value)
+        self.steps
+            .turn(k, track as usize, counts, coarse, value, partner)
+    }
+
+    /// `dk_machine_param_set_turn_scale`, owner half: the calling module's `word`-th row gets `raw` words per step on `track`. The status the call answers: 0, `E_STATE` outside module
+    /// code, `E_ARG` for a track above 15, a word the module does not have or a scale out of 1 ..= the row's own step; a refusal is logged.
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn set_turn_scale<C: CoreApi>(
+        &mut self,
+        core: &C,
+        track: u32,
+        word: u32,
+        raw: u32,
+    ) -> i32 {
+        let owners = self
+            .reg
+            .params
+            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
+        let status = match core.current_source() {
+            0 => crate::paramapi::E_STATE,
+            owner => match crate::paramapi::row_of_word(&owners, owner, word) {
+                Some(k)
+                    if track < crate::paramapi::TRACKS
+                        && self.steps.set_scale(track as usize, k, raw) =>
+                {
+                    0
+                }
+                _ => crate::paramapi::E_ARG,
+            },
+        };
+        if status != 0 {
+            core.log(
+                dkrt_sdk::logk::PARAM_REFUSED,
+                dkrt_sdk::logk::F_ERROR,
+                [1, status as u32, track, word, raw],
+            );
+        }
+        status
     }
 
     /// One settle tick of the knob motions; `true` when a turning-ended countdown reached 0.
@@ -437,6 +493,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                 &mut self.clicks,
                 &mut self.glyphs,
                 &mut self.pages,
+                &mut self.steps,
             )
         }
     }

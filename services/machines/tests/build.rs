@@ -1473,3 +1473,55 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
         assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
     }
 }
+
+/// A bound between two parameters of one machine is declared once on both, reaches `apply` in file order, and a call that breaks the rules is an error kept for the commit and
+/// changes nothing.
+#[test]
+fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_the_commit() {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
+    let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+    let start = b.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
+    let end = b.page_add_param(p, c(b"E\0"), c(b"E\0"), 127);
+    let other = b.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+    b.param_bound(start, end, 16);
+    assert_eq!(b.err, 0);
+    let k = keys(&[KEY], (1, 2, 0));
+    let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
+    let args = apply_args(&b, &DT2, &plan);
+    assert_eq!(
+        (args.bound[0], args.bound[1], args.bound[2]),
+        ((2, 16), (0, 0), (0, 0))
+    );
+    // a second bound on a bound parameter, one parameter against itself, a gap past a halfword
+    for (a, z, gap) in [(start, other, 16), (other, other, 16), (end, other, 16)] {
+        let mut x = Box::new(pools_build());
+        let m = x.add_machine(0, c(b"A\0"), c(b"A\0"));
+        let p = x.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+        let s = x.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
+        let e = x.page_add_param(p, c(b"E\0"), c(b"E\0"), 0);
+        let o = x.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+        x.param_bound(s, e, 16);
+        let pick = |h| {
+            if h == start {
+                s
+            } else if h == end {
+                e
+            } else {
+                o
+            }
+        };
+        x.param_bound(pick(a), pick(z), gap);
+        assert_eq!(x.err, E_FORMAT);
+    }
+    let mut y = Box::new(pools_build());
+    let m = y.add_machine(0, c(b"A\0"), c(b"A\0"));
+    let p = y.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+    let (s, e) = (
+        y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0),
+        y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0),
+    );
+    y.param_bound(s, e, 0x8000);
+    assert_eq!(y.err, E_FORMAT);
+    assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
+}

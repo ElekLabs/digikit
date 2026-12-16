@@ -320,7 +320,8 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value) }.unwrap();
+                let next =
+                    unsafe { owner.row_turn(&core, P_DYN0, 0, (4, false), (value, None)) }.unwrap();
                 let step = next - value;
                 value = next;
                 step
@@ -404,6 +405,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -753,4 +755,91 @@ fn reset_forgets_the_published_machines_of_a_module() {
     dkrt_svc_machines::rows::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
+}
+
+/// The two additive features of the turn through the owner: the calling module's own words only, the statuses and the log of a refusal, the bound a module declared (read by
+/// `attach` from the commit's arguments) and the reset when the module unloads.
+#[test]
+fn a_module_scales_its_own_rows_and_the_scale_and_bound_end_with_the_module() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
+        param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
+    ]);
+    let mut args = dkrt_svc_machines::build::ApplyArgs {
+        click: [0; 32],
+        native: [0; 8],
+        glyph: [0; limits::PARAM_ROWS],
+        tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
+    };
+    args.bound[0] = (2, 16);
+    owner.builder().set_args_for_test(args);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    let turn =
+        |owner: &mut Machines, code: u32, counts: i32, track: u32, now: i32, partner: i32| unsafe {
+            // the knob at rest swallows the first counts: settle it with one event
+            let _ = owner.row_turn(&core, code, track, (8, false), (now, Some(partner)));
+            owner.row_turn(&core, code, track, (counts, false), (now, Some(partner)))
+        };
+    // outside module code, or for a word the module does not have: refused and logged
+    core.source.set(0);
+    assert_eq!(
+        unsafe { owner.set_turn_scale(&core, 0, 0, 16) },
+        dkrt_svc_machines::paramapi::E_STATE
+    );
+    core.source.set(OWNER);
+    for (track, word, raw) in [(16, 0, 16), (0, 2, 16), (0, 0, 0), (0, 0, 257)] {
+        assert_eq!(
+            unsafe { owner.set_turn_scale(&core, track, word, raw) },
+            dkrt_svc_machines::paramapi::E_ARG
+        );
+    }
+    let refused = core
+        .calls
+        .borrow()
+        .iter()
+        .filter(|c| matches!(c, ServiceCall::Log { kind, .. } if *kind == logk::PARAM_REFUSED))
+        .count();
+    assert_eq!(refused, 5, "every refusal is logged");
+    // the module's own word 0 on track 4: one step is 16 words there, 256 on another track
+    assert_eq!(unsafe { owner.set_turn_scale(&core, 4, 0, 16) }, 0);
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 3, 4, 0x1005, 0x7f00),
+        Some(0x1005 + 16)
+    );
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 3, 5, 0x1005, 0x7f00),
+        Some(0x1005 + 256)
+    );
+    // the bound: START stops 16 below END, END above START; the partner's code is the other row
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0) },
+        Some(P_DYN0 + 1)
+    );
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0 + 1) },
+        Some(P_DYN0)
+    );
+    assert_eq!(turn(&mut owner, P_DYN0, 3, 5, 0x0ff5, 0x1010), Some(0x1000));
+    // the module unloads: the bound is gone at once, and a module that comes back into the rows (one that declares none) steps by the default on every track
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
+    owner
+        .builder()
+        .set_args_for_test(dkrt_svc_machines::build::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+        });
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 3, 4, 0x1005, 0x1010),
+        Some(0x1005 + 256)
+    );
 }

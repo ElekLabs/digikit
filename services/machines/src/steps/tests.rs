@@ -12,11 +12,11 @@ const SLOT: u32 = 6;
 
 /// The turn of a row on a knob at rest: the dead zone of 8 counts first (it drains the bucket 48 -> 24 and moves nothing), then the events of the list.
 fn run<const N: usize>(s: &mut Steps, k: usize, events: [i32; N]) -> [i32; N] {
-    assert_eq!(s.turn(k, 8, false, 0), Some(0));
+    assert_eq!(s.turn(k, 0, 8, false, 0, None), Some(0));
     let mut value = 0;
     let mut moved = [0; N];
     for (m, c) in moved.iter_mut().zip(events) {
-        let next = s.turn(k, c, false, value).unwrap();
+        let next = s.turn(k, 0, c, false, value, None).unwrap();
         *m = next - value;
         value = next;
     }
@@ -59,14 +59,14 @@ fn the_slot_role_steps_one_slot_for_four_counts_with_the_lockout() {
         let mut s = Steps::new();
         s.set(0, 0, R15, d, SLOT);
         assert_eq!(
-            s.turn(0, 8, false, 0),
+            s.turn(0, 0, 8, false, 0, None),
             Some(0),
             "the dead zone of a knob at rest"
         );
         let mut value = 0;
         let mut moved = [0; 6];
         for m in moved.iter_mut() {
-            let next = s.turn(0, 4, false, value).unwrap();
+            let next = s.turn(0, 0, 4, false, value, None).unwrap();
             *m = next - value;
             value = next;
         }
@@ -88,9 +88,13 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
         // a coarse event counts 3 (12 on the device with id 3) times and steps whole units (x256): 1 step, 4 on the device with id 3
         let mut coarse = Steps::new();
         coarse.set(0, 0, 124 << 8, d, TUNE);
-        assert_eq!(coarse.turn(0, 8, false, 0), Some(0));
+        assert_eq!(coarse.turn(0, 0, 8, false, 0, None), Some(0));
         let steps = if d == 3 { 4 } else { 1 };
-        assert_eq!(coarse.turn(0, 1, true, 0), Some(steps * 256), "device {d}");
+        assert_eq!(
+            coarse.turn(0, 0, 1, true, 0, None),
+            Some(steps * 256),
+            "device {d}"
+        );
     }
 }
 
@@ -98,8 +102,8 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
 fn a_device_without_feel_data_steps_by_the_placeholder() {
     let mut s = Steps::new();
     s.set(0, 0, R15, 99, ENCODER);
-    assert_eq!(s.turn(0, 8, false, 0), Some(0));
-    assert_eq!(s.turn(0, 2, false, 0), Some(2 * 256));
+    assert_eq!(s.turn(0, 0, 8, false, 0, None), Some(0));
+    assert_eq!(s.turn(0, 0, 2, false, 0, None), Some(2 * 256));
 }
 
 #[test]
@@ -107,13 +111,165 @@ fn set_gives_a_row_a_fresh_motion_and_settle_reports_the_end_of_a_turn() {
     let mut s = Steps::new();
     s.set(0, 0, R15, DEVICES[0], ENCODER);
     assert!(!s.settle());
-    s.turn(0, 1, false, 0);
+    s.turn(0, 0, 1, false, 0, None);
     for _ in 0..39 {
         assert!(!s.settle());
     }
     assert!(s.settle());
-    s.turn(0, 1, false, 0);
+    s.turn(0, 0, 1, false, 0, None);
     s.set(0, 0, R15, DEVICES[0], ENCODER);
     assert!(!s.settle());
-    assert_eq!(s.turn(limits::PARAM_ROWS, 1, false, 0), None);
+    assert_eq!(s.turn(limits::PARAM_ROWS, 0, 1, false, 0, None), None);
+}
+
+/// One emitted step of a row at rest on `track`, from `value` (the dead zone first), with `partner` as the bound's other word.
+fn step_on(
+    s: &mut Steps,
+    k: usize,
+    track: usize,
+    value: i32,
+    counts: i32,
+    partner: Option<i32>,
+) -> i32 {
+    // a fresh motion each time: the knob at rest swallows the first 8 counts
+    s.set_for_test_motion(k);
+    assert_eq!(s.turn(k, track, 8, false, value, partner), Some(value));
+    s.turn(k, track, counts, false, value, partner).unwrap()
+}
+
+#[test]
+fn a_turn_scale_sets_the_size_of_a_step_per_track_and_leaves_the_feel() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    assert_eq!(s.own_step(0), 256);
+    // the default is one unit; a scale below it changes the size of the step only
+    assert_eq!(step_on(&mut s, 0, 3, 0x1234, 3, None), 0x1234 + 256);
+    assert!(s.set_scale(3, 0, 16));
+    assert_eq!(
+        step_on(&mut s, 0, 3, 0x1234, 3, None),
+        0x1234 + 16,
+        "the low byte is kept"
+    );
+    assert_eq!(step_on(&mut s, 0, 3, 0x1234, -3, None), 0x1234 - 16);
+    assert_eq!(
+        step_on(&mut s, 0, 4, 0x1234, 3, None),
+        0x1234 + 256,
+        "another track keeps the default"
+    );
+    // the same dead zone: 2 counts do not make a step at any scale
+    assert_eq!(step_on(&mut s, 0, 3, 0x1234, 2, None), 0x1234);
+    // the coarse turn follows the scale (4 normal steps for the coarse step)
+    s.set_for_test_motion(0);
+    assert_eq!(s.turn(0, 3, 8, false, 0, None), Some(0));
+    assert_eq!(s.turn(0, 3, 1, true, 0, None), Some(4 * 16));
+    // the own step restores the default
+    assert!(s.set_scale(3, 0, 256));
+    assert_eq!(s.scale(3, 0), 256);
+    assert_eq!(step_on(&mut s, 0, 3, 0, 3, None), 256);
+}
+
+#[test]
+fn a_turn_scale_outside_one_to_the_rows_own_step_is_refused() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(1, 0, 127 << 8, 2, TUNE);
+    assert!(!s.set_scale(0, 0, 0));
+    assert!(!s.set_scale(0, 0, 257));
+    assert!(!s.set_scale(TRACKS, 0, 16), "a track out of the table");
+    assert!(
+        !s.set_scale(0, limits::PARAM_ROWS, 16),
+        "a row out of the table"
+    );
+    assert_eq!(s.scale(0, 0), 256, "a refusal changes nothing");
+    // the tune row steps one word: nothing finer
+    assert_eq!(s.own_step(1), 1);
+    assert!(!s.set_scale(0, 1, 2));
+    assert!(s.set_scale(0, 1, 1));
+}
+
+#[test]
+fn a_released_row_has_the_default_scale_and_no_bound() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(1, 0, 127 << 8, 2, ENCODER);
+    assert!(s.set_scale(5, 0, 8));
+    assert!(s.set_bound(0, 1, 16));
+    s.release(0);
+    assert_eq!(s.scale(5, 0), 256);
+    assert!(s.bound(0).is_none());
+    // the partner belongs to the same module and is given up with it
+    assert!(s.bound(1).is_some());
+    s.release(1);
+    assert!(s.bound(1).is_none());
+    assert!(
+        s.set_bound(0, 1, 16),
+        "the rows are free for the next module"
+    );
+}
+
+#[test]
+fn a_bound_holds_both_rows_one_gap_apart_in_either_direction() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER); // START
+    s.set(1, 0, 127 << 8, 2, ENCODER); // END
+    assert!(s.set_bound(0, 1, 16));
+    // START turned up stops 16 below END, with the low bytes of both
+    let end = 0x2005;
+    assert_eq!(step_on(&mut s, 0, 0, 0x1ff0, 3, Some(end)), end - 16);
+    assert_eq!(
+        step_on(&mut s, 0, 0, 0x1000, 3, Some(end)),
+        0x1100,
+        "below the limit it steps as stock"
+    );
+    // END turned down stops 16 above START
+    let start = 0x1000;
+    assert_eq!(
+        step_on(&mut s, 1, 0, start + 100, -3, Some(start)),
+        start + 16
+    );
+    assert_eq!(step_on(&mut s, 1, 0, 0x3000, -3, Some(start)), 0x2f00);
+    // no partner word known: the stock turn
+    assert_eq!(step_on(&mut s, 0, 0, 0x1ff0, 3, None), 0x20f0);
+    // the declaration is once for the pair
+    assert!(!s.set_bound(0, 1, 16) && !s.set_bound(1, 0, 16) && !s.set_bound(2, 2, 16));
+}
+
+#[test]
+fn a_word_that_already_breaks_the_bound_only_moves_towards_the_valid_side() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(1, 0, 127 << 8, 2, ENCODER);
+    assert!(s.set_bound(0, 1, 16));
+    // START 0x3000 is past END 0x2000 (saved, p-locked or moved by an LFO): it is not rewritten, and a turn up leaves it
+    assert_eq!(step_on(&mut s, 0, 0, 0x3000, 3, Some(0x2000)), 0x3000);
+    // a turn down moves it, also while it stays past the limit
+    assert_eq!(step_on(&mut s, 0, 0, 0x3000, -3, Some(0x2000)), 0x2f00);
+    // a turn that would not move it (no counts) stores the word as it is
+    s.set_for_test_motion(0);
+    assert_eq!(s.turn(0, 0, 0, false, 0x3000, Some(0x2000)), Some(0x3000));
+    // the same for END below START
+    assert_eq!(step_on(&mut s, 1, 0, 0x0800, -3, Some(0x2000)), 0x0800);
+    assert_eq!(step_on(&mut s, 1, 0, 0x0800, 3, Some(0x2000)), 0x0900);
+}
+
+#[test]
+fn the_range_still_clamps_after_the_bound() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(1, 0, 127 << 8, 2, ENCODER);
+    assert!(s.set_bound(0, 1, 16));
+    // END at 0 leaves START no room: the limit is below the range, the range wins
+    assert_eq!(step_on(&mut s, 0, 0, 0, 3, Some(0)), 0);
+}
+
+#[test]
+fn a_turn_scale_and_a_bound_leave_a_row_without_either_as_before() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    assert_eq!(step_on(&mut s, 0, 0, 0, 3, None), 256);
+    assert_eq!(
+        step_on(&mut s, 0, 0, 0, 3, Some(0)),
+        256,
+        "a partner word without a bound is not read"
+    );
 }

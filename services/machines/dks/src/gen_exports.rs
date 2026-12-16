@@ -20,9 +20,11 @@ const _: api::DkMachineParamOnClickFn = crate::builder::dk_machine_param_on_clic
 const _: api::DkMachinePageSetCanvasFn = crate::builder::dk_machine_page_set_canvas;
 const _: api::DkMachinePageBindFn = crate::builder::dk_machine_page_bind;
 const _: api::DkMachinePageBindLocalFn = crate::builder::dk_machine_page_bind_local;
+const _: api::DkMachineParamSetBoundFn = crate::builder::dk_machine_param_set_bound;
+const _: api::DkMachineParamSetTurnScaleFn = crate::fw::dk_machine_param_set_turn_scale;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 14] {
+pub fn exports() -> [(u32, *const u8); 16] {
     [
         (dkrt_svc_rt::name_hash("dk_machine_param_get"), crate::fw::dk_machine_param_get as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_param_set"), crate::fw::dk_machine_param_set as *const u8),
@@ -38,5 +40,7 @@ pub fn exports() -> [(u32, *const u8); 14] {
         (dkrt_svc_rt::name_hash("dk_machine_page_set_canvas"), crate::builder::dk_machine_page_set_canvas as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_page_bind"), crate::builder::dk_machine_page_bind as *const u8),
         (dkrt_svc_rt::name_hash("dk_machine_page_bind_local"), crate::builder::dk_machine_page_bind_local as *const u8),
+        (dkrt_svc_rt::name_hash("dk_machine_param_set_bound"), crate::builder::dk_machine_param_set_bound as *const u8),
+        (dkrt_svc_rt::name_hash("dk_machine_param_set_turn_scale"), crate::fw::dk_machine_param_set_turn_scale as *const u8),
     ]
 }

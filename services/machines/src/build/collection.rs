@@ -55,6 +55,10 @@ pub struct CParam {
     pub click_arg: u32,
     /// the module's `dk_glyph` of the parameter (an address in its image, 0: none; `dk_machine_param_set_glyph`)
     pub glyph: u32,
+    /// The parameter this one is bound to (`dk_machine_param_set_bound`): its collection index + 1, 0 for none; `bound_upper`: this one is the upper of the two; `bound_gap`: raw words.
+    pub bound: u8,
+    pub bound_upper: bool,
+    pub bound_gap: u16,
 }
 
 const M0: CMachine = CMachine {
@@ -88,6 +92,9 @@ const P0: CParam = CParam {
     click: 0,
     click_arg: 0,
     glyph: 0,
+    bound: 0,
+    bound_upper: false,
+    bound_gap: 0,
 };
 
 /// What `init` declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses; a handle
@@ -256,6 +263,31 @@ impl Build {
                 }
             }
         }
+    }
+
+    /// `dk_machine_param_set_bound`: `lower` stays `gap` raw words below `upper`. Refused at the commit (`E_FORMAT`) for a handle of another service, a parameter bound to itself or
+    /// twice, or a gap past a halfword.
+    pub fn param_bound(&mut self, lower: *mut u8, upper: *mut u8, gap: u32) {
+        let (a, b) = (
+            find(&self.params[..self.nparam], lower),
+            find(&self.params[..self.nparam], upper),
+        );
+        let (Some(a), Some(b)) = (a, b) else {
+            if self.gate.foreign(lower) || self.gate.foreign(upper) {
+                self.fail(E_FORMAT);
+            }
+            return;
+        };
+        if a == b || gap > i16::MAX as u32 || self.params[a].bound | self.params[b].bound != 0 {
+            self.fail(E_FORMAT);
+            return;
+        }
+        let gap = gap as u16;
+        self.params[a].bound = b as u8 + 1;
+        self.params[a].bound_gap = gap;
+        self.params[b].bound = a as u8 + 1;
+        self.params[b].bound_gap = gap;
+        self.params[b].bound_upper = true;
     }
 
     pub fn param_role(&mut self, h: *mut u8, role: u32) {
