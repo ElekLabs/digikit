@@ -74,7 +74,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       // our glyph is drawn in the SMP cell: the frame is the slot number
       const glyph = glyphById(glyphSet(), 'play/sample');
       // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
-      await ui.tap(`TRIG ${SHOT_TRACK}`, { state: () => grid(session), done: (screen) => found(screen, glyph).length > 0, what: 'the SRC page of SHOT shows the slot glyph', withinMs: 10_000 });
+      await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { state: () => grid(session), done: (screen) => found(screen, glyph).length > 0, what: 'the SRC page of SHOT shows the slot glyph', withinMs: 10_000 } });
       const start = await settledGlyph(rt, glyph, 'the page opened');
       expect(found(start, glyph).map((h) => h.frame), 'the glyph shows slot 0').toEqual([0]);
       const turns = scheduledTurns(session, rt.clock);
@@ -113,7 +113,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       });
       // a trigger leaves the slot where the turns put it
       // the trigger's note-on latches the module's parameters: the event follows the trigger, so the read below is after it
-      await ui.tap(`TRIG ${SHOT_TRACK}`, { event: 'MODULE_LATCH', withinMs: 10_000 });
+      await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { event: 'MODULE_LATCH', withinMs: 10_000 } });
       expect(await smpOf(), 'the trigger leaves the stored slot where the turns put it').toBe(2);
     });
     await session.expectNoFault('SMP turn on the Syntakt');

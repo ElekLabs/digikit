@@ -27,7 +27,7 @@ export const OTHER_SHOT_TRACK = 4;
 export const STOCK_TRACK = 1;
 /** A tap that ends when the frame shows its result: `done` reads the screen. */
 export const onScreen = (rt: { session: Parameters<typeof grid>[0] }, done: (screen: boolean[][]) => boolean, what: string) =>
-  ({ state: () => grid(rt.session), done, what, withinMs: 10_000 }) as const;
+  ({ until: { state: () => grid(rt.session), done, what, withinMs: 10_000 } }) as const;
 
 /** The knob position (0 based, ENC A to H) a SHOT parameter has on the stock SRC page, and the encoder its wave page binds it to (src/module.c). */
 const profile = deviceProfile(device);

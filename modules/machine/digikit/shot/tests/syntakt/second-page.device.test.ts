@@ -26,7 +26,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
     if ((await view.page()) === n) return void (await settled(rt, shown, `page ${n} is drawn`));
     // measured: the firmware drops a SYN press that follows another within about 800 ms (a press 400 ms after one moves the page once, not twice)
     await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
-    await rt.ui.tap('SYN', { state: () => view.page(), done: (p) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 });
+    await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 } });
     await pollEmulated(rt.session, () => view.page(), (p) => p === n, { emulatedMs: 4000, message: `the SYN key moves the view to page ${n}` });
     await settled(rt, shown, `page ${n} is drawn`);
   };
@@ -42,9 +42,9 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await settled(rt, (s) => overlayAt(s) !== undefined, 'the key pages back to the first page');
       // the page index is clamped when the track changes: on page two, a stock track shows its one page
       await pageTo(rt, view, 1);
-      await rt.ui.tap(`TRIG ${STOCK_TRACK}`, { state: () => view.page(), done: (p) => p === 0, what: 'the stock track clamps the page index to its one page', withinMs: 10_000 });
+      await rt.ui.tap(`TRIG ${STOCK_TRACK}`, { until: { state: () => view.page(), done: (p) => p === 0, what: 'the stock track clamps the page index to its one page', withinMs: 10_000 } });
       await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
-      await rt.ui.tap('SYN', { state: () => view.page(), done: (p) => p === 0, what: 'the SYN key is taken on the stock track' });
+      await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p) => p === 0, what: 'the SYN key is taken on the stock track' } });
       // the index is the view's, shared by the tracks: back on SHOT it is still the first page only if the SYN key did not page the stock track (the later input's result follows the earlier one)
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'back on SHOT the index is the first page: the SYN key did not page the stock track'));
       expect(await view.page(), 'the SYN key does not page on a stock track').toBe(0);

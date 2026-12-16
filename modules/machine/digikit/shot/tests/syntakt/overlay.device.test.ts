@@ -69,7 +69,7 @@ describeOn('st', 'SHOT overlay on the Syntakt', () => {
 
       const shown = (s: boolean[][]) => overlayAt(s) !== undefined;
       const hidden = (s: boolean[][]) => overlayAt(s) === undefined;
-      const onScreen = (done: (s: boolean[][]) => boolean, what: string) => ({ state: () => grid(session), done, what, withinMs: 10_000 }) as const;
+      const onScreen = (done: (s: boolean[][]) => boolean, what: string) => ({ until: { state: () => grid(session), done, what, withinMs: 10_000 } }) as const;
 
       // TRIG shows the SRC page, whose first page is the SYN page; the SYN key would page on a SHOT track
       await ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(shown, 'the overlay is drawn over the SYN page of the SHOT track'));
