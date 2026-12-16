@@ -1,4 +1,4 @@
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { loadedCodeRange } from './device-data.ts';
 
 /**
