@@ -58,7 +58,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return 0;
         }
         let table = self.tables.table(k);
-        let Ok(keys) = crate::package::collect::KeysCopy::from_bytes(table) else {
+        // the role does not matter here: the services read the table's keys and row counts, never `decl` (the commit's)
+        let Ok(keys) = crate::package::collect::KeysCopy::from_bytes(table, 0) else {
             return 0;
         };
         u32::try_from(self.r.module_scratch_bytes(&keys)).unwrap_or(u32::MAX)

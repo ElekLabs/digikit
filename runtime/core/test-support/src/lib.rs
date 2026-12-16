@@ -531,7 +531,19 @@ impl FakeCore {
 
 impl dkrt_abi::mem::FwMem for FakeCore {
     unsafe fn rd(&self, a: u32) -> u32 {
-        self.mem.borrow().get(&a).copied().unwrap_or(0)
+        // the target reads a word at an even address only; an odd one is a bug of the caller, not a zero
+        assert!(a & 1 == 0, "a word read at the odd address {a:#x}");
+        let mem = self.mem.borrow();
+        if let Some(w) = mem.get(&a) {
+            return *w;
+        }
+        if a & 3 == 2 {
+            // a word that is only 2-byte aligned (the ColdFire target allows it): the low half of one aligned word and the high half of the next
+            let hi = mem.get(&(a - 2)).copied().unwrap_or(0);
+            let lo = mem.get(&(a + 2)).copied().unwrap_or(0);
+            return (hi << 16) | (lo >> 16);
+        }
+        0
     }
     unsafe fn wr(&self, a: u32, v: u32) {
         self.mem.borrow_mut().insert(a, v);

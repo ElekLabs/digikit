@@ -183,7 +183,7 @@ unsafe extern "C" fn apply<C: CoreApi, P: Provider<C> + Records<C>, G: Enter<P>>
     c: *const ApplyCtx,
 ) -> i32 {
     let c = &*c;
-    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base);
+    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base, c.size);
     let body = if len == 0 {
         &[][..]
     } else {

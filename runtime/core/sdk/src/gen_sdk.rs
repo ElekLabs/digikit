@@ -11,6 +11,7 @@ pub mod records;
 mod runtime_version;
 pub mod sample_pool;
 pub mod settings;
+pub mod shortcuts;
 
 pub use optional::OPTIONAL_COUNT;
 pub use runtime_version::RUNTIME_VERSION;

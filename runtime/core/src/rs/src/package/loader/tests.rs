@@ -24,6 +24,7 @@ mod load;
 mod load_scratch;
 mod manager_assembly_tests;
 mod many_modules;
+mod module_exports;
 mod module_records;
 mod park_tests;
 mod patch_assembly_tests;
