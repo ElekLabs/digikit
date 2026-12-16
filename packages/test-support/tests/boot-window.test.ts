@@ -18,6 +18,7 @@ const facts: BootWindowFacts = {
   listNextOff: 0,
   listPrevOff: 4,
   nodeViewOff: 8,
+  views: {},
   title: 'FILE SYSTEM OK',
   mainVptr: 0xe0,
   confirmVptr: 0xc0,
