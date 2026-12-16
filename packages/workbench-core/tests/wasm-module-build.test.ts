@@ -240,7 +240,7 @@ const WORKBENCH: WorkbenchFiles = {
   },
   runtime_floor: 7,
   descriptor: [1, 2],
-  query_source: 'workbench_queries.c',
+  sources: ['workbench_queries.c'],
 };
 
 test('the generated Workbench files are in build/gen before the C is compiled, the query source is compiled with the first C object, and the pack gets the floor and descriptor', async () => {

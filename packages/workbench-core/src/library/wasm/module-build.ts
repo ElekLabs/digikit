@@ -275,6 +275,8 @@ export async function buildDkm({
       tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
     // the glyph data of a module that includes `dk_glyphs.h`: the header and source are inputs of the C like module_ids.h
     const glyphs = await glyphData(patchkit, tree, moddir, files);
+    // the generators' shared header and the `generate.c` files their generated wrappers include (the native build adds the folder the same way)
+    const generatorDirs = [...files.keys()].some((p) => p.startsWith('generators/')) ? [`${moddir}/generators`] : [];
     // the generated query and glyph sources are compiled with the first ColdFire object that has a C source (two would define them twice)
     let queryTaken: boolean = false;
     let glyphsTaken: boolean = false;
@@ -294,16 +296,16 @@ export async function buildDkm({
         build.log.push(`patchkit sharc ${o.path}`);
       } else {
         const takesQueries: boolean =
-          !queryTaken && workbench?.query_source != null && o.sources.some((s) => s.endsWith('.c'));
+          !queryTaken && (workbench?.sources.length ?? 0) > 0 && o.sources.some((s) => s.endsWith('.c'));
         queryTaken ||= takesQueries;
         const takesGlyphs: boolean = glyphs !== null && !glyphsTaken && o.sources.some((s) => s.endsWith('.c'));
         glyphsTaken ||= takesGlyphs;
         const elf = await build.protoElf(
           [
             ...o.sources.map((s) => `${moddir}/${s}`),
-            ...(takesQueries ? [`${moddir}/build/gen/${workbench!.query_source}`] : []),
+            ...(takesQueries ? workbench!.sources.map((s) => `${moddir}/build/gen/${s}`) : []),
           ],
-          [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
+          [`${moddir}/build/gen`, `${moddir}/src`, ...generatorDirs, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
           sdkSources,
           takesGlyphs ? { source: `${moddir}/build/gen/${GLYPH_SOURCE}`, names: glyphs!.names } : undefined,
         );

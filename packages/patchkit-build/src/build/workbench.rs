@@ -7,14 +7,15 @@ mod declaration;
 mod descriptor;
 #[cfg(test)]
 pub(crate) mod fixture;
+mod gen_file;
 mod generated;
+mod generators;
 mod header;
 mod ident;
 mod kind;
 mod label;
 mod schema;
 mod setting;
-mod ts_file;
 mod ts_schema;
 
 pub(super) use header::Header;
@@ -36,8 +37,8 @@ pub(super) fn descriptor(
 ) -> crate::error::Result<Option<Vec<u8>>> {
     Ok(schema::Schema::read(moddir, id, name)?.map(|schema| schema.descriptor().to_vec()))
 }
+pub use gen_file::GenFile;
 pub use generated::{Generated, generate};
-pub use ts_file::TsFile;
 
 /// The name of the generated settings header.
 pub(crate) const DESCRIPTOR_HEADER: &str = "workbench_descriptor.h";

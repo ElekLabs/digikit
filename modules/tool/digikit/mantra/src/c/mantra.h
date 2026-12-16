@@ -4,7 +4,7 @@
 #define MANTRA_H
 #include <dk/core/module.h>
 
-#include "generators/generator.h"
+#include "generator.h"
 
 /* Start with no track driven on a device of `tracks` voice tracks (at most 16). `seq` is the module's sequencer handle. */
 void mantra_init(dk_sequencer *seq, uint32_t tracks);

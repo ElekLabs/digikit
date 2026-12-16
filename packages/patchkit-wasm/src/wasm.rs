@@ -528,8 +528,8 @@ pub unsafe extern "C" fn pk_pack(
 const OPTIONS_PROTO: &str = include_str!("../../../sdk/proto/dk/options.proto");
 
 /// The Workbench files of the `.dkmod` (see `build::workbench_generate`) as JSON `{files: {name: text}, runtime_floor, descriptor: [byte] | null,
-/// query_source: name | null}`, or `null` for a module with neither `workbench.toml` nor `workbench/*.proto`. The page writes the files into the module's
-/// `build/gen/`, compiles `query_source` with the module's first C object, and gives `runtime_floor` and `descriptor` to `pk_pack`.
+/// sources: name | null}`, or `null` for a module with none of `workbench.toml`, `workbench/*.proto` and `generators/*/`. The page writes the files into the module's
+/// `build/gen/`, compiles the `sources` (the queries, the generators' wrappers and table) with the module's first C object, and gives `runtime_floor` and `descriptor` to `pk_pack`.
 pub fn workbench_files(dkmod: &[u8]) -> Result<String> {
     let package = crate::dkmod::Dkmod::read(dkmod)?;
     let manifest = crate::build::ModuleToml::parse(package.module_toml())?;
@@ -546,7 +546,7 @@ pub fn workbench_files(dkmod: &[u8]) -> Result<String> {
             "files": g.files.iter().cloned().collect::<BTreeMap<_, _>>(),
             "runtime_floor": g.runtime_floor,
             "descriptor": g.descriptor,
-            "query_source": g.query_source,
+            "sources": g.sources,
         })
         .to_string(),
     })
