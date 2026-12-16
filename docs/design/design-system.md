@@ -252,6 +252,15 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 **Status (2026-12-16).** Merged: step 1 (#1157), milestone A (#1202), the SDK docs (#1211), the docs site (#1225, #1244, #1248), the behaviours (#1232) and the tags plan (#1221). This batch (lane ds-layout, one PR, reviewed as a whole) holds: B (the digikit font, stories, goldens, the on-device viewer), C part 1 (widgets rebuilt on `glyph`, components), the layout layer, the tiers, the catalogue, the contexts, the popup and progress wrappers, the P1 components (`side_panel`, `check_list`, `search_bar`), findings 203, 206 and 207, encoder feel (findings 201 stock encoder filter and 202 stock interaction conventions; the stock filter in dkcontrols, `ListCursor` on the class-E filter, feel by parameter role as device data, `DK_ROW_SLOT`, machines 0.13.1) and the canvas contract pilot (Nx project `canvas-contract`, the seam rule in `test-contract.mjs`). Also: [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags).
 
+**Stacked on this batch (lanes, not merged).**
+
+- DIGIKIT menu redesign drafts (lane ds-menu-draft): 23 screen stories (8 current, 15 proposed), waiting for Em's design session; 5 open decisions: filter multi or single and the sort keys; services as rows and the kind from the header; the active-filter marker; check-list plus APPLY or load on YES; kind icons or text columns. A settings-list left-pane component is in progress there.
+- `test/demo-machine` scenario (lane ds-demo-machine); its device test is being fixed to derive counts from the stock feel.
+- `test/demo-fx` scenario with a route component, in progress (lane ds-demo-fx).
+- SDK screenshots in the docs (lane ds-sdk-shots): a manifest from dkstories, a contract image and a gallery per component, exact PNGs served unprocessed.
+- Cross-session ownership: the Syntakt session writes the waveform component and the first dkcontrols C glue (SampleViewport) in #1220 after this batch; the shortcuts session ports the view pool to Rust, builds the approved routing rules and the scope matcher (section 15), and changes mantra, project-manager and track-manager to return 0 for unused keys.
+- Batch 2: the `flags` word via the shortcuts port, the behaviours wired into C with chord lists as data, the ui-demo Behaviours row with the stock A/B, plus the lanes above.
+
 **Remaining order:** this batch's PR; `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; demo-fixture scenarios; the DIGIKIT menu redesign; module migrations (track-manager, project-manager, mantra); SDK screenshots; the waveform after the service shape; phase 5; tags (later).
 
 **Batch rules:** a reviewer reads the whole batch before Em does; this plan is updated with each batch.
