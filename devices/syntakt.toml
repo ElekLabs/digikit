@@ -105,8 +105,6 @@ node_view_off = 8
 # (YES, finding 153) and reverts on 13 (NO). How the list opens (`open_key` pressed with `open_held` down, on the selected track) is **[O]**: the same gesture as the other devices' SRC page.
 # The named views of this device (`[ui.views]`, see devices/digitone-ii.toml); the machine list is `[ui.machine_list]` below. Classes read from the 1.42 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
 [ui.views]
-# MainScreenView, the bottom view of the stack.
-main = 0x401c849c
 # SoundMenuView, the SOUND menu (FUNC + SOUND).
 sound_menu = 0x401d280c
 # ConfirmWindow, a YES/NO question (CLEAR TRACK SOUND?).

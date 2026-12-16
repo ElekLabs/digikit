@@ -43,10 +43,13 @@ export async function moveCursor(rt: CursorRt, row: number, cursor: MenuCursor =
   }
 }
 
-/** Close views with NO until the top view is the main screen: each NO ends when the view that was on top is replaced (the firmware's view stack in guest memory). */
+/**
+ * Close views with NO until the firmware is idle: the help bubble is the top view of the stack at rest (it is pushed last when the stack is built; the main screen is the bottom view).
+ * Each NO ends when the view that was on top is replaced.
+ */
 export async function closeToMain(rt: Pick<TestRuntime, 'session' | 'ui'>): Promise<void> {
-  const main = viewClassOf(rt.session.options.device as Device, 'main');
-  for (let top = (await rt.ui.stack())[0]; top?.vptr !== main; top = (await rt.ui.stack())[0]) {
+  const idle = viewClassOf(rt.session.options.device as Device, 'help_bubble');
+  for (let top = (await rt.ui.stack())[0]; top?.vptr !== idle; top = (await rt.ui.stack())[0]) {
     if (!top) throw new Error('the view stack is empty');
     await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view !== top.view, what: 'a view closes on NO' } });
   }
