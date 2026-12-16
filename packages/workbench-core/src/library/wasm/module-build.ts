@@ -197,6 +197,15 @@ function textFiles(tree: BuildTree, dir: string, pattern: RegExp): string[] {
   return tree.list(dir).filter((p) => pattern.test(p));
 }
 
+/** The `module.toml` of the repository's modules (the inputs hold them below their repository paths): what a pack reads of the modules a module may require. */
+function knownManifests(tree: BuildTree): string[] {
+  const roots = ['modules', 'runtime', 'services'].map((r) => `${ROOT}/${r}/`);
+  return tree
+    .list(ROOT)
+    .filter((p) => p.endsWith('/module.toml') && roots.some((r) => p.startsWith(r)))
+    .map((p) => dec.decode(tree.get(p)));
+}
+
 /** The SHARC+ include files by name, in the order of the native include path (a name found first wins). */
 function sharcIncludes(tree: BuildTree, moddir: string, sources: string[]): Record<string, string> {
   const includes: Record<string, string> = {};
@@ -307,6 +316,7 @@ export async function buildDkm({
     const { dkm, addrmap } = patchkit.pack(
       {
         ports: [],
+        known: knownManifests(tree),
         modules: [
           {
             manifest,

@@ -53,7 +53,14 @@ interface PatchkitLog {
   cf: string[];
   /** the glyph JSON `glyphFiles` got, parsed */
   glyphJson: { glyphs: { id: string }[] }[];
-  pack: { manifest: string; files: Record<string, string>; id: string; device: string; workbench?: unknown }[];
+  pack: {
+    manifest: string;
+    files: Record<string, string>;
+    id: string;
+    device: string;
+    known: string[];
+    workbench?: unknown;
+  }[];
 }
 
 function fakePatchkit(
@@ -102,6 +109,7 @@ function fakePatchkit(
         files: m.files,
         id,
         device,
+        known: bundle.known,
         ...(m.workbench ? { workbench: m.workbench } : {}),
       });
       return { dkm: enc.encode(`dkm:${id}:${device}`), addrmap: `map:${id}:${device}` };
@@ -179,7 +187,7 @@ test('a C module compiles, links the SDK members it calls and the libgcc helpers
   assert.equal(log.cf.length, 1);
   assert.match(log.cf[0]!, /^objcopy:/);
   assert.deepEqual(log.pack, [
-    { manifest: C_MODULE, files: { 'build/demo.dko.json': 'cf-object(1)' }, id: 'em/demo', device: 'dev-a' },
+    { manifest: C_MODULE, files: { 'build/demo.dko.json': 'cf-object(1)' }, id: 'em/demo', device: 'dev-a', known: [] },
   ]);
   assert.equal(dec.decode(r.dkm), 'dkm:em/demo:dev-a');
 });
@@ -195,6 +203,19 @@ test('a module that calls no SDK function and needs no helper goes from its obje
   // patchkit gets the object of `as`: nothing was linked after it
   assert.equal(log.cf[0], `as:-mcpu=54418 -o ${ROOT}/tmp/0_module.o ${ROOT}/tmp/0_module.s`);
   assert.equal(log.pack[0]!.device, 'dev-b');
+});
+
+test('the pack is given the module.toml of the repository modules in the inputs, and not those of the module under build', async () => {
+  const tree = memoryTree();
+  inputs(tree);
+  tree.put(`${ROOT}/runtime/platform/ui/module.toml`, enc.encode('ui'));
+  tree.put(`${ROOT}/services/lfo/dks/module.toml`, enc.encode('lfo'));
+  tree.put(`${ROOT}/modules/tool/a/module.toml`, enc.encode('tool'));
+  tree.put(`${ROOT}/modules-in/other/module.toml`, enc.encode('not a repository module'));
+  const { runner } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
+  const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
+  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  assert.deepEqual([...log.pack[0]!.known].sort(), ['lfo', 'tool', 'ui']);
 });
 
 test('several sources are merged with ld -r; the package files and module_ids.h are in the tree for the compiler', async () => {
