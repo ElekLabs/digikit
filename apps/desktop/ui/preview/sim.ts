@@ -2,6 +2,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 // The fake world of the UI preview: a device (modules and a samples tree), a samples folder on the computer, and how fast and how well the
 // device answers. The state can be set from the address (`?dev=empty&folder=files&speed=1.5`, see PARAMS) and while the page runs
 // (`window.__sim.set({ dev: 'noreply' })`), so a screenshot script (tools/devtools/ui_shots.mjs) reaches each state without clicking.
+import { errorText } from '@digi/error-text';
 import { previewHome } from './preview-home';
 import type { SampleEntry } from '@digi/dk-session/samples';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
@@ -92,6 +93,9 @@ export async function deviceRead(session: TargetBinding['session']): Promise<voi
     case 'ok':
       return delay(120);
   }
+  // `dev` comes from the address (`?dev=`): a value this preview does not know is an error, not a read that works
+  const unknown: unknown = sim.dev;
+  throw new Error(`The preview does not know dev=${errorText(unknown)} (ok, empty, noreply, error, slow).`);
 }
 
 const KiB = 1024;
