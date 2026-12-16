@@ -20,7 +20,7 @@ static void check_list_settings(const dk_canvas *c)
     static const char *names[CHECK_ROWS] = {"MACHINE", "EFFECT", "TOOL", "SERVICE"};
     static const int checked[CHECK_ROWS] = {1, 0, 1, 0};
     const dk_selection_row_style settings = dk_selection_row_style_stock();
-    const dk_selection_row_style check = dk_check_list_style_of(&settings);
+    const dk_check_list_style check = dk_check_list_style_of(&settings);
     dk_sub_canvas bar = dk_layout_place(c, DK_LIST_SETTINGS_BAR_W, (int32_t)c->height,
                                         DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     dk_sub_canvas row[CHECK_ROWS];

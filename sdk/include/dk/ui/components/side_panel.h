@@ -83,7 +83,7 @@ static inline void dk_side_panel_draw(const dk_canvas *c, const dk_side_panel_vi
                                       const dk_side_panel_style *style)
 {
     dk_side_panel_style stock;
-    dk_selection_row_style check_row;
+    dk_check_list_style check_row;
     int32_t w, h, pw, x0, bar, rows, in, sep, left;
     dk_sub_canvas panel, list, strip;
     uint32_t first, shown;
