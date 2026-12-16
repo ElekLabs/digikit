@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { hitLines, parseDiff } from '../tia/diff-parse.mjs';
 import { decide } from '../tia/select.mjs';
+import { runShadow } from '../tia/shadow.mjs';
 import { typeOnlyChange } from '../tia/type-strip.mjs';
 import { wideClassOf } from '../tia/wide-class.mjs';
 
@@ -223,5 +224,43 @@ describe('parseDiff', () => {
       { path: 'new name.c', oldPath: 'old name.c', status: 'R' },
       { path: 'gone.c', oldPath: 'gone.c', status: 'D', hunks: [{ start: 1, count: 5 }] },
     ]);
+  });
+});
+
+describe('runShadow', () => {
+  const ok = {
+    status: 'ok',
+    base: 'a'.repeat(12),
+    head: 'b'.repeat(12),
+    maps: 1,
+    incomplete: 0,
+    changed: 1,
+    typeOnly: [],
+    wide: [],
+    runs: [],
+    skip: [],
+    keep: [],
+    add: [{ id: 'p:test-device--x--dn2', reasons: [] }],
+    lineSkip: [],
+  };
+  it('prints the line and records the result even when the selection has no device run', () => {
+    const lines = [];
+    const rec = runShadow({ root: '/r', record: { deviceRuns: [] }, select: () => ok, log: (l) => lines.push(l) });
+    expect(lines[0]).toContain('of 0 device runs it would skip 0');
+    expect(lines[0]).toContain('add 1');
+    expect(rec.status).toBe('ok');
+  });
+  it('reports a failure loudly, records it and does not throw', () => {
+    const lines = [];
+    const rec = runShadow({
+      root: '/r',
+      record: { deviceRuns: [] },
+      select: () => {
+        throw new Error('git broke');
+      },
+      log: (l) => lines.push(l),
+    });
+    expect(lines[0]).toContain('FAILED: git broke');
+    expect(rec).toEqual({ mode: 'shadow', status: 'error', error: 'git broke' });
   });
 });

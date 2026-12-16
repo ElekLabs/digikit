@@ -50,7 +50,7 @@ import {
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
-import { shadowLine, shadowRecord, shadowSelection } from './tia/shadow.mjs';
+import { runShadow } from './tia/shadow.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -688,7 +688,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     };
   const { tests, unknown, mapped, deviceFiles } = selection;
   const problem = baseProblem({ base, changed: selection.changed, gate });
+  // Test impact analysis in shadow mode (docs/plans/test-impact-analysis.md): computed beside the selection, printed and recorded, never acted on; a failure
+  // never fails the gate but is printed on the tia line and kept in the record. Also for a selection of no device run (the map may name runs it misses).
+  const shadowOf = (record, worktree = false, basic = []) =>
+    runShadow({
+      root,
+      record,
+      basic,
+      worktree,
+      universe: projects.flatMap((p) =>
+        p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
+      ),
+    });
   if (gate && base && !selection.changed.length) {
+    if (!guardOnly && !prebuild) shadowOf({ deviceRuns: [] }, !run);
     console.log(`test:subset: no file changed since ${base}: no device tests to run.`);
     process.exit(0);
   }
@@ -784,26 +797,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
   }
   // The record of what was selected and skipped: in the gate run's trace dir (the gate sets DIGI_TRACE_DIR for the device command), or a dir of its own for a direct `--gate --run`.
-  // Test impact analysis in shadow mode (docs/plans/test-impact-analysis.md): computed beside the selection, printed and recorded, never acted on.
-  // A failure never fails the gate, but it is printed on the tia line and kept in the record.
-  const shadowOf = (record, worktree = false) => {
-    try {
-      const shadow = shadowSelection({
-        root,
-        selected: record.deviceRuns,
-        basic: picked.basicDeviceRuns,
-        worktree,
-        universe: projects.flatMap((p) =>
-          p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
-        ),
-      });
-      console.log(shadowLine(shadow, record.deviceRuns.length));
-      return shadowRecord(shadow);
-    } catch (e) {
-      console.log(`tia (shadow) FAILED: ${e.message}: nothing narrowed; the gate goes on`);
-      return { mode: 'shadow', status: 'error', error: e.message };
-    }
-  };
   const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
   if (recordTo)
     try {
@@ -815,7 +808,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         basicDeviceRuns: picked.basicDeviceRuns,
         skipped,
       });
-      record.tia = shadowOf(record);
+      record.tia = shadowOf(record, false, picked.basicDeviceRuns);
       writeSelection(recordTo, record);
     } catch (e) {
       console.log(`selection record not written: ${e.message}`);
@@ -832,6 +825,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         skipped,
       }),
       true,
+      picked.basicDeviceRuns,
     );
   const m = modeSummary(tests);
   console.log(

@@ -139,6 +139,12 @@ Past merges are the test set. For N recent merged PRs with a recorded full gate 
 2. **Shadow mode** runs on every recheck.
 3. **No scheduled full run** on Em's machine. The safety net is a full device run on the first few narrowed merges and at milestones.
 
+## Findings from the shadow samples (2026-12-17)
+
+- **[D] The map reaches runs the project selection does not.** An edit to `services/fx/src/fxpage/tick.rs` line 14: Nx selects 30 device runs, and the map (the 04b4aef1b5 gate, `tick.rs` unchanged since) adds 7 whose entries ran that line: `machines-glyph-tests:glyph-set`, `digikit/shot:shot-dsp-link`, `runtime-capacity-tests:capacity` and `commit`, `digikit/debug:debug-dsp-stats`, `runtime-reload-tests:reload-fx`, `runtime-diag-tests:fault-trace` (dt2). They boot an image with the fx service loaded, so its tick runs in them, but their projects do not depend on `services/fx`. The graph under-selects what runs the code; whether those runs are worth running is a policy question (the shadow record lists them as `add`). Nx selection is unchanged here.
+- **[D] A change to a committed-object source selects nothing in Nx** (`canvas_fw.c`: "feeds only committed objects, unchanged"), so the gate used to print no tia line either. It now prints the line for an empty selection too, because the map may name runs the selection misses.
+- **[C] Modules with no line table** were dropped from the map without a mark; `coverage_map.ts` now marks the tests that ran them `incomplete`.
+
 ## Open questions
 
 - A changed file no map names (host code, build files, helpers) keeps the device runs the selection picked for it, and narrows the rest (the plan's "safe default": one failed condition widens that change, not the whole PR). Em's answer "unmapped files select wide" may mean the whole selection; the shadow record shows how many runs each reading would skip.

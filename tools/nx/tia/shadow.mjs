@@ -139,3 +139,26 @@ export const shadowRecord = (r) =>
         add: r.add,
         runs: r.runs.map(({ id, keep, reasons }) => ({ id, keep, reasons: reasons.slice(0, 8) })),
       };
+
+/**
+ * The shadow of one selection for the gate: prints the tia line and returns the record to keep in selection.json. A failure never throws (the gate goes
+ * on) but is printed and recorded as `status: error`. `select` and `log` are the effects.
+ */
+export const runShadow = ({
+  root,
+  record,
+  basic = [],
+  worktree = false,
+  universe = [],
+  select = shadowSelection,
+  log = console.log,
+}) => {
+  try {
+    const shadow = select({ root, selected: record.deviceRuns, basic, worktree, universe });
+    log(shadowLine(shadow, record.deviceRuns.length));
+    return shadowRecord(shadow);
+  } catch (e) {
+    log(`tia (shadow) FAILED: ${e.message}: nothing narrowed; the gate goes on`);
+    return { mode: 'shadow', status: 'error', error: e.message };
+  }
+};
