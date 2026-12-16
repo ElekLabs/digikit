@@ -38,7 +38,8 @@ const DIALOG_MS = 2000;
  */
 async function openProjectItem(rt: Rt, item: number): Promise<void> {
   await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
-  await rt.ui.tap('YES', { until: { view: 'project_menu' } }); // PROJECT
+  await moveCursor(rt, 0); // PROJECT, the first row (the list keeps its cursor between visits)
+  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
   await moveCursor(rt, item);
   await rt.ui.tap('YES', { until: { stack: topChanged, what: 'the project item list opens' } });
 }
