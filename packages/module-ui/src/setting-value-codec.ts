@@ -132,7 +132,8 @@ function unsetValue(setting: Setting): AnySettingValue {
       return null;
     case 'integer':
       return setting.default / scale(setting);
-    default:
+    case 'boolean':
+    case 'choice':
       return setting.default;
   }
 }

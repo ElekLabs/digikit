@@ -131,7 +131,7 @@ export function reloadEntry(report: ReloadReport): LogInput {
     case 'dsp':
       parts.push(`DSP only, injected${took}`);
       break;
-    default:
+    case 'boot':
       parts.push(`booted the new image, ${report.reason ?? 'the core changed'}${took}`);
   }
   return { source: 'reload', level: 'info', text: parts.join(' · ') };

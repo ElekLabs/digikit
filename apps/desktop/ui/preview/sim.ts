@@ -88,7 +88,8 @@ export async function deviceRead(session: TargetBinding['session']): Promise<voi
         noteActivity();
       }
       return;
-    default:
+    case 'empty':
+    case 'ok':
       return delay(120);
   }
 }

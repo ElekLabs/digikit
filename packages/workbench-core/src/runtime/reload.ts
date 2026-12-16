@@ -50,7 +50,7 @@ export const reloadLine = (report: ReloadReport): string => {
       return `Reload: ${built}swapped ${report.owners?.join(', ') || 'no module'}, ${report.bytes ?? 0} bytes in ${report.ranges ?? 0} ranges (${time})`;
     case 'dsp':
       return `Reload: ${built}DSP only, injected (${time})`;
-    default:
+    case 'boot':
       return `Reload: ${built}booted the new image, ${report.reason ?? 'the core changed'} (${time})`;
   }
 };

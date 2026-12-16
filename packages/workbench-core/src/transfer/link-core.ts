@@ -32,7 +32,7 @@ export function linkTag(link: LinkState | undefined): RowTag | undefined {
         tone: 'warn',
         title: `The fast USB link stopped during this run (${link.reason || 'no reason logged'}). The rest of the run went over SysEx. The next run tries Fast USB again.`,
       };
-    default:
+    case 'sysex':
       if (link.failure)
         return { text: `SYSEX: ${loadFailureShort(link.failure)}`, tone: 'warn', title: loadFailureText(link.failure) };
       if (link.wrongMode) return { text: 'SYSEX', tone: 'warn', title: linkHint(link) ?? '' };

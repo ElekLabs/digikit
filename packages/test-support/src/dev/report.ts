@@ -45,7 +45,7 @@ function pathDetail(r: DeviceReport): string {
       return r.reason || r.fellBack
         ? ` (${[r.reason, r.fellBack && `fell back: ${r.fellBack}`].filter(Boolean).join('; ')})`
         : '';
-    default:
+    case 'none':
       return '';
   }
 }
