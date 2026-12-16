@@ -26,6 +26,7 @@ import {
   type TreeNode,
 } from '../../src/target-ops/store.ts';
 import { ListRow } from '../transfer/TransferParts.tsx';
+import { errorText } from '@digi/error-text';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
@@ -71,7 +72,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       group: 'target',
       level: 'warn',
       text: `Files: ${what}`,
-      detail: e instanceof Error ? e.message : String(e),
+      detail: errorText(e),
     });
   const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 

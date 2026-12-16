@@ -6,6 +6,7 @@ import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { crossings, swing, type Sample } from './lfo-fit.ts';
+import { errorText } from '@digi/error-text';
 
 export * from './lfo-fit.ts';
 
@@ -178,7 +179,7 @@ export class LfoRig {
         );
       } catch (e) {
         png = await captureRemoteOled(this.rt.session, 'lfo-turn-fail');
-        throw new Error(`${e instanceof Error ? e.message : String(e)} (screen ${png})`);
+        throw new Error(`${errorText(e)} (screen ${png})`);
       }
     }
     let smooth = -1;

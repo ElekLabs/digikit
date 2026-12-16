@@ -72,6 +72,10 @@ function workerHarness({ ordinaryHasCoupling = false } = {}) {
   const source = fs
     .readFileSync(new URL('../src/runtime/runtime-worker.ts', import.meta.url), 'utf8')
     .replace("import { LinkClient } from '@digi/workbench-core/sab-link.ts';", 'class LinkClient {}')
+    .replace(
+      "import { errorText } from '@digi/error-text';",
+      'const errorText = (e) => (e instanceof Error ? e.message : String(e));',
+    )
     .replace("import.meta.env.BASE_URL.replace(/\\/?$/, '/')", "'/'")
     .replace(
       "import { hostMetrics, pcmMetrics } from '@digi/workbench-core/runtime/runtime-metrics.ts';",

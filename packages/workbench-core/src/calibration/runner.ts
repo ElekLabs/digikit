@@ -8,6 +8,7 @@ import { canonicalJson, sha256Hex, STOCK_CASE, type CalCase, type CalProfile } f
 import { resolveRef, type Op, type ResolveContext, type StepLibrary, type StepRef } from './steps.ts';
 import type { StatsReading, StatsSource } from './stats.ts';
 import type { DispatchRow, ExpectedEffectRoute } from './effects.ts';
+import { errorText } from '@digi/error-text';
 
 /** The module handling of a target: what the stock case needs (nothing loaded) and the module cases need (exactly their modules). */
 export interface RigModules {
@@ -317,7 +318,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
       await i.onCase?.(r);
     }
   } catch (e) {
-    throw new CalibrationRunError(e instanceof Error ? e.message : String(e), results, e);
+    throw new CalibrationRunError(errorText(e), results, e);
   }
   return results;
 }

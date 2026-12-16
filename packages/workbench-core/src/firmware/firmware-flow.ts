@@ -15,6 +15,7 @@ import {
   type Answer,
   type FlashState,
 } from './firmware-core.ts';
+import { errorText } from '@digi/error-text';
 
 export interface FlowOps {
   /** The Rust sender for this many messages. */
@@ -66,8 +67,6 @@ export const LIMITS: FlowLimits = {
 
 const messageOf = (p: PreparedFlash, i: number): Uint8Array => p.image.subarray(i === 0 ? 0 : p.ends[i - 1], p.ends[i]);
 
-const text = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 /** The UI is told at most this often while sending. */
 const UI_MS = 100;
 
@@ -109,7 +108,7 @@ export async function runFlash(
             reason: 'error',
             sent: step.index,
             total,
-            message: sendFailedText(step.index, total, text(e)),
+            message: sendFailedText(step.index, total, errorText(e)),
           });
         }
         if (now - shown >= UI_MS || step.index + 1 === total) {
@@ -233,7 +232,7 @@ export async function afterSend(
       try {
         await ops.moved?.(back);
       } catch (e) {
-        ops.log?.(`could not switch to ${back}: ${text(e)}`);
+        ops.log?.(`could not switch to ${back}: ${errorText(e)}`);
       }
     }
   }
@@ -359,7 +358,7 @@ export async function driveRpcFlash(
           await ops.send(a.bytes);
         } catch (e) {
           // a port that refuses the message cannot be asked for anything else: end the exchange as a timeout
-          portError = text(e);
+          portError = errorText(e);
           m.timeout();
           continue;
         }
@@ -372,7 +371,7 @@ export async function driveRpcFlash(
               r = await ops.recv(left, sig);
             } catch (error) {
               if (!emulator) throw error;
-              portError = text(error);
+              portError = errorText(error);
               return 'timeout';
             }
             if (r && m.reply(r)) return 'got';

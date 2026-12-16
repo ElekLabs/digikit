@@ -3,6 +3,7 @@
 // emulator) or a port that has gone is "not connected"; a request on its way, or a new target, is "connecting". A device that answers with an
 // error status is still there, and a cancel by the user says nothing about the device.
 import { isCancelled, isNoRuntime, isTimeout } from '../modules/backend.ts';
+import { errorText } from '@digi/error-text';
 
 /** What INFO says about the device (the runtime has no serial number and no OS version; see docs/design/digikit-upload.md, INFO). */
 export interface DeviceFacts {
@@ -65,7 +66,7 @@ export function isLost(e: unknown): boolean {
 
 /** The first line of an error, for the indicator's tooltip. */
 export function lostReason(e: unknown): string {
-  const raw = e instanceof Error ? e.message : String(e);
+  const raw = errorText(e);
   return raw.split('\n')[0] ?? raw;
 }
 

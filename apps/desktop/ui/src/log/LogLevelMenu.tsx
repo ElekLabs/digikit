@@ -6,6 +6,7 @@ import Popover from '@digi/workbench-core/ui/menu/Popover.tsx';
 import type { Origin } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogFollow } from './log-follow';
 import { levelChoices, levelLabel, type LevelChange, type LevelView } from './log-level-core';
+import { errorText } from '@digi/error-text';
 
 export interface LogLevelMenuProps {
   follow: LogFollow;
@@ -42,7 +43,7 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
       if (v) setView(v);
       else setOpen(false); // no LOGCFG: `follow.logcfg()` says so and the button is off
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
+      setProblem(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -55,7 +56,7 @@ export default function LogLevelMenu(props: LogLevelMenuProps) {
     try {
       setView(await props.follow.setLevel(origin, c));
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
+      setProblem(errorText(e));
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@
 
 import { hostMetrics, pcmMetrics } from '@digi/workbench-core/runtime/runtime-metrics.ts';
 import { LinkClient } from '@digi/workbench-core/sab-link.ts';
+import { errorText } from '@digi/error-text';
 const metrics = hostMetrics('wasm_abi');
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
@@ -369,7 +370,5 @@ async function handle(data: Message) {
   }
 }
 self.onmessage = ({ data }) => {
-  serial = serial
-    .then(() => handle(data))
-    .catch((error) => reject(data, error instanceof Error ? error.message : String(error)));
+  serial = serial.then(() => handle(data)).catch((error) => reject(data, errorText(error)));
 };

@@ -7,8 +7,7 @@ import { JobBusyError, type JobHandle, type JobsApp } from '@digi/workbench-core
 import type { activateSystemPackage, SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { LogWriter } from '../../log/log';
 import { failureEntry } from '../../log/log-core';
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { errorText } from '@digi/error-text';
 
 /** What a boot asks the Provisioner for. */
 export interface Setup {
@@ -113,7 +112,7 @@ export function createProvisioning(deps: ProvisioningDeps) {
         ? 'Setup was stopped. The package may already be on the card.'
         : e instanceof JobBusyError
           ? 'The target is busy.'
-          : message(e);
+          : errorText(e);
       if (!packageDone) {
         const detail = `${problem} If the target is still core-only, choose Transfer → Modules → Install system package. Otherwise reload the firmware again.`;
         deps.setReloadNote(`System package install failed. ${detail}`);
