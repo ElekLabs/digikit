@@ -1,0 +1,63 @@
+use super::*;
+use crate::EventFlags;
+
+fn press(control: Control) -> ControlEvent {
+    ControlEvent::key(control, EventFlags::from_bits(EventFlags::DOWN))
+}
+
+fn tap(control: Control) -> ControlEvent {
+    ControlEvent::key(control, EventFlags::from_bits(EventFlags::TAP))
+}
+
+#[test]
+fn left_and_right_open_the_panels_a_view_has() {
+    let mut p = SidePanel::new(true, true);
+    assert_eq!(
+        p.handle(&press(Control::Left)),
+        PanelAction::Open(PanelSide::Left)
+    );
+    assert_eq!(p.open(), Some(PanelSide::Left));
+    let mut p = SidePanel::new(true, true);
+    assert_eq!(
+        p.handle(&press(Control::Right)),
+        PanelAction::Open(PanelSide::Right)
+    );
+}
+
+#[test]
+fn a_panel_the_view_lacks_never_opens() {
+    // a sound browser: left only; RIGHT never opens the inherited right builder
+    let mut p = SidePanel::new(true, false);
+    assert_eq!(p.handle(&press(Control::Right)), PanelAction::Ignored);
+    assert_eq!(p.open(), None);
+    let mut p = SidePanel::new(false, true);
+    assert_eq!(p.handle(&press(Control::Left)), PanelAction::Ignored);
+}
+
+#[test]
+fn the_opposite_arrow_returns_and_the_same_arrow_does_nothing() {
+    let mut p = SidePanel::new(true, true);
+    p.handle(&press(Control::Left));
+    assert_eq!(p.handle(&press(Control::Left)), PanelAction::Ignored);
+    assert_eq!(p.open(), Some(PanelSide::Left));
+    assert_eq!(p.handle(&press(Control::Right)), PanelAction::BackToMain);
+    assert_eq!(p.open(), None);
+    p.handle(&press(Control::Right));
+    assert_eq!(p.handle(&press(Control::Left)), PanelAction::BackToMain);
+}
+
+#[test]
+fn no_steps_back_panel_then_main_then_close() {
+    let mut p = SidePanel::new(true, true);
+    p.handle(&press(Control::Right));
+    assert_eq!(p.handle(&press(Control::No)), PanelAction::Unhandled);
+    assert_eq!(p.handle(&tap(Control::No)), PanelAction::BackToMain);
+    assert_eq!(p.handle(&tap(Control::No)), PanelAction::Close);
+}
+
+#[test]
+fn other_keys_go_to_the_active_list() {
+    let mut p = SidePanel::new(true, true);
+    assert_eq!(p.handle(&press(Control::Up)), PanelAction::Unhandled);
+    assert_eq!(p.handle(&tap(Control::Yes)), PanelAction::Unhandled);
+}

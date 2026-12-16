@@ -76,3 +76,22 @@ fn a_length_word_of_zero_or_with_the_sign_bit_set_wraps_at_every_tick_as_a_pass_
         assert_eq!(Length::of(0), Ok(1), "track word {word:#x}");
     }
 }
+
+#[test]
+fn the_list_count_is_the_list_only_and_none_for_a_track_without_one() {
+    FakePattern::set(1, 64);
+    FakePattern::set_track(0, 64, 32);
+    FakePattern::set_track(1, 64, 0);
+    FakePattern::set_track(2, 64, 200);
+    assert_eq!(TrackLength::<FakePattern>::list(0), Ok(Some(32)));
+    assert_eq!(TrackLength::<FakePattern>::list(1), Ok(None));
+    assert_eq!(
+        TrackLength::<FakePattern>::list(2),
+        Ok(None),
+        "above the step table"
+    );
+    FakePattern::clear();
+    assert_eq!(TrackLength::<FakePattern>::list(0), Err(E_BUSY));
+    FakePattern::absent();
+    assert_eq!(TrackLength::<FakePattern>::list(0), Err(E_NOT_FOUND));
+}
