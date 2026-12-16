@@ -9,20 +9,16 @@
 //! time of its cause, so a page that asks at every redraw says it once (`Playhead::first_refusal`).
 use super::link::lk;
 use crate::package::resident::dlog;
+use crate::package::resident::links;
 use crate::package::resident::platform::PLATFORM;
 use core::ptr::addr_of_mut;
 use dkrt_abi::dsp_kind::DspKind;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::playhead::{Error, Host, Playhead, Position};
 
-extern "C" {
-    /// `core/dsp-link`: `int dl_playhead(u32 *word)` stores header word 2 of the last reply record and returns 0, or returns -1 when the image has no record address. It resolves to 0 when the module
-    /// is not in the image (`[object] optional`).
-    fn dl_playhead();
-    /// `core/peer-audio`: `int peer_audio_playhead_select(u32 wire)` and `int peer_audio_playhead(u32 *word)`, both 0 (runtime/platform/peer-audio/src/main/playhead.h); 0 each when the module is not in the image.
-    fn peer_audio_playhead_select();
-    fn peer_audio_playhead();
-}
+// The other modules' playhead calls are rows of the resident table (`resident::links`): 0 when their module is not in the image.
+// `core/dsp-link`: `int dl_playhead(u32 *word)` stores header word 2 of the last reply record and returns 0, or returns -1 when the image has no record address.
+// `core/peer-audio`: `int peer_audio_playhead_select(u32 wire)` and `int peer_audio_playhead(u32 *word)`, both 0 (runtime/platform/peer-audio/src/main/playhead.h).
 
 /// The Digitakt II and Digitone II: the DSP link.
 pub struct DspLinkHost;
@@ -34,11 +30,11 @@ impl Host for DspLinkHost {
     }
 
     fn raw(&mut self) -> Result<u32, Error> {
-        if core::hint::black_box(dl_playhead as usize) == 0 {
+        let at = links::dl_playhead();
+        if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(*mut u32) -> i32 =
-            unsafe { core::mem::transmute(dl_playhead as unsafe extern "C" fn()) };
+        let f: unsafe extern "C" fn(*mut u32) -> i32 = unsafe { core::mem::transmute(at) };
         let mut word = 0u32;
         if unsafe { f(&mut word) } < 0 {
             return Err(Error::NoSource);
@@ -52,11 +48,11 @@ pub struct PeerHost;
 
 impl Host for PeerHost {
     fn publish(&mut self, wire: u32) -> Result<(), Error> {
-        if core::hint::black_box(peer_audio_playhead_select as usize) == 0 {
+        let at = links::peer_audio_playhead_select();
+        if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(u32) -> i32 =
-            unsafe { core::mem::transmute(peer_audio_playhead_select as unsafe extern "C" fn()) };
+        let f: unsafe extern "C" fn(u32) -> i32 = unsafe { core::mem::transmute(at) };
         if unsafe { f(wire) } < 0 {
             return Err(Error::NoSource);
         }
@@ -64,11 +60,11 @@ impl Host for PeerHost {
     }
 
     fn raw(&mut self) -> Result<u32, Error> {
-        if core::hint::black_box(peer_audio_playhead as usize) == 0 {
+        let at = links::peer_audio_playhead();
+        if at == 0 {
             return Err(Error::NoSource);
         }
-        let f: unsafe extern "C" fn(*mut u32) -> i32 =
-            unsafe { core::mem::transmute(peer_audio_playhead as unsafe extern "C" fn()) };
+        let f: unsafe extern "C" fn(*mut u32) -> i32 = unsafe { core::mem::transmute(at) };
         let mut word = 0u32;
         if unsafe { f(&mut word) } < 0 {
             return Err(Error::NoSource);
