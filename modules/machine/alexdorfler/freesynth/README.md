@@ -16,6 +16,9 @@ Filter, amp EG and modulation are the track's own FLTR, AMP and LFO pages (conve
 | G **GLID** | glide time; 0 is none | 0 .. 127 |
 | H **LEV** | level | 0 .. 127 |
 
+The TYPE cell shows the type's name in place of the fader (`glyphs/osc/type-name.glyph.mjs`). Page 2 (press the page key once more) has the same
+controls without TUNE and names the type, its wave and, for Chord, the chord.
+
 **Copying a value:** a 0 .. 127 control is the same number. A bipolar control (-63 .. +63 on the original) is that value plus 64
 (-63 = 1, 0 = 64, +63 = 127). WAVE counts from 0: the original's first wave is 0.
 
@@ -74,5 +77,5 @@ The original's PCM list is not copied: these two types play a sample of the modu
 - **Load:** click WAVE. The pool list opens. YES on an entry opens the file browser, YES on a file loads it, sets WAVE to that entry and returns to the page.
 - **Play:** the whole sample loops. MIDI note 60 plays it at its own speed. A stereo sample plays its left channel.
 - **Change:** a new WAVE or a newly loaded sample takes effect at the next note, as the sample slot does.
-- **Page 2:** press the page key once more. TYPE (B), WAVE (C) drawn as a sample slot (dotted: empty), the waveform of that entry, EDIT1 (E), EDIT2 (F), GLIDE (G) and LEVEL (H): the same controls as page 1, without TUNE. A click on WAVE opens the pool list there too.
+- **Page 2** with these two types shows the pool entry of WAVE (dotted: empty) and its waveform. A click on WAVE opens the pool list there too.
 - **Single-cycle waves** (one period per file) play like an oscillator. Longer samples play like a looped PCM wave.

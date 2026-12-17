@@ -1,6 +1,6 @@
 /* The machine of alexdorfler/freesynth, declared by builder calls in init: one machine `freesynth` with six parameters on its knob page,
    in the order of FS_P_* (src/freesynth.h): TYPE, WAVE, EDIT1, EDIT2, GLIDE, LEVEL on knobs B C E F G H; knob A stays TUNE.
-   A second page follows it (a canvas page): the WAVE entry as the sample slot shows it, and its waveform.
+   A second page follows it (a canvas page): the names of the type and its wave, or the sample of a type that plays one.
    The track's own FLTR, AMP and LFO pages shape the voice after the oscillator, as on a sample. The DSP is src/dsp/freesynth.s.
    PCM+COMB and PCM+WS play an entry of the module's sample pool (16 entries, <dk/sample/pool.h>): WAVE 0 .. 15 picks it. A click on WAVE
    (either page) opens the pool list, as the sample slot does: YES on an entry opens the file browser, YES on a file loads it, sets WAVE to
@@ -15,6 +15,7 @@
 #include <dk/page/page.h>
 #include <dk/page/widgets.h>
 #include <dk/sample/view.h>
+#include <dk_glyphs.h>
 #include "freesynth.h"
 #include "module_ids.h"
 
@@ -22,6 +23,45 @@ static dk_sample_pool *g_pool;
 static dk_sample_peak peaks[DK_SAMPLE_PEAK_BINS]; /* the overview of the shown entry (page 2) */
 static int32_t peak_count;
 static uint32_t peak_slot = DK_SAMPLE_POOL_ENTRIES, peak_token, peak_failed[DK_SAMPLE_POOL_ENTRIES];
+
+/* the names page 2 shows, in the order of the table in src/freesynth.h (the DSP's own order and limits) */
+static const char *const type_names[FS_TYPES] = {"WAVE FORM", "DUAL",      "CHORD",    "UNISON",
+                                                 "RING MOD",  "OSC SYNC",  "VPM",      "WAVESHAPER",
+                                                 "CROSS MOD", "ADDITIVE",  "FORMANT",  "COMB",
+                                                 "NOISE",     "PCM+COMB",  "AUDIO IN", "PCM+WS"};
+static const char *const wave_names[] = {"SAW", "SQUARE", "TRI", "SIN", "NOISE"};
+static const char *const pulse_names[] = {"SAW", "PULSE", "TRI", "SIN"}; /* types whose square has a width */
+static const char *const shaper_names[] = {"TYPE 1", "TYPE 2"};
+static const char *const no_waves[] = {"-"};
+static const char *const no_input[] = {"NO SOUND"}; /* a machine has no audio input */
+static const char *const voice_names[] = {"X3", "X4", "X4", "X4"};
+
+/* The WAVE list of each type: `count` names, or with `seconds` a list of pairs (WAVE is `seconds` x first + second). The pool types draw their sample. */
+typedef struct wave_list {
+    const char *const *names;
+    const char *const *second;
+    uint8_t count, seconds;
+} wave_list;
+static const wave_list wave_lists[FS_TYPES] = {
+    {pulse_names, 0, 4, 0},            /* WAVE FORM */
+    {wave_names, wave_names, 4, 5},    /* DUAL */
+    {wave_names, 0, 4, 0},             /* CHORD */
+    {wave_names, voice_names, 4, 4},   /* UNISON */
+    {wave_names, wave_names, 4, 5},    /* RING MOD */
+    {pulse_names, 0, 4, 0},            /* OSC SYNC */
+    {wave_names, 0, 4, 0},             /* VPM */
+    {shaper_names, 0, 2, 0},           /* WS */
+    {wave_names, wave_names, 4, 5},    /* CROSS MOD */
+    {wave_names, 0, 4, 0},             /* ADDITIVE */
+    {no_waves, 0, 1, 0},               /* FORMANT */
+    {wave_names, 0, 5, 0},             /* COMB */
+    {no_waves, 0, 1, 0},               /* NOISE */
+    {no_waves, 0, 1, 0},               /* PCM+COMB */
+    {no_input, 0, 1, 0},               /* AUDIO IN */
+    {no_waves, 0, 1, 0}};              /* PCM+WS */
+static const char *const chord_names[] = {"MAJOR", "6TH",  "7TH",  "MAJ7",   "M7(B5) A", "MINOR",
+                                          "MIN6",  "MIN7", "MMAJ7", "DIM",   "DIM7",     "M7(B5)",
+                                          "AUG",   "AUG7", "SUS4",  "SUS7"};
 
 static unsigned unit(int32_t raw)
 {
@@ -71,18 +111,31 @@ static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
     c->text(x, y, text);
 }
 
-/* Page 2: TYPE at B (its number), WAVE at C as the sample slot shows it (dotted: empty; only PCM+COMB and PCM+WS play it), EDIT1 at E,
-   EDIT2 at F, GLIDE at G, LEVEL at H; between them the whole sample of the WAVE entry, which the PCM types loop from start to end. */
-static void sample_draw(void *arg, const dk_page_frame *f)
+static unsigned at_most(unsigned v, unsigned last)
 {
-    const dk_page_canvas_v1 *c = &f->canvas;
+    return v > last ? last : v;
+}
+
+/* The wave WAVE picks for a type without a sample; a WAVE above the type's list is its last, as in the DSP. */
+static void wave_draw(const dk_page_canvas_v1 *c, int x, int y, unsigned type, unsigned wave)
+{
+    const wave_list *l = &wave_lists[type];
+    if (!l->second) {
+        c->text(x, y, l->names[at_most(wave, l->count - 1u)]);
+        return;
+    }
+    wave = at_most(wave, (unsigned)l->count * l->seconds - 1u);
+    c->text(x, y, l->names[wave / l->seconds]);
+    c->text(x + 36, y, l->second[wave % l->seconds]);
+}
+
+/* Page 2 of PCM+COMB and PCM+WS: the pool entry WAVE picks (dotted: empty) and the whole sample, which loops from start to end. */
+static void sample_draw(const dk_page_canvas_v1 *c, const dk_page_frame *f)
+{
     dk_sample_info info;
     dk_sample_view_rect plot = {0, 22, 98, 40};
     uint32_t frames = 127;
     unsigned bins = 0;
-    (void)arg;
-    if (!frame_ok(f))
-        return;
     unsigned slot = wave_slot(f);
     unsigned state = sample_state(slot, &info);
     if (state == DK_WIDGET_SAMPLE_READY) {
@@ -102,11 +155,31 @@ static void sample_draw(void *arg, const dk_page_frame *f)
     } else {
         peak_slot = DK_SAMPLE_POOL_ENTRIES;
     }
-    c->text(26, 6, "TYPE");
-    number(c, 30, 14, unit(f->word_values[FS_P_TYPE]));
-    dk_page_sample(c, 50, 0, slot, state);
-    c->text(78, 6, is_pcm(f) ? "PCM" : "OFF");
+    dk_page_sample(c, 70, 0, slot, state);
     dk_sample_view_draw(c, plot, frames, 0, frames, bins ? peaks : 0, bins, 0, 0, 0, frames);
+}
+
+/* Page 2: the names of TYPE (B) and WAVE (C), of the chord (EDIT1) for CHORD, the sample for a type that plays one; then EDIT1 at E,
+   EDIT2 at F, GLIDE at G, LEVEL at H. */
+static void page_draw(void *arg, const dk_page_frame *f)
+{
+    const dk_page_canvas_v1 *c = &f->canvas;
+    (void)arg;
+    if (!frame_ok(f))
+        return;
+    unsigned type = at_most(unit(f->word_values[FS_P_TYPE]), FS_TYPES - 1);
+    number(c, 2, 6, type);
+    c->text(16, 6, type_names[type]);
+    if (is_pcm(f)) {
+        sample_draw(c, f);
+    } else {
+        c->text(2, 20, "WAVE");
+        wave_draw(c, 30, 20, type, unit(f->word_values[FS_P_WAVE]));
+        if (type == 2) {
+            c->text(2, 32, "CHORD");
+            c->text(30, 32, chord_names[unit(f->word_values[FS_P_EDIT1]) / 8]);
+        }
+    }
     c->text(5, 52, "ED1");
     number(c, 7, 46, unit(f->word_values[FS_P_EDIT1]));
     c->text(30, 52, "ED2");
@@ -163,6 +236,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *type = dk_machine_page_add_param(p, "Type", "TYPE", FS_D_TYPE);
     dk_machine_param_set_row(type, DK_ROW_FADER);
     dk_machine_param_set_range(type, 0, FS_TYPES - 1);
+    dk_machine_param_set_glyph(type, &dk_glyph_osc_type_name); /* the type's name in place of the knob */
     dk_param *wave = dk_machine_page_add_param(p, "Wave", "WAVE", FS_D_WAVE);
     dk_machine_param_set_row(wave, DK_ROW_FADER);
     dk_machine_param_set_range(wave, 0, FS_WAVES - 1);
@@ -178,7 +252,7 @@ static int32_t init(dk_module_ctx *ctx)
 
     /* Page 2, after the knob page: TYPE B, WAVE C, EDIT1 E, EDIT2 F, GLIDE G, LEVEL H (the same words as page 1). */
     dk_page *view = dk_machine_add_page(m, "Freesynth WAVE", "FSYN");
-    dk_machine_page_set_canvas(view, 0, sample_draw, no_event, 0);
+    dk_machine_page_set_canvas(view, 0, page_draw, no_event, 0);
     dk_machine_page_bind(view, type, 1);
     dk_machine_page_bind(view, wave, 2);
     dk_machine_page_bind(view, edit1, 4);
