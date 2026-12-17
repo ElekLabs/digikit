@@ -1,6 +1,6 @@
 # Follow-up — Audit device-test waits
 
-Status: audit done; batch 1 (shared helpers, #1272) merged; batch 2 (flaky history: fault-trace events, relay-chain; lane waits-b2) in review, the LFO sampling, the relay frame check and the DN2 chooser offsets open (see the ledger's "Batch 2"); fixes in batches. The ledger is
+Status: audit done; batch 3 and 4 started (lane waits-b34: the LFO sampled inside the emulator, project save and load flows, ring-event keys; device proof and the rest open, see the ledger's "Batch 3 and 4"); batch 1 (shared helpers, #1272) merged; batch 2 (flaky history: fault-trace events, relay-chain; lane waits-b2) in review, the LFO sampling, the relay frame check and the DN2 chooser offsets open (see the ledger's "Batch 2"); fixes in batches. The ledger is
 [device-test-waits](ledgers/device-test-waits.md) (768 waits, 533 to change). Batch order:
 
 1. Shared helpers, since one fix covers many tests: `until: { drained }` (a result becomes mandatory), `viewChange`, `stableFrameHash`,

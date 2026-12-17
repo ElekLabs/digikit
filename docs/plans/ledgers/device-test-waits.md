@@ -74,6 +74,14 @@ Rows keep the audit's line numbers; converted rows are listed here, the rest sta
 | `modules/tool/digikit/mantra/tests/key-capture/key-capture.device.test.ts` | Converted: the TRK hold and release, PAGE and NO end on the view stack they open or close. Left: PLAY (asserts that nothing happens). |
 | `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | `sample` reads inside the emulator (`mem.cf.sample`, one reply) with the 12 ms emulated spacing the fit is calibrated on; the other rows (`phaseMoves`, `TRIGGER`, `SMOOTH`) stay. |
 
+Left in batches 3 and 4 and why:
+
+- Keys with no readable state: the selected track (TRIG n with TRK), the page of the main screen, the kit menu cursor, the module screen's track and character, the transport (PLAY and STOP: `ports/fw/sequencer.toml` has no playing flag; `playBars` is the exact wait after PLAY). A selected-track fact would end the TRIG n rows of about ten files; the stock path is `view_track(settings + 8)` through a vtable slot (finding 119), which needs a new anchor and event.
+- The machine chooser (`pickSine`, 33 callers; fault-trace rows 156 to 160): the cursor of MachineSelectionView on DT2 and DN2 is still unmeasured (a view dump in the fault-trace session; the scratch test is not committed). `pickSine` opens it with `{ view: 'machine_list' }` once that cursor exists.
+- NEW rows (about 230): wait for the typed log events ([typed-log-events](../typed-log-events.md)).
+- Batch 4 beyond the files above: not started.
+- Not device-proven: the heavy slots were held by other sessions for the whole window; the proof is the `test:fresh` over the changed targets (key-capture, track-manager, shortcuts, machines-roundtrip, fx-send route-kit, lfo-shape-output and lfo-shape-project; dn2 and dt2).
+
 `ringWatch().tap` (runtime-menu.ts) is the helper for a key whose result is an event of the runtime's small ring (a runtime without the debug module).
 
 ## Files by number of waits to change
