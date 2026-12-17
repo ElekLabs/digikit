@@ -232,7 +232,23 @@ static const preset presets[] = {
     {"COMB STRING", {11, 0, 110, 0, 0, 100}},
     {"WIND", {12, 0, 10, 40, 0, 100}},
     {"SUB GLIDE", {0, 3, 0, 64, 60, 100}},
-    {"DETUNE DUAL", {1, 0, 64, 65, 0, 100}}};
+    {"DETUNE DUAL", {1, 0, 64, 65, 0, 100}},
+    {"ACID SAW", {0, 0, 20, 64, 30, 100}},
+    {"THIN PULSE", {0, 1, 90, 64, 0, 90}},
+    {"HOOVER", {3, 1, 90, 64, 40, 100}},
+    {"SINE UNISON", {3, 13, 30, 64, 0, 100}},
+    {"SEVENTH CHORD", {2, 0, 16, 64, 0, 90}},
+    {"SUS CHORD", {2, 1, 112, 90, 0, 85}},
+    {"DIM STAB", {2, 0, 72, 40, 0, 90}},
+    {"RING LOW", {4, 3, 70, 40, 0, 100}},
+    {"SYNC SWEEP", {5, 1, 60, 40, 0, 80}},
+    {"VPM BASS", {6, 0, 45, 54, 0, 100}},
+    {"SOFT FOLD", {7, 1, 40, 64, 0, 100}},
+    {"CROSS BELL", {8, 18, 90, 100, 0, 100}},
+    {"ADD BRIGHT", {9, 0, 54, 65, 0, 100}},
+    {"ADD BELL", {9, 3, 63, 80, 0, 100}},
+    {"COMB BELL", {11, 1, 100, 31, 0, 127}},
+    {"NOISE SNARE", {12, 0, 0, 90, 0, 100}}};
 #define FS_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 static const char *preset_names[FS_PRESETS];
 static int32_t last_preset;

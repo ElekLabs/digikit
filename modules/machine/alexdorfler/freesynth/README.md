@@ -82,8 +82,8 @@ The original's PCM list is not copied: these two types play a sample of the modu
 
 ## Presets
 
-Press knob B (TYPE): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
-so all sound without a loaded sample.
+Press knob B (TYPE): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
+so all sound without a loaded sample. FORMANT carries some DC on high notes, so FORMANT VOX is meant for low and middle notes.
 
 | # | Preset | TYPE | WAVE | ED1 | ED2 | GLID | LEV |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -103,4 +103,20 @@ so all sound without a loaded sample.
 | 13 | WIND | 12 | 0 | 10 | 40 | 0 | 100 |
 | 14 | SUB GLIDE | 0 | 3 | 0 | 64 | 60 | 100 |
 | 15 | DETUNE DUAL | 1 | 0 | 64 | 65 | 0 | 100 |
+| 16 | ACID SAW | 0 | 0 | 20 | 64 | 30 | 100 |
+| 17 | THIN PULSE | 0 | 1 | 90 | 64 | 0 | 90 |
+| 18 | HOOVER | 3 | 1 | 90 | 64 | 40 | 100 |
+| 19 | SINE UNISON | 3 | 13 | 30 | 64 | 0 | 100 |
+| 20 | SEVENTH CHORD | 2 | 0 | 16 | 64 | 0 | 90 |
+| 21 | SUS CHORD | 2 | 1 | 112 | 90 | 0 | 85 |
+| 22 | DIM STAB | 2 | 0 | 72 | 40 | 0 | 90 |
+| 23 | RING LOW | 4 | 3 | 70 | 40 | 0 | 100 |
+| 24 | SYNC SWEEP | 5 | 1 | 60 | 40 | 0 | 80 |
+| 25 | VPM BASS | 6 | 0 | 45 | 54 | 0 | 100 |
+| 26 | SOFT FOLD | 7 | 1 | 40 | 64 | 0 | 100 |
+| 27 | CROSS BELL | 8 | 18 | 90 | 100 | 0 | 100 |
+| 28 | ADD BRIGHT | 9 | 0 | 54 | 65 | 0 | 100 |
+| 29 | ADD BELL | 9 | 3 | 63 | 80 | 0 | 100 |
+| 30 | COMB BELL | 11 | 1 | 100 | 31 | 0 | 127 |
+| 31 | NOISE SNARE | 12 | 0 | 0 | 90 | 0 | 100 |
 
