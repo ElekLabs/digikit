@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { audit } from '../coverage/audit.ts';
 import { readLcov, writeLcov, type Coverage } from '../coverage/lcov.ts';
-import { hitLines, instrumentedLines, lineAt, type LinesFile } from '../coverage/line-table.ts';
+import { hitLines, instrumentedLines, lineAt, placedCount, type LinesFile } from '../coverage/line-table.ts';
 
 const table: LinesFile = {
   files: ['a.rs', 'b.rs'],
@@ -25,6 +25,11 @@ describe('line table', () => {
     expect(lineAt(table, 15)).toBeUndefined();
     expect(lineAt(table, 4)).toEqual({ file: 'a.rs', line: 11 });
     expect(lineAt(table, 24)).toBeUndefined();
+  });
+
+  it('counts the instructions that got a line, not the ones between ranges or past the last', () => {
+    expect(placedCount(table, [2, 15, 22, 30])).toBe(2);
+    expect(placedCount({ files: [], ranges: [] }, [1, 2])).toBe(0);
   });
 
   it('instruments every line that has code once', () => {

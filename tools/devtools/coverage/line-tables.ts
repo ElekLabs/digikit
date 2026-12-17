@@ -13,15 +13,20 @@ const subdirsOf = (dir: string): string[] =>
     : [];
 
 /**
- * The plans of the images the device tests ran on, by the first 8 hex digits of the image's sha256. An image is made ahead
- * (`dist/bytes/images/<device>/<list>.plan.json`), or by a test that needs its own module set: its plan lies in that session's directory
- * (`dist/session-cache/<key>/<device>-<n>/runtime-<device>.plan.json`). A plan found twice for one image is the same image: the first is taken.
+ * The plans of the images the device tests ran on, by the first 8 hex digits of the image's sha256. The recorder copies the plan of its image
+ * beside the raw files (`ship-<8 hex digits>.plan.json`, `recorded`: the directories of the raw files): a run directory is reused or removed after
+ * its session, so these come first. Otherwise an image is made ahead (`dist/bytes/images/<device>/<list>.plan.json`), or by a test that needs its
+ * own module set: its plan lies in that session's directory (`dist/session-cache/<device>-<n>/` for a plain session, `<key>/<device>-<n>/` for a
+ * keyed one, `runtime-<device>.plan.json`). A plan found twice for one image is the same image: the first is taken.
  */
-export function planFiles(root: string): Map<string, string> {
+export function planFiles(root: string, recorded: Iterable<string> = []): Map<string, string> {
   const found = new Map<string, string>();
+  const cache = path.join(root, 'dist/session-cache');
   const dirs = [
+    ...recorded,
     ...subdirsOf(path.join(root, 'dist/bytes/images')),
-    ...subdirsOf(path.join(root, 'dist/session-cache')).flatMap(subdirsOf),
+    ...subdirsOf(cache),
+    ...subdirsOf(cache).flatMap(subdirsOf),
   ];
   for (const dir of dirs)
     for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.plan.json'))) {
@@ -50,6 +55,7 @@ export function ensureLineTables(
   linesDir: string,
   uses: Iterable<{ module: string; device: string }>,
   maps: string,
+  recorded: Iterable<string> = [],
 ): void {
   fs.mkdirSync(linesDir, { recursive: true });
   const seen = new Set<string>();
@@ -63,7 +69,7 @@ export function ensureLineTables(
   if (!missing.length) return;
   const patchkit = process.env.DIGI_PATCHKIT ?? path.join(root, 'dist/patchkit/patchkit');
   if (!fs.existsSync(patchkit)) throw new Error(`missing ${patchkit}: run nx run patchkit:cli`);
-  const plans = planFiles(root);
+  const plans = planFiles(root, recorded);
   for (const { module, device } of missing) {
     const image = /^runtime-([0-9a-f]{8})$/.exec(module)?.[1];
     const plan = image ? plans.get(image) : undefined;
@@ -71,6 +77,9 @@ export function ensureLineTables(
     const r = argv.length
       ? spawnSync(patchkit, ['--root', '.', ...argv, '--out', linesDir], { cwd: root, stdio: 'inherit' })
       : undefined;
-    if (r?.status !== 0) console.warn(`coverage: no line table for ${module}`);
+    if (r?.status !== 0)
+      console.warn(
+        `coverage: no line table for ${module} (a patchkit older than this checkout fails on \`lines --device\` or gives tables that place nothing: build one with \`nx run patchkit:cli\` or set DIGI_PATCHKIT to it)`,
+      );
   }
 }
