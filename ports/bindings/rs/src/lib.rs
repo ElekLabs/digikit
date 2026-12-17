@@ -680,7 +680,7 @@ pub mod page {
     }
 
     unsafe extern "C" {
-        /// Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 208), so the count is capacity only.
+        /// Syntakt 1.42: the count byte of `moveq 1,D1` (`72 01`, 0x400356be, +0x4c4 in the main screen view's builder 0x400351fa) that the builder passes with the SRC page list to `SourcePageView::ctor`; the constructor allocates the page vector with exactly that many 4-byte entries. The entries are never read for this view (finding 212), so the count is capacity only.
         #[link_name = "cf.page.site.source_pages.capacity"]
         pub static SOURCE_PAGES_CAPACITY: u8;
     }

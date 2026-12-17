@@ -1,4 +1,4 @@
-//! The source view's page count set live over the firmware (finding 208): the firmware has one view for every track and builds its page vector once, so the count is written
+//! The source view's page count set live over the firmware (finding 212): the firmware has one view for every track and builds its page vector once, so the count is written
 //! from the machine type of the current track whenever the view paints, takes a key or asks for a knob's code. The rule is `SourcePages` of the owner crate; this file is the
 //! firmware's side only: the view's fields, the capacity patch and the hook entries. Where the port has no capacity anchor (the device keeps a page count of its own in page
 //! rows) nothing here runs.
