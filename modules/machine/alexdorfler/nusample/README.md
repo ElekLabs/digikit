@@ -22,6 +22,30 @@ audio input.
 Page 2 (one page down) shows the oscillator's name, the insert effect's name, and PTCH, EDIT, GLID and IEDT.
 Its knobs B C E F G H are the same controls.
 
+## Presets
+
+Press knob B (OSC): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+as on the display (-63 .. +63). The SAMPLE presets play the track's own sample (knob D) through an insert effect; SAMPLE REVERSE plays it backwards.
+
+| # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | SAW LEAD | 0 | +0 | 40 | 15 | 2 | 50 |
+| 1 | PULSE BASS | 1 | -12 | 60 | 0 | 14 | 60 |
+| 2 | UNI PAD | 4 | +0 | 50 | 0 | 27 | 80 |
+| 3 | UNI SQUARE | 5 | +0 | 40 | 0 | 27 | 60 |
+| 4 | SINE SUB | 3 | -12 | 0 | 0 | 0 | 64 |
+| 5 | TRI KEYS | 2 | +0 | 30 | 0 | 23 | 50 |
+| 6 | SYNC LEAD | 8 | +0 | 80 | 0 | 3 | 40 |
+| 7 | SYNC BELL | 11 | +12 | 60 | 0 | 23 | 60 |
+| 8 | NOISE HAT | 12 | +0 | 40 | 0 | 1 | 80 |
+| 9 | LOFI NOISE | 14 | +0 | 50 | 0 | 5 | 60 |
+| 10 | REZ SWEEP | 15 | +0 | 30 | 0 | 13 | 60 |
+| 11 | SAMPLE CRUSH | 18 | +0 | 0 | 0 | 5 | 50 |
+| 12 | SAMPLE REVERSE | 18 | +0 | 64 | 0 | 0 | 64 |
+| 13 | SAMPLE RADIO | 18 | +0 | 0 | 0 | 12 | 60 |
+| 14 | SAMPLE DECIMATE | 18 | +0 | 0 | 0 | 4 | 60 |
+| 15 | SAMPLE PUNCH | 18 | +0 | 0 | 0 | 1 | 90 |
+
 ## Settings that live on the Digitakt II's own pages
 
 The original part's other controls are the track's stock ones. Set them there:
