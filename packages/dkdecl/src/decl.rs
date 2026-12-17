@@ -6,6 +6,7 @@
 //! order of files or tables.
 
 use crate::chunk::chunks;
+use crate::log_schema::LogSchema;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -18,26 +19,29 @@ macro_rules! err {
 
 /// The folder, relative to the repository root.
 pub const DIR: &str = "sdk/decl";
+/// The folder of the `.proto` schemas (the runtime's log events), relative to the repository root.
+pub const PROTO_DIR: &str = "sdk/proto";
 /// The file of the declared import order, relative to `DIR`.
 pub const IMPORT_ORDER: &str = "imports/order.toml";
 
 include!(concat!(env!("OUT_DIR"), "/sdk_decl_files.rs"));
 
-/// The files of `sdk/decl/`, by path relative to it.
+/// The files of `sdk/decl/`, by path relative to it, and the `.proto` files of `sdk/proto/`, by path relative to that.
 #[derive(Clone, Debug, Default)]
 pub struct Decl {
     files: BTreeMap<String, String>,
+    protos: BTreeMap<String, String>,
 }
 
 impl Decl {
-    /// The files below `root/sdk/decl`.
+    /// The files below `root/sdk/decl` and `root/sdk/proto`.
     pub fn read(root: &Path) -> Result<Decl> {
         Decl::read_dir(&root.join(DIR))
     }
 
-    /// The files below the folder `dir`.
+    /// The files below the folder `dir`, and the schemas of the folder `proto` beside it (none when there is no such folder).
     pub fn read_dir(dir: &Path) -> Result<Decl> {
-        fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, String>) -> Result<()> {
+        fn walk(dir: &Path, rel: &str, ext: &str, out: &mut BTreeMap<String, String>) -> Result<()> {
             let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -48,8 +52,8 @@ impl Decl {
                 };
                 let path = e.path();
                 if path.is_dir() {
-                    walk(&path, &rel, out)?;
-                } else if name.ends_with(".toml") {
+                    walk(&path, &rel, ext, out)?;
+                } else if name.ends_with(ext) {
                     let text = std::fs::read_to_string(&path)
                         .map_err(|e| err!("{}: {e}", path.display()))?;
                     out.insert(rel, text);
@@ -58,18 +62,26 @@ impl Decl {
             Ok(())
         }
         let mut files = BTreeMap::new();
-        walk(dir, "", &mut files)?;
-        Ok(Decl { files })
+        walk(dir, "", ".toml", &mut files)?;
+        let mut protos = BTreeMap::new();
+        let proto_dir = dir.with_file_name("proto");
+        if proto_dir.is_dir() {
+            walk(&proto_dir, "", ".proto", &mut protos)?;
+        }
+        Ok(Decl { files, protos })
     }
 
     /// The files this crate was built with.
     pub fn embedded() -> Decl {
-        Decl::from_files(EMBEDDED.iter().map(|(p, t)| (p.to_string(), t.to_string())))
+        let mut d = Decl::from_files(EMBEDDED.iter().map(|(p, t)| (p.to_string(), t.to_string())));
+        d.protos = EMBEDDED_PROTO.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
+        d
     }
 
     pub fn from_files(files: impl IntoIterator<Item = (String, String)>) -> Decl {
         Decl {
             files: files.into_iter().collect(),
+            protos: BTreeMap::new(),
         }
     }
 
@@ -82,12 +94,18 @@ impl Decl {
         self.files.get(rel).map(String::as_str)
     }
 
+    /// The log events of `sdk/proto/dk/log/`, when there are any.
+    pub fn log_schema(&self) -> Result<Option<LogSchema>> {
+        LogSchema::read(&self.protos)
+    }
+
     /// Replaces (or adds) one file.
     pub fn set(&mut self, rel: &str, text: String) {
         self.files.insert(rel.to_string(), text);
     }
 
-    /// The contract as one TOML document: the tables of every file in path order, then the imports in the declared order.
+    /// The contract as one TOML document: the tables of every file in path order, then the imports in the declared order, then the log
+    /// kinds, enums and guard kinds of the schema in `sdk/proto/dk/log/` (the tables of `[log]` that it owns; the files hold the rest).
     pub fn text(&self) -> Result<String> {
         let mut out = String::new();
         let mut imports = vec![];
@@ -125,6 +143,9 @@ impl Decl {
                     ));
                 }
             }
+        }
+        if let Some(log) = self.log_schema()? {
+            out.push_str(&log.toml());
         }
         Ok(out)
     }

@@ -16,3 +16,5 @@ path = "src/lib.rs"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "0.9.12"
+protox = "0.10.0"
+prost-reflect = "0.16.5"

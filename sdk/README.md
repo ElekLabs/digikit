@@ -55,12 +55,19 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `runtime.toml` | `[load]`, `[format]`, `[spans]`. |
 | `services.toml` | `[[core_table]]`, `[[core_pool]]`. |
 | `services/<name>.toml` | the `[[service]]` row of one service. `patchkit gen` writes the file of each service with a manifest (and the rows' callback order); the file of a service with none (`svc-test`) is written by hand. A device record that tests the service lists its file in `sources`. |
-| `records.toml`, `keys.toml`, `limits.toml`, `settings.toml`, `log.toml` | the table of that name. |
+| `records.toml`, `keys.toml`, `limits.toml`, `settings.toml` | the table of that name. |
+| `log.toml` | `[log]`: the flags word of a log event (error and keep bits, level and source shift and mask). The kinds are not here: they are the messages of `sdk/proto/dk/log/*.proto` (below). |
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
 | `imports/order.toml` | `order = [...]`: every import name once, in the order of the runtime's own import tables (generated from it, rebuilt with the runtime). Modules bind imports by name, so the order is not module ABI. A new import is one line at the end. |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
+
+### The log events
+
+The kinds of the runtime's log events are `.proto` files, `sdk/proto/dk/log/*.proto` (plan: [typed log events](../docs/plans/typed-log-events.md)): one message for each kind, its number in `option (dk.log_id)`, its arguments as fields (`uint32`, `int32`, `bool` or an enum), and `//` comments above it as its documentation. A ring record has five words: a field takes a word, and fields with `(dk.bits) = N` share one (low bit first, in declaration order; the word is named by its fields joined with `_`). `GuardKind` is the table of `MACHINE_FAULT`'s guard kinds and any other enum is a set of constants of the Rust `logk` module. A retired number goes into `reserved` in `reserved.proto`. `dkdecl` reads the files and `patchkit gen` writes `log_kinds.h`, `logk.rs`, `gen_proto/log.ts` and `dklog_kinds.py` from them; it refuses a sixth word, a repeated id, an id that is skipped and not reserved, and an enum value that does not fit its bits. A new kind is a message with the next number: `mise run gen:modules`, expected: the four files change by that kind. The send and read sides still take positional words (typed senders and TypeScript argument types follow in phases 2 to 4 of the plan).
+
+A branch that adds a kind to `log.toml`'s `[[log.kind]]` carries it across with `node tools/devtools/log-toml-to-proto.mjs --from <its log.toml> --out <dir>` (removed with `sdk-split`, 2026-12-24).
 
 ### Moving a branch that edits the old `sdk/sdk.toml`
 
