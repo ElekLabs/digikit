@@ -42,8 +42,8 @@ impl Sector {
     }
 }
 
-/// Most sectors one `Lease::read_run` takes. Measured on the Syntakt (80 s stereo file, whole-file window): 4 sectors 9.0 s, 8 and 16 sectors 0.15 s for the first zoom after a load; the zoom during a load takes 8.4 s, 7.3 s and 7.3 s. 8 is the smallest size at the knee (a 4 KiB buffer).
-pub const RUN_SECTORS: usize = 8;
+/// Most sectors one `Lease::read_run` takes. 4 is the measured size that works on the Syntakt (80 s stereo file); a run of 8 or 16 sectors made the window job end at once without a window (the zoomed plot never showed detail), so the faster times it gave were failures, not speed [O: cause not found].
+pub const RUN_SECTORS: usize = 4;
 
 /// A buffer for a run of up to `RUN_SECTORS` sectors read at once: one card transaction for the run instead of one for each sector.
 #[repr(align(16))]
