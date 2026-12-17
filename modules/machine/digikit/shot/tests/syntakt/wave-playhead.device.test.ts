@@ -40,6 +40,9 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
       const STEP = 4; // detents of one unit of the stock encoder
       const turns = scheduledTurns(rt.session, rt.clock);
       expect(await smpOf(), 'the page shows entry 0').toBe(0);
+      // the stock filter swallows the first counts after rest (finding 201): turn SMP up and back so that the lock turn below comes through
+      expect((await turns.turnUntilMoved(smpEnc, smpOf, STEP)).value, 'a turn moves SMP to entry 1').toBe(1);
+      expect((await turns.turnUntilMoved(smpEnc, smpOf, -STEP)).value, 'a turn moves SMP back to entry 0').toBe(0);
       await tapMode(rt, 'RECORD');
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'the trig press keeps the first page'));
       const stepKey = rt.session.key(`TRIG ${SHOT_TRACK}`);

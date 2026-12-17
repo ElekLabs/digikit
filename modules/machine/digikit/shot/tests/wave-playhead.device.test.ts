@@ -111,6 +111,9 @@ for (const device of DEVICES)
       const toWave = () => ui.tap(PAGE_KEY, { until: { state: () => grid(session), done: (s) => !overlay(s) && waveDrawn(s), what: 'the page key shows the wave page', withinMs: 10_000 } });
       expect(await smpOf(), 'the page shows entry 0').toBe(0);
       await toOverlay();
+      // the stock filter swallows the first counts after rest (finding 201): turn SMP up and back so that the lock turn below comes through
+      expect((await turns.turnUntilMoved(smpEnc, smpOf, STEP)).value, 'a turn moves SMP to entry 1').toBe(1);
+      expect((await turns.turnUntilMoved(smpEnc, smpOf, -STEP)).value, 'a turn moves SMP back to entry 0').toBe(0);
       await tapMode(rt, 'RECORD');
       await ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until: { state: () => grid(session), done: overlay, what: 'the trig press leaves the overlay page', withinMs: 5000 } });
       const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
