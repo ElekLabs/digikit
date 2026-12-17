@@ -6,6 +6,9 @@
 //! Enums are real enums; `GuardKind` is the table of `MACHINE_FAULT`'s guard kinds, every other enum is a set of `u32` constants.
 //! The kinds a file retired are `reserved` in a message of `reserved.proto`.
 //!
+//! `ids.baseline` lists every kind with its number. A kind may not be deleted (retire it into `reserved.proto`), renumbered or renamed, and a new
+//! kind is appended to the baseline with a number above the last one. Together with the rule that no id is skipped, numbers are append-only.
+//!
 //! The loader checks: a kind has an id (1 to 65535, once), no more than five words after packing, only `uint32`, `int32`, `bool` and
 //! enum fields (no oneof, repeated, nested type or optional), ascending field numbers, an enum value that fits its bits, enums whose
 //! zero is `*_UNSPECIFIED` and whose other values are positive, and every id below the highest one is a kind or reserved.
@@ -19,6 +22,8 @@ type Result<T> = std::result::Result<T, String>;
 pub const DIR: &str = "dk/log/";
 /// The options file they import, relative to `sdk/proto`.
 pub const OPTIONS: &str = "dk/options.proto";
+/// The committed ids, relative to `sdk/proto`: one `id NAME` per line, ascending, `#` starts a comment.
+pub const BASELINE: &str = "dk/log/ids.baseline";
 /// The enum that is the table of the guard kinds, not a set of constants.
 const GUARD_ENUM: &str = "GuardKind";
 /// Words of a ring record.
@@ -69,7 +74,9 @@ fn kind_name(message: &str) -> Result<String> {
     let mut out = String::new();
     for (i, c) in message.chars().enumerate() {
         if !c.is_ascii_alphanumeric() || (i == 0 && !c.is_ascii_uppercase()) {
-            return Err(format!("{message}: a log message is named in UpperCamelCase"));
+            return Err(format!(
+                "{message}: a log message is named in UpperCamelCase"
+            ));
         }
         if c.is_ascii_uppercase() && i > 0 {
             out.push('_');
@@ -84,12 +91,18 @@ fn kind_name(message: &str) -> Result<String> {
         })
         .collect();
     if back != message {
-        return Err(format!("{message}: a log message is named in UpperCamelCase, one capital for each word"));
+        return Err(format!(
+            "{message}: a log message is named in UpperCamelCase, one capital for each word"
+        ));
     }
     Ok(out)
 }
 
-fn u32_option(opts: &prost_reflect::DynamicMessage, ext: &ExtensionDescriptor, who: &str) -> Result<Option<u32>> {
+fn u32_option(
+    opts: &prost_reflect::DynamicMessage,
+    ext: &ExtensionDescriptor,
+    who: &str,
+) -> Result<Option<u32>> {
     if !opts.has_extension(ext) {
         return Ok(None);
     }
@@ -112,7 +125,9 @@ fn words_of(m: &MessageDescriptor, bits_ext: &ExtensionDescriptor) -> Result<Vec
         }
         last = f.number();
         if f.is_list() || f.is_map() || f.is_group() || f.containing_oneof().is_some() {
-            return Err(format!("{who}: a log field is a plain uint32, int32, bool or enum"));
+            return Err(format!(
+                "{who}: a log field is a plain uint32, int32, bool or enum"
+            ));
         }
         let bits = u32_option(&f.options(), bits_ext, &who)?;
         match f.kind() {
@@ -121,11 +136,18 @@ fn words_of(m: &MessageDescriptor, bits_ext: &ExtensionDescriptor) -> Result<Vec
                 if let Some(b) = bits {
                     let top = e.values().map(|v| v.number()).max().unwrap_or(0);
                     if b < 32 && i64::from(top) >= 1_i64 << b {
-                        return Err(format!("{who}: the value {top} of {} does not fit {b} bits", e.name()));
+                        return Err(format!(
+                            "{who}: the value {top} of {} does not fit {b} bits",
+                            e.name()
+                        ));
                     }
                 }
             }
-            _ => return Err(format!("{who}: a log field is a plain uint32, int32, bool or enum")),
+            _ => {
+                return Err(format!(
+                    "{who}: a log field is a plain uint32, int32, bool or enum"
+                ));
+            }
         }
         let name = f.name().to_string();
         match bits {
@@ -158,10 +180,73 @@ fn words_of(m: &MessageDescriptor, bits_ext: &ExtensionDescriptor) -> Result<Vec
     Ok(words.into_iter().map(|(_, names)| names).collect())
 }
 
+/// Compares the kinds with the committed baseline: nothing in it is deleted, renumbered or renamed, and what is new is appended above it.
+fn check_baseline(
+    text: Option<&String>,
+    kinds: &[LogKind],
+    reserved: &BTreeSet<u32>,
+) -> Result<()> {
+    let text = text.ok_or_else(|| format!("sdk/proto/{BASELINE} is missing"))?;
+    let mut base: Vec<(u32, &str)> = vec![];
+    for line in text
+        .lines()
+        .map(|l| l.split('#').next().unwrap_or("").trim())
+        .filter(|l| !l.is_empty())
+    {
+        let (id, name) = line
+            .split_once(' ')
+            .ok_or_else(|| format!("{BASELINE}: `{line}` is not `id NAME`"))?;
+        let id: u32 = id
+            .parse()
+            .map_err(|_| format!("{BASELINE}: `{line}`: the id is not a number"))?;
+        if base.last().is_some_and(|(last, _)| id <= *last) {
+            return Err(format!("{BASELINE}: id {id} does not ascend"));
+        }
+        base.push((id, name.trim()));
+    }
+    for (id, name) in &base {
+        match kinds.iter().find(|k| u32::from(k.id) == *id) {
+            Some(k) if k.name == *name => {}
+            Some(k) => {
+                return Err(format!(
+                    "log id {id} was {name} and is now {}: ids are never reused or renamed",
+                    k.name
+                ));
+            }
+            None if reserved.contains(id) => {}
+            None => {
+                return Err(format!(
+                    "log kind {name} (id {id}) is gone: a retired kind keeps its number in reserved.proto"
+                ));
+            }
+        }
+    }
+    let top = base.last().map_or(0, |(id, _)| *id);
+    if let Some(k) = kinds
+        .iter()
+        .find(|k| !base.iter().any(|(id, _)| *id == u32::from(k.id)))
+    {
+        if u32::from(k.id) <= top {
+            return Err(format!(
+                "log kind {} has id {}, below the baseline's last id {top}: ids are append-only",
+                k.name, k.id
+            ));
+        }
+        return Err(format!(
+            "log kind {} (id {}) is new: append `{} {}` to {BASELINE}",
+            k.name, k.id, k.id, k.name
+        ));
+    }
+    Ok(())
+}
+
 impl LogSchema {
     /// The schema in `files` (path relative to `sdk/proto`, text), or `None` when there is no file in `DIR`.
     pub fn read(files: &BTreeMap<String, String>) -> Result<Option<LogSchema>> {
-        let names: Vec<&String> = files.keys().filter(|n| n.starts_with(DIR) && n.ends_with(".proto")).collect();
+        let names: Vec<&String> = files
+            .keys()
+            .filter(|n| n.starts_with(DIR) && n.ends_with(".proto"))
+            .collect();
         if names.is_empty() {
             return Ok(None);
         }
@@ -194,7 +279,10 @@ impl LogSchema {
                 .ok()
                 .filter(|n| *n != 0)
                 .ok_or_else(|| format!("{who}: (dk.log_id) is 1 to 65535"))?;
-            let mut args: Vec<String> = words_of(&m, &bits_ext)?.iter().map(|w| w.join("_")).collect();
+            let mut args: Vec<String> = words_of(&m, &bits_ext)?
+                .iter()
+                .map(|w| w.join("_"))
+                .collect();
             args.resize(WORDS, "-".to_string());
             let mut seen = BTreeSet::new();
             for f in m.fields() {
@@ -211,18 +299,30 @@ impl LogSchema {
         kinds.sort_by_key(|k| k.id);
         for w in kinds.windows(2) {
             if w[0].id == w[1].id {
-                return Err(format!("log id {} is used by {} and {}", w[0].id, w[0].name, w[1].name));
+                return Err(format!(
+                    "log id {} is used by {} and {}",
+                    w[0].id, w[0].name, w[1].name
+                ));
             }
         }
-        let top = kinds.last().map_or(0, |k| u32::from(k.id)).max(reserved.last().copied().unwrap_or(0));
+        let top = kinds
+            .last()
+            .map_or(0, |k| u32::from(k.id))
+            .max(reserved.last().copied().unwrap_or(0));
         let used: BTreeSet<u32> = kinds.iter().map(|k| u32::from(k.id)).collect();
         for id in 1..=top {
             match (used.contains(&id), reserved.contains(&id)) {
                 (true, true) => return Err(format!("log id {id} is a kind and is reserved")),
-                (false, false) => return Err(format!("log id {id} is neither a kind nor reserved: ids are never skipped")),
+                (false, false) => {
+                    return Err(format!(
+                        "log id {id} is neither a kind nor reserved: ids are never skipped"
+                    ));
+                }
                 _ => {}
             }
         }
+
+        check_baseline(files.get(BASELINE), &kinds, &reserved)?;
 
         let mut consts: Vec<(String, u32)> = vec![];
         let mut guard_kinds: Vec<(u32, String)> = vec![];
@@ -238,7 +338,10 @@ impl LogSchema {
                     v.number() > 0
                 };
                 if !ok {
-                    return Err(format!("{who}: the first value is 0 and named *_UNSPECIFIED, the others are above 0 ({})", v.name()));
+                    return Err(format!(
+                        "{who}: the first value is 0 and named *_UNSPECIFIED, the others are above 0 ({})",
+                        v.name()
+                    ));
                 }
                 if i == 0 {
                     continue;
@@ -246,7 +349,10 @@ impl LogSchema {
                 let n = v.number().unsigned_abs();
                 if e.name() == GUARD_ENUM {
                     if n > 255 {
-                        return Err(format!("{who}: {} is above 255, a guard kind is a byte", v.name()));
+                        return Err(format!(
+                            "{who}: {} is above 255, a guard kind is a byte",
+                            v.name()
+                        ));
                     }
                     guard_kinds.push((n, v.name().to_ascii_lowercase()));
                 } else {
@@ -261,7 +367,11 @@ impl LogSchema {
                 return Err(format!("{n} is both a log kind and an enum value"));
             }
         }
-        Ok(Some(LogSchema { kinds, consts, guard_kinds }))
+        Ok(Some(LogSchema {
+            kinds,
+            consts,
+            guard_kinds,
+        }))
     }
 
     /// The kinds, by id.
@@ -274,7 +384,12 @@ impl LogSchema {
         let mut s = String::new();
         for k in &self.kinds {
             let args: Vec<String> = k.args.iter().map(|a| format!("{a:?}")).collect();
-            s.push_str(&format!("\n[[log.kind]]\nid = {}\nname = {:?}\nargs = [{}]\n", k.id, k.name, args.join(", ")));
+            s.push_str(&format!(
+                "\n[[log.kind]]\nid = {}\nname = {:?}\nargs = [{}]\n",
+                k.id,
+                k.name,
+                args.join(", ")
+            ));
         }
         if !self.consts.is_empty() {
             s.push_str("\n[log.consts]\n");

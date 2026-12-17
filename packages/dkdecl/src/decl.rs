@@ -21,12 +21,14 @@ macro_rules! err {
 pub const DIR: &str = "sdk/decl";
 /// The folder of the `.proto` schemas (the runtime's log events), relative to the repository root.
 pub const PROTO_DIR: &str = "sdk/proto";
+/// The extensions of the schema files: the `.proto` files and the id baseline of the log kinds.
+const SCHEMA_EXTS: &[&str] = &[".proto", ".baseline"];
 /// The file of the declared import order, relative to `DIR`.
 pub const IMPORT_ORDER: &str = "imports/order.toml";
 
 include!(concat!(env!("OUT_DIR"), "/sdk_decl_files.rs"));
 
-/// The files of `sdk/decl/`, by path relative to it, and the `.proto` files of `sdk/proto/`, by path relative to that.
+/// The files of `sdk/decl/`, by path relative to it, and the schema files (`.proto` and the id baseline) of `sdk/proto/`, by path relative to that.
 #[derive(Clone, Debug, Default)]
 pub struct Decl {
     files: BTreeMap<String, String>,
@@ -36,12 +38,22 @@ pub struct Decl {
 impl Decl {
     /// The files below `root/sdk/decl` and `root/sdk/proto`.
     pub fn read(root: &Path) -> Result<Decl> {
-        Decl::read_dir(&root.join(DIR))
+        Decl::read_dir(&root.join(DIR), &root.join(PROTO_DIR))
     }
 
-    /// The files below the folder `dir`, and the schemas of the folder `proto` beside it (none when there is no such folder).
-    pub fn read_dir(dir: &Path) -> Result<Decl> {
-        fn walk(dir: &Path, rel: &str, ext: &str, out: &mut BTreeMap<String, String>) -> Result<()> {
+    /// The folder of the schemas that goes with the declaration folder `decl_dir`: `sdk/decl` and `sdk/proto` are siblings (`DIR`, `PROTO_DIR`).
+    pub fn proto_dir_beside(decl_dir: &Path) -> std::path::PathBuf {
+        decl_dir.with_file_name("proto")
+    }
+
+    /// The files below the declaration folder `dir` and the schema files below `proto_dir`; a folder that is missing is an error.
+    pub fn read_dir(dir: &Path, proto_dir: &Path) -> Result<Decl> {
+        fn walk(
+            dir: &Path,
+            rel: &str,
+            exts: &[&str],
+            out: &mut BTreeMap<String, String>,
+        ) -> Result<()> {
             let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -52,8 +64,8 @@ impl Decl {
                 };
                 let path = e.path();
                 if path.is_dir() {
-                    walk(&path, &rel, ext, out)?;
-                } else if name.ends_with(ext) {
+                    walk(&path, &rel, exts, out)?;
+                } else if exts.iter().any(|e| name.ends_with(e)) {
                     let text = std::fs::read_to_string(&path)
                         .map_err(|e| err!("{}: {e}", path.display()))?;
                     out.insert(rel, text);
@@ -62,26 +74,31 @@ impl Decl {
             Ok(())
         }
         let mut files = BTreeMap::new();
-        walk(dir, "", ".toml", &mut files)?;
+        walk(dir, "", &[".toml"], &mut files)?;
         let mut protos = BTreeMap::new();
-        let proto_dir = dir.with_file_name("proto");
-        if proto_dir.is_dir() {
-            walk(&proto_dir, "", ".proto", &mut protos)?;
-        }
+        walk(proto_dir, "", SCHEMA_EXTS, &mut protos)?;
         Ok(Decl { files, protos })
     }
 
     /// The files this crate was built with.
     pub fn embedded() -> Decl {
-        let mut d = Decl::from_files(EMBEDDED.iter().map(|(p, t)| (p.to_string(), t.to_string())));
-        d.protos = EMBEDDED_PROTO.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect();
-        d
+        Decl::from_files(
+            EMBEDDED.iter().map(|(p, t)| (p.to_string(), t.to_string())),
+            EMBEDDED_PROTO
+                .iter()
+                .map(|(p, t)| (p.to_string(), t.to_string())),
+        )
     }
 
-    pub fn from_files(files: impl IntoIterator<Item = (String, String)>) -> Decl {
+    /// A folder of `files` (path relative to `DIR`) and `protos` (path relative to `PROTO_DIR`). Without protos the document has no log kinds
+    /// (`[[log.kind]]` is then required in `log.toml`: the contract fails to parse, it does not lose them silently).
+    pub fn from_files(
+        files: impl IntoIterator<Item = (String, String)>,
+        protos: impl IntoIterator<Item = (String, String)>,
+    ) -> Decl {
         Decl {
             files: files.into_iter().collect(),
-            protos: BTreeMap::new(),
+            protos: protos.into_iter().collect(),
         }
     }
 

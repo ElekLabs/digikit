@@ -4,7 +4,7 @@
 use std::fmt::Write;
 use std::path::PathBuf;
 
-fn walk(dir: &std::path::Path, rel: &str, ext: &str, out: &mut Vec<(String, PathBuf)>) {
+fn walk(dir: &std::path::Path, rel: &str, exts: &[&str], out: &mut Vec<(String, PathBuf)>) {
     println!("cargo:rerun-if-changed={}", dir.display());
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -15,8 +15,8 @@ fn walk(dir: &std::path::Path, rel: &str, ext: &str, out: &mut Vec<(String, Path
         };
         let p = e.path();
         if p.is_dir() {
-            walk(&p, &rel, ext, out);
-        } else if name.ends_with(ext) {
+            walk(&p, &rel, exts, out);
+        } else if exts.iter().any(|e| name.ends_with(e)) {
             println!("cargo:rerun-if-changed={}", p.display());
             out.push((rel, p));
         }
@@ -28,9 +28,12 @@ fn main() {
     let mut s = String::new();
     // The text itself goes into the generated source: an include path, absolute or built from
     // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
-    for (name, dir, ext) in [("EMBEDDED", "decl", ".toml"), ("EMBEDDED_PROTO", "proto", ".proto")] {
+    for (name, dir, exts) in [
+        ("EMBEDDED", "decl", &[".toml"][..]),
+        ("EMBEDDED_PROTO", "proto", &[".proto", ".baseline"][..]),
+    ] {
         let mut files = vec![];
-        walk(&root.join(dir), "", ext, &mut files);
+        walk(&root.join(dir), "", exts, &mut files);
         files.sort();
         let _ = writeln!(s, "const {name}: &[(&str, &str)] = &[");
         for (rel, p) in &files {

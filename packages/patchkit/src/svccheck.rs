@@ -180,7 +180,11 @@ fn provider_kinds(
 
 /// The record kinds the manifest gives to service `name`, and whether it has a `[[service]]` row (a service file, `.dks`) in this crate.
 fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
-    let text = crate::sdkgen::decl::Decl::read_dir(sdk)?.text()?;
+    let text = crate::sdkgen::decl::Decl::read_dir(
+        sdk,
+        &crate::sdkgen::decl::Decl::proto_dir_beside(sdk),
+    )?
+    .text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     let row = v
         .get("service")
@@ -203,7 +207,11 @@ fn manifest(sdk: &Path, name: &str) -> Result<(BTreeSet<String>, bool)> {
 
 /// The names of the `provided = true` imports of service `name` in `sdk` (test-only ones too): the exports of its file (`patchkit gen` writes them to `dks/src/gen_exports.rs`).
 fn provided_imports(sdk: &Path, name: &str) -> Result<Vec<String>> {
-    let text = crate::sdkgen::decl::Decl::read_dir(sdk)?.text()?;
+    let text = crate::sdkgen::decl::Decl::read_dir(
+        sdk,
+        &crate::sdkgen::decl::Decl::proto_dir_beside(sdk),
+    )?
+    .text()?;
     let v: toml::Table = text.parse().map_err(|e| err!("{}: {e}", sdk.display()))?;
     Ok(v.get("import")
         .and_then(|s| s.as_array())
