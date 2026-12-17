@@ -35,7 +35,7 @@ describe('fixed waits', () => {
   it('fails an added settle, naming the line and the replacement', () => {
     const r = run('await waitClock(clock, 100);\nawait waitClock(clock, 200);\n', { 'a.device.test.ts': 1 });
     expect(r.fail).toBe(true);
-    expect(r.out[0]).toMatch(/^a\.device\.test\.ts:2: fixed settle 1 -> 2.*view: 'changed'/);
+    expect(r.out[0]).toMatch(/^a\.device\.test\.ts:2: fixed settle 1 -> 2.*view: NAME/);
   });
 
   it('fails a removed settle with the hint to lower the baseline', () => {
@@ -53,7 +53,7 @@ describe('fixed waits', () => {
       "import { waitClock } from './timing.ts';",
       'export async function waitClock(c, ms) {}',
       '// await waitClock(clock, 5)',
-      "await ui.tap(k, { until: { view: 'changed' } });",
+      'await ui.tap(k, { until: { view: NAME } });',
       "await ui.tap(k, { until: { event: 'x', withinMs: 2000 } });",
       'await ui.wait({ state: read, done: (v) => v, withinMs: 3000 });',
       'type Until = { ms: number; why: string };',

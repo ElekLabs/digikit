@@ -9,7 +9,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
-import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
@@ -213,16 +213,18 @@ runtimeTests(
       await loadSlot(2, 'JUNK', false);
       // The message opens when the queued load ends in its error: the stack grows, and the slot's state is the error.
       await runtime.ui.wait(
-        { view: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
-        stackBefore,
+        { stack: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
+        { stack: stackBefore },
       );
       expect((await api.status(2)).state, 'slot 2 ends in a load error').toBeLessThan(0);
       const message = await view();
-      await runtime.ui.tap('NO', { until: viewChange('the message closes on NO') });
+      await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'the message closes on NO' } });
       const closed = await view();
       expect(message, 'a message was open and NO closed it').not.toBe(closed);
       // Absence: the sticky error is spent, so the stack does not change again within three seconds of emulated time.
-      await expect(runtime.ui.wait({ view: 'changed', withinMs: 3000, what: 'a message that does not come again' })).rejects.toThrow();
+      await expect(
+        runtime.ui.wait({ stack: stackChanged, withinMs: 3000, what: 'a message that does not come again' }),
+      ).rejects.toThrow();
       expect(await view(), 'the message does not come again').toBe(closed);
 
       for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);

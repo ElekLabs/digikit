@@ -1,6 +1,6 @@
 # Follow-up — Audit device-test waits
 
-Status: audit done; fixes in batches. The ledger is
+Status: audit done; batch 1 (shared helpers, lane waits-b1) in review; fixes in batches. The ledger is
 [device-test-waits](ledgers/device-test-waits.md) (768 waits, 533 to change). Batch order:
 
 1. Shared helpers, since one fix covers many tests: `until: { drained }` (a result becomes mandatory), `viewChange`, `stableFrameHash`,

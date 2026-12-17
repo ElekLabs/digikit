@@ -1,0 +1,363 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { PASSES_SHOWN, POLL_MS, MantraStore } from '../workbench/mantra-store';
+import { FakeClock, FakeDevice, settle, track } from './page-support/fake-device';
+
+const eight = () => Array.from({ length: 10 }, (_, n) => track(n));
+
+async function opened(device = new FakeDevice(eight())) {
+  const clock = new FakeClock();
+  const store = new MantraStore({ service: device.service, clock });
+  open.push(store);
+  await store.open();
+  await settle();
+  return { device, clock, store };
+}
+const open: MantraStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
+});
+
+describe('reading', () => {
+  it('reads every generator and each of its parameters, then every page of tracks', async () => {
+    const { device, store } = await opened();
+    expect(store.status()).toBe('ready');
+    expect(store.generators().map((g) => g.name)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(store.generators().map((g) => g.params.map((p) => p.name))).toEqual([['amount', 'shape'], ['skew'], ['hits']]);
+    expect(store.generators()[0]?.params[1]?.choices).toEqual(['Flat', 'Round', 'Sharp']);
+    expect(store.tracks()).toHaveLength(10);
+    expect(device.calls.slice(0, 10)).toEqual([
+      'getGenerator',
+      'getParam',
+      'getParam',
+      'getGenerator',
+      'getParam',
+      'getGenerator',
+      'getParam',
+      'getTracks',
+      'getTracks',
+      'getState',
+    ]);
+    expect(device.requests.filter((r) => r.method === 'getParam').map((r) => [r.request.generator, r.request.param])).toEqual([
+      [0, 0],
+      [0, 1],
+      [1, 0],
+      [2, 0],
+    ]);
+    expect(device.requests.filter((r) => r.method === 'getTracks').map((r) => r.request.firstTrack)).toEqual([0, 8]);
+  });
+
+  it('says so when the device cannot be read, and reads again on request', async () => {
+    const device = new FakeDevice(eight());
+    device.fail.set('getGenerator', { kind: 'timeout' });
+    const clock = new FakeClock();
+    const store = new MantraStore({ service: device.service, clock });
+    open.push(store);
+    await store.open();
+    expect(store.status()).toBe('failed');
+    expect(store.failure()).toContain('did not answer');
+    await store.open();
+    expect(store.status()).toBe('ready');
+  });
+
+  it('asks for the state about four times a second and shows what the device drives', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    const { clock, store } = await opened(device);
+    const before = device.count('getState');
+    await clock.advance(1000);
+    expect(device.count('getState') - before).toBeGreaterThanOrEqual(3);
+    expect(device.count('getState') - before).toBeLessThanOrEqual(5);
+    expect(POLL_MS).toBe(250);
+    expect(store.tracks()[0]?.mask).toBeInstanceOf(Uint8Array);
+    expect(store.tracks()[1]?.mask).toBeUndefined();
+  });
+
+  it('marks a track another module owns', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    device.blocked = 1;
+    const { clock, store } = await opened(device);
+    await clock.advance(300);
+    expect(store.tracks()[0]?.blocked).toBe(true);
+  });
+
+  it('never has two requests in flight', async () => {
+    const { device, clock, store } = await opened();
+    store.setOn(0, true);
+    store.setValue(0, 0, 9);
+    store.select(0);
+    await clock.advance(2000);
+    expect(device.maxActive).toBe(1);
+  });
+
+  it('stops asking when the page closes and while it is hidden', async () => {
+    const { device, clock, store } = await opened();
+    await clock.advance(500);
+    store.setVisible(false);
+    await settle();
+    const hidden = device.count('getState');
+    await clock.advance(2000);
+    expect(device.count('getState')).toBe(hidden);
+    store.setVisible(true);
+    await clock.advance(500);
+    expect(device.count('getState')).toBeGreaterThan(hidden);
+    store.close();
+    await settle();
+    const closed = device.calls.length;
+    await clock.advance(3000);
+    expect(device.calls).toHaveLength(closed);
+    expect(clock.waiting).toBe(0);
+  });
+});
+
+describe('refetching', () => {
+  it('reads the tracks again when the revision moves, and shows the device values', async () => {
+    const { device, clock, store } = await opened();
+    const reads = device.count('getTracks');
+    device.changeOnDevice(2, { on: true, generator: 'beta', values: [7] });
+    await clock.advance(300);
+    expect(device.count('getTracks')).toBeGreaterThan(reads);
+    expect(store.tracks()[2]).toMatchObject({ on: true, generator: 'beta', values: [7] });
+  });
+
+  it('does not read the tracks again while the revision is the same', async () => {
+    const { device, clock } = await opened();
+    const reads = device.count('getTracks');
+    await clock.advance(2000);
+    expect(device.count('getTracks')).toBe(reads);
+  });
+
+  it('asks for the preview of the selected track again when its pass moves, not otherwise', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    const { clock, store } = await opened(device);
+    await clock.advance(300);
+    expect(store.passes()?.masks).toHaveLength(8);
+    const first = device.count('preview');
+    await clock.advance(1000);
+    expect(device.count('preview')).toBe(first);
+    device.pass = 4;
+    await clock.advance(300);
+    expect(device.count('preview')).toBe(first + 1);
+  });
+
+  it('reads the length of the selected track even while it is off, so the ranges can follow it', async () => {
+    const device = new FakeDevice(eight());
+    device.previewAvailable = false;
+    device.previewLength = 24;
+    const { store } = await opened(device);
+    expect(store.passes()).toBeUndefined();
+    expect(store.length(0)).toBe(24);
+    expect(store.length(1)).toBe(128); // not read yet: the longest a track can be
+    device.previewLength = 12;
+    store.select(1);
+    await settle();
+    expect(store.length(1)).toBe(12);
+    expect(store.length(0)).toBe(24);
+  });
+
+  it('asks for the eight passes it shows and no more', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    await opened(device);
+    expect(device.requests.find((r) => r.method === 'preview')?.request).toMatchObject({ track: 0, passes: PASSES_SHOWN });
+  });
+
+  it('does not ask again every second while the device has no length, but when the state says the length changed', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    device.previewAvailable = false;
+    device.previewLength = 0;
+    device.stateLength = 0;
+    const { clock, store } = await opened(device);
+    await clock.advance(300);
+    const asked = device.count('preview');
+    expect(store.passes()).toBeUndefined();
+    await clock.advance(10_000);
+    expect(device.count('preview')).toBe(asked);
+    device.previewAvailable = true;
+    device.previewLength = 16;
+    device.stateLength = 16;
+    await clock.advance(300);
+    expect(device.count('preview')).toBe(asked + 1);
+    expect(store.passes()?.length).toBe(16);
+  });
+
+  it('follows a length change of the selected track also while the transport is stopped', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    device.heard = false;
+    const { clock, store } = await opened(device);
+    await clock.advance(300);
+    expect(store.length(0)).toBe(16);
+    const asked = device.count('preview');
+    device.previewLength = 12;
+    device.stateLength = 12;
+    await clock.advance(300);
+    expect(device.count('preview')).toBe(asked + 1);
+    expect(store.length(0)).toBe(12);
+    expect(store.passes()?.length).toBe(12);
+  });
+
+  it('asks again after the preview failed, a second later', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    device.fail.set('preview', { kind: 'timeout' });
+    const { clock, store } = await opened(device);
+    await clock.advance(100);
+    expect(store.passes()).toBeUndefined();
+    await clock.advance(1100);
+    expect(store.passes()?.length).toBe(16);
+  });
+
+  it('gives each driven track the length the state names, to draw its steps', async () => {
+    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
+    device.stateLength = 12;
+    const { store } = await opened(device);
+    expect(store.tracks()[0]?.length).toBe(12);
+    expect(store.tracks()[1]?.length).toBeUndefined();
+  });
+});
+
+describe('editing', () => {
+  it('shows an edit at once and writes it with the revision the page saw', async () => {
+    const { device, store } = await opened();
+    const revision = device.revision;
+    store.setOn(1, true);
+    expect(store.tracks()[1]?.on).toBe(true);
+    await settle();
+    const write = device.requests.find((r) => r.method === 'setTrack');
+    expect(write?.request).toMatchObject({ track: 1, on: true, generator: 'alpha', revision });
+    expect(store.tracks()[1]?.on).toBe(true);
+  });
+
+  it('chooses a generator without sending values, so the device keeps what it stored', async () => {
+    const { device, store } = await opened();
+    store.setGenerator(0, 'beta');
+    expect(store.tracks()[0]).toMatchObject({ generator: 'beta' });
+    await settle();
+    expect(device.requests.find((r) => r.method === 'setTrack')?.request.values).toEqual([]);
+  });
+
+  it('does not show or take values for a chosen generator until the device has said what it stored', async () => {
+    const { device, store } = await opened();
+    device.stored.set('0:beta', [33]);
+    const release = device.hold('setTrack');
+    store.setGenerator(0, 'beta');
+    await settle();
+    expect(store.tracks()[0]?.valuesKnown).toBe(false);
+    // a touch in that moment is not taken: the values the user never saw are not sent
+    store.setValue(0, 0, 5);
+    release();
+    await settle();
+    const writes = device.requests.filter((r) => r.method === 'setTrack');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.request.values).toEqual([]);
+    expect(store.tracks()[0]).toMatchObject({ generator: 'beta', values: [33], valuesKnown: true });
+    expect(device.tracks[0]?.values).toEqual([33]);
+    store.setValue(0, 0, 5);
+    await settle();
+    expect(device.tracks[0]?.values).toEqual([5]);
+  });
+
+  it('knows the values again when a switch is turned while the generator choice is written', async () => {
+    const { device, store } = await opened();
+    device.stored.set('0:beta', [33]);
+    const release = device.hold('setTrack');
+    store.setGenerator(0, 'beta');
+    await settle();
+    store.setOn(0, true);
+    release();
+    await settle();
+    expect(store.tracks()[0]).toMatchObject({ on: true, generator: 'beta', values: [33], valuesKnown: true });
+  });
+
+  it('writes a track with its own revision, so a change of another track does not turn the edit away', async () => {
+    const { device, store } = await opened();
+    // track 5 changes on the device before the page has looked: the revision of all the settings has moved, that of track 3 has not
+    device.changeOnDevice(5, { on: true });
+    store.setValue(3, 0, 9);
+    await settle();
+    const write = device.requests.find((r) => r.method === 'setTrack')?.request;
+    expect(write).toMatchObject({ track: 3, revision: 1 });
+    expect(device.tracks[3]?.values[0]).toBe(9);
+    expect(store.notice(3)).toBeUndefined();
+  });
+
+  it('turns a track whose generator is gone on and off with no generator, and keeps what it stores', async () => {
+    const device = new FakeDevice([track(0, { on: true, generator: '', gone: true, values: [] }), ...eight().slice(1)]);
+    const { store } = await opened(device);
+    store.setOn(0, false);
+    expect(store.tracks()[0]).toMatchObject({ on: false, gone: true, generator: '' });
+    await settle();
+    const sent = device.requests.find((r) => r.method === 'setTrack')?.request;
+    expect(sent).toMatchObject({ track: 0, on: false, generator: '', values: [] });
+    expect(device.tracks[0]).toMatchObject({ on: false, gone: true });
+  });
+
+  it('keeps only the newest edit of a track while one is being written', async () => {
+    const { device, store } = await opened();
+    const release = device.hold('setTrack');
+    store.setValue(0, 0, 1);
+    await settle();
+    for (let value = 2; value <= 50; value++) store.setValue(0, 0, value);
+    release();
+    await settle();
+    const writes = device.requests.filter((r) => r.method === 'setTrack');
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.request.values).toEqual([50, 0]);
+    expect(store.tracks()[0]?.values[0]).toBe(50);
+  });
+
+  it('asks again when the device says it is busy, with nothing else asked between', async () => {
+    const { device, clock, store } = await opened();
+    device.busy.set('setTrack', 2);
+    store.setOn(0, true);
+    await settle();
+    expect(device.count('setTrack')).toBe(1);
+    await clock.advance(250);
+    expect(device.count('setTrack')).toBe(2);
+    await clock.advance(250);
+    expect(device.count('setTrack')).toBe(3);
+    const sent = device.calls.slice(device.calls.indexOf('setTrack'), device.calls.lastIndexOf('setTrack') + 1);
+    expect(sent).toEqual(['setTrack', 'setTrack', 'setTrack']);
+    expect(device.tracks[0]?.on).toBe(true);
+    expect(device.maxActive).toBe(1);
+  });
+
+  it('shows the device values with a note when the device changed the track meanwhile', async () => {
+    const { device, store } = await opened();
+    device.changeOnDevice(0, { values: [30, 2] });
+    store.setValue(0, 0, 9);
+    await settle();
+    expect(store.tracks()[0]?.values).toEqual([30, 2]);
+    expect(store.notice(0)).toMatchObject({ kind: 'changed', field: 0 });
+    expect(device.tracks[0]?.values).toEqual([30, 2]);
+  });
+
+  it('puts the control back and names it when a write fails', async () => {
+    const { device, store } = await opened();
+    device.fail.set('setTrack', { kind: 'refused', code: 3 });
+    store.setValue(0, 1, 2);
+    expect(store.tracks()[0]?.values[1]).toBe(2);
+    await settle();
+    expect(store.tracks()[0]?.values[1]).toBe(0);
+    expect(store.notice(0)).toMatchObject({ kind: 'error', field: 1 });
+    store.setValue(0, 1, 1);
+    expect(store.notice(0)).toBeUndefined();
+  });
+
+  it('does not replace a control being dragged with the device values, and does after it is let go', async () => {
+    const { device, clock, store } = await opened();
+    store.hold(0);
+    store.setValue(0, 0, 40);
+    await settle();
+    device.changeOnDevice(0, { values: [12, 0] });
+    await clock.advance(600);
+    expect(store.tracks()[0]?.values[0]).toBe(40);
+    store.release(0);
+    await clock.advance(600);
+    expect(store.tracks()[0]?.values[0]).toBe(device.tracks[0]?.values[0]);
+  });
+
+  it('shows a change made on the device by itself', async () => {
+    const { device, clock, store } = await opened();
+    device.changeOnDevice(3, { on: true });
+    await clock.advance(600);
+    expect(store.tracks()[3]?.on).toBe(true);
+  });
+});
