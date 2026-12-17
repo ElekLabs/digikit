@@ -114,6 +114,8 @@ export function checkCrate(name, kind) {
     [
       path.startsWith('..'),
       under(path, 'dist'),
+      // what the build scripts generated (OUT_DIR); the target dir is not under dist/ on CI (CARGO_TARGET_DIR)
+      under(path, join(rel(profileDir), 'build')),
       ['Cargo.toml', 'Cargo.lock'].includes(path),
       crates.some((c) => under(path, byName.get(c))),
       extras.some((e) => matchesGlob(path, e)),
