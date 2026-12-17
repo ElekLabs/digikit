@@ -68,3 +68,9 @@ Plan:
 - Redraw on the Digitakt II: [open], the test ticker never fired there. Key latency: [open].
 - Fine words START 0x1234 and END 0x5678: the low byte survives in the stored word and reaches the voice on the Syntakt and the Digitakt II [measured]. Save and reload, p-lock playback, a modulating LFO and the Digitone II: [open], to be covered by tests in #1220.
 - Header word 2: zero in 130 samples on each of the Digitakt II and Digitone II (idle, 8 notes, sends at 127, a CC sweep) [measured]. Refscan found no stock reader, but it cannot see a pointer held in memory [read].
+
+## Step 2d measurements (2026-12-17, emulator, #1220 lane st-second-page)
+
+- Wave-page redraw while a 3 s note plays, over 1.8 s windows, 8 rounds each, note on the page that does not ask (no redraw) against the wave page (redraw at 20 Hz of the block clock): MAIN instructions that were not idle, per emulated second. Syntakt 107.8 M/s without, 110.8 M/s with (+2.96 M/s, about +1.6 points of busy share, 56.8 to 58.3 %, about 150k instructions per redraw); Digitakt II 74.4 M/s without, 79.9 M/s with (+5.5 M/s, +4.1 points, 56.4 to 60.5 %, about 275k per redraw) [measured; the redraw count was not observed, 20 Hz is nominal]. The Digitakt II daemon has no cf-profile: its idle count is the status counter `idle_fast_forwarded_instructions`, the Syntakt's the profile's idle samples.
+- The Digitakt II's ticker fires: the service tick reads the block clock (`dk_time_blocks`, the audio block counter anchor `cf.link.site.block_isr.counter_lit`, bound on all three ports) and the device test sees the line move on the Digitakt II and the Digitone II.
+- Knob latency [O]: the trial of the spike (one detent, START, stepped in emulated time) found no change within 300 ms on either device in this lane, with a note and without one, so it is not a result; the spike's figure (unchanged, 21.9 ms with against 23.9 ms without on the Syntakt) stands.
