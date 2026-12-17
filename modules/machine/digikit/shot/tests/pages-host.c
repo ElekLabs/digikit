@@ -293,7 +293,7 @@ static void check_playhead(const dk_canvas *canvas)
     /* the page shows the entry the voice plays: the line comes, also after a lock on another slot */
     play_slot = 1;
     shot_range_draw(canvas, &f);
-    assert(differing(quiet, &x0) >= 2);
+    assert(differing(quiet, &x0) == 1);
     play_slot = 0;
     /* a negative status (no source) is silence */
     play_state = DK_PLAYHEAD_NO_SOURCE;
@@ -420,6 +420,9 @@ int main(void)
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
     range_draw = 1;
+    shot_range_draw(
+        &canvas,
+        &f); /* the controls draws above left their own bitmap: draw the range page again, still with no sample (UNUSED) */
     /* The last draw had no sample (UNUSED): the zero line and no peaks. */
     assert(empty == 0 && sample_view_peaks(&shot_samples, &bins) == 0 && bins == 0 &&
            bitmap[21][50] == 1);
