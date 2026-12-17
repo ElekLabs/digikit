@@ -26,9 +26,10 @@ int dk_chooser_row_insert(dk_chooser_row *rows, uint8_t *idx, int *n, int cap,
 int dk_chooser_split(const char *path, char *dir, uint32_t dir_cap, char *leaf, uint32_t leaf_cap);
 /* The sorted index of the file row called `name` (the bytes, no case folding), or -1. rows[idx[0..n-1]] is sorted. */
 int dk_chooser_row_find(const dk_chooser_row *rows, const uint8_t *idx, int n, const char *name);
-/* 1 when a finished listing says that its folder is gone: the code is DK_E_NOT_FOUND, or the listing succeeded (code 0) with no row at all, which is how a store that keeps no
-   empty folders answers for a folder that holds nothing. `rows` counts the rows and the hidden ones. */
-int dk_chooser_dir_gone(int code, int rows);
+/* 1 when the code a listing ended with says that its folder is gone: DK_E_NOT_FOUND. Read from the providers (runtime/core/src/rs/src/package/files.rs and storage/): on the
+   Digitakt II (+Drive) the open of a folder that does not exist fails with E_NOT_FOUND; on the Digitone II and the Syntakt (the store) a folder that no file lives under ends
+   in E_NOT_FOUND too (DirectoryCollector::finish), except the virtual root `samples`, which then lists empty. A folder that exists and holds nothing lists empty on both. */
+int dk_chooser_dir_gone(int code);
 
 /* 1 when YES on a pool slot of this status selects it: it holds a sample or is on its way to hold one (queued, loading, ready). An empty slot and an error have nothing to select. */
 int dk_sample_pool_selectable(int status);

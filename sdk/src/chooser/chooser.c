@@ -164,14 +164,20 @@ static void fill_list(dk_ui_menu *m, void *arg)
 static void relist(void);
 static void settle(void);
 
+/* The start of a browser is over: the user left the folder, or the cursor was put. Every way out of the folder (NO, the ".." row) ends it here. */
+static void seek_end(void)
+{
+    g_seek = 0;
+    g_focus[0] = 0;
+}
+
 /* The browser for `slot`. A slot with a stored file (desc.start) opens in the file's folder, the cursor on the file once the listing is complete; any other slot opens
    in the folder the browser was last in (the root at first). */
 static void browse(int32_t slot)
 {
     const char *p = g_d->start ? g_d->start(g_d->arg, slot) : 0;
     g_slot = slot;
-    g_seek = 0;
-    g_focus[0] = 0;
+    seek_end();
     if (p && p[0] && dk_chooser_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
         g_seek = 1;
     relist();
@@ -242,14 +248,13 @@ static void add_entry(void)
         g_more++; /* one row is left out, this one or the last of the order */
 }
 
-/* The start of a browser is settled once its listing is complete (or failed). A folder that is gone (dk_chooser_dir_gone) moves the browser up to its parent, again and
+/* The start of a browser is settled once its listing is complete (or failed). A folder that is gone (dk_chooser_dir_gone: the listing ended in not found) moves the browser up to its parent, again and
    again, until a folder lists or the root is reached; then the cursor goes to the file by name, when it is in the listing (otherwise it stays on the first row). The browser
    shows nothing to move to but its first row while g_seek is set, so the cursor is still there when the listing ends. */
 static void settle(void)
 {
     while (g_seek && g_state != ST_READING) {
-        if (dk_chooser_dir_gone(g_state == ST_ERROR ? g_err : 0, g_n + g_more) &&
-            dk_path_parent(g_dir)) {
+        if (g_state == ST_ERROR && dk_chooser_dir_gone(g_err) && dk_path_parent(g_dir)) {
             g_focus[0] = 0;
             relist();
             continue;
@@ -259,7 +264,7 @@ static void settle(void)
             if (at >= 0)
                 dk_ui_menu_select(g_browser, at + 1);
         }
-        g_seek = 0;
+        seek_end();
     }
 }
 
@@ -343,7 +348,7 @@ static void fill_browser(dk_ui_menu *m, void *arg)
 static int32_t back_browser(void *arg)
 {
     (void)arg;
-    g_seek = 0;
+    seek_end();
     if (dk_path_parent(g_dir)) {
         relist();
         dk_ui_menu_refresh(g_browser);
@@ -488,7 +493,7 @@ int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current)
     if (!g_list || !g_browser || !g_finfo)
         return DK_E_NOMEM;
     g_state = ST_IDLE;
-    g_seek = 0;
+    seek_end();
     dk_ui_menu_select(g_list, current >= 0 && current < d->count ? current : 0);
     return dk_ui_menu_open(g_list);
 }
@@ -511,7 +516,7 @@ void dk_chooser_fini(void)
     if (g_files)
         stop_listing();
     g_state = ST_IDLE;
-    g_seek = 0;
+    seek_end();
     g_files = 0;
     g_ui = 0;
     g_d = 0;

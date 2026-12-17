@@ -84,9 +84,9 @@ int dk_chooser_row_find(const dk_chooser_row *rows, const uint8_t *idx, int n, c
     return -1;
 }
 
-int dk_chooser_dir_gone(int code, int rows)
+int dk_chooser_dir_gone(int code)
 {
-    return code == DK_E_NOT_FOUND || (code == 0 && rows == 0);
+    return code == DK_E_NOT_FOUND;
 }
 
 int dk_sample_pool_selectable(int status)

@@ -56,7 +56,7 @@ extern "C" {
         leaf: *mut c_char,
         leaf_cap: u32,
     ) -> c_int;
-    fn dk_chooser_dir_gone(code: c_int, rows: c_int) -> c_int;
+    fn dk_chooser_dir_gone(code: c_int) -> c_int;
     fn dk_sample_pool_selectable(status: c_int) -> c_int;
     fn dk_sample_pool_replaceable(status: c_int) -> c_int;
     fn dk_sample_pool_err_tail(out: *mut c_char, code: c_int);
@@ -785,16 +785,29 @@ fn a_folder_that_is_gone_goes_up_to_the_nearest_one_that_lists() {
 }
 
 #[test]
-fn a_store_that_lists_a_missing_folder_as_empty_goes_up_too() {
+fn a_folder_that_exists_and_lists_empty_is_not_left() {
     let _g = pool_of_states();
     press_right(1);
     choose_panel_row(0);
-    unsafe { pf_finish() }; // DRUMS/KICKS: no rows at all
+    unsafe { pf_finish() }; // DRUMS/KICKS exists and holds nothing
+    assert_eq!(list_dir(), "DRUMS/KICKS");
+    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "NO SAMPLES HERE"]);
+}
+
+#[test]
+fn the_dotdot_row_while_the_start_listing_runs_ends_the_search_for_the_file() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    press_yes(0); // ".." while the first listing runs: up to DRUMS
     assert_eq!(list_dir(), "DRUMS");
-    add("KICKS", true, 0);
+    add("K1.WAV", false, 10); // a file of the same name in the parent folder
     unsafe { pf_finish() };
-    assert_eq!(rows()[1], "> KICKS");
-    assert_eq!(cursor(), 0);
+    assert_eq!(
+        cursor(),
+        0,
+        "the cursor does not go to a file of the same name"
+    );
 }
 
 #[test]
@@ -1584,12 +1597,11 @@ fn a_path_splits_into_its_folder_and_its_file() {
 }
 
 #[test]
-fn a_folder_is_gone_on_not_found_or_when_it_lists_nothing_at_all() {
+fn a_folder_is_gone_only_when_the_listing_ended_in_not_found() {
     unsafe {
-        assert_eq!(dk_chooser_dir_gone(E_NOT_FOUND, 0), 1);
-        assert_eq!(dk_chooser_dir_gone(0, 0), 1);
-        assert_eq!(dk_chooser_dir_gone(0, 1), 0, "a hidden row is a row");
-        assert_eq!(dk_chooser_dir_gone(E_READ, 0), 0);
+        assert_eq!(dk_chooser_dir_gone(E_NOT_FOUND), 1);
+        assert_eq!(dk_chooser_dir_gone(0), 0, "an empty folder exists");
+        assert_eq!(dk_chooser_dir_gone(E_READ), 0);
     }
 }
 
