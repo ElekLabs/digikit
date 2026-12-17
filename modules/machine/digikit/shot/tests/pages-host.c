@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <string.h>
 #include <dk_glyphs.h>
+#include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/knob_grid.h>
 #include "shot.h"
 
 sample_view shot_samples;
@@ -10,7 +12,6 @@ sample_view shot_samples;
 static unsigned queries, current_token = 1;
 static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
-static int dots;
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
 uint32_t dk_stub_columns[DK_STUB_TUNE_FRAMES * 17];
@@ -146,8 +147,6 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
                 bitmap[y][x] = color != 0;
     if (a == 0 && b == 21 && c == 94 && d == 21)
         center_lines++;
-    if (a == c && b == d && color == 1)
-        dots++; /* a one pixel lit fill: the tune cell's fraction dot (the only one the controls page draws) */
 }
 
 static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
@@ -231,15 +230,21 @@ int main(void)
        frame + 1), so the column shows what the page passed, not the widget's frame mapping (the widget's own stories cover that). */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
     f.word_steps[SHOT_P_PITCH] = 8; /* a stock TUNE slot: one semitone is 8 eighths */
-    dots = 0;
+    /* the dot's own pixel on the canvas: the tune knob box of the first cell of the grid the page lays out */
+    dk_sub_canvas grid = dk_layout_inset(&canvas, -1, 0, 0, 0);
+    dk_sub_canvas cells[4];
+    dk_layout_knob_grid(&grid.canvas, 0, 4, cells);
+    int dot_x = grid.x + cells[0].x + DK_PARAM_KNOB_X + SHOT_TUNE_DOT_X;
+    int dot_y = grid.y + cells[0].y + SHOT_TUNE_DOT_Y;
+    memset(bitmap, 0, sizeof(bitmap));
     shot_controls_draw(&canvas, &f);
     assert(tune_column == 8 + 192 + 1);
-    assert(dots == 0);              /* a whole semitone: no fraction dot */
-    f.word_steps[SHOT_P_PITCH] = 3; /* the module's own knob: 3 eighths for each unit */
-    dots = 0;
+    assert(bitmap[dot_y][dot_x] == 0); /* a whole semitone: no fraction dot */
+    f.word_steps[SHOT_P_PITCH] = 3;    /* the module's own knob: 3 eighths for each unit */
+    memset(bitmap, 0, sizeof(bitmap));
     shot_controls_draw(&canvas, &f);
     assert(tune_column == 3 + 192 + 1);
-    assert(dots == 1); /* 3 eighths: between semitones */
+    assert(bitmap[dot_y][dot_x] == 1); /* 3 eighths: between semitones */
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);

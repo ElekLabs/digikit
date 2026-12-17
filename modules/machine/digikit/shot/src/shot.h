@@ -13,6 +13,10 @@
 #include "shot_params.h"
 #include "sample_view.h"
 
+/* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_PARAM_KNOB_W/H): the one place the page draws it
+   and the tests read it. */
+enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
+
 extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f);

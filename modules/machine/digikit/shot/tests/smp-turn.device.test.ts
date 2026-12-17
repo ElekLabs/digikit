@@ -40,6 +40,15 @@ const PAGE_KEY = 'SRC';
 // cell. Each is found by its own glyph on the screen; the area read for a change is the glyph's place, 22 px wide for the icon with a two-digit number.
 const SLOT_AREA = { w: 22, h: 17 } as const;
 
+/** The tune dot's place from the tune glyph's top left, read from the header pages.c draws it with. */
+function shotTuneDot(): { x: number; y: number } {
+  const header = fs.readFileSync(path.join(repoRoot(), 'modules/machine/digikit/shot/src/shot.h'), 'utf8');
+  const at = (axis: 'X' | 'Y') => Number(new RegExp(`SHOT_TUNE_DOT_${axis}\\s*=\\s*(\\d+)`).exec(header)?.[1]);
+  const dot = { x: at('X'), y: at('Y') };
+  expect(Number.isInteger(dot.x) && Number.isInteger(dot.y), 'SHOT_TUNE_DOT_X/Y in shot.h').toBe(true);
+  return dot;
+}
+
 /** The one place of the glyph `id` (its first frame, the slot icon, or any frame of the tune glyph) on the screen. */
 function placeOf(screen: boolean[][], id: string, firstFrameOnly: boolean): { x: number; y: number; w: number; h: number } | undefined {
   const glyph = glyphById(glyphSet(), id);
@@ -162,8 +171,10 @@ for (const device of DEVICES)
         const tuneAt = placeOf(start, 'widget/tune', false)!;
         expect(tuneAt, 'the tune glyph is on the page').toBeDefined();
         const tuneArea = (s: boolean[][]) => area(s, tuneAt.x, tuneAt.y, tuneAt.w, tuneAt.h);
-        // the fraction dot of the tune cell (pages.c TUNE_DOT): lit only between whole semitones, and the module reads the stock word in declared units, so a whole semitone leaves it dark
-        const dotLit = (s: boolean[][]) => s[tuneAt.y + tuneAt.h - 2]![tuneAt.x + 1]!;
+        // the fraction dot of the tune cell: lit only between whole semitones, and the module reads the stock word in declared units, so a whole semitone leaves it dark. Its place is
+        // SHOT_TUNE_DOT_X/Y of src/shot.h (the one owner pages.c draws with), from the tune glyph's top left; the lit case is asserted by tests/pages-host.c (a stock TUNE turn is whole)
+        const dotAt = shotTuneDot();
+        const dotLit = (s: boolean[][]) => s[tuneAt.y + dotAt.y]![tuneAt.x + dotAt.x]!;
         expect(dotLit(await grid(session)), 'no fraction dot at rest').toBe(false);
         const tuneStart = tuneArea(await grid(session));
         expect((await turns.turnUntilMoved(tuneEnc, tuneOf, STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
