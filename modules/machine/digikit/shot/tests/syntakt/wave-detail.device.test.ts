@@ -85,33 +85,29 @@ describeOn('st', 'SHOT wave page detail on the Syntakt', () => {
       // the START marker and the first bin leave at most a column or two flat; the 150 silent frames are far less than one bin
       expect(flatRun(loudColumns(whole)).length, 'the overview shows no silent run: every bin holds loud frames').toBeLessThan(3);
       const turns = scheduledTurns(rt.session, rt.clock);
-      let run = { start: -1, length: 0, solidAfter: false };
+      // the window of a zoom comes from a card read, so a frame is judged when it has held still for a second of emulated time: a frame that is still being drawn can show half a window
+      const held = () => {
+        let before: boolean[][] | undefined;
+        let still = 0;
+        return settledOn(
+          rt,
+          (s) => {
+            const same = before !== undefined && s.every((row, y) => row.every((v, x) => v === before![y]![x]));
+            before = s;
+            still = same ? still + 1 : 0;
+            return still >= 4;
+          },
+          'the frame holds still after a zoom',
+        );
+      };
       let seen = { start: -1, length: 0, solidAfter: false };
       for (let i = 0; i < 40 && seen.length < 3; i++) {
         await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
-        // the window of the new zoom comes from a card read: judge the frame when it holds still, or the loop runs past the depth that shows the silence (all of it silent)
-        let before: boolean[][] | undefined;
-        seen = flatRun(
-          loudColumns(
-            await settledOn(
-              rt,
-              (s) => {
-                const held = before !== undefined && s.every((row, y) => row.every((v, x) => v === before![y]![x]));
-                before = s;
-                return held;
-              },
-              'the frame holds still after a zoom',
-            ),
-          ),
-        );
+        seen = flatRun(loudColumns(await held()));
       }
-      try {
-        const zoomed = await settledOn(rt, (s) => flatRun(loudColumns(s)).length >= 3, 'the zoomed plot shows a flat run at the START marker');
-        run = flatRun(loudColumns(zoomed));
-      } finally {
-        fs.writeFileSync(path.join(frames, 'zoomed.png'), oledPng(await rt.session.frameBytes()));
-      }
-      expect(run.solidAfter, 'every column after the silence is the loud square wave').toBe(true);
+      fs.writeFileSync(path.join(frames, 'zoomed.png'), oledPng(await rt.session.frameBytes()));
+      expect(seen.length, 'the zoomed plot shows a flat run at the START marker').toBeGreaterThanOrEqual(3);
+      expect(seen.solidAfter, 'every column after the silence is the loud square wave').toBe(true);
       await pageToOn(rt, view, 0); // the tests share one session
     });
   });
