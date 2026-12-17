@@ -27,7 +27,7 @@
 typedef enum {
     /* Returned by render: block written, voice continues. */
     DK_OK = 0,
-    /* Returned by render: block written (may be silence), voice has ended. */
+    /* Returned by render: block written (may be silence), voice has ended. A machine that loops never returns it: the voice host ends the voice once the track's stock amp envelope has been released and has faded out (below -96 dB), see docs/findings/215. */
     DK_DONE = 1,
 } dk_status;
 

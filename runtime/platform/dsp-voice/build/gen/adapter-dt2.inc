@@ -38,5 +38,15 @@
 #define ADM_PARAM_SLOT6 255
 // [adapter.machine] param_slots: knob position of module parameter i (255: none)
 #define ADM_PARAM_SLOT7 255
+// [adapter.machine] amp_stride (bytes between the stock amp records of two voices)
+#define ADM_AMP_STRIDE 44
+// [adapter.machine] amp_phase_word (word index of the amp phase in its record)
+#define ADM_AMP_PHASE_WORD 7
+// [adapter.machine] amp_gain_word (word index of the amp gain, a float32, in its record)
+#define ADM_AMP_GAIN_WORD 10
+// [adapter.machine] amp_phase_release (the amp phase of a released envelope)
+#define ADM_AMP_PHASE_RELEASE 4
+// amp_faded_f32_bits: the faded level (-96 dB, docs/findings/215) as float32 bits; an envelope below it in magnitude has faded
+#define ADM_AMP_FADED 931459922
 // [board] dsp_clock_hz / dsp_blocks_per_second, rounded (DSP_BLOCK_CYCLES)
 #define ADM_BLOCK_CYCLES 666667

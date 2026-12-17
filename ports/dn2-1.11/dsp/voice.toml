@@ -529,6 +529,17 @@ mark = "D"
 rule = "fw/dsp/voice:sharc_func"
 
 [[anchor]]
+name = "dsp.voice.value.amp_record_base"
+cpu = "sharc"
+kind = "value"
+addr = 0x2547a0
+src = 0x28382944
+len = 6
+sha256 = "73eb4fc799d542bcf05cf65863a808b39aca42c7c47f9b6fdac2858b32d77c4b"
+mark = "D"
+rule = "fw/dsp/voice:sharc_literal"
+
+[[anchor]]
 name = "dsp.voice.value.engine_base"
 cpu = "sharc"
 kind = "value"

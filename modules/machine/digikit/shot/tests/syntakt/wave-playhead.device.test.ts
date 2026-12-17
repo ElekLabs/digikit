@@ -4,7 +4,7 @@ import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { ENCODER, enc } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, onScreen, overlay, pageTo, secondPageRig, sourceView } from './second-page-rig.ts';
-import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from '../wave-playhead.ts';
+import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectLoopFadesOut, expectPlayhead, tapMode, toneWav } from '../wave-playhead.ts';
 
 // SHOT's wave page draws a line where the voice of its track is playing, on the Syntakt as on the other devices (../wave-playhead.device.test.ts). The peer voice publishes the frame in a mailbox
 // word, the machines service publishes the track while the page is on top and redraws it while the voice sounds. A real TRIG press plays the note; before it the plot is still, while it sounds a
@@ -66,6 +66,26 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: 'st-lock',
       });
+    });
+  });
+
+  // A looping note: PLAY on REV.L (word 1). Nothing in the voice ends a loop, so the line moves through the AMP release after the key-up and goes away when the stock amp has faded out: the
+  // voice host ends the voice then (docs/findings/215). The first page holds PLAY (ENC B), the wave page the plot.
+  test('a looped note fades out after the key-up and the line is gone when the tail has faded', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
+      const view = await sourceView(rt, base.object);
+      await pageTo(rt, view, 0);
+      const turns = scheduledTurns(rt.session, rt.clock);
+      const playOf = () => word(SHOT_TRACK, POSITION.play);
+      for (const want of [2, 1]) expect((await turns.turnUntilMoved(enc(ENCODER.play), playOf, -4)).value, `a turn moves PLAY to ${want}`).toBe(want);
+      await pageTo(rt, view, 1);
+      await expectLoopFadesOut(rt.session, {
+        trig: (until) => rt.ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until }),
+        frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
+        name: 'st-loop',
+      });
+      await pageTo(rt, view, 0);
     });
   });
 });

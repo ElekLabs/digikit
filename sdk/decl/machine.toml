@@ -7,7 +7,7 @@ consts = [
     { name = "DK_MAX_PARAMS", value = 8, doc = "Hard cap (the device profile gives the real maximum)." },
     { name = "DK_MAX_VOICES", value = 16, doc = "Voices a machine runs at once on any device." },
     { name = "DK_OK", value = 0, doc = "Returned by render: block written, voice continues." },
-    { name = "DK_DONE", value = 1, doc = "Returned by render: block written (may be silence), voice has ended." },
+    { name = "DK_DONE", value = 1, doc = "Returned by render: block written (may be silence), voice has ended. A machine that loops never returns it: the voice host ends the voice once the track's stock amp envelope has been released and has faded out (below -96 dB), see docs/findings/215." },
     { name = "DK_STEREO", value = 2, doc = "Or-ed into the status of render by a stereo machine (machines 0.8.2): `out_r` was written this block. DK_OK | DK_STEREO and DK_DONE | DK_STEREO. Without it the adapter treats the block as mono (L copied to R)." },
     { name = "DK_MACHINE_STEREO", value = 256, doc = "Or-ed into dk_machine_desc.contract by a stereo machine (machines 0.8.2): the major number is the low byte (DK_MACHINE_V1)." },
     { name = "DK_MACHINE_GATE", value = 512, doc = "Or-ed into dk_machine_desc.contract by a machine that reads `gate` in dk_voice_in (machines 0.8.2)." },

@@ -30,6 +30,7 @@ TYPE_CACHE, FRAME, RECORDS, OUT, TABLE, STATE, STACK, DIAG = (
     0x2009D000,
 )
 PARAM_REC = 0x2506EC  # DT2 1.17 param record base (the stock literal; the rig keeps the stock address)
+AMP_REC = 0x2009E000  # stands in for the stock amp envelope's records
 SV_L4 = DIAG + 0x100  # the wrapper's data symbols (the build places them in free L2)
 SV3, SV5, BCW, REC_PTRS = DIAG + 0x104, DIAG + 0x108, DIAG + 0x10C, DIAG + 0x110
 STEP_WORD = (
@@ -86,6 +87,7 @@ def core_externs() -> dict[str, int]:
         "_fw_render_next": STOCK_BP,
         "_fw_frame": FRAME,
         "_fw_param_rec": PARAM_REC,
+        "_fw_amp_rec": AMP_REC,
         "_fw_release_latch": RELEASE,
         "_fw_unpack": UNPACK_BP,
         "_dv_blk_back": BLOCK_BP,

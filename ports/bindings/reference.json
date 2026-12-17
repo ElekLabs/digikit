@@ -16146,6 +16146,42 @@
     },
     {
       "bindings": {
+        "c": "PeerAmp",
+        "gas": "PeerAmp_size",
+        "rust": "PeerAmp"
+      },
+      "cpu": "cf",
+      "doc": "The stock amp's state of one voice: `phase` 0 hold, 1 decay or sustain, 2 attack, 4 release, 5 declick, 6 kill; `hold` the hold counter; `gain` the envelope level as a negative Q31 (0x80000000 full, 0 silent).",
+      "fields": [
+        {
+          "name": "phase",
+          "off": 0,
+          "type": "u32"
+        },
+        {
+          "name": "hold",
+          "off": 4,
+          "type": "u32"
+        },
+        {
+          "name": "gain",
+          "off": 8,
+          "type": "i32"
+        }
+      ],
+      "file": "devices/fw/peer.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.peer.struct.PeerAmp",
+      "size": 12,
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
         "c": "PeerFrame",
         "gas": "PeerFrame_size",
         "rust": "PeerFrame"
@@ -30520,6 +30556,49 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x2547a0",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x2547a0",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x24e8cc",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "doc": "The stock amp envelope's records of the voices (finding 215), 11 words (0x2c bytes) each, one per voice slot (DT2: 32 voices, DN2: 16): the engine pointer that the stock code loads (DT2 0x2412c8 plus 0xd604, DN2 0x241298 plus 0x13508), the gain stage's record. The dispatch code reads the phase and the gain words of its slot's record to end a looping voice once the envelope has been released and has faded out.",
+      "file": "devices/fw/dsp/voice.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "dsp.voice.value.amp_record_base",
+      "rule": {
+        "dn2": {
+          "kind": "sharc_literal",
+          "offset": 93
+        },
+        "dt2": {
+          "kind": "sharc_literal",
+          "offset": 93
+        }
+      },
+      "subsystem": "voice",
+      "users": [
+        "core/dsp-voice"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x241298",
             "len": 6
           }
@@ -30854,7 +30933,7 @@
       "name": "param"
     },
     {
-      "count": 10,
+      "count": 11,
       "cpu": "cf",
       "file": "devices/fw/peer.toml",
       "meaning": "the second ColdFire CPU of a device that has one: the thread that reads its image from the NOR flash and streams it, and the container section depacker",
@@ -30987,7 +31066,7 @@
       "name": "master"
     },
     {
-      "count": 87,
+      "count": 88,
       "cpu": "sharc",
       "file": "devices/fw/dsp/voice.toml",
       "meaning": "voice rendering",

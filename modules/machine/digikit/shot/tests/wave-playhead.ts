@@ -139,6 +139,35 @@ async function observePlayhead(
   });
 }
 
+/**
+ * A looping note on the wave page, over a screen the caller has brought to the wave page with PLAY on a loop mode: the line shows while the note sounds, still moves in the tail after the
+ * key went up (`trig` is a short press: its key-up releases the AMP envelope), and is gone once the tail has faded out. A looping voice never returns DK_DONE, so only the voice host's rule
+ * (it ends the voice when the stock amp has released and faded, docs/findings/215) takes the line away. The waits are the screen's: the line's column and its absence.
+ */
+export async function expectLoopFadesOut(
+  session: Session,
+  { trig, frames, name }: { trig: (until: Until) => Promise<unknown>; frames: string; name: string },
+) {
+  const read = () => grid(session);
+  const quiet = await restingPlot(session);
+  await trig({ state: read, done: (s) => changedColumns(s, quiet).length >= 1, what: 'the line shows while the looped note sounds', withinMs: 3000 });
+  const first = await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 1, { emulatedMs: 3000, intervalMs: 50, message: 'the line shows while the looped note sounds' });
+  const x1 = changedColumns(first, quiet)[0]!;
+  // the key is up already: the tail is the sound, and the line moves through it
+  const moved = await pollEmulated(session, read, (s) => {
+    const c = changedColumns(s, quiet)[0];
+    return c !== undefined && Math.abs(c - x1) > 2;
+  }, { emulatedMs: 3000, intervalMs: 50, message: () => `the line moves from column ${x1} while the tail sounds` });
+  fs.mkdirSync(frames, { recursive: true });
+  fs.writeFileSync(path.join(frames, `${name}-tail.png`), await session.framePng());
+  expect(changedColumns(moved, quiet).length, 'the tail still shows the line').toBeGreaterThanOrEqual(1);
+  await pollEmulated(session, read, (s) => changedColumns(s, quiet).length === 0, {
+    emulatedMs: 30_000,
+    intervalMs: 200,
+    message: 'the line is gone after the release has faded out (a looping voice never ends by itself)',
+  });
+}
+
 /** The emulated time the line is watched for while the voice plays another slot than the page shows: two passes of a 16 step pattern at 120 bpm. */
 const ABSENT_MS = 4500;
 

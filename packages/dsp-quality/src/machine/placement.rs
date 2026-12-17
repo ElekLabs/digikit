@@ -12,6 +12,8 @@ pub(crate) const FRAME: u32 = 0x2009_2000;
 pub(crate) const DIAG: u32 = 0x2009_d000;
 pub(crate) const RELEASE: u32 = DIAG + 0x800;
 pub(crate) const PARAM_REC: u32 = 0x2506ec;
+/// Stands in for the stock amp envelope's records (`dsp.voice.value.amp_record_base`).
+pub(crate) const AMP_REC: u32 = 0x2009_e000;
 pub(crate) const UNPACK_BP: u32 = 0xb9_f010;
 pub(crate) const BLOCK_BP: u32 = 0xb9_f0c0;
 
@@ -84,6 +86,7 @@ impl MachineBuild {
             ("_fw_render_next", STOCK_BP),
             ("_fw_frame", FRAME),
             ("_fw_param_rec", PARAM_REC),
+            ("_fw_amp_rec", AMP_REC),
             ("_fw_release_latch", RELEASE),
             ("_fw_unpack", UNPACK_BP),
             ("_dv_blk_back", BLOCK_BP),

@@ -98,6 +98,15 @@ mark = "D"
 users = ["core/dsp-voice"]
 doc = "DT2 1.17 base of the 0xdc-byte per-voice param records (0x2506ec): the literal `I5 = 0x2506ec` of the per-voice loop in FUN_1c2b24. Word +0xd8 of the even voice's record is the pair gate of the pan stage (finding 112)."
 
+[[value]]
+name = "dsp.voice.value.amp_record_base"
+cpu = "sharc"
+rule.dt2 = { kind = "sharc_literal", reloc_hash = "d50fdfd2c0239f2d4258a72bd6ae52c04570f8449e40806fd3aeb3eb5093d6f5", offset = 0x5d, add = 0xd604 }
+rule.dn2 = { kind = "sharc_literal", reloc_hash = "5f0951727c287a15b255e9430ddbb986058ae747aab5c5726ac97f3f3e6eb106", offset = 0x5d, add = 0x13508 }
+mark = "D"
+users = ["core/dsp-voice"]
+doc = "The stock amp envelope's records of the voices (finding 215), 11 words (0x2c bytes) each, one per voice slot (DT2: 32 voices, DN2: 16): the engine pointer that the stock code loads (DT2 0x2412c8 plus 0xd604, DN2 0x241298 plus 0x13508), the gain stage's record. The dispatch code reads the phase and the gain words of its slot's record to end a looping voice once the envelope has been released and has faded out."
+
 [[hook]]
 name = "dsp.voice.hook.chain.overdrive_call"
 site = "dsp.voice.site.chain.overdrive_call"

@@ -936,7 +936,7 @@ of a module: the routines that the runtime calls.
 | Entry | When it runs | Result |
 | --- | --- | --- |
 | `note_on(state, in, params)` | Once per note, before the first `render`. It makes no sound. | `0`, or a negative number (a fault). |
-| `render(state, in, params)` | Once per block of `DK_BLOCK` (32) samples while the voice runs. | `DK_OK`, or `DK_DONE` when the voice has ended. |
+| `render(state, in, params)` | Once per block of `DK_BLOCK` (32) samples while the voice runs. | `DK_OK`, or `DK_DONE` when the voice has ended. A machine that loops returns `DK_OK` for ever: the host ends the voice once the track's stock amp envelope has been released and has faded out (below -96 dB; the same rule on every device, finding 215), never at the key release itself. |
 | `desc` | A `dk_machine_desc` in read-only data: magic, contract word, parameter count, voices, state bytes, bytes cleared at note-on, call depth and stack bytes. The DSP cost is not in it: `module:check` measures it. | Read by the adapter. |
 
 `render` writes `DK_BLOCK` floats to `in->out`. `in` also holds `pitch` (semitones shifted left by 8, the tune included), `velocity`, `block` and the source `track`.

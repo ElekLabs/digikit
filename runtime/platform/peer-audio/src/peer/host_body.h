@@ -339,12 +339,23 @@ typedef union VoiceBlock {
     uint32_t u[PEER_AUDIO_BLOCK_FRAMES];
 } VoiceBlock;
 
+/* The stock amp envelope of a track has been released and has faded out: the voice is over, whatever the machine says (finding 215). A looping machine never returns DK_DONE,
+ * so this is what ends it. The amp runs after the host in the same interrupt: the state is the one the previous block left, and a voice started in this block has the old state of the
+ * track until the amp has run once, so the caller never asks in the start block. Not at the key release (the release tail is the sound), and not in attack, hold, decay or sustain,
+ * where a low gain is no end. The threshold PA_AMP_FADED is the one level of docs/findings/215, in the amp's own format (Q31, negative). About eight instructions. */
+static inline __attribute__((always_inline)) uint32_t amp_faded(const PeerAmp *amp)
+{
+    int32_t gain = (int32_t)amp->gain;
+    uint32_t magnitude = gain < 0 ? 0u - (uint32_t)gain : (uint32_t)gain;
+    return amp->phase == PA_AMP_PHASE_RELEASE && magnitude < PA_AMP_FADED;
+}
+
 /* One voice of one track: start (note_on) and the render of this block. Returns the timer ticks it
  * spent when `counting`, else 0. */
 static inline __attribute__((always_inline)) uint32_t
 run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock, int32_t *lane,
-          uint8_t *arena, volatile PeerAudioStats *stats, volatile const uint32_t *timer,
-          uint32_t track, const uint32_t counting)
+          uint8_t *arena, const PeerAmp *amps, volatile PeerAudioStats *stats,
+          volatile const uint32_t *timer, uint32_t track, const uint32_t counting)
 {
     uint32_t type = host->bound[track];
     PeerVoiceType *t = &host->type[type - 1];
@@ -438,7 +449,7 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
         lane[i] = q31_of(block.u[i]);
     v->block++;
-    if (status & DK_DONE)
+    if ((status & DK_DONE) || (!start && amp_faded(&amps[track])))
         v->running = 0;
     return spent;
 }
@@ -472,8 +483,8 @@ static inline __attribute__((always_inline)) void bind_tracks(PeerVoiceHost *hos
 
 static inline __attribute__((always_inline)) void
 run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
-          int32_t *output, PeerRecord *records, uint8_t *arena, volatile PeerAudioStats *stats,
-          volatile const uint32_t *timer, const uint32_t counting)
+          int32_t *output, PeerRecord *records, uint8_t *arena, const PeerAmp *amps,
+          volatile PeerAudioStats *stats, volatile const uint32_t *timer, const uint32_t counting)
 {
     uint32_t spent[PEER_AUDIO_VOICE_TYPES];
     if (counting) {
@@ -493,7 +504,8 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
                 lane[i] = 0;
             continue;
         }
-        uint32_t ticks = run_track(host, wire, stock, lane, arena, stats, timer, track, counting);
+        uint32_t ticks =
+            run_track(host, wire, stock, lane, arena, amps, stats, timer, track, counting);
         if (counting)
             spent[host->bound[track] - 1] += ticks;
     }
@@ -540,15 +552,15 @@ publish_playhead(PeerVoiceHost *host, volatile PeerAudioWire *wire, uint8_t *are
 
 static inline __attribute__((always_inline)) void
 peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
-                 int32_t *output, PeerRecord *records, uint8_t *arena,
+                 int32_t *output, PeerRecord *records, uint8_t *arena, const PeerAmp *amps,
                  volatile PeerAudioStats *stats, volatile const uint32_t *timer)
 {
     host->frame++;
     bind_tracks(host, stock);
     if (host->counting)
-        run_frame(host, wire, stock, output, records, arena, stats, timer, 1);
+        run_frame(host, wire, stock, output, records, arena, amps, stats, timer, 1);
     else
-        run_frame(host, wire, stock, output, records, arena, stats, timer, 0);
+        run_frame(host, wire, stock, output, records, arena, amps, stats, timer, 0);
     publish_playhead(host, wire, arena);
 }
 

@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 /* The host tests of the peer: the mailbox, the voice host and the transport that MAIN calls.
@@ -21,6 +22,8 @@ static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
 static PeerRecord records[PEER_AUDIO_TRACKS];
+/* The stock amp's state of the voices (what the peer reads at PA_AMP_STATE). */
+static PeerAmp amps[PEER_AUDIO_TRACKS];
 static PeerAudioEvents events;
 static volatile uint32_t timer;
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
@@ -31,6 +34,8 @@ enum { STOCK_MARK = 11, NOTE_ON_AT = 0, RENDER_AT = 2, TIMED_NOTE_ON = 10, TIMED
 static int32_t seen_params[DK_MAX_PARAMS];
 static int32_t seen_pitch, seen_velocity, seen_track, seen_gate;
 static uint32_t calls_note_on, calls_render;
+/* A looping machine: the fixture voice never reports DK_DONE (the end of a loop is the host's to decide). */
+static int fixture_loops;
 
 static int32_t fixture_note_on(void *voice, const dk_voice_in *in, const int32_t *params)
 {
@@ -53,7 +58,8 @@ static int32_t fixture_render(void *voice, const dk_voice_in *in, const int32_t 
     seen_velocity = in->velocity;
     seen_track = (int32_t)in->track;
     seen_gate = (int32_t)in->gate;
-    return voice_render(voice, in, params);
+    int32_t status = voice_render(voice, in, params);
+    return fixture_loops ? (status & ~DK_DONE) : status;
 }
 
 void *peer_voice_entry(const uint8_t *code, uint32_t offset)
@@ -89,7 +95,7 @@ static void tick(void)
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records, amps,
                      &events);
     tick();
 }
@@ -107,7 +113,7 @@ static void stock_frame(void)
 {
     for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
         audio[i] = STOCK_MARK;
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records,
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, timer_in_use, arena, records, amps,
                      &events);
 }
 
@@ -136,6 +142,8 @@ static void reset(void)
     memset(seen_params, 0, sizeof(seen_params));
     timer = 0;
     timer_in_use = &timer;
+    memset(amps, 0, sizeof(amps));
+    fixture_loops = 0;
     calls_note_on = calls_render = 0;
     frame();
     link_up();
@@ -617,6 +625,83 @@ static void test_start_release_and_kill(void)
     stock_frame();
     expect_lane(track, STOCK_MARK);
     assert(state.voices.voice[track].running == 0);
+}
+
+/* The host ends a looping voice once the stock amp has released and faded (finding 215): the machine never returns DK_DONE, so nothing else would. */
+static void amp_is(unsigned track, uint32_t phase, int32_t gain)
+{
+    amps[track].phase = phase;
+    amps[track].hold = 0;
+    amps[track].gain = (uint32_t)gain;
+}
+
+static void test_a_released_and_faded_amp_ends_a_looping_voice(void)
+{
+    const unsigned track = 2;
+    const int32_t faded =
+        -(int32_t)PA_AMP_FADED + 1;                 /* the largest magnitude below the threshold */
+    const int32_t audible = -(int32_t)PA_AMP_FADED; /* the smallest magnitude at it */
+    one_voice(track);
+    fixture_loops = 1;
+
+    /* The start block ignores the old state of the track's amp: a released, silent envelope of the note before is still there until the amp has run once. */
+    amp_is(track, PA_AMP_PHASE_RELEASE, 0);
+    start_frame(track);
+    assert(state.voices.voice[track].running);
+
+    /* A low gain is no end before the release: attack of a slow envelope, hold, decay to a sustain of 0 with the key held. */
+    for (uint32_t phase = 0; phase < 7; ++phase) {
+        if (phase == PA_AMP_PHASE_RELEASE)
+            continue;
+        amp_is(track, phase, 0);
+        stock_frame();
+        assert(state.voices.voice[track].running);
+        amp_is(track, phase, faded);
+        stock_frame();
+        assert(state.voices.voice[track].running);
+    }
+
+    /* The key is up and the tail sounds: the voice runs until the level is under the threshold, at the threshold it still runs. */
+    stock.release = 1u << track;
+    amp_is(track, PA_AMP_PHASE_RELEASE, INT32_MIN);
+    stock_frame();
+    stock.release = 0;
+    assert(seen_gate == 0 && state.voices.voice[track].running);
+    amp_is(track, PA_AMP_PHASE_RELEASE, -0x01000000);
+    stock_frame();
+    assert(state.voices.voice[track].running);
+    amp_is(track, PA_AMP_PHASE_RELEASE, audible);
+    stock_frame();
+    assert(state.voices.voice[track].running);
+
+    /* Under the threshold the voice ends after the block it rendered; the next block is silent and the machine is not called. */
+    uint32_t renders = calls_render;
+    amp_is(track, PA_AMP_PHASE_RELEASE, faded);
+    stock_frame();
+    assert(calls_render == renders + 1 && state.voices.voice[track].running == 0);
+    stock_frame();
+    assert(calls_render == renders + 1);
+    expect_lane(track, 0);
+
+    /* A retrigger while the old note's amp is still released and silent plays: the start block does not read the amp, and the amp's own start takes the next reading. */
+    amp_is(track, PA_AMP_PHASE_RELEASE, 0);
+    start_frame(track);
+    assert(state.voices.voice[track].running);
+    amp_is(track, 2, INT32_MIN / 64);
+    stock_frame();
+    assert(state.voices.voice[track].running);
+
+    /* The sign of the gain does not matter: the magnitude does. */
+    amp_is(track, PA_AMP_PHASE_RELEASE, -faded);
+    stock_frame();
+    assert(state.voices.voice[track].running == 0);
+
+    /* A voice of another track is not touched by the amp of this one. */
+    one_voice(track);
+    start_frame(track);
+    amp_is(track + 1, PA_AMP_PHASE_RELEASE, 0);
+    stock_frame();
+    assert(state.voices.voice[track].running);
 }
 
 static void start_with_words(unsigned track)
@@ -1924,6 +2009,7 @@ int main(void)
     test_install_and_refusals();
     test_silent_type_reserves_parks_and_is_taken_over();
     test_start_release_and_kill();
+    test_a_released_and_faded_amp_ends_a_looping_voice();
     test_params();
     test_defaults_are_checked_at_install();
     test_bind_is_bounded_by_the_voices_of_the_type();

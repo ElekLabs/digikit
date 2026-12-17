@@ -761,6 +761,12 @@ tune_slot       = 0                       # the stock tune is knob 0 of the trac
 param_slots     = [1, 2, 4, 5, 6, 7]      # knob positions B C E F G H for module parameters, in order (a saved project stores values by slot).
                                           # A parameter on knob 7 (LEV) fixes the track's level (core/dsp-voice _dv_unpack)
 reserved_slots  = [3]                     # knob 3 is the sample slot of a SAMPLE clone (module-sdk.md D1)
+# The stock amp envelope's record of a voice (finding 215; `dsp.voice.value.amp_record_base` in ports/fw/dsp/voice.toml): 11 words (0x2c bytes) a voice, phase at word 7, gain (float32, -1.0 full,
+# magnitude falling to 0) at word 10; phase 4 is the release (or a decay to 0; observed in finding 215). The voice host ends a voice whose envelope is in that phase and faded.
+amp_stride        = 44
+amp_phase_word    = 7
+amp_gain_word     = 10
+amp_phase_release = 4
 
 # The sample pool adapter's device facts (docs/design/sample-api-1.5.md 2.3); generated into core/sample-pool build/gen/sample-pool-{dev}.inc.
 # DT2 borrows the stock pool: the adapter takes stock sample slots from 0x3ff down to slot_floor (finding 109). 0x3f0 gives 16 slots, one

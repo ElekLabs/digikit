@@ -114,21 +114,22 @@ peer_audio_render:
     lea     16(%sp),%sp
     lea     -16(%sp),%sp
     movem.l %d0-%d1/%a0-%a1,(%sp)
-    /* peer_audio_frame(wire, state, output, pcm, slots, stock, timer, arena, records, events): the stock
+    /* peer_audio_frame(wire, state, output, pcm, slots, stock, timer, arena, records, amps, events): the stock
      * machine call's first argument is the output lanes, its second the records. The frame hook reads the notes and knobs
      * from the stock frame copy. */
     pea     PA_EVENTS
-    move.l  28(%sp),-(%sp)
+    pea     PA_AMP_STATE
+    move.l  32(%sp),-(%sp)
     pea     PA_VOICE_BASE
     pea     PA_TIMER
     pea     PA_STOCK_FRAME
     pea     PA_RENDERERS
     pea     PA_PCM
-    move.l  48(%sp),-(%sp)
+    move.l  52(%sp),-(%sp)
     pea     PA_STATE
     pea     PA_PEER_MAILBOX
     bsr.w   peer_audio_frame
-    lea     40(%sp),%sp
+    lea     44(%sp),%sp
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea     16(%sp),%sp
     rts

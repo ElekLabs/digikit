@@ -252,7 +252,7 @@ _gs_uy_bad:
     GS_REFUSE(_gs_cnt + 40);
     JUMP _gs_uy_stock;
 
-// ---- the gain stage (0xb80345, call 0x1c99cc): L record 11 words at engine + 0x12508 + 0x2c v, all captured; stack arguments: control, byte control, count ----
+// ---- the gain stage (0xb80345, call 0x1c99cc): L record 11 words at engine + 0x13508 + 0x2c v, all captured; stack arguments: control, byte control, count ----
 .GLOBAL _gs_gain;
 _gs_gain:
     GS_CHECK(_gs_gain_stock);

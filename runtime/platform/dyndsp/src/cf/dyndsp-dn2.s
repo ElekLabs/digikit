@@ -33,7 +33,7 @@ dyndsp_info:
     .long   _dd_vfirst
     .long   DYN_TYPES
     .long   _dd_vcount
-    .long   63
+    .long   64
     DSP_IMPORT _dv_exp2
     DSP_IMPORT _dv_frame_hw
     DSP_IMPORT _dv_frame_sw
@@ -47,6 +47,7 @@ dyndsp_info:
     DSP_IMPORT _dv_sv_i12
     DSP_IMPORT _dv_idle
     DSP_IMPORT _fw_frame
+DSP_IMPORT _fw_amp_rec
     DSP_IMPORT _dv_table
     DSP_IMPORT _gs_rbuf
     DSP_IMPORT _gs_post

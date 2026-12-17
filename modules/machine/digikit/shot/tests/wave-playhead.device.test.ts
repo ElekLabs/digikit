@@ -13,7 +13,7 @@ import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { repoRoot } from '@digi/test-support';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
-import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
+import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectLoopFadesOut, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
 import { scheduledTurns } from '@digi/test-support';
 import { knobIndex, storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -151,6 +151,18 @@ for (const device of DEVICES)
         stop: () => tapMode(rt, 'PLAY'),
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: `${device}-lock`,
+      });
+      // A looping note: PLAY on REV.L (word 1; ENC B). Nothing in the voice ends a loop, so the line moves through the AMP release after the key-up and goes away when the stock amp has faded out:
+      // the voice host ends the voice then (docs/findings/215). The plot is judged on the wave page.
+      const playPosition = profile.adapter!.machine!.param_slots![3]!;
+      const playOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, playPosition)) >> 8;
+      await toOverlay();
+      for (const want of [2, 1]) expect((await turns.turnUntilMoved('ENC B', playOf, -STEP)).value, `a turn moves PLAY to ${want}`).toBe(want);
+      await toWave();
+      await expectLoopFadesOut(session, {
+        trig: (until) => ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until }),
+        frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
+        name: `${device}-loop`,
       });
       await session.expectNoFault(`wave page playhead on the ${device}`);
     });

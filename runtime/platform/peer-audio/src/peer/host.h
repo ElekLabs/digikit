@@ -114,10 +114,12 @@ typedef struct PeerVoiceHost {
  *                                                 also resets the type's `pool` entries, unless
  *                                                 MAIN keeps the pool for the same owner's next
  *                                                 install (wire.h, `offset` of RETIRE and INSTALL)
- *   peer_voice_frame(host, wire, stock, output, records, arena, stats, timer)
+ *   peer_voice_frame(host, wire, stock, output, records, arena, amps, stats, timer)
  *                                                 one frame, after the stock machine stage (before the stock filter and amp): `output` is
  *                                                 the stock lanes (PEER_AUDIO_TRACKS lanes of
- *                                                 PEER_AUDIO_BLOCK_FRAMES words); `timer` is read
+ *                                                 PEER_AUDIO_BLOCK_FRAMES words); `amps` the stock
+ *                                                 amp's state of the voices (`PeerAmp`), which ends a
+ *                                                 released and faded voice; `timer` is read
  *                                                 only while the counters run */
 
 #ifdef PEER_AUDIO_HOST_TEST

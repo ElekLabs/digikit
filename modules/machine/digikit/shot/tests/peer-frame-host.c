@@ -24,6 +24,8 @@ static PeerFrame stock;
 static PeerAudioEvents events;
 static volatile uint32_t timer;
 static PeerRecord records[PEER_AUDIO_TRACKS];
+static PeerAmp amps
+    [PEER_AUDIO_TRACKS]; /* the stock amp: all zero, no released and faded envelope, so the voice ends as the machine says */
 static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
 
 extern const dk_voice_defaults
@@ -48,7 +50,8 @@ const int16_t *shot_host_pcm(uint32_t base)
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records, &events);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &timer, arena, records, amps,
+                     &events);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,

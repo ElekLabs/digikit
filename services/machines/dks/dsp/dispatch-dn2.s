@@ -87,6 +87,7 @@
 .EXTERN _dv_c;
 .EXTERN _dv_cst;
 .EXTERN _dv_slots;
+.EXTERN _fw_amp_rec;
 
 _dv_run:
     M13 = DM(_dv_sv_m13);                 // what the stub saved: from here on the registers are as the firmware left them (R0 is in _dv_s_r0, R1 as found)
@@ -580,8 +581,30 @@ _dv_rback:
     R1 = DK_DONE;
     R0 = DM(_dv_c + 32);
     COMP(R0, R1);
+    IF EQ JUMP _dv_cend;
+    // The host ends the voice too once the slot's stock amp envelope has been released and has faded below -96 dB (docs/findings/215): a looping machine never returns DK_DONE. The
+    // engine's amp stage runs after this hook, so the record is the one the previous block left; the note-on block does not look (the record may still be the old note's). Not at a
+    // release alone and not in attack, hold, decay or sustain, whatever the gain. Measured on the rig: 3 instructions in the note-on block, 13 in a block of an envelope that is not released, 18 while it releases, 25 in the block that ends.
+    R0 = DM(_dv_c + 16);
+    R0 = PASS R0;
     IF NE JUMP _dv_back;
-    R5 = DM(_dv_c + 12);                  // DK_DONE: the voice has ended, silent until the next edge
+    R2 = DM(_dv_c + 4);
+    R3 = ADM_AMP_STRIDE;
+    R3 = R3 * R2 (SSI);
+    R4 = _fw_amp_rec;
+    R3 = R3 + R4;
+    I1 = R3;
+    R0 = DM(ADM_AMP_PHASE_WORD, I1);
+    R1 = ADM_AMP_PHASE_RELEASE;
+    COMP(R0, R1);
+    IF NE JUMP _dv_back;
+    F0 = DM(ADM_AMP_GAIN_WORD, I1);
+    F0 = ABS F0;
+    R1 = ADM_AMP_FADED;
+    COMP(F0, F1);
+    IF GE JUMP _dv_back;
+_dv_cend:
+    R5 = DM(_dv_c + 12);                  // DK_DONE or a faded amp: the voice has ended, silent until the next edge
     I3 = R5;
     R0 = 0;
     DM(0, I3) = R0;

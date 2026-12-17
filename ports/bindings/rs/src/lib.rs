@@ -721,6 +721,21 @@ pub mod param {
 }
 
 pub mod peer {
+    /// The stock amp's state of one voice: `phase` 0 hold, 1 decay or sustain, 2 attack, 4 release, 5 declick, 6 kill; `hold` the hold counter; `gain` the envelope level as a negative Q31 (0x80000000 full, 0 silent).
+    #[repr(C)]
+    pub struct PeerAmp {
+        pub phase: u32,
+        pub hold: u32,
+        pub gain: i32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerAmp>() == 0xc);
+        assert!(core::mem::offset_of!(PeerAmp, phase) == 0x0);
+        assert!(core::mem::offset_of!(PeerAmp, hold) == 0x4);
+        assert!(core::mem::offset_of!(PeerAmp, gain) == 0x8);
+    };
+
     /// The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB.
     #[repr(C)]
     pub struct PeerRecord {

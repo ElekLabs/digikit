@@ -153,7 +153,7 @@ Rules in words, then the header.
 | Party | Guarantees |
 | --- | --- |
 | adapter, every call | `params[i]` is inside the declared `[min, max]` of parameter i (clamped, so the module never sees an out-of-range word); `pitch` is in `[0, 127 << 8]` after tune; `out` is 32 floats, 4-byte aligned, written by the module in full; the block size is 32 samples at 48 kHz on both devices; context registers are pinned as in section 1.4; one call at a time per voice; calls for one voice come in order |
-| adapter, note-on | `state` is clean for `state_clear_bytes` bytes (zero) before `dk_machine_note_on`; `note_on` is followed by `render` in the same block; a voice that returned `DK_DONE` gets no call until the next note-on |
+| adapter, note-on | `state` is clean for `state_clear_bytes` bytes (zero) before `dk_machine_note_on`; `note_on` is followed by `render` in the same block; a voice that returned `DK_DONE` gets no call until the next note-on; the host ends a voice on its own once the track's stock amp envelope has been released and has faded below -96 dB (never in the start block, never before the release; a note whose envelope is never released keeps sounding), so a machine that loops has no need to end itself (finding 215) |
 | adapter, after the call | the output is checked (finite, bounded); a fault zeroes the block, ends the voice, resets the state and counts (finding 51); 8 faults in 1500 blocks disable the machine |
 | module | `render` returns within the budget (the per-voice share of the device's headroom, `module:check` measures it); the output is finite and within `+-DK_LEVEL_BOUND` (8.0); it writes only `state`, `out`, its own stack and its own data and bss (shared by all voices); it keeps the register set it must keep; it reads no frame word and no address it did not get; it needs no value of `state` beyond `state_clear_bytes` before it is written; idle voice (before note-on or after `DK_DONE`) is never called, so it has no idle path |
 
@@ -253,7 +253,7 @@ An adapter is one DSP object per device and per type (`adapter-machine/src/dsp/d
 | `velocity` | frame hw `0x1a + t` | frame hw `26 + v` |
 | `params[i]` | knob word at `0x6d + 48 t + slot(i) + 2 (slot >> 2)`, `slot(i)` from the profile | `0x6d + 0x49 v + (25 + slot(i) - 25)` |
 | note-on | record `+0x1b8 != 0 and +0x1b9 == 0`; the adapter writes the mark | rising edge of bit v of hw 0x11; the edge block outputs zeros, the next block runs `note_on` and `render` (this is what `pluck_dn2.s` does today) |
-| `DK_DONE` | adapter writes ACTIVE = 0, clears the mark | adapter stops calling and writes zeros until the next edge |
+| `DK_DONE`, or the stock amp released and faded | adapter writes ACTIVE = 0, clears the mark | adapter stops calling and writes zeros until the next edge |
 | idle | not called (today pluck's `_pk_idle`) | not called |
 | engine stages | after the adapter | after the adapter |
 

@@ -77,6 +77,12 @@
 // [adapter.peer_audio]
 #define PA_RECORD_LEVEL 32512
 // [adapter.peer_audio]
+#define PA_AMP_STATE 2147502560
+// [adapter.peer_audio]
+#define PA_AMP_PHASE_RELEASE 4
+// [adapter.peer_audio]
+#define PA_AMP_FADED 34035
+// [adapter.peer_audio]
 #define PA_KNOB_SKIP_LO 0
 // [adapter.peer_audio]
 #define PA_KNOB_SKIP_HI 4128

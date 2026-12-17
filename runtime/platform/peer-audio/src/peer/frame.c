@@ -43,7 +43,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
                                 int32_t *output, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
                                 PeerRendererSlots *slots, const PeerFrame *stock,
                                 volatile const uint32_t *timer, uint8_t *arena, PeerRecord *records,
-                                volatile PeerAudioEvents *events)
+                                const PeerAmp *amps, volatile PeerAudioEvents *events)
 {
     state->voices.events = events;
     if (!state->ready) {
@@ -68,7 +68,8 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
     if (request != response)
         wire->result = command(wire, state, pcm, slots, arena);
 
-    peer_voice_frame(&state->voices, wire, stock, output, records, arena, &state->stats, timer);
+    peer_voice_frame(&state->voices, wire, stock, output, records, arena, amps, &state->stats,
+                     timer);
     peer_pool_commit(&state->voices, &state->pool, arena, (const uint8_t *)pcm);
 
     if (request != response) {

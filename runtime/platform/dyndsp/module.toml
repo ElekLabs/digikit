@@ -53,6 +53,7 @@ _fw_type_cache = "dsp.voice.value.type_cache"
 _fw_render_next = "dsp.voice.site.render_entry.next"
 _fw_frame = "dsp.voice.value.frame_base"
 _fw_param_rec = "dsp.voice.value.param_record_base"
+_fw_amp_rec = "dsp.voice.value.amp_record_base"
 _fw_release_latch = "dsp.voice.value.release_latch"
 _fw_unpack = "dsp.voice.fn.track_unpack"
 # and those of the dispatch code of the effect-registry owner
@@ -78,6 +79,7 @@ _dd_frame_sw = "_dv_frame_sw"
 # the table of a run-time DSP object's imports also holds the firmware addresses that the dispatch code of core/dsp-voice uses
 _dv_table = "voices.rows"
 _fw_frame = "dsp.voice.value.frame_base"
+_fw_amp_rec = "dsp.voice.value.amp_record_base"
 # and those of the dispatch code of the effect-registry owner
 _fx_table = "fx.rows"
 _fx_master = "dsp.master.value.q31_converter.float_buf"

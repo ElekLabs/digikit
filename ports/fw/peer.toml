@@ -96,6 +96,21 @@ mark = "D"
 users = ["core/peer-audio"]
 doc = "The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit."
 
+# The stock amp envelope's state of one digital voice (finding 215): 12 bytes each, eight in a row at `[adapter.peer_audio] amp_state`. The amp (`FUN_4000168e`) runs after
+# the voice host in the same interrupt, so the host sees the state the previous block left. The voice host ends a voice whose amp is released and faded.
+[[struct]]
+name = "cf.peer.struct.PeerAmp"
+size = 0xc
+fields = [
+  { name = "phase", off = 0x0, type = "u32" },
+  { name = "hold", off = 0x4, type = "u32" },
+  { name = "gain", off = 0x8, type = "i32" },
+]
+cpu = "cf"
+mark = "D"
+users = ["core/peer-audio"]
+doc = "The stock amp's state of one voice: `phase` 0 hold, 1 decay or sustain, 2 attack, 4 release, 5 declick, 6 kill; `hold` the hold counter; `gain` the envelope level as a negative Q31 (0x80000000 full, 0 silent)."
+
 # One of the eight per-voice records that the audio interrupt builds from the frame before the machine stage (finding 196): 0x8e bytes each at 0x80003c40, the machine
 # stage's second argument. The voice host reads only the stock gain stage's level word.
 [[struct]]

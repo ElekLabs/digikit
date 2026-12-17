@@ -226,6 +226,9 @@ struct AdapterPeerAudio {
     /// The level word that the stock gain stage reads from the record of a track (`PeerRecord.level` of ports/fw/peer.toml): the top of the stock knob range, which the
     /// stage maps to unity. A digikit voice has no stock level knob, so the voice host writes this word into the record of every track it plays.
     record_level: u32,
+    /// Where the peer holds the stock amp's state of its eight voices (`PeerAmp` of ports/fw/peer.toml, 12 bytes each), and the phase word that means released.
+    amp_state: u32,
+    amp_phase_release: u32,
     /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
     tune_slot: u32,
     tune_center: u32,
@@ -234,6 +237,18 @@ struct AdapterPeerAudio {
     /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
     #[serde(skip)]
     param_slots: Vec<u64>,
+}
+
+/// The level, in dB below full scale, under which a released stock amp envelope counts as faded: the voice host ends a voice then (docs/findings/215). Stated here once;
+/// each number format of the stock amp has its constant: `amp_faded_q31` for the peer's Q31 gain and `amp_faded_f32_bits` for the SHARC engines' float32 gain.
+const AMP_FADED_DB: f64 = -96.0;
+
+fn amp_faded_q31() -> u64 {
+    (2147483648.0 * 10f64.powf(AMP_FADED_DB / 20.0)).round() as u64
+}
+
+fn amp_faded_f32_bits() -> u64 {
+    u64::from((10f64.powf(AMP_FADED_DB / 20.0) as f32).to_bits())
 }
 
 /// The smallest peer event area: the header, the boot record, the ring head and one record (`PeerAudioEvents` of runtime/platform/peer-audio/src/wire.h).
@@ -362,6 +377,10 @@ impl AdapterPeerAudio {
             ("PA_KNOB_INVERT_WORD", self.knob_invert_word.into()),
             ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
             ("PA_RECORD_LEVEL", self.record_level.into()),
+            ("PA_AMP_STATE", self.amp_state.into()),
+            ("PA_AMP_PHASE_RELEASE", self.amp_phase_release.into()),
+            // the voice host ends a voice once the stock amp has released and faded below AMP_FADED_DB (Q31 here, a float32 on the SHARC devices)
+            ("PA_AMP_FADED", amp_faded_q31()),
             ("PA_KNOB_SKIP_LO", skip(true)),
             ("PA_KNOB_SKIP_HI", skip(false)),
             // the run-time machine types (`core/rows` types.toml): a track of one of them plays silence until a voice is installed for it
@@ -404,6 +423,12 @@ struct AdapterMachine {
     tune_slot: Option<u64>,
     param_slots: Vec<u64>,
     reserved_slots: Vec<u64>,
+    /// The stock amp envelope's record of a voice (`dsp.voice.value.amp_record_base` of ports/fw/dsp/voice.toml, finding 215): the bytes between two voices' records, the word index
+    /// of the phase and of the gain (a float32), and the phase after which a faded envelope ends the voice (the release).
+    amp_stride: u64,
+    amp_phase_word: u64,
+    amp_gain_word: u64,
+    amp_phase_release: u64,
 }
 #[derive(Deserialize)]
 struct ModulesDoc {
@@ -802,6 +827,10 @@ struct AdapterF {
     group: u64,
     gap: u64,
     block_cycles: u64,
+    amp_stride: u64,
+    amp_phase_word: u64,
+    amp_gain_word: u64,
+    amp_phase_release: u64,
 }
 /// `[rows]` resolved: per block the owner, the row count and the template; the recipe; the capacity words.
 #[derive(Debug, Default)]
@@ -1547,6 +1576,10 @@ fn adapter_facts(
         stride: f.stride,
         group: f.group.unwrap_or(0),
         gap: f.gap.unwrap_or(0),
+        amp_stride: m.amp_stride,
+        amp_phase_word: m.amp_phase_word,
+        amp_gain_word: m.amp_gain_word,
+        amp_phase_release: m.amp_phase_release,
         block_cycles: b
             .dsp_clock_hz
             .zip(b.dsp_blocks_per_second)
@@ -1960,6 +1993,33 @@ fn adapter_constants(a: &AdapterF) -> Vec<C> {
             note: "[adapter.machine] param_slots: knob position of module parameter i (255: none)",
         });
     }
+    v.extend([
+        p(
+            "ADM_AMP_STRIDE",
+            a.amp_stride,
+            "[adapter.machine] amp_stride (bytes between the stock amp records of two voices)",
+        ),
+        p(
+            "ADM_AMP_PHASE_WORD",
+            a.amp_phase_word,
+            "[adapter.machine] amp_phase_word (word index of the amp phase in its record)",
+        ),
+        p(
+            "ADM_AMP_GAIN_WORD",
+            a.amp_gain_word,
+            "[adapter.machine] amp_gain_word (word index of the amp gain, a float32, in its record)",
+        ),
+        p(
+            "ADM_AMP_PHASE_RELEASE",
+            a.amp_phase_release,
+            "[adapter.machine] amp_phase_release (the amp phase of a released envelope)",
+        ),
+        p(
+            "ADM_AMP_FADED",
+            amp_faded_f32_bits(),
+            "amp_faded_f32_bits: the faded level (-96 dB, docs/findings/215) as float32 bits; an envelope below it in magnitude has faded",
+        ),
+    ]);
     v.push(p(
         "ADM_BLOCK_CYCLES",
         a.block_cycles,

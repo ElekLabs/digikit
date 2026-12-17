@@ -24,6 +24,7 @@ export const DIAG = 0x2009d000;
 export const SLOT_WORDS = 16; // DK_SLOTS of sdk/dsp/contract/dk_stub.inc
 export const SLOTS = DIAG + 0x780; // `_dl_slots`: the 16 slot words of core/dsp-link (sdk/dsp/contract/dk_stub.inc)
 export const PARAM_REC = 0x2506ec; // DT2 1.17 param record base (the stock literal)
+export const AMP_REC = 0x2009e000; // stands in for the stock amp envelope's records (the gain stage's 11-word record of each voice, 0x2c bytes apart)
 export const RELEASE = DIAG + 0x800; // release bytes: byte v is 1 for about a block after voice v's note-off
 export const REC = 0x1d8; // bytes of a voice record
 

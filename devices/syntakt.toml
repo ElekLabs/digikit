@@ -418,6 +418,10 @@ knob_invert_skip = [0x25, 0x2c]
 # frame word 9 (knob position 7). A digikit voice has no stock level knob and its seventh parameter sits in that word, so the voice host writes the knob top here for the
 # tracks it plays: the stage then passes the lane at 0.987.
 record_level = 0x7f00
+# The stock amp envelope's state of the eight voices (`PeerAmp` of ports/fw/peer.toml, 12 bytes each, in the peer's RAM) and its phase word for a released envelope. The voice host
+# ends a voice whose amp is released and faded (finding 215). The address is a fact of the one peer image (Syntakt OS 1.42), like `stock_frame`.
+amp_state = 0x800049e0
+amp_phase_release = 4
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
