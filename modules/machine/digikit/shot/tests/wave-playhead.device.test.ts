@@ -110,27 +110,30 @@ for (const device of DEVICES)
       await ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until: { state: () => grid(session), done: overlay, what: 'the trig press leaves the overlay page', withinMs: 5000 } });
       const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
       await session.client.inputButton(stepKey, true);
-      await turns.burst(smpEnc, 1, STEP);
+      // a short burst of events gets a turn through the stock encoder filter under the held key (wave-fine-words.device.test.ts)
+      await turns.burst(smpEnc, 8, STEP);
       await session.client.inputButton(stepKey, false);
       await tapMode(rt, 'RECORD');
       await toWave();
-      // the lock the line is judged against: while the step plays, a voice slot of the DSP transmit frame (what the voice receives) holds SMP entry 1 although the base word is entry 0; without that
-      // word the lock was never made and a missing line would say nothing
+      // the lock the line is judged against: while the step plays, the SMP word that a voice slot of the DSP transmit frame receives changes from the base word (entry 0); without that the lock
+      // was never made and a missing line would say nothing. Other slots hold their own words, so the proof is a slot whose word changes.
       const { fx } = profile as unknown as { fx: { lfo_frame: number; lfo_frame_stride: number } };
       const smpIndex = knobIndex(device, smpPosition);
       const sentSmp = (slot: number) => halfword(session, fx.lfo_frame + fx.lfo_frame_stride * slot + 2 * (smpIndex - 25));
       const slots = device === 'dn2' ? Array.from({ length: 16 }, (_, s) => s) : [0];
       const lockPlays = async () => {
+        const first: number[] = [];
         const seen: string[] = [];
         await pollEmulated(
           session,
           async () => {
             const words = await Promise.all(slots.map(sentSmp));
+            if (first.length === 0) first.push(...words);
             seen.push(words.map((w) => w.toString(16)).join(','));
             return words;
           },
-          (words) => words.some((w) => w >> 8 === 1),
-          { emulatedMs: 8000, intervalMs: 20, message: () => `no voice slot receives SMP entry 1 while the locked step plays, so the step has no lock; last reads ${seen.slice(-6).join(' | ')}` },
+          (words) => words.some((w, i) => w !== first[i]),
+          { emulatedMs: 8000, intervalMs: 20, message: () => `no voice slot's SMP word changes while the locked step plays, so the step has no lock; last reads ${seen.slice(-4).join(' | ')}` },
         );
       };
       await expectLineOnlyForTheSlotPlayed(session, {
