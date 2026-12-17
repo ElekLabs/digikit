@@ -6,7 +6,7 @@ import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { setTrackMachine } from '@digi/regression/runtime/track-machine.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
@@ -149,8 +149,8 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT']);
   await installWithDebug(runtime, 'test/dyn-dsp-hang');
   const events = await runtime.listen({ fromBoot: true });
-  // the chooser of the SRC page: from the top of the list, seven rows down (the first run-time machine), taken with two YES
-  await pickSine(runtime, 7, 12);
+  // the run-time machine goes on track 1 through the firmware's own kit commit (the chooser UI is not the subject here)
+  await setTrackMachine(runtime, 1, 'test/dyn-dsp-hang');
   await events.until('MACHINE_CHANGE', (e) => e.fields.track === 1 && e.fields.new_type !== null && Number(e.fields.new_type) >= 7, { withinMs: 180_000 }); // the run-time machine is on track 1
   await session.client.inputButton(session.key('TRIG 1'), true); // the render hangs on the third block of the note
   await waitForSafeMode(runtime);

@@ -77,6 +77,8 @@ Rows keep the audit's line numbers; converted rows are listed here, the rest sta
 
 Left in batches 3 and 4 and why:
 
+- Setup by UI (plan change: set state directly, drive the UI only where it is the subject): `setTrackMachine` replaces `pickSine` in fault-trace and debug-dsp-stats (debug module present). voice-path stays the chooser's per-device test. The other callers (reload, reload-fx, upload-faults, loaded-fx-chain, the fx send and pages tests, kit-persistence, signed-knob, note-capture, sequencer-song `programTrack`, panel-project, equiv, project-menus `sweepMachineList`, machine-own-page, machine-rows-and-source-page, project-roundtrip) run on a paused card rig without the debug module, or are chooser subjects: they need a fixture project with the track set, a mechanism that does not exist yet (open design question).
+
 - Keys with no readable state: the selected track (TRIG n with TRK), the page of the main screen, the kit menu cursor, the module screen's track and character, the transport (PLAY and STOP: `ports/fw/sequencer.toml` has no playing flag; `playBars` is the exact wait after PLAY). A selected-track fact would end the TRIG n rows of about ten files; the stock path is `view_track(settings + 8)` through a vtable slot (finding 119), which needs a new anchor and event.
 - NEW rows (about 230): wait for the typed log events ([typed-log-events](../typed-log-events.md)).
 - Batch 4 beyond the files above: not started.
