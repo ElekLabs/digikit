@@ -30,6 +30,11 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             limits(sdk),
         ),
         file(
+            "rows",
+            "The row templates of a module parameter (`DK_ROW_*` of `[page] consts`): the role of a parameter, and the number of roles.",
+            rows(sdk),
+        ),
+        file(
             "records",
             "The record kinds of the `register` section and the resources of `uses` (`[records]`).",
             records_consts(sdk, ""),
@@ -62,7 +67,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     out.push((
         format!("{DIR}.rs"),
         format!(
-            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\npub mod shortcuts;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
+            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\npub mod shortcuts;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
         ),
     ));
     Ok(out)
@@ -126,6 +131,24 @@ fn limits(sdk: &Sdk) -> String {
         let _ = writeln!(s, "pub const {n}: usize = {v};");
     }
     let _ = writeln!(s, "pub const PAGE_KNOBS: usize = {};", page_knobs_of(sdk));
+    s
+}
+
+/// The row templates (`DK_ROW_*`, numbered from 0 in the order of the declaration) and their count, the one owner of the role limit: the machines service's feel table
+/// asserts its length against `ROW_COUNT`, and a parameter record's role is checked against it.
+fn rows(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    let mut count = 0;
+    for c in &sdk.page.consts {
+        let Some(name) = c.name.strip_prefix("DK_ROW_") else {
+            continue;
+        };
+        assert_eq!(c.value, count, "the DK_ROW_* values are 0, 1, 2 ... in order");
+        let _ = writeln!(s, "pub const ROW_{name}: u32 = {};", c.value);
+        count += 1;
+    }
+    let _ = writeln!(s, "/// The number of row templates: roles are `0 .. ROW_COUNT`.");
+    let _ = writeln!(s, "pub const ROW_COUNT: usize = {count};");
     s
 }
 

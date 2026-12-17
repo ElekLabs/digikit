@@ -17,6 +17,7 @@ import {
 import { pruneIfDue } from './prune.ts';
 import { ProgressTracker } from './progress.ts';
 import { EventWriter, eventsFile, progressFile } from './writer.ts';
+import { errorText as caughtText } from '@digi/error-text';
 
 /** The worktree root above `from`: the nearest directory with a `.git` entry (a file in a worktree). */
 export function worktreeRoot(from: string): string {
@@ -125,7 +126,7 @@ export default class TestEventsReporter implements Reporter {
       body();
     } catch (error) {
       this.#off = true;
-      this.#warn(`test-events reporter disabled: ${error instanceof Error ? error.message : String(error)}`);
+      this.#warn(`test-events reporter disabled: ${caughtText(error)}`);
     }
   }
 

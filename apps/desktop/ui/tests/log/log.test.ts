@@ -1,6 +1,7 @@
 // The pure logic of the workbench Log drawer (apps/desktop/ui/src/log/log-core.ts).
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import {
   autoOpens,
   flashEntry,
@@ -223,6 +224,12 @@ test('a reload that worked names the build and the swap', () => {
     reloadEntry({ path: 'boot', seconds: 5.3, reason: 'core/runtime changed' }).text,
     'booted the new image, core/runtime changed (5.3 s)',
   );
+});
+
+test('a reload path the app does not know is shown, not dropped', () => {
+  const report: ReloadReport = { path: 'boot', ms: 12 };
+  Reflect.set(report, 'path', 'later'); // a newer daemon's answer
+  assert.equal(reloadEntry(report).text, 'finished with an unknown result later (12 ms)');
 });
 
 test('a build error is a build entry with the compiler output as detail', () => {

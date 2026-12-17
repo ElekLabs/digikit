@@ -44,7 +44,10 @@ export async function inspectFxBoot(
       { emulatedMs: 30_000, intervalMs: 500, message: 'the expected modules and results' },
     );
   } catch (error) {
-    throw new Error(`${(error as Error).message}${await moduleResultsNote(session, plan, results)}`);
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}${await moduleResultsNote(session, plan, results)}`,
+      { cause: error },
+    );
   }
   const capacity = await dk.capacity();
   await drainInputs(session);

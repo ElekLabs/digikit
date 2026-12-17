@@ -6,6 +6,7 @@ import { bootProgress, type EmuStatus } from '@digi/dk-session';
 import { activateSystemPackage, type SystemPackage } from '../runtime/activate-system-package.ts';
 import type { FirmwareRun } from './env.ts';
 import type { InstallOutcome, InstallOptions, ModuleInstaller } from './module-installer.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the Provisioner needs of the runtime that is up: its session, the card's service refresh, the log and the progress line. */
 export interface ProvisionTarget {
@@ -91,7 +92,7 @@ export async function provision(
       target.signal?.throwIfAborted();
       log({
         level: 'error',
-        text: `Services: ${e instanceof Error ? e.message : String(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
+        text: `Services: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
       });
     }
   }

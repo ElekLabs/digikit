@@ -4,8 +4,9 @@
 //  - the test file itself is an input;
 //  - each path its runtimeAcceptance record lists in `sources` is an input (as written, or covered by a glob of the key; a driver package
 //    file counts only when it holds device facts, like the imports below);
-//  - each file in the relative-import closure of the test file is an input, except the driver packages that only the full key holds
-//    (`withoutDriver` in tools/nx/device-test-keys.mjs; the files that hold device facts stay).
+//  - each file in the relative-import closure of the test file is an input, the driver packages included, except the foundations
+//    (foundations.mjs: held by the checks of the gate); the device runs of the provers (the basic device check and the harness canary) hold every
+//    foundation, the ones outside their closure too.
 // Every `dependentTasksOutputFiles` pattern in the inputs of a device-test target (a device run, the no-op parent, a conformance cell) matches a file output
 // a task of its dependency closure declares (tools/nx/output-patterns.mjs): Nx hashes nothing for a pattern that matches no output, so a mistyped glob leaves the key silently without the bytes.
 // It also checks that the devices a runtimeAcceptance record declares are the ones the test source pins, and that the test-source exclusions of nx.json and of the `moduleUnderTestFiles` input of a module are the ones the rule derives.
@@ -22,7 +23,7 @@ import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { readTaskGraph } from './project-graph.mjs';
 import { outputPatternProblems } from './output-patterns.mjs';
 import { outOutputProblems } from './out-outputs.mjs';
-import { isStripped, moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES, withoutDriver } from './device-test-keys.mjs';
+import { isStripped, moduleUnderTestFilesInput, MODULE_UNDER_TEST_FILES } from './device-test-keys.mjs';
 import { DEVICES, groupImporters, HARNESS_GROUPS, harnessGroupOf as harnessGroupName } from './device-owners.mjs';
 import { pinned } from './device-pins.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
@@ -30,7 +31,7 @@ import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
-import { foundationsOf } from './foundations.mjs';
+import { foundationsOf, isProverFile, proverRuns } from './foundations.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
@@ -38,6 +39,7 @@ const WS = '{workspaceRoot}/';
 const { nodes, dependencies } = readTaskGraph(root);
 // the files no device run holds, the checks of the gate do (foundations.mjs)
 const foundations = foundationsOf(root);
+const provers = proverRuns(root);
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 const resolveImport = (from, spec) => {
@@ -108,10 +110,11 @@ for (const [name, node] of Object.entries(nodes)) {
       ]
         .map((p) => `${WS}${p}`)
         .filter((p, i, all) => all.indexOf(p) === i);
-      // the driver packages and the foundations are left out of the merge and narrow keys by design, also when a record lists one in `sources`
-      const wantedPaths = withoutDriver(wanted)
-        .filter((p) => !foundations.has(p))
-        .map((p) => p.slice(WS.length));
+      // the foundations are left out of the narrow keys by design, also when a record lists one in `sources`; a prover holds all of them
+      const prover = isProverFile(provers, name, file);
+      const wantedPaths = (
+        prover ? [...new Set([...wanted, ...foundations])] : wanted.filter((p) => !foundations.has(p))
+      ).map((p) => p.slice(WS.length));
       for (const target of Object.keys(node.data.targets)) {
         if (!new RegExp(`^test-device--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
         checked++;
@@ -325,10 +328,10 @@ if (consumerGroups.length) {
     for (const name of ['build', 'store'])
       if (retrained[name] === was[name]) problems.push(`the ${name} key ignores the PGO profile`);
     // (c) the store keys and the build key follow the flags, whatever they are
-    for (const [what, flags] of [
+    for (const [what, flags] of /** @type {[string, Record<string, string>][]} */ ([
       ['a build flag', { 'env:CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS': 'true' }],
       ['a PGO flag', { rustflags: '-Ctarget-feature=+a' }],
-    ])
+    ]))
       for (const name of ['build', 'store'])
         if (keys(flagged(flags))[name] === was[name]) problems.push(`the ${name} key ignores ${what}`);
     // (b) what changes emulation moves the guest keys: overflow checks, features, target features, rustc and the recipe scripts that set env defaults

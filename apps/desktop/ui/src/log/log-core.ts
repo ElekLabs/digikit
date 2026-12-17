@@ -1,5 +1,6 @@
 // The desktop's own logic of the workbench Log drawer (no DOM, no Tauri; the entries, filters and copy text are workbench-core's, log/): the
 // Source menu, the rule that opens the drawer by itself, the Save file, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log/log.test.ts.
+import { errorText } from '@digi/error-text';
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import {
   APP_SOURCES,
@@ -121,20 +122,23 @@ export function reloadEntry(report: ReloadReport): LogInput {
       : report.seconds !== undefined
         ? ` (${duration(report.seconds * 1000)})`
         : '';
+  const entry = (text: string): LogInput => {
+    parts.push(text);
+    return { source: 'reload', level: 'info', text: parts.join(' · ') };
+  };
   switch (report.path) {
     case 'swap':
-      parts.push(`swapped ${report.bytes ?? 0} B in ${report.owners?.join(', ') || 'no module'}${took}`);
-      break;
+      return entry(`swapped ${report.bytes ?? 0} B in ${report.owners?.join(', ') || 'no module'}${took}`);
     case 'none':
-      parts.push(`nothing changed${took}`);
-      break;
+      return entry(`nothing changed${took}`);
     case 'dsp':
-      parts.push(`DSP only, injected${took}`);
-      break;
-    default:
-      parts.push(`booted the new image, ${report.reason ?? 'the core changed'}${took}`);
+      return entry(`DSP only, injected${took}`);
+    case 'boot':
+      return entry(`booted the new image, ${report.reason ?? 'the core changed'}${took}`);
   }
-  return { source: 'reload', level: 'info', text: parts.join(' · ') };
+  // the report comes from the daemon: a path this workbench does not know is shown, not dropped
+  const unknown: unknown = report.path;
+  return entry(`finished with an unknown result ${errorText(unknown)}${took}`);
 }
 
 /** A reload that failed: `failure` is `reloadError(e)`. A build error is a `build` entry, the compiler output its detail. */

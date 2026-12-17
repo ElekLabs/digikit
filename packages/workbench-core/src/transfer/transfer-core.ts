@@ -149,7 +149,8 @@ export function serviceRefusalText(r: ServiceRefusal): string {
       return r.fw
         ? `${r.module} not installed. It needs the ${r.service} service, which needs the port file for this firmware version (${r.fw}), and this workbench has none for it. Nothing was uploaded for ${r.module}.`
         : `${r.module} not installed. It needs the ${r.service} service, which needs the port file for the firmware on your device, and the device does not report its firmware: flash a newer digikit firmware from the Firmware page. Nothing was uploaded for ${r.module}.`;
-    default:
+    case 'missing':
+    case 'unknown-hash':
       return `${r.module} not installed. It needs the ${r.service} service, which this workbench does not have.`;
   }
 }

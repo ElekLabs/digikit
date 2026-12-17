@@ -1,6 +1,15 @@
 # Follow-up — Audit device-test waits
 
-Status: planned. Use a separate branch and warm worktree based on the
+Status: audit done; batch 1 (shared helpers, lane waits-b1) in review; fixes in batches. The ledger is
+[device-test-waits](ledgers/device-test-waits.md) (768 waits, 533 to change). Batch order:
+
+1. Shared helpers, since one fix covers many tests: `until: { drained }` (a result becomes mandatory), `viewChange`, `stableFrameHash`,
+   `settledFrame`, the `SETTLE` and `REDRAW` durations of `panel-waits.ts`, `project-menus.ts` and the `fx-*-ui.ts` flows.
+2. By flake history: `ui.device.test.ts` (lane tap-drop), the fault-trace and runtime-menu tests, `relay-chain`.
+3. By count: the files at the top of the ledger's table ("Files by number of waits to change").
+
+Each batch removes its files from the ignore list of `tools/lint/rules/device-wait-ends-on-state.yml` and the baseline of
+`tools/nx/fixed-waits.mjs`. Original plan: use a separate branch and warm worktree based on the
 [firmware view observer checkpoint](dsp-development-workflow.md). Keep this
 audit off the Phase 8 reference-capture branch.
 

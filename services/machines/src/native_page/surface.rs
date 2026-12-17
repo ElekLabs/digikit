@@ -17,8 +17,18 @@ pub trait Surface: GlyphStock {
     /// The width in pixels of `text` in `font` (`FONT_SMALL` or `FONT_LARGE`).
     fn text_width(&mut self, font: u32, text: &[u8]) -> i32;
     fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
-    /// Inverts the pixels of the rectangle.
+    /// Inverts every pixel of the rectangle (the stock fill routine with the invert colour: no corner is skipped).
     fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32);
+}
+
+/// The pixels the stock plain invert flips, as `flip(x, y)` calls: every pixel of the rectangle `x0..=x1` by `y0..=y1` (corners in any order). The one rule of the host surfaces; the
+/// firmware surface has the routine itself.
+pub fn invert_pixels(x0: i32, y0: i32, x1: i32, y1: i32, mut flip: impl FnMut(i32, i32)) {
+    for x in x0.min(x1)..=x0.max(x1) {
+        for y in y0.min(y1)..=y0.max(y1) {
+            flip(x, y);
+        }
+    }
 }
 
 /// The firmware canvas the clipped bitmap is composited onto.

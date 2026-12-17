@@ -52,6 +52,36 @@ mark = "D"
 rule = "fw/window:cf_ptr"
 
 [[anchor]]
+name = "cf.window.fn.popup_text_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x401191c8
+len = 4
+sha256 = "0a035a96c5f98782833c495bfb3529a3105d38be9772f5157dae27fa03ee5018"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
+name = "cf.window.fn.progress_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x401196c4
+len = 4
+sha256 = "160a09b66f6c0b9c7f6a532b7bb38424d35bb5bc883498bdb42edacdb4b7f54f"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
+name = "cf.window.fn.progress_set"
+cpu = "cf"
+kind = "code"
+addr = 0x4011962a
+len = 4
+sha256 = "9b452917d2c5d39ac109b9847aa1b7a6b43f3a292c343ce5867673dc6ac5e67f"
+mark = "D"
+rule = "fw/window:cf_func"
+
+[[anchor]]
 name = "cf.window.fn.toast"
 cpu = "cf"
 kind = "code"

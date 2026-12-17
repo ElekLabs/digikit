@@ -421,7 +421,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
 | `dynamic` | `true` for a machine or an effect. The templates set it. |
 | `ports` | Firmware versions the module names: `["dt2-1.17", "dn2-1.12"]`. |
-| `requires`, `conflicts` | Other module ids. Empty for most content modules. |
+| `requires`, `conflicts` | Other module ids. Empty for most content modules. Each id in `requires` must be a module of the repository: a platform module of the firmware (`category = "core"`, `role = "adapter"`, such as `core/ui`) is written to the file as a platform need that the device checks before it loads the module; any other module only orders the build. An id that is no module is refused when packing, in the native and the browser build alike, naming the module and the id. |
 | `site` | `false` keeps a developer tool off the public site. The desktop workbench still has it. Leave it out for a module meant for users. |
 
 `[targets]` records the test status for each firmware: `untested`, `experimental` or `stable`.
@@ -549,6 +549,7 @@ The row template constants are in `<dk/gen/page_consts.h>`:
 | `DK_ROW_ONOFF` | 0 .. 1 | on/off switch |
 | `DK_ROW_TUNE` | 4 .. 124 | centre 64, one unit = one semitone |
 | `DK_ROW_PLAY` | 0 .. 3 | REV, REV.L, FWD.L, FWD; the Digitone II has no PLAY row and shows 0 .. 3 |
+| `DK_ROW_SLOT` | 0 .. 127 | a sample slot: looks like `DK_ROW_ENCODER`, turns one slot for about 4 counts with the stock lockout (needs machines 0.13.1) |
 
 Row templates on effect parameters are not supported yet.
 
@@ -670,9 +671,10 @@ The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_pag
 - No flag: the 99 x 53 canvas.
 - LEVEL stays the physical control and needs no binding. `frame->level` gives its value for display.
 
-`<dk/page/widgets.h>` has code-drawn helpers: `dk_page_encoder` (17 x 17), `dk_page_level` (9 x 17), `dk_page_tune` (22 x 17, signed eighths of a
-semitone) and `dk_page_sample` (22 x 17, a sample slot state). Coordinates are top-left canvas pixels. Drawing clips to the canvas. They do not
-clear their background and never edit a parameter. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
+The SDK draws components over the canvas (`<dk/ui/widgets/*.h>`, `<dk/ui/components/*.h>`, `<dk/ui/layout/*.h>` and the measurements in `<dk/ui/metrics/*.h>`, one header each; `<dk/ui.h>` includes them all). They are plain functions with no state of their own: the caller passes the
+canvas as a box and nothing is allocated. Layout makes boxes, components fill the box they are given and take no x or y: split the screen with `dk_layout_strips`, `dk_layout_list_area`, `dk_layout_list_rows`, `dk_layout_knob_grid`, `dk_layout_rows`/`cols` and `dk_layout_inset`, and pass `&box.canvas` to a component. Widgets take a box and a place: `dk_value_glyph_draw(box, DK_PLACE_CENTER, glyph, value, min, max)`. Every component with internal measurements takes a trailing `const dk_<component>_style *` (NULL: the stock style; `dk_<component>_style_stock()` returns it by value to copy and change). The glyph widgets take a glyph of the module's set (`#include <dk_glyphs.h>`, `&dk_glyph_widget_knob`): `dk_value_glyph_draw` (any value glyph), `dk_encoder_draw` (knob, 17 x 17, 0..127), `dk_level_draw` (fader), `dk_tune_draw` (tune ring, signed eighths of a semitone, no number), `dk_slot_draw` (slot icon and number, 22 x 17), `dk_zoom_draw` (zoom icon and "xN"), `dk_choice_icon_draw` (the static icon of the selected option of a list of glyphs) and `dk_indicator_draw` (busy, progress, load, health, LED).
+Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`, `dk_param_row_draw`. A box (`dk_canvas_sub`, `<dk/platform/sub_canvas.h>`) is clipped inside its parent. They clear only what their header says
+and never edit a parameter. `mise run stories` shows each component in a showcase and its edge cases. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
 Draw order, clipping and explicit opaque rectangles are the contract. Firmware calls and bitmap layout are internal to the adapter. See
 [native machine pages](design/native-machine-pages.md).
 
@@ -773,12 +775,20 @@ An `integer` also gets `_MIN`, `_MAX`, `_STEP` and `_DEFAULT` and `wb_setting_<i
 missing or invalid, and `wb_setting_<id>_put(dk_settings *, v)`, which returns `DK_E_SET_VALUE` for an invalid `v`. A `boolean` has the same
 functions with `int`. A `choice` defines `WB_SETTING_<ID>_<LABEL>` constants (label in upper case, other characters as `_`), `_COUNT`, `_DEFAULT` and `uint8_t` accessors.
 Choice labels must turn into distinct, non-empty C names (only letters and digits count; runs of other characters become one `_`); patchkit refuses a label with no letter or digit and two labels or settings that share a C name. Ids must be C identifiers (letters, digits, `-` and `_`, not starting with a digit). The generated header includes `dk/gen/imports.h` and `dk/core/status.h`, so do not include them again for it; it writes no label text into comments.
-`patchkit workbench-ts MODDIR --write` writes `MODDIR/workbench/gen/settings.ts` (the schema and the `Settings` type for the module's page);
-`--check` exits 1 and prints the path when the file is missing or differs.
+`patchkit workbench-ts MODDIR --write` writes `MODDIR/workbench/gen/settings.ts` (the schema and the `Settings` type for the module's page)
+and `MODDIR/workbench/gen/workbench_descriptor.h`, the same header the build generates, so that a host test of the module's C can include it
+(`-I MODDIR/workbench/gen`) over a fake `dk_settings_get` and `dk_settings_put` instead of a hand-written copy; `--check` exits 1 and prints the path
+when a file is missing or differs, or when the folder holds a file patchkit generated (its first line says "Generated by patchkit") and no longer generates, such as the files of a renamed generator; `--write` removes those files and no other (the module's `workbench-ts-check` target).
+
+A module with generators (`generators/<name>/`, today digikit/mantra only: docs/plans/sequencer-change.md 12.9) also gets its `generators.ts` and
+the C that patchkit writes for them (`<name>_params.h`, `<name>_generator.c`, `generators_table.c`) there. The generator convention (the `generate`
+function, `dk_generator_inputs` and the table types of `generators/generator.h`) is mantra's; the discovery and generation are patchkit's and take no
+other module's code, but another module that wants generators writes its own `generator.h` for them.
+The limits of a `generator.toml` have one owner, `packages/patchkit-build/src/build/workbench/generators/limits.rs`: 24 bytes of name and of label (and of a choice), 96 of description, 4 parameters and 16 choices a parameter. patchkit refuses a declaration beyond them, naming the file and the entry, and writes them to `generator_limits.h` for the module's C; a module that sends its declarations through queries checks the sizes of its messages against those macros when it is built.
 
 ### 5.8a Queries
 
-A module can answer read-only queries from its Workbench page (live state, lists, details). Write the schema as one file
+A module can answer queries from its Workbench page (live state, lists, details), and a query may change state (see "A query that changes state" below). Write the schema as one file
 `workbench/<name>.proto` (proto3) with one `service` of methods, `rpc Name(Request) returns (Reply)`. One `.proto` and one `service` per module;
 import `dk/options.proto` for the bounds. A schema may use `uint32`, `int32`, `bool`, enums, `string` and `bytes` with `[(dk.max_len) = N]`,
 nested messages, and `repeated` with `[(dk.max_count) = N]` (scalars packed). Patchkit refuses maps, `oneof`, `optional`, floats, 64-bit
@@ -805,12 +815,29 @@ Budgets, checked when patchkit generates the code: a request is at most 149 byte
 reply structs together at most 1024 bytes (they are on the stack). Patchkit names the method and the sizes when a schema is over; lower a
 `max_len` or `max_count`.
 
+A query that changes state (a method that writes a setting) is written to be safe to repeat, and says so in the schema with protobuf's own option, which patchkit accepts and keeps in the generated TypeScript:
+
+```proto
+rpc SetTrack(SetTrackRequest) returns (SetTrackReply) {
+  option idempotency_level = IDEMPOTENT;
+}
+```
+
+The rules for such a method: the request carries the whole new value (not a step from the old one), so doing it twice gives what doing it once gives; a repeat of a request that already took effect answers as success whatever else
+has happened; and when the page and the device (or a second page) can both write, the request names the revision of the state the page last saw, a write against another revision answers "changed" with the current state and
+writes nothing, and a request that asks for what the state already is answers as success whatever its revision. The revision can be a hash of the stored values, which needs no state of its own and also follows a change
+made by the device or a project switch. Nothing in the runtime or the client sends a request again by itself: the runtime keeps one call in flight for the whole device and runs calls in the order they arrive, a request
+repeated with the same ticket while it is queued or unread is accepted without running twice, and a request with a new ticket answers busy until the earlier call is read or dropped. So only a page that sends a request
+again after a lost or late reply can make a handler run twice, and an old request can run after a newer one only if the page sends it again after the newer one; the revision turns that away. A handler runs in the UI task,
+where `dk_settings_put` is allowed (the project overlay answers `dk_settings_get` for the current project, so a read in a handler sees what the device sees).
+[Mantra](../modules/tool/digikit/mantra/workbench/mantra.proto) is the example.
+
 The device runs one query at a time for all modules: a call answers busy while another call is queued, running or its reply
 unread (an unread reply is dropped after 2 s), and the client asks again. After a `timeout` a retry may get `busy` for up to about 2 s.
 
 Methods are only appended: the method number a call carries is the method's position in the `service`. `patchkit workbench-ts MODDIR --write`
-writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`) and `<name>.methods` (the names in order)
-and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
+writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`), `<name>.methods` (the names in order) and `workbench_queries.h`
+(the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
 ### 5.9 Module files and `dk_intro_take`

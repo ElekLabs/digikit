@@ -74,7 +74,7 @@ async function expectInputAdapter(device: Device): Promise<void> {
           await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch });
           const ui = source === 'panel' ? runtime.ui : runtime.ui.with(probeInput(protocol, runtime.clock, runtime.session.options.device));
           const flowRt = { ...runtime, ui, dk: protocol };
-          const keyOpts = source === 'panel' ? { holdMs: 300 } : { holdMs: 300, gapMs: 1200 };
+          const keyOpts = { holdMs: 300 };
           // Delivery/decoder acceptance, not a claim that a vendor parameter changes in this UI state.
           for (const delta of [4, -4]) {
             if (source === 'panel') {

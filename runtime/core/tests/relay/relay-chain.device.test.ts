@@ -1,3 +1,4 @@
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { expect, test } from 'vitest';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portHasAnchor } from '@digi/regression/runtime/device-data.ts';
@@ -7,7 +8,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { stableFrameHash, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -28,11 +29,11 @@ const DRAINED = { drained: true } as const;
 
 /** SETTINGS, PROJECT, MANAGE PROJECTS (the third item). */
 async function openManageProjects(rt: Rt): Promise<void> {
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  await rt.ui.tap('YES', { until: viewChange('PROJECT menu') });
+  await rt.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' } });
+  await rt.ui.tap('YES', { until: { stack: stackChanged, what: 'PROJECT menu' } });
   for (let i = 0; i < 2; i++) await rt.ui.tap('UP', { until: DRAINED });
   for (let i = 0; i < 2; i++) await rt.ui.tap('DOWN', { until: DRAINED });
-  await rt.ui.tap('YES', { until: viewChange('project item list') });
+  await rt.ui.tap('YES', { until: { stack: stackChanged, what: 'project item list' } });
 }
 
 /** Leave the menus: NO five times (a NO on the main screen does nothing). */

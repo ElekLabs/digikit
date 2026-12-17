@@ -11,7 +11,7 @@ const INSNS_PER_MS = 132_000;
 /** One request the fake daemon answered, in order. */
 export interface FakeCall {
   method: string;
-  params: Record<string, any>;
+  params: Record<string, unknown>;
 }
 
 /**
@@ -42,7 +42,7 @@ export class FakeDaemon {
   /** Methods that get no answer at all (a daemon that is busy or stopped). */
   readonly silent = new Set<string>();
   /** What the guest does on a request, by method name: runs after the request is recorded and before it is answered (a knob that moves on `input.turn`). */
-  readonly on = new Map<string, (params: Record<string, any>) => void>();
+  readonly on = new Map<string, (params: Record<string, unknown>) => void>();
   #server: net.Server;
   #sockets = new Set<net.Socket>();
 
@@ -119,7 +119,7 @@ export class FakeDaemon {
     });
   }
 
-  #answer(conn: net.Socket, req: { id: number; method: string; params: Record<string, any> }): void {
+  #answer(conn: net.Socket, req: { id: number; method: string; params: Record<string, unknown> }): void {
     const { id, method, params } = req;
     const send = (body: object): void => void conn.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...body })}\n`);
     this.calls.push({ method, params });

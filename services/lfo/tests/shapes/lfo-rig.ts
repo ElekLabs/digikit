@@ -6,6 +6,7 @@ import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { crossings, swing, type Sample } from './lfo-fit.ts';
+import { errorText } from '@digi/error-text';
 
 export * from './lfo-fit.ts';
 
@@ -126,8 +127,12 @@ export class LfoRig {
   async open(): Promise<void> {
     if (this.opened) return;
     this.opened = true;
+    this.pageKeyAt = await this.rt.clock.now();
     await this.rt.ui.tap('MOD', { until: { ms: 300, why: REDRAW } });
   }
+
+  /** The emulated time of the MOD key that opened the page (the title bar shows the page popup for a while after it: `waitPagePopupClosed`). */
+  pageKeyAt = 0;
 
   /**
    * Forget that the MOD page is open: call it after anything that leaves the MOD page, such as a project save or load (the SETTINGS taps of `savePanelProject` and `loadPanelProject` leave it),
@@ -178,7 +183,7 @@ export class LfoRig {
         );
       } catch (e) {
         png = await captureRemoteOled(this.rt.session, 'lfo-turn-fail');
-        throw new Error(`${e instanceof Error ? e.message : String(e)} (screen ${png})`);
+        throw new Error(`${errorText(e)} (screen ${png})`, { cause: e });
       }
     }
     let smooth = -1;
@@ -220,8 +225,7 @@ export class LfoRig {
           `Sound word first ${hex(first)}, last ${hex(seen)}; emulated time ${now} ms; mainloop_hits ${hits}; ` +
           `CC channel 1, track 1 factory channel ${midi?.track_channels[0] ?? 'unknown'}; ` +
           `sound base ${hex(this.soundBase)} (kit_ptr ${hex(fx.kit_ptr)}); ` +
-          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`,
-      );
+          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`, { cause: err });
     }
     let last = -1;
     await pollUntil(

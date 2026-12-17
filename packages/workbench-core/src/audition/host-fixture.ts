@@ -13,6 +13,7 @@ import { shapeTargetReport } from './fixture-report.ts';
 import { runPreparedFixture, type PreparedFixtureReport } from './prepared-fixture.ts';
 import { fileBackedSamples, stageSamplePool } from './sample-pool.ts';
 import { defaultSendScenario, parseTargetScenario } from './target-scenario.ts';
+import { errorText } from '@digi/error-text';
 
 /** The whole workload: two boots at most, each with a cold start, plus captures. */
 export const HOST_FIXTURE_LIMIT_MS = 13 * 60_000;
@@ -33,8 +34,6 @@ export interface HostFixtureOptions {
   /** `dksample.wasm`, read only for a module that needs the sample pool. */
   sampleWasm(): Promise<ArrayBuffer>;
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -139,7 +138,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         fixture: 'prepared-emulator',
         target: { device, os: prepared.os },
         steps: [],
-        error: message(signal.aborted ? signal.reason : error),
+        error: errorText(signal.aborted ? signal.reason : error),
       };
     }
   } finally {
@@ -152,13 +151,13 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         await port.publishReport(run, json);
       }
     } catch (error) {
-      publishError = `Could not save the fixture artifacts. ${message(error)}`;
+      publishError = `Could not save the fixture artifacts. ${errorText(error)}`;
     }
     await port.close(run).catch(() => {});
     try {
       folder = (await port.release(run)).folder;
     } catch (error) {
-      publishError ??= `Could not release the fixture run. ${message(error)}`;
+      publishError ??= `Could not release the fixture run. ${errorText(error)}`;
     }
   }
 

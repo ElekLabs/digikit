@@ -3,6 +3,7 @@ import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FirmwareProfile, SymbolsHost } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
+import { errorText } from '@digi/error-text';
 import './firmware-catalog.css';
 
 export interface CatalogSelection {
@@ -12,7 +13,6 @@ export interface CatalogSelection {
 }
 
 const label = (profile: FirmwareProfile) => deviceNameOf(profile.device) + ' · OS ' + profile.firmware;
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export default function FirmwareCatalog(props: {
   symbols: SymbolsHost;
@@ -87,7 +87,7 @@ export default function FirmwareCatalog(props: {
     try {
       await props.symbols.openReview?.(current.path, current.sha256, current.entry);
     } catch (error) {
-      setActionError(message(error));
+      setActionError(errorText(error));
     }
   }
 
@@ -131,7 +131,7 @@ export default function FirmwareCatalog(props: {
       </header>
       <Show when={actionError() || state.error || view.error}>
         <p class="catalog-error" role="alert">
-          {actionError() || message(state.error ?? view.error)}
+          {actionError() || errorText(state.error ?? view.error)}
         </p>
       </Show>
       <Show when={state.loading || activeImage.loading || view.loading}>

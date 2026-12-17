@@ -66,6 +66,13 @@ const fixtures = [
     dkmod: 'dist/dkmod/test-settings-a-0.1.0.dkmod',
     native: (d: string) => `dist/modules/${d}/settings-a.dkm`,
   },
+  // `requires = ["core/ui"]`: the file records it as a platform need, which the browser build reads from the repository's module manifests in the inputs bundle
+  {
+    name: 'settings-page',
+    devices: ['dt2', 'dn2'], // no `[targets]`: it builds for every runtime device
+    dkmod: 'dist/dkmod/test-settings-page-0.1.0.dkmod',
+    native: (d: string) => `dist/modules/${d}/settings-page.dkm`,
+  },
   // includes dk_glyphs.h: the glyph data is made in the worker by packages/dkglyph from the design root of the inputs bundle
   {
     name: 'glyph-params',
@@ -89,7 +96,7 @@ for (const fixture of fixtures)
     const compiler = await sharedCompiler();
     assert.ok(compiler, 'dist/gcc-wasm has no toolchain.json: run patchkit:gcc-wasm');
     const dkmod = read(fixture.dkmod);
-    const devices = devicesOf(fixture.name);
+    const devices = fixture.devices ?? devicesOf(fixture.name);
     expect(devices.length).toBeGreaterThan(1);
     for (const device of devices) {
       const { dkm } = await compiler.compile(dkmod, device);

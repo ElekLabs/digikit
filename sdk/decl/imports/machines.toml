@@ -74,10 +74,10 @@ name = "dk_machine_param_set_row"
 service = "machines"
 provided = true
 wrapper = "builder"
-since = "0.13.0"
+since = "0.13.1"
 context = "init"
 sig = "void (dk_param *prm, u32 row)"
-doc = "Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module."
+doc = "Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that floor, so an older machines refuses the module with the version refusal."
 params = { prm = "a parameter from dk_machine_page_add_param", row = "a DK_ROW_* template; a row that is not a template, or one the range does not fit, refuses the module at the commit" }
 
 [[import]]

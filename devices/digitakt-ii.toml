@@ -297,6 +297,11 @@ mark_index = 70
 # The byte offset of the u32 that follows the array's 71 halfwords (the loader and saver copy it between the storage record's +0x98 and the array).
 tail_off = 0x8e
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The firmware's view stack, read by the device tests (finding 71 section 2, finding 03): the UI state that shows which window takes the panel keys. All **[D]** (read from the 1.17 image).
 # `brain_ptr` is the global that the Brain getter tests (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). The view manager is at brain +
 # `view_manager_off` (the offset of the manager member in Brain, from the getter cf.view.fn.brain.view_manager); its std::list of views has the sentinel node at manager + `list_off` (+0 next, +`list_prev_off`
@@ -310,6 +315,34 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
+
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list. **[D]** (the project-flow facts of the workbench, packages/workbench-core/src/data/device-facts/project-flow.toml, hold the same address).
+current_slot_byte = 0x4099d5c5
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). The ui-demo test waits for a VIEW_CHANGED to it before its first key; it is the top view at rest on DT2 too **[D]**.
+help_bubble = 0x40216f14
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x40203c74
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Class read from the DT2 firmware database (`fw.py sql` on the vtables); the project service test passes on DT2 waiting for it **[D]**.
+project_menu = 0x40203b28
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save): a stock menu, so the View sub-object of the stack. Class read from the DT2 firmware database (the View sub-object vtable of ProjectManager); the project service test passes on DT2 waiting for it **[D]**.
+project_list = 0x40203694
+# NameView, the name editor of a project slot. Class read from the DT2 firmware database (`fw.py class`, vtable + 8); the project service test passes on DT2 waiting for it **[D]**.
+name_editor = 0x4021d5ac
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DT2 stack in the ui-demo test **[D]**.
+confirm = 0x4021cd50
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DT2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x4021dd98
+# MessageWindow, the stock message. Seen on the DT2 stack in the ui-demo test **[D]**.
+message = 0x4021d30c
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself. Class read from the DT2 firmware database; the project service test passes on DT2 waiting for it **[D]**.
+popup = 0x4021d8c8
+# MultiChoiceWindow, the stock choice popup. Seen on the DT2 stack in the ui-demo test **[D]**.
+multi_choice = 0x4021d428
+# MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DT2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+machine_list = 0x401f6bb4
 
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted
@@ -648,6 +681,50 @@ pan = 0x47       # 71 PAN
 onoff = 0x32     # 50 RSET
 tune = 0xca      # 202 TUNE
 play = 0xcb      # 203 PLAY: pictogram painter 0x400c2040, text REV, REV.L, FWD.L, FWD
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Digitakt II (finding 201 section 3): continuous 0 .. 127 are B, RSET and PLAY (the stepped kinds) D, TUNE A with factors 1 and 3, the sample slot X3 (4 stock rows).
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 3
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # A clone of SAMPLE (machine 0) keeps knob 3: it is the sample slot, the firmware's own sample number field. The DSP gets only the sample
 # number bits of its value (`value & 0x3ff`), the module default replaces the track's sample number, so no module parameter goes there.

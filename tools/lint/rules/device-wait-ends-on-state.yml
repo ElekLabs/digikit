@@ -1,0 +1,90 @@
+# A device-test wait ends on a firmware event or an authoritative readback of the exact state, never on a settle, a proxy or a fixed time
+# (docs/TESTING.md "Rules for tests and the gate"). These rules find the patterns that are visible in the syntax:
+#   - a settle: a frame that must hold still (`stableFrameHash`, `settledFrame`), a word that stops changing (`settleHang`)
+#   - a proxy: `until: { drained: true }` (the input is taken; the result is not)
+# Fixed emulated times (`waitClock`, `.settle(N)`, `{ ms, why }`) and wall timers are ratcheted by tools/nx/fixed-waits.mjs, not here.
+# The files at the end of each `ignores` list waited this way before the rule existed and are the rows of docs/plans/ledgers/device-test-waits.md:
+# remove a file when its waits are fixed, add none (the ratchet only tightens). A wait of a new test names the event or the state it needs.
+id: device-wait-no-settle
+language: TypeScript
+severity: error
+message: A device test waits for a frame, word or page to settle; wait for the firmware event or read the exact state (view observer VIEW_CHANGED, PARAM_CHANGE, a readback).
+files:
+  - '**/*.device.test.ts'
+  - 'tests/regression/runtime/**/*.ts'
+  - 'packages/test-support/src/**/*.ts'
+ignores:
+  - '**/node_modules/**'
+  - 'out/**'
+  # waits before the rule existed: docs/plans/ledgers/device-test-waits.md (remove a file when fixed, add none)
+  - 'runtime/core/tests/boot/safe-mode.device.test.ts'
+  - 'runtime/core/tests/relay/relay-chain.device.test.ts'
+  - 'runtime/core/tests/reload/reload-fx.device.test.ts'
+  - 'services/lfo/tests/shapes/lfo-shape-output.device.test.ts'
+  - 'services/lfo/tests/shapes/lfo-shape-project.device.test.ts'
+  - 'services/machines/tests/device/glyph-peer.device.test.ts'
+  - 'services/machines/tests/device/glyph-set.device.test.ts'
+  - 'services/machines/tests/rows/machine-own-page.device.test.ts'
+  - 'services/machines/tests/rows/machine-rows-and-source-page.device.test.ts'
+  - 'tests/regression/runtime/machine-list.ts'
+  - 'tests/regression/runtime/panel-waits.contract.test.ts'
+rule:
+  any:
+    - pattern: stableFrameHash($$$)
+    - pattern: settledFrame($$$)
+    - pattern: settleHang($$$)
+---
+id: device-wait-no-delivery-proxy
+language: TypeScript
+severity: error
+message: A device test waits for the input to be taken only; wait for the result (view observer VIEW_CHANGED, PARAM_CHANGE or a readback of the value).
+files:
+  - '**/*.device.test.ts'
+  - 'tests/regression/runtime/**/*.ts'
+ignores:
+  - '**/node_modules/**'
+  - 'out/**'
+  # waits before the rule existed: docs/plans/ledgers/device-test-waits.md (remove a file when fixed, add none)
+  - 'modules/machine/digikit/shot/tests/smp-turn.device.test.ts'
+  - 'modules/machine/digikit/shot/tests/syntakt/peer-load-rate.device.test.ts'
+  - 'modules/machine/digikit/shot/tests/syntakt/peer-store-sample.device.test.ts'
+  - 'modules/machine/digikit/shot/tests/syntakt/smp-click.device.test.ts'
+  - 'modules/machine/digikit/shot/tests/syntakt/smp-turn.device.test.ts'
+  - 'modules/tool/digikit/debug/tests/debug-module.device.test.ts'
+  - 'modules/tool/digikit/debug/tests/parameter-observer.device.test.ts'
+  - 'modules/tool/digikit/mantra/tests/key-capture/key-capture.device.test.ts'
+  - 'modules/tool/digikit/mantra/tests/rested-steps-silent.device.test.ts'
+  - 'modules/tool/digikit/track-manager/tests/track-manager.device.test.ts'
+  - 'modules/tool/digikit/track-solo/tests/track-solo.device.test.ts'
+  - 'runtime/apps/digikit-menu/tests/apply-live.device.test.ts'
+  - 'runtime/apps/digikit-menu/tests/zero/menu.device.test.ts'
+  - 'runtime/core/tests/diag/debug-guard.device.test.ts'
+  - 'runtime/core/tests/diag/fault-trace.device.test.ts'
+  - 'runtime/core/tests/ext-facts/reader-grace.device.test.ts'
+  - 'runtime/core/tests/relay/relay-chain.device.test.ts'
+  - 'runtime/core/tests/reload/reload-menus.device.test.ts'
+  - 'runtime/platform/ui/tests/ui-demo/ui.device.test.ts'
+  - 'runtime/platform/ui/tests/ui-views/ui-views.device.test.ts'
+  - 'services/fx/tests/pages/signed-knob.device.test.ts'
+  - 'services/fx/tests/send/track-send-pcm.device.test.ts'
+  - 'services/machines/tests/device/glyph-peer.device.test.ts'
+  - 'services/machines/tests/device/glyph-set.device.test.ts'
+  - 'services/machines/tests/ext-facts/site-task-context.device.test.ts'
+  - 'services/machines/tests/roundtrip/project-roundtrip.device.test.ts'
+  - 'services/machines/tests/rows/machine-own-page.device.test.ts'
+  - 'services/machines/tests/rows/machine-rows-and-source-page.device.test.ts'
+  - 'services/machines/tests/voice/voice-path.device.test.ts'
+  - 'services/sequencer/tests/device/sequencer-audio.device.test.ts'
+  - 'services/sequencer/tests/device/sequencer-length.device.test.ts'
+  - 'services/sequencer/tests/device/sequencer.device.test.ts'
+  - 'services/shortcuts/tests/device/shortcuts.device.test.ts'
+  - 'tests/regression/runtime/flows/panel-keys.ts'
+  - 'tests/regression/runtime/machine-list.ts'
+  - 'tests/regression/runtime/panel-waits.ts'
+  - 'tests/regression/runtime/sequencer-song.ts'
+  - 'tests/regression/runtime/sound-init.ts'
+rule:
+  kind: pair
+  all:
+    - has: { field: key, regex: '^drained$' }
+    - has: { field: value, regex: '^true$' }

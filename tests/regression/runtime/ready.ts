@@ -5,6 +5,7 @@ import { timePhase, timingContext } from '../timing.ts';
 import { liveArtifacts, record } from './artifacts.ts';
 import { planSymbol, prepareRuntimePlan, type PatchExec, type RuntimePlan } from './runtime-plan.ts';
 import { pollEmulated } from './waits.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * Wait for the runtime's normal UI hook on a fresh free-running daemon, before the first install.
@@ -81,7 +82,7 @@ export async function expectRuntimeUi(
     } catch (error) {
       // Only the emulated-time bound is an expiry; a watchdog close or a stuck clock is recorded as it is.
       if (error instanceof PollTimeout) expired = true;
-      else stopped = error instanceof Error ? error.message : String(error);
+      else stopped = errorText(error);
       throw error;
     }
     if (options.fresh) {

@@ -1,0 +1,19 @@
+name = "spiral"
+label = "Spiral"
+description = "Golden-ratio hits: each pass is a near-copy of the last with one hit moved."
+
+[[param]]
+name = "density"
+label = "Density"
+kind = "value"
+min = 0
+max = "length"
+default = 4
+
+[[param]]
+name = "offset"
+label = "Offset"
+kind = "value"
+min = 0
+max = 127
+default = 0

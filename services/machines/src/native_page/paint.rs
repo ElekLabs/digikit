@@ -30,7 +30,7 @@ fn paint<S: Surface>(
     let mut mask = [0u32; MASK_WORDS];
     clipped.reset(width);
     {
-        let mut canvas = Canvas::new(clip, width, is_overlay, &mut mask);
+        let mut canvas = Canvas::new(clip, width, is_overlay.then_some(&mut mask));
         content.draw(page, &state, &mut canvas);
     }
     if is_overlay {

@@ -225,6 +225,22 @@ description = "Write a glyph contact sheet PNG (default out/glyphs/<set>.png)"
 run = "node packages/dkglyph/cli/glyphs.mjs json"
 description = "Print the built glyph set as JSON"
 
+["glyphs:font"]
+run = "node packages/dkglyph/cli/glyphs.mjs font data -o sdk/include/dk/ui/metrics"
+description = "Regenerate the data files font_metrics.h includes (sdk/include/dk/ui/metrics/font_*.inc: the width tables and constants of the digikit font) from the default set's fonts/metrics.mjs"
+
+["stories"]
+run = "node packages/dkstories/cli/stories.mjs"
+description = "Live preview of the SDK stories (sdk/stories) per device: golden, current and difference image; reloads when a story, a component header or a golden changes; builds no site (--no-open, --port N). Compare and accept with stories:check and stories:update"
+
+["stories:check"]
+run = "node packages/dkstories/cli/stories.mjs check"
+description = "Render the SDK stories per device on the host reference canvas and compare them with the goldens; writes out/stories (actual and diff images) and exits 1 on a difference (--device ID, --story NAME). A host test target (@digi/dkstories:test-host), so test:changed and the gate run it"
+
+["stories:update"]
+run = "node packages/dkstories/cli/stories.mjs update"
+description = "Write the goldens of the SDK stories (sdk/stories/golden/<device>/<story>.png): the explicit step that accepts a changed image (--device ID, --story NAME)"
+
 ["runtime-abi:check"]
 run = "node packages/runtime-abi/cli/runtime-abi.mjs check"
 description = "Class of the runtime's interface change: none, additive or breaking (mise run runtime-abi:check -- --base REF [--head REF]; packages/runtime-abi/README.md)"
@@ -282,6 +298,10 @@ description = "Merge gate against DIGI_GATE_BASE (default origin/main): every af
 run = "node tools/nx/gate.mjs --level all --explain"
 description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
+["tia:explain"]
+run = "node tools/nx/tia-explain.mjs"
+description = "Test impact analysis (shadow): the device runs the coverage map says a change from the map's commit to HEAD reaches, with the reason per run; -- --base SHA --record FILE --map DIR. Runs nothing"
+
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
 description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"
@@ -289,6 +309,10 @@ description = "Test ledger: every test case of the repo (Vitest list mode; Rust 
 ["test:plans"]
 run = "node tools/nx/test-plans.mjs"
 description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into dist/test-ledger/plans (per worktree); --diff OLD_DIR NEW_DIR compares two. Runs no test"
+
+["test:fresh"]
+run = "node tools/nx/fresh-proof.mjs"
+description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for real, bypassing their cached passes, by salting only their keys (DIGI_FRESH_PROOF). For a foundation change that alters behaviour specific tests rely on; docs/TESTING.md Foundations"
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
@@ -532,9 +556,13 @@ description = "dk:dev preset: the DIGIKIT menu in a visible browser faceplate on
 run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
+["dk:stories"]
+run = "node tools/devtools/dk-dev.mjs --module test/design-stories"
+description = "dk:dev preset: the design-stories viewer (the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
+
 ["dk:ui-demo"]
-run = "node tools/devtools/dk-dev.mjs --ui-demo"
-description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
+run = "node tools/devtools/dk-dev.mjs --module test/ui-demo"
+description = "dk:dev preset: the SDK UI component demo (core/ui rows and the firmware components: confirm, choice, toast) in a visible browser faceplate on the kept DN2 emulator (--device dt2); Ctrl-C stops the browser server"
 
 ["module:dev"]
 run = "uv run python -m tools.patchkit.pk_dev"

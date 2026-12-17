@@ -86,6 +86,10 @@
 }
 
 .menu-separator {
+  /* an hr: the browser's own border, display and overflow are reset so it draws as the plain box it replaced */
+  display: block;
+  border: 0;
+  overflow: visible;
   height: 1px;
   margin: 5px 6px;
   background: var(--line-2);

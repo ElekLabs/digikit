@@ -18,6 +18,7 @@ import {
   type TestProjectJournal,
   type TestProjectReport,
 } from './test-project.ts';
+import { errorText } from '@digi/error-text';
 
 export const PREPARED_FIXTURE_PROBE = 'test/sine';
 
@@ -80,8 +81,6 @@ export interface PreparedFixtureReport {
   project?: TestProjectReport;
   error?: string;
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 async function setMachine(session: DkSession, machine: string) {
   const events = new RuntimeEvents(session, session.clock);
@@ -214,7 +213,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
       return value;
     } catch (error) {
       report.outcome = 'fail';
-      report.error = message(error);
+      report.error = errorText(error);
       onProgress?.(`${action} FAIL · ${report.error}`);
       throw error;
     }
@@ -343,13 +342,13 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
           report.evidence = outcome.evidence;
           if (!outcome.pass) throw new Error(outcome.error ?? 'The check failed.');
           return outcome.evidence;
-        }).catch((error) => (failure ??= message(error)));
+        }).catch((error) => (failure ??= errorText(error)));
       }
       if (failure !== undefined) throw new Error(failure);
     }
   } catch (error) {
     result.outcome = 'fail';
-    result.error = message(error);
+    result.error = errorText(error);
     onProgress?.(result.error);
   }
 

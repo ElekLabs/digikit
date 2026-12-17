@@ -73,10 +73,13 @@ function maskTicket(cmd: number, body: string): string {
 }
 const scrub = (s: string): string => s.replace(TEMP_PATH, '<tmp>').replace(WALL_TIME, '<time>');
 
+const inputValue = (v: unknown): string =>
+  v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
+
 function line(r: TraceRecord, polled: NormalisedTest['polled']): string | undefined {
   switch (r.kind) {
     case 'input':
-      return scrub(`input ${r.op} ${r.key} ${r.down ?? r.holdMs ?? r.detents ?? ''}`.trim());
+      return scrub(`input ${r.op} ${r.key} ${inputValue(r.down ?? r.holdMs ?? r.detents)}`.trim());
     case 'event':
       return scrub(`event ${r.ev} ${r.flags} ${(r.args as number[]).join(',')}`);
     case 'read':

@@ -7,6 +7,7 @@ import type { ModulePage } from '@digi/workbench-core/module-ui/module-page.ts';
 import type { ModulePageRegistry } from '@digi/workbench-core/module-ui/module-page-registry.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
+import { errorText } from '@digi/error-text';
 
 /** The part of the Transfer app that decides which pages exist: the selected target and its loaded inventory. */
 export interface ModulePagesHost {
@@ -16,7 +17,7 @@ export interface ModulePagesHost {
 
 /** The page of a module whose page could not be built: its name and the reason, never a silent return to another page. */
 export function failedPage(name: string, error: unknown): ModulePage {
-  const message = `The page of ${name} could not be built: ${error instanceof Error ? error.message : String(error)}`;
+  const message = `The page of ${name} could not be built: ${errorText(error)}`;
   return {
     descriptor: { id: name, name, schema: { version: 1, settings: [] }, hasPage: true, hasFiles: false },
     open: () => ({ error: message }),

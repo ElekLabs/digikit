@@ -19,7 +19,10 @@ export type ServiceClient<D extends DescService> = {
 };
 
 /** Builds the client of `desc` over `channel.callQuery`. The method number is the method's 1-based position in the service. */
-export function createServiceClient<D extends DescService>(channel: ModuleChannel, desc: D): ServiceClient<D> {
+export function createServiceClient<D extends DescService>(
+  channel: Pick<ModuleChannel, 'callQuery'>,
+  desc: D,
+): ServiceClient<D> {
   const client: Record<string, unknown> = {};
   desc.methods.forEach((method, index) => {
     if (method.methodKind !== 'unary') throw new Error(`${method.name}: only unary methods can be queried.`);

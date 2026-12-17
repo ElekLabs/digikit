@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'vitest';
 import { connect, RpcError, type EmuEvent } from '../src/index.ts';
 
-type Handler = (method: string, params: any, reply: (msg: object) => void) => void;
+type Handler = (method: string, params: unknown, reply: (msg: object) => void) => void;
 
 /**
  * `serial` models the daemon: a connection's next request line is read only after the previous one was answered. `connections`
@@ -60,7 +60,12 @@ async function fakeServer(handler: Handler, { serial = false }: { serial?: boole
 
 test('call returns the result and maps errors', async () => {
   const srv = await fakeServer((method, params, reply) => {
-    if (method === 'step') reply({ result: { icount: params.instructions } });
+    if (method === 'step')
+      reply({
+        result: {
+          icount: typeof params === 'object' && params !== null && 'instructions' in params ? params.instructions : 0,
+        },
+      });
     else reply({ error: { code: 6, message: 'guest fault', data: { pc: 1 } } });
   });
   const c = await connect(srv.sock);

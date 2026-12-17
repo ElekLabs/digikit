@@ -5,6 +5,7 @@ import { planDelete } from './services.ts';
 import type { Emit } from './transfer-types.ts';
 import { requireRuntime, PORT_EXT, isProvider, leafName } from './card-store.ts';
 import { cardFacts } from './card-facts.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * DELETE each path (one request each), then LIST to confirm each is gone. A path that is not on the card is an error before anything is sent.
@@ -57,7 +58,7 @@ export async function deleteFiles(
     } catch (e) {
       const left = all.filter((p) => !done.includes(p));
       throw new DkError({
-        error: `${e instanceof Error ? e.message : String(e)}. Deleted: ${done.join(', ') || 'nothing'}. Not deleted: ${left.join(', ')}`,
+        error: `${errorText(e)}. Deleted: ${done.join(', ') || 'nothing'}. Not deleted: ${left.join(', ')}`,
         kind: e instanceof DkError ? e.kind : 'device',
       });
     }

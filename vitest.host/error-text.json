@@ -1,0 +1,5 @@
+{
+  "name": "error-text",
+  "dir": "packages/error-text",
+  "include": "tests/*.test.ts"
+}

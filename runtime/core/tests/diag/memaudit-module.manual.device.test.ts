@@ -23,6 +23,7 @@ import { defineMemaudit } from '@digi/regression/runtime/memaudit-suite.ts';
  */
 const name = process.env.DIGI_AUDIT_MODULE;
 
+// oxlint-disable-next-line vitest/no-disabled-tests -- a manual file: without the env var the file shows one skipped placeholder, as vitest needs a test
 if (!name) test.skip('set DIGI_AUDIT_MODULE=<module id> (mise run module:audit NAME)', () => {});
 else {
   const manifests = moduleManifests();

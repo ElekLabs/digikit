@@ -60,9 +60,13 @@ function addr(tools: Tools, args: string[]): string {
   return r.stdout;
 }
 
-/** What the recorder had to read: patchkit's own list for the ship map. A snapshot that lacks one of them would decode a wrong table, so it is an error. */
+/** What the recorder had to read: patchkit's own list for the ship map and this snapshot (`--format expected`: a core-only boot has no system package, so its statics are not in the list). A snapshot that lacks one of them would decode a wrong table, so it is an error. */
 function checkSnapshot(tools: Tools, shipMap: string, snapshot: Record<string, string>): void {
-  const reads = JSON.parse(addr(tools, ['--map', shipMap, '--format', 'reads'])) as { symbol: string; len: number }[];
+  const flags = Object.entries(snapshot).flatMap(([symbol, hex]) => ['--snapshot', `${symbol}=${hex}`]);
+  const reads = JSON.parse(addr(tools, ['--map', shipMap, ...flags, '--format', 'expected'])) as {
+    symbol: string;
+    len: number;
+  }[];
   for (const r of reads)
     if ((snapshot[r.symbol]?.length ?? -1) !== r.len * 2)
       throw new Error(

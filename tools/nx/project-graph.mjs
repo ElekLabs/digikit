@@ -14,6 +14,7 @@ export const readTaskGraph = (root) => {
   } catch (error) {
     throw new Error(
       `no cached Nx graph: run this check through its Nx task, e.g. \`pnpm nx:pilot run workspace:runtime-areas\` (${error.message})`,
+      { cause: error },
     );
   } finally {
     process.chdir(here);

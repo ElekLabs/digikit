@@ -34,9 +34,16 @@ export const renamedSince = (root, upstream = 'origin/main') => {
   return out;
 };
 
+/** An entry with its path part (the whole entry, or what precedes `: ` in `path: rule #n`) mapped through the rename map. */
+const unrenamed = (x, renamed) => {
+  if (renamed.has(x)) return renamed.get(x);
+  const cut = x.indexOf(': ');
+  return cut > 0 && renamed.has(x.slice(0, cut)) ? `${renamed.get(x.slice(0, cut))}${x.slice(cut)}` : x;
+};
+
 /** The entries of `now` that are not in `was`, a renamed one counting as its old path (`was` undefined: nothing is new). */
 export const added = (now, was, renamed = new Map()) =>
-  was === undefined ? [] : now.filter((x) => !was.includes(x) && !was.includes(renamed.get(x)));
+  was === undefined ? [] : now.filter((x) => !was.includes(x) && !was.includes(unrenamed(x, renamed)));
 
 /**
  * The list of a baseline file at the merge-base: `pick` takes the parsed JSON to the entries. Undefined when the file is new.

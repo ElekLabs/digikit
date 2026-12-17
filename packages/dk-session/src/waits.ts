@@ -1,6 +1,7 @@
 // One wait for every host: a Clock (a source of time and a pause), `poll` on it, `waitClock` and the stuck guard.
 // The wall clock serves hardware and the workbench; emu-clock.ts has the emulated one. No test, app or node-only imports.
 import { StallCounter } from './stall-counter.ts';
+import { errorText } from '@digi/error-text';
 
 /** Clock ms between rounds of a wait on an emulated clock: emulated time costs nothing extra. */
 export const EMULATED_POLL_MS = 100;
@@ -137,7 +138,7 @@ export async function poll<T>(
     onWait?.({ kind: 'state', what, clockMs: elapsed, wallMs: Date.now() - wallStart, ok: false });
     if (elapsed >= withinMs) {
       throw new PollTimeout(
-        `${typeof message === 'function' ? message() : message}: not seen within ${withinMs} ms of emulated time (last: ${failure ? String(failure) : JSON.stringify(value)})`,
+        `${typeof message === 'function' ? message() : message}: not seen within ${withinMs} ms of emulated time (last: ${failure ? errorText(failure) : JSON.stringify(value)})`,
       );
     }
     await clock.pause(intervalMs);

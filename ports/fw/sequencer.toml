@@ -145,13 +145,38 @@ doc = "The call of the audio-track trig builder in the vector 121 handler, once 
 [[value]]
 name = "cf.sequencer.value.pattern_ptr"
 cpu = "cf"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x4a, len = 4 }
 rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x4a, len = 4 }
+rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x500, len = 4 }
 users = ["core/services/sequencer"]
 mark = "D"
-doc = "Pointer to the live pattern. DT2 1.17 0x4316501c, DN2 1.12 0x42c5b9a0: the absolute literal in the firmware's transport start (`movea.l (ABS).l,A2`, RAM variable, found through the literal operand). Finding 194 sections 2 and 14."
+doc = "Pointer to the live pattern. DT2 1.17 0x4316501c, DN2 1.12 0x42c5b9a0: the absolute literal in the firmware's transport start (`movea.l (ABS).l,A2`, RAM variable, found through the literal operand). Syntakt 1.42 0x43bd8430: the literal of the per-track pattern load at 0x4008ce9a (`movea.l (ABS).l,A2`) in the vector 121 handler `FUN_4008c99c`. The handler also keeps the previous pattern (`previous_pattern_ptr`) and picks one for each track by its flag byte (`pattern_track_flag`). Finding 194 sections 2 and 14, finding 196 section 15."
+
+[[value]]
+name = "cf.sequencer.value.previous_pattern_ptr"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+codegen = false
+rule.dt2 = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x5d6, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x5e6, len = 4 }
+rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x54e, len = 4 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Pointer to the pattern that played before the live one: Syntakt 1.42 0x43bd8438 (the literal of the load at 0x4008cee8 in the vector 121 handler `FUN_4008c99c`, `movea.l (ABS).l,A2`), DT2 1.17 0x43165024 (0x400d8166 in `FUN_400d7b92`), DN2 1.12 0x42c5b9a8 (0x400d9fc2 in `FUN_400d99de`). Null until the first start. A track whose `pattern_track_flag` byte is positive plays it. Finding 196 section 15."
+
+[[value]]
+name = "cf.sequencer.value.pattern_track_flag"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+codegen = false
+rule.dt2 = { kind = "cf_literal", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x59c, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x5ac, len = 4 }
+rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x510, len = 4 }
+users = ["core/services/sequencer"]
+mark = "D"
+doc = "Per-track flag byte (`i8[tracks]`): the number of steps the track still plays on the previous pattern during a queued switch (positive), then 0 for one step, then -1. Syntakt 1.42 0x43bd84ae (the `lea` at 0x4008ceaa in the vector 121 handler), DT2 1.17 0x431650a8 (the `lea` at 0x400d812c), DN2 1.12 0x42c5ba2c (the `lea` at 0x400d9f88). Positive selects the previous pattern, else the live one. Finding 196 section 15."
 
 [[value]]
 name = "cf.sequencer.value.kit_ptr"
@@ -208,43 +233,47 @@ doc = "Per-track pass counter (`u32[tracks]`), bumped by `pass_wrap`. DT2 1.17 0
 [[value]]
 name = "cf.sequencer.value.track_length_offset"
 cpu = "cf"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x290, len = 2 }
 rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x290, len = 2 }
+rule.st = { kind = "cf_imm", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x7f0, len = 2 }
 users = ["core/services/sequencer"]
 mark = "D"
-doc = "Offset of the track's length (a `u16`) in its record (a number, not an address): the displacement of `mvs.w (n,A0),D4` in the per-tick handler, 0x48c on DT2 1.17 and DN2 1.12. It is the length only when the pattern mode byte is non-zero. Syntakt 1.42 has a candidate (+0x3c9, same loop at 0x4008cbf0) that is not confirmed [O]. Finding 196 section 2."
+doc = "Offset of the track's length (a `u16`) in its record (a number, not an address): the displacement of `mvs.w (n,A0),D4` in the per-tick handler, 0x48c on DT2 1.17 and DN2 1.12. It is the length only when the pattern mode byte is non-zero. Syntakt 1.42: 0x3c9 (`mvs.w (0x3c9,A3),D7` at 0x4008d18a, the displacement; odd, so read it byte-wise) [D]. Finding 196 section 2."
 
 [[value]]
 name = "cf.sequencer.value.pattern_length_offset"
 cpu = "cf"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x242, len = 4 }
 rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x242, len = 4 }
+rule.st = { kind = "cf_imm", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x80c, len = 4 }
 users = ["core/services/sequencer"]
 mark = "D"
-doc = "Offset of the pattern's length (a `u16`) from the pattern base (a number, not an address): the immediate of `move.l #n,D2` in the per-tick handler, 0x1db74 on DT2 1.17 and 0x1dd54 on DN2 1.12. It is the length of every track when the pattern mode byte is 0. Finding 196 section 2."
+doc = "Offset of the pattern's length (a `u16`) from the pattern base (a number, not an address): the immediate of `move.l #n,D2` in the per-tick handler, 0x1db74 on DT2 1.17 and 0x1dd54 on DN2 1.12 and 0x21374 on Syntakt 1.42 (`move.l #n,D1` at 0x4008d1a6). It is the length of every track when the pattern mode byte is 0. Finding 196 section 2."
 
 [[value]]
 name = "cf.sequencer.value.pattern_mode_offset"
 cpu = "cf"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x190, len = 4 }
 rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x190, len = 4 }
+rule.st = { kind = "cf_imm", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x7c6, len = 4 }
 users = ["core/services/sequencer"]
 mark = "D"
-doc = "Offset of the pattern's mode byte from the pattern base (a number, not an address): the immediate of `move.l #n,D0` before the mode load in the per-tick handler, 0x1db79 on DT2 1.17 and 0x1dd59 on DN2 1.12. Non-zero: each track has its own length. Finding 196 section 2."
+doc = "Offset of the pattern's mode byte from the pattern base (a number, not an address): the immediate of `move.l #n,D0` before the mode load in the per-tick handler, 0x1db79 on DT2 1.17 and 0x1dd59 on DN2 1.12 and 0x21379 on Syntakt 1.42 (`move.l #n,D1` at 0x4008d160; the value 1 is also special-cased for the scale, finding 196 section 15). Non-zero: each track has its own length. Finding 196 section 2."
 
 [[value]]
 name = "cf.sequencer.value.step_list_offset"
 cpu = "cf"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 codegen = false
 rule.dt2 = { kind = "cf_imm", hash = "4d212ab6420be8a7db776f2f5c8073e2", offset = 0x8bc, len = 2 }
 rule.dn2 = { kind = "cf_imm", hash = "c1bc4d6a894891839749f16afcd74723", offset = 0x8fc, len = 2 }
+rule.st = { kind = "cf_imm", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x7fe, len = 2 }
 users = ["core/services/sequencer"]
 mark = "D"
-doc = "Offset of the step-list count (a `u8`) in the track record (a number, not an address): the displacement of `move.b (n,A2),D6b` in the per-tick handler's wrap test, 0x5a4 on DT2 1.17 and DN2 1.12. A non-zero count is the number of steps before the track wraps, whatever the length fields say. Finding 196 section 5."
+doc = "Offset of the step-list count (a `u8`) in the track record (a number, not an address): the displacement of `move.b (n,A2),D6b` in the per-tick handler's wrap test, 0x5a4 on DT2 1.17 and DN2 1.12, 0x458 on Syntakt 1.42 (`move.b (0x458,A3),D7b` at 0x4008d198). A non-zero count is the number of steps before the track wraps, whatever the length fields say. Finding 196 section 5."
