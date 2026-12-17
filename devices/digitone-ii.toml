@@ -322,8 +322,8 @@ message = 0x40206cd8
 popup = 0x40207294
 # MultiChoiceWindow, the stock choice popup. Seen on the DN2 stack in the ui-demo test **[D]**.
 multi_choice = 0x40206df4
-# MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
-machine_list = 0x401df918
+# MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DN2 stack after FUNC + SRC with `dk:dev --keys` **[D]** (no VIEW_CHANGED trace on DN2 yet).
+machine_list = 0x401dfde8
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
