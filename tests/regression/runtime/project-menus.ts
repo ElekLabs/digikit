@@ -1,5 +1,5 @@
 import { type RuntimeEvent } from '@digi/dk-session';
-import { viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
+import { viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { REDRAW, SETTLE, pickSine, type Rt } from './panel-waits.ts';
 import { topChanged } from './ui.ts';
@@ -129,7 +129,7 @@ async function tapForEvent(
 
 /** The current project's slot (-1: none), the signed byte of the firmware (`current_slot_byte` of the device file). */
 async function currentSlot(rt: Rt): Promise<number> {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const at = viewStackFacts(device)?.currentSlotByte;
   if (at === undefined) throw new Error(`${device} has no current_slot_byte in [ui] of its device file`);
   return new Int8Array(await emulatorRead(rt.session)(at, 1))[0]!;
@@ -172,7 +172,7 @@ export async function loadPanelProject(
   // The load returns to the PROJECT menu over SETTINGS; the flow leaves the menus the way it found them, with NO, so the next SETTINGS opens the list alone.
   await rt.ui.wait({
     state: async () => (await rt.ui.stack())[0]?.vptr,
-    done: (top?: number) => top === viewClassOf(rt.session.options.device as Device, 'project_menu'),
+    done: (top?: number) => top === viewClassOf(rt.session.options.device, 'project_menu'),
     withinMs: 10_000,
     what: 'the load dialog closes (the PROJECT menu is on top again)',
   });
@@ -262,7 +262,7 @@ export async function copyPasteProject(rt: Rt, source: number, to: number): Prom
 const listOnTop = (rt: Rt): Promise<void> =>
   rt.ui.wait({
     state: async () => (await rt.ui.stack())[0]?.vptr,
-    done: (top?: number) => top === viewClassOf(rt.session.options.device as Device, 'project_list'),
+    done: (top?: number) => top === viewClassOf(rt.session.options.device, 'project_list'),
     withinMs: 10_000,
     what: 'the popup over the project list closes',
   });
