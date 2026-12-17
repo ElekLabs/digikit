@@ -6,18 +6,20 @@ import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // @ts-expect-error test-subset.mjs is untyped JavaScript
-import { loadProjects } from './test-subset.mjs';
-import type { Reason } from './tia/select.ts';
+import { loadProjects as untypedProjects } from './test-subset.mjs';
+import type { Reason, SelectedRun } from './tia/select.ts';
 import { isOk, shadowSelection } from './tia/shadow.ts';
+
+const loadProjects = untypedProjects as (root: string) => { name: string; targets: string[] }[];
 
 const here = resolve(fileURLToPath(import.meta.url), '../../..');
 
-const newestRecord = (root: string) => {
+const newestRecord = (root: string): { file: string; record: { deviceRuns?: SelectedRun[] } } | undefined => {
   const dir = join(root, 'out/runs/gate');
   try {
     for (const d of readdirSync(dir).toSorted().reverse()) {
       try {
-        const r = JSON.parse(readFileSync(join(dir, d, 'selection.json'), 'utf8'));
+        const r = JSON.parse(readFileSync(join(dir, d, 'selection.json'), 'utf8')) as { deviceRuns?: SelectedRun[] };
         if (r.deviceRuns?.length) return { file: join(dir, d, 'selection.json'), record: r };
       } catch {
         /* next */
@@ -59,10 +61,10 @@ const main = () => {
   const recordArg = opt('--record');
   const found =
     recordArg && recordArg !== 'none'
-      ? { file: recordArg, record: JSON.parse(readFileSync(recordArg, 'utf8')) }
+      ? { file: recordArg, record: JSON.parse(readFileSync(recordArg, 'utf8')) as { deviceRuns?: SelectedRun[] } }
       : newestRecord(root);
   // the universe of device runs is this checkout's graph; `--root` only moves the git and file reads
-  const projects: { name: string; targets: string[] }[] = loadProjects(here);
+  const projects = loadProjects(here);
   const universe = projects.flatMap((p) =>
     p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
   );
