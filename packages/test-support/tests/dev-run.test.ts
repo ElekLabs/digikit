@@ -145,7 +145,10 @@ test('the log of the call is in the report: an error that is not expected fails 
   const refusal = () => {
     let infos = 0;
     return {
-      info: async () => (infos++, { log_sink: true, safe_mode: false }) as never,
+      info: async () => {
+        infos++;
+        return { log_sink: true, safe_mode: false } as never;
+      },
       logPage: async (from: number) =>
         (infos < 2
           ? [0, 0, []]
@@ -187,8 +190,8 @@ test('a second call finds the daemon and reloads the changed module without a bo
     ['dev.reload', 'put modules/tool/test-ui-demo.dkm 10', 'reload modules/tool/test-ui-demo.dkm', 'detach'],
   );
   assert.equal(
-    readState(w.boots[0]!.runDir)!.running.modules[('modules/tool/test-ui-demo.dkm', 'modules/tool/digikit-debug.dkm')],
-    readState(w.boots[0]!.runDir)!.card.modules[('modules/tool/test-ui-demo.dkm', 'modules/tool/digikit-debug.dkm')],
+    readState(w.boots[0]!.runDir)!.running.modules['modules/tool/test-ui-demo.dkm'],
+    readState(w.boots[0]!.runDir)!.card.modules['modules/tool/test-ui-demo.dkm'],
   );
 });
 
