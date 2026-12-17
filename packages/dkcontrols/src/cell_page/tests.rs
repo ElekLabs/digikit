@@ -246,7 +246,7 @@ fn yes_no_and_page_are_the_modules_and_the_page_keys_too_by_default() {
 #[test]
 fn with_page_keys_the_own_key_cycles_and_peeks_and_others_pass() {
     let cells = eleven();
-    let mut page = CellPage::with_page_keys(1);
+    let mut page = CellPage::with_page_keys(1).unwrap();
     page.handle(&key(Control::Page(1), EventFlags::DOWN), &cells);
     assert_eq!(
         page.handle(&key(Control::Page(1), EventFlags::TAP), &cells),
@@ -282,11 +282,72 @@ fn chords_with_page_keys_match_too() {
             Control::Data(1),
         ],
         |e| {
-            let mut page = CellPage::with_page_keys(0);
+            let mut page = CellPage::with_page_keys(0).unwrap();
             awake(&mut page, &cells, 1);
             let armed = key(Control::Page(0), EventFlags::DOWN);
             page.handle(&armed, &cells);
             page.handle(e, &cells) != CellAction::Unhandled
         },
     );
+}
+
+#[test]
+fn a_turn_of_no_counts_starts_no_peek() {
+    let cells = Fake(vec![number(0, 16, 0)]);
+    let mut page = CellPage::new();
+    page.handle(&turn(0, 0), &cells);
+    assert_eq!(page.peeked(), None);
+}
+
+#[test]
+fn fewer_cells_end_a_peek_of_a_cell_that_is_gone() {
+    let mut cells = Fake((0..4).map(|_| number(0, 16, 0)).collect());
+    let mut page = CellPage::new();
+    awake(&mut page, &cells, 3);
+    page.handle(&turn(3, 1), &cells);
+    assert_eq!(page.peeked(), Some(3));
+    cells.0.truncate(2);
+    page.handle(&key(Control::Yes, EventFlags::DOWN), &cells);
+    assert_eq!(page.peeked(), None);
+}
+
+#[test]
+fn fewer_pages_end_the_peek_and_the_tick_ends_the_new_ones() {
+    let mut cells = eleven();
+    let mut page = CellPage::new();
+    page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
+    page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
+    awake(&mut page, &cells, 2);
+    assert_eq!(page.peeked(), Some(10));
+    cells.0.truncate(5);
+    page.handle(&turn(0, 1), &cells);
+    assert_eq!(page.page(), 1);
+    page.tick(VALUE_PEEK_MS);
+    assert_eq!(page.peeked(), None);
+}
+
+#[test]
+fn a_handled_left_or_right_press_takes_its_release_too() {
+    let cells = eleven();
+    let mut page = CellPage::new();
+    for control in [Control::Left, Control::Right] {
+        for bits in [0, EventFlags::TAP] {
+            assert_eq!(
+                page.handle(&key(control, bits), &cells),
+                CellAction::Consumed
+            );
+        }
+    }
+    let one = Fake(vec![number(0, 16, 0)]);
+    assert_eq!(
+        page.handle(&key(Control::Right, 0), &one),
+        CellAction::Unhandled
+    );
+}
+
+#[test]
+fn only_a_page_key_can_be_the_own_key() {
+    assert!(CellPage::with_page_keys(PAGE_KEYS - 1).is_some());
+    assert!(CellPage::with_page_keys(PAGE_KEYS).is_none());
+    assert!(CellPage::with_page_keys(255).is_none());
 }

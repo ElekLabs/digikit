@@ -39,7 +39,7 @@ mod turn_curve;
 mod turn_step;
 
 pub use cell_action::CellAction;
-pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, VALUE_PEEK_MS};
+pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, PAGE_KEYS, VALUE_PEEK_MS};
 pub use cells::{Cell, CellKind, Cells, NoCells};
 pub use char_set::{char_step, BLANK, CHAR_SET_A};
 pub use chord::Chord;
@@ -51,6 +51,8 @@ pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
+#[cfg(target_pointer_width = "32")]
+pub use focus::FOCUS_WORDS;
 pub use focus::{Focus, FOCUS_CAPACITY};
 pub use focus_error::FocusError;
 pub use key_timing::{

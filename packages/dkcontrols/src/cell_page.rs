@@ -6,6 +6,8 @@ use crate::{
 /// Cells per page: the encoders A to D.
 pub const CELLS_PER_ENCODER_PAGE: usize = 4;
 const ENCODERS: usize = 8;
+/// The parameter page keys of a device (`Control::Page` 0 to 5).
+pub const PAGE_KEYS: u8 = 6;
 /// How long the value of the cell turned last stays shown once the turning ends: the turning-ended countdown of the knob motion (finding 201: 40 settle steps, 4 s).
 /// A digikit default: the stock peek display time is **[O]**.
 pub const VALUE_PEEK_MS: u32 = 4000;
@@ -28,11 +30,13 @@ pub struct CellPage {
 }
 
 impl CellPage {
-    /// The chords this behaviour acts on (a test walks the key space against it). LEFT and RIGHT act only with more than one page of cells.
+    /// The chords this behaviour acts on (a test walks the key space against it). LEFT and RIGHT act only with more than one page of cells, a press and its release both (they travel together).
     pub const CHORDS: &'static [Chord] = &[
         Chord::new(Control::Data(0), 0, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, 0, EventFlags::DOWN),
+        Chord::new(Control::Right, 0, EventFlags::DOWN),
     ];
 
     /// The chords with the parameter page key of the page.
@@ -40,6 +44,8 @@ impl CellPage {
         Chord::new(Control::Data(0), 0, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, 0, EventFlags::DOWN),
+        Chord::new(Control::Right, 0, EventFlags::DOWN),
         Chord::new(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
         Chord::new(Control::Page(0), EventFlags::TAP, 0),
     ];
@@ -55,11 +61,15 @@ impl CellPage {
         }
     }
 
-    /// A page of cells that handles its own parameter page key `own` (0 to 5) as [`PagePeek`] does: a tap cycles, the hold peeks. Other page keys stay unhandled.
-    pub const fn with_page_keys(own: u8) -> CellPage {
+    /// A page of cells that handles its own parameter page key `own` as [`PagePeek`] does: a tap cycles, the hold peeks. Other page keys stay unhandled. `None` when
+    /// `own` is not a page key (0 to [`PAGE_KEYS`] - 1).
+    pub const fn with_page_keys(own: u8) -> Option<CellPage> {
+        if own >= PAGE_KEYS {
+            return None;
+        }
         let mut page = CellPage::new();
         page.keys = Some((PagePeek::new(), own));
-        page
+        Some(page)
     }
 
     pub fn chords(&self) -> &'static [Chord] {
@@ -99,7 +109,8 @@ impl CellPage {
         for _ in 0..self.clock.advance(elapsed_ms) {
             for (index, motion) in self.motions.iter_mut().enumerate() {
                 let ended = motion.settle();
-                if ended && self.peek == Some(self.page * CELLS_PER_ENCODER_PAGE + index) {
+                // the peeked cell is always on the page shown (a page change ends it)
+                if ended && self.peek.is_some_and(|cell| cell % CELLS_PER_ENCODER_PAGE == index) {
                     self.peek = None;
                 }
             }
@@ -107,15 +118,13 @@ impl CellPage {
     }
 
     pub fn handle(&mut self, event: &ControlEvent, cells: &dyn Cells) -> CellAction {
-        let pages = Self::pages(cells.count());
-        // cells may have gone while the page was open
-        self.page = self.page.min(pages - 1);
+        let count = cells.count();
+        let pages = Self::pages(count);
+        self.fit(count);
         match event.control() {
             Control::Data(encoder) => self.turn(usize::from(encoder), event, cells),
-            Control::Left if event.down() && pages > 1 => {
-                self.go_to(self.page.checked_sub(1), pages)
-            }
-            Control::Right if event.down() && pages > 1 => self.go_to(Some(self.page + 1), pages),
+            Control::Left if pages > 1 => self.step(event, self.page.checked_sub(1), pages),
+            Control::Right if pages > 1 => self.step(event, Some(self.page + 1), pages),
             Control::Page(key) => self.page_key(key, event),
             _ => CellAction::Unhandled,
         }
@@ -139,12 +148,30 @@ impl CellPage {
             min,
             max,
         );
-        self.peek = Some(cell);
+        if event.delta() != 0 {
+            self.peek = Some(cell);
+        }
         if value == state.value {
             CellAction::Consumed
         } else {
             CellAction::Changed { cell, value }
         }
+    }
+
+    /// The cells may have gone while the page was open: pull the page back, and the peek with it when its cell is gone.
+    fn fit(&mut self, count: usize) {
+        self.page = self.page.min(Self::pages(count) - 1);
+        if self.peek.is_some_and(|cell| cell >= count) {
+            self.peek = None;
+        }
+    }
+
+    /// A press moves the page; its release is consumed with it (a press and its release travel together).
+    fn step(&mut self, event: &ControlEvent, page: Option<usize>, pages: usize) -> CellAction {
+        if !event.down() {
+            return CellAction::Consumed;
+        }
+        self.go_to(page, pages)
     }
 
     fn go_to(&mut self, page: Option<usize>, pages: usize) -> CellAction {
