@@ -1,66 +1,101 @@
-// The decision of a device file edit by table: which edits only helpers with their own readers see (tools/nx/device-readers.mjs).
+// The decision of a device file edit by fact: which `[ui]` facts it changes, and which tests use them (tools/nx/device-readers.mjs).
 import { describe, expect, it } from 'vitest';
-import { changedTables } from '../device-tables.mjs';
-import { deviceFileReaders, readersOfTables } from '../device-readers.mjs';
+import { accessorsOf, changedUiFacts, deviceFactsOf, usesFacts } from '../device-readers.mjs';
 
-const text = (views, extra = '') => `
+const text = (views, ui = 'brain_ptr = 1', extra = '') => `
 [device]
 short = "x1"
-${extra}
 [ui]
-brain_ptr = 1
+${ui}
 [ui.views]
 ${views}
+${extra}
 [patch_sets]
 emulator = ["a"]
 `;
-const base = text('settings = 16');
-const index = { ui: ['packages/test-support/src/boot-window.ts', 'packages/test-support/src/sound-menu.ts'] };
+const base = text('settings = 16\nsound_menu = 32');
+const sources = {
+  'packages/test-support/src/boot-window.ts':
+    "export function viewStackFactsOf() { num(ui, 'brain_ptr'); }\nexport function viewClassOf() {}\n",
+  'packages/test-support/src/machine-list.ts': 'export function machineListFacts() { file.ui?.machine_list }\n',
+  'packages/test-support/src/sound-menu.ts': 'export const soundMenuFacts = () => file.ui?.sound_menu;\n',
+};
 
-describe('changedTables', () => {
-  it('names the table whose value changed, not its parents', () => {
-    expect(changedTables(base, text('settings = 17'))).toEqual(['ui.views']);
-    expect(changedTables(base, text('settings = 16\nhelp = 3'))).toEqual(['ui.views']);
+describe('changedUiFacts', () => {
+  it('names the views whose class changed, added or removed', () => {
+    expect(changedUiFacts(base, text('settings = 16\nsound_menu = 33'))).toEqual({
+      views: ['sound_menu'],
+      scalars: [],
+      subtables: [],
+    });
+    expect(changedUiFacts(base, text('settings = 16')).views).toEqual(['sound_menu']);
+    expect(changedUiFacts(base, text('settings = 16\nsound_menu = 32\nhelp = 1')).views).toEqual(['help']);
   });
-  it('puts a scalar of a table in that table, and a root key in the root', () => {
-    expect(changedTables(base, base.replace('brain_ptr = 1', 'brain_ptr = 2'))).toEqual(['ui']);
-    expect(changedTables(base, base.replace('short = "x1"', 'short = "x2"'))).toEqual(['device']);
-    expect(changedTables(base, `top = 1\n${base}`)).toEqual(['']);
+  it('names a scalar of [ui] and a table below it; machine_list is also the view machine_list', () => {
+    expect(changedUiFacts(base, base.replace('brain_ptr = 1', 'brain_ptr = 2'))).toEqual({
+      views: [],
+      scalars: ['brain_ptr'],
+      subtables: [],
+    });
+    expect(
+      changedUiFacts(base, text('settings = 16\nsound_menu = 32', 'brain_ptr = 1', '[ui.machine_list]\nvptr = 5')),
+    ).toEqual({
+      views: ['machine_list'],
+      scalars: [],
+      subtables: ['machine_list'],
+    });
   });
-  it('sees a table added or removed as one path, and a patch set edit as patch_sets', () => {
-    expect(changedTables(base, `${base}\n[ui.machine_list]\nvptr = 5\n`)).toEqual(['ui.machine_list']);
-    expect(changedTables(base, base.replace('["a"]', '["a", "b"]'))).toEqual(['patch_sets']);
+  it('is undefined for another table, a patch set, a comment, a new file or a parse error', () => {
+    expect(changedUiFacts(base, base.replace('short = "x1"', 'short = "x2"'))).toBeUndefined();
+    expect(changedUiFacts(base, base.replace('["a"]', '["b"]'))).toBeUndefined();
+    expect(changedUiFacts(base, `# note\n${base}`)).toBeUndefined();
+    expect(changedUiFacts(undefined, base)).toBeUndefined();
+    expect(changedUiFacts(base, 'not [ toml')).toBeUndefined();
   });
-  it('is empty for a comment, and undefined for a new file or a parse error', () => {
-    expect(changedTables(base, `# note\n${base}`)).toEqual([]);
-    expect(changedTables(undefined, base)).toBeUndefined();
-    expect(changedTables(base, 'not [ toml')).toBeUndefined();
+  it('is undefined when a [ui] edit comes with an edit elsewhere', () => {
+    expect(changedUiFacts(base, text('settings = 17').replace('x1', 'x2'))).toBeUndefined();
   });
 });
 
-describe('readersOfTables', () => {
-  it('gives the readers of the root when every table has them', () => {
-    expect(readersOfTables(['ui.views', 'ui'], index)).toEqual(index.ui);
+describe('accessorsOf', () => {
+  it('finds the helper by the key it names, or by the file named after the table, with its exports', () => {
+    expect(accessorsOf({ views: [], scalars: ['brain_ptr'], subtables: [] }, sources)).toEqual([
+      { file: 'packages/test-support/src/boot-window.ts', names: ['viewStackFactsOf', 'viewClassOf'] },
+    ]);
+    expect(accessorsOf({ views: [], scalars: [], subtables: ['sound_menu'] }, sources)).toEqual([
+      { file: 'packages/test-support/src/sound-menu.ts', names: ['soundMenuFacts'] },
+    ]);
   });
-  it('stays wide for a table nobody is known to read alone, an empty edit, or the root', () => {
-    expect(readersOfTables(['ui.views', 'emulator'], index)).toBeUndefined();
-    expect(readersOfTables(['chain.bus'], index)).toBeUndefined();
-    expect(readersOfTables([], index)).toBeUndefined();
-    expect(readersOfTables([''], index)).toBeUndefined();
-    expect(readersOfTables(['ui'], { ui: [] })).toBeUndefined();
-  });
-  it('stays wide when a reader is no foundation: its importers would have to run', () => {
-    expect(readersOfTables(['ui.views'], index, (f) => f.endsWith('boot-window.ts'))).toBeUndefined();
-    expect(readersOfTables(['ui.views'], index, () => true)).toEqual(index.ui);
+  it('is undefined for a fact that no helper reads', () => {
+    expect(accessorsOf({ views: [], scalars: ['nobody'], subtables: [] }, sources)).toBeUndefined();
+    expect(accessorsOf({ views: [], scalars: [], subtables: ['nothing'] }, sources)).toBeUndefined();
   });
 });
 
-describe('deviceFileReaders', () => {
-  it('narrows a [ui.views] edit and keeps a [ui.views] plus patch set edit wide', () => {
-    expect(deviceFileReaders(base, text('settings = 17'), index)).toEqual(index.ui);
-    expect(deviceFileReaders(base, text('settings = 17').replace('["a"]', '["b"]'), index)).toBeUndefined();
+describe('deviceFactsOf', () => {
+  it('has no accessors for a views edit and keeps a non-ui edit wide', () => {
+    expect(deviceFactsOf(base, text('settings = 17\nsound_menu = 32'), sources)).toEqual({
+      views: ['settings'],
+      accessors: [],
+    });
+    expect(deviceFactsOf(base, base.replace('x1', 'x2'), sources)).toBeUndefined();
   });
-  it('keeps a new file wide', () => {
-    expect(deviceFileReaders(undefined, base, index)).toBeUndefined();
+});
+
+describe('usesFacts', () => {
+  const facts = { views: ['sound_menu'], accessors: [{ file: 'a/sound-menu.ts', names: ['soundMenuFacts'] }] };
+  const file = (path, body) => ({ path, text: body });
+  it('finds a view named in a wait or a viewClassOf call anywhere in the closure', () => {
+    expect(
+      usesFacts(facts, [file('t.ts', 'x'), file('h.ts', "await ui.tap(k, { until: { view: 'sound_menu' } })")]),
+    ).toBe(true);
+    expect(usesFacts(facts, [file('h.ts', "viewClassOf(device, 'sound_menu')")])).toBe(true);
+  });
+  it('does not take another view, or the name outside a wait', () => {
+    expect(usesFacts(facts, [file('h.ts', "{ view: 'settings' }; log('sound_menu')")])).toBe(false);
+  });
+  it('finds an export of the helper used by another file, not the helper itself', () => {
+    expect(usesFacts(facts, [file('h.ts', 'soundMenuFacts(device)')])).toBe(true);
+    expect(usesFacts(facts, [file('a/sound-menu.ts', 'export const soundMenuFacts = 1')])).toBe(false);
   });
 });

@@ -49,6 +49,7 @@ import {
 } from './device-owners.mjs';
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
+import { usesFacts } from './device-readers.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 import { runShadow } from './tia/shadow.ts';
 
@@ -488,6 +489,9 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
   const deviceRunsOf = [
     ...(deviceFiles.length ? deviceRunsOfDevices(deviceRuns(affected), deviceFiles) : []),
     ...deviceRunsOfSets(deviceRuns(affected), selection.deviceSets ?? {}, projects),
+    ...Object.values(selection.deviceFactRuns ?? {})
+      .flat()
+      .filter((id) => deviceRuns(affected).includes(id)),
   ].filter((id, i, all) => all.indexOf(id) === i);
   // The breaking-path cells run on the primary device only (breakingConformance); a cell the change owns runs on every device.
   const owned = base ? ownedConformance(affected, projects, selection.changed) : [];
@@ -582,6 +586,13 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       return projectJsonChange(before, after);
     },
   });
+  // The files (path and text) of the import closure of a device test file, the closure the device keys use.
+  const closureTexts = (test) =>
+    importInputs([test]).flatMap((input) => {
+      const path = input.replace('{workspaceRoot}/', '');
+      const text = readIfExists(resolve(root, path));
+      return text === null ? [] : [{ path, text }];
+    });
   const owned = ownershipSelection(projects, {
     changed: changed.filter((f) => !area.governed.has(f)),
     importsOf: (leafIds) => new Set(leafIds.flatMap((id) => [...closureInputs(reasons, id)])),
@@ -592,6 +603,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
     portEntries: ctx.portEntries,
     deviceOf: ctx.deviceOf,
     deviceSets: ctx.deviceSets,
+    factUsers: (facts) => (test) => usesFacts(facts, closureTexts(test)),
     projectJsonOf,
     serviceClass: (name) => {
       const got = abi();
@@ -762,8 +774,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,
     );
   if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
-  for (const [dev, files] of Object.entries(selection.deviceReaders ?? {}))
-    console.log(`  device ${dev} tables read only by ${files.join(' ')}: the basic device check stands for them`);
+  for (const [dev, ids] of Object.entries(selection.deviceFactRuns ?? {}))
+    console.log(`  device ${dev} [ui] facts: the ${ids.length} device runs whose test closure uses a changed fact`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
       `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the device runs whose record declares them`,

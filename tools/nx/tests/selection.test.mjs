@@ -575,25 +575,42 @@ describe('taskListProblems on the real graph shape', () => {
   });
 });
 
-describe('an edit of tables that only helpers read', () => {
-  const edit = (change) =>
+describe('an edit of [ui] facts', () => {
+  const facts = { views: ['ui'], accessors: [] };
+  const edit = (change, factUsers) =>
     ownershipSelection(projects, {
       changed: [`devices/${DEV}.toml`],
       deviceOf: () => DEV,
       deviceSets: () => change,
+      factUsers,
     });
+  const withRuns = [
+    {
+      ...project('core/ui', 'runtime/platform/ui', ['ui']),
+      metadata: { runtimeAcceptance: [{ files: ['ui.device.test.ts', 'other.device.test.ts'] }] },
+      targets: [`test-device--ui--${DEV}`, `test-device--other--${DEV}`],
+    },
+  ];
 
-  it('selects no device and names the reader files', () => {
-    const got = edit({ readers: ['packages/test-support/src/boot-window.ts'] });
+  it('selects the device runs of the device whose test uses a changed fact, and no device', () => {
+    const got = ownershipSelection(withRuns, {
+      changed: [`devices/${DEV}.toml`],
+      deviceOf: () => DEV,
+      deviceSets: () => ({ facts }),
+      factUsers: () => (test) => test.endsWith('/ui.device.test.ts'),
+    });
     expect(got.devices).toEqual([]);
-    expect(got.deviceReaders).toEqual({ [DEV]: ['packages/test-support/src/boot-window.ts'] });
-    expect(got.tests).toEqual([]);
+    expect(got.deviceFactRuns).toEqual({ [DEV]: [`core/ui:test-device--ui--${DEV}`] });
+  });
+
+  it('is wide without a way to find the users', () => {
+    expect(edit({ facts }).devices).toEqual([DEV]);
   });
 
   it('keeps the whole device for a wide edit', () => {
-    const got = edit({ wide: true });
+    const got = edit({ wide: true }, () => () => true);
     expect(got.devices).toEqual([DEV]);
-    expect(got.deviceReaders).toEqual({});
+    expect(got.deviceFactRuns).toEqual({});
   });
 });
 
