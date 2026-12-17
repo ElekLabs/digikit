@@ -30,7 +30,7 @@ pub type DkMachinePageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const
 /// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
 pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-/// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module.
+/// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that floor, so an older machines refuses the module with the version refusal.
 pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
 
 /// `dk_machine_param_set_glyph`: Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob.

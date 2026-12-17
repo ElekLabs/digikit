@@ -555,6 +555,12 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 `mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
 
+### Fonts and stories
+
+The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
+
+The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates the data files `font_metrics.h` includes (`sdk/include/dk/ui/metrics/font_*.inc`, numbers only), the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device (`mise run dk:stories` opens it in a browser faceplate on the emulator) ([README](../tests/fixtures/modules/design-stories/README.md)). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
+
 ## Runtime interface contract
 
 `mise run runtime-abi:check -- --base origin/main` classifies how the runtime's interface to modules and services (`sdk/decl`, `runtime/core/abi.toml`) changed since a ref: `none`, `additive` or `breaking`, with a reason per declaration. Details: [packages/runtime-abi/README.md](../packages/runtime-abi/README.md).
@@ -569,7 +575,8 @@ From the repository root after [setup](#setup), with the [DN2 firmware](#firmwar
 
 ```sh
 mise run dk:menu       # the real SETTINGS > DIGIKIT menu
-mise run dk:ui-demo    # the SDK UI controls fixture
+mise run dk:stories    # the SDK component stories drawn by the firmware (design-stories viewer)
+mise run dk:ui-demo    # the SDK UI controls fixture and the firmware components
 mise run dk:module pluck  # a runtime module: its machine page (a machine) or DIGIKIT MODULES, selected on its card
 ```
 

@@ -11,6 +11,7 @@ export const RECORD_KIND = {
   ACTION: 4,
   NATIVE_PAGE: 5,
   NATIVE_PAGE_V2: 6,
+  PARAM_V2: 7,
 } as const;
 
 /** The name hash of the service that owns each record kind: a KEYS group of header table version 4 names (service, local kind). */
@@ -24,6 +25,7 @@ export const RECORD_SERVICE = {
   ACTION: 0x55408fa7,
   NATIVE_PAGE: 0x55408fa7,
   NATIVE_PAGE_V2: 0x55408fa7,
+  PARAM_V2: 0x55408fa7,
 } as const;
 
 /** The resources of a module's `uses` (`[records.resources]`). */

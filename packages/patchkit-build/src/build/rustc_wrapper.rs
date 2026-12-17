@@ -3,7 +3,9 @@
 //! Cargo folds the host triple into `-C metadata` (through `rustc -vV` and through host-kind units such as the build script of
 //! `compiler_builtins`), and rustc derives symbol hashes and the order of generated data from it. The same sources then give other
 //! object bytes on an x86_64 Linux runner than on an aarch64 Mac. The wrapper replaces `-C metadata` of a target unit with a hash of what
-//! names the unit (crate, package version, flags, the names of its dependencies), none of it a path or a host fact. `-C extra-filename`
+//! names the unit (crate, package version, flags, the names of its dependencies), none of it a path or a host fact. The debug-info level is
+//! not part of the name: the side build of `patchkit lines` asks for line tables and must give the symbols (and so the section names) of the
+//! shipped object, or none of its sections matches. `-C extra-filename`
 //! stays: cargo looks for its output by that name.
 //!
 //! `patchkit` is its own wrapper: [`wrapper_exe`] names the binary and [`ENV_FLAG`] tells it, in [`dispatch`], that cargo called it as
@@ -54,7 +56,12 @@ pub fn rewrite(args: &[String], pkg: &Package) -> Vec<String> {
         let a = args[i].as_str();
         let next = args.get(i + 1).map(String::as_str).unwrap_or("");
         match a {
-            "-C" if next.starts_with("metadata=") || next.starts_with("extra-filename=") => i += 2,
+            "-C" if ["metadata=", "extra-filename=", "debuginfo="]
+                .iter()
+                .any(|k| next.starts_with(k)) =>
+            {
+                i += 2
+            }
             "--out-dir" | "-L" | "--target" | "--emit" => i += 2,
             "--extern" => {
                 externs.push(next.split('=').next().unwrap_or(""));
@@ -63,6 +70,7 @@ pub fn rewrite(args: &[String], pkg: &Package) -> Vec<String> {
             _ if a.starts_with("-Zcodegen-backend")
                 || a.starts_with("--error-format")
                 || a.starts_with("--json")
+                || a.starts_with("-Cdebuginfo=")
                 || a.ends_with(".rs") =>
             {
                 i += 1

@@ -3,7 +3,11 @@
 // their project.json): an edit of one list re-keys that project and no other.
 export const include = {
   stock: ['dt2/**/*.test.ts'],
-  runtime: ['../../{modules,packages,runtime,services}/**/tests/**/*.device.test.ts'],
+  runtime: [
+    '../../{modules,packages,runtime,services}/**/tests/**/*.device.test.ts',
+    // the fixture modules' own device tests (the design-stories viewer)
+    '../../tests/fixtures/modules/**/tests/**/*.device.test.ts',
+  ],
   // Named sampler and DSP proofs (tests/regression/runtime/*.test.ts). Not part of `runtime`: run one by name,
   // `pnpm exec vitest run --project proofs runtime/FILE.test.ts`. New device tests live in their module (`*.device.test.ts`).
   proofs: ['runtime/**/*.test.ts'],

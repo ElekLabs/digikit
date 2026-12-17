@@ -1,6 +1,7 @@
 //! Canvas clipping and the overlay mask.
 use super::*;
 use crate::native_page::fake_firmware::*;
+use crate::native_page::invert_pixels;
 use dkrt_svc_bitmap::glyph::{Blit, Shape, Stock as GlyphStock, KIND_STATIC};
 use std::vec;
 use std::vec::Vec;
@@ -8,8 +9,7 @@ use std::vec::Vec;
 #[test]
 fn canvas_clips_and_flips_to_the_bitmap() {
     let mut clip = Clip::default();
-    let mut mask = [0u32; MASK_WORDS];
-    let mut c = Canvas::new(&mut clip, 99, false, &mut mask);
+    let mut c = Canvas::new(&mut clip, 99, None);
     c.fill_rect(10, 20, 5, 2, 1); // swapped corners
     c.fill_rect(-5, -5, 200, 100, 7); // clamps, color becomes 1
     c.fill_rect(99, 0, 120, 5, 1); // outside
@@ -112,7 +112,7 @@ impl Surface for Pixels {
         self.each(x0, y0, x1, y1, |p| *p = color != 0);
     }
     fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        self.each(x0, y0, x1, y1, |p| *p = !*p);
+        invert_pixels(x0, y0, x1, y1, |x, y| self.each(x, y, x, y, |p| *p = !*p));
     }
 }
 impl Pixels {
@@ -133,8 +133,7 @@ fn a_glyph_lands_with_its_top_left_pixel_at_the_given_place() {
     let frames = [0xe000_0000, 0xa000_0000, 0x2000_0000];
     let g = Shape::new(3, 3, KIND_STATIC, &frames, 1, &[], 0).unwrap();
     let mut px = Pixels::new(99);
-    let mut mask = [0u32; MASK_WORDS];
-    Canvas::new(&mut px, 99, false, &mut mask).glyph(&g, 0, 10, 20);
+    Canvas::new(&mut px, 99, None).glyph(&g, 0, 10, 20);
     let lit = |x: usize, y: usize| px.lit[x][y];
     // column 0 is rows 0 to 2, column 1 rows 0 and 2, column 2 row 2 (bit 31 is the top row)
     assert!(lit(10, 20) && lit(10, 21) && lit(10, 22));
@@ -150,8 +149,7 @@ fn a_glyph_is_cut_at_every_edge_of_the_canvas() {
     let g = Shape::new(4, 4, KIND_STATIC, &frames, 1, &[], 0).unwrap();
     let lit = |at: (i32, i32)| {
         let mut px = Pixels::new(99);
-        let mut mask = [0u32; MASK_WORDS];
-        Canvas::new(&mut px, 99, false, &mut mask).glyph(&g, 0, at.0, at.1);
+        Canvas::new(&mut px, 99, None).glyph(&g, 0, at.0, at.1);
         let mut v: Vec<(usize, usize)> = (0..99usize)
             .flat_map(|x| (0..HEIGHT as usize).map(move |y| (x, y)))
             .filter(|&(x, y)| px.lit[x][y])
@@ -173,8 +171,7 @@ fn a_glyph_frame_past_the_last_draws_the_last() {
     let frames = [0x8000_0000, 0x4000_0000];
     let g = Shape::new(1, 2, KIND_STATIC, &frames, 2, &[], 0).unwrap();
     let mut px = Pixels::new(99);
-    let mut mask = [0u32; MASK_WORDS];
-    Canvas::new(&mut px, 99, false, &mut mask).glyph(&g, 7, 5, 5);
+    Canvas::new(&mut px, 99, None).glyph(&g, 7, 5, 5);
     assert!(px.lit[5][6] && !px.lit[5][5]);
 }
 
@@ -185,7 +182,7 @@ fn an_overlay_glyph_marks_only_its_lit_pixels() {
     let g = Shape::new(3, 2, KIND_STATIC, &frames, 1, &[], 0).unwrap();
     let mut px = Pixels::new(99);
     let mut mask = [0u32; MASK_WORDS];
-    Canvas::new(&mut px, 99, true, &mut mask).glyph(&g, 0, 4, 10);
+    Canvas::new(&mut px, 99, Some(&mut mask)).glyph(&g, 0, 4, 10);
     let marked = |x: i32, y: i32| {
         let row = HEIGHT - 1 - y;
         mask[(x * 2 + row / 32) as usize] >> (31 - row % 32) & 1 == 1
@@ -197,8 +194,7 @@ fn an_overlay_glyph_marks_only_its_lit_pixels() {
 #[test]
 fn invert_frame_and_fonts_are_clipped_and_flipped_like_text_and_fill() {
     let mut clip = Clip::default();
-    let mut mask = [0u32; MASK_WORDS];
-    let mut c = Canvas::new(&mut clip, 99, false, &mut mask);
+    let mut c = Canvas::new(&mut clip, 99, None);
     c.invert_rect(10, 20, 5, 2); // swapped corners
     c.invert_rect(99, 0, 120, 5); // outside
     c.frame_rect(10, 10, 20, 14, 1);
@@ -230,8 +226,7 @@ fn invert_frame_and_fonts_are_clipped_and_flipped_like_text_and_fill() {
 /// Draws with `f` on a canvas of 99 x 53 and returns the lit pixels as a sorted list of (x, y), y counted from the top.
 fn drawn(f: impl FnOnce(&mut Canvas<'_, Pixels>)) -> Vec<(usize, usize)> {
     let mut px = Pixels::new(99);
-    let mut mask = [0u32; MASK_WORDS];
-    f(&mut Canvas::new(&mut px, 99, false, &mut mask));
+    f(&mut Canvas::new(&mut px, 99, None));
     (0..99usize)
         .flat_map(|x| (0..HEIGHT as usize).map(move |y| (x, y)))
         .filter(|&(x, y)| px.lit[x][y])
@@ -315,8 +310,7 @@ fn blit_is_cut_at_all_four_edges_and_ors_into_what_is_there() {
 #[test]
 fn text_and_widths_pass_the_bounded_string_and_the_font() {
     let mut clip = Clip::default();
-    let mut mask = [0u32; MASK_WORDS];
-    let mut c = Canvas::new(&mut clip, 99, false, &mut mask);
+    let mut c = Canvas::new(&mut clip, 99, None);
     assert_eq!(
         c.text_width_in(FONT_SMALL, &[b'a'; 40]),
         32 * 4,
@@ -349,8 +343,7 @@ fn text_and_widths_pass_the_bounded_string_and_the_font() {
 #[test]
 fn text_y_is_the_top_row_of_the_glyph_box_in_both_fonts() {
     let mut clip = Clip::default();
-    let mut mask = [0u32; MASK_WORDS];
-    let mut c = Canvas::new(&mut clip, 99, false, &mut mask);
+    let mut c = Canvas::new(&mut clip, 99, None);
     c.text(1, 10, b"s");
     c.text_in(2, 10, FONT_SMALL, b"s");
     c.text_in(3, 10, FONT_LARGE, b"L");
@@ -378,7 +371,7 @@ fn text_y_is_the_top_row_of_the_glyph_box_in_both_fonts() {
 fn extreme_module_coordinates_do_not_overflow() {
     let mut clip = Clip::default();
     let mut mask = [0u32; MASK_WORDS];
-    let mut c = Canvas::new(&mut clip, 99, true, &mut mask);
+    let mut c = Canvas::new(&mut clip, 99, Some(&mut mask));
     let (lo, hi) = (i32::MIN, i32::MAX);
     let cols = [u32::MAX; 2];
     for (x, y) in [(lo, lo), (lo, hi), (hi, lo), (hi, hi), (lo, 0), (0, lo)] {

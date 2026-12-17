@@ -14,6 +14,7 @@
 #include "poll.h"
 #include "screen_event.h"
 #include "std_fn.h"
+#include "view_detach.h"
 #include "view_pool.h"
 #include "view_slot.h"
 
@@ -62,12 +63,6 @@ static int32_t mv_route(uint32_t cookie, uint32_t code, uint32_t flags)
 static void mv_detached(uint32_t slot)
 {
     ui_views_gone(&g_views, slot);
-}
-
-/* The view left the stack: the sweep ran the detach callback. */
-static void inv_view_detached(const uint32_t *any)
-{
-    mv_detached(any[0]);
 }
 
 /* Our own vtable: the View vtable (the vptr the constructor stored) copied, slot 2 (key) and 4 (draw) replaced. Slot 0 stays View's complete
@@ -119,8 +114,7 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     own_encoder_vtable(obj);
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;
     ((View *)obj)->opaque = overlay ? 0 : 1; /* before the push: the push runs the relayout */
-    fn f = ui_make_fn(slot, 0, inv_view_detached);
-    ((void (*)(uint8_t *, fn *))vtable(obj)[VT_DETACH_ADD])(obj, &f);
+    ui_view_on_detach(obj, slot, mv_detached);
     return ui_push_shared(blk) ? (uint32_t)obj : 0;
 }
 

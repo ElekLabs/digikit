@@ -12,6 +12,24 @@ const outDir = () => path.resolve(repoRoot(), process.env.DIGI_COVERAGE_OUT ?? '
 /** `schema` of a raw file; the reader is tools/devtools/coverage/raw.ts (this file is a test-side input, so it imports nothing from there). */
 const RAW_SCHEMA = 'dk.coverage-raw/1';
 
+/**
+ * The plan file in a run directory that made the image `sha` (`*.plan.json` whose `output.syx_sha256` is it), if the directory still has it. A run directory
+ * is reused or removed after its session, so the plan is copied beside the raw files while it exists: the report makes the runtime's line table from it.
+ */
+export function planOfImage(runDir: string | undefined, sha: string): string | undefined {
+  if (!runDir || !fs.existsSync(runDir)) return undefined;
+  for (const name of fs.readdirSync(runDir).filter((n) => n.endsWith('.plan.json'))) {
+    const file = path.join(runDir, name);
+    try {
+      const plan = JSON.parse(fs.readFileSync(file, 'utf8')) as { output?: { syx_sha256?: string } };
+      if (plan.output?.syx_sha256 === sha) return file;
+    } catch {
+      // a file being written, or not a plan: not this image's
+    }
+  }
+  return undefined;
+}
+
 /** What `coverage.dump` returned (`EmuClient.coverageDump`). */
 interface Dump {
   generation: number;
@@ -141,6 +159,13 @@ export function coverageRecorder(device: Device) {
         const tmp = path.join(dir, `${shipCopy}.${process.pid}`);
         fs.writeFileSync(tmp, maps.ship);
         fs.renameSync(tmp, path.join(dir, shipCopy));
+      }
+      const planCopy = `ship-${image.slice(0, 8)}.plan.json`;
+      const plan = fs.existsSync(path.join(dir, planCopy)) ? undefined : planOfImage(session.runDir, image);
+      if (plan) {
+        const tmp = path.join(dir, `${planCopy}.${process.pid}`);
+        fs.copyFileSync(plan, tmp);
+        fs.renameSync(tmp, path.join(dir, planCopy));
       }
       const name = test.currentTestName ?? `case-${++cases}`;
       const file = path.basename(test.testPath ?? 'run', '.device.test.ts');

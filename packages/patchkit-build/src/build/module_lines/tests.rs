@@ -25,3 +25,10 @@ fn a_device_gets_the_objects_that_are_not_restricted_away_from_it() {
     );
     assert_eq!(paths(None).len(), 2);
 }
+
+#[test]
+fn a_table_with_no_reproduced_section_is_an_error_not_an_empty_table() {
+    assert!(reproduced("core/services/demo", 0, 5).is_err());
+    assert!(reproduced("core/services/demo", 3, 5).is_ok());
+    assert!(reproduced("core/services/demo", 0, 0).is_ok());
+}

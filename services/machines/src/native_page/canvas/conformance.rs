@@ -1,91 +1,20 @@
-//! The canvas contract on the machine page provider: the cases of sdk/tests/canvas/cases.txt (calls, exact pixels), through the page `Canvas` over a fake of the firmware's drawing
+//! The canvas contract on the machine page provider: the cases of sdk/tests/canvas/canvas.contract.test.txt (calls, exact pixels), through the page `Canvas` over a fake of the firmware's drawing
 //! calls that keeps the pixels. The tool-screen provider runs the same file (runtime/platform/ui/host/tests/canvas_conformance.rs).
-use super::{Canvas, HEIGHT, MASK_WORDS};
-use crate::native_page::{CCanvas, Surface, FONT_LARGE};
+use super::{Canvas, HEIGHT};
+use crate::native_page::{invert_pixels, CCanvas, Surface, FONT_LARGE};
 use dkrt_svc_bitmap::glyph::{Blit, Shape, Stock as GlyphStock, KIND_STATIC};
 use std::ffi::{c_int, CString};
+use std::format;
 use std::string::String;
 use std::vec::Vec;
-use std::{format, vec};
 
 #[path = "../../../../../sdk/tests/canvas/cases.rs"]
 mod cases;
 use cases::{cases, hex, int, Case, WIDTH};
 
-/// The firmware side, rows counted from the bottom as it counts them; the fake font and its cutting are those of the cases file.
-struct Pixels {
-    lit: Vec<Vec<bool>>, // [x][row from the top]
-}
-impl Pixels {
-    fn new() -> Self {
-        Pixels {
-            lit: vec![vec![false; HEIGHT as usize]; WIDTH],
-        }
-    }
-    fn set(&mut self, x: i32, from_bottom: i32, v: bool) {
-        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT).contains(&from_bottom) {
-            self.lit[x as usize][(HEIGHT - 1 - from_bottom) as usize] = v;
-        }
-    }
-    fn text_of(&mut self, x: i32, y: i32, text: &[u8], (h, boxw, adv): (i32, i32, i32)) {
-        for i in 0..text.len() as i32 {
-            let at = x + adv * i;
-            if at < 0 || at + boxw > WIDTH as i32 {
-                continue;
-            }
-            for r in 0..h {
-                for c in 0..boxw {
-                    self.set(at + c, y + r, true);
-                }
-            }
-        }
-    }
-    fn each(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, f: impl Fn(bool) -> bool) {
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                if (0..WIDTH as i32).contains(&x) && (0..HEIGHT).contains(&y) {
-                    let p = &mut self.lit[x as usize][(HEIGHT - 1 - y) as usize];
-                    *p = f(*p);
-                }
-            }
-        }
-    }
-}
-impl GlyphStock for Pixels {
-    fn blit(&mut self, b: &Blit<'_>) {
-        for (i, (col, mask)) in b.columns.iter().zip(b.mask).enumerate() {
-            for k in 0..32 {
-                if mask >> (31 - k) & 1 != 0 {
-                    self.set(b.x + i as i32, b.y + k, col >> (31 - k) & 1 != 0);
-                }
-            }
-        }
-    }
-}
-impl Surface for Pixels {
-    fn text(&mut self, x: i32, y: i32, text: &[u8]) {
-        self.text_of(x, y, text, (6, 4, 5));
-    }
-    fn text_large(&mut self, x: i32, y: i32, text: &[u8]) {
-        self.text_of(x, y, text, (15, 7, 8));
-    }
-    fn box_height(&mut self, font: u32) -> i32 {
-        if font == FONT_LARGE {
-            15
-        } else {
-            6
-        }
-    }
-    fn text_width(&mut self, font: u32, text: &[u8]) -> i32 {
-        text.len() as i32 * if font == FONT_LARGE { 8 } else { 5 }
-    }
-    fn fill_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-        self.each(x0, y0, x1, y1, |_| color != 0);
-    }
-    fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        self.each(x0, y0, x1, y1, |p| !p);
-    }
-}
+#[path = "../../../../../sdk/tests/canvas/pixels.rs"]
+mod pixels;
+use pixels::Pixels;
 
 fn font(s: &str) -> u32 {
     if s == "large" {
@@ -205,9 +134,8 @@ impl Target for ViaC {
 /// image, which only the ColdFire has).
 fn run(case: &Case) -> Result<Vec<String>, String> {
     let mut px = Pixels::new();
-    let mut mask = [0u32; MASK_WORDS];
     {
-        let mut c = Canvas::new(&mut px, WIDTH as u32, false, &mut mask);
+        let mut c = Canvas::new(&mut px, WIDTH as u32, None);
         if case.ops.iter().any(|op| op[0] == "sub") {
             let root = CCanvas::new(&mut c);
             unsafe { sd_begin(root.as_ptr()) };

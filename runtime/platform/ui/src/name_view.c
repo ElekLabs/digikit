@@ -10,6 +10,7 @@
 #include "label.h"
 #include "name_view.h"
 #include "owner_unload.h"
+#include "view_detach.h"
 #include "defer_queue.h"
 #include "poll.h"
 #include "screen_event.h"
@@ -34,9 +35,9 @@ static void inv_name_done(const uint32_t *any, const uint32_t *str, int number)
 }
 
 /* Any way of closing ends the input (NO has no done). */
-static void inv_name_detached(const uint32_t *any)
+static void name_gone(uint32_t serial)
 {
-    ui_text_gone(&g_text, any[0]);
+    ui_text_gone(&g_text, serial);
 }
 
 /* NameView(this, prompt, initial, number 0, maxlen, show_number 0, number_fmt "", done) in a make_shared block, pushed as the dialogs are. 0 when shown. */
@@ -63,8 +64,7 @@ static int32_t fwt_push(void *fw, const dk_ui_text_input_desc *d, const char *in
     dk_fw_string_std_string_dtor(&fmt);
     dk_fw_string_std_string_dtor(&start);
     dk_fw_string_std_string_dtor(&prompt);
-    fn gone = ui_make_fn(serial, 0, inv_name_detached);
-    ((void (*)(uint8_t *, fn *))vtable(obj)[VT_DETACH_ADD])(obj, &gone);
+    ui_view_on_detach(obj, serial, name_gone);
     return ui_push_shared(blk) ? 0 : DK_E_NOMEM;
 }
 
