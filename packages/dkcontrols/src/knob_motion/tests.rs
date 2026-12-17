@@ -43,14 +43,19 @@ struct Rig {
     knob: KnobMotion,
     curve: TurnCurve,
     value: i32,
+    /// The block clock reading of the rig.
+    now: u32,
 }
 
 impl Rig {
     fn new(curve: TurnCurve) -> Rig {
+        let mut knob = KnobMotion::new();
+        knob.settle_to(0); // the clock starts at the first reading
         Rig {
-            knob: KnobMotion::new(),
+            knob,
             curve,
             value: 0,
+            now: 0,
         }
     }
 
@@ -62,7 +67,7 @@ impl Rig {
     fn turn_by(&mut self, counts: i32, coarse: bool) -> i32 {
         let next = self
             .knob
-            .turn(&self.curve, counts, coarse, self.value, MIN, MAX);
+            .turn(0, &self.curve, counts, coarse, self.value, MIN, MAX);
         let moved = next - self.value;
         self.value = next;
         moved
@@ -77,10 +82,10 @@ impl Rig {
         moved
     }
 
+    /// `n` settle periods of 100 ms pass.
     fn ticks(&mut self, n: u32) {
-        for _ in 0..n {
-            self.knob.settle();
-        }
+        self.now += n * SETTLE_BLOCKS;
+        self.knob.settle_to(self.now);
     }
 
     /// Drain the dead zone with one event that opens the bucket (24) and leaves the filter state clean.
@@ -213,7 +218,7 @@ fn the_velocity_decay_truncates_toward_zero() {
     r.knob.velocity = -5;
     let mut seen = [0; 4];
     for v in seen.iter_mut() {
-        r.knob.settle();
+        r.ticks(1);
         *v = r.knob.velocity();
     }
     assert_eq!(seen, [-3, -2, -1, 0]);
@@ -290,14 +295,14 @@ fn a_value_outside_the_range_comes_back_in_on_a_step() {
     let mut r = Rig::new(B).open(8);
     // the stock setter adds, then saturates to the row's range: the word 0x4000 against 0 ..= 15 units comes back to 15
     r.value = 0x4000;
-    let next = r.knob.turn(&B, 3, false, r.value, 0, 15 << 8);
+    let next = r.knob.turn(0, &B, 3, false, r.value, 0, 15 << 8);
     assert_eq!(next, 15 << 8);
 }
 
 #[test]
 fn no_counts_and_a_part_step_leave_the_word_as_it_is() {
     let mut k = KnobMotion::new();
-    assert_eq!(k.turn(&B, 0, false, 0x0180, 0, 15 << 8), 0x0180);
+    assert_eq!(k.turn(0, &B, 0, false, 0x0180, 0, 15 << 8), 0x0180);
     assert_eq!(k.stamp(), 0);
     // a fractional word steps by whole units from its raw value (a CC or LFO set 1.5)
     let mut r = Rig::new(B).open(8);
@@ -305,8 +310,8 @@ fn no_counts_and_a_part_step_leave_the_word_as_it_is() {
     assert_eq!(r.turn(3), 256);
     assert_eq!(r.value, 0x0280);
     // the value is a whole i32: it is not cut to a halfword
-    assert_eq!(k.turn(&B, 0, false, -0x0200, -5 << 8, 5 << 8), -0x0200);
-    assert_eq!(k.turn(&B, 0, false, 100_000, 0, 200_000), 100_000);
+    assert_eq!(k.turn(0, &B, 0, false, -0x0200, -5 << 8, 5 << 8), -0x0200);
+    assert_eq!(k.turn(0, &B, 0, false, 100_000, 0, 200_000), 100_000);
 }
 
 #[test]
@@ -314,11 +319,14 @@ fn every_turn_arms_the_countdown_and_it_ends_after_forty_ticks() {
     let mut r = Rig::new(B);
     r.turn(1); // swallowed, still a turn
     assert_eq!(r.knob.stamp(), 40);
-    for _ in 0..39 {
-        assert!(!r.knob.settle());
-    }
-    assert!(r.knob.settle());
-    assert!(!r.knob.settle());
+    r.ticks(39);
+    assert_eq!(r.knob.stamp(), 1);
+    assert!(r.knob.turning(r.now));
+    r.ticks(1);
+    assert_eq!(r.knob.stamp(), 0);
+    assert!(!r.knob.turning(r.now));
+    r.ticks(1);
+    assert_eq!(r.knob.stamp(), 0);
     // a new turn restarts it
     r.turn(1);
     r.ticks(10);
@@ -327,8 +335,8 @@ fn every_turn_arms_the_countdown_and_it_ends_after_forty_ticks() {
 }
 
 #[test]
-fn settle_is_false_at_rest() {
-    assert!(!KnobMotion::new().settle());
+fn a_knob_at_rest_is_not_turning() {
+    assert!(!KnobMotion::new().turning(1_000_000));
 }
 
 #[test]
@@ -340,7 +348,113 @@ fn the_placeholder_steps_a_unit_a_count_once_the_dead_zone_is_past() {
 #[test]
 fn a_digikit_feel_steps_from_rest_and_a_stock_feel_still_swallows() {
     let mut detent = KnobMotion::new();
-    assert_eq!(detent.turn(&TurnCurve::detent(), 1, false, 3, 0, 16), 4);
+    assert_eq!(detent.turn(0, &TurnCurve::detent(), 1, false, 3, 0, 16), 4);
     let mut stock = KnobMotion::new();
-    assert_eq!(stock.turn(&TurnCurve::placeholder(), 1, false, 3, 0, 4096), 3);
+    assert_eq!(stock.turn(0, &TurnCurve::placeholder(), 1, false, 3, 0, 4096), 3);
+}
+
+/// The stock timing is unchanged by moving the time into the knob: one timeline of events at block clock readings, with what each does as the old per-100 ms settle ticks
+/// gave it (the numbers come from that code, a settle call per whole 100 ms of the readings). Each row: the change of the value, the velocity, the bucket and the residue after.
+#[test]
+fn the_stock_timeline_gives_the_numbers_of_the_settle_tick_it_replaced() {
+    type Row = (i32, i32, i32, i32);
+    const EVENTS: [(u32, i32); 14] = [
+        (0, 8),
+        (10, 12),
+        (40, 12),
+        (160, 12),
+        (170, 12),
+        (175, 12),
+        (460, 6),
+        (470, 6),
+        (480, 12),
+        (900, 3),
+        (1000, 3),
+        (1010, 3),
+        (6000, 12),
+        (6001, 12),
+    ];
+    let cases: [(TurnCurve, [Row; 14]); 3] = [
+        (
+            B,
+            [
+                (0, 0, 24, 0),
+                (1024, 1, 24, 0),
+                (1024, 2, 24, 0),
+                (0, 1, 0, 0),
+                (1024, 2, 0, 0),
+                (2048, 3, 0, 0),
+                (512, 1, 2, 0),
+                (512, 1, 2, 0),
+                (1024, 2, 2, 0),
+                (256, 0, 5, 0),
+                (256, 0, 5, 0),
+                (256, 0, 5, 0),
+                (0, 0, 3, 0),
+                (1024, 1, 3, 0),
+            ],
+        ),
+        (
+            D,
+            [
+                (0, 0, 24, 0),
+                (512, 0, 72, 0),
+                (0, 0, 36, 0),
+                (0, 0, 1, 0),
+                (512, 0, 49, 0),
+                (0, 0, 13, 0),
+                (256, 0, 63, 0),
+                (0, 0, 45, 0),
+                (0, 0, 9, 0),
+                (0, 0, 12, 3),
+                (256, 0, 60, 0),
+                (0, 0, 51, 0),
+                (0, 0, 15, 0),
+                (512, 0, 63, 0),
+            ],
+        ),
+        (
+            X3,
+            [
+                (0, 0, 24, 0),
+                (3, 0, 72, 0),
+                (0, 0, 36, 0),
+                (0, 0, 1, 0),
+                (3, 0, 49, 0),
+                (0, 0, 13, 0),
+                (1, 0, 63, 0),
+                (0, 0, 45, 0),
+                (0, 0, 9, 0),
+                (0, 0, 12, 3),
+                (1, 0, 60, 0),
+                (0, 0, 51, 0),
+                (0, 0, 15, 0),
+                (3, 0, 63, 0),
+            ],
+        ),
+    ];
+    for (curve, expected) in cases {
+        let mut knob = KnobMotion::new();
+        let mut value = 0;
+        for ((now, counts), want) in EVENTS.into_iter().zip(expected) {
+            let next = knob.turn(now, &curve, counts, false, value, MIN, MAX);
+            let got = (next - value, knob.velocity(), knob.bucket(), knob.residue());
+            assert_eq!(got, want, "at {now} with {counts} counts");
+            value = next;
+        }
+    }
+}
+
+#[test]
+fn a_long_pause_or_a_wrapped_reading_settles_a_knob_fully_and_restarts_its_periods() {
+    let mut r = Rig::new(B).open(8);
+    r.run(&[12, 12, 12]);
+    assert_ne!(r.knob.velocity(), 0);
+    // a reading far past the turn (or behind it, which a wrapping difference cannot tell): everything settled, the periods counted from this reading
+    r.now = r.now.wrapping_add(u32::MAX / 2);
+    r.knob.settle_to(r.now);
+    assert_eq!((r.knob.velocity(), r.knob.stamp(), r.knob.bucket()), (0, 0, 48));
+    r.turn(1);
+    r.ticks(40);
+    assert_eq!(r.knob.stamp(), 0);
 }

@@ -102,19 +102,19 @@ impl ListCursor {
     }
 
     /// The level encoder: `counts` through the knob motion, which turns the selected row within `0 ..= count - 1`.
-    fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
+    fn turn(&mut self, now: u32, counts: i32, coarse: bool) -> ListAction {
         if self.count == 0 {
             return ListAction::Consumed;
         }
         let max = self.count as i32 - 1;
         let row = self
             .motion
-            .turn(&self.curve, counts, coarse, self.selected as i32, 0, max);
+            .turn(now, &self.curve, counts, coarse, self.selected as i32, 0, max);
         self.finish(row as usize)
     }
 
-    /// Apply one event.
-    pub fn handle(&mut self, event: &ControlEvent) -> ListAction {
+    /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
+    pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
         match event.control() {
             Control::Up | Control::Down if event.down() => {
                 let rows = if event.func() { self.visible } else { 1 };
@@ -144,7 +144,7 @@ impl ListCursor {
             Control::EncoderClick(_) => ListAction::Consumed,
             Control::Level => {
                 // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
-                self.turn(event.delta(), event.pushed())
+                self.turn(now, event.delta(), event.pushed())
             }
             _ => ListAction::Unhandled,
         }

@@ -10,11 +10,19 @@ const BUCKET_CHARGE: i32 = 48;
 const BUCKET_DRAIN: i32 = 3;
 /// The settle calls the turning-ended countdown runs for after a turn (40 of 100 ms, as the stock stamp: 4 s).
 const STAMP_TURN: u32 = 40;
+/// The blocks of the block clock (`dk_time_blocks`, 1500 a second) in one settle period of 100 ms: the stock cadence of finding 201.
+pub const SETTLE_BLOCKS: u32 = 150;
+/// The most settle periods one reading runs: after this many the velocity is 0, the bucket full and the countdown over, so a longer pause (or a wrapped reading, which cannot be told
+/// from one) settles no further.
+const SETTLE_CAP: u32 = 64;
 
-/// The turning state of one knob, the stock encoder filter (finding 201): what the next turn needs of the ones before it. The owner of every per-knob field; a turn
-/// and a settle tick are methods on it.
+/// The turning state of one knob, the stock encoder filter (finding 201): what the next turn needs of the ones before it. The owner of every per-knob field, and of its time: a
+/// turn takes the block clock reading `now` (`dk_time_blocks`, wrapping) and first runs the 100 ms settle periods that passed since the reading it last saw, so no caller ticks it.
+/// The first reading only starts the clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnobMotion {
+    /// The reading the settle periods are counted from, a whole number of periods behind the last one seen.
+    at: Option<u32>,
     stamp: u32,
     touch: u32,
     velocity: i32,
@@ -26,6 +34,7 @@ impl KnobMotion {
     /// A knob at rest, in the bucket the stock state starts in (48).
     pub const fn new() -> KnobMotion {
         KnobMotion {
+            at: None,
             stamp: 0,
             touch: 0,
             velocity: 0,
@@ -34,7 +43,7 @@ impl KnobMotion {
         }
     }
 
-    /// Turning-ended countdown (settle calls left), 0 at rest.
+    /// Turning-ended countdown (settle periods left, as of the last turn), 0 at rest.
     pub const fn stamp(&self) -> u32 {
         self.stamp
     }
@@ -44,7 +53,7 @@ impl KnobMotion {
         self.touch
     }
 
-    /// The speed ratchet: a multiplier of the steps, raised by fast turns and decayed by every settle tick.
+    /// The speed ratchet: a multiplier of the steps, raised by fast turns and decayed by every settle period.
     pub const fn velocity(&self) -> i32 {
         self.velocity
     }
@@ -54,7 +63,7 @@ impl KnobMotion {
         self.residue
     }
 
-    /// The lockout bucket: events emit at 24 or below, a step on a locking row adds 48, each settle tick adds 1 below 48.
+    /// The lockout bucket: events emit at 24 or below, a step on a locking row adds 48, each settle period adds 1 below 48.
     pub const fn bucket(&self) -> i32 {
         self.bucket
     }
@@ -63,6 +72,7 @@ impl KnobMotion {
     /// that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is. The step is added to the stored word as it is (a fraction a CC or LFO set stays).
     pub fn turn(
         &mut self,
+        now: u32,
         curve: &TurnCurve,
         counts: i32,
         coarse: bool,
@@ -70,6 +80,7 @@ impl KnobMotion {
         min: i32,
         max: i32,
     ) -> i32 {
+        self.settle_to(now);
         let word = value;
         if counts == 0 {
             return word;
@@ -131,18 +142,36 @@ impl KnobMotion {
         words.saturating_mul(curve.word_scale())
     }
 
-    /// One 100 ms tick: the velocity decays by 2/3 (truncating), the bucket refills by 1 up to 48, and the turning-ended countdown runs; `true` when the countdown
-    /// reaches 0 on this call.
-    pub fn settle(&mut self) -> bool {
+    /// Whether the turning-ended countdown of the last turn still runs at the reading `now`, without settling: the value peek of a cell shows for as long.
+    pub fn turning(&self, now: u32) -> bool {
+        let periods = self.at.map_or(0, |at| now.wrapping_sub(at) / SETTLE_BLOCKS);
+        self.stamp > periods
+    }
+
+    /// Run the settle periods between the last reading and `now`: the velocity decays by 2/3 (truncating), the bucket refills by 1 up to 48 and the turning-ended countdown runs
+    /// down, once per whole 100 ms. The first reading only starts the clock.
+    fn settle_to(&mut self, now: u32) {
+        let Some(at) = self.at else {
+            self.at = Some(now);
+            return;
+        };
+        let periods = now.wrapping_sub(at) / SETTLE_BLOCKS;
+        for _ in 0..periods.min(SETTLE_CAP) {
+            self.settle();
+        }
+        self.at = Some(if periods > SETTLE_CAP {
+            now
+        } else {
+            at.wrapping_add(periods * SETTLE_BLOCKS)
+        });
+    }
+
+    fn settle(&mut self) {
         self.velocity = self.velocity.saturating_mul(2) / 3;
         if self.bucket < BUCKET_REST {
             self.bucket += 1;
         }
-        if self.stamp == 0 {
-            return false;
-        }
-        self.stamp -= 1;
-        self.stamp == 0
+        self.stamp = self.stamp.saturating_sub(1);
     }
 }
 

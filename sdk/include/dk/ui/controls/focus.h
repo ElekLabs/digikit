@@ -52,7 +52,7 @@ enum { DK_FOCUS_NONE = -1 };
 
 /** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, the one
     size, generated into <dk/ui/controls/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`)
-    and the view it pushes chords to: 4 + 4 + 496 = 504 bytes on ColdFire. */
+    and the view it pushes chords to: 4 + 4 + 596 = 604 bytes on ColdFire. */
 typedef struct dk_focus {
     uint16_t size;                  /**< bytes of this struct, written by `dk_focus_init` */
     uint16_t version;               /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
@@ -97,7 +97,7 @@ typedef struct dk_cell {
     uint32_t
         feel; /**< a `DK_ROW_*` role or a `DK_FEEL_*`; any other value faults. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_DETENT` or
                    a role): that choice is the module's, made in `cell`, not state of the component. A cell whose range (`max - min`, above 0) is smaller than one step of its feel's unit (a `DK_ROW_*` role steps 256, so
-                   0 to 15 would jump to the end on the first detent) faults in `dk_focus_route` (the Rust `CellAction::BadRange`, state untouched) */
+                   0 to 15 would jump to the end on the first detent) faults in `dk_focus_add_cells` for the cells there are then, and in `dk_focus_route` for a range that changed since (the Rust `CellAction::BadRange`, state untouched) */
 } dk_cell;
 
 /** The cells of a parameter page, read on every event: nothing of them is copied, so the count and the kinds may change while the page is open. */
@@ -180,9 +180,11 @@ dk_component dk_focus_add_text(dk_focus *focus, const uint8_t *initial, uint32_t
 dk_component dk_focus_add_panel(dk_focus *focus, uint32_t has_left, uint32_t has_right);
 /** Declare a track toggle of `pages` pages (at least 1). Faults when full. */
 dk_component dk_focus_add_toggle(dk_focus *focus, uint32_t pages);
-/** Declare a parameter page of cells (the cells come with each `dk_focus_route`). With `own_page_key` below `DK_FOCUS_PAGE_KEYS` the page also handles its parameter page key (tap cycles, hold peeks);
-    `DK_FOCUS_NO_PAGE_KEY` leaves the parameter page keys to the view pool, which closes the page and passes them on. Faults when full or when `own_page_key` is above `DK_FOCUS_NO_PAGE_KEY`. */
-dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key);
+/** Declare a parameter page of cells (the cells come with each `dk_focus_route` too). The ranges of the `cells` there are now are checked here: a cell whose range (`max - min`, above 0) is smaller
+    than one step of its feel's unit faults now, with its index in the log (the Rust `FocusError::BadCell`), and not at the first turn of its knob. With `own_page_key` below `DK_FOCUS_PAGE_KEYS` the page
+    also handles its parameter page key (tap cycles, hold peeks); `DK_FOCUS_NO_PAGE_KEY` leaves the parameter page keys to the view pool, which closes the page and passes them on. Faults when
+    full, when a cell is bad, when `cells` is NULL or when `own_page_key` is above `DK_FOCUS_NO_PAGE_KEY`; the focus is then as it was. */
+dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key, const dk_cells *cells);
 
 /** Give `component` the focus (pushes its chords). Faults when it is not one of the focus's. */
 void dk_focus_set(dk_focus *focus, dk_component component);
@@ -193,15 +195,11 @@ dk_component dk_focus_previous(dk_focus *focus);
 /** The component with the focus, or `DK_FOCUS_NONE` when the focus is empty. */
 dk_component dk_focus_focused(const dk_focus *focus);
 /** Step 1 of the routing order: offer `event` to the focused component. `cells` is read only by a cells component (NULL otherwise; a NULL with a focused cells component faults);
-    `seed` feeds a text field's random name (the block clock is fine). Fills `out` on every call; `out->handled` is 0 when the module's own handler is next. */
+    `seed` feeds a text field's random name (the block clock is fine). The glue reads the block clock `dk_time_blocks()` (<dk/core/time.h>) itself: the knob motions settle from the difference of two readings (the Rust behaviours take `now`), so a module passes no time and calls no tick. Fills `out` on every call; `out->handled` is 0 when the module's own handler is next. */
 void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_cells *cells,
                     uint32_t seed, dk_route *out);
 
-/** The block clock reading `dk_time_blocks()` (<dk/core/time.h>): the focus keeps the last reading and does the difference and the conversion itself, so no module does. The first
-    call only starts the clock; call it from the view's tick. Ends the value peek of a cells component once its turning has ended. */
-void dk_focus_tick(dk_focus *focus, uint32_t now_blocks);
-
-/** The cell the cells component shows its value for instead of its label, or -1 for none, for the `count` cells there are now (-1 when its cell is gone, even with no event since). */
+/** The cell the cells component shows its value for instead of its label, or -1 for none, for the `count` cells there are now (-1 when its cell is gone, or when the turning of it ended: the glue reads the block clock itself). */
 int32_t dk_focus_peeked_cell(const dk_focus *focus, dk_component component, uint32_t count);
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). */
 uint32_t dk_focus_cells_page(const dk_focus *focus, dk_component component, uint32_t count);

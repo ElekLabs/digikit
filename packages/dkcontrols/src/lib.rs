@@ -3,7 +3,6 @@
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
-mod block_clock;
 mod cell_action;
 mod cell_page;
 mod cells;
@@ -31,7 +30,6 @@ mod panel_action;
 mod panel_side;
 mod peek_action;
 mod route_result;
-mod settle_clock;
 mod side_panel;
 mod text_action;
 mod text_field;
@@ -41,7 +39,6 @@ mod turn_curve;
 mod turn_step;
 mod value_unit;
 
-pub use block_clock::BlockClock;
 pub use cell_action::CellAction;
 pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, PAGE_KEYS, VALUE_PEEK_MS};
 pub use cells::{Cell, CellKind, Cells, NoCells};
@@ -62,7 +59,7 @@ pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
     REPEAT_INTERVAL_TICKS,
 };
-pub use knob_motion::KnobMotion;
+pub use knob_motion::{KnobMotion, SETTLE_BLOCKS};
 pub use list_action::ListAction;
 pub use list_cursor::ListCursor;
 pub use page_peek::PagePeek;
@@ -70,7 +67,6 @@ pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
 pub use route_result::RouteResult;
-pub use settle_clock::{SettleClock, SETTLE_PERIOD_MS};
 pub use side_panel::SidePanel;
 pub use text_action::TextAction;
 pub use text_field::TextField;

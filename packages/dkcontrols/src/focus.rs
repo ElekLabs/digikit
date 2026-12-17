@@ -1,5 +1,5 @@
 use crate::{
-    BlockClock, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent,
+    CellPage, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent,
     FocusError, RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
 };
 
@@ -12,7 +12,7 @@ pub const FOCUS_TEXTS: usize = 1;
 /// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on a 32-bit target, where the module's state lives (a 64-bit host
 /// has wider fields). This is the one place the number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and
 /// builds this crate for wasm32 (CI has the target), where the assert below checks it against the real layout.
-pub const FOCUS_WORDS: usize = 124;
+pub const FOCUS_WORDS: usize = 149;
 
 // A change to the size of `Focus` stops the 32-bit build until this number follows it (and the generated header with it).
 #[cfg(target_pointer_width = "32")]
@@ -20,8 +20,8 @@ const _: () = assert!(
     core::mem::size_of::<Focus>() == FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
 );
 
-/// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components, the focus, who took each held
-/// key, and the clock of its components; the module reads the state it needs through [`get`](Focus::get) and acts on the actions [`route`](Focus::route) returns. Fixed
+/// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components, the focus and who took each held
+/// key; the module reads the state it needs through [`get`](Focus::get) and acts on the actions [`route`](Focus::route) returns. Fixed
 /// capacity (`N` components, `T` text fields), no allocation.
 ///
 /// Push, not pull: every verb that changes which component has the focus pushes that component's [chords](Chord) to the [`ChordSink`] (the view pool's copy), so the pool
@@ -34,7 +34,6 @@ pub struct Focus<const N: usize = FOCUS_CAPACITY, const T: usize = FOCUS_TEXTS> 
     focused: usize,
     /// Per held key: the component that took its press, as its index + 1 (0 for nobody).
     held: [u8; KEY_SLOTS],
-    clock: BlockClock,
 }
 
 impl<const N: usize, const T: usize> Focus<N, T> {
@@ -50,7 +49,6 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             len: 0,
             focused: 0,
             held: [0; KEY_SLOTS],
-            clock: BlockClock::new(),
         };
         focus.push(sink);
         focus
@@ -67,9 +65,36 @@ impl<const N: usize, const T: usize> Focus<N, T> {
     }
 
     /// Declare a component; the first one added has the focus. Fails and changes nothing with [`FocusError::Full`] when all places are taken, with [`FocusError::NoComponent`]
-    /// when the component points at a text field this focus does not have (use [`add_text`](Focus::add_text)), and with [`FocusError::TextInUse`] when another component
+    /// when the component points at a text field this focus does not have (use [`add_text`](Focus::add_text)) or is a cells component (use [`add_cells`](Focus::add_cells)), and with [`FocusError::TextInUse`] when another component
     /// already uses that text field (two components would edit one text).
     pub fn add(
+        &mut self,
+        component: Component,
+        sink: &mut dyn ChordSink,
+    ) -> Result<ComponentId, FocusError> {
+        // a cells component is declared with its cells, whose ranges are checked then (`add_cells`)
+        if matches!(component, Component::Cells(_)) {
+            return Err(FocusError::NoComponent);
+        }
+        self.insert(component, sink)
+    }
+
+    /// Declare a parameter page of `cells`: fails and changes nothing with [`FocusError::BadCell`] when a cell's range cannot fit its feel (the module's `cell` is wrong, found now and
+    /// not at the first turn), and with [`FocusError::Full`] when all places are taken. The cells are read again on every event; only their ranges at this moment are checked, and a
+    /// range that changes later is refused by the turn (`CellAction::BadRange`).
+    pub fn add_cells(
+        &mut self,
+        page: CellPage,
+        cells: &dyn Cells,
+        sink: &mut dyn ChordSink,
+    ) -> Result<ComponentId, FocusError> {
+        if let Some(index) = (0..cells.count()).find(|&i| !cells.cell(i).fits()) {
+            return Err(FocusError::BadCell(index));
+        }
+        self.insert(Component::Cells(page), sink)
+    }
+
+    fn insert(
         &mut self,
         component: Component,
         sink: &mut dyn ChordSink,
@@ -112,7 +137,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             return Err(FocusError::Full);
         }
         self.texts[slot] = Some(field);
-        match self.add(Component::Text(TextSlot(slot as u8)), sink) {
+        match self.insert(Component::Text(TextSlot(slot as u8)), sink) {
             Ok(id) => Ok(id),
             Err(error) => {
                 self.texts[slot] = None;
@@ -191,18 +216,25 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         }
     }
 
-    /// Step 1 of the routing order: a component's behaviour takes the event or leaves it. `seed` feeds a text component's random name; `cells` is what a cell component reads
+    /// Step 1 of the routing order: a component's behaviour takes the event or leaves it. `now` is the block clock reading (`dk_time_blocks`): the knob motions of the cells and of a list
+    /// settle themselves from it, so nothing ticks a focus. `seed` feeds a text component's random name; `cells` is what a cell component reads
     /// (use [`NoCells`](crate::NoCells) when there is none).
     ///
     /// - A turn, and the first press of a key, go to the focused component. A press nobody takes is unhandled.
     /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a behaviour takes every event of a key it took
     ///   on the press: the contract of [`Chord`]). A release whose press nobody took is unhandled, whoever has the focus now.
-    pub fn route(&mut self, event: &ControlEvent, seed: u32, cells: &dyn Cells) -> RouteResult {
+    pub fn route(
+        &mut self,
+        now: u32,
+        event: &ControlEvent,
+        seed: u32,
+        cells: &dyn Cells,
+    ) -> RouteResult {
         let Some(slot) = event.control().key_slot() else {
-            return self.offer(self.focused(), event, seed, cells);
+            return self.offer(now, self.focused(), event, seed, cells);
         };
         if event.first_press() {
-            let result = self.offer(self.focused(), event, seed, cells);
+            let result = self.offer(now, self.focused(), event, seed, cells);
             self.held[slot] = match result {
                 RouteResult::HandledBy(id, _) => id.0 + 1,
                 RouteResult::Unhandled => 0,
@@ -215,12 +247,13 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         }
         match holder {
             0 => RouteResult::Unhandled,
-            held => self.offer(Some(ComponentId(held - 1)), event, seed, cells),
+            held => self.offer(now, Some(ComponentId(held - 1)), event, seed, cells),
         }
     }
 
     fn offer(
         &mut self,
+        now: u32,
         id: Option<ComponentId>,
         event: &ControlEvent,
         seed: u32,
@@ -233,7 +266,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             .components
             .get_mut(id.index())
             .and_then(Option::as_mut)
-            .and_then(|component| component.route(event, seed, cells, &mut self.texts));
+            .and_then(|component| component.route(now, event, seed, cells, &mut self.texts));
         match taken {
             Some(action) => RouteResult::HandledBy(id, action),
             None => RouteResult::Unhandled,
@@ -252,15 +285,6 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         self.focused()
             .and_then(|id| self.get(id))
             .is_some_and(Component::modal)
-    }
-
-    /// The reading `now_blocks` of the block clock (`dk_time_blocks`): the time passed since the last call reaches every component here, the focused or not. The first call
-    /// only starts the clock.
-    pub fn tick(&mut self, now_blocks: u32) {
-        let elapsed_ms = self.clock.advance(now_blocks);
-        for component in self.components.iter_mut().flatten() {
-            component.tick(elapsed_ms);
-        }
     }
 }
 

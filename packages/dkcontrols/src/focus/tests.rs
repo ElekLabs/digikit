@@ -39,7 +39,7 @@ fn list() -> Component {
 }
 
 fn route(focus: &mut Focus, event: &ControlEvent) -> RouteResult {
-    focus.route(event, 0, &NoCells)
+    focus.route(0, event, 0, &NoCells)
 }
 
 fn single(component: Component) -> Focus {
@@ -249,29 +249,81 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
     let mut sink = Sink::default();
     let mut focus = Focus::<4, 1>::new(&mut sink);
     let page = focus
-        .add(Component::Cells(CellPage::new()), &mut sink)
+        .add_cells(CellPage::new(), &One, &mut sink)
         .unwrap();
     focus.add(list(), &mut sink).unwrap();
     focus.route(
+        1000,
         &ControlEvent::turn(Control::Data(0), 1, false, false),
         0,
         &One,
     );
-    focus.tick(1000);
-    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(1) == Some(0)));
+    assert!(
+        matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(2000, 1) == Some(0))
+    );
     focus.focus_next(&mut sink).unwrap();
-    // 4 s of the block clock (1500 blocks a second) after the turn
-    focus.tick(1000 + 4 * 1500);
-    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(1).is_none()));
+    // 4 s of the block clock (1500 blocks a second) after the turn: the page lost the focus, its peek still ends on its own
+    assert!(
+        matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(1000 + 4 * 1500, 1).is_none())
+    );
 }
 
 #[test]
-fn a_single_cell_page_is_two_lines() {
-    let mut focus = single(Component::Cells(CellPage::new()));
+fn a_cell_page_is_declared_with_its_cells_and_leaves_yes_to_the_module() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    focus
+        .add_cells(CellPage::new(), &NoCells, &mut sink)
+        .unwrap();
     assert_eq!(
         route(&mut focus, &press(Control::Yes)),
         RouteResult::Unhandled
     );
+}
+
+/// The trap of a check at the first turn: a cell whose range cannot fit its feel (a stock role steps 256 words, so 0 to 15 would jump to the end on the first detent) was found only
+/// when somebody turned its knob. It is refused when the cells are declared, and nothing is added.
+#[test]
+fn a_cell_whose_range_cannot_fit_its_feel_is_refused_when_declared() {
+    use crate::{Cell, CellKind};
+    struct Cells2([Cell; 2]);
+    impl Cells for Cells2 {
+        fn count(&self) -> usize {
+            2
+        }
+        fn cell(&self, index: usize) -> Cell {
+            self.0[index]
+        }
+    }
+    let cell = |max, curve| Cell {
+        kind: CellKind::Number { min: 0, max },
+        value: 0,
+        curve,
+    };
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let pushes = sink.0.len();
+    let bad = Cells2([
+        cell(16, TurnCurve::detent()),
+        cell(15, TurnCurve::placeholder()),
+    ]);
+    assert_eq!(
+        focus.add_cells(CellPage::new(), &bad, &mut sink),
+        Err(FocusError::BadCell(1))
+    );
+    assert!(focus.is_empty());
+    assert_eq!(sink.0.len(), pushes, "a refused declaration pushes nothing");
+    // the same cells with a range of whole words are fine, and a cells component cannot be added without its cells
+    let good = Cells2([
+        cell(16, TurnCurve::detent()),
+        cell(256 * 16, TurnCurve::placeholder()),
+    ]);
+    assert!(focus.add_cells(CellPage::new(), &good, &mut sink).is_ok());
+    assert_eq!(
+        focus.add(Component::Cells(CellPage::new()), &mut sink),
+        Err(FocusError::NoComponent)
+    );
+    assert_eq!(focus.len(), 1);
 }
 
 /// Two lists; the first took the press of YES, then the focus moved to the second.
@@ -358,6 +410,7 @@ fn a_turn_goes_to_the_focused_component_with_no_press() {
     focus.set(b, &mut sink).unwrap();
     assert!(matches!(
         focus.route(
+            0,
             &ControlEvent::turn(Control::Level, 12, false, false),
             0,
             &NoCells
@@ -388,6 +441,6 @@ fn a_focus_of_254_places_is_the_most_the_held_byte_can_name() {
         focus.add(list(), &mut sink).unwrap();
     }
     focus.set(ComponentId(253), &mut sink).unwrap();
-    focus.route(&press(Control::Down), 0, &NoCells);
+    focus.route(0, &press(Control::Down), 0, &NoCells);
     assert_eq!(focus.focused().map(|id| id.index()), Some(253));
 }

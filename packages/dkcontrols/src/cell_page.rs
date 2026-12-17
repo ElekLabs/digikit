@@ -1,6 +1,6 @@
 use crate::{
-    CellAction, CellKind, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion, PagePeek,
-    PeekAction, SettleClock,
+    CellAction, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion, PagePeek,
+    PeekAction,
 };
 
 /// Cells per page: the encoders A to D.
@@ -16,7 +16,7 @@ pub const VALUE_PEEK_MS: u32 = 4000;
 ///
 /// - Encoders A to D turn the cells of the page; E to H and an encoder with no cell are consumed.
 /// - LEFT and RIGHT move between pages of four cells, when there is more than one; at the ends they are consumed.
-/// - The cell turned last shows its value until the turning has ended for [`VALUE_PEEK_MS`] (`tick` carries the time in), or the page changes.
+/// - The cell turned last shows its value until the turning has ended for [`VALUE_PEEK_MS`] (each knob motion counts the block clock readings it is given), or the page changes.
 /// - YES, NO and PAGE are not the page's. The parameter page keys are not either, so the view pool closes the page and passes them on, unless the page is built
 ///   [`with_page_keys`](CellPage::with_page_keys).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +24,6 @@ pub struct CellPage {
     page: usize,
     motions: [KnobMotion; CELLS_PER_ENCODER_PAGE],
     peek: Option<usize>,
-    clock: SettleClock,
     keys: Option<(PagePeek, u8)>,
 }
 
@@ -44,7 +43,6 @@ impl CellPage {
             page: 0,
             motions: [KnobMotion::new(); CELLS_PER_ENCODER_PAGE],
             peek: None,
-            clock: SettleClock::new(),
             keys: None,
         }
     }
@@ -91,10 +89,12 @@ impl CellPage {
         }
     }
 
-    /// The cell that shows its value instead of its label, if any, for `count` cells now (none when its cell is gone).
-    pub const fn peeked(&self, count: usize) -> Option<usize> {
+    /// The cell that shows its value instead of its label, if any, at the block clock reading `now` for `count` cells now (none when its cell is gone, or when its turning ended).
+    pub fn peeked(&self, now: u32, count: usize) -> Option<usize> {
         match self.peek {
-            Some(cell) if cell < count => Some(cell),
+            Some(cell) if cell < count && self.motions[cell % CELLS_PER_ENCODER_PAGE].turning(now) => {
+                Some(cell)
+            }
             _ => None,
         }
     }
@@ -104,25 +104,13 @@ impl CellPage {
         self.keys.is_some_and(|(peek, _)| peek.peeking())
     }
 
-    /// `elapsed_ms` passed since the last call (a difference of two clock readings): runs the knob motions' settle steps and ends the value peek when the turning ended.
-    pub fn tick(&mut self, elapsed_ms: u32) {
-        for _ in 0..self.clock.advance(elapsed_ms) {
-            for (index, motion) in self.motions.iter_mut().enumerate() {
-                let ended = motion.settle();
-                // the peeked cell is always on the page shown (a page change ends it)
-                if ended && self.peek.is_some_and(|cell| cell % CELLS_PER_ENCODER_PAGE == index) {
-                    self.peek = None;
-                }
-            }
-        }
-    }
-
-    pub fn handle(&mut self, event: &ControlEvent, cells: &dyn Cells) -> CellAction {
+    /// Apply one event at the block clock reading `now` (`dk_time_blocks`).
+    pub fn handle(&mut self, now: u32, event: &ControlEvent, cells: &dyn Cells) -> CellAction {
         let count = cells.count();
         let pages = Self::pages(count);
         self.fit(count);
         match event.control() {
-            Control::Data(encoder) => self.turn(usize::from(encoder), event, cells),
+            Control::Data(encoder) => self.turn(now, usize::from(encoder), event, cells),
             Control::Left if pages > 1 => self.step(event, self.page.checked_sub(1), pages),
             Control::Right if pages > 1 => self.step(event, Some(self.page + 1), pages),
             Control::Page(key) => self.page_key(key, event),
@@ -130,21 +118,25 @@ impl CellPage {
         }
     }
 
-    fn turn(&mut self, encoder: usize, event: &ControlEvent, cells: &dyn Cells) -> CellAction {
+    fn turn(
+        &mut self,
+        now: u32,
+        encoder: usize,
+        event: &ControlEvent,
+        cells: &dyn Cells,
+    ) -> CellAction {
         let cell = self.page * CELLS_PER_ENCODER_PAGE + encoder;
         if encoder >= CELLS_PER_ENCODER_PAGE || cell >= cells.count() {
             return CellAction::Consumed;
         }
         let state = cells.cell(cell);
-        let (min, max) = match state.kind {
-            CellKind::Number { min, max } => (min, max.max(min)),
-            CellKind::Choice { labels } => (0, i32::from(labels.max(1)) - 1),
-        };
-        let range = max.saturating_sub(min);
-        if range > 0 && range < state.curve.unit().step() {
+        // the range was checked when the cells were declared (`Focus::add_cells`); a range that changed since (the caller reads it per event) is refused here, nothing changed
+        if !state.fits() {
             return CellAction::BadRange { cell };
         }
+        let (min, max) = state.span();
         let value = self.motions[encoder].turn(
+            now,
             &state.curve,
             event.delta(),
             event.coarse() || event.pushed(),

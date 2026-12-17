@@ -17,6 +17,24 @@ pub struct Cell {
     pub curve: TurnCurve,
 }
 
+impl Cell {
+    /// The lowest and highest value of the cell (a choice is `0 ..= labels - 1`; a `max` below `min` is `min`).
+    pub fn span(&self) -> (i32, i32) {
+        match self.kind {
+            CellKind::Number { min, max } => (min, max.max(min)),
+            CellKind::Choice { labels } => (0, i32::from(labels.max(1)) - 1),
+        }
+    }
+
+    /// Whether the range fits the feel: a range above 0 smaller than one step of its [unit](crate::ValueUnit::step) (a stock role steps 256 words, so 0 to 15 would jump to the end
+    /// on the first detent) does not. A single value always fits.
+    pub fn fits(&self) -> bool {
+        let (min, max) = self.span();
+        let range = max.saturating_sub(min);
+        range == 0 || range >= self.curve.unit().step()
+    }
+}
+
 /// The cells of a parameter page, read per event: the behaviour keeps no copy, so the count and the kinds may change while the page is open.
 pub trait Cells {
     /// How many cells there are now.

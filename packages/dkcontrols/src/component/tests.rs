@@ -22,7 +22,7 @@ fn every_component() -> Vec<Component> {
 
 fn taken(component: &mut Component, event: &ControlEvent) -> bool {
     let mut texts = [Some(TextField::<FOCUS_TEXT>::new(b"A", true))];
-    component.route(event, 0, &NoCells, &mut texts).is_some()
+    component.route(0, event, 0, &NoCells, &mut texts).is_some()
 }
 
 /// The contract of a behaviour (`Chord`): a key it took on the press is taken on its repeats and its release too, with or without the tap bit, so no event of a key it started

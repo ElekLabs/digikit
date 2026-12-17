@@ -42,9 +42,10 @@ impl Component {
         matches!(self, Component::Dialog(_))
     }
 
-    /// Apply one event: `None` when the component does not take it. `texts` are the text fields of the focus.
+    /// Apply one event at the block clock reading `now`: `None` when the component does not take it. `texts` are the text fields of the focus.
     pub(crate) fn route(
         &mut self,
+        now: u32,
         event: &ControlEvent,
         seed: u32,
         cells: &dyn Cells,
@@ -52,7 +53,7 @@ impl Component {
     ) -> Option<ComponentAction> {
         match self {
             Component::List(c) => taken(
-                c.handle(event),
+                c.handle(now, event),
                 ListAction::Unhandled,
                 ComponentAction::List,
             ),
@@ -80,17 +81,10 @@ impl Component {
                 ComponentAction::Toggle,
             ),
             Component::Cells(c) => taken(
-                c.handle(event, cells),
+                c.handle(now, event, cells),
                 CellAction::Unhandled,
                 ComponentAction::Cells,
             ),
-        }
-    }
-
-    /// `elapsed_ms` passed (time reaches a component only here).
-    pub(crate) fn tick(&mut self, elapsed_ms: u32) {
-        if let Component::Cells(c) = self {
-            c.tick(elapsed_ms);
         }
     }
 }
