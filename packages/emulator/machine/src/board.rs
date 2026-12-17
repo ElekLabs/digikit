@@ -571,6 +571,8 @@ impl Board {
     pub fn use_peer_responder_with_frames(&mut self) {
         if let Some(peer) = self.peer.as_mut() {
             peer.set_responder_frames();
+            // MAIN copies the frame out of the window by software-started eDMA (SSRT) every audio frame and waits for DONE.
+            self.sg_reload = true;
         }
     }
 
@@ -2637,8 +2639,13 @@ mod tests {
 
     /// A peer CPU board with one software-started eDMA channel: 8 bytes from RAM + 0x200 to `dst`.
     fn edma_channel_5(dst: u32) -> Board {
+        edma_channel_5_with(dst, |_| {})
+    }
+
+    fn edma_channel_5_with(dst: u32, mode: impl FnOnce(&mut Board)) -> Board {
         let mut b = board(CompletionPolicy::Oracle);
         b.enable_peer(true).unwrap();
+        mode(&mut b);
         b.write32(RAM + 0x200, 0x0102_0304).unwrap();
         let t = edma::TCD_BASE + 5 * 0x20;
         b.write32(t, RAM + 0x200).unwrap();
@@ -2651,6 +2658,18 @@ mod tests {
         b.write16(t + 0x1c, 1).unwrap();
         b.write8(edma::SSRT, 5).unwrap();
         b
+    }
+
+    #[test]
+    fn the_responder_with_frames_keeps_the_software_started_transfer_and_the_plain_responder_does_not()
+     {
+        let t = edma::TCD_BASE + 5 * 0x20;
+        let mut frames = edma_channel_5_with(RAM + 0x300, |b| b.use_peer_responder_with_frames());
+        assert_eq!(frames.read32(RAM + 0x300).unwrap(), 0x0102_0304);
+        assert!(frames.peer().unwrap().frame_clock());
+        let mut plain = edma_channel_5_with(RAM + 0x300, |b| b.use_peer_responder());
+        assert_eq!(plain.read16(t + 0x1e).unwrap() & edma::CSR_DONE, 0);
+        assert!(!plain.peer().unwrap().frame_clock());
     }
 
     #[test]

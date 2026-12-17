@@ -527,6 +527,8 @@ export class Session {
           // force still reconstructs the firmware and opens the explicit pristine card.
           replace: !prepared,
           force: true,
+          // TRIAL (st link mode): DIGI_ST_RESPONDER=1 runs a peer-CPU device on the mailbox responder (with DIGI_PEER_FRAMES=1 in the daemon).
+          ...(process.env.DIGI_ST_RESPONDER === '1' ? { dsp: false } : {}),
           start: 'auto',
           initial_buttons: baseline.initialButtons,
           // a paused baseline keeps the daemon's press of NO at ready: settling would step the emulator that a test counts from the ready point
