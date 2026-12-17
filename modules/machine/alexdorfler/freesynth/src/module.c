@@ -210,6 +210,51 @@ static void wave_pick(void *arg, int32_t index)
         dk_ui_toast(g_ui, "WAVE NOT SET");
 }
 
+/* The presets: a click on TYPE lists them, YES sets the six controls (units, in the order of FS_P_*). None uses a sample type: they sound
+   without a loaded wave. The track's FLTR, AMP and LFO pages stay as they are. */
+typedef struct preset {
+    const char *name;
+    uint8_t value[6];
+} preset;
+static const preset presets[] = {
+    {"FAT SAW", {3, 1, 40, 64, 0, 100}},
+    {"FIFTH LEAD", {0, 1, 50, 91, 20, 75}},
+    {"OCTAVE BASS", {1, 1, 64, 17, 0, 100}},
+    {"MINOR CHORD", {2, 0, 40, 64, 0, 90}},
+    {"MAJ7 PAD", {2, 2, 24, 80, 0, 100}},
+    {"RING BELL", {4, 18, 100, 83, 0, 100}},
+    {"SYNC SCREAM", {5, 0, 30, 70, 0, 100}},
+    {"VPM KEYS", {6, 3, 40, 54, 0, 100}},
+    {"GROWL", {7, 0, 80, 64, 0, 100}},
+    {"CROSS METAL", {8, 3, 70, 90, 0, 100}},
+    {"ADD ORGAN", {9, 3, 54, 73, 0, 100}},
+    {"FORMANT VOX", {10, 0, 60, 70, 0, 80}},
+    {"COMB STRING", {11, 0, 110, 0, 0, 100}},
+    {"WIND", {12, 0, 10, 40, 0, 100}},
+    {"SUB GLIDE", {0, 3, 0, 64, 60, 100}},
+    {"DETUNE DUAL", {1, 0, 64, 65, 0, 100}}};
+#define FS_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
+static const char *preset_names[FS_PRESETS];
+static int32_t last_preset;
+
+static void preset_pick(void *arg, int32_t index)
+{
+    (void)arg;
+    if (index < 0 || index >= FS_PRESETS)
+        return;
+    last_preset = index;
+    for (uint32_t w = 0; w < 6; w++)
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    dk_ui_toast(g_ui, presets[index].name);
+}
+
+static void type_click(void *arg, uint32_t track)
+{
+    (void)arg;
+    click_track = track;
+    dk_ui_choice_at(g_ui, "FREESYNTH PRESET", preset_names, FS_PRESETS, last_preset, preset_pick, 0);
+}
+
 static void wave_click(void *arg, uint32_t track)
 {
     int32_t raw;
@@ -237,6 +282,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(type, DK_ROW_FADER);
     dk_machine_param_set_range(type, 0, FS_TYPES - 1);
     dk_machine_param_set_glyph(type, &dk_glyph_osc_type_name); /* the type's name in place of the knob */
+    dk_machine_param_on_click(type, type_click, 0);             /* a click lists the presets */
     dk_param *wave = dk_machine_page_add_param(p, "Wave", "WAVE", FS_D_WAVE);
     dk_machine_param_set_row(wave, DK_ROW_FADER);
     dk_machine_param_set_range(wave, 0, FS_WAVES - 1);
@@ -260,6 +306,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, glide, 6);
     dk_machine_page_bind(view, level, 7);
 
+    for (int32_t i = 0; i < FS_PRESETS; i++)
+        preset_names[i] = presets[i].name;
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
         return r;

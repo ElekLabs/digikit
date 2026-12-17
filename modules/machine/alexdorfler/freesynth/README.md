@@ -79,3 +79,28 @@ The original's PCM list is not copied: these two types play a sample of the modu
 - **Change:** a new WAVE or a newly loaded sample takes effect at the next note, as the sample slot does.
 - **Page 2** with these two types shows the pool entry of WAVE (dotted: empty) and its waveform. A click on WAVE opens the pool list there too.
 - **Single-cycle waves** (one period per file) play like an oscillator. Longer samples play like a looped PCM wave.
+
+## Presets
+
+Press knob B (TYPE): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
+so all sound without a loaded sample.
+
+| # | Preset | TYPE | WAVE | ED1 | ED2 | GLID | LEV |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | FAT SAW | 3 | 1 | 40 | 64 | 0 | 100 |
+| 1 | FIFTH LEAD | 0 | 1 | 50 | 91 | 20 | 75 |
+| 2 | OCTAVE BASS | 1 | 1 | 64 | 17 | 0 | 100 |
+| 3 | MINOR CHORD | 2 | 0 | 40 | 64 | 0 | 90 |
+| 4 | MAJ7 PAD | 2 | 2 | 24 | 80 | 0 | 100 |
+| 5 | RING BELL | 4 | 18 | 100 | 83 | 0 | 100 |
+| 6 | SYNC SCREAM | 5 | 0 | 30 | 70 | 0 | 100 |
+| 7 | VPM KEYS | 6 | 3 | 40 | 54 | 0 | 100 |
+| 8 | GROWL | 7 | 0 | 80 | 64 | 0 | 100 |
+| 9 | CROSS METAL | 8 | 3 | 70 | 90 | 0 | 100 |
+| 10 | ADD ORGAN | 9 | 3 | 54 | 73 | 0 | 100 |
+| 11 | FORMANT VOX | 10 | 0 | 60 | 70 | 0 | 80 |
+| 12 | COMB STRING | 11 | 0 | 110 | 0 | 0 | 100 |
+| 13 | WIND | 12 | 0 | 10 | 40 | 0 | 100 |
+| 14 | SUB GLIDE | 0 | 3 | 0 | 64 | 60 | 100 |
+| 15 | DETUNE DUAL | 1 | 0 | 64 | 65 | 0 | 100 |
+
