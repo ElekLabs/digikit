@@ -9,4 +9,8 @@ A valve stage for the Digitakt II master or a send. Its curve is measured: fitte
 | LEV | Output level | 1.00 keeps the level of the original's output. |
 | MIX | Dry / wet | The framework's blend. |
 
+A click on GAIN (press the knob without turning it) lists 12 presets. YES sets GAIN, LEV and MIX: CLEAN, WARM TOUCH, GLUE, WARM BUS,
+HALF BLEND, SUBTLE BLEND, LOUD BUS, QUIET DRIVE, FULL VALVE, HOT VALVE, PARALLEL HEAT and SEND WARMTH (values in `src/module.c`). It needs
+the fx service 0.10.1.
+
 The curve is y = c tanh(k x), symmetric as measured, followed by a 10 Hz DC blocker.
