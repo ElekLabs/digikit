@@ -126,7 +126,7 @@ fn inside(off: u32, len: u32, size: u32) -> bool {
 
 /// The needs of the file `src` reads: see the module's text. `Err` for a file the loader would refuse for its format, or one that cannot be read.
 pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
-    read_file(src).map(|(needs, _)| needs)
+    read_file(src).map(|(needs, _, _)| needs)
 }
 
 /// What the DIGIKIT menu lists of a `.dkm`, read in the one pass of [`needs_of`]: the needs, the version of the module (the header word `H_VERSION`) and its identity (the
@@ -137,12 +137,67 @@ pub struct Listing {
     pub identity: Identity,
     /// major << 16 | minor << 8 | patch
     pub version: u32,
+    /// The hard `NEEDS` items of the file's header table (the services and platform capabilities it cannot load without), for the planner's resolver to judge.
+    pub hard_needs: HardNeeds,
+}
+
+/// The hard `NEEDS` items a file lists, kept as the menu reads them: at most [`PROVIDER_MAX`] services (the most a package may need: the lifecycle's `MAX_NEEDS`) and as many
+/// platform capabilities. A file with more is refused as malformed, never judged in part.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HardNeeds {
+    services: [Need; PROVIDER_MAX as usize],
+    n_services: u8,
+    platform: [Need; PROVIDER_MAX as usize],
+    n_platform: u8,
+}
+
+impl HardNeeds {
+    /// The hard items of `services` and `platform` (a soft one is dropped, as the file reader does); `None` when more are hard than a package may have.
+    pub fn of(services: &[Need], platform: &[Need]) -> Option<HardNeeds> {
+        let mut h = HardNeeds::default();
+        for n in services {
+            h.add(*n, false).ok()?;
+        }
+        for n in platform {
+            h.add(*n, true).ok()?;
+        }
+        Some(h)
+    }
+
+    /// The hard service needs, in the order the file lists them.
+    pub fn services(&self) -> &[Need] {
+        &self.services[..self.n_services as usize]
+    }
+
+    /// The hard platform capability needs, in the order the file lists them.
+    pub fn platform(&self) -> &[Need] {
+        &self.platform[..self.n_platform as usize]
+    }
+
+    /// Takes in a `NEEDS` item; a soft one is dropped (it never refuses a load), too many hard ones are `Error::Register`.
+    fn add(&mut self, need: Need, platform: bool) -> Result<(), Error> {
+        if !need.hard {
+            return Ok(());
+        }
+        let (list, n) = if platform {
+            (&mut self.platform, &mut self.n_platform)
+        } else {
+            (&mut self.services, &mut self.n_services)
+        };
+        if *n as usize == list.len() {
+            return Err(Error::Register);
+        }
+        list[*n as usize] = need;
+        *n += 1;
+        Ok(())
+    }
 }
 
 /// The listing of the file `src` reads; `Err` as for [`needs_of`].
 pub fn listing_of<B: Bytes>(src: &mut B) -> Result<Listing, Error> {
-    let (needs, declared) = read_file(src)?;
+    let (needs, declared, hard_needs) = read_file(src)?;
     Ok(Listing {
+        hard_needs,
         identity: declared.unwrap_or_else(|| Identity::inferred(&needs)),
         version: word(src, H_VERSION)?,
         needs,
@@ -150,7 +205,7 @@ pub fn listing_of<B: Bytes>(src: &mut B) -> Result<Listing, Error> {
 }
 
 /// The needs of the file and its `IDENTITY` entry when it has one.
-fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>), Error> {
+fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>, HardNeeds), Error> {
     let size = src.size();
     if size < HEADER || word(src, H_MAGIC)? != MAGIC || word(src, H_FORMAT)? != FORMAT {
         return Err(Error::Header);
@@ -200,7 +255,8 @@ fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>), Error> 
         return Err(Error::Sizes);
     }
     // every file has a header table (a file of the 0.7 format has none, or another one: the loader refuses it)
-    let identity = keys_table(src, reg_off, reg_size, &mut n)?;
+    let mut hard = HardNeeds::default();
+    let identity = keys_table(src, reg_off, reg_size, &mut n, &mut hard)?;
     let (dsp_off, dsp_size) = (word(src, H_DSP_OFF)?, word(src, H_DSP_SIZE)?);
     if !inside(dsp_off, dsp_size, size) {
         return Err(Error::Sizes);
@@ -219,7 +275,7 @@ fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>), Error> 
     } else if dsp_size != 0 {
         dsp(src, dsp_off, dsp_size, &mut n)?;
     }
-    Ok((n, identity))
+    Ok((n, identity, hard))
 }
 
 /// A peer voice must be content modules, with a boot-sized table that binds
@@ -249,6 +305,7 @@ fn keys_table<B: Bytes>(
     off: u32,
     size: u32,
     n: &mut Needs,
+    hard: &mut HardNeeds,
 ) -> Result<Option<Identity>, Error> {
     let mut identity = None;
     let mut head = [0u8; table::HEAD];
@@ -310,6 +367,29 @@ fn keys_table<B: Bytes>(
                 } else {
                     n.claim(pool.0, pool.1, c)?;
                 }
+                k += 1;
+            }
+        }
+        if tg == table::tag::NEEDS {
+            // 12 bytes an item (service hash, minimum version, flags), as `PackageHeader::needs` reads them
+            let mut k = 0;
+            while k < count {
+                let mut w = [0u8; 12];
+                if !src.read(off + at + e.len() as u32 + 12 * k, &mut w) {
+                    return Err(Error::Register);
+                }
+                let flags = u32::from_be_bytes([w[8], w[9], w[10], w[11]]);
+                if !needs::flags_ok(flags) {
+                    return Err(Error::Register);
+                }
+                hard.add(
+                    Need {
+                        service: u32::from_be_bytes([w[0], w[1], w[2], w[3]]),
+                        min_version: u32::from_be_bytes([w[4], w[5], w[6], w[7]]),
+                        hard: flags & NEED_HARD != 0,
+                    },
+                    flags & NEED_PLATFORM != 0,
+                )?;
                 k += 1;
             }
         }

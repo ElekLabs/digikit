@@ -38,7 +38,7 @@ pub use firmware::*;
 pub use gen_limits::*;
 pub use hooks::*;
 pub use identity::{category_of, type_of, Identity, AUTHOR_BYTES, IDENTITY_BYTES};
-pub use inferred_needs::{arena_block, listing_of, needs_of, Listing, Needs};
+pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, Needs};
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
 pub use name_hash::{name_hash, name_hash_bytes};

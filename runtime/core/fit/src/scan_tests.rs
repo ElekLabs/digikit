@@ -159,6 +159,7 @@ fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
             needs,
             identity,
             version: 0x0001_0203,
+            hard_needs: Default::default(),
         },
     );
     assert_eq!(e.flags & SCAN_NEEDS, SCAN_NEEDS);
