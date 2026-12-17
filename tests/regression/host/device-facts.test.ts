@@ -40,9 +40,6 @@ describe.each(selectDevices())('%s device facts against the port', (device) => {
 describe('the [ui] key set of the device files', () => {
   const EXCEPT_VIEWS: Record<string, string> = {
     sound_menu: 'the Syntakt SOUND menu; the other devices have no such menu',
-    vertical_menu: 'read by the ui-demo test, which runs on DT2 and DN2 only',
-    message: 'read by the ui-demo test, which runs on DT2 and DN2 only',
-    multi_choice: 'read by the ui-demo test, which runs on DT2 and DN2 only',
     machine_list: 'the Syntakt gives it in [ui.machine_list] (vptr), not in [ui.views]',
   };
   const keysOf = (device: 'dt2' | 'dn2' | 'st') => {

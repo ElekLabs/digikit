@@ -131,6 +131,12 @@ popup = 0x4024182c
 sound_menu = 0x401d28a8
 # ConfirmWindow, a YES/NO question (CLEAR TRACK SOUND?). The peer-store-sample test waits for it on Syntakt **[D]**.
 confirm = 0x40240cb4
+# The views the ui-demo and design-stories tests wait for, derived from the 1.42 RTTI (`fw.py class NAME -i st-1.42`): the class is the vtable + 8 of the object's first vtable, as on the other devices. **[D]** read from the image, **[O]** seen on the stack after the first Syntakt run of those tests. help_bubble, settings (DiddySettingsMenu) and popup above agree with this reading.
+# VerticalMenuView, the stock menu of the ui-demo module menu (the View sub-object, vtable offset -56).
+vertical_menu = 0x40241ce8
+# MessageWindow and MultiChoiceWindow, the stock message and choice (PopupWindow is `popup` above).
+message = 0x40241270
+multi_choice = 0x4024138c
 
 [ui.machine_list]
 vptr = 0x401c7760
