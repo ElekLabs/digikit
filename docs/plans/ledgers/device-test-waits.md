@@ -50,6 +50,17 @@ Status of the "Shared helpers" rows. Rows below keep the line numbers of the aud
 | `settledFrame` | Removed: a `shot` step of `dk:dev --keys` takes the frame as it is; the script ends the wait before it with `wait:EVENT`. |
 | `waitPagePopupClosed`, `settleHang` | Out of scope: need a new event. |
 
+## Batch 2: the tests with flaky history (waits-b2)
+
+Rows keep the line numbers of the audit. Converted rows are listed here; the rest stay as classified.
+
+| File | Status |
+| --- | --- |
+| `runtime/core/tests/diag/fault-trace.device.test.ts` | Converted: row 86 (`events.until('FX_DISABLED')`) and row 161 (`events.until('MACHINE_CHANGE')`, from boot). Left: rows 156 to 160, the keys of the voice-hang flow (SRC list, 12 UP, 7 DOWN, 2 YES): DT2 has no `[ui.machine_list]` facts and its `machine_list` class is wrong or unmeasured (a first trial saw no VIEW_CHANGED of `0x401f6bb4` after SRC with FUNC; the trace showed classes `0x401f9208` and `0x401f71fc`). Needs the DT2 list measured (class and cursor offsets), then `moveListCursor`-style presses. The file stays in the delivery-proxy list. |
+| `runtime/core/tests/relay/relay-chain.device.test.ts` | Converted: rows 27 to 47 (named views `settings`, `project_menu`, `project_list`, `moveCursor` to the rows, `closeToMain`) and each RIGHT or LEFT of the focus ends on the `MOD_LOG` row the site logs for the key. The file leaves the delivery-proxy list. Left: rows 77 and 79, the frame that must differ after RIGHT (no state of the command panel's focus is known; needs an event) keeps `stableFrameHash` and stays in the settle list. |
+| `tests/regression/runtime/runtime-menu.ts` row 157 | WORKLOAD, keep: `ringWatch.none` asserts the absence of an event over a window; the window is the assertion. |
+| `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | WORKLOAD, open: the sampling gap is the time base of the phase-free fit (`lfo-fit.ts`, thresholds measured at 12 ms spacing over about 1.2 s). A wait on a tick or a phase advance changes the span and the fit, so a redesign (phase read with each sample, the fit against the phase) is a decision for Em, not a wait fix. The wall cost under load (83 reads, 900 s limit) is the open symptom. The LFO shape tests' other rows (redraw, page popup) need new events. |
+
 ## Files by number of waits to change
 
 | File | Change | Keep | Helper |
