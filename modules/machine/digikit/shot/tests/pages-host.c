@@ -233,8 +233,7 @@ int main(void)
     /* the dot's own pixel on the canvas: the tune knob box of the first cell of the grid the page lays out */
     dk_sub_canvas grid = dk_layout_inset(&canvas, -1, 0, 0, 0);
     dk_sub_canvas cells[4];
-    const dk_grid knobs = dk_knob_grid(0);
-    dk_layout_grid(&grid.canvas, &knobs, 4, cells);
+    dk_layout_knob_grid(&grid.canvas, 0, 4, cells);
     int dot_x = grid.x + cells[0].x + DK_PARAM_KNOB_X + SHOT_TUNE_DOT_X;
     int dot_y = grid.y + cells[0].y + SHOT_TUNE_DOT_Y;
     memset(bitmap, 0, sizeof(bitmap));

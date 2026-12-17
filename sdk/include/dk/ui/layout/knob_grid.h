@@ -17,4 +17,29 @@ static inline dk_grid dk_knob_grid(uint32_t cols)
     return g;
 }
 
+/**
+ * The boxes of `n` knob cells in a grid of `cols` columns, row by row (`dk_layout_grid` over `dk_knob_grid`). `cols` = 0 counts as `n` (one row).
+ * @param box the box the grid starts in (at its top-left pixel)
+ * @param cols the cells in a row of the grid; 0 for one row of `n`
+ * @param n the number of cells; 0 writes nothing
+ * @param out room for `n` boxes; cell k is `out[k]`
+ */
+static inline void dk_layout_knob_grid(const dk_canvas *box, uint32_t cols, uint32_t n,
+                                       dk_sub_canvas out[])
+{
+    const dk_grid g = dk_knob_grid(cols);
+    dk_layout_grid(box, &g, n, out);
+}
+
+/**
+ * The boxes of `n` knob cells across `box`, one row (the layout of `dk_param_row_draw`).
+ * @param box the box the row starts in
+ * @param n the number of cells; 0 writes nothing
+ * @param out room for `n` boxes, left to right
+ */
+static inline void dk_layout_knob_cells(const dk_canvas *box, uint32_t n, dk_sub_canvas out[])
+{
+    dk_layout_knob_grid(box, 0, n, out);
+}
+
 #endif
