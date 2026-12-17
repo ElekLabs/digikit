@@ -2,6 +2,7 @@
 // fake panel and a stepped clock. The reasons and the view-change wait are plain data. The real screens are left to the basic device check (the file is a hub, docs/TESTING.md "Hub files").
 import { expect, test } from 'vitest';
 import type { Clock } from '@digi/dk-session';
+import { machineChooserFacts, type Device } from '@digi/test-support';
 import { pickSine, stableFrameHash, type Rt } from './panel-waits.ts';
 
 /** A clock that moves 100 ms on every pause and counts the readings. */
@@ -54,33 +55,55 @@ test('a loaded host that moved the emulator less than 100 ms between two equal r
   expect(reads).toEqual([0, 30, 60, 90, 120, 150]);
 });
 
-const panel = (device: string) => {
+/** A machine chooser the keys move: the view object at `VIEW`, its cursor and confirm words where the device file says, a list that opens on row `open` and skips no row. */
+const VIEW = 0x1000;
+const MAIN = 0x2000;
+const panel = (device: Device, open = 0) => {
+  const facts = machineChooserFacts(device)!;
   const events: string[] = [];
+  let cursor = open;
+  let confirm = 0;
+  let shown = true;
   const rt = {
-    session: { options: { device } },
+    session: {
+      options: { device },
+      client: {
+        memPeek: async (at: number) =>
+          at === VIEW + facts.cursorOff ? cursor : at === VIEW + facts.confirmOff ? confirm : 0,
+      },
+    },
     ui: {
-      tap: async (key: string, o: { held?: string }) =>
-        void events.push(o.held ? `tap ${key} held ${o.held}` : `tap ${key}`),
-      wait: async (o: { ms: number }) => void events.push(`wait ${o.ms}`),
+      // the fake takes the key at once: the waits of the real `tap` end on the states these words give
+      tap: async (key: string, o: { held?: string }) => {
+        events.push(o.held ? `tap ${key} held ${o.held}` : `tap ${key}`);
+        if (key === 'DOWN') cursor++;
+        else if (key === 'UP') cursor = Math.max(0, cursor - 1);
+        else if (key === 'YES') {
+          if (cursor !== open && confirm === 0) confirm = 1;
+          else shown = false;
+        }
+      },
+      stack: async () => [{ view: shown ? VIEW : MAIN, vptr: 0, opaque: 0 }],
     },
   } as unknown as Rt;
-  return { rt, events };
+  return { rt, events, cursor: () => cursor, shown: () => shown };
 };
 
 test('the SRC list pick opens the list with FUNC held, steps DOWN to the position of the device and takes it with two YES', async () => {
   const dn2 = panel('dn2');
   await pickSine(dn2.rt);
-  expect(dn2.events.slice(0, 2)).toEqual(['tap SRC held FUNC', 'wait 200']);
+  expect(dn2.events[0]).toBe('tap SRC held FUNC');
   expect(dn2.events.filter((e) => e === 'tap DOWN')).toHaveLength(5);
   expect(dn2.events.filter((e) => e === 'tap UP')).toHaveLength(0);
-  expect(dn2.events.slice(-4)).toEqual(['tap YES', 'wait 300', 'tap YES', 'wait 300']);
+  expect(dn2.events.slice(-2)).toEqual(['tap YES', 'tap YES']);
+  expect(dn2.shown(), 'the second YES closed the list').toBe(false);
   const dt2 = panel('dt2');
   await pickSine(dt2.rt);
   expect(dt2.events.filter((e) => e === 'tap DOWN')).toHaveLength(7);
 });
 
-test('the list pick starts from the top after `ups` UP presses and takes a numeric override', async () => {
-  const p = panel('dn2');
+test('the list pick starts from the top when `ups` is given and takes a numeric override', async () => {
+  const p = panel('dn2', 3);
   await pickSine(p.rt, 2, 3);
   const taps = p.events.filter((e) => e.startsWith('tap'));
   expect(taps).toEqual([
@@ -93,6 +116,7 @@ test('the list pick starts from the top after `ups` UP presses and takes a numer
     'tap YES',
     'tap YES',
   ]);
+  expect(p.cursor()).toBe(2);
 });
 
 test('the list pick refuses a hint that is no list position', async () => {

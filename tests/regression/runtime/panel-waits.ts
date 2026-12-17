@@ -1,4 +1,4 @@
-import { pollUntil } from '@digi/test-support';
+import { machineChooserFacts, pollUntil, word } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** What the panel helpers need of a runtime: the session, the wait API's `ui` and its clock. */
@@ -40,25 +40,46 @@ export async function waitPagePopupClosed(rt: Rt, keyAt: number): Promise<void> 
   if (remaining > 0) await rt.clock.pause(remaining);
 }
 
-/** Choose the original device list hint or a numeric override without asserting selected-track identity.
- * The BASIC chain uses selectSine for DT2 type readback; gain/deselect retains its audible-input contract. */
+/**
+ * Choose the original device list hint or a numeric override without asserting selected-track identity.
+ * The BASIC chain uses selectSine for DT2 type readback; gain/deselect retains its audible-input contract.
+ *
+ * The SRC key with FUNC opens the machine chooser (the `machine_list` view); each cursor key ends when the chooser's cursor row (`[ui.machine_chooser]`) has moved the way the key goes, the first YES
+ * when the chooser shows its confirm bar (or has closed), the second YES when the chooser is no longer the top view. `ups` above 0 first moves the cursor to the top of the list, so the
+ * `hint` presses of DOWN start there; with none they start where the chooser opened.
+ */
 export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<void> {
-  const hint = selection ?? (rt.session.options.device === 'dt2' ? 7 : 5);
+  const device = rt.session.options.device;
+  const hint = selection ?? (device === 'dt2' ? 7 : 5);
   if (!Number.isInteger(hint) || hint < 0) throw new Error('FX input hint must be a nonnegative list position');
-  // The host test of fx-live drives this with a fake session that has no view stack reader, so the list opening keeps its fixed redraw wait.
-  await rt.ui.tap('SRC', { until: { drained: true }, held: 'FUNC' });
-  await rt.ui.wait({ ms: 200, why: REDRAW });
-  // `ups` UP presses first: every try starts from the top of the list
-  for (let i = 0; i < ups; i++) {
-    await rt.ui.tap('UP', { until: { drained: true } });
-    await rt.ui.wait({ ms: 80, why: REDRAW });
-  }
-  for (let i = 0; i < hint; i++) {
-    await rt.ui.tap('DOWN', { until: { drained: true } });
-    await rt.ui.wait({ ms: 80, why: REDRAW });
-  }
-  await rt.ui.tap('YES', { until: { drained: true } });
-  await rt.ui.wait({ ms: 300, why: REDRAW });
-  await rt.ui.tap('YES', { until: { drained: true } });
-  await rt.ui.wait({ ms: 300, why: REDRAW });
+  const chooser = machineChooserFacts(device);
+  if (!chooser) throw new Error(`${device} has no [ui.machine_chooser] facts in its device file`);
+  await rt.ui.tap('SRC', { until: { view: 'machine_list' }, held: 'FUNC' });
+  const view = (await rt.ui.stack())[0]!.view;
+  const cursor = () => word(rt.session, view + chooser.cursorOff);
+  const confirming = async () => (await word(rt.session, view + chooser.confirmOff)) !== 0;
+  const closed = async () => (await rt.ui.stack())[0]?.view !== view;
+  const press = async (key: 'UP' | 'DOWN') => {
+    const was = await cursor();
+    await rt.ui.tap(key, {
+      until: {
+        state: cursor,
+        done: (now: number) => (key === 'DOWN' ? now > was : now < was),
+        what: `the chooser cursor moved ${key}`,
+        withinMs: 5000,
+      },
+    });
+  };
+  if (ups > 0) while ((await cursor()) > 0) await press('UP');
+  for (let i = 0; i < hint; i++) await press('DOWN');
+  await rt.ui.tap('YES', {
+    until: {
+      state: async () => (await closed()) || (await confirming()),
+      done: Boolean,
+      what: 'the chooser shows its confirm bar',
+      withinMs: 5000,
+    },
+  });
+  if (!(await closed()))
+    await rt.ui.tap('YES', { until: { state: closed, done: Boolean, what: 'the chooser closes', withinMs: 5000 } });
 }
