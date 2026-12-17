@@ -15,7 +15,7 @@ How a knob turns, and the interaction layer on the stock key events. Pure `no_st
 | `src/page_peek.rs` | `PagePeek` -> `PeekAction` |
 | `src/text_field.rs`, `char_set.rs` | `TextField<N>` -> `TextAction`; the stock character set A |
 | `src/side_panel.rs` | `SidePanel` -> `PanelAction`, `PanelSide` |
-| `src/focus.rs`, `component.rs`, `cell_page.rs`, `cells.rs` | `Focus`: the focus chain of one view (fixed capacity, no allocation): `add`, `set`, `next`, `previous`, `route` (the focused `Component`'s behaviour takes the event or leaves it: `RouteResult`), `tick`, `focused_chords`. `CellPage`: the parameter page of cells (design-system.md section 16) |
+| `src/focus.rs`, `component.rs`, `cell_page.rs`, `cells.rs` | `Focus`: the focus chain of one view (fixed capacity, no allocation): `add`, `set`, `focus_next`, `focus_previous`, `route` (the focused `Component`'s behaviour takes the event or leaves it: `RouteResult`), `tick`, `focused_chords`. `CellPage`: the parameter page of cells (design-system.md section 16) |
 | `src/track_toggle.rs` | `TrackToggle` -> `ToggleAction`: the TRIG keys and the page of a track toggle grid (finding 211) |
 
 Values are the knob's raw words (unit times 256), signed halfwords.

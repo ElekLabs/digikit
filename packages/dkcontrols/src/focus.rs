@@ -62,12 +62,12 @@ impl Focus {
     }
 
     /// The focus to the next component, wrapping to the first; the new holder.
-    pub fn next(&mut self) -> Result<ComponentId, FocusError> {
+    pub fn focus_next(&mut self) -> Result<ComponentId, FocusError> {
         self.step(1)
     }
 
     /// The focus to the previous component, wrapping to the last.
-    pub fn previous(&mut self) -> Result<ComponentId, FocusError> {
+    pub fn focus_previous(&mut self) -> Result<ComponentId, FocusError> {
         self.step(self.len.saturating_sub(1))
     }
 

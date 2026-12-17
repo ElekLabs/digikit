@@ -88,10 +88,10 @@ fn the_first_added_has_the_focus_and_next_and_previous_wrap() {
         .unwrap();
     let c = focus.add(list()).unwrap();
     assert_eq!(focus.focused(), Some(a));
-    assert_eq!(focus.next(), Ok(b));
-    assert_eq!(focus.next(), Ok(c));
-    assert_eq!(focus.next(), Ok(a));
-    assert_eq!(focus.previous(), Ok(c));
+    assert_eq!(focus.focus_next(), Ok(b));
+    assert_eq!(focus.focus_next(), Ok(c));
+    assert_eq!(focus.focus_next(), Ok(a));
+    assert_eq!(focus.focus_previous(), Ok(c));
 }
 
 #[test]
@@ -101,8 +101,8 @@ fn an_empty_focus_routes_nothing_and_refuses_moves() {
         route(&mut focus, &press(Control::Down)),
         RouteResult::Unhandled
     );
-    assert_eq!(focus.next(), Err(FocusError::NoComponent));
-    assert_eq!(focus.previous(), Err(FocusError::NoComponent));
+    assert_eq!(focus.focus_next(), Err(FocusError::NoComponent));
+    assert_eq!(focus.focus_previous(), Err(FocusError::NoComponent));
     assert!(focus.focused_chords().is_empty());
 }
 
@@ -123,7 +123,7 @@ fn chords_follow_the_focus() {
         .add(Component::Dialog(DialogResult::confirm(false)))
         .unwrap();
     assert_eq!(focus.focused_chords(), ListCursor::CHORDS);
-    focus.next().unwrap();
+    focus.focus_next().unwrap();
     assert_eq!(focus.focused_chords(), DialogResult::CONFIRM_CHORDS);
 }
 
@@ -184,7 +184,7 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
         );
     }
     assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked() == Some(0)));
-    focus.next().unwrap();
+    focus.focus_next().unwrap();
     focus.tick(crate::VALUE_PEEK_MS);
     assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked().is_none()));
 }

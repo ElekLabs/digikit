@@ -520,7 +520,7 @@ The focus chain of one view, the standard focus-manager (responder-chain) patter
 
 - **View**: one page or overlay of the view pool (`dk_ui_view_open`), the unit that has a focus chain.
 - **Component**: one interactive element of a view, one of the dkcontrols behaviours (`ListCursor`, `DialogResult`, `TextField`, `SidePanel`, `TrackToggle`, `CellPage`) as a `Component` variant. A view declares its components by adding them.
-- **Focus**: which one component of a view is offered input first. One component at a time; the first added has it; the module moves it (`set`, `next`, `previous`).
+- **Focus**: which one component of a view is offered input first. One component at a time; the first added has it; the module moves it (`set`, `focus_next`, `focus_previous`).
 - **Chord**: one key combination a component acts on (`Chord`, the `CHORDS` of its behaviour; a test per behaviour walks the key space so the list cannot drift).
 - **Scope**: only the shortcuts' word (section 15, "Order of handling"): focused component, then view, then global. This section does not use it for anything else.
 
@@ -546,7 +546,7 @@ The code lives in the system package by default (flashed only if it must work wi
 
 1. `init`: `Focus::new()` (C: `dk_focus_init`), a view with one component takes two lines: `Focus::single(Component::Cells(CellPage::new()))` and the route call below.
 2. Add components (`add`, at most `FOCUS_CAPACITY` = 8; a ninth fails with `FocusError::Full`, in C a fault).
-3. Set the focus when the view changes it (`set`, `next`, `previous`; wrapping).
+3. Set the focus when the view changes it (`set`, `focus_next`, `focus_previous`; wrapping).
 4. In the view's input callback: `focus.route(event, seed, cells)`. `HandledBy(id, action)`: act on `action`; `Unhandled`: the module's own handling, and return 0 for what it does not use so the pool continues.
 5. From the view's tick: `focus.tick(elapsed_ms)`. Time reaches components only this way; no component reads a clock.
 
