@@ -44,6 +44,24 @@ impl TurnCurve {
         TurnCurve::new(true, part, part, 1, 1)
     }
 
+    /// The feel of a small integer range (0 to 16): one unit per count, no velocity ratchet and no lockout, so a fast turn moves one step per detent; pushed, 4 per detent
+    /// (a digikit default, the stock roles have no small-integer feel **[O]**).
+    pub const fn detent() -> TurnCurve {
+        TurnCurve::new(
+            true,
+            TurnStep::new(0, 1, 1, false),
+            TurnStep::new(0, 1, 4, false),
+            1,
+            1,
+        )
+    }
+
+    /// The feel of a choice: one step per `counts` counts (the stepper classes of finding 201 use several), clamped, no ratchet, the same pushed (a digikit default **[O]**).
+    pub const fn choice(counts: i32) -> TurnCurve {
+        let part = TurnStep::new(0, counts, 1, false);
+        TurnCurve::new(true, part, part, 1, 1)
+    }
+
     pub const fn nolock(&self) -> bool {
         self.nolock
     }

@@ -1,17 +1,25 @@
 //! How a knob turns: [`TurnCurve`] (the rule from encoder counts to a step of the value, a normal and a coarse [`TurnStep`]) and [`KnobMotion`] (the per-knob state that applies it).
-//! And the interaction layer on top of the stock key events: [`ControlEvent`] and the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] and [`TrackToggle`], each with its [`Chord`] list.
+//! And the interaction layer on top of the stock key events: [`ControlEvent`] the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] [`TrackToggle`] and [`CellPage`], each with its [`Chord`] list, and the [`Focus`] chain that routes an event to the focused one.
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
+mod cell_action;
+mod cell_page;
+mod cells;
 mod char_set;
 mod chord;
 #[cfg(test)]
 mod chord_walk;
+mod component;
+mod component_action;
+mod component_id;
 mod control;
 mod control_event;
 mod dialog_action;
 mod dialog_result;
 mod event_flags;
+mod focus;
+mod focus_error;
 mod key_timing;
 mod knob_motion;
 mod list_action;
@@ -20,6 +28,7 @@ mod page_peek;
 mod panel_action;
 mod panel_side;
 mod peek_action;
+mod route_result;
 mod settle_clock;
 mod side_panel;
 mod text_action;
@@ -29,13 +38,21 @@ mod track_toggle;
 mod turn_curve;
 mod turn_step;
 
+pub use cell_action::CellAction;
+pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, VALUE_PEEK_MS};
+pub use cells::{Cell, CellKind, Cells, NoCells};
 pub use char_set::{char_step, BLANK, CHAR_SET_A};
 pub use chord::Chord;
+pub use component::{Component, FOCUS_TEXT};
+pub use component_action::ComponentAction;
+pub use component_id::ComponentId;
 pub use control::Control;
 pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
+pub use focus::{Focus, FOCUS_CAPACITY};
+pub use focus_error::FocusError;
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
     REPEAT_INTERVAL_TICKS,
@@ -47,6 +64,7 @@ pub use page_peek::PagePeek;
 pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
+pub use route_result::RouteResult;
 pub use settle_clock::{SettleClock, SETTLE_PERIOD_MS};
 pub use side_panel::SidePanel;
 pub use text_action::TextAction;
