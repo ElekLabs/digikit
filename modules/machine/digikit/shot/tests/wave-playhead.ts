@@ -131,31 +131,35 @@ const ABSENT_MS = 4500;
  * The line is drawn exactly when the slot the page shows is the slot that sounds. A step whose SMP is locked to the second entry plays that entry at every pass; what the page shows meanwhile is
  * the firmware's (the base word, or the locked value while the step plays), so the test reads the word the page reads (`shown`) before and after each screen and holds the rule against it: a line
  * with the entry 0 shown before, after and a reading earlier is wrong, and the plot must be seen still with entry 0 shown. Then `show` brings the page to entry 1 and the line must come.
- * `play` starts the sequencer, `stop` stops it; `wait` is emulated time. The page is on the wave page when this is called and the step is locked already.
+ * `play` starts the sequencer, `stop` stops it. The page is on the wave page when this is called and the step is locked already.
  */
 export async function expectLineOnlyForTheSlotPlayed(
   session: Session,
-  { play, shown, show, stop, wait, frames, name }: { play: () => Promise<unknown>; shown: () => Promise<number>; show: () => Promise<unknown>; stop: () => Promise<unknown>; wait: (ms: number) => Promise<unknown>; frames: string; name: string },
+  { play, shown, show, stop, frames, name }: { play: () => Promise<unknown>; shown: () => Promise<number>; show: () => Promise<unknown>; stop: () => Promise<unknown>; frames: string; name: string },
 ) {
   const read = () => grid(session);
   const quiet = await restingPlot(session);
   await play();
   let before = 1;
   let stillWithEntry0 = 0;
-  for (let waited = 0; waited < ABSENT_MS; waited += 250) {
-    await wait(250);
+  let readings = 0;
+  // a reading every 250 emulated ms (the poll's own interval) for ABSENT_MS: the rule is held against each
+  await pollEmulated(session, async () => {
     const first = await shown();
     const lines = changedColumns(await read(), quiet);
     const last = await shown();
+    return { first, lines, last };
+  }, ({ first, lines, last }) => {
     const entry0 = before === 0 && first === 0 && last === 0;
     before = last;
-    if (entry0 && lines.length >= 2) {
-      fs.mkdirSync(frames, { recursive: true });
-      fs.writeFileSync(path.join(frames, `${name}-locked-failed.png`), await session.framePng());
-      throw new Error(`a line shows at column ${lines[0]} after ${waited} emulated ms while the voice plays entry 1 and the page shows entry 0`);
-    }
+    if (entry0 && lines.length >= 2) throw new Error(`a line shows at column ${lines[0]} while the voice plays entry 1 and the page shows entry 0`);
     if (entry0) stillWithEntry0++;
-  }
+    return ++readings >= ABSENT_MS / 250;
+  }, { emulatedMs: ABSENT_MS * 4, intervalMs: 250, message: 'the locked step plays while the plot is watched' }).catch(async (e) => {
+    fs.mkdirSync(frames, { recursive: true });
+    fs.writeFileSync(path.join(frames, `${name}-locked-failed.png`), await session.framePng());
+    throw e;
+  });
   expect(stillWithEntry0, 'the page showed entry 0 with a still plot at least once while the locked step played').toBeGreaterThan(0);
   await show();
   await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 2, {

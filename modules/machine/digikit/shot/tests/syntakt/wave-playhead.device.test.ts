@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { emulatorClock, repoRoot, scheduledTurns, waitClock } from '@digi/test-support';
+import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { ENCODER, enc } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, onScreen, overlay, pageTo, secondPageRig, sourceView } from './second-page-rig.ts';
@@ -59,7 +59,6 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
           await pageTo(rt, view, 1);
         },
         stop: () => tapMode(rt, 'PLAY'),
-        wait: (ms) => waitClock(emulatorClock(rt.session), ms),
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: 'st-lock',
       });

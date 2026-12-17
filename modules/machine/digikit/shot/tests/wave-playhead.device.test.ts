@@ -16,7 +16,7 @@ import { repoRoot } from '@digi/test-support';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
-import { scheduledTurns, waitClock } from '@digi/test-support';
+import { scheduledTurns } from '@digi/test-support';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 
 // SHOT's wave page draws a line where the voice of its track is playing. The page asks for the position (DK_PAGE_PLAYHEAD); the machines service publishes the track while the page is on top
@@ -129,7 +129,6 @@ for (const device of DEVICES)
           await toWave();
         },
         stop: () => tapMode(rt, 'PLAY'),
-        wait: (ms) => waitClock(rt.clock, ms),
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: `${device}-lock`,
       });
