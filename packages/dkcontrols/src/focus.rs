@@ -9,15 +9,19 @@ pub const FOCUS_CAPACITY: usize = 4;
 /// The default number of text fields of a focus.
 pub const FOCUS_TEXTS: usize = 1;
 
-/// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on a 32-bit target, where the module's state lives (a 64-bit host
-/// has wider fields). This is the one place the number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and
-/// builds this crate for wasm32 (CI has the target), where the assert below checks it against the real layout.
+/// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on wasm32, the larger of the two 32-bit layouts (a 64-bit host has
+/// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). This is the one place the
+/// number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and builds this crate for wasm32 (CI has the target), where
+/// the first assert below pins it to the real layout; the second keeps it a reserve every 32-bit build (the services build for ColdFire) fits in.
 pub const FOCUS_WORDS: usize = 133;
 
-// A change to the size of `Focus` stops the 32-bit build until this number follows it (and the generated header with it).
+// A change to the size of `Focus` stops the wasm32 build until this number follows it (and the generated header with it).
+#[cfg(target_arch = "wasm32")]
+const _: () = assert!(core::mem::size_of::<Focus>() == FOCUS_WORDS * 4);
+
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(
-    core::mem::size_of::<Focus>() == FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
+    core::mem::size_of::<Focus>() <= FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
 );
 
 /// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components, the focus and who took each held
