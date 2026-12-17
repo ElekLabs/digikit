@@ -140,6 +140,10 @@ impl CellPage {
             CellKind::Number { min, max } => (min, max.max(min)),
             CellKind::Choice { labels } => (0, i32::from(labels.max(1)) - 1),
         };
+        let range = max.saturating_sub(min);
+        if range > 0 && range < state.curve.unit().step() {
+            return CellAction::BadRange { cell };
+        }
         let value = self.motions[encoder].turn(
             &state.curve,
             event.delta(),

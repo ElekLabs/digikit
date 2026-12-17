@@ -9,12 +9,12 @@ pub const FOCUS_CAPACITY: usize = 4;
 /// The default number of text fields of a focus.
 pub const FOCUS_TEXTS: usize = 1;
 
-/// The 32-bit words of the state the C `dk_focus` reserves (`DK_FOCUS_WORDS` in `<dk/ui/controls/focus.h>`): the size of the default [`Focus`] on a 32-bit target, where the
-/// module's state lives. A 64-bit host has wider fields; the provider's host test uses its own size.
-#[cfg(target_pointer_width = "32")]
+/// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on a 32-bit target, where the module's state lives (a 64-bit host
+/// has wider fields). This is the one place the number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and
+/// builds this crate for wasm32 (CI has the target), where the assert below checks it against the real layout.
 pub const FOCUS_WORDS: usize = 124;
 
-// A change to the size of `Focus` stops the build of every 32-bit target until the header and this number follow it.
+// A change to the size of `Focus` stops the 32-bit build until this number follows it (and the generated header with it).
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(
     core::mem::size_of::<Focus>() == FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
@@ -38,8 +38,12 @@ pub struct Focus<const N: usize = FOCUS_CAPACITY, const T: usize = FOCUS_TEXTS> 
 }
 
 impl<const N: usize, const T: usize> Focus<N, T> {
+    /// `held` keeps a component as its index + 1 in a byte, and a text slot is a byte.
+    const FITS_A_BYTE: () = assert!(N < 255 && T < 255, "a Focus holds fewer than 255 places");
+
     /// An empty focus; pushes the empty chord list.
     pub fn new(sink: &mut dyn ChordSink) -> Focus<N, T> {
+        let () = Self::FITS_A_BYTE;
         let focus = Focus {
             components: [None; N],
             texts: [None; T],
@@ -62,8 +66,9 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         Ok(focus)
     }
 
-    /// Declare a component; the first one added has the focus. Fails with [`FocusError::Full`] and changes nothing when all places are taken (or the component points at a
-    /// text field this focus does not have: use [`add_text`](Focus::add_text)).
+    /// Declare a component; the first one added has the focus. Fails and changes nothing with [`FocusError::Full`] when all places are taken, with [`FocusError::NoComponent`]
+    /// when the component points at a text field this focus does not have (use [`add_text`](Focus::add_text)), and with [`FocusError::TextInUse`] when another component
+    /// already uses that text field (two components would edit one text).
     pub fn add(
         &mut self,
         component: Component,
@@ -75,6 +80,13 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         if let Component::Text(slot) = component {
             if self.texts.get(usize::from(slot.0)).is_none_or(Option::is_none) {
                 return Err(FocusError::NoComponent);
+            }
+            if self.components[..self.len]
+                .iter()
+                .flatten()
+                .any(|used| matches!(used, Component::Text(other) if *other == slot))
+            {
+                return Err(FocusError::TextInUse);
             }
         }
         self.components[self.len] = Some(component);

@@ -56,9 +56,7 @@ pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
-#[cfg(target_pointer_width = "32")]
-pub use focus::FOCUS_WORDS;
-pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS};
+pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use focus_error::FocusError;
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,

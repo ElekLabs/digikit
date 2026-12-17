@@ -446,3 +446,32 @@ fn only_a_page_key_can_be_the_own_key() {
     assert!(CellPage::with_page_keys(PAGE_KEYS).is_none());
     assert!(CellPage::with_page_keys(255).is_none());
 }
+
+#[test]
+fn a_range_smaller_than_one_step_of_its_feel_is_refused_not_jumped() {
+    // a stock role steps 256 words at a detent: a 0 to 15 cell would jump to its end on the first one
+    let words = |min, max| Cell {
+        kind: CellKind::Number { min, max },
+        value: 0,
+        curve: TurnCurve::placeholder(),
+    };
+    let mut page = CellPage::new();
+    assert_eq!(
+        page.handle(&turn(0, 1), &Fake(vec![words(0, 15)])),
+        CellAction::BadRange { cell: 0 }
+    );
+    assert_eq!(page.peeked(1), None, "a refused turn starts no peek");
+    // a whole word range, a single value and an integer feel are fine
+    assert!(!matches!(
+        page.handle(&turn(0, 1), &Fake(vec![words(0, 256 * 16)])),
+        CellAction::BadRange { .. }
+    ));
+    assert_eq!(
+        page.handle(&turn(0, 1), &Fake(vec![words(7, 7)])),
+        CellAction::Consumed
+    );
+    assert_eq!(
+        page.handle(&turn(0, 1), &Fake(vec![number(0, 1, 0)])),
+        CellAction::Changed { cell: 0, value: 1 }
+    );
+}

@@ -5,4 +5,6 @@ pub enum FocusError {
     Full,
     /// No such component (the focus is empty, or the id is not one of its).
     NoComponent,
+    /// The text field of a text component is already used by another component.
+    TextInUse,
 }

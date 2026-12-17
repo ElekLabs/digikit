@@ -365,3 +365,29 @@ fn a_turn_goes_to_the_focused_component_with_no_press() {
         RouteResult::HandledBy(id, _) if id == b
     ));
 }
+
+#[test]
+fn a_text_field_serves_one_component_only() {
+    use crate::TextField;
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let id = focus
+        .add_text(TextField::new(b"AB", false), &mut sink)
+        .unwrap();
+    let again = *focus.get(id).unwrap();
+    let before = focus;
+    assert_eq!(focus.add(again, &mut sink), Err(FocusError::TextInUse));
+    assert_eq!(focus, before);
+}
+
+#[test]
+fn a_focus_of_254_places_is_the_most_the_held_byte_can_name() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<254, 1>::new(&mut sink);
+    for _ in 0..254 {
+        focus.add(list(), &mut sink).unwrap();
+    }
+    focus.set(ComponentId(253), &mut sink).unwrap();
+    focus.route(&press(Control::Down), 0, &NoCells);
+    assert_eq!(focus.focused().map(|id| id.index()), Some(253));
+}
