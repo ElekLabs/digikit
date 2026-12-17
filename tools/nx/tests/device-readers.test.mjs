@@ -94,6 +94,18 @@ describe('usesFacts', () => {
   it('does not take another view, or the name outside a wait', () => {
     expect(usesFacts(facts, [file('h.ts', "{ view: 'settings' }; log('sound_menu')")])).toBe(false);
   });
+  it('takes a test with a view that is not a literal for every view edit', () => {
+    expect(usesFacts(facts, [file('t.ts', 'await ui.tap(k, { until: { view: name } })')])).toBe(true);
+    expect(usesFacts(facts, [file('t.ts', 'ui.wait({ view })')])).toBe(true);
+    expect(usesFacts(facts, [file('t.ts', 'viewClassOf(rt.session.options.device, name)')])).toBe(true);
+    expect(usesFacts({ ...facts, views: [] }, [file('t.ts', 'viewClassOf(device, name)')])).toBe(false);
+  });
+  it('does not take the pass-through of a test-support helper, or a literal of another view', () => {
+    expect(usesFacts(facts, [file('packages/test-support/src/rig/wait-api.ts', 'viewClassOf(device, name)')])).toBe(
+      false,
+    );
+    expect(usesFacts(facts, [file('t.ts', "viewClassOf(rt.session.options.device, 'help_bubble')")])).toBe(false);
+  });
   it('finds an export of the helper used by another file, not the helper itself', () => {
     expect(usesFacts(facts, [file('h.ts', 'soundMenuFacts(device)')])).toBe(true);
     expect(usesFacts(facts, [file('a/sound-menu.ts', 'export const soundMenuFacts = 1')])).toBe(false);

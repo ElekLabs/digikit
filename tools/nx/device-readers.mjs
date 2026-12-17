@@ -95,13 +95,20 @@ export const deviceFactsOf = (base, head, sources) => {
 
 const viewPattern = (name) => new RegExp(`view:\\s*['"]${name}['"]|viewClassOf\\([^)]*['"]${name}['"]`);
 
+// A wait or a class lookup whose view is not a literal (`{ view: name }`, `{ view }`, `viewClassOf(device, name)`): it cannot be judged, so it counts as using every view.
+// The helpers of READER_DIR pass a name through as a parameter (their callers hold the name), so they are not looked at.
+const DYNAMIC_VIEW =
+  /view:\s*(?!['"\s])[A-Za-z_$]|\{\s*view\s*[,}]|viewClassOf\([^,()]+(?:\([^)]*\))?[^,()]*,\s*(?!['"\s])/;
+
 /** Whether a test whose import closure is `closure` (`[{ path, text }]`) uses the changed facts: a changed view named in it, or an export of a reading helper used by a file other than the helper. */
 export const usesFacts = (facts, closure) => {
+  const dynamic = (path, text) =>
+    facts.views.length > 0 && !path.startsWith(`${READER_DIR}/`) && DYNAMIC_VIEW.test(text);
   const named = (text) => facts.views.some((name) => viewPattern(name).test(text));
   const called = (path, text) =>
     facts.accessors.some(({ file, names }) => path !== file && names.some((n) => new RegExp(`\\b${n}\\b`).test(text)));
   for (const { path, text } of closure) {
-    if (named(text)) return true;
+    if (named(text) || dynamic(path, text)) return true;
     if (called(path, text)) return true;
   }
   return false;
