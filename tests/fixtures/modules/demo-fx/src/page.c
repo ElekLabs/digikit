@@ -27,7 +27,7 @@ void fxdemo_value_text(char out[FXDEMO_TEXT], uint32_t index, int32_t value)
     int32_t v = dk_table_clamp(value, p);
     uint32_t at = p->kind == FXDEMO_CHOICE
                       ? dk_table_put_string(out, FXDEMO_TEXT, p->options[v].text)
-                      : dk_table_put_number(out, v);
+                      : dk_table_put_number(out, FXDEMO_TEXT, v);
     out[at] = 0;
 }
 

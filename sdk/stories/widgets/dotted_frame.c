@@ -1,4 +1,5 @@
 /* Stories of the dotted frame widget (<dk/ui/widgets/dotted_frame.h>). */
+#include <string.h>
 #include <dk/ui.h>
 #include "../stories.h"
 
@@ -19,6 +20,9 @@ static void dotted_frame_showcase(const dk_canvas *c)
 static void dotted_frame_sizes(const dk_canvas *c)
 {
     dk_sub_canvas col[4];
+    memset(
+        col, 0,
+        sizeof col); /* the layout writes nothing for a NULL box, which the compiler cannot rule out here */
     dk_layout_cols(c, 4, 0, col);
     dk_dotted_frame_draw(&col[0].canvas, 2, 2, 12, 12);
     dk_dotted_frame_draw(&col[1].canvas, 2, 2, 20, 8);

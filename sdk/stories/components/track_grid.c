@@ -2,19 +2,14 @@
 #include <dk/ui.h>
 #include "../stories.h"
 
-enum {
-    ON = DK_TRACK_CELL_ON,
-    OFF = DK_TRACK_CELL_OFF,
-    GONE = DK_TRACK_CELL_UNAVAILABLE,
-    EMPTY = DK_TRACK_CELL_EMPTY
-};
-
 /* 16 cells from a mask of the cells that are on; `gone` marks the unavailable ones */
 static void cells_of(dk_track_cell out[16], unsigned on, unsigned gone)
 {
     for (unsigned k = 0; k < 16; k++) {
         out[k].label = 0;
-        out[k].state = (gone >> k) & 1 ? GONE : (on >> k) & 1 ? ON : OFF;
+        out[k].state = (gone >> k) & 1 ? DK_TRACK_CELL_UNAVAILABLE
+                       : (on >> k) & 1 ? DK_TRACK_CELL_ON
+                                       : DK_TRACK_CELL_OFF;
     }
 }
 
@@ -37,7 +32,8 @@ static void track_grid_routing_tracks(const dk_canvas *c)
 /* COMPRESSOR ROUTING page 2: L, R and FX under the labels IN (with its bracket) and SEND, then empty places; the dots show the second page */
 static void track_grid_routing_send(const dk_canvas *c)
 {
-    static const dk_track_cell cells[3] = {{"L", ON}, {"R", ON}, {"FX", OFF}};
+    static const dk_track_cell cells[3] = {
+        {"L", DK_TRACK_CELL_ON}, {"R", DK_TRACK_CELL_ON}, {"FX", DK_TRACK_CELL_OFF}};
     static const dk_track_span spans[2] = {{0, 1, "IN", 1}, {2, 2, "SEND", 0}};
     dk_track_grid screen = {"COMPRESSOR ROUTING", 0, cells, 3, spans, 2, 1, 2};
     dk_track_grid_draw(c, &screen, 0);
@@ -68,7 +64,7 @@ static void track_grid_unavailable(const dk_canvas *c)
 /* fewer cells than the grid holds, no title and no subtitle: the rest of the grid is empty places; a span past the first row and a reversed span are not drawn */
 static void track_grid_sparse(const dk_canvas *c)
 {
-    static const dk_track_cell cells[2] = {{"A", ON}, {"B", OFF}};
+    static const dk_track_cell cells[2] = {{"A", DK_TRACK_CELL_ON}, {"B", DK_TRACK_CELL_OFF}};
     static const dk_track_span spans[3] = {
         {0, 1, "AB", 1}, {9, 10, "NOT SHOWN", 1}, {3, 2, "NOT", 1}};
     dk_track_grid screen = {0, 0, cells, 2, spans, 3, 0, 1};

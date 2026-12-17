@@ -71,8 +71,8 @@ static inline int32_t dk_table_glyphs_known(dk_table_resolve *resolve, const dk_
     return 0;
 }
 
-/** Writes `v` in decimal (with a minus sign) at `out`; returns the characters written (no terminator). */
-static inline uint32_t dk_table_put_number(char *out, int32_t v)
+/** Writes `v` in decimal (with a minus sign) at `out`, cut to `size - 1` characters; returns the characters written (no terminator). */
+static inline uint32_t dk_table_put_number(char *out, uint32_t size, int32_t v)
 {
     char digits[11];
     uint32_t n = 0, at = 0;
@@ -81,9 +81,9 @@ static inline uint32_t dk_table_put_number(char *out, int32_t v)
         digits[n++] = (char)('0' + mag % 10);
         mag /= 10;
     } while (mag);
-    if (v < 0)
+    if (v < 0 && at + 1 < size)
         out[at++] = '-';
-    while (n)
+    while (n && at + 1 < size)
         out[at++] = digits[--n];
     return at;
 }

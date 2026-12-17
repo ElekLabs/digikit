@@ -55,7 +55,8 @@ void demo_value_text(char out[DEMO_TEXT], uint32_t index, int32_t value)
             at = dk_table_put_string(out, DEMO_TEXT, "C");
         } else {
             at = dk_table_put_string(out, DEMO_TEXT, v < CENTRE ? "L" : "R");
-            at += dk_table_put_number(out + at, v < CENTRE ? CENTRE - v : v - CENTRE);
+            at +=
+                dk_table_put_number(out + at, DEMO_TEXT - at, v < CENTRE ? CENTRE - v : v - CENTRE);
         }
         break;
     case DEMO_SWITCH:
@@ -63,7 +64,7 @@ void demo_value_text(char out[DEMO_TEXT], uint32_t index, int32_t value)
         break;
     case DEMO_TUNE:
         at = dk_table_put_string(out, DEMO_TEXT, v > CENTRE ? "+" : "");
-        at += dk_table_put_number(out + at, v - CENTRE);
+        at += dk_table_put_number(out + at, DEMO_TEXT - at, v - CENTRE);
         break;
     case DEMO_CHOICE:
         at = dk_table_put_string(out, DEMO_TEXT, p->options[v].text);
@@ -72,7 +73,7 @@ void demo_value_text(char out[DEMO_TEXT], uint32_t index, int32_t value)
         dk_zoom_text(out, (uint32_t)(256 + v * ZOOM_UNIT));
         return;
     default:
-        at = dk_table_put_number(out, v);
+        at = dk_table_put_number(out, DEMO_TEXT, v);
     }
     out[at] = 0;
 }

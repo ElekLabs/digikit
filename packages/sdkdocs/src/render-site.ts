@@ -31,5 +31,5 @@ export function renderSite(headers: readonly HeaderDoc[], title: string, summary
     files.set(`${folder}/index.md`, renderFolderIndex(folder, pages, orders.folders.get(folder)));
   files.set('llms.txt', renderLlmsTxt(headers, title, summary));
   files.set('llms-full.txt', renderLlmsFull(headers, stories));
-  return { files, assets: stories?.assets() ?? new Map(), links };
+  return { files, assets: stories?.assets() ?? new Map<string, Uint8Array>(), links };
 }
