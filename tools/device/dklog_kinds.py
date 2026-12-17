@@ -90,6 +90,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     74: ("PEER_EVENT", ("generation", "code", "a", "b", "c")),
     76: ("PLAYHEAD_REFUSED", ("cause", "track", "-", "-", "-")),
     77: ("PEAK_JOB", ("kind", "status", "entry", "columns", "cursor")),
+    78: ("JOB_NO_EXECUTOR", ("executor", "-", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

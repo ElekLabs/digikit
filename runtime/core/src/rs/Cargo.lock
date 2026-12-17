@@ -41,6 +41,7 @@ name = "dkrt"
 version = "0.1.0"
 dependencies = [
  "dk-service-declarations",
+ "dkcontrols",
  "dkdecl",
  "dkfw",
  "dkheader",

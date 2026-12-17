@@ -81,6 +81,7 @@ enum {
     DK_LOG_PEER_EVENT = 74,
     DK_LOG_PLAYHEAD_REFUSED = 76,
     DK_LOG_PEAK_JOB = 77,
+    DK_LOG_JOB_NO_EXECUTOR = 78,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */

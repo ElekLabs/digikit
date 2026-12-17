@@ -485,3 +485,9 @@ args = ["cause", "track", "-", "-", "-"]
 id = 77
 name = "PEAK_JOB"
 args = ["kind", "status", "entry", "columns", "cursor"]
+
+# The job queue (`dk_job_post`) has no task to run on: its executor (1 stock worker, 2 runtime I/O task) was refused. Logged once per boot; the jobs end with E_NO_EXECUTOR.
+[[log.kind]]
+id = 78
+name = "JOB_NO_EXECUTOR"
+args = ["executor", "-", "-", "-", "-"]

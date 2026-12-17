@@ -523,10 +523,7 @@ impl SamplePool for RealPlatform {
         }
     }
     unsafe fn worker(&self) -> u32 {
-        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there): nothing is queued
-        if core::hint::black_box(dkfw::samples::worker_get as usize) == 0
-            || core::hint::black_box(dkfw::samples::worker_queue as usize) == 0
-        {
+        if !self.worker_declared() {
             return 0;
         }
         dkfw::samples::worker_get()
@@ -539,6 +536,16 @@ impl SamplePool for RealPlatform {
         done: *mut c_void,
     ) {
         dkfw::samples::worker_queue(worker, name, job, done);
+    }
+}
+
+impl RealPlatform {
+    /// Does the port declare the firmware's sample worker for this image? The one fact that decides which task runs the job queue
+    /// (`worker/executor.rs`).
+    pub fn worker_declared(&self) -> bool {
+        // the stock sample worker may be absent on a firmware (its anchors are optional, linked to 0 there)
+        core::hint::black_box(dkfw::samples::worker_get as usize) != 0
+            && core::hint::black_box(dkfw::samples::worker_queue as usize) != 0
     }
 }
 

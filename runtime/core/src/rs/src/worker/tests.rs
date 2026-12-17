@@ -11,11 +11,21 @@ struct Script {
     status: i32,
 }
 
+/// The executor under test: false the stock worker, true the runtime's I/O task. Both run the same contract tests (`both!`).
+static mut MODE_IO: bool = false;
+
 static mut ORDER: [u32; 32] = [0; 32];
 static mut ORDER_N: usize = 0;
 
 fn script(tag: u32, more: u32) -> Script {
-    Script { tag, calls: 0, more, end: 0, done_calls: 0, status: 99 }
+    Script {
+        tag,
+        calls: 0,
+        more,
+        end: 0,
+        done_calls: 0,
+        status: 99,
+    }
 }
 
 unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
@@ -43,26 +53,25 @@ unsafe fn reset() {
     FLIGHT_STATE = FLIGHT_NONE;
     FLIGHT_CANCEL = 0;
     TEST_WORKER = true;
+    TEST_STOCK_DECLARED = !MODE_IO;
+    EXECUTOR = Executor::Unset;
+    UNAVAILABLE_LOGGED = false;
     TEST_SUBMITS = 0;
+    crate::io::test_reset();
     ORDER_N = 0;
 }
 
 /// One UI pass, then the worker runs what the pass submitted.
 unsafe fn pump() {
-    tick();
-    if FLIGHT_STATE == FLIGHT_RUN {
-        run_flight();
-    }
+    test_pump();
 }
 
 fn ptr(s: &mut Script) -> *mut u8 {
     s as *mut Script as *mut u8
 }
 
-#[test]
-fn full_queue_is_busy_and_null_step_is_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn full_queue_is_busy_and_null_step_is_refused() {
+    {
         reset();
         let mut s = script(1, 0);
         let mut n = 0;
@@ -75,10 +84,8 @@ fn full_queue_is_busy_and_null_step_is_refused() {
     }
 }
 
-#[test]
-fn more_twice_then_done_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn more_twice_then_done_once() {
+    {
         reset();
         let mut s = script(1, 2);
         assert!(post(0, Some(step), Some(done), ptr(&mut s)) > 0);
@@ -92,14 +99,19 @@ fn more_twice_then_done_once() {
         assert_eq!(s.status, 0);
         tick();
         assert_eq!(s.done_calls, 1);
-        assert_eq!(TEST_SUBMITS, 3);
+        assert_eq!(
+            if MODE_IO {
+                crate::io::TEST_POSTS
+            } else {
+                TEST_SUBMITS
+            },
+            3
+        );
     }
 }
 
-#[test]
-fn error_result_is_the_status() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn error_result_is_the_status() {
+    {
         reset();
         let mut s = script(1, 0);
         s.end = -5;
@@ -110,10 +122,8 @@ fn error_result_is_the_status() {
     }
 }
 
-#[test]
-fn two_more_jobs_alternate() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn two_more_jobs_alternate() {
+    {
         reset();
         let mut a = script(1, 100);
         let mut b = script(2, 100);
@@ -128,10 +138,8 @@ fn two_more_jobs_alternate() {
     }
 }
 
-#[test]
-fn cancel_queued_calls_done_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn cancel_queued_calls_done_once() {
+    {
         reset();
         let mut a = script(1, 100);
         let mut b = script(2, 0);
@@ -149,16 +157,14 @@ fn cancel_queued_calls_done_once() {
     }
 }
 
-#[test]
-fn cancel_running_stops_after_the_current_step() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn cancel_running_stops_after_the_current_step() {
+    {
         reset();
         let mut a = script(1, 100);
         let id = post(0, Some(step), Some(done), ptr(&mut a));
         tick();
         assert_eq!(cancel(0, id as u32), OK);
-        run_flight();
+        test_run_flight();
         assert_eq!(a.calls, 1);
         tick();
         assert_eq!((a.done_calls, a.status), (1, JOB_E_CANCELLED));
@@ -167,10 +173,8 @@ fn cancel_running_stops_after_the_current_step() {
     }
 }
 
-#[test]
-fn retire_drops_queued_and_waits_for_the_flight() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    unsafe {
+unsafe fn retire_drops_queued_and_waits_for_the_flight() {
+    {
         reset();
         let mut a = script(1, 100);
         let mut b = script(2, 0);
@@ -180,7 +184,7 @@ fn retire_drops_queued_and_waits_for_the_flight() {
         post(5, Some(step), Some(done), ptr(&mut c));
         tick(); // a is in flight
         assert!(!retire(2));
-        run_flight();
+        test_run_flight();
         tick();
         assert_eq!((a.done_calls, b.done_calls, b.calls), (0, 0, 0));
         assert!(retire(2));
@@ -190,8 +194,74 @@ fn retire_drops_queued_and_waits_for_the_flight() {
     }
 }
 
+/// Run `body` once per executor, with the lock held: the queue's contract is the same on both.
+unsafe fn on(io: bool, body: unsafe fn()) {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    MODE_IO = io;
+    body();
+    MODE_IO = false;
+}
+
+macro_rules! both {
+    ($($name:ident),* $(,)?) => {
+        mod stock {
+            $( #[test] fn $name() { unsafe { super::on(false, super::$name) } } )*
+        }
+        mod io_task {
+            $( #[test] fn $name() { unsafe { super::on(true, super::$name) } } )*
+        }
+    };
+}
+
+both!(
+    full_queue_is_busy_and_null_step_is_refused,
+    more_twice_then_done_once,
+    error_result_is_the_status,
+    two_more_jobs_alternate,
+    cancel_queued_calls_done_once,
+    cancel_running_stops_after_the_current_step,
+    retire_drops_queued_and_waits_for_the_flight,
+    a_store_job_is_not_held_back_by_a_long_job,
+);
+
+unsafe extern "C" fn io_step(ctx: *mut u8) -> i32 {
+    let s = &mut *(ctx as *mut Script);
+    s.calls += 1;
+    if s.calls <= s.more {
+        crate::io::IO_MORE
+    } else {
+        0
+    }
+}
+
+/// A job of the other user of the executor (the project store's jobs run on the I/O task) gets all its steps in the same pass as one flight
+/// step of a long job: the flight is one slot and one budget, never the whole job.
+unsafe fn a_store_job_is_not_held_back_by_a_long_job() {
+    reset();
+    let mut long = script(1, 1000);
+    let mut save = script(2, 2);
+    post(0, Some(step), Some(done), ptr(&mut long));
+    if MODE_IO {
+        assert!(crate::io::post(0, Some(io_step), None, ptr(&mut save)) > 0);
+    }
+    pump();
+    assert_eq!(long.calls, 1);
+    if MODE_IO {
+        assert_eq!(
+            save.calls, 3,
+            "the store job ran to its end in the pass of one flight step"
+        );
+    }
+}
+
 #[test]
-fn missing_worker_finishes_with_an_error() {
+fn the_port_declaration_chooses_the_executor() {
+    assert_eq!(Executor::choose(true), Executor::Stock);
+    assert_eq!(Executor::choose(false), Executor::Io);
+}
+
+#[test]
+fn absent_stock_worker_object_keeps_the_job_queued() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         reset();
@@ -199,8 +269,58 @@ fn missing_worker_finishes_with_an_error() {
         let mut a = script(1, 0);
         post(0, Some(step), Some(done), ptr(&mut a));
         tick();
-        assert_eq!((a.done_calls, a.status, a.calls), (1, E_READ, 0));
-        assert_eq!(TEST_SUBMITS, 0);
+        assert_eq!((a.done_calls, a.calls, TEST_SUBMITS), (0, 0, 0));
+        TEST_WORKER = true;
+        pump();
+        tick();
+        assert_eq!((a.done_calls, a.status, a.calls), (1, 0, 1));
+    }
+}
+
+#[test]
+fn full_io_table_keeps_the_job_queued_until_a_slot_frees() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        MODE_IO = true;
+        reset();
+        let mut fill = script(9, 0);
+        let mut n = 0;
+        while n < 8 {
+            assert!(crate::io::post(0, Some(io_step), None, ptr(&mut fill)) > 0);
+            n += 1;
+        }
+        let mut a = script(1, 0);
+        post(0, Some(step), Some(done), ptr(&mut a));
+        tick();
+        assert_eq!((a.done_calls, a.calls, FLIGHT_STATE), (0, 0, FLIGHT_NONE));
+        crate::io::test_drain();
+        crate::io::tick();
+        pump();
+        tick();
+        assert_eq!((a.done_calls, a.status, a.calls), (1, 0, 1));
+        MODE_IO = false;
+    }
+}
+
+#[test]
+fn a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        MODE_IO = true;
+        reset();
+        crate::io::TEST_REFUSE = true;
+        let mut a = script(1, 0);
+        let mut b = script(2, 0);
+        post(0, Some(step), Some(done), ptr(&mut a));
+        post(0, Some(step), Some(done), ptr(&mut b));
+        tick();
+        tick();
+        assert_eq!((a.done_calls, a.status, a.calls), (1, E_NO_EXECUTOR, 0));
+        assert_eq!((b.done_calls, b.status), (1, E_NO_EXECUTOR));
+        assert_ne!(a.status, E_READ);
         assert_eq!(FLIGHT_STATE, FLIGHT_NONE);
+        assert!(UNAVAILABLE_LOGGED);
+        crate::io::TEST_REFUSE = false;
+        MODE_IO = false;
     }
 }
