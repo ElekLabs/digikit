@@ -8,7 +8,8 @@
    system package; this header holds only the declaration, the types and the docs, so modules gain a runtime version floor and flashed code must not include it.
 
    Glue template (the #1220 review, with the agreed changes):
-   - The caller owns a fixed-size state, `dk_focus`. `dk_focus_init` writes its `size` and `version` (u16 each) and zeroes the rest; every other call checks both and
+   - The caller owns a fixed-size state, `dk_focus`: the Rust `Focus` plus the view it pushes to (so a module calls `dk_focus_*` without repeating the view; the Rust verbs
+     take the sink per call, the glue keeps the view and is that sink). `dk_focus_init` writes its `size` and `version` (u16 each), keeps the view and zeroes the rest; every other call checks both and
      faults loudly on a mismatch, a null pointer or a bad argument (no silent no-op, no stale output). A failing verb leaves the state as it was.
    - Verbs are `dk_focus_<verb>(&state, ...)`. Inputs are arguments, never flags in the state. Events are `const dk_input_event *` (<dk/platform/input_event.h>).
    - Push, not pull: `dk_focus_init` takes the view (`dk_ui_view *`, <dk/platform/ui.h>) and keeps it. At init, and whenever the focus changes (`add` of the first component,
@@ -30,6 +31,7 @@
 #include <dk/gen/page_consts.h>
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
+#include <dk/ui/controls/focus_words.h>
 #include <stdint.h>
 
 /** Limits of the focus chain, fixed by the Rust owner. */
@@ -39,10 +41,7 @@ enum {
         4, /**< the most components of one focus (a const generic of the Rust `Focus`, 4 by default) */
     DK_FOCUS_TEXTS =
         1, /**< the most text components of one focus (the text lives beside the components, not in each place) */
-    DK_FOCUS_TEXT = 24, /**< the most bytes of a text component */
-    /** The 32-bit words of the state: the size of the Rust `Focus` (capacity 4, one text) on a 32-bit target (`FOCUS_WORDS` in packages/dkcontrols/src/focus.rs, 496 bytes).
-        Both sides assert it: a change of `Focus` stops the 32-bit build there, and the `_Static_assert` below stops this header. */
-    DK_FOCUS_WORDS = 124,
+    DK_FOCUS_TEXT = 24,     /**< the most bytes of a text component */
     DK_FOCUS_PAGE_KEYS = 6, /**< the parameter page keys (the Rust `PAGE_KEYS`) */
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
@@ -51,14 +50,15 @@ enum {
 /** The value `dk_focus_focused` returns for an empty focus. */
 enum { DK_FOCUS_NONE = -1 };
 
-/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. */
+/** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, the one
+    size, generated into <dk/ui/controls/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`)
+    and the view it pushes chords to: 4 + 4 + 496 = 504 bytes on ColdFire. */
 typedef struct dk_focus {
     uint16_t size;                  /**< bytes of this struct, written by `dk_focus_init` */
     uint16_t version;               /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
-    uint32_t words[DK_FOCUS_WORDS]; /**< private */
+    dk_ui_view *view;               /**< private: the view `dk_focus_init` was given */
+    uint32_t words[DK_FOCUS_WORDS]; /**< private: the Rust `Focus` */
 } dk_focus;
-_Static_assert(sizeof(dk_focus) == 4 + 4 * DK_FOCUS_WORDS,
-               "dk_focus: the words follow the Rust Focus size");
 
 /** One component of a focus, by the order it was added (0 for the first). */
 typedef int32_t dk_component;
@@ -96,7 +96,8 @@ typedef struct dk_cell {
         value; /**< the value now, a whole int32 in the units of the feel (see `DK_FEEL_DETENT`) */
     uint32_t
         feel; /**< a `DK_ROW_*` role or a `DK_FEEL_*`; any other value faults. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_DETENT` or
-                   a role): that choice is the module's, made in `cell`, not state of the component */
+                   a role): that choice is the module's, made in `cell`, not state of the component. A cell whose range (`max - min`, above 0) is smaller than one step of its feel's unit (a `DK_ROW_*` role steps 256, so
+                   0 to 15 would jump to the end on the first detent) faults in `dk_focus_route` (the Rust `CellAction::BadRange`, state untouched) */
 } dk_cell;
 
 /** The cells of a parameter page, read on every event: nothing of them is copied, so the count and the kinds may change while the page is open. */
