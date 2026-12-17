@@ -248,27 +248,62 @@ static const preset presets[] = {
     {"ADD BRIGHT", {9, 0, 54, 65, 0, 100}},
     {"ADD BELL", {9, 3, 63, 80, 0, 100}},
     {"COMB BELL", {11, 1, 100, 31, 0, 127}},
-    {"NOISE SNARE", {12, 0, 0, 90, 0, 100}}};
+    {"NOISE SNARE", {12, 0, 0, 90, 0, 100}},
+    {"SQUARE BASS", {0, 1, 0, 64, 0, 100}},
+    {"TRI LEAD", {0, 2, 30, 111, 15, 90}},
+    {"BREATHY SAW", {1, 4, 40, 64, 0, 100}},
+    {"SQUARE OCTAVES", {1, 6, 64, 17, 0, 100}},
+    {"MAJOR STAB", {2, 1, 0, 64, 0, 90}},
+    {"MIN7 PAD", {2, 2, 60, 80, 0, 100}},
+    {"AUG RISE", {2, 0, 100, 64, 0, 90}},
+    {"UNI SQUARE", {3, 5, 40, 64, 0, 100}},
+    {"UNI TRI PAD", {3, 9, 30, 64, 0, 100}},
+    {"RING TRI", {4, 12, 90, 91, 0, 100}},
+    {"SYNC PULSE", {5, 1, 30, 100, 0, 90}},
+    {"VPM BELL", {6, 3, 60, 100, 0, 100}},
+    {"HARD FOLD", {7, 1, 90, 64, 0, 90}},
+    {"CROSS BASS", {8, 13, 40, 17, 0, 100}},
+    {"COMB PLUCK", {11, 4, 100, 40, 0, 100}},
+    {"NOISE HAT", {12, 0, 0, 120, 0, 90}}};
 #define FS_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-static const char *preset_names[FS_PRESETS];
+/* The firmware's choice window takes at most 32 rows (MAX_CHOICE of runtime/platform/ui), so the presets come in pages of FS_PAGE with one more
+   row that turns to the other page. */
+#define FS_PAGE 31
+#define FS_PAGES ((FS_PRESETS + FS_PAGE - 1) / FS_PAGE)
+static const char *page_names[FS_PAGES][FS_PAGE + 1];
+static int32_t page_count[FS_PAGES];
 static int32_t last_preset;
+static void open_page(int32_t page, int32_t start);
 
 static void preset_pick(void *arg, int32_t index)
 {
-    (void)arg;
-    if (index < 0 || index >= FS_PRESETS)
+    int32_t page = (int32_t)(uintptr_t)arg, preset;
+    if (index < 0 || index >= page_count[page])
         return;
-    last_preset = index;
+    if (index == page_count[page] - 1 && FS_PAGES > 1) {
+        /* the last row turns the page; the window has closed itself before this call, so the next one may open */
+        int32_t next = (page + 1) % FS_PAGES;
+        open_page(next, 0);
+        return;
+    }
+    preset = page * FS_PAGE + index;
+    last_preset = preset;
     for (uint32_t w = 0; w < 6; w++)
-        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
-    dk_ui_toast(g_ui, presets[index].name);
+        dk_machine_param_set(click_track, w, (int32_t)presets[preset].value[w] << 8);
+    dk_ui_toast(g_ui, presets[preset].name);
+}
+
+static void open_page(int32_t page, int32_t start)
+{
+    dk_ui_choice_at(g_ui, FS_PAGES > 1 && page > 0 ? "FREESYNTH PRESET 2" : "FREESYNTH PRESET", page_names[page], page_count[page], start,
+                    preset_pick, (void *)(uintptr_t)page);
 }
 
 static void type_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    dk_ui_choice_at(g_ui, "FREESYNTH PRESET", preset_names, FS_PRESETS, last_preset, preset_pick, 0);
+    open_page(last_preset / FS_PAGE, last_preset % FS_PAGE);
 }
 
 static void wave_click(void *arg, uint32_t track)
@@ -322,8 +357,14 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, glide, 6);
     dk_machine_page_bind(view, level, 7);
 
-    for (int32_t i = 0; i < FS_PRESETS; i++)
-        preset_names[i] = presets[i].name;
+    for (int32_t page = 0; page < FS_PAGES; page++) {
+        int32_t n = 0;
+        for (int32_t i = page * FS_PAGE; i < FS_PRESETS && n < FS_PAGE; i++)
+            page_names[page][n++] = presets[i].name;
+        if (FS_PAGES > 1)
+            page_names[page][n++] = page + 1 < FS_PAGES ? "MORE PRESETS" : "FIRST PRESETS";
+        page_count[page] = n;
+    }
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
         return r;

@@ -82,7 +82,7 @@ The original's PCM list is not copied: these two types play a sample of the modu
 
 ## Presets
 
-Press knob B (TYPE): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
+Press knob B (TYPE): a list of the presets opens, in two pages (the firmware's list takes at most 32 rows): the last row, MORE PRESETS, turns to presets 31 to 47, and FIRST PRESETS turns back. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
 so all sound without a loaded sample. FORMANT carries some DC on high notes, so FORMANT VOX is meant for low and middle notes.
 
 | # | Preset | TYPE | WAVE | ED1 | ED2 | GLID | LEV |
@@ -119,4 +119,20 @@ so all sound without a loaded sample. FORMANT carries some DC on high notes, so 
 | 29 | ADD BELL | 9 | 3 | 63 | 80 | 0 | 100 |
 | 30 | COMB BELL | 11 | 1 | 100 | 31 | 0 | 127 |
 | 31 | NOISE SNARE | 12 | 0 | 0 | 90 | 0 | 100 |
+| 32 | SQUARE BASS | 0 | 1 | 0 | 64 | 0 | 100 |
+| 33 | TRI LEAD | 0 | 2 | 30 | 111 | 15 | 90 |
+| 34 | BREATHY SAW | 1 | 4 | 40 | 64 | 0 | 100 |
+| 35 | SQUARE OCTAVES | 1 | 6 | 64 | 17 | 0 | 100 |
+| 36 | MAJOR STAB | 2 | 1 | 0 | 64 | 0 | 90 |
+| 37 | MIN7 PAD | 2 | 2 | 60 | 80 | 0 | 100 |
+| 38 | AUG RISE | 2 | 0 | 100 | 64 | 0 | 90 |
+| 39 | UNI SQUARE | 3 | 5 | 40 | 64 | 0 | 100 |
+| 40 | UNI TRI PAD | 3 | 9 | 30 | 64 | 0 | 100 |
+| 41 | RING TRI | 4 | 12 | 90 | 91 | 0 | 100 |
+| 42 | SYNC PULSE | 5 | 1 | 30 | 100 | 0 | 90 |
+| 43 | VPM BELL | 6 | 3 | 60 | 100 | 0 | 100 |
+| 44 | HARD FOLD | 7 | 1 | 90 | 64 | 0 | 90 |
+| 45 | CROSS BASS | 8 | 13 | 40 | 17 | 0 | 100 |
+| 46 | COMB PLUCK | 11 | 4 | 100 | 40 | 0 | 100 |
+| 47 | NOISE HAT | 12 | 0 | 0 | 120 | 0 | 90 |
 
