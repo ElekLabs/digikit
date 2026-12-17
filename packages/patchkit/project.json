@@ -73,6 +73,7 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/dsp/contract/**/*",
         "{workspaceRoot}/sdk/dsp/**/*",
@@ -204,6 +205,7 @@
       "description": "Fails when an [[import]] of sdk/decl is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
       "inputs": [
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/coverage-allow.toml",
         {
           "dependentTasksOutputFiles": "**/*.dkm",
@@ -246,6 +248,7 @@
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",

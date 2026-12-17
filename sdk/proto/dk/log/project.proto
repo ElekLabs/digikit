@@ -1,0 +1,53 @@
+// The project service. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+// the project service (docs/design/digikit-project.md section 6; info level, kept in the small ring). LOADED: the install of the data of the current project ended, also for a slot
+// without a file (bytes 0). SAVED: the write step of a `.dkp` ended (`result` 0 or the status of the step: DK_E_BUSY when it ended deferred, the store's code otherwise).
+// IGNORED: a file of the slot is not used (reason 1 CRC or format, 2 other device, 3 version, 4 save stamp; 5 the store refused the slot's listing or read, status in the third argument; 6 a stock save into the slot whose load failed was skipped; 7 a save was dropped: the firmware's listing had no record of the slot within 2 s). DEFERRED: once after 30 s of a busy store.
+message ProjectLoaded {
+  option (dk.log_id) = 59;
+  uint32 slot = 1;
+  uint32 bytes = 2;
+  uint32 modules = 3;
+  uint32 counter = 4;
+}
+
+message ProjectSaved {
+  option (dk.log_id) = 60;
+  uint32 slot = 1;
+  uint32 bytes = 2;
+  uint32 counter = 3;
+  uint32 result = 4;
+}
+
+message ProjectIgnored {
+  option (dk.log_id) = 61;
+  uint32 slot = 1;
+  uint32 reason = 2;
+  uint32 status = 3;
+}
+
+message ProjectDeferred {
+  option (dk.log_id) = 62;
+  uint32 slot = 1;
+  uint32 status = 2;
+  uint32 seconds = 3;
+}
+
+// the project service restores the module list of a project after the install of its data (docs/design/digikit-project.md section 3, "Module list and restore"): one event for each listed module that is not loaded.
+// `what`: 1 the live load was queued, 2 it ended well (`status` is the result of adding the module to the saved selection), 3 the module is not on the card (`status` 0), 4 the load was refused or
+// failed (`status` is the refusal). `index` is the place in the list and `id_hash` the FNV-1a of the module id (the `name_hash` of the SDK).
+message ProjectModule {
+  option (dk.log_id) = 63;
+  uint32 slot = 1;
+  uint32 what = 2;
+  uint32 status = 3;
+  uint32 index = 4;
+  uint32 id_hash = 5;
+}
