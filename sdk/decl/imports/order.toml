@@ -168,4 +168,6 @@ order = [
     "dk_sample_viewport_frame",
     "dk_playhead_position",
     "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
 ]

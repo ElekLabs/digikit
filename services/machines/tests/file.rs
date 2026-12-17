@@ -13,12 +13,12 @@ use std::sync::Mutex;
 pub mod file;
 use file::builder::{
     dk_machine_add, dk_machine_add_page, dk_machine_page_add_param, dk_machine_page_bind,
-    dk_machine_page_bind_local, dk_machine_param_set_latched, dk_machine_param_set_range,
-    dk_machine_param_set_row,
+    dk_machine_page_bind_local, dk_machine_param_set_bound, dk_machine_param_set_latched,
+    dk_machine_param_set_range, dk_machine_param_set_row,
 };
 use file::fw::{
-    click_tick, dk_machine_param_get, dk_machine_param_set, dks_page_key, dks_page_turn, page_key,
-    param_get, param_set, row_turn,
+    click_tick, dk_machine_page_set_turn_scale, dk_machine_param_get, dk_machine_param_set,
+    dks_page_key, dks_page_turn, page_key, param_get, param_set, row_turn,
 };
 pub use file::{builder, clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
@@ -79,6 +79,8 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
         dk_machine_page_bind_local(null_mut(), 0, 0);
         assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         assert_eq!(dk_machine_param_set(0, 0, 1), E_STATE);
+        assert_eq!(dk_machine_page_set_turn_scale(0, 16), E_STATE);
+        dk_machine_param_set_bound(null_mut(), null_mut(), 16);
         // the hooks pass: no click is looked for, and no turn is consumed
         dks_page_key(null(), null());
         assert_eq!(dks_page_turn(null(), null()), 0);
@@ -188,6 +190,8 @@ struct ReentrantFw {
     value: std::rc::Rc<std::cell::Cell<i32>>,
     /// The code the page maps every encoder to (`None`: the encoder number).
     code: std::rc::Rc<std::cell::Cell<Option<i32>>>,
+    /// The page's value of the bound's other row.
+    partner: std::rc::Rc<std::cell::Cell<i32>>,
 }
 
 impl ReentrantFw {
@@ -198,6 +202,7 @@ impl ReentrantFw {
             step_held: Default::default(),
             value: std::rc::Rc::new(std::cell::Cell::new(0x1200)),
             code: Default::default(),
+            partner: Default::default(),
         }
     }
     /// The owner is entered, as a hook of the firmware does it: `Some` when it was idle.
@@ -217,14 +222,21 @@ impl dkrt_abi::fw::Fw for ReentrantFw {
     fn leaves_turn_to_stock(&self) -> bool {
         self.step_held.get()
     }
-    fn page_value(&self, _: usize, _: u32) -> i32 {
-        self.enter().map_or(-7, |()| self.value.get())
+    fn page_value(&self, _: usize, code: u32) -> i32 {
+        // the page's value of a code: the partner's word for the partner row (row 4 of the stub image, code 3), the turned row's for any other
+        self.enter().map_or(-7, |()| {
+            if code == 3 {
+                self.partner.get()
+            } else {
+                self.value.get()
+            }
+        })
     }
     fn object(&self, _: usize, _: u32, _: u32) -> usize {
         0x77
     }
     fn object_value(&self, _: usize, _: u32) -> i32 {
-        0
+        self.partner.get()
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         if self.enter().is_some() {
@@ -548,6 +560,40 @@ fn a_turn_of_a_module_row_is_stepped_by_the_service() {
     let other = ev(2, 1);
     assert!(!unsafe { row_turn(|_| fw.clone(), v, other.as_ptr() as *const u8) });
     assert_eq!(fw.stored.get(), None);
+}
+
+/// The bound a module declared holds the turn against the partner's stored word, read from the page at the moment of the turn, and a word already past it is not stored again.
+#[test]
+fn a_turn_of_a_bound_row_is_held_against_the_partners_stored_word() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    own_rows(1);
+    DK_SVC_OWNER
+        .with(|m| {
+            m.set_range_for_test(3, 0, 127 << 8);
+            m.set_range_for_test(4, 0, 127 << 8);
+            m.set_bound_for_test(3, 4, 16);
+        })
+        .unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let fw = ReentrantFw::new();
+    warm(&fw, v);
+    // START (page value 0x1200) turned up by a unit with END at 0x1250: it stops 16 below END
+    fw.partner.set(0x1250);
+    let turn = [0u32, 0, 0, 3, 3, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x1240));
+    assert_eq!(fw.refused.get(), 0);
+    // END moved below START by an LFO: START is past the bound and a turn up stores nothing; a turn down moves it
+    fw.stored.set(None);
+    fw.partner.set(0x1000);
+    assert!(unsafe { row_turn(|_| fw.clone(), v, turn.as_ptr() as *const u8) });
+    assert_eq!(fw.stored.get(), None, "the word is not rewritten");
+    let down = [0u32, 0, 0, 3, (-3i32) as u32, 0];
+    assert!(unsafe { row_turn(|_| fw.clone(), v, down.as_ptr() as *const u8) });
+    // the stock filter's own step of a reversal; it lands below the limit (0xff0), so it is stored as stock would
+    assert_eq!(fw.stored.get().map(|s| s.2), Some(0x0f00));
 }
 
 /// The coarse byte of the event reaches the row's motion (the placeholder curve steps a coarse turn as a normal one), and the file's tick settles the knobs while the countdown still runs.

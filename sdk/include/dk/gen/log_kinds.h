@@ -81,6 +81,7 @@ enum {
     DK_LOG_PEER_EVENT = 74,
     DK_LOG_POOL_NO_WINDOW = 75,
     DK_LOG_PLAYHEAD_REFUSED = 76,
+    DK_LOG_PARAM_REFUSED = 77,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */
