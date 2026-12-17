@@ -1,4 +1,5 @@
-//! Background job queue on the stock loader worker task. A module posts a job with `job_post`: a step function, a done function
+//! Background job queue. The flight of the queue runs on one executor task per device (`executor.rs`): the stock loader worker where the
+//! port declares it, else the runtime's I/O task. The contract below is the same on both. A module posts a job with `job_post`: a step function, a done function
 //! and a context. The queue holds no knowledge of what a job does.
 //!
 //! Step contract: `step(ctx)` returns `JOB_MORE` to be called again, 0 when finished, or a negative error. `done(ctx, status)`
@@ -8,20 +9,23 @@
 //! Task rules: `step` runs in the worker task. It computes on its own memory and calls no import. `done` runs in the
 //! UI task and may call the API.
 //!
-//! The stock worker is shared with the stock sample loads, so one job is in flight at a time and the worker runs steps of
-//! it only for `BUDGET_BLOCKS` per submit. Then the job goes to the end of the queue (round robin). Without the block clock
-//! the worker runs exactly one step per submit.
+//! One job is in flight at a time and the executor runs steps of it only for `BUDGET_BLOCKS` per submit. Then the job goes to the end of
+//! the queue (round robin). Without the block clock it runs exactly one step per submit. The stock worker is shared with the stock sample
+//! loads; the I/O task is shared with the project store's jobs, which run a step in turn between two submits (one I/O slot of eight is the
+//! flight's, so a long job never holds back a save by more than one budget).
 //!
 //! Values `JOB_MORE` and `JOB_E_CANCELLED` must match sdk/include/dk/platform/job.h.
+mod executor;
 use crate::module_call::ModuleCall;
 use crate::platform::PLATFORM;
 use core::ffi::c_void;
-#[cfg(not(test))]
-use dkrt_abi::platform::SamplePool;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
+#[cfg(not(test))]
+use dkrt_abi::platform::SamplePool;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_sdk::*;
+use executor::{Executor, Submit};
 
 pub const JOB_MORE: i32 = 1;
 pub use dkrt_abi::core_api::JOB_E_CANCELLED;
@@ -120,7 +124,8 @@ unsafe fn run_flight() {
             if result != JOB_MORE || read_volatile(addr_of!(FLIGHT_CANCEL)) != 0 {
                 break;
             }
-            let spent = dkrt_abi::platform::blocks_since(&PLATFORM, start).map_or(true, |d| d >= BUDGET_BLOCKS);
+            let spent = dkrt_abi::platform::blocks_since(&PLATFORM, start)
+                .map_or(true, |d| d >= BUDGET_BLOCKS);
             if spent {
                 break;
             }
@@ -131,13 +136,67 @@ unsafe fn run_flight() {
     write_volatile(addr_of_mut!(FLIGHT_STATE), FLIGHT_END);
 }
 
-/// Queue the flight on the firmware worker. False: no worker, nothing was queued. FLIGHT_STATE is set last before the queue
-/// call: the worker may run the job before the call returns.
+/// The executor of this device, chosen on the first submit from the port declaration (`Executor::choose`).
+static mut EXECUTOR: Executor = Executor::Unset;
+/// The unavailable-executor event was logged (once per boot).
+static mut UNAVAILABLE_LOGGED: bool = false;
+
+unsafe fn executor() -> Executor {
+    if EXECUTOR == Executor::Unset {
+        EXECUTOR = Executor::choose(stock_declared());
+    }
+    EXECUTOR
+}
+
 #[cfg(not(test))]
-unsafe fn submit() -> bool {
+unsafe fn stock_declared() -> bool {
+    PLATFORM.worker_declared()
+}
+#[cfg(test)]
+unsafe fn stock_declared() -> bool {
+    TEST_STOCK_DECLARED
+}
+
+/// Queue the flight on the executor.
+unsafe fn submit() -> Submit {
+    match executor() {
+        Executor::Stock => stock_submit(),
+        _ => io_submit(),
+    }
+}
+
+/// The I/O task's step: run the flight once (one budget), then end. The next UI pass collects the result and submits again when the job
+/// asks for more.
+unsafe extern "C" fn io_flight(_ctx: *mut u8) -> i32 {
+    run_flight();
+    0
+}
+
+/// Queue the flight on the runtime's I/O task. FLIGHT_STATE is set before the post and put back when the post fails.
+unsafe fn io_submit() -> Submit {
+    write_volatile(addr_of_mut!(FLIGHT_STATE), FLIGHT_RUN);
+    compiler_fence(Ordering::SeqCst);
+    let id = crate::io::post(0, Some(io_flight), None, core::ptr::null_mut());
+    if id > 0 {
+        return Submit::Queued;
+    }
+    write_volatile(addr_of_mut!(FLIGHT_STATE), FLIGHT_NONE);
+    // E_BUSY: all slots in use, or the task is being created by another poster: ask again. Anything else: the kernel refused the task.
+    if id == E_BUSY {
+        Submit::Busy
+    } else {
+        Submit::Unavailable
+    }
+}
+
+/// Queue the flight on the firmware worker. FLIGHT_STATE is set last before the queue call: the worker may run the job before the call
+/// returns.
+#[cfg(not(test))]
+unsafe fn stock_submit() -> Submit {
     let worker = PLATFORM.worker();
     if worker == 0 {
-        return false;
+        // the worker object does not exist yet: ask again
+        return Submit::Busy;
     }
     // volatile stores: a plain loop would become a memset call
     write_volatile(addr_of_mut!(FN[0]), 0);
@@ -157,30 +216,54 @@ unsafe fn submit() -> bool {
         addr_of_mut!(FN) as *mut c_void,
         addr_of_mut!(DONE) as *mut c_void,
     );
-    true
+    Submit::Queued
 }
 
 /// Host test variant: records the submission; the test runs `run_flight` itself.
+#[cfg(test)]
+pub static mut TEST_STOCK_DECLARED: bool = true;
 #[cfg(test)]
 pub static mut TEST_WORKER: bool = true;
 #[cfg(test)]
 pub static mut TEST_SUBMITS: u32 = 0;
 #[cfg(test)]
-unsafe fn submit() -> bool {
-    let _ = (manager as extern "C" fn(*mut u32, *const u32, i32) -> i32, invoker as extern "C" fn(*const u8));
-    let _ = (addr_of_mut!(FN) as *mut c_void, addr_of_mut!(DONE) as *mut c_void);
+unsafe fn stock_submit() -> Submit {
+    let _ = (
+        manager as extern "C" fn(*mut u32, *const u32, i32) -> i32,
+        invoker as extern "C" fn(*const u8),
+    );
+    let _ = (
+        addr_of_mut!(FN) as *mut c_void,
+        addr_of_mut!(DONE) as *mut c_void,
+    );
     if !TEST_WORKER {
-        return false;
+        return Submit::Busy;
     }
     TEST_SUBMITS += 1;
     write_volatile(addr_of_mut!(FLIGHT_STATE), FLIGHT_RUN);
-    true
+    Submit::Queued
+}
+
+/// The job could not be run: no executor. Its own status, and one log line per boot.
+unsafe fn unavailable(job: Job) {
+    if !UNAVAILABLE_LOGGED {
+        UNAVAILABLE_LOGGED = true;
+        crate::dlog::ev(
+            logk::JOB_NO_EXECUTOR,
+            logk::F_ERROR,
+            [EXECUTOR as u32, 0, 0, 0, 0],
+        );
+    }
+    deliver(job, E_NO_EXECUTOR);
 }
 
 /// The jobs of record `rec` that are still in the table, for a test.
 #[cfg(test)]
 pub unsafe fn jobs_of(rec: usize) -> usize {
-    (*addr_of_mut!(TABLE)).iter().filter(|j| j.state != FREE && j.owner == rec as u8 + 1).count()
+    (*addr_of_mut!(TABLE))
+        .iter()
+        .filter(|j| j.state != FREE && j.owner == rec as u8 + 1)
+        .count()
 }
 
 /// Call `done` of a freed entry in the UI task with the module's source set.
@@ -190,7 +273,9 @@ unsafe fn deliver(job: Job, status: i32) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, status));
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || {
+                done(job.ctx, status)
+            });
         } else {
             done(job.ctx, status);
         }
@@ -205,7 +290,12 @@ fn next_seq() -> u32 {
 }
 
 /// Add a job. Returns its id (> 0), `E_CONTRACT` for a null step, `E_BUSY` when all entries are in use.
-pub unsafe fn post(owner: u8, step: Option<JobStepFn>, done: Option<JobDoneFn>, ctx: *mut u8) -> i32 {
+pub unsafe fn post(
+    owner: u8,
+    step: Option<JobStepFn>,
+    done: Option<JobDoneFn>,
+    ctx: *mut u8,
+) -> i32 {
     if step.is_none() {
         return E_CONTRACT;
     }
@@ -372,14 +462,18 @@ pub unsafe fn tick() {
         best
     });
     if let Some(b) = pick {
-        if !submit() {
-            // no worker: nothing was queued; finish the job with an error
-            let job = locked(|| {
-                let c = TABLE[b];
-                TABLE[b] = EMPTY;
-                c
-            });
-            deliver(job, E_READ);
+        match submit() {
+            Submit::Queued => {}
+            // no room now: the job goes back to the queue with its place and the next pass asks again
+            Submit::Busy => locked(|| TABLE[b].state = QUEUED),
+            Submit::Unavailable => {
+                let job = locked(|| {
+                    let c = TABLE[b];
+                    TABLE[b] = EMPTY;
+                    c
+                });
+                unavailable(job);
+            }
         }
     }
 }
@@ -393,16 +487,30 @@ pub(crate) unsafe fn test_reset() {
     FLIGHT_STATE = FLIGHT_NONE;
     FLIGHT_CANCEL = 0;
     TEST_WORKER = true;
+    TEST_STOCK_DECLARED = true;
+    EXECUTOR = Executor::Unset;
+    UNAVAILABLE_LOGGED = false;
     TEST_SUBMITS = 0;
+    crate::io::test_reset();
 }
 
-/// Host test helper: one UI pass, then the worker runs what the pass submitted.
+/// Host test helper: the executor runs the flight that a UI pass submitted.
+#[cfg(test)]
+pub(crate) unsafe fn test_run_flight() {
+    if FLIGHT_STATE == FLIGHT_RUN {
+        if EXECUTOR == Executor::Io {
+            crate::io::test_drain();
+        } else {
+            run_flight();
+        }
+    }
+}
+
+/// Host test helper: one UI pass, then the executor runs what the pass submitted.
 #[cfg(test)]
 pub(crate) unsafe fn test_pump() {
     tick();
-    if FLIGHT_STATE == FLIGHT_RUN {
-        run_flight();
-    }
+    test_run_flight();
 }
 
 #[cfg(test)]

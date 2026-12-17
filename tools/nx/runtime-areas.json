@@ -206,7 +206,7 @@
     },
     "usb": {
       "globs": [
-        "runtime/core/src/rs/src/{transport,worker,admin_cmds}.rs",
+        "runtime/core/src/rs/src/{transport,worker,worker/executor,admin_cmds}.rs",
         "runtime/core/src/rs/src/resident/{transport,worker}.rs",
         "runtime/core/src/rs/src/package/resident/{transport,worker}.rs",
         "runtime/core/include/dkrt_sdhc.h"

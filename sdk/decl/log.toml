@@ -471,12 +471,6 @@ id = 74
 name = "PEER_EVENT"
 args = ["generation", "code", "a", "b", "c"]
 
-# a module asked for a peak window of a sample pool whose backing has none (error level; the call answers E_CONTRACT and the module shows no detail); `client` is the module's pool client, `entry` the pool index. Logged every 64th ask, the first included.
-[[log.kind]]
-id = 75
-name = "POOL_NO_WINDOW"
-args = ["entry", "count", "-", "-", "-"]
-
 # A page asked where a track's voice is playing and the device could not say (error level, once for each cause until a selection succeeds, docs/plans/syntakt-pages.md "Waveform page, all devices"). `cause`: 1 the
 # audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published, 4 the cursor is past the last frame a playhead word carries. `track`: the track asked about. A peer voice that declares no
 # playhead is reported by the receiver instead (PEER_EVENT code 2).
@@ -491,3 +485,16 @@ args = ["cause", "track", "-", "-", "-"]
 id = 77
 name = "PARAM_REFUSED"
 args = ["call", "status", "track", "word", "value"]
+
+# A peak-window or overview job of the samples service ended (error level when it failed, so the view shows no detail; info when an overview was counted). `kind`: 0 window, 1 overview. `status`: 0 or the error
+# code of the job (a changed file, a failed read). `entry`: the pool index. `columns`: the columns of the job. `cursor`: the next frame the job would have read.
+[[log.kind]]
+id = 78
+name = "PEAK_JOB"
+args = ["kind", "status", "entry", "columns", "cursor"]
+
+# The job queue (`dk_job_post`) has no task to run on: its executor (1 stock worker, 2 runtime I/O task) was refused. Logged once per boot; the jobs end with E_NO_EXECUTOR.
+[[log.kind]]
+id = 79
+name = "JOB_NO_EXECUTOR"
+args = ["executor", "-", "-", "-", "-"]

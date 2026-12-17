@@ -74,9 +74,10 @@ export const LOG_KIND = {
   SEQ_MASK_LATE: 72,
   PEER_STAGE: 73,
   PEER_EVENT: 74,
-  POOL_NO_WINDOW: 75,
   PLAYHEAD_REFUSED: 76,
   PARAM_REFUSED: 77,
+  PEAK_JOB: 78,
+  JOB_NO_EXECUTOR: 79,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -153,9 +154,10 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   72: ['SEQ_MASK_LATE', ['track', 'late', 'name0', 'name1', 'name2']],
   73: ['PEER_STAGE', ['generation', 'step', 'detail', '-', '-']],
   74: ['PEER_EVENT', ['generation', 'code', 'a', 'b', 'c']],
-  75: ['POOL_NO_WINDOW', ['entry', 'count', '-', '-', '-']],
   76: ['PLAYHEAD_REFUSED', ['cause', 'track', '-', '-', '-']],
   77: ['PARAM_REFUSED', ['call', 'status', 'track', 'word', 'value']],
+  78: ['PEAK_JOB', ['kind', 'status', 'entry', 'columns', 'cursor']],
+  79: ['JOB_NO_EXECUTOR', ['executor', '-', '-', '-', '-']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

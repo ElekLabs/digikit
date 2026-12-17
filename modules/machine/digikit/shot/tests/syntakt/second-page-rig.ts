@@ -37,8 +37,8 @@ export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play
 export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
-/** `entries`: how many pool slots (from 0) name the store file; the overview of the page is fed by the last load, so a test that reads the plot of slot 0 asks for one. */
-export function secondPageRig(name: string, wav?: Uint8Array, entries = 2) {
+/** Pool slots 0 and 1 name the store file. */
+export function secondPageRig(name: string, wav?: Uint8Array) {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -57,9 +57,9 @@ export function secondPageRig(name: string, wav?: Uint8Array, entries = 2) {
       async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack, ...(wav ? { wav } : {}) });
         dir = made.dir;
-        // the first `entries` pool slots name the store file, so the wave page has a sample to draw
+        // pool slots 0 and 1 name the store file, so the wave page has a sample to draw
         const hex = Buffer.from('second-page-fixture').toString('hex');
-        seedSettingsCard(made.card, device, Array.from({ length: entries }, (_, i) => [`${shot}/pool.${i}`, hex] as [string, string]));
+        seedSettingsCard(made.card, device, [0, 1].map((i) => [`${shot}/pool.${i}`, hex] as [string, string]));
         return made.card;
       },
     },
@@ -68,7 +68,7 @@ export function secondPageRig(name: string, wav?: Uint8Array, entries = 2) {
   /** Boots, gives SHOT to `tracks` and runs `body` with the view observer. */
   async function withShot(
     tracks: number[],
-    body: (ctx: { rt: typeof handle.runtime; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
+    body: (ctx: { rt: typeof handle.runtime; events: RuntimeEvents; watch: ViewWatch; base: Parameters<Parameters<typeof withViewObserver>[2]>[0]; word: (track: number, position: number) => Promise<number> }) => Promise<void>,
   ) {
     const rt = handle.runtime;
     const { dk, session } = rt;
@@ -87,6 +87,7 @@ export function secondPageRig(name: string, wav?: Uint8Array, entries = 2) {
     await withViewObserver(dk, events, async (base, generation) => {
       await body({
         rt,
+        events,
         watch: viewWatch(dk, generation),
         base,
         word: async (track, position) => (await storedKnobWord(rt, device, track, position)) >> 8,

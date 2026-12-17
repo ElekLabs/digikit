@@ -42,6 +42,23 @@ impl Sector {
     }
 }
 
+/// Most sectors one `Lease::read_run` takes. 4 is the measured size that works on the Syntakt (80 s stereo file); a run of 8 or 16 sectors made the window job end at once without a window (the zoomed plot never showed detail), so the faster times it gave were failures, not speed [O: cause not found].
+pub const RUN_SECTORS: usize = 4;
+
+/// A buffer for a run of up to `RUN_SECTORS` sectors read at once: one card transaction for the run instead of one for each sector.
+#[repr(align(16))]
+pub struct Run([u8; RUN_SECTORS * SECTOR_BYTES]);
+
+impl Run {
+    pub const fn zeroed() -> Self {
+        Self([0; RUN_SECTORS * SECTOR_BYTES])
+    }
+
+    pub fn bytes(&self) -> &[u8; RUN_SECTORS * SECTOR_BYTES] {
+        &self.0
+    }
+}
+
 pub struct Lease {
     reader: StoreReader,
     id: i32,
@@ -99,6 +116,27 @@ impl StoreReader {
 impl Lease {
     pub fn size(&self) -> u32 {
         self.file.size
+    }
+
+    /// The content hash of the file the store keeps in its table (the first four bytes of the hash slot): another file at the same path has another one.
+    pub fn hash(&self) -> u32 {
+        u32::from_be_bytes([
+            self.file.sha[0],
+            self.file.sha[1],
+            self.file.sha[2],
+            self.file.sha[3],
+        ])
+    }
+
+    /// `count` (1 to `RUN_SECTORS`) sectors from `sector` on, in one call; the bytes are at the start of `dst`. The store lock is held for the whole run, so a run is short.
+    pub fn read_run(&self, sector: u32, count: usize, dst: &mut Run) -> Result<(), i32> {
+        if count == 0 || count > RUN_SECTORS {
+            return Err(dkrt_sdk::E_CONTRACT);
+        }
+        match unsafe { (self.reader.read)(&self.file, sector, count as u32, dst.0.as_mut_ptr()) } {
+            0 => Ok(()),
+            error => Err(error),
+        }
     }
 
     pub fn read(&self, sector: u32, dst: &mut Sector) -> Result<(), i32> {

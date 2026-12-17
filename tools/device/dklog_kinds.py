@@ -88,9 +88,10 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     72: ("SEQ_MASK_LATE", ("track", "late", "name0", "name1", "name2")),
     73: ("PEER_STAGE", ("generation", "step", "detail", "-", "-")),
     74: ("PEER_EVENT", ("generation", "code", "a", "b", "c")),
-    75: ("POOL_NO_WINDOW", ("entry", "count", "-", "-", "-")),
     76: ("PLAYHEAD_REFUSED", ("cause", "track", "-", "-", "-")),
     77: ("PARAM_REFUSED", ("call", "status", "track", "word", "value")),
+    78: ("PEAK_JOB", ("kind", "status", "entry", "columns", "cursor")),
+    79: ("JOB_NO_EXECUTOR", ("executor", "-", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

@@ -41,7 +41,15 @@ enum Call {
 }
 
 #[derive(Default)]
-struct Host {
+pub(crate) struct Host {
+    /// A read of a sector at or after this one fails (`E_READ`).
+    pub(crate) fail_from_sector: Option<u32>,
+    /// Every read, `(sector, count)`, in order.
+    pub(crate) reads: Vec<(u32, u32)>,
+    /// The content hash every file reports.
+    pub(crate) hash: u32,
+    /// The next reads that answer `E_BUSY` (the store lock is taken by another task), then they work again.
+    pub(crate) busy_reads: u32,
     calls: Vec<Call>,
     /// Answer LOADING to every call that is not a repeat of the one before.
     loading: bool,
@@ -57,7 +65,7 @@ struct Host {
     files: Vec<(String, Vec<u8>)>,
 }
 
-std::thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
+std::thread_local! { pub(crate) static HOST: RefCell<Host> = RefCell::new(Host::default()); }
 
 fn unknown(owner: u32) -> bool {
     HOST.with(|h| {
@@ -202,22 +210,37 @@ unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
             Some(i) => {
                 (*out).first = i as u32 + 1;
                 (*out).size = h.files[i].1.len() as u32;
+                let sha = &mut (*out).sha;
+                sha[..4].copy_from_slice(&h.hash.to_be_bytes());
                 i as i32 + 1
             }
             None => dkrt_sdk::E_NOT_FOUND,
         }
     })
 }
-unsafe extern "C" fn read(file: *const DkrtStoreFile, sector: u32, _: u32, dst: *mut u8) -> i32 {
+unsafe extern "C" fn read(
+    file: *const DkrtStoreFile,
+    sector: u32,
+    count: u32,
+    dst: *mut u8,
+) -> i32 {
     HOST.with(|h| {
-        let h = h.borrow();
+        let mut h = h.borrow_mut();
+        if h.busy_reads > 0 {
+            h.busy_reads -= 1;
+            return dkrt_sdk::E_BUSY;
+        }
+        h.reads.push((sector, count));
+        if h.fail_from_sector.is_some_and(|from| sector + count > from) {
+            return dkrt_sdk::E_READ;
+        }
         let data = &h.files[(*file).first as usize - 1].1;
         let from = sector as usize * 512;
-        for i in 0..512 {
+        for i in 0..count as usize * 512 {
             *dst.add(i) = data.get(from + i).copied().unwrap_or(0);
         }
-    });
-    0
+        0
+    })
 }
 unsafe extern "C" fn close(_: i32) {}
 
@@ -231,10 +254,10 @@ struct ReaderTable {
 }
 
 /// A native sample file (`frames` frames, `channels` channels): frame `i` has the value `value(i)` in the left channel and its negation halved in the right.
-fn value(i: u32) -> i16 {
+pub(crate) fn value(i: u32) -> i16 {
     ((i * 37) % 2000) as i16 - 1000
 }
-fn native(frames: u32, channels: u32) -> Vec<u8> {
+pub(crate) fn native(frames: u32, channels: u32) -> Vec<u8> {
     let mut f = vec![0u8; 64];
     f[1] = (channels - 1) as u8;
     f[4..8].copy_from_slice(&(frames * 2 * channels).to_be_bytes());
@@ -249,7 +272,7 @@ fn native(frames: u32, channels: u32) -> Vec<u8> {
     f
 }
 
-fn add_file(name: &str, frames: u32, channels: u32) {
+pub(crate) fn add_file(name: &str, frames: u32, channels: u32) {
     HOST.with(|h| {
         h.borrow_mut()
             .files
@@ -257,15 +280,15 @@ fn add_file(name: &str, frames: u32, channels: u32) {
     });
 }
 
-struct Rig {
-    core: FakeCore,
-    table: &'static PoolCell,
-    pool: StorePool,
-    overviews: Box<Overviews>,
+pub(crate) struct Rig {
+    pub(crate) core: FakeCore,
+    pub(crate) table: &'static PoolCell,
+    pub(crate) pool: StorePool,
+    pub(crate) overviews: Box<Overviews>,
 }
 
 /// A store of 4 entries, `chunk` frames to a write and the stereo flag `flags`.
-fn rig(chunk: u32, flags: u16) -> Rig {
+pub(crate) fn rig(chunk: u32, flags: u16) -> Rig {
     HOST.with(|h| *h.borrow_mut() = Host::default());
     let store = Box::leak(Box::new(StoreTable {
         magic: dkrt_sdk::sample_store::MAGIC,
@@ -311,13 +334,13 @@ fn rig(chunk: u32, flags: u16) -> Rig {
 
 impl Rig {
     /// A module with consumer id `owner` opens its pool and gives the handle.
-    fn open(&mut self, owner: u8) -> u32 {
+    pub(crate) fn open(&mut self, owner: u8) -> u32 {
         self.core.source.set(owner);
         let handle = self.pool.open(&self.core, self.table);
         assert!(handle > 0, "open: {handle}");
         handle as u32
     }
-    fn set(&self, handle: u32, index: u32, file: &str) -> i32 {
+    pub(crate) fn set(&self, handle: u32, index: u32, file: &str) -> i32 {
         let path = std::format!("{file}\0");
         // SAFETY: NUL-terminated
         unsafe { pool_set(self.table, &self.core, handle, index, path.as_ptr()) }
@@ -327,10 +350,10 @@ impl Rig {
         // SAFETY: NUL-terminated
         unsafe { pool_add(self.table, &self.core, handle, path.as_ptr()) }
     }
-    fn status(&self, handle: u32, index: u32) -> i32 {
+    pub(crate) fn status(&self, handle: u32, index: u32) -> i32 {
         pool_status(self.table, &self.core, handle, index)
     }
-    fn token(&self, handle: u32, index: u32) -> u32 {
+    pub(crate) fn token(&self, handle: u32, index: u32) -> u32 {
         let mut out = [0u8; 16];
         // SAFETY: 16 bytes
         assert_eq!(
@@ -339,7 +362,7 @@ impl Rig {
         );
         u32::from_be_bytes([out[12], out[13], out[14], out[15]])
     }
-    fn run(&mut self, ticks: u32) {
+    pub(crate) fn run(&mut self, ticks: u32) {
         for _ in 0..ticks {
             self.pool.tick(&self.core, self.table, &mut self.overviews);
         }
@@ -748,7 +771,7 @@ fn an_unknown_owner_after_the_reserve_is_an_error() {
 }
 
 #[test]
-fn peaks_of_another_entry_are_recounted_from_its_file_after_a_retry() {
+fn the_overview_is_the_one_the_last_load_fed_and_no_other_entry_has_one() {
     let mut r = rig(224, 0);
     add_file("a.nat", 100, 1);
     add_file("b.nat", 700, 1);
@@ -763,56 +786,28 @@ fn peaks_of_another_entry_are_recounted_from_its_file_after_a_retry() {
         let n = unsafe { StorePool::peaks(&r.overviews, c, index, token, out.as_mut_ptr(), 2048) };
         (n, out)
     };
-
-    // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready, until a tick recounts it.
+    // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready (the owner starts the job that counts it, `samples.rs`).
     let (token3, token1) = (r.token(h, 3), r.token(h, 1));
-    let (n, _) = peaks(&r, 3, token3);
-    assert_eq!(n, 350, "two frames for each bin: 700 / ceil(700 / 512)");
+    assert_eq!(
+        peaks(&r, 3, token3).0,
+        350,
+        "two frames for each bin: 700 / ceil(700 / 512)"
+    );
     assert_eq!(peaks(&r, 1, token1).0, dkrt_sdk::E_CHANGED);
     r.run(10);
-    let (n, bytes) = peaks(&r, 1, token1);
-    assert_eq!(n, 100, "one bin for each frame of a short sample");
-    let min = i16::from_ne_bytes([bytes[0], bytes[1]]);
-    let max = i16::from_ne_bytes([bytes[2], bytes[3]]);
-    assert_eq!((min, max), (value(0).min(0), value(0).max(0)));
-
-    // the overview is now entry 1's; entry 3 asks again and is counted again
-    assert_eq!(peaks(&r, 3, token3).0, dkrt_sdk::E_CHANGED);
-    r.run(10);
-    assert_eq!(peaks(&r, 3, token3).0, 350);
-
-    // a stale token is refused and never recounted
-    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
-    r.run(10);
-    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
-
-    // a reload makes its entry the overview
+    assert_eq!(
+        peaks(&r, 1, token1).0,
+        dkrt_sdk::E_CHANGED,
+        "no tick counts it"
+    );
+    // entry 1 is the one asked for: the reload of entry 3 does not throw anything away, and is no overview
     r.set(h, 3, "a.nat");
     r.run(20);
-    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 100);
-}
-
-#[test]
-fn a_recount_answers_not_ready_until_the_whole_file_is_counted() {
-    let mut r = rig(224, 0);
-    add_file("a.nat", 100, 1);
-    add_file("b.nat", 3000, 1);
-    let h = r.open(5);
-    r.set(h, 1, "b.nat");
-    r.set(h, 2, "a.nat");
-    r.run(60);
-    let c = (h - 1) as usize;
-    let token = r.token(h, 1);
-    let mut out = [0u8; 2048];
-    let mut ask = |r: &Rig| {
-        // SAFETY: 2048 bytes
-        unsafe { StorePool::peaks(&r.overviews, c, 1, token, out.as_mut_ptr(), 2048) }
-    };
-    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED);
-    r.run(1);
-    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED, "started, not done");
-    r.run(40);
-    assert!(ask(&r) > 0);
+    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, dkrt_sdk::E_CHANGED);
+    // that ask made entry 3 the one on screen: its next reload is the overview
+    r.set(h, 3, "b.nat");
+    r.run(20);
+    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 350);
 }
 
 #[test]

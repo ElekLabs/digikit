@@ -150,7 +150,11 @@ pub struct IoTask {
     sem: [u32; 2],
 }
 #[no_mangle]
-pub static mut DKRT_IO_TASK: IoTask = IoTask { stack: [0; STACK_BYTES], tcb: [0; TCB_BYTES], sem: [0; 2] };
+pub static mut DKRT_IO_TASK: IoTask = IoTask {
+    stack: [0; STACK_BYTES],
+    tcb: [0; TCB_BYTES],
+    sem: [0; 2],
+};
 /// 0: no task, 1: being created, 2: it exists.
 static mut TASK_UP: u32 = 0;
 
@@ -164,7 +168,13 @@ mod kernel {
     pub unsafe fn create() -> bool {
         PLATFORM.sem_init(addr_of_mut!(DKRT_IO_TASK.sem) as *mut u32, 0);
         let tcb = addr_of_mut!(DKRT_IO_TASK.tcb) as u32;
-        if !PLATFORM.task_create(tcb, entry as usize as u32, PRIORITY, addr_of_mut!(DKRT_IO_TASK.stack) as u32, STACK_BYTES as u32) {
+        if !PLATFORM.task_create(
+            tcb,
+            entry as usize as u32,
+            PRIORITY,
+            addr_of_mut!(DKRT_IO_TASK.stack) as u32,
+            STACK_BYTES as u32,
+        ) {
             return false;
         }
         PLATFORM.task_start(tcb);
@@ -209,7 +219,11 @@ mod kernel {
     use super::*;
 
     pub unsafe fn create() -> bool {
-        let _ = (entry as extern "C" fn() -> !, addr_of_mut!(DKRT_IO_TASK), PRIORITY);
+        let _ = (
+            entry as extern "C" fn() -> !,
+            addr_of_mut!(DKRT_IO_TASK),
+            PRIORITY,
+        );
         if TEST_REFUSE {
             return false;
         }
@@ -240,6 +254,28 @@ extern "C" fn entry() -> ! {
             drain();
         }
     }
+}
+
+/// Host tests of other queues (`worker`): empty the table and the fake kernel, then run the task's loop body by hand.
+#[cfg(test)]
+pub(crate) unsafe fn test_reset() {
+    TABLE = [EMPTY; JOBS];
+    NEXT_ID = 0;
+    NEXT_SEQ = 0;
+    STEP_ID = 0;
+    TASK_UP = 0;
+    TEST_REFUSE = false;
+    TEST_CREATES = 0;
+    TEST_POSTS = 0;
+    TEST_PAUSES = 0;
+    TEST_CURRENT = io_tcb();
+    STEP_BUSY = false;
+}
+
+/// Host tests: the task wakes and runs what is runnable.
+#[cfg(test)]
+pub(crate) unsafe fn test_drain() {
+    drain();
 }
 
 /// Run the runnable jobs, one step each in turn, until none is runnable.
@@ -339,7 +375,11 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
         return E_CONTRACT;
     }
     if !ensure_task() {
-        return if read_volatile(addr_of!(TASK_UP)) == 1 { E_BUSY } else { E_NOT_FOUND };
+        return if read_volatile(addr_of!(TASK_UP)) == 1 {
+            E_BUSY
+        } else {
+            E_NOT_FOUND
+        };
     }
     let id = locked(|| {
         let mut i = 0;
@@ -349,7 +389,19 @@ pub unsafe fn post(owner: u8, step: Option<IoStepFn>, done: Option<IoDoneFn>, ct
                 if NEXT_ID == 0 {
                     NEXT_ID = 1;
                 }
-                TABLE[i] = Job { id: NEXT_ID, owner, step, done, ctx, state: RUN, woken: false, cancelled: false, quiet: false, status: 0, seq: next_seq() };
+                TABLE[i] = Job {
+                    id: NEXT_ID,
+                    owner,
+                    step,
+                    done,
+                    ctx,
+                    state: RUN,
+                    woken: false,
+                    cancelled: false,
+                    quiet: false,
+                    status: 0,
+                    seq: next_seq(),
+                };
                 return NEXT_ID as i32;
             }
             i += 1;
@@ -493,7 +545,9 @@ unsafe fn deliver(job: Job) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, job.status));
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || {
+                done(job.ctx, job.status)
+            });
         } else {
             done(job.ctx, job.status);
         }
