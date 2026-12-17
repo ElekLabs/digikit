@@ -91,7 +91,7 @@ matches, and no changed path is in the always-wide classes. One failed condition
 
 | Step | What | Size |
 | --- | --- | --- |
-| 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.mjs`, `select.mjs`, `diff-parse.mjs`, `type-strip.mjs`, `wide-class.mjs`) | built |
+| 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.ts`, `select.ts`, `diff-parse.ts`, `type-strip.ts`, `wide-class.ts`) | built |
 | 2 | Shadow mode: the decision computed beside every recheck by `test-subset --gate --run`, printed, recorded under `tia` in `selection.json`, not acted on; `mise run tia:explain` | built; see [TESTING](../TESTING.md) "Test impact analysis" |
 | 3 | Recheck mode of the gate acts on file level, basic check always, always-wide classes | 1 to 2 days |
 | 4 | HTML per-line "which tests run this line" view on the reader | 1 day |
