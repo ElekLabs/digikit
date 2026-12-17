@@ -1,13 +1,7 @@
 //! The words a generator declares (names, labels, the description) and the rules for them, in one place.
 
+use super::limits::NAME_MAX_BYTES;
 use crate::error::*;
-
-/// The longest name of a generator or a parameter: it is part of the C names around it.
-pub(super) const NAME_MAX_BYTES: usize = 24;
-/// The longest label of a generator or a parameter.
-pub(super) const LABEL_MAX_BYTES: usize = 24;
-/// The longest description of a generator: one line of the device page.
-pub(super) const DESCRIPTION_MAX_BYTES: usize = 96;
 
 /// The words C reserves (to C23), which a name that becomes a struct member or a function name may not be.
 const C_KEYWORDS: &[&str] = &[

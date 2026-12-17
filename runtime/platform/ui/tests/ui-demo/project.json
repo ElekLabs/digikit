@@ -11,7 +11,14 @@
           "ui.device.test.ts"
         ],
         "modules": [
+          "digikit/debug",
           "test/ui-demo"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its view observer (the VIEW_CHANGED events the test waits on); its own behaviour is not asserted here"
+          }
         ],
         "sources": ["sdk/decl/imports/ui.toml"]
       }

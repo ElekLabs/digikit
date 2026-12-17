@@ -430,3 +430,6 @@ pub(super) fn members(f: &Field) -> Vec<String> {
         _ => vec![n.clone()],
     }
 }
+
+#[cfg(test)]
+mod tests;

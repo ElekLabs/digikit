@@ -1,10 +1,11 @@
 import path from 'node:path';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { expect, test } from 'vitest';
 import { pollUntil, type Device } from '@digi/test-support';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { pickSine, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -114,8 +115,8 @@ async function buildProject(
 }
 
 async function saveProject(rt: Rt, device: Device) {
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
-  await rt.ui.tap('YES', { until: viewChange('slot list or name editor') }); // slot 001
+  await rt.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' }, held: 'FUNC' });
+  await rt.ui.tap('YES', { until: { stack: stackChanged, what: 'slot list or name editor' } }); // slot 001
   // The save runs for a few seconds after YES with no view change, log event or memory flag to wait on (the firmware writes the slot sector by sector from its own task): a fixed emulated time.
   if (device === 'dn2') await rt.ui.tap('YES', { until: { ms: 3500, why: SAVE } }); // the name, save
   else await rt.ui.wait({ ms: 3500, why: SAVE });
@@ -123,8 +124,8 @@ async function saveProject(rt: Rt, device: Device) {
 
 async function loadProject(rt: Rt) {
   const { session } = rt;
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
+  await rt.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' } });
+  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: { stack: stackChanged, what: 'next settings view' } });
   await rt.ui.tap('YES', { until: { ms: 6000, why: SAVE } }); // the load of the project: no event either
   await session.expectNoFault('project loaded');
 }

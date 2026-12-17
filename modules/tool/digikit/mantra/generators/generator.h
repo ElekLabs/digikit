@@ -11,9 +11,13 @@
 #define GENERATOR_H
 #include <stdint.h>
 
+#include "generator_limits.h"
+
 /* The most steps a track has and the bytes of a mask: bit `s % 8` of byte `s / 8` is step `s`, the layout of dk_sequencer_shape_mask. */
 #define GENERATOR_MAX_STEPS 128u
 #define GENERATOR_MASK_BYTES 16u
+/* The limits of a `generator.toml` (GENERATOR_MAX_NAME, _LABEL, _DESCRIPTION, _CHOICES, and GENERATOR_MAX_PARAMS, the length of `values` of a generator call) are in `generator_limits.h`, which patchkit writes from
+ * its own limits: it refuses a declaration beyond them. */
 
 typedef struct dk_generator_inputs {
     /* The pass the mask is for. */
@@ -28,9 +32,11 @@ typedef struct dk_generator_inputs {
 typedef void dk_generator_fn(const int32_t values[4], const dk_generator_inputs *in,
                              uint8_t mask[16]);
 
-enum { DK_GENERATOR_VALUE = 0, DK_GENERATOR_CHOICE = 1 };
+/* DK_GENERATOR_LENGTH_VALUE is a number whose largest value is the length of the track the generator plays on (`generator.toml`: `max = "length"`): its wrapper holds it to `in->length`, and the declared `max` is the longest
+ * track, GENERATOR_MAX_STEPS, which is what a stored value is held to. */
+enum { DK_GENERATOR_VALUE = 0, DK_GENERATOR_CHOICE = 1, DK_GENERATOR_LENGTH_VALUE = 2 };
 
-/* One declared parameter: a number from `min` to `max`, or a choice among `choice_count` labels (its values are 0 to `choice_count` - 1). */
+/* One declared parameter: a number from `min` to `max` (a DK_GENERATOR_LENGTH_VALUE: to the track's length), or a choice among `choice_count` labels (its values are 0 to `choice_count` - 1). */
 typedef struct dk_generator_param {
     const char *name;
     const char *label;

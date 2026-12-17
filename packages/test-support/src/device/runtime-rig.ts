@@ -461,7 +461,7 @@ export function runtimeRig(
       try {
         const dk = emulatorDk(session);
         cancelPending = () => dk.cancelPending();
-        return withWaitApi({ session, dk, close: () => rig.close() });
+        return withWaitApi({ session, dk, close: () => rig.close() }, undefined, { observer: true });
       } catch (err) {
         session.keepDiagnostics();
         await rig.close().catch(() => undefined);

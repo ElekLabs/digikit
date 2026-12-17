@@ -5,7 +5,7 @@ export const generators = [
     label: 'Gravity',
     description: 'Beat weight: density picks the heaviest places of the bar, the map the groove.',
     params: [
-      { name: 'density', label: 'Density', kind: 'value', min: 0, max: 128, default: 4 },
+      { name: 'density', label: 'Density', kind: 'value', min: 0, max: 128, maxIsLength: true, default: 4 },
       { name: 'map', label: 'Map', kind: 'choice', choices: ['Four on the floor', 'Offbeat-led', 'Broken'], default: 0 },
     ],
   },
@@ -14,7 +14,7 @@ export const generators = [
     label: 'Spiral',
     description: 'Golden-ratio hits: each pass is a near-copy of the last with one hit moved.',
     params: [
-      { name: 'density', label: 'Density', kind: 'value', min: 0, max: 128, default: 4 },
+      { name: 'density', label: 'Density', kind: 'value', min: 0, max: 128, maxIsLength: true, default: 4 },
       { name: 'offset', label: 'Offset', kind: 'value', min: 0, max: 127, default: 0 },
     ],
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceInputs, driverSubjectsOf, withoutDriver } from '../device-test-keys.mjs';
+import { deviceInputs, driverSubjectsOf } from '../device-test-keys.mjs';
 
 const BULK = 'packages/dk-session/src/bulk.ts';
 
@@ -7,11 +7,6 @@ describe('driverSubjectsOf', () => {
   it('lists the declared driver files once, across records', () => {
     const recs = [{ driverSubjects: [BULK] }, { driverSubjects: [BULK, 'packages/dk-session/src/bulk-select.ts'] }, {}];
     expect(driverSubjectsOf(recs)).toEqual([BULK, 'packages/dk-session/src/bulk-select.ts']);
-  });
-
-  it('keeps a declared file that withoutDriver drops from the closure', () => {
-    expect(withoutDriver([`{workspaceRoot}/${BULK}`])).toEqual([]);
-    expect(driverSubjectsOf([{ driverSubjects: [BULK] }])).toEqual([BULK]);
   });
 
   it('declares nothing for a record without driverSubjects', () => {
@@ -52,7 +47,7 @@ describe('deviceInputs', () => {
     expect(inputsOf({})).toHaveLength(1);
   });
 
-  it('holds an undeclared driver file in no narrow key', () => {
+  it('holds an undeclared driver file the closure imports in a narrow key', () => {
     const none = deviceInputs(
       'tests/usb',
       ['a.device.test.ts'],
@@ -66,6 +61,6 @@ describe('deviceInputs', () => {
         narrow: true,
       },
     );
-    expect(none.inputs).not.toContain(BULK_INPUT);
+    expect(none.inputs).toContain(BULK_INPUT);
   });
 });

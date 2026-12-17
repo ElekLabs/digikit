@@ -127,8 +127,12 @@ export class LfoRig {
   async open(): Promise<void> {
     if (this.opened) return;
     this.opened = true;
+    this.pageKeyAt = await this.rt.clock.now();
     await this.rt.ui.tap('MOD', { until: { ms: 300, why: REDRAW } });
   }
+
+  /** The emulated time of the MOD key that opened the page (the title bar shows the page popup for a while after it: `waitPagePopupClosed`). */
+  pageKeyAt = 0;
 
   /**
    * Forget that the MOD page is open: call it after anything that leaves the MOD page, such as a project save or load (the SETTINGS taps of `savePanelProject` and `loadPanelProject` leave it),

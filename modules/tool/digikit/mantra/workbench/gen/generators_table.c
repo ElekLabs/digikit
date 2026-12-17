@@ -8,13 +8,13 @@ static const char *const gravity_map_choices[] = {
     "Broken",
 };
 static const dk_generator_param gravity_param_info[] = {
-    {"density", "Density", DK_GENERATOR_VALUE, 0, 128, 4, 0, 0},
+    {"density", "Density", DK_GENERATOR_LENGTH_VALUE, 0, 128, 4, 0, 0},
     {"map", "Map", DK_GENERATOR_CHOICE, 0, 2, 0, 3, gravity_map_choices},
 };
 
 extern dk_generator_fn spiral_generator;
 static const dk_generator_param spiral_param_info[] = {
-    {"density", "Density", DK_GENERATOR_VALUE, 0, 128, 4, 0, 0},
+    {"density", "Density", DK_GENERATOR_LENGTH_VALUE, 0, 128, 4, 0, 0},
     {"offset", "Offset", DK_GENERATOR_VALUE, 0, 127, 0, 0, 0},
 };
 

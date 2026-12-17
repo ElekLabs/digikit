@@ -12,6 +12,7 @@
     { "path": "./packages/dkbs" },
     { "path": "./packages/dkglyph" },
     { "path": "./packages/module-ui" },
+    { "path": "./packages/module-ui/ui" },
     { "path": "./packages/runtime-abi" },
     { "path": "./packages/sdkdocs" },
     { "path": "./packages/sharc-rig-kit" },
