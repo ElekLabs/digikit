@@ -252,7 +252,7 @@ export const dropped = (reason: string): Refusal => ({ kind: 'refused', why: 'dr
 export const withdrawable = (inquiry: Inquiry) => !NATIVE_PICKS.has(inquiry.ask);
 const NATIVE_PICKS: ReadonlySet<Inquiry['ask']> = new Set(['path', 'destination', 'firmware', 'input']);
 
-export const ask = (inquiry: Ask): Inquiry => ({ kind: 'inquiry', ...inquiry }) as Inquiry;
+export const ask = (inquiry: Ask): Inquiry => ({ kind: 'inquiry', ...inquiry });
 
 /** A plan as the planner builds it: the queue admission is added by `plan`. `commit`: the kind of the step after which the transition has happened. */
 export function makePlan(

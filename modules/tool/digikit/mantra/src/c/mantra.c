@@ -78,14 +78,16 @@ static void sync_track(driven_track *t, uint32_t track)
         driven_track_stop(t, sequencer);
         return;
     }
-    if (!driven_track_is_driven(t)) {
-        (void)driven_track_claim(t, sequencer);
+    if (!driven_track_is_driven(t) && driven_track_claim(t, sequencer) != DK_OK)
         return;
-    }
-    if (!driven_track_needs_republish(t, &s))
-        return;
+    /* The first mask is the service's for pass 0 of every start, so it is kept current whether or not the
+     * transport runs: the length is asked here in each UI pass for each driven track. */
     const uint32_t length = length_of(track);
-    if (length)
+    if (!length)
+        return;
+    if (driven_track_needs_first(t, &s, length))
+        driven_track_publish_first(t, sequencer, &s, length);
+    if (driven_track_needs_republish(t, &s))
         driven_track_publish_next(t, sequencer, &s, length);
 }
 

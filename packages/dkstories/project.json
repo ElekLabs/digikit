@@ -27,6 +27,24 @@
         "parallel": false,
         "cwd": "."
       }
+    },
+    "manifest": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The stories' facts as data (dist/stories/manifest.json): name, component, section, caption, contract, showcase, canvas and the golden path per device. Read by the SDK docs.",
+      "inputs": [
+        "jsToolchain",
+        "{projectRoot}/cli/**/*",
+        "{workspaceRoot}/sdk/stories/**/*",
+        "{workspaceRoot}/sdk/include/dk/ui/**/*",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/packages/devices/src/**/*"
+      ],
+      "outputs": ["{workspaceRoot}/dist/stories"],
+      "options": {
+        "command": "node packages/dkstories/cli/stories.mjs manifest",
+        "cwd": "."
+      }
     }
   }
 }

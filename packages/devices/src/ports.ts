@@ -28,7 +28,7 @@ export function fileNamesOf(files: PortFiles): string[] {
     PORT_FILE,
     ...Object.keys(files)
       .filter((f) => f !== PORT_FILE)
-      .sort(),
+      .toSorted(),
   ];
 }
 

@@ -35,6 +35,7 @@ ensureLineTables(
   linesDir,
   cases.flatMap((c) => [...c.insns.keys()].map((module) => ({ module, device: c.device }))),
   maps,
+  [...new Set([...ships.values()].map((f) => path.dirname(f)))],
 );
 const device = deviceLines(cases, {
   linesDir,
@@ -50,6 +51,19 @@ const noLines = new Set(device.withoutLines);
 if (noLines.size)
   console.warn(
     `coverage map: no line table for ${[...noLines].join(', ')}: the tests that ran on them are marked incomplete (a runtime: its image plan under dist/bytes/images or runtime/core/build is missing, build the runtime; a module: patchkit lines made no table for it)`,
+  );
+
+// A table that places few of the instructions that ran is as silent as a missing one (the side build of a module reproduced little of its object):
+// say so per module, so a map with a hole in it is not read as a map of untouched code.
+const ranTotal = [...device.attribution.values()].reduce((n, a) => n + a.ran, 0);
+const placedTotal = [...device.attribution.values()].reduce((n, a) => n + a.placed, 0);
+console.log(
+  `coverage map: ${placedTotal} of ${ranTotal} executed instructions have a source line (${ranTotal ? ((100 * placedTotal) / ranTotal).toFixed(1) : '0'}%)`,
+);
+const thin = [...device.attribution].filter(([, a]) => a.ran > 0 && a.placed / a.ran < 0.5);
+if (thin.length)
+  console.warn(
+    `coverage map: under half of the executed instructions have a line in ${thin.map(([m, a]) => `${m} (${Math.round((100 * a.placed) / a.ran)}%)`).join(', ')}: their tables place few sections of the object (\`unmapped_sections\` in the table)`,
   );
 
 const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -105,9 +119,9 @@ if (stems.size && fs.existsSync(out))
 let written = 0;
 for (const [id, t] of tests) {
   const files: Record<string, { sha256: string; lines: number[] }> = {};
-  for (const [file, lines] of [...t.lines].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, lines] of [...t.lines].toSorted(([a], [b]) => a.localeCompare(b))) {
     const sha256 = hashOf(file);
-    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].sort((a, b) => a - b) };
+    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].toSorted((a, b) => a - b) };
   }
   const target = path.join(out, `${id}.json`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -117,7 +131,7 @@ for (const [id, t] of tests) {
       test: t.test,
       device: t.device,
       commit,
-      ...(t.incomplete.size ? { incomplete: [...t.incomplete].sort() } : {}),
+      ...(t.incomplete.size ? { incomplete: [...t.incomplete].toSorted() } : {}),
       files,
     }),
   );

@@ -1,5 +1,5 @@
 use crate::char_set::{char_step, BLANK};
-use crate::{Control, ControlEvent, TextAction};
+use crate::{Chord, Control, ControlEvent, EventFlags, TextAction};
 
 /// The name editor (stock NameView, finding 202 section 4, **[V]** unless marked): `N` is the maximum length. Owns the bytes (Latin-1 codes of
 /// [`CHAR_SET_A`](crate::CHAR_SET_A)), the length and the cursor.
@@ -21,6 +21,19 @@ pub struct TextField<const N: usize> {
 }
 
 impl<const N: usize> TextField<N> {
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
+    pub const CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Up, EventFlags::DOWN, 0),
+        Chord::new(Control::Down, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, EventFlags::DOWN, 0),
+        Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Yes, EventFlags::TAP, 0),
+        Chord::new(Control::No, EventFlags::DOWN | EventFlags::FUNC, 0),
+        Chord::new(Control::No, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::Settings, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::Func, EventFlags::DOWN, EventFlags::REPEAT),
+    ];
+
     const NONEMPTY: () = assert!(N > 0, "a text field needs room for one character");
 
     /// A field holding `initial` (cut to `N`), cursor at 0.

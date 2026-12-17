@@ -121,7 +121,7 @@ test('a screenshot reply decodes to the 1024 buffer bytes, every value restored'
   const buffer = Uint8Array.from({ length: 1024 }, (_, i) => i & 255); // bit 7 included: the 8-in-7 packing must restore it
   const parsed = parseRpcReply(screenReply(concat(SCREEN_HEADER, buffer)));
   assert.equal(parsed?.[0], 0x04);
-  assert.deepEqual(decodeScreen(parsed![1]), buffer);
+  assert.deepEqual(decodeScreen(parsed[1]), buffer);
 });
 
 test('a screenshot reply of another shape is refused', () => {

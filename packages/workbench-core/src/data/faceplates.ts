@@ -9,13 +9,13 @@ const faceplateFiles = import.meta.glob('./faceplates/*.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 // Key code -> LED index, from the firmware sweep (devices/*-leds.toml, tools/emulator/gen_led_toml.py).
 const ledFiles = import.meta.glob('../../../../devices/*-leds.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 const byStem = (files: Record<string, string>, suffix: string): Map<string, string> =>
   new Map(
     Object.entries(files).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1).replace(suffix, ''), text]),

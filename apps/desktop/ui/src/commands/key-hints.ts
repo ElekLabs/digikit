@@ -191,7 +191,7 @@ export function placeCaps(boxes: readonly CapBox[], viewport: { width: number; h
     top: Math.max(MARGIN, Math.min(box.bottom + GAP, viewport.height - box.height - MARGIN)),
   }));
   type Cap = (typeof caps)[number];
-  const order = [...caps].sort((a, b) => a.left - b.left);
+  const order = [...caps].toSorted((a, b) => a.left - b.left);
   const sameRow = (a: Cap, b: Cap) => Math.abs(a.top - b.top) < a.box.height;
   for (const [k, cap] of order.entries()) {
     cap.left = Math.max(MARGIN, cap.left);

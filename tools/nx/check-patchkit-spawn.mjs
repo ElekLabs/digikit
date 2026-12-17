@@ -38,10 +38,10 @@ for (const file of files) {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
     if (/DIGI_PATCHKIT\b|DIGI_PATCHKIT_BIN|dist\/patchkit/.test(line))
       problems.push(`${at}: use runtime/patchkit.ts, not the binary lookup`);
-    if (/patchkitBinary/.test(line))
+    if (line.includes('patchkitBinary'))
       problems.push(`${at}: patchkitBinary is for patchkit-exec.ts only; call patchkit()`);
     if (
-      /patchkitCovered/.test(line) &&
+      line.includes('patchkitCovered') &&
       file !== 'packages/test-support/src/rig/runtime-plan.ts' &&
       !file.startsWith('tests/regression/host/')
     )

@@ -1,4 +1,4 @@
-import { readTopMenuItems, readTopMenuSelected, viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
+import { readTopMenuItems, readTopMenuSelected, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -16,7 +16,7 @@ export interface MenuCursor {
 
 /** The cursor of the top view's stock menu in guest memory. */
 export const guestCursor = (rt: CursorRt): MenuCursor => {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const facts = viewStackFacts(device);
   if (!facts) throw new Error(`${device} has no [ui] facts in its device file`);
   const read = emulatorRead(rt.session);
@@ -48,7 +48,7 @@ export async function moveCursor(rt: CursorRt, row: number, cursor: MenuCursor =
  * Each NO ends when the view that was on top is replaced.
  */
 export async function closeToMain(rt: Pick<TestRuntime, 'session' | 'ui'>): Promise<void> {
-  const idle = viewClassOf(rt.session.options.device as Device, 'help_bubble');
+  const idle = viewClassOf(rt.session.options.device, 'help_bubble');
   for (let top = (await rt.ui.stack())[0]; top?.vptr !== idle; top = (await rt.ui.stack())[0]) {
     if (!top) throw new Error('the view stack is empty');
     await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view !== top.view, what: 'a view closes on NO' } });

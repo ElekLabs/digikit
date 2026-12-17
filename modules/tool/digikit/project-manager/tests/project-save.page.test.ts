@@ -52,7 +52,7 @@ function open(extra: Partial<Handlers> = {}, counter = 5) {
   const dispose = render(() => createComponent(page.Page, { client: createModuleClient(channel) }), host);
   const rows = () => [...host.querySelectorAll<HTMLElement>('.pm-list .pm-rows li')];
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.pm-list input[type=checkbox]')];
-  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
   const row = (index: number) => nth(rows(), index, 'project row');
   const box = (index: number) => nth(boxes(), index, 'project checkbox');
   return { host, dispose, rows, boxes, row, box, button, asked, inspect };

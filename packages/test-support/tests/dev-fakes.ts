@@ -12,7 +12,7 @@ export function fakeClock(): Clock & { at: number } {
     },
     describe: async () => 'fake',
   };
-  return clock as Clock & { at: number };
+  return clock;
 }
 
 export interface FakeEmu extends DevEmu {

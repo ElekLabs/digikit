@@ -23,7 +23,7 @@ export function portIds(dir: string = repoPorts): string[] {
   return readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, PORT_FILE)))
     .map((e) => e.name)
-    .sort();
+    .toSorted();
 }
 
 const tomlPathsOf = (dir: string, prefix = ''): string[] =>

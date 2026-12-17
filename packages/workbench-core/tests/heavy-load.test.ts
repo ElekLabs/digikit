@@ -18,7 +18,7 @@ function fakeClock(): Clock & { at: number } {
       await new Promise((resolve) => setTimeout(resolve, 0));
     },
   };
-  return clock as Clock & { at: number };
+  return clock;
 }
 
 const sample = (free: number, largest = free, flags = 0): HeapSample => ({

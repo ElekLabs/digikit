@@ -390,7 +390,7 @@ test('captures are delivered as they finish, and a later failure keeps the earli
   await assert.rejects(
     run(f.rig, text, { onCapture: (c) => void delivered.push(c.file), onCase: (r) => void cases.push(r.id) }),
     (e: Error & { results?: { id: string }[] }) =>
-      /link lost/.test(e.message) && e.results?.map((r) => r.id).join() === 'stock',
+      e.message.includes('link lost') && e.results?.map((r) => r.id).join() === 'stock',
   );
   assert.deepEqual(delivered, ['stock-1.profile.json', 'stock-2.profile.json']);
   assert.deepEqual(cases, ['stock']);
@@ -707,7 +707,7 @@ test('a project machine of a run-time type that is not loaded in this boot, extr
   );
   assert.equal(d.setup[0], '1:0', 'the stock machine is the first SETUP, before any module is loaded');
   assert.ok(!d.setup.some((x) => x.endsWith('refused')));
-  assert.ok(d.log.indexOf('select none') >= 0, 'the extra module was replaced by the stock case selection');
+  assert.ok(d.log.includes('select none'), 'the extra module was replaced by the stock case selection');
   assert.equal(d.types.get(1), 0, 'the track is left on the stock machine');
 });
 

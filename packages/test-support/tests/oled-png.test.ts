@@ -75,7 +75,7 @@ describe('renderShots', () => {
     expect(result).toEqual({ files: [path.join(dir, 'a.png'), path.join(dir, 'b.png')], count: 2 });
     expect(fs.readFileSync(path.join(dir, 'b.png')).readUInt32BE(16)).toBe(128 * 3);
     expect(decoded(fs.readFileSync(path.join(dir, 'b.png')))).toEqual(decoded(oledPng(frame, 3)));
-    expect(fs.readdirSync(copy).sort()).toEqual(['a.png', 'b.png']);
+    expect(fs.readdirSync(copy).toSorted()).toEqual(['a.png', 'b.png']);
   });
 
   it('refuses a missing directory and a frame of the wrong size, and writes nothing then', () => {

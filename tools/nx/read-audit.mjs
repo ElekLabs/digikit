@@ -276,7 +276,7 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
         excluded[category][kind]++;
         return false;
       })
-      .sort();
+      .toSorted();
   return { reads: miss(audit.reads, 'reads'), modules: miss(audit.modules, 'modules'), excluded };
 }
 
@@ -284,7 +284,7 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
 export const auditRecords = (dir) =>
   readdirSync(dir)
     .filter((name) => name.endsWith('.json'))
-    .sort()
+    .toSorted()
     .map((name) => ({ name, ...JSON.parse(readFileSync(join(dir, name), 'utf8')) }));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -438,7 +438,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const path of miss.modules) console.log(`  module  ${path}`);
   }
   console.log(`${records.length} records, ${inputs.size} tasks`);
-  for (const [category, { reads, modules }] of Object.entries(excluded).sort())
+  for (const [category, { reads, modules }] of Object.entries(excluded).toSorted())
     console.log(`  excluded ${category}: ${reads} reads, ${modules} modules (paths summed over records)`);
   console.log(`  gaps: ${bad}`);
   process.exit(bad && !warnOnly ? 1 : 0);

@@ -223,7 +223,7 @@ export function opTracks(ops: readonly Op[], midi: MidiMap): number[] {
       if (k >= 0) out.add(k + 1);
     }
   }
-  return [...out].sort((a, b) => a - b);
+  return [...out].toSorted((a, b) => a - b);
 }
 
 /** The tracks a profile uses on a device (its setup, teardown and every case with its own teardown): what a run puts on the stock machine to start. */
@@ -328,7 +328,7 @@ export async function runCalibration(i: RunInput): Promise<CaseResult[]> {
 async function ensureModules(rig: Rig, want: string[], log: (l: string) => void, caseId: string): Promise<void> {
   if (!rig.modules) return;
   const same = (a: string[], b: string[]) =>
-    a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
+    a.length === b.length && [...a].toSorted().join('\n') === [...b].toSorted().join('\n');
   let have = await rig.modules.loaded();
   if (!same(have, want)) {
     log(`loading ${want.length === 0 ? 'no modules' : want.join(', ')}`);
@@ -499,7 +499,7 @@ async function runCase(
           input_sha256: input,
           workload,
           ...(expected ? { dispatch: expected } : {}),
-          module_sha256: c.modules.map((m) => hashes[m]!).sort(),
+          module_sha256: c.modules.map((m) => hashes[m]!).toSorted(),
         },
         spans: reading.spans,
         trace: reading.trace,

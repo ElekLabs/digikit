@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { HostDirectoryError } from '@digi/dk-session';
-import { type Device, readTopMenuItems, readViewStack, viewStackFacts, word } from '@digi/test-support';
+import { readTopMenuItems, readViewStack, viewStackFacts, word } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -21,7 +21,7 @@ const MAX_STACK = 32;
 /** The number of items of the stock SETTINGS menu, with SETTINGS open and then closed again. */
 async function settingsItems(rt: Rt): Promise<number> {
   const { session, ui } = rt;
-  const facts = viewStackFacts(session.options.device as Device);
+  const facts = viewStackFacts(session.options.device);
   if (!facts) throw new Error('the device has no [ui] facts');
   const read = emulatorRead(session);
   const depth = async () => (await readViewStack(read, facts, MAX_STACK)).length;

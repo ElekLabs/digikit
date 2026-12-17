@@ -130,7 +130,7 @@ export function expandIncludes(text: string, dirs: string[]): string {
 
 /** `#ifdef NAME` / `#ifndef NAME` / `#else` / `#endif` lines (the build options). */
 export function applyConditionals(text: string, defines: string[] = []): string {
-  return patchkit(['sharc', 'cond', ...[...defines].sort().flatMap((d) => ['--define', d])], text);
+  return patchkit(['sharc', 'cond', ...[...defines].toSorted().flatMap((d) => ['--define', d])], text);
 }
 
 /** A source that is not a string (a spec without `text`) would reach patchkit as no stdin at all; name it where it starts. */

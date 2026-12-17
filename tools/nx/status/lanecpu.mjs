@@ -47,6 +47,6 @@ export const topUnattributed = ({ procs, worktrees, roots, exclude = [] }, count
   return [...by]
     .map(([name, cores]) => ({ name, cores }))
     .filter((r) => r.cores >= 0.05)
-    .sort((a, b) => b.cores - a.cores)
+    .toSorted((a, b) => b.cores - a.cores)
     .slice(0, count);
 };

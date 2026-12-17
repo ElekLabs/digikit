@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildBaseImage } from '../card/card-store.ts';
 import { cachedCard, cardKey, fileSha } from '../card/card-cache.ts';
-import { moduleStorePathOf, type Device } from '../index.ts';
+import { moduleStorePathOf } from '../module-path.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { cardPortFile, servicePath } from '../rig/service-files.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
@@ -115,7 +116,7 @@ function filesBelow(src: string, dest: string): CardEntry[] {
       const file = path.join((e as { parentPath?: string }).parentPath ?? (e as { path: string }).path, e.name);
       return entryOf(`${dest}/${path.relative(src, file).split(path.sep).join('/')}`, file);
     })
-    .sort((a, b) => (a.path < b.path ? -1 : 1));
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 }
 
 /**

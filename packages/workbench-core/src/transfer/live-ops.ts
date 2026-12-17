@@ -2,8 +2,7 @@
 // The change itself is `liveModules` (src/modules/dktransfer.ts), the function `wb transfer load|unload|reload` calls too.
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import { RUNTIME_SERVICE_NAMES, contractRefusal, E_CONTRACT, type RuntimeWords } from '@digi/dk-session';
-import type { LiveOp, ReloadOutcome, TransferRow, TransferView } from '../modules/dktransfer.ts';
-import type { CardServiceRef } from '../modules/dktransfer.ts';
+import type { LiveOp, ReloadOutcome, TransferRow, TransferView, CardServiceRef } from '../modules/dktransfer.ts';
 import { refusalReason, type RefusalNames } from './refusal-text.ts';
 
 const E_IMPORT = -7;

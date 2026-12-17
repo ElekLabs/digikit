@@ -1,59 +1,57 @@
-// Checks the cargo dep-info files of the cached rust-tests targets (HERMETIC and LIB_TESTS in tools/nx/cargo.mjs) against their
-// declared inputs. Every repository file that a test unit compiles in must be under its crate, under a crate it
-// depends on by path (transitively), in the extra inputs of one of those crates, or the root Cargo.toml/Cargo.lock.
-// Run after the targets ran: `node tools/nx/cargo-depfiles.mjs`. Exit 1 on uncovered files.
-// Run-time reads (std::fs) are not in dep-info: HERMETIC crates must have none.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+// Proves that a cached cargo result is complete: every file and variable cargo read for a crate is an input of its target. The cached
+// `rust-tests` and `rust-clippy` targets run it last, so a result with an undeclared read fails and Nx never stores it.
+//
+//   node tools/nx/cargo-depfiles.mjs tests|clippy CRATE...   the named crates (what the targets run)
+//   node tools/nx/cargo-depfiles.mjs                         every cached crate and the daemon build
+//
+// Not seen: what a build script or a test reads at run time (`std::fs`) without a `rerun-if-changed` line. HERMETIC crates must have none.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse } from 'smol-toml';
-import { matchesGlob } from 'node:path';
 import { workspaceMembers } from './cargo-members.mjs';
-import { DAEMON_NODSP_EXTRA, HERMETIC, LIB_TESTS, pathDeps } from './cargo.mjs';
+import {
+  DAEMON_NODSP_EXTRA,
+  ENV_INPUTS,
+  clippyCached,
+  declaredReads,
+  HERMETIC,
+  LIB_TESTS,
+  pathDeps,
+} from './cargo.mjs';
+import { targetDir } from './rust-env.mjs';
+import { read } from './toml.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = '{workspaceRoot}/';
-
-const members = workspaceMembers(root);
-const byName = new Map();
-const rootToName = new Map();
-for (const r of members) {
-  const { name } = parse(readFileSync(join(root, r, 'Cargo.toml'), 'utf8')).package;
-  byName.set(name, r);
-  rootToName.set(r, name);
-}
-const roots = [...byName.values()];
-
-const depsDir = join(root, 'dist/cargo-tests/release/deps');
-// The dep-info of the daemon build (`digi-control:daemon-nodsp`: variant cfprof of the no-core target dir, in dist/ in a worktree).
-const daemonDepFile = ['dist/native-target', 'out/native/target']
-  .map((d) => join(root, d, 'nogen/cfprof/release/digi-emud.d'))
-  .find((f) => existsSync(f));
-if (!existsSync(depsDir) && !daemonDepFile) {
-  console.error('cargo-depfiles: no dep-info: run the hermetic rust-tests targets or digi-control:daemon-nodsp first');
-  process.exit(2);
-}
-if (!daemonDepFile) {
-  console.error(
-    'cargo-depfiles: no daemon dep-info (digi-control:daemon-nodsp not built here): the daemon inputs are not checked',
-  );
-}
-
 const under = (path, r) => path === r || path.startsWith(r + '/');
+const rel = (p) => relative(root, resolve(root, p));
+
+// The profile dirs of the cached targets: `rust-tests` builds into dist/cargo-tests (release), `rust-clippy` into the no-core target dir (dev).
+const PROFILE_DIRS = { tests: join(root, 'dist/cargo-tests/release'), clippy: join(targetDir(''), 'debug') };
+
+const byName = new Map(workspaceMembers(root).map((r) => [read(root, join(r, 'Cargo.toml')).package.name, r]));
+const nameOfRoot = new Map([...byName].map(([n, r]) => [r, n]));
+
 const closure = (name) => {
   const seen = new Set();
   const visit = (n) => {
     if (seen.has(n) || !byName.has(n)) return;
     seen.add(n);
-    for (const d of pathDeps(root, byName.get(n))) if (rootToName.has(d)) visit(rootToName.get(d));
+    for (const d of pathDeps(root, byName.get(n))) if (nameOfRoot.has(d)) visit(nameOfRoot.get(d));
   };
   visit(name);
   return [...seen];
 };
 
-const parseDepFile = (text) => {
-  const deps = [];
+/** The files and the `# env-dep` variable names of a dep-info text. */
+export const parseDepFile = (text) => {
+  const files = [];
+  const env = [];
   for (const line of text.replace(/\\\r?\n/g, ' ').split('\n')) {
+    if (line.startsWith('# env-dep:')) {
+      env.push(line.slice(10).split('=')[0]);
+      continue;
+    }
     let rest;
     const i = line.indexOf(': ');
     if (i >= 0) rest = line.slice(i + 2);
@@ -61,62 +59,131 @@ const parseDepFile = (text) => {
     else continue;
     for (const part of rest.split(/(?<!\\) +/)) {
       const p = part.replaceAll('\\ ', ' ');
-      if (p && !deps.includes(p)) deps.push(p);
+      if (p && !files.includes(p)) files.push(p);
     }
   }
-  return deps;
+  return { files, env };
 };
 
-const rel = (p) => relative(root, resolve(root, p));
-let units = 0;
-const owners = new Set();
-const bad = [];
-for (const file of (existsSync(depsDir) ? readdirSync(depsDir) : []).filter((f) => f.endsWith('.d'))) {
-  const deps = parseDepFile(readFileSync(join(depsDir, file), 'utf8'));
-  if (!deps.length) continue;
-  const first = rel(deps[0]);
-  if (first.startsWith('..')) continue;
-  const owner = roots.filter((r) => under(first, r)).sort((a, b) => b.length - a.length)[0];
-  const name = owner && rootToName.get(owner);
-  if (!name || !(name in HERMETIC || name in LIB_TESTS)) continue;
-  units++;
-  owners.add(name);
+/** The paths and variables a build script's `output` file asks cargo to watch, and the variables it sets for the crate (`cargo:` and `cargo::`). */
+export const parseBuildOutput = (text) => {
+  const out = { files: [], env: [], sets: [] };
+  for (const m of text.matchAll(/^cargo::?(rerun-if-changed|rerun-if-env-changed|rustc-env)=(.*)$/gm))
+    out[{ 'rerun-if-changed': 'files', 'rerun-if-env-changed': 'env', 'rustc-env': 'sets' }[m[1]]].push(
+      m[1] === 'rustc-env' ? m[2].split('=')[0] : m[2].trim(),
+    );
+  return out;
+};
+
+// The newest run of a package's build script: `build/<package>-<hash>/output` of the profile dir.
+const buildOutput = (profileDir, packageName) => {
+  const dir = join(profileDir, 'build');
+  return (existsSync(dir) ? readdirSync(dir) : [])
+    .filter((d) => d.replace(/-[0-9a-f]{16}$/, '') === packageName && existsSync(join(dir, d, 'output')))
+    .map((d) => join(dir, d, 'output'))
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+};
+
+// Set by cargo itself (the profile and target are inputs through `rustc -vV` and cargo-profile-env.mjs) or declared.
+const CARGO_SET = /^(CARGO_|CLIPPY_|DEBUG$|OPT_LEVEL$|PROFILE$|TARGET$|HOST$|NUM_JOBS$|OUT_DIR$)/;
+
+/** The problems (strings) in the dep-info `kind` ('tests' or 'clippy') left for crate `name`; empty when every read is an input. */
+export function checkCrate(name, kind) {
+  const crateRoot = byName.get(name);
+  const profileDir = PROFILE_DIRS[kind];
+  const depsDir = join(profileDir, 'deps');
+  const mine = (existsSync(depsDir) ? readdirSync(depsDir) : [])
+    .filter((f) => f.endsWith('.d'))
+    .map((f) => ({ file: f, ...parseDepFile(readFileSync(join(depsDir, f), 'utf8')) }))
+    .filter((u) => u.files[0] && under(rel(u.files[0]), crateRoot));
+  if (!mine.length)
+    return [`${name}: no ${kind} dep-info in ${relative(root, depsDir)}: nothing proves what the run read`];
+
   const crates = closure(name);
-  const extras = crates
-    .flatMap((c) => HERMETIC[c] ?? LIB_TESTS[c]?.inputs ?? [])
-    .filter((e) => !e.startsWith('!'))
-    .map((e) => e.replace(WS, ''));
-  for (const dep of deps) {
-    const path = rel(dep);
-    if (path.startsWith('..') || under(path, 'dist')) continue;
-    const ok =
-      crates.some((c) => under(path, byName.get(c))) ||
-      path === 'Cargo.toml' ||
-      path === 'Cargo.lock' ||
-      extras.some((e) => matchesGlob(path, e));
-    if (!ok) bad.push(`${name}: ${path} (${file})`);
+  const reads = declaredReads(root, crateRoot, name);
+  const extras = reads.filter((e) => typeof e === 'string' && !e.startsWith('!')).map((e) => e.replace(WS, ''));
+  const declared = new Set([...ENV_INPUTS, ...reads.flatMap((e) => e.env ?? [])]);
+  const fileOk = (path) =>
+    [
+      path.startsWith('..'),
+      under(path, 'dist'),
+      // build script output (OUT_DIR): on CI the target dir is not under dist/
+      under(path, join(rel(profileDir), 'build')),
+      ['Cargo.toml', 'Cargo.lock'].includes(path),
+      crates.some((c) => under(path, byName.get(c))),
+      extras.some((e) => matchesGlob(path, e)),
+    ].some(Boolean);
+
+  const hasBuildScript = existsSync(join(root, crateRoot, 'build.rs'));
+  const output = hasBuildScript && buildOutput(profileDir, name);
+  const build = output ? parseBuildOutput(readFileSync(output, 'utf8')) : { files: [], env: [], sets: [] };
+  const envOk = (v) => CARGO_SET.test(v) || declared.has(v) || build.sets.includes(v);
+
+  const bad = [];
+  if (hasBuildScript && !output)
+    bad.push(`${name}: has a build.rs but cargo left no build output in ${relative(root, profileDir)}/build`);
+  for (const { file, files, env } of mine) {
+    for (const f of files) if (!fileOk(rel(f))) bad.push(`${name}: reads ${rel(f)}, not an input (${file})`);
+    for (const v of env) if (!envOk(v)) bad.push(`${name}: reads env ${v}, not an input (${file})`);
   }
+  for (const f of build.files)
+    if (!fileOk(rel(join(crateRoot, f)))) bad.push(`${name}: build.rs watches ${f}, not an input`);
+  for (const v of build.env) if (!envOk(v)) bad.push(`${name}: build.rs watches env ${v}, not an input`);
+  return bad;
 }
+
+// The cached crates of each kind: the rust-tests targets of HERMETIC and LIB_TESTS crates, the rust-clippy targets of HERMETIC crates.
+const CACHED = {
+  tests: () => [...Object.keys(HERMETIC), ...Object.keys(LIB_TESTS)],
+  clippy: () => Object.keys(HERMETIC).filter(clippyCached),
+};
 
 // The daemon: every repository file the build read is in a crate of digi-control's graph (the `^default` input) or matches
 // DAEMON_NODSP_EXTRA. Cargo reads `tests.rs` and `README.md` files of the crates too (module and doc includes), so `production` is not enough.
 // A directory read as a whole (devices) is covered by a glob below it.
-let daemonFiles = 0;
-if (daemonDepFile) {
+const checkDaemon = (bad) => {
+  const depFile = join(targetDir('', 'cfprof'), 'release/digi-emud.d');
+  if (!existsSync(depFile)) {
+    bad.push(`digi-emud: no dep-info at ${relative(root, depFile)} (run digi-control:daemon-nodsp)`);
+    return 0;
+  }
   const crates = closure('digi-control');
   const extras = DAEMON_NODSP_EXTRA.map((e) => e.replace(WS, ''));
-  for (const dep of parseDepFile(readFileSync(daemonDepFile, 'utf8'))) {
+  let count = 0;
+  for (const dep of parseDepFile(readFileSync(depFile, 'utf8')).files) {
     const path = rel(dep);
     if (path.startsWith('..') || under(path, 'dist') || under(path, 'out')) continue;
-    daemonFiles++;
+    count++;
     const ok =
       crates.some((c) => under(path, byName.get(c))) ||
       extras.some((e) => matchesGlob(path, e) || matchesGlob(`${path}/x`, e));
-    if (!ok) bad.push(`digi-emud: ${path} (${daemonDepFile})`);
+    if (!ok) bad.push(`digi-emud: ${path}`);
   }
-}
-if (bad.length) {
-  console.error(bad.join('\n'));
-  process.exit(1);
-}
-console.log(`cargo-depfiles: ${units} units of ${owners.size} crates covered; digi-emud: ${daemonFiles} files covered`);
+  return count;
+};
+
+const main = (argv) => {
+  const [kind, ...names] = argv;
+  if (kind && !CACHED[kind]) {
+    console.error('usage: node tools/nx/cargo-depfiles.mjs [tests|clippy CRATE...]');
+    process.exit(2);
+  }
+  const bad = [];
+  let checks = 0;
+  for (const k of kind ? [kind] : Object.keys(CACHED))
+    for (const name of names.length ? names : CACHED[k]()) {
+      if (!byName.has(name)) continue;
+      checks++;
+      bad.push(...checkCrate(name, k));
+    }
+  const daemon = kind ? undefined : checkDaemon(bad);
+  if (bad.length) {
+    console.error(bad.join('\n'));
+    process.exit(1);
+  }
+  console.log(
+    `cargo-depfiles: ${checks} crate checks covered${daemon === undefined ? '' : `; digi-emud: ${daemon} files covered`}`,
+  );
+};
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

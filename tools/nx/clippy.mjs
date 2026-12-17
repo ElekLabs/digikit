@@ -6,6 +6,8 @@
 // prints a note: commit it with `--write`.
 //
 //   node tools/nx/clippy.mjs CRATE                           check one crate (what the Nx target runs)
+//   node tools/nx/clippy.mjs --limit CRATE                   print the baseline count of one crate (0 when absent): the cache key
+//                                                            of the cached `rust-clippy` targets reads only this entry
 //   node tools/nx/clippy.mjs --write [--allow-increase CRATE]... [CRATE...]
 //                                                            rewrite the baseline from a run of the named crates (all of them without names);
 //                                                            refuses to raise a count unless the crate is named by --allow-increase
@@ -18,7 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
-import { LINKS_GEN } from './cargo.mjs';
+import { LINKS_GEN, clippyCached } from './cargo.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'tools/nx/clippy-baseline.json');
@@ -42,11 +44,11 @@ export const diagnostics = (stream, dir = '') => {
     const span = d.spans.find((s) => s.is_primary) ?? d.spans[0];
     // "aborting due to N previous errors", "N warnings emitted": no span, no finding of their own
     // cargo replays the diagnostics of the workspace crates the crate depends on: each belongs to its own crate's count
-    if (!span || !span.file_name.startsWith(dir)) continue;
+    if (!span?.file_name.startsWith(dir)) continue;
     const text = `${span.file_name}:${span.line_start}: ${d.code?.code ?? d.level}: ${d.message}`;
     seen.set(`${text}:${span.column_start}`, text);
   }
-  return [...seen.values()].sort();
+  return [...seen.values()].toSorted();
 };
 
 const runCrate = (name, dir) => {
@@ -78,10 +80,14 @@ const runCrate = (name, dir) => {
   const found = diagnostics(done.stdout ?? '', `${dir}/`);
   // a build that failed without a diagnostic (a missing tool, a lockfile) is a failure, not a clean crate
   const broken = done.status !== 0 && found.length === 0;
-  return { found, broken, stderr: done.stderr ?? '' };
+  return { found, broken, incomplete: done.status !== 0, stderr: done.stderr ?? '' };
 };
 
-const main = (argv) => {
+const main = async (argv) => {
+  if (argv[0] === '--limit') {
+    console.log(baseline()[argv[1]] ?? 0);
+    return;
+  }
   const write = argv.includes('--write');
   const allowed = new Set();
   const names = [];
@@ -100,7 +106,7 @@ const main = (argv) => {
       console.error('usage: node tools/nx/clippy.mjs CRATE | --write [--allow-increase CRATE]... [CRATE...]');
       process.exit(2);
     }
-    const { found, broken, stderr } = runCrate(name, dirs[name]);
+    const { found, broken, incomplete, stderr } = runCrate(name, dirs[name]);
     if (broken) {
       console.error(
         stderr
@@ -120,6 +126,22 @@ const main = (argv) => {
       process.exit(1);
     }
     console.log(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}`);
+    // A cached result must be complete: a cargo run that did not finish (a compile error counted within the baseline) leaves no or stale dep-info
+    // for the units it did not build, so it is never stored; and every file and variable cargo read is an input of the target.
+    if (clippyCached(name)) {
+      if (incomplete) {
+        console.error(
+          `clippy: ${name}: cargo exited with an error (${found.length} diagnostics): a cached result needs a run that completed; fix the build, or list the crate in CLIPPY_INCOMPLETE (tools/nx/cargo.mjs) so it stays uncached`,
+        );
+        process.exit(1);
+      }
+      const { checkCrate } = await import('./cargo-depfiles.mjs');
+      const bad = checkCrate(name, 'clippy');
+      if (bad.length) {
+        console.error(bad.join('\n'));
+        process.exit(1);
+      }
+    }
     if (found.length < limit)
       console.log(
         `clippy: ${name}: below its baseline: commit the lower count with \`node tools/nx/clippy.mjs --write ${name}\``,
@@ -149,11 +171,15 @@ const main = (argv) => {
     console.error('clippy: baseline not written');
     process.exit(1);
   }
-  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const sorted = Object.fromEntries(Object.entries(next).toSorted(([a], [b]) => (a < b ? -1 : 1)));
   writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
   console.log(
     `clippy: baseline written: ${Object.keys(sorted).length} crates, ${Object.values(sorted).reduce((a, b) => a + b, 0)} diagnostics`,
   );
 };
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

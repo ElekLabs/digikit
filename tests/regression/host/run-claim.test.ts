@@ -49,7 +49,7 @@ test('a claim wipes per-run files but keeps the daemon caches, and a release fre
   first.release();
   const again = claimDir(base, 'dev-a', true);
   expect(again.dir).toBe(first.dir);
-  expect(fs.readdirSync(again.dir).sort()).toEqual(['.dirty', 'cards']);
+  expect(fs.readdirSync(again.dir).toSorted()).toEqual(['.dirty', 'cards']);
   expect(fs.existsSync(path.join(again.dir, 'cards', 'snap'))).toBe(true);
 });
 
@@ -108,7 +108,7 @@ test('old daemon-key dirs go, except the newest 2 of each device and those with 
   old(path.join(base, keys[2]!), 10 * 60_000);
   old(path.join(base, keys[5]!), 11 * 60_000);
   pruneKeyDirs(base);
-  expect(fs.readdirSync(base).sort()).toEqual([keys[0]!, keys[1]!, keys[3]!, keys[4]!].sort());
+  expect(fs.readdirSync(base).toSorted()).toEqual([keys[0]!, keys[1]!, keys[3]!, keys[4]!].toSorted());
   fs.writeFileSync(path.join(base, keys[1]!, 'dt2-0.lock'), String(process.pid));
   expect(() => pruneKeyDirs(path.join(base, 'missing'))).not.toThrow();
 });
@@ -145,7 +145,7 @@ test('pruning removes the oldest old entries over the cap and keeps entries youn
   entry(root, 'fresh', HOUR / 2);
   entry(root, 'fresher', 1000, 'k2', 'dev-b');
   pruneSnapshotRoot(root, 350);
-  expect(fs.readdirSync(path.join(root, 'k1', 'dev-a')).sort()).toEqual(['fresh', 'mid']);
+  expect(fs.readdirSync(path.join(root, 'k1', 'dev-a')).toSorted()).toEqual(['fresh', 'mid']);
   expect(fs.readdirSync(path.join(root, 'k2', 'dev-b'))).toEqual(['fresher']);
   // a cap of 0 removes every old entry and still keeps the young ones
   pruneSnapshotRoot(root, 0);
@@ -165,7 +165,7 @@ test('pruning leaves entries alone under the cap, removes old staging dirs and i
   }
   old(stale, 2 * HOUR);
   pruneSnapshotRoot(root, 150);
-  expect(fs.readdirSync(dir).sort()).toEqual(['.tmp-stem-3-4', 'old']);
+  expect(fs.readdirSync(dir).toSorted()).toEqual(['.tmp-stem-3-4', 'old']);
 });
 
 test('removing an entry leaves no dot dir behind and tolerates a missing one', () => {

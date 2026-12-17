@@ -126,7 +126,7 @@ export function readNeeds(reader: HeaderReader, bytes: Uint8Array): Need[] {
  */
 export function tableProblem(reader: HeaderReader, bytes: Uint8Array): string | null {
   const h = reader.header(bytes);
-  return h && h.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
+  return h?.role === ROLE_MODULE && !h.table ? (h.tableError ?? 'no header table') : null;
 }
 
 /** The first PROVIDES item of a file (hash, version); null when there is none. */

@@ -43,7 +43,7 @@ const runAsync = (args) =>
 
 // modules that pack to a .dkm: not core, not a framework, dynamic, raw or service (as the Transfer pane's library)
 const modules = globSync('{modules,tests/fixtures/modules}/**/module.toml', { cwd: root })
-  .sort()
+  .toSorted()
   .map((f) => ({ f, m: parse(readFileSync(join(root, f), 'utf8')).module }))
   .filter(
     ({ m }) =>
@@ -104,7 +104,7 @@ run(['objects', 'fetch']);
 for (const f of globSync(
   coreRoots.map((tree) => `${tree}/**/build/*.dko.json`),
   { cwd: root },
-).sort()) {
+).toSorted()) {
   const o = JSON.parse(readFileSync(join(root, f), 'utf8'));
   result.core[f] = sha(JSON.stringify(o));
 }

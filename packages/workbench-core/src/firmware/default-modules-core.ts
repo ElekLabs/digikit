@@ -23,7 +23,7 @@ export function parseUnticked(json: string | null): Unticked {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
     const out: Unticked = {};
     for (const [device, ids] of Object.entries(v))
-      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids as string[];
+      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids;
     return out;
   } catch {
     return {};

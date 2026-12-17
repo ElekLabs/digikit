@@ -32,14 +32,15 @@ const maps = args.option('--maps', 'dist/modules');
 const hostFiles = args.options('--host');
 const baselineFiles = args.option('--baseline', '');
 const minUnique = Number(args.option('--min-unique', '2'));
-const dirs = args.rest.length ? args.rest : ['out/coverage'];
+const [firstDir = 'out/coverage'] = args.rest;
+const dirs = args.rest.length ? args.rest : [firstDir];
 
 const root = fs.realpathSync(path.resolve(import.meta.dirname, '../..'));
 const { cases, totals, ships } = readProfiles(dirs, reportTools(root, path.resolve(root, maps)));
 if (cases.length === 0)
   throw new Error(`no raw coverage files under ${dirs.join(', ')} (run device tests with DIGI_COVERAGE=1)`);
 const report = aggregate(cases, totals, minTests);
-const target = out || dirs[0]!;
+const target = out || firstDir;
 fs.mkdirSync(target, { recursive: true });
 fs.writeFileSync(path.join(target, 'coverage.json'), JSON.stringify(report, null, 1));
 let md = markdown(report, top);
@@ -66,7 +67,7 @@ function lineCoverage(cases: CoverageCase[], ships: Map<string, string>, linesDi
     const rel = file.startsWith('/') ? (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : undefined) : file;
     return rel && !rel.startsWith('node_modules/') ? rel : undefined;
   };
-  for (const level of new Set(hostFiles.map((h) => h.split('=')[0]!))) {
+  for (const level of new Set(hostFiles.map((h) => h.split('=')[0] ?? h))) {
     const files = hostFiles.filter((h) => h.startsWith(`${level}=`)).map((h) => h.slice(level.length + 1));
     const merged = mergeLcov(
       files.map((f) => fs.readFileSync(f, 'utf8')),

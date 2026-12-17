@@ -4,6 +4,7 @@
 #include <string.h>
 #include <dk/ui/components/hint_strip.h>
 #include <dk/ui/components/page_dots.h>
+#include <dk/ui/components/route.h>
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/components/search_bar.h>
 #include <dk/ui/components/selection_row.h>
@@ -290,6 +291,21 @@ int main(void)
             assert(fit[0] == 0);
         }
     }
+    /* route: a tag for each allowed route, the active one inverted; a route that is not allowed has no tag, and an active route that is not allowed inverts nothing */
+    memset(pixels, 0, sizeof pixels);
+    text_calls = 0;
+    dk_route_draw(box(&c, 0, 0, 60, 20), 0, DK_ROUTE_MASTER, 0);
+    assert(text_calls == 0);
+    dk_route_draw(box(&c, 0, 0, 60, 20), DK_ROUTE_SEND, DK_ROUTE_SEND, 0);
+    assert(text_calls == 1 && !strcmp(last_text, "SEND"));
+    text_calls = 0;
+    dk_route_draw(box(&c, 0, 0, 60, 20), DK_ROUTE_MASTER | DK_ROUTE_SEND, DK_ROUTE_MASTER, 0);
+    assert(text_calls == 2 && !strcmp(last_text, "SEND"));
+    memset(pixels, 0, sizeof pixels);
+    dk_route_draw(box(&c, 0, 0, 60, 20), DK_ROUTE_MASTER, DK_ROUTE_SEND, 0);
+    assert(lit_in(0, 0, 59, 19) ==
+           2 * 28 + 2 * 5); /* 28 x 7: only the outline of the tag is lit, no bar */
+
     /* search bar: the value is cut at 12 characters; the filter style cuts at 16 and has no hint */
     {
         dk_search_bar_style s = dk_search_bar_style_stock();

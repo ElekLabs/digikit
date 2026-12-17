@@ -1,5 +1,4 @@
 import { expect } from 'vitest';
-import type { Device } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -79,11 +78,11 @@ async function menuObjects(rt: TestRuntime, index: number): Promise<number> {
 
 async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus');
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');
-  const before = (await rt.dk.modules()).map((m) => m.name).sort();
+  const before = (await rt.dk.modules()).map((m) => m.name).toSorted();
   expect(before, 'the menu module is loaded').toContain(MENU_ID);
   // a rows-only settings page: digikit/debug's page holds its module while open, and gives the hold back when left
   const debugPath = moduleStorePath(device, DEBUG_MODULE);
@@ -104,7 +103,7 @@ async function expectMenuDetach(rt: TestRuntime): Promise<void> {
   expect(await menuObjects(rt, objs), 'the menu object the module built is no hold after the page was left').toBe(0);
   const counters = (await rt.dk.reloadState()).step;
   expect(await rt.dk.reloadAndWait(path), 'RELOAD after the settings page built a menu object').toEqual({ result: 0, unloaded: true });
-  expect((await rt.dk.modules()).map((m) => m.name).sort(), 'the module is loaded again').toEqual(before);
+  expect((await rt.dk.modules()).map((m) => m.name).toSorted(), 'the module is loaded again').toEqual(before);
   // the module's menu opens again after the reload: its page is built anew
   await openModuleSettings(rt, MENU_ROW, { objs, done: (n) => n === 1, what: 'the entry-demo page opens again after the reload' });
   await leaveMenus(rt, { objs, done: (n) => n === 0, what: 'leaving the entry-demo page after the reload' });
@@ -143,7 +142,7 @@ const heapUntil = (rt: TestRuntime, done: (free: number) => boolean, message: st
 
 async function expectMenusFreed(rt: TestRuntime): Promise<void> {
   const artifacts = liveArtifacts(rt.session, 'reload-menus-heap');
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const path = moduleStorePath(device, MENU_ID);
   await cliInstall(rt.session, MENU_ID, artifacts, [DEBUG_MODULE]);
   const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_INDEX']), 'DKRT_INDEX');

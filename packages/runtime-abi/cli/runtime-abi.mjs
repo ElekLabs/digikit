@@ -30,7 +30,7 @@ if (args.includes('--json')) {
 } else {
   console.log(`runtime-abi: runtime ${runtime.class} (${baseRef}..${headRef})`);
   for (const r of runtime.reasons) console.log(`  ${r.class}  ${r.id}: ${r.what}`);
-  for (const [name, c] of Object.entries(services).sort()) {
+  for (const [name, c] of Object.entries(services).toSorted()) {
     console.log(`runtime-abi: service ${name} ${c.class}`);
     for (const r of c.reasons) console.log(`  ${r.class}  ${r.id}: ${r.what}`);
   }

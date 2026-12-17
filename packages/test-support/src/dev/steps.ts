@@ -118,7 +118,7 @@ async function toLastRow(emu: StepEmu): Promise<void> {
   let m = await emu.menu();
   for (let presses = 0; m.selected < m.items - 1; presses++) {
     if (presses >= m.items) throw new Error(`menu:last: no last row after ${presses} DOWN presses (${m.items} rows)`);
-    await emu.ui.tap('DOWN' as Key, { until: DRAINED });
+    await emu.ui.tap('DOWN', { until: DRAINED });
     const next = await emu.menu();
     if (next.selected <= m.selected)
       throw new Error(

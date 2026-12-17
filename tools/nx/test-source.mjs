@@ -86,7 +86,7 @@ export const unguardedTestSources = (workspaceRoot, files) => {
     const found = parents.flatMap((p) => declarations(readFileSync(p, 'utf8'), name));
     return found.length > 0 && found.every((attrs) => attrs.some((a) => CFG_TEST.test(a)));
   };
-  return files.filter((rel) => rel.endsWith('.rs') && !inTestDir(rel) && isTestSource(rel) && !guarded(rel)).sort();
+  return files.filter((rel) => rel.endsWith('.rs') && !inTestDir(rel) && isTestSource(rel) && !guarded(rel)).toSorted();
 };
 
 /** The Rust files git tracks below `workspaceRoot`: the same set the Nx input `**\/*.rs` sees (ignored trees left out). */
@@ -133,7 +133,7 @@ const INLINE_TEST_MODULE = /^\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+(?:\w+_)?tests\s
 export const inlineTestModules = (workspaceRoot, files) =>
   files
     .filter((rel) => !isTestSource(rel) && INLINE_TEST_MODULE.test(readFileSync(join(workspaceRoot, rel), 'utf8')))
-    .sort();
+    .toSorted();
 
 // CLI (the `test-source` target of the workspace project): list the unguarded Rust test sources and fail.
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--check')) {

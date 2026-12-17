@@ -22,7 +22,7 @@ static void reset(void)
     track_steps = 16;
     length_asked = 0;
     logs = 0;
-    owned = claims = releases = mask_calls = 0;
+    owned = claims = releases = mask_calls = first_calls = 0;
     owner_other = 0;
     claim_result = 0;
     mask_result = 0;
@@ -115,6 +115,7 @@ static void the_mask_is_made_for_the_length_the_firmware_gives_each_pass(void)
     load();
     ui_passes(1);
     uint8_t want[GENERATOR_MASK_BYTES];
+    length_asked = 0;
     track_steps = 12;
     tell_pass(5u, 0u);
     expected("gravity", 4, 6, 12, 0, want);
@@ -322,8 +323,7 @@ static void a_mask_the_service_refuses_is_made_again_in_the_next_sync(void)
 }
 
 static void
-an_edit_before_the_first_pass_is_heard_publishes_nothing_and_the_first_pass_plays_as_programmed(
-    void)
+an_edit_before_the_first_pass_is_heard_publishes_no_next_mask_and_the_page_shows_all_steps(void)
 {
     reset();
     load();
@@ -332,6 +332,7 @@ an_edit_before_the_first_pass_is_heard_publishes_nothing_and_the_first_pass_play
     set_track(0, 1, "gravity", 8);
     ui_passes(1);
     assert(mask_calls == 0 && "no pass is heard yet: there is no pass to publish for");
+    assert(first_calls == 2 && "the mask of pass 0 follows the edit");
     uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
     uint32_t first, length;
     assert(mantra_preview_masks(0, 3, &first, &length, (uint8_t *)preview, GENERATOR_MASK_BYTES) ==
@@ -339,21 +340,21 @@ an_edit_before_the_first_pass_is_heard_publishes_nothing_and_the_first_pass_play
     uint8_t all[GENERATOR_MASK_BYTES], want[GENERATOR_MASK_BYTES];
     memset(all, 0xff, sizeof all);
     assert(first == 0 && memcmp(preview[0], all, 16) == 0 &&
-           "the claiming pass plays as programmed");
+           "before the first pass event the page shows all steps");
     expected("gravity", 8, 1, 16, 0, want);
     assert(memcmp(preview[1], want, 16) == 0);
     tell_pass(40u, 0u);
     uint32_t pass;
     uint8_t now[GENERATOR_MASK_BYTES];
-    assert(mantra_now(0, &pass, now) && pass == 40 && memcmp(now, all, 16) == 0 &&
-           "nothing was published for the first pass: it plays as programmed");
+    assert(
+        mantra_now(0, &pass, now) && pass == 40 && memcmp(now, all, 16) == 0 &&
+        "the first pass event of a claimed track at pass 40 has no mask for 40: the mask in force stays");
     expected("gravity", 8, 41, 16, 0, want);
     assert(mask_pass == 41 && memcmp(mask_seen, want, 16) == 0);
 }
 
 static void
-after_a_transport_stop_and_start_the_mask_in_force_stays_until_one_published_for_the_pass_comes(
-    void)
+after_a_transport_stop_and_start_pass_0_takes_the_first_mask_and_the_next_pass_its_own(void)
 {
     reset();
     set_track(0, 1, "spiral", 3);
@@ -364,18 +365,80 @@ after_a_transport_stop_and_start_the_mask_in_force_stays_until_one_published_for
     uint8_t in_force[GENERATOR_MASK_BYTES], now[GENERATOR_MASK_BYTES];
     uint32_t pass;
     assert(mantra_now(0, &pass, in_force) && pass == 21);
-    uint8_t at_zero[GENERATOR_MASK_BYTES];
-    expected("spiral", 3, 21, 16, 0, at_zero);
-    assert(memcmp(in_force, at_zero, 16) == 0);
-    tell_pass(
-        0u,
-        0u); /* the transport started again: the pass numbers begin at 0, nothing is published for pass 0 */
-    assert(mantra_now(0, &pass, now) && pass == 0 && memcmp(now, in_force, 16) == 0);
-    assert(mask_pass == 1 && "pass 1 is published from pass 0");
-    tell_pass(1u, 0u);
     uint8_t want[GENERATOR_MASK_BYTES];
+    expected("spiral", 3, 21, 16, 0, want);
+    assert(memcmp(in_force, want, 16) == 0);
+    tell_pass(0u, 0u); /* the transport started again: the pass numbers begin at 0 */
+    expected("spiral", 3, 0, 16, 0, want);
+    assert(mantra_now(0, &pass, now) && pass == 0 && memcmp(now, want, 16) == 0 &&
+           memcmp(now, in_force, 16) != 0 &&
+           "pass 0 plays the first mask, not the one of the last run");
+    assert(mask_pass == 1 && "pass 1 is published from pass 0");
+    assert(first_calls == 1 &&
+           "the first mask is kept by the service: not published again at a start");
+    tell_pass(1u, 0u);
     expected("spiral", 3, 1, 16, 0, want);
     assert(mantra_now(0, &pass, now) && pass == 1 && memcmp(now, want, 16) == 0);
+}
+
+static void a_claimed_track_publishes_the_mask_of_pass_0_before_any_pass_and_while_stopped(void)
+{
+    reset();
+    set_track(0, 1, "gravity", 4);
+    load();
+    ui_passes(1);
+    uint8_t want[GENERATOR_MASK_BYTES];
+    expected("gravity", 4, 0, 16, 0, want);
+    assert(first_calls == 1 && memcmp(first_seen, want, GENERATOR_MASK_BYTES) == 0);
+    assert(mask_calls == 0 && "no pass is heard: nothing for pass 1 yet");
+    ui_passes(5);
+    assert(first_calls == 1 && "settings and length are the same: the service keeps it");
+}
+
+static void an_edit_or_a_new_length_while_stopped_replaces_the_mask_of_pass_0(void)
+{
+    reset();
+    set_track(0, 1, "gravity", 4);
+    load();
+    ui_passes(1);
+    uint8_t want[GENERATOR_MASK_BYTES];
+    set_track(0, 1, "gravity", 8);
+    ui_passes(1);
+    expected("gravity", 8, 0, 16, 0, want);
+    assert(first_calls == 2 && memcmp(first_seen, want, GENERATOR_MASK_BYTES) == 0);
+    track_steps = 12;
+    ui_passes(1);
+    expected("gravity", 8, 0, 12, 0, want);
+    assert(first_calls == 3 && memcmp(first_seen, want, GENERATOR_MASK_BYTES) == 0 &&
+           "the pattern got shorter");
+    ui_passes(3);
+    assert(first_calls == 3);
+    /* released and claimed again: the service forgot the mask, so it goes out again */
+    set_track(0, 0, "gravity", 8);
+    ui_passes(1);
+    set_track(0, 1, "gravity", 8);
+    ui_passes(1);
+    assert(first_calls == 4);
+}
+
+static void a_track_with_no_length_now_or_a_refused_mask_is_tried_again_in_the_next_sync(void)
+{
+    reset();
+    set_track(0, 1, "gravity", 4);
+    track_result = DK_E_BUSY;
+    load();
+    ui_passes(3);
+    assert(owned == 1u && first_calls == 0 && "claimed, but no pattern to measure");
+    track_result = 0;
+    ui_passes(1);
+    assert(first_calls == 1);
+    mask_result = DK_E_CONTEXT;
+    set_track(0, 1, "gravity", 8);
+    ui_passes(2);
+    assert(first_calls == 1 && "refused: nothing was taken");
+    mask_result = 0;
+    ui_passes(1);
+    assert(first_calls == 2);
 }
 
 static void a_claim_refused_for_another_reason_than_another_owner_is_logged_once(void)
@@ -515,8 +578,11 @@ int main(void)
     the_preview_is_what_the_following_passes_publish();
     an_edit_of_a_driven_track_is_published_again_at_once_and_heard_in_the_next_pass();
     a_mask_the_service_refuses_is_made_again_in_the_next_sync();
-    an_edit_before_the_first_pass_is_heard_publishes_nothing_and_the_first_pass_plays_as_programmed();
-    after_a_transport_stop_and_start_the_mask_in_force_stays_until_one_published_for_the_pass_comes();
+    an_edit_before_the_first_pass_is_heard_publishes_no_next_mask_and_the_page_shows_all_steps();
+    after_a_transport_stop_and_start_pass_0_takes_the_first_mask_and_the_next_pass_its_own();
+    a_claimed_track_publishes_the_mask_of_pass_0_before_any_pass_and_while_stopped();
+    an_edit_or_a_new_length_while_stopped_replaces_the_mask_of_pass_0();
+    a_track_with_no_length_now_or_a_refused_mask_is_tried_again_in_the_next_sync();
     a_claim_refused_for_another_reason_than_another_owner_is_logged_once();
     a_claim_refused_for_another_reason_is_logged_once_for_each_track();
     the_length_of_a_driven_track_is_the_sequencers_now_and_none_when_it_has_none();

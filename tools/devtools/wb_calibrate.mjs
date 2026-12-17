@@ -76,7 +76,7 @@ function stepLibrary(root) {
 function moduleCases(root, fail, device) {
   const found = [];
   for (const kind of ['machine', 'fx', 'tool']) {
-    const cases = globSync(`modules/${kind}/*/*/calibration.toml`, { cwd: root }).sort((a, b) => {
+    const cases = globSync(`modules/${kind}/*/*/calibration.toml`, { cwd: root }).toSorted((a, b) => {
       const leafA = path.basename(path.dirname(a));
       const leafB = path.basename(path.dirname(b));
       return leafA === leafB ? a.localeCompare(b) : leafA < leafB ? -1 : 1;

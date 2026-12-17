@@ -215,7 +215,9 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
               cap: await dk.capacity(),
             }));
             const arena = await arenaBounds(session, h.plan);
-            expect(modules.map((m) => m.name).sort(), 'MODULES lists the loaded modules').toEqual([...loaded].sort());
+            expect(modules.map((m) => m.name).toSorted(), 'MODULES lists the loaded modules').toEqual(
+              [...loaded].toSorted(),
+            );
             for (const m of modules)
               expect(
                 arena[0] <= m.cf_base && m.cf_base + m.cf_size <= arena[1],

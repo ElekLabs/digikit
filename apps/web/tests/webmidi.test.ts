@@ -70,7 +70,7 @@ test('a lost port is a transport DkError, so waits for a device restart retry it
   f.access.onstatechange?.({ port: { ...f.output, state: 'disconnected' } });
   await assert.rejects(
     t.recv(10),
-    (e) => e instanceof DkError && e.kind === 'transport' && /disconnected/.test(e.message),
+    (e) => e instanceof DkError && e.kind === 'transport' && e.message.includes('disconnected'),
   );
 });
 

@@ -29,7 +29,7 @@ export function discoverComponents(repo, tiers = COMPONENT_TIERS) {
   for (const tier of tiers) {
     const dir = join(repo, 'sdk/include/dk/ui', tier);
     if (!existsSync(dir)) continue;
-    for (const f of readdirSync(dir).sort())
+    for (const f of readdirSync(dir).toSorted())
       if (f.endsWith('.h')) {
         const header = `sdk/include/dk/ui/${tier}/${f}`;
         if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*\.h$/.test(f))
@@ -50,7 +50,7 @@ export function storySources(repo) {
     }
   };
   walk('sdk/stories');
-  return found.sort();
+  return found.toSorted();
 }
 
 /** Every story declaration of the sources: [{name, contract, desc, screen, file}]. */

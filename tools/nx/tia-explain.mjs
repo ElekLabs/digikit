@@ -13,7 +13,7 @@ const here = resolve(fileURLToPath(import.meta.url), '../../..');
 const newestRecord = (root) => {
   const dir = join(root, 'out/runs/gate');
   try {
-    for (const d of readdirSync(dir).sort().reverse()) {
+    for (const d of readdirSync(dir).toSorted().reverse()) {
       try {
         const r = JSON.parse(readFileSync(join(dir, d, 'selection.json'), 'utf8'));
         if (r.deviceRuns?.length) return { file: join(dir, d, 'selection.json'), record: r };

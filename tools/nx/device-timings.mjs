@@ -5,10 +5,9 @@
 // task held its emulator slot (slot wait excluded) in `<git common dir>/emu-slots/durations/`: one file per target,
 // overwritten by the next passed run, so a file whose mtime lies outside the run window is marked `*` (another run).
 // Project, test file and DSP mode (coupled = DIGI_EMU_DSP sharc) come from the Nx project graph (.nx/workspace-data).
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stripAnsi } from './failures.mjs';
 
@@ -22,7 +21,7 @@ export const parseRunLog = (text, name = '') => {
     // "✔  nx run ID  [cache status]"; Nx cuts a long line at the left ("...ID  [existing outputs match the cache, l...")
     const m = /^(?:([✔✖])\s+nx run )?(\.{3}\S+|[\w@./-]+:[\w.-]+)(?:\s+\[(.*))?$/.exec(line.trimEnd());
     if (m && (m[1] || m[2].startsWith('...')))
-      tasks.push({ id: m[2], cached: m[3] !== undefined && /cache/.test(m[3]), failed: m[1] === '✖' });
+      tasks.push({ id: m[2], cached: m[3] !== undefined && m[3].includes('cache'), failed: m[1] === '✖' });
   }
   const failed = new Set();
   const at = lines.indexOf('Failed tasks:');
@@ -117,7 +116,7 @@ export const summarize = (rows, run) => {
 };
 
 export const table = (rows, { top = 20 } = {}) => {
-  const sorted = [...rows].sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
+  const sorted = [...rows].toSorted((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
   const line = (r) =>
     `| ${r.device || '-'} | ${fmt(r.seconds)}${r.outside ? ' *' : ''}${r.unverified ? ' ?' : ''} | ${r.mode} | ${r.project} | ${r.files.map(base).join(', ') || r.target} | ${r.cached ? 'cached' : r.failed ? 'failed' : 'ran'} |`;
   const head = '| device run | run time | mode | project | file | this run |\n|---|---|---|---|---|---|';
@@ -144,7 +143,7 @@ export const compareAudit = (rows, audit, factor = 2) => {
     if (r.files.length === 1 && r.seconds !== undefined && !r.cached && !stale(r))
       per.set(base(r.files[0]), (per.get(base(r.files[0])) ?? 0) + r.seconds / 60);
   const lines = [];
-  for (const [file, min] of [...per].sort((a, b) => b[1] - a[1])) {
+  for (const [file, min] of [...per].toSorted((a, b) => b[1] - a[1])) {
     const was = audit.get(file);
     if (was === undefined) continue;
     const ratio = Math.max(was / min, min / was);
@@ -156,7 +155,7 @@ export const compareAudit = (rows, audit, factor = 2) => {
 const newestLog = (dir) => {
   const logs = readdirSync(dir)
     .filter((f) => f.endsWith('.log'))
-    .sort();
+    .toSorted();
   return logs.length ? join(dir, logs[logs.length - 1]) : undefined;
 };
 

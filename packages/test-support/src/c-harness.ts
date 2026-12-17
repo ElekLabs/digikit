@@ -61,7 +61,7 @@ function dependencies(args: string[], sources: string[]): string[] {
     .replace(/\\\n/g, ' ')
     .split(/\s+/)
     .filter((t) => t && !t.endsWith(':'))
-    .sort();
+    .toSorted();
 }
 
 /**

@@ -177,7 +177,7 @@ describe('runWithPrebuild', () => {
       device: async () => (order.push('device'), ok),
     });
     expect(order[0]).toBe('prebuild');
-    expect(order.sort()).toEqual(['device', 'host', 'prebuild']);
+    expect(order.toSorted()).toEqual(['device', 'host', 'prebuild']);
     expect(overlapOutcome(outcome).code).toBe(0);
   });
   it('reports a failed prebuild as a host failure and skips the device chain', async () => {
