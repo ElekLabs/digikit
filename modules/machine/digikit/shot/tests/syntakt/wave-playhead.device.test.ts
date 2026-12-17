@@ -10,9 +10,7 @@ import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, 
 // word, the machines service publishes the track while the page is on top and redraws it while the voice sounds. A real TRIG press plays the note; before it the plot is still, while it sounds a
 // line shows and moves later, and when the note ends it is gone. Frames with the line are saved (4x PNG) to the folder named by DK_WAVE_FRAMES (default out/wave-frames).
 
-// The pool has two entries (the lock test below plays the second). The Syntakt's overview is the entry loaded last, so the plot of the entry the page shows first is blank and the plot of the
-// second is the waveform: the test cannot hold the plot still against one baseline for both until the per-entry peaks of lane/wave-detail are in [O]. It fails on the Syntakt until then
-// (the first test sees no line on the blank plot's page; with one entry the first passes and the lock test ends on a plot that changed with the entry).
+// The pool has two entries, both naming the store file: every backing has a window source and the overview is the one of the entry on the screen, so the plot is the waveform for both.
 describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS));
 

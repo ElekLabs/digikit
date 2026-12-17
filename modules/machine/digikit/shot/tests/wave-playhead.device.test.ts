@@ -15,7 +15,9 @@ import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
 import { scheduledTurns } from '@digi/test-support';
-import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
+import { knobIndex, storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
+import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 // SHOT's wave page draws a line where the voice of its track is playing. The page asks for the position (DK_PAGE_PLAYHEAD); the machines service publishes the track while the page is on top
 // and redraws it while the voice sounds; the voice runs on the SHARC. A real TRIG press plays the note, and the screen is the only place the firmware's view, the redraw and the DSP's published
@@ -112,8 +114,30 @@ for (const device of DEVICES)
       await session.client.inputButton(stepKey, false);
       await tapMode(rt, 'RECORD');
       await toWave();
+      // the lock the line is judged against: while the step plays, a voice slot of the DSP transmit frame (what the voice receives) holds SMP entry 1 although the base word is entry 0; without that
+      // word the lock was never made and a missing line would say nothing
+      const { fx } = profile as unknown as { fx: { lfo_frame: number; lfo_frame_stride: number } };
+      const smpIndex = knobIndex(device, smpPosition);
+      const sentSmp = (slot: number) => halfword(session, fx.lfo_frame + fx.lfo_frame_stride * slot + 2 * (smpIndex - 25));
+      const slots = device === 'dn2' ? Array.from({ length: 16 }, (_, s) => s) : [0];
+      const lockPlays = async () => {
+        const seen: string[] = [];
+        await pollEmulated(
+          session,
+          async () => {
+            const words = await Promise.all(slots.map(sentSmp));
+            seen.push(words.map((w) => w.toString(16)).join(','));
+            return words;
+          },
+          (words) => words.some((w) => w >> 8 === 1),
+          { emulatedMs: 8000, intervalMs: 20, message: () => `no voice slot receives SMP entry 1 while the locked step plays, so the step has no lock; last reads ${seen.slice(-6).join(' | ')}` },
+        );
+      };
       await expectLineOnlyForTheSlotPlayed(session, {
-        play: () => tapMode(rt, 'PLAY'),
+        play: async () => {
+          await tapMode(rt, 'PLAY');
+          await lockPlays();
+        },
         shown: smpOf,
         show: async () => {
           await toOverlay();
