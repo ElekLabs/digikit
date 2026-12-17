@@ -288,14 +288,28 @@ impl CoupledRuntime {
         self.out = silent_out();
     }
 
-    /// TRIAL: the responder with the audio frame clock (see `Emulator::use_peer_responder_with_frames`).
-    pub fn use_peer_responder_with_frames(&mut self) {
+    /// The DSP stand-in of a device whose DSP is a peer CPU (`dsp: 'zero'` or `'link'`): the audio frame clock runs and no peer program does.
+    /// `Zero` leaves the mailbox unanswered; `Link` answers it as the peer's receiver does (`periph::peer_wire`). Call on a fresh runtime,
+    /// before it runs or restores a state.
+    pub fn use_peer_stand_in(&mut self, mode: DspMode) -> Result<(), String> {
         if !self.emulator.has_peer_cpu() {
-            return;
+            return Err("this device has no peer CPU to stand in for".into());
         }
-        self.emulator.use_peer_responder_with_frames();
-        self.companion = Box::new(ResponderCompanion);
+        self.companion = match mode {
+            DspMode::Zero => {
+                self.emulator.use_peer_responder_with_frames();
+                Box::new(ZeroCompanion)
+            }
+            DspMode::Link => {
+                self.emulator.use_peer_link_model()?;
+                Box::new(LinkCompanion)
+            }
+            DspMode::Sharc => {
+                return Err("a peer-CPU device's DSP is the peer program, not a SHARC".into());
+            }
+        };
         self.out = silent_out();
+        Ok(())
     }
 
     /// Whether the DSP side is a stand-in without an engine: zeros or the link responder (`AudioOptions::zero`).

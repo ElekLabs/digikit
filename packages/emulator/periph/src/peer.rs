@@ -15,6 +15,7 @@
 
 use std::collections::VecDeque;
 
+use crate::peer_wire::PeerWireModel;
 use crate::snap::{Reader, Result as SnapResult, Writer};
 
 /// MAIN's FlexBus window onto the peer (CS0): base and size.
@@ -146,6 +147,9 @@ pub struct MailboxPeer {
     frame_ticks: u64,
     /// `[emulator] peer_window_fill` as `(offset, words, word)`; none without one.
     pub window_fill: Option<(u32, u32, u32)>,
+    /// The receiver's answers in the mailbox (`dsp: 'link'` on a peer-CPU device), and the mailbox's byte offset in the window. Without a
+    /// model the responder with frames leaves the mailbox alone (`dsp: 'zero'`).
+    wire: Option<(PeerWireModel, u32)>,
 }
 
 impl MailboxPeer {
@@ -252,6 +256,25 @@ impl MailboxPeer {
         self.frames = true;
     }
 
+    /// The responder with frames also answers the mailbox the way the real receiver does: `model`, whose mailbox is at `base` in the window.
+    pub fn set_wire_model(&mut self, model: PeerWireModel, base: u32) {
+        self.set_responder_frames();
+        self.wire = Some((model, base));
+    }
+
+    /// The model and its mailbox offset, taken out to run a frame against the window the board owns (`put_wire` returns them).
+    pub fn take_wire(&mut self) -> Option<(PeerWireModel, u32)> {
+        self.wire.take()
+    }
+
+    pub fn put_wire(&mut self, wire: (PeerWireModel, u32)) {
+        self.wire = Some(wire);
+    }
+
+    pub fn has_wire_model(&self) -> bool {
+        self.wire.is_some()
+    }
+
     /// Whether the audio frame source runs: with the peer program, or as the responder with frames.
     pub fn frame_clock(&self) -> bool {
         self.cpu_mode || self.frames
@@ -298,8 +321,9 @@ impl MailboxPeer {
     /// late the caller looked. The run loop stops at `next_deadline` so it never looks late. When the deadline is still due after the
     /// step (the caller looked a period or more late: a snapshot restored at a later tick, a long masked stretch), the missed frames are
     /// dropped: the deadline moves to the first point of the original grid after `now` and `frame_resyncs` counts it.
-    pub fn frame_source(&mut self, now: u64) {
-        if self.frame_clock() && now >= self.next_frame {
+    pub fn frame_source(&mut self, now: u64) -> bool {
+        let fired = self.frame_clock() && now >= self.next_frame;
+        if fired {
             self.frames_due += 1;
             if self.frame_pending {
                 self.frames_merged += 1;
@@ -314,6 +338,7 @@ impl MailboxPeer {
                 self.frame_resyncs += 1;
             }
         }
+        fired
     }
 
     /// Peer CPU mode: the frame deadline has passed but `frame_source` has not fired it yet.
@@ -399,6 +424,9 @@ impl MailboxPeer {
         w.u64(self.frames_merged);
         w.u64(self.frames_dropped + u64::from(self.frame_pending));
         w.u64(self.frame_resyncs);
+        if let Some((model, _)) = &self.wire {
+            model.snap_save(w);
+        }
     }
 
     /// Loads the run state. `with_frame` is false for a snapshot of the older `PEER` section, which has no `next_frame`: the deadline
@@ -441,6 +469,9 @@ impl MailboxPeer {
         self.parser = FrameParser::default();
         self.transfers = self.image_lens.len().min(2) as u32;
         self.raw.clear();
+        if let Some((model, _)) = self.wire.as_mut() {
+            model.snap_load(r)?;
+        }
         Ok(())
     }
 }

@@ -576,6 +576,32 @@ impl Board {
         }
     }
 
+    /// The link model of a peer-CPU device: the responder with frames that also answers the receiver's mailbox (`mailbox` is its byte
+    /// offset in the window). Call before guest execution, on a board that `enable_peer(true)` set up.
+    pub fn use_peer_wire_model(&mut self, model: periph::peer_wire::PeerWireModel, mailbox: u32) {
+        self.use_peer_responder_with_frames();
+        if let Some(peer) = self.peer.as_mut() {
+            peer.set_wire_model(model, mailbox);
+        }
+    }
+
+    /// One frame of the link model against the window, when there is one. A request the model cannot answer is the error.
+    pub fn run_peer_wire_model(&mut self) -> Result<(), String> {
+        let Some((mut model, base)) = self.peer.as_mut().and_then(MailboxPeer::take_wire) else {
+            return Ok(());
+        };
+        let result = model.frame(&mut PeerWireWindow { board: self, base });
+        if let Some(peer) = self.peer.as_mut() {
+            peer.put_wire((model, base));
+        }
+        result.map_err(|e| e.to_string())
+    }
+
+    /// The mailbox at `base` in the peer window as the wire model sees it (host side; no MMIO, no access record).
+    pub fn peer_wire_window(&mut self, base: u32) -> PeerWireWindow<'_> {
+        PeerWireWindow { board: self, base }
+    }
+
     pub fn peer(&self) -> Option<&MailboxPeer> {
         self.peer.as_ref()
     }
@@ -2622,6 +2648,26 @@ impl Bus for Board {
     }
 }
 
+/// The 512-byte mailbox of the peer receiver, word by word, in the window the board maps.
+pub struct PeerWireWindow<'a> {
+    board: &'a mut Board,
+    base: u32,
+}
+
+impl periph::peer_wire::WireWindow for PeerWireWindow<'_> {
+    fn word(&self, index: usize) -> u32 {
+        self.board
+            .peer_window_load(self.base + 4 * index as u32, 4)
+            .unwrap_or(0)
+    }
+    fn set_word(&mut self, index: usize, value: u32) {
+        let wrote =
+            self.board
+                .ram_write(peer::WINDOW_BASE + self.base + 4 * index as u32, 4, value);
+        debug_assert!(wrote, "peer window page is mapped by enable_peer");
+    }
+}
+
 /// The peer CPU reaches the same 128 KB the board maps at 0x10000000.
 impl crate::peer_cpu::Window for Board {
     fn read(&mut self, offset: u32, size: u8) -> Option<u32> {
@@ -2670,6 +2716,65 @@ mod tests {
         let mut plain = edma_channel_5_with(RAM + 0x300, |b| b.use_peer_responder());
         assert_eq!(plain.read16(t + 0x1e).unwrap() & edma::CSR_DONE, 0);
         assert!(!plain.peer().unwrap().frame_clock());
+    }
+
+    fn link_board() -> Board {
+        use periph::peer_wire::{Geometry, PeerWireModel};
+        let mut b = board(CompletionPolicy::Oracle);
+        b.enable_peer(true).unwrap();
+        let geometry = Geometry {
+            tracks: 8,
+            voice_types: 4,
+            voice_stride: 0x4000,
+            voice_code_bytes: 0x2000,
+            pool_entries: 16,
+            heap_bytes: 64_931_840,
+        };
+        b.use_peer_wire_model(PeerWireModel::new(geometry), 0x600);
+        b
+    }
+
+    #[test]
+    fn the_link_model_boots_the_mailbox_in_the_window_and_answers_a_request_there() {
+        let mut b = link_board();
+        assert!(b.peer().unwrap().frame_clock() && b.peer().unwrap().has_wire_model());
+        assert_eq!(b.peer_window_load(0x600, 4), Some(0));
+        b.run_peer_wire_model().unwrap();
+        assert_eq!(
+            b.peer_window_load(0x600, 4),
+            Some(periph::peer_wire::VERSION)
+        );
+        assert_ne!(
+            b.peer_window_load(0x600 + 36, 4),
+            Some(0),
+            "the boot epoch is not 0"
+        );
+        // POOL_FREE (19): the free run of the heap, answered in `generation`
+        b.peer_window_store(0x600 + 12, &19u32.to_be_bytes());
+        b.peer_window_store(0x600 + 4, &1u32.to_be_bytes());
+        b.run_peer_wire_model().unwrap();
+        assert_eq!(b.peer_window_load(0x600 + 8, 4), Some(1));
+        assert_eq!(b.peer_window_load(0x600 + 20, 4), Some(64_931_840 / 2));
+        assert_eq!(
+            b.peer_window_load(0x600 + 40, 4),
+            Some(2),
+            "the heartbeat counts the frames"
+        );
+    }
+
+    #[test]
+    fn a_request_the_link_model_cannot_answer_is_an_error_not_a_reply() {
+        let mut b = link_board();
+        b.run_peer_wire_model().unwrap();
+        b.peer_window_store(0x600 + 12, &12u32.to_be_bytes());
+        b.peer_window_store(0x600 + 4, &1u32.to_be_bytes());
+        let error = b.run_peer_wire_model().unwrap_err();
+        assert!(error.contains("command 12"), "{error}");
+        assert_eq!(
+            b.peer_window_load(0x600 + 8, 4),
+            Some(0),
+            "no response was written"
+        );
     }
 
     #[test]
