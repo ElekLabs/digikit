@@ -176,10 +176,21 @@ export async function expectLineOnlyForTheSlotPlayed(
   });
   expect(stillWithEntry0, 'the page showed entry 0 with a still plot at least once while the locked step played').toBeGreaterThan(0);
   await show();
-  await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 1, {
-    emulatedMs: 6000,
-    intervalMs: 100,
-    message: 'the line shows once the page shows the slot the voice plays',
+  // the line must come while the page shows entry 1 (read before and after the screen); with entry 0 shown it must not (the rule of the loop above holds here too)
+  before = 1;
+  await pollEmulated(session, async () => {
+    const first = await shown();
+    const lines = changedColumns(await read(), quiet);
+    const last = await shown();
+    return { first, lines, last };
+  }, ({ first, lines, last }) => {
+    if (before === 0 && first === 0 && last === 0 && lines.length >= 1) throw new Error(`a line shows at column ${lines[0]} while the page shows entry 0`);
+    before = last;
+    return lines.length >= 1 && first === 1 && last === 1;
+  }, { emulatedMs: 8000, intervalMs: 100, message: 'the line shows while the page shows the slot the voice plays' }).catch(async (e) => {
+    fs.mkdirSync(frames, { recursive: true });
+    fs.writeFileSync(path.join(frames, `${name}-locked-failed.png`), await session.framePng());
+    throw e;
   });
   fs.mkdirSync(frames, { recursive: true });
   fs.writeFileSync(path.join(frames, `${name}-locked.png`), await session.framePng());
