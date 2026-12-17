@@ -1,5 +1,5 @@
 import { trackSetup, withViewObserver } from '@digi/dk-session';
-import { readGrayPng } from '@digi/test-support';
+import { readGrayPng, scheduledTurns } from '@digi/test-support';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import { expect } from 'vitest';
 import fs from 'node:fs';
@@ -21,16 +21,14 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
  * inside a text box the device draws the firmware font and the golden ours, so only "ink where the golden has ink" is asserted. The text boxes are the ones the module recorded from the text
  * calls of its own draw (REPORT, src/module.c; sdk/include/dk/platform/canvas_record.h): no layout is computed here.
  *
- * A turn of an encoder goes through the stock encoder filter (findings 201 and 202: a dead zone after rest, steps by the parameter's role), whose result this test does not compute: it turns more
- * counts than the dead zone and waits until the module reports that the value moved, and asserts the end state (the cell selected, the value up, no other value moved). The frames after the turns are
+ * A turn of an encoder goes through the stock encoder filter (findings 201 and 202: a dead zone after rest, steps by the parameter's role), whose result this test does not compute: it turns
+ * event by event (scheduledTurns.turnUntilMoved) until the module reports that the value moved, and asserts the end state (the cell selected, the value up, no other value moved). The frames after the turns are
  * therefore not compared with the host's scenario frames (those assume one step a count); the frame of page 2, which no turn changes, is. Each step ends when the module reports the
  * draw or the value it waits for, never on the input being taken or on a frame holding still.
  */
 const MODULE = 'test/demo-machine';
 const REPORT = 0x0f;
 const PAGE = { x: 25, y: 11, w: 99, h: 53 };
-/** The most counts tried for one change of a value: more than the dead zone of a parameter at rest (8 counts, finding 201 section 1) plus one step. */
-const MOST_COUNTS = 24;
 /**
  * The sample slot cell centres its icon and its number together, by the measured width of the number (sdk/include/dk/ui/widgets/slot.h), so the icon sits where the font's width puts it: the
  * device font is not ours and the icon moves by a pixel. The icon is 9 pixels wide with a gap of 2 before the number, so the strip to the left of a text call's box (the icon, a little taller than the text) is not compared either.
@@ -129,6 +127,7 @@ runtimeTests(
     });
     await setup.setMachine(0, type);
     const problems: string[] = [];
+    const turns = scheduledTurns(session, runtime.clock);
     // a press of the source key ends when the module has drawn the next page: its report counts the draws and names the page of the last one
     const pressSource = async (done: (r: Report) => boolean, what: string): Promise<void> => {
       const drawn = (await report()).draws;
@@ -153,12 +152,10 @@ runtimeTests(
     expect(at, 'the first canvas page of the demo machine is reached with the source key').toBeLessThan(3);
     expect(await compare(FRAMES[0]!.golden, FRAMES[0]!.page), 'the first golden frame is shown').toEqual([]);
 
-    // a turn per cell of the first page: a turn of more counts than the dead zone, ending when the module reports the value of the cell moved, then the end state
+    // a turn per cell of the first page, event by event until the module reports that the value of the cell moved, then the end state
     for (const turn of [{ encoder: 'ENC A', param: 0 }, { encoder: 'ENC B', param: 1 }]) {
       const before = (await report()).value;
-      await runtime.ui.turn(turn.encoder, MOST_COUNTS / 2, {
-        until: { state: report, done: (r: Report) => r.value[turn.param] !== before[turn.param], withinMs: 10_000, what: `${turn.encoder} moving parameter ${turn.param}` },
-      });
+      await turns.turnUntilMoved(turn.encoder, async () => (await report()).value[turn.param]!);
       const shown = await report();
       expect(shown.value[turn.param], `${turn.encoder} moved parameter ${turn.param} up`).toBeGreaterThan(before[turn.param]!);
       expect(shown.selected, `${turn.encoder} selected its cell`).toBe(turn.param);
