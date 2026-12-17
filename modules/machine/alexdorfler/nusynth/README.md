@@ -23,7 +23,7 @@ Its knobs B C E F G H are the same controls.
 
 ## Presets
 
-Press knob B (OSC): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+Press knob B (OSC): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
 as on the display (-63 .. +63).
 
 | # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |
@@ -44,6 +44,22 @@ as on the display (-63 .. +63).
 | 13 | LOFI NOISE | 53 | +0 | 50 | 0 | 5 | 60 |
 | 14 | RES NOISE | 54 | +0 | 60 | 0 | 15 | 50 |
 | 15 | PUMP PAD | 5 | +0 | 30 | 0 | 36 | 60 |
+| 16 | CHORUS PAD | 5 | +0 | 60 | 0 | 27 | 90 |
+| 17 | SQUARE BASS | 6 | -12 | 40 | 0 | 2 | 40 |
+| 18 | TRI LEAD | 3 | +12 | 0 | 20 | 23 | 50 |
+| 19 | OCT SQUARE | 10 | +0 | 50 | 0 | 14 | 80 |
+| 20 | UNI SQUARE | 14 | +0 | 60 | 0 | 31 | 50 |
+| 21 | SYNC BASS | 17 | -12 | 50 | 10 | 8 | 60 |
+| 22 | SYNC SINE | 20 | +0 | 70 | 0 | 15 | 10 |
+| 23 | CHIP BASS | 21 | -12 | 0 | 0 | 0 | 64 |
+| 24 | RING BELL | 28 | +12 | 70 | 0 | 25 | 50 |
+| 25 | VPM BASS | 37 | -12 | 50 | 0 | 15 | 10 |
+| 26 | VPM GLASS | 42 | +12 | 60 | 0 | 27 | 60 |
+| 27 | ADD BRASS | 48 | +0 | 70 | 0 | 13 | 50 |
+| 28 | ADD FLUTE | 44 | +12 | 20 | 10 | 34 | 30 |
+| 29 | SLICE SAW | 13 | +0 | 50 | 0 | 38 | 60 |
+| 30 | HPF HATS | 51 | +0 | 40 | 0 | 13 | 80 |
+| 31 | STUTTER CHIP | 23 | +0 | 50 | 0 | 37 | 20 |
 
 The cross (X-) oscillators and VPM-SINE 1 carry DC at most EDIT settings; X-SAW GROWL takes it out with the HPF insert at its lowest cutoff.
 
