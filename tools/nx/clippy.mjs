@@ -20,7 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
-import { HERMETIC, LINKS_GEN } from './cargo.mjs';
+import { LINKS_GEN, clippyCached } from './cargo.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'tools/nx/clippy-baseline.json');
@@ -80,7 +80,7 @@ const runCrate = (name, dir) => {
   const found = diagnostics(done.stdout ?? '', `${dir}/`);
   // a build that failed without a diagnostic (a missing tool, a lockfile) is a failure, not a clean crate
   const broken = done.status !== 0 && found.length === 0;
-  return { found, broken, stderr: done.stderr ?? '' };
+  return { found, broken, incomplete: done.status !== 0, stderr: done.stderr ?? '' };
 };
 
 const main = async (argv) => {
@@ -106,7 +106,7 @@ const main = async (argv) => {
       console.error('usage: node tools/nx/clippy.mjs CRATE | --write [--allow-increase CRATE]... [CRATE...]');
       process.exit(2);
     }
-    const { found, broken, stderr } = runCrate(name, dirs[name]);
+    const { found, broken, incomplete, stderr } = runCrate(name, dirs[name]);
     if (broken) {
       console.error(
         stderr
@@ -126,8 +126,15 @@ const main = async (argv) => {
       process.exit(1);
     }
     console.log(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}`);
-    // the cached result of a HERMETIC crate must be complete: every file and variable cargo read is an input of the target
-    if (name in HERMETIC) {
+    // A cached result must be complete: a cargo run that did not finish (a compile error counted within the baseline) leaves no or stale dep-info
+    // for the units it did not build, so it is never stored; and every file and variable cargo read is an input of the target.
+    if (clippyCached(name)) {
+      if (incomplete) {
+        console.error(
+          `clippy: ${name}: cargo exited with an error (${found.length} diagnostics): a cached result needs a run that completed; fix the build, or list the crate in CLIPPY_INCOMPLETE (tools/nx/cargo.mjs) so it stays uncached`,
+        );
+        process.exit(1);
+      }
       const { checkCrate } = await import('./cargo-depfiles.mjs');
       const bad = checkCrate(name, 'clippy');
       if (bad.length) {

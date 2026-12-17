@@ -625,6 +625,30 @@ const rustInputs = (workspaceRoot, upstream = true) => {
   return inputs;
 };
 
+// The HERMETIC crates whose clippy build does not complete today (a lint that denies by default, counted in their baseline, stops cargo before the
+// test units are built), so their dep-info is partial: their `rust-clippy` stays uncached, with the reason. A fix of the lint takes the crate out.
+export const CLIPPY_INCOMPLETE = {
+  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
+  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
+  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
+  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+};
+/** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
+export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
+
+// The declared reads (extra files and env inputs) of a cached crate: its own entry and those of its path dependencies, transitively. It is the
+// one set both the key of the cached targets and the check of `cargo-depfiles.mjs` use: the crate is compiled against its dependencies, so a
+// file one of them includes (`include_str!`) or a variable it reads is part of the crate's result.
+export const declaredReads = (workspaceRoot, crateRoot, name) => {
+  const own = (n) => HERMETIC[n] ?? LIB_TESTS[n]?.inputs ?? [];
+  // a dependency's `!` exclusions are for its own globs: left out, so its files are never dropped from the key (it can only get wider)
+  const dependencies = pathDepNames(workspaceRoot, crateRoot)
+    .flatMap(own)
+    .filter((e) => typeof e !== 'string' || !e.startsWith('!'));
+  return [...new Set([...own(name), ...dependencies])];
+};
+
 // The environment variables a cached cargo target declares as inputs. `cargo-depfiles.mjs` fails a crate whose dep-info names another
 // variable (`env!`, `option_env!`) besides the ones cargo sets itself.
 export const ENV_INPUTS = [
@@ -648,6 +672,13 @@ export const createNodesV2 = [
   (files, _opts, ctx) =>
     files.map((f) => {
       const inputs = rustInputs(ctx.workspaceRoot);
+      const rootOf = new Map(
+        workspaceMembers(ctx.workspaceRoot).map((r) => [
+          read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name,
+          r,
+        ]),
+      );
+      const reads = (name) => declaredReads(ctx.workspaceRoot, rootOf.get(name), name);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
       const hermeticInputs = [
         'source',
@@ -672,13 +703,13 @@ export const createNodesV2 = [
               `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
               } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
-              HERMETIC[name],
+              reads(name),
             )
           : name in LIB_TESTS
             ? cachedTests(
                 name,
                 `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
-                LIB_TESTS[name].inputs,
+                reads(name),
                 LIB_TESTS[name].env,
               )
             : {
@@ -738,18 +769,17 @@ export const createNodesV2 = [
       // neither (gate.mjs).
       const rustClippy = (name) => ({
         executor: 'nx:run-commands',
-        cache: name in HERMETIC,
+        cache: clippyCached(name),
         parallelism: true,
-        inputs:
-          name in HERMETIC
-            ? [
-                ...hermeticInputs,
-                ...HERMETIC[name],
-                '{workspaceRoot}/tools/nx/clippy.mjs',
-                '{workspaceRoot}/tools/nx/rust-env.mjs',
-                { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
-              ]
-            : [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        inputs: clippyCached(name)
+          ? [
+              ...hermeticInputs,
+              ...reads(name),
+              '{workspaceRoot}/tools/nx/clippy.mjs',
+              '{workspaceRoot}/tools/nx/rust-env.mjs',
+              { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
+            ]
+          : [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
         outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });

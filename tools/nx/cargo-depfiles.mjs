@@ -7,7 +7,7 @@
 //   node tools/nx/cargo-depfiles.mjs                         check every cached crate of both targets and the daemon build (run them first)
 //
 // A file a unit compiled in is covered when it is under the crate or a crate it depends on by path (transitively), in the extra inputs of one
-// of those crates (HERMETIC, LIB_TESTS), or the root Cargo.toml/Cargo.lock. A `# env-dep` variable is covered when cargo sets it (CARGO_*,
+// of the crate or its path dependencies (`declaredReads` in cargo.mjs: the same set as the key of the targets), or the root Cargo.toml/Cargo.lock. A `# env-dep` variable is covered when cargo sets it (CARGO_*,
 // OUT_DIR, CLIPPY_*) or it is a declared env input (ENV_INPUTS). The `rerun-if-changed` and `rerun-if-env-changed` lines of the crate's build
 // script (cargo records them in the build's `output` file) are checked the same way. Missing dep-info is a failure.
 // Unseen: what a build script or a test reads at run time without a `rerun-if-changed` line (a build script with none only reruns on a change
@@ -16,7 +16,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from './cargo-members.mjs';
-import { DAEMON_NODSP_EXTRA, ENV_INPUTS, HERMETIC, LIB_TESTS, pathDeps } from './cargo.mjs';
+import {
+  DAEMON_NODSP_EXTRA,
+  ENV_INPUTS,
+  clippyCached,
+  declaredReads,
+  HERMETIC,
+  LIB_TESTS,
+  pathDeps,
+} from './cargo.mjs';
 import { targetDir } from './rust-env.mjs';
 import { read } from './toml.mjs';
 
@@ -99,14 +107,9 @@ export function checkCrate(name, kind) {
     return [`${name}: no ${kind} dep-info in ${relative(root, depsDir)}: nothing proves what the run read`];
 
   const crates = closure(name);
-  const extras = crates
-    .flatMap((c) => HERMETIC[c] ?? LIB_TESTS[c]?.inputs ?? [])
-    .filter((e) => typeof e === 'string' && !e.startsWith('!'))
-    .map((e) => e.replace(WS, ''));
-  const declared = new Set([
-    ...ENV_INPUTS,
-    ...crates.flatMap((c) => HERMETIC[c] ?? LIB_TESTS[c]?.inputs ?? []).flatMap((e) => e.env ?? []),
-  ]);
+  const reads = declaredReads(root, crateRoot, name);
+  const extras = reads.filter((e) => typeof e === 'string' && !e.startsWith('!')).map((e) => e.replace(WS, ''));
+  const declared = new Set([...ENV_INPUTS, ...reads.flatMap((e) => e.env ?? [])]);
   const fileOk = (path) =>
     [
       path.startsWith('..'),
@@ -137,7 +140,7 @@ export function checkCrate(name, kind) {
 // The cached crates of each kind: the rust-tests targets of HERMETIC and LIB_TESTS crates, the rust-clippy targets of HERMETIC crates.
 const CACHED = {
   tests: () => [...Object.keys(HERMETIC), ...Object.keys(LIB_TESTS)],
-  clippy: () => Object.keys(HERMETIC),
+  clippy: () => Object.keys(HERMETIC).filter(clippyCached),
 };
 
 // The daemon: every repository file the build read is in a crate of digi-control's graph (the `^default` input) or matches
