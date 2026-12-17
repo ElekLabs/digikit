@@ -20,7 +20,7 @@ All six are LFO destinations and take parameter locks.
 
 ## Presets
 
-Press knob B (TABL): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
+Press knob B (TABL): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
 
 | # | Preset | TABL | POS | WARP | MODE | OSCB | N/S |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -40,6 +40,22 @@ Press knob B (TABL): a list of 16 presets opens. YES sets the six controls; the 
 | 13 | NOISE HIT | 62 | 100 | 60 | 7 | 120 | 20 |
 | 14 | SUB BASS | 0 | 0 | 0 | 0 | 0 | 127 |
 | 15 | WIDE FOLD | 63 | 60 | 30 | 9 | 104 | 64 |
+| 16 | UNI SQUARE | 0 | 76 | 0 | 8 | 96 | 64 |
+| 17 | FIFTH LEAD | 0 | 51 | 30 | 0 | 88 | 64 |
+| 18 | RESO ACID | 9 | 90 | 0 | 0 | 0 | 100 |
+| 19 | VOWEL MORPH | 18 | 64 | 40 | 1 | 4 | 64 |
+| 20 | CHOIR | 19 | 30 | 0 | 8 | 96 | 64 |
+| 21 | DRAWBAR BASS | 27 | 20 | 0 | 0 | 72 | 100 |
+| 22 | E-PIANO | 32 | 20 | 25 | 6 | 96 | 64 |
+| 23 | GLASS KEYS | 36 | 40 | 20 | 6 | 120 | 64 |
+| 24 | BREATH FLUTE | 45 | 20 | 0 | 0 | 0 | 50 |
+| 25 | PWM STRINGS | 0 | 76 | 60 | 11 | 6 | 64 |
+| 26 | METAL BELL | 54 | 30 | 0 | 0 | 104 | 64 |
+| 27 | RING BELL | 0 | 0 | 100 | 7 | 104 | 64 |
+| 28 | FOLD BASS | 56 | 40 | 30 | 0 | 72 | 110 |
+| 29 | LOFI STEPS | 4 | 51 | 110 | 5 | 0 | 64 |
+| 30 | BENT SAW | 0 | 51 | 120 | 2 | 0 | 64 |
+| 31 | WIND NOISE | 0 | 0 | 0 | 0 | 0 | 0 |
 
 | Table | Waves |
 | --- | --- |

@@ -40,7 +40,23 @@ static const preset presets[] = {
     {"ASYM PLUCK", {1, 51, 90, 4, 1, 64}},
     {"NOISE HIT", {62, 100, 60, 7, 120, 20}},
     {"SUB BASS", {0, 0, 0, 0, 0, 127}},
-    {"WIDE FOLD", {63, 60, 30, 9, 104, 64}}};
+    {"WIDE FOLD", {63, 60, 30, 9, 104, 64}},
+    {"UNI SQUARE", {0, 76, 0, 8, 96, 64}},
+    {"FIFTH LEAD", {0, 51, 30, 0, 88, 64}},
+    {"RESO ACID", {9, 90, 0, 0, 0, 100}},
+    {"VOWEL MORPH", {18, 64, 40, 1, 4, 64}},
+    {"CHOIR", {19, 30, 0, 8, 96, 64}},
+    {"DRAWBAR BASS", {27, 20, 0, 0, 72, 100}},
+    {"E-PIANO", {32, 20, 25, 6, 96, 64}},
+    {"GLASS KEYS", {36, 40, 20, 6, 120, 64}},
+    {"BREATH FLUTE", {45, 20, 0, 0, 0, 50}},
+    {"PWM STRINGS", {0, 76, 60, 11, 6, 64}},
+    {"METAL BELL", {54, 30, 0, 0, 104, 64}},
+    {"RING BELL", {0, 0, 100, 7, 104, 64}},
+    {"FOLD BASS", {56, 40, 30, 0, 72, 110}},
+    {"LOFI STEPS", {4, 51, 110, 5, 0, 64}},
+    {"BENT SAW", {0, 51, 120, 2, 0, 64}},
+    {"WIND NOISE", {0, 0, 0, 0, 0, 0}}};
 #define FW_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 static const char *preset_names[FW_PRESETS];
 static dk_ui *g_ui;
