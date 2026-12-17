@@ -61,7 +61,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 `mise run test:changed` (`tools/nx/changed-tests.mjs`) is the iteration command. Against the merge base with `DIGI_GATE_BASE` (default `origin/main`) it
 
-1. runs `node tools/nx/gate.mjs --level test`: the affected lint, format, type, Python-check, host and cached Rust unit tasks;
+1. runs `node tools/nx/gate.mjs --level changed`: the `test` level (the affected lint, format, type, Python-check, host and cached Rust unit tasks) plus the affected `test-host-c` tasks;
 2. plans the device runs the merge gate's ownership selection picks (`test-subset.mjs`: primary device, the basic device check, owned conformance), runs the rig preflight on them and prints the primary-device runs as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. What only the merge gate adds (device-specific device runs of other devices, the basic device check) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
 
 It also runs `pnpm exec commitlint --from BASE --to HEAD` over the branch's commits (skipped when none are ahead), the check of CI's commits job: agent commits skip the commit-msg hook, so a non-conventional type such as `style(...)` otherwise reaches the PR. A failure prints the rejected modules under test on one line and fails the command.
@@ -743,7 +743,7 @@ paths and defines into `$TMPDIR/digikit-c-harness/<hash>` (the hash covers the f
 program is not built again) and `run({ args, input })` returns `{ status, stdout, lines }`. Have the program print one line per fact
 (`name key=value ...`; `keyValues` parses a line) and assert on the values; a program that only asserts in C needs no parsing and fails on
 its exit status. Examples: `runtime/platform/sample-pool/tests/pool-transport.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
-`sdk/tests/host-c.test.ts`. These sit at level `test` (the compiler builds the code under test; no built artifact, no firmware).
+`sdk/tests/host-c.test.ts`. The sdk test sits at level `test` (the compiler builds the code under test; no built artifact, no firmware). A module's `*.hostc.test.ts` (`test-host-c`) is level `integration`, because the CI `test` job has no toolchain for `cc` and `mise run test` stays unit-only; CI runs it in its own step. `mise run test:changed` also runs the affected `test-host-c` tasks (the module's C, its tests and the sdk, runtime core and port headers are its inputs), so a header change is not first seen by CI.
 
 ## Module-owned tests
 
