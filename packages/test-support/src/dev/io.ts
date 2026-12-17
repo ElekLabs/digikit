@@ -7,6 +7,7 @@ import { closureOf, readManifest } from '../emulator/module-manifests.ts';
 import type { Device } from '../firmware-inputs.ts';
 import { Session } from '../device/session.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
+import { fileLogMemory, saveFullLog } from '@digi/workbench-core/node/log-check-files.ts';
 import { buildDevCard } from './card.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { safeBootAction } from './safe-boot.ts';
@@ -23,13 +24,20 @@ const binaryOf = (device: Device): string | undefined => {
   }
 };
 
+const sessionOptions = (device: Device, dsp: DspMode) => ({
+  device,
+  firmware: FIRMWARE[device as keyof typeof FIRMWARE],
+  dsp,
+});
+
+/** The emulator of a daemon that already runs in RUNDIR, over a session that lets it go on detach. */
+export async function attachDevEmu(runDir: string, device: Device, dsp: DspMode) {
+  const session = await Session.attach({ ...sessionOptions(device, dsp), runtime: {} }, runDir);
+  return devEmuOf(session, dsp);
+}
+
 /** The real effects of the dev loop: patchkit, the module manifests, the daemons and the card cache. */
 export function realIo(): DevIo {
-  const sessionOptions = (device: Device, dsp: DspMode) => ({
-    device,
-    firmware: FIRMWARE[device as keyof typeof FIRMWARE],
-    dsp,
-  });
   return {
     manifest: (id) => readManifest(id),
     // dk:dev reads the sets directly: no Nx task declares them here, so the guard of rig/declared-patch-sets.ts does not apply
@@ -64,8 +72,7 @@ export function realIo(): DevIo {
     quit: quitDaemon,
     async attach(runDir, request, dsp) {
       if (!(await answers(runDir))) return undefined;
-      const session = await Session.attach({ ...sessionOptions(request.device, dsp), runtime: {} }, runDir);
-      return devEmuOf(session, dsp);
+      return attachDevEmu(runDir, request.device, dsp);
     },
     async boot({ request, dsp, runDir, patchSet, cardImage }) {
       const binary = daemonBinary(request.device);
@@ -89,6 +96,8 @@ export function realIo(): DevIo {
       return emu;
     },
     buildCard: (device, plan) => buildDevCard(device, plan),
+    logMemory: (runDir) => fileLogMemory(path.join(runDir, 'log-position.json')),
+    saveLog: saveFullLog,
     now: () => Date.now(),
     log: (line) => console.error(line),
   };

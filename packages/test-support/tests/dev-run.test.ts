@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
 import { closureOf, type ModuleManifest } from '../src/emulator/module-manifests.ts';
-import { assertDspMode, runDevice, type BootArgs, type DevIo } from '../src/dev/run.ts';
+import { assertDspMode, runDevice, withDebugModule, type BootArgs, type DevIo } from '../src/dev/run.ts';
 import { describe } from '../src/dev/report.ts';
 import { readState } from '../src/dev/kept.ts';
 import type { DevRequest } from '../src/dev/request.ts';
@@ -26,6 +26,7 @@ const manifests: Record<string, ModuleManifest> = Object.fromEntries(
       objects: [{ place: 'cf.expansion' }],
       requires: ['core/ui'],
     },
+    { id: 'digikit/debug', category: 'content', type: 'tool', objects: [{ place: 'cf.expansion' }], requires: [] },
     { id: 'test/sine', category: 'content', type: 'machine', objects: [{ place: 'dsp.l2' }] },
   ].map((m) => [m.id, { dir: `/m/${m.id}`, requires: [], ...m }]),
 );
@@ -62,7 +63,8 @@ function world(): World {
       w.patchkit.push(args);
       if (args[0] === 'build' && args.includes('--status'))
         return { stdout: JSON.stringify(Object.fromEntries(args.slice(1, -1).map((f) => [f, 'unchanged']))) };
-      if (args[0] === 'pack') fs.writeFileSync(args[args.indexOf('-o') + 1]!, `module ${packed}`);
+      if (args[0] === 'pack')
+        fs.writeFileSync(args[args.indexOf('-o') + 1]!, args[1] === 'digikit/debug' ? 'debug' : `module ${packed}`);
       return { stdout: '' };
     },
     runDirFor: (request, mode) => path.join(dir, `${request.device}-${mode}`),
@@ -83,6 +85,8 @@ function world(): World {
       return w.running;
     },
     buildCard: async () => '/card.img',
+    logMemory: () => ({ load: async () => undefined, save: async () => undefined }),
+    saveLog: () => undefined,
     now: (() => {
       let t = 0;
       return () => (t += 500);
@@ -114,16 +118,57 @@ test('the first call boots a kept daemon on the card of the plan and records wha
   );
   assert.deepEqual(
     w.patchkit.map((a) => a[0]),
-    ['build', 'pack', 'services'],
+    ['build', 'pack', 'pack', 'services'],
   );
   assert.ok(fs.existsSync(path.join(dir, 'shots/dn2/main.png')));
-  assert.deepEqual(Object.keys(readState(w.boots[0]!.runDir)!.card.modules), ['modules/tool/test-ui-demo.dkm']);
+  assert.deepEqual(Object.keys(readState(w.boots[0]!.runDir)!.card.modules), [
+    'modules/tool/test-ui-demo.dkm',
+    'modules/tool/digikit-debug.dkm',
+  ]);
   assert.ok(w.running!.calls.includes('detach'));
   assert.equal(w.unlocked, 1);
   assert.match(
     describe(report),
     /^dn2: DSP zero \(auto\); boot \(no kept daemon\)\n {4}rebuilt nothing; daemon started;/,
   );
+});
+
+test('the debug module is on every card unless the target or the store names it', () => {
+  assert.deepEqual(withDebugModule([], []), ['digikit/debug']);
+  assert.deepEqual(withDebugModule(['test/sine'], ['test/other*']), ['test/sine', 'digikit/debug']);
+  assert.deepEqual(withDebugModule(['digikit/debug', 'test/sine'], []), ['digikit/debug', 'test/sine']);
+  assert.deepEqual(withDebugModule([], ['digikit/debug*']), []);
+});
+
+test('the log of the call is in the report: an error that is not expected fails it, a named kind does not', async () => {
+  // the module is refused while the call runs: its event is in the log from the second INFO on (the end of the call)
+  const refusal = () => {
+    let infos = 0;
+    return {
+      info: async () => (infos++, { log_sink: true, safe_mode: false }) as never,
+      logPage: async (from: number) =>
+        (infos < 2
+          ? [0, 0, []]
+          : [
+              2,
+              2,
+              [{ seq: 2, time: 30, kind: 5, flags: 1, args: [0, 0xffffffd0, 0x64656275, 0x67000000, 0] }].filter(
+                (e) => e.seq >= from,
+              ),
+            ]) as never,
+    };
+  };
+  const w = world();
+  w.io.boot = async (args) => (w.running = Object.assign(fakeEmu({ dsp: args.dsp }), { log: refusal() }));
+  const report = await runDevice(request(), { ...options(), expect: new Set() }, w.io);
+  assert.deepEqual(
+    report.log.failing.map((f) => f.kind),
+    ['MOD_LOAD'],
+  );
+  assert.match(describe(report), /error +#2 .*MOD_LOAD/);
+  w.running = undefined;
+  const expected = await runDevice(request(), { ...options(), expect: new Set(['MOD_LOAD']) }, w.io);
+  assert.deepEqual(expected.log.failing, []);
 });
 
 test('a second call finds the daemon and reloads the changed module without a boot', async () => {
@@ -142,8 +187,8 @@ test('a second call finds the daemon and reloads the changed module without a bo
     ['dev.reload', 'put modules/tool/test-ui-demo.dkm 10', 'reload modules/tool/test-ui-demo.dkm', 'detach'],
   );
   assert.equal(
-    readState(w.boots[0]!.runDir)!.running.modules['modules/tool/test-ui-demo.dkm'],
-    readState(w.boots[0]!.runDir)!.card.modules['modules/tool/test-ui-demo.dkm'],
+    readState(w.boots[0]!.runDir)!.running.modules[('modules/tool/test-ui-demo.dkm', 'modules/tool/digikit-debug.dkm')],
+    readState(w.boots[0]!.runDir)!.card.modules[('modules/tool/test-ui-demo.dkm', 'modules/tool/digikit-debug.dkm')],
   );
 });
 

@@ -15,6 +15,7 @@ import { realPreludeIo, runPrelude } from './prelude.ts';
 import { realTestRunIo, runTest, type TestRunIo } from './test-run.ts';
 import { watchDirs, watchLoop } from './watch.ts';
 import { errorText } from '@digi/error-text';
+import { failed } from '@digi/dk-session';
 
 /** What the command line does to the world; the tests give fakes. */
 export interface CliDeps {
@@ -82,7 +83,10 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
   try {
     const args = parseDevArgs(argv);
     if (args.test !== undefined)
-      return await runTest({ file: args.test, device: args.devices[0]!, stop: args.stop }, deps.testIo);
+      return await runTest(
+        { file: args.test, device: args.devices[0]!, stop: args.stop, expect: args.expect },
+        deps.testIo,
+      );
     const { requests, keys } = requestsOf(args, deps);
     if (args.stop) {
       for (const request of requests) {
@@ -102,7 +106,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       for (const request of requests) {
         const report = await runDevice(
           request,
-          { boot: args.boot, requireFresh: args.requireFresh, steps, out },
+          { boot: args.boot, requireFresh: args.requireFresh, steps, out, expect: args.expect },
           deps.io,
         );
         reports.push(report);
@@ -121,11 +125,19 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       return 0;
     }
     await round();
+    // the exit code: an error in the log of a call that the caller did not expect (the rule of the log check)
+    const unlogged = reports.filter((r) => failed(r.log));
+    const code = unlogged.length ? 1 : 0;
+    if (unlogged.length) {
+      deps.err(
+        `dk:dev: the runtime's log has ${unlogged.reduce((n, r) => n + r.log.failing.length, 0)} unexpected error(s) (${unlogged.map((r) => r.device).join(', ')}); --expect-log KIND names an expected one`,
+      );
+    }
     if (args.panel) {
       deps.err('Opening the live faceplate; Ctrl-C stops the browser server and keeps the emulator.');
       await deps.faceplate(reports[0]!.runDir);
     }
-    return 0;
+    return code;
   } catch (error) {
     deps.err(`dk:dev: ${errorText(error)}`);
     return 2;

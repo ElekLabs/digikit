@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { DEBUG_MODULE, LogCheck, reportLines, type LogMemory, type LogReport } from '@digi/dk-session';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Device } from '../firmware-inputs.ts';
 import { dspModeOf } from '../emulator/dsp-mode.ts';
@@ -37,6 +38,10 @@ export interface DevIo extends KeptIo, BuildIo, PackIo {
   attach(runDir: string, request: DevRequest, dsp: DspMode): Promise<DevEmu | undefined>;
   boot(args: BootArgs): Promise<DevEmu>;
   buildCard(device: Device, plan: CardPlan): Promise<string>;
+  /** Where a daemon of RUNDIR keeps the position of its log between two calls. */
+  logMemory(runDir: string): LogMemory;
+  /** Write the decoded events of a call to FILE (nothing when it read none); the file written or undefined. */
+  saveLog(report: LogReport, file: string): string | undefined;
   now(): number;
   log(line: string): void;
 }
@@ -46,6 +51,8 @@ export interface RunOptions {
   boot?: boolean;
   /** `--require-fresh`: refuse, before anything is built or changed, when a daemon already answers in the run directory (the caller must own the daemon it starts). */
   requireFresh?: boolean;
+  /** `--expect-log`: the log kinds whose errors do not fail the call (packages/dk-session/src/log-check.ts). */
+  expect?: ReadonlySet<string>;
   /** The key script (steps of `--keys`). */
   steps: StepDef[];
   /** Where `shot` steps write `<out>/<device>/NAME.png`. */
@@ -58,6 +65,15 @@ export function assertDspMode(status: { dsp?: string; audio?: unknown }, dsp: Ds
   const agrees = dsp === 'cold' ? status.dsp !== 'sharc' : emptyBaselineCoupled(dsp, status);
   if (!agrees)
     throw new Error(`expected DSP ${dsp}, got dsp=${JSON.stringify(status.dsp)}, audio=${status.audio != null}`);
+}
+
+/**
+ * The card modules of a request with the debug module: the runtime's log, PEEK and the log check exist only while it is loaded, so every call has it unless the
+ * target or a `--store` entry already names it.
+ */
+export function withDebugModule(cardModules: readonly string[], store: readonly string[]): string[] {
+  const named = [...cardModules, ...store.map((s) => s.replace(/\*+$/, ''))];
+  return named.includes(DEBUG_MODULE) ? [...cardModules] : [...cardModules, DEBUG_MODULE];
 }
 
 /** Ids of every module a request builds: the closure of the base set, the card modules and the store modules. */
@@ -74,24 +90,28 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const t0 = io.now();
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
+  const cardModules = withDebugModule(resolved.cardModules, store);
   // the rig's rule: a device without a SHARC DSP boots cold whatever the modules ask
-  const asked = dspModeOf({ patchSet: resolved.patchSet, modules: resolved.cardModules, store }, io.manifest);
+  const asked = dspModeOf({ patchSet: resolved.patchSet, modules: cardModules, store }, io.manifest);
   const dsp = rigPlan(request.device, { dsp: asked }).dsp ?? asked;
   io.log(`${request.device}: auto DSP ${dsp}`);
   const runDir = io.runDirFor(request, dsp);
   if (options.requireFresh && (await io.answers(runDir)))
     throw new Error(`a daemon already answers in ${runDir}; it is not this call's, so --require-fresh stops here`);
-  const ids = moduleIds(io, resolved.patchSet.roots, resolved.cardModules, store);
+  const ids = moduleIds(io, resolved.patchSet.roots, cardModules, store);
   const rebuilt = await buildStale(io, new Map(ids.map((id) => [id, io.manifest(id).dir])));
   const tBuilt = io.now();
   const unlock = await io.lock(runDir, () => io.log(`Waiting for another dk:dev call in ${path.basename(runDir)}...`));
   let emu: DevEmu | undefined;
+  let check: LogCheck | undefined;
+  const checkOf = (e: DevEmu) =>
+    new LogCheck({ source: e.log, memory: io.logMemory(runDir), clock: e.clock, expect: options.expect });
   try {
     const work = io.workDir(runDir);
     const plan = await packCard(
       io,
       request.device,
-      { cardModules: resolved.cardModules, store: store.map(parseStoreEntry), trace: request.trace },
+      { cardModules, store: store.map(parseStoreEntry), trace: request.trace },
       work,
     );
     const wanted = digestOf(plan);
@@ -103,6 +123,8 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     emu = options.boot ? undefined : await io.attach(runDir, request, dsp);
     if (emu) {
       assertDspMode(await emu.status(), dsp);
+      check = checkOf(emu);
+      await check.begin();
       const kept = await reloadKept(emu, plan, wanted, state);
       state = kept.state;
       outcome = kept.outcome;
@@ -112,6 +134,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
         fellBack = outcome.needBoot;
         await emu.stop();
         emu = undefined;
+        check = undefined;
       } else if (state) writeState(runDir, state);
     }
     const tReloaded = io.now();
@@ -120,6 +143,8 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
       const cardImage = await io.buildCard(request.device, plan);
       emu = await io.boot({ request, dsp, runDir, patchSet: resolved.patchSet.name, cardImage });
       assertDspMode(await emu.status(), dsp);
+      check = checkOf(emu);
+      await check.begin({ fromBoot: true });
       writeState(runDir, stateOfBoot(wanted));
       startedDaemon = true;
       outcome = {
@@ -137,6 +162,8 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     const out = path.join(options.out, request.device);
     const steps = await runSteps(emu, options.steps, out);
     const tSteps = io.now();
+    const log = await check!.end();
+    const logFile = io.saveLog(log, path.join(out, 'log.txt'));
     const s = (a: number, b: number) => Math.round((b - a) / 10) / 100;
     return {
       device: request.device,
@@ -159,9 +186,21 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
         total: s(t0, tSteps),
       },
       ...(arena ? { arena } : {}),
+      log,
+      ...(logFile ? { logFile } : {}),
       steps,
       out,
     };
+  } catch (error) {
+    // what the log says is the best lead to a failure: print it before the failure itself
+    if (check) {
+      try {
+        for (const line of reportLines(await check.end())) io.log(line);
+      } catch {
+        // the runtime is gone: the failure below says so
+      }
+    }
+    throw error;
   } finally {
     try {
       await emu?.detach();

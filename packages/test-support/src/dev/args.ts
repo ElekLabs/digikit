@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { parseExpect } from '@digi/dk-session';
 import { parseStore } from './request.ts';
 
 /** `dk:dev` options, read. */
@@ -20,15 +21,18 @@ export interface DevArgs {
   preset?: string;
   /** Open the live browser faceplate on the kept daemon (the presets do). */
   panel: boolean;
+  /** `--expect-log KIND[,KIND]`: log kinds whose errors do not fail the call. */
+  expect: Set<string>;
   /** `--test FILE`: run one device test file against the kept daemon of the device (a debugging path). */
   test?: string;
 }
 
-export const USAGE = `usage: dk:dev TARGET [--device dn2[,dt2]] [--keys FILE|TEXT] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--require-fresh] [--watch] [--stop]
+export const USAGE = `usage: dk:dev TARGET [--device dn2[,dt2]] [--keys FILE|TEXT] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--require-fresh] [--watch] [--stop] [--expect-log KIND[,KIND]]
        dk:dev --menu | --module ID [--device dn2|dt2] [--keys FILE|TEXT] [--no-panel] [--stop]
        dk:dev --test FILE [--device ID] [--stop]
 TARGET is a patch set of devices/<device>.toml (emulator) or module ids separated by commas: a core module of the emulator set means this runtime, any other module goes on
 the card and is selected at boot. --keys is a script of tap:KEY, wait:MS, wait:EVENT, turn:ENC:BY and shot:NAME (each with *N), or a JSON list. --json prints the report as JSON. With a preset, --keys runs after the keys that open its view.
+Every call reads the runtime's log: it prints each warning, error, crash record, refused module load and safe or core-only boot as one line, says what happened since the last call, saves the events to <out>/<device>/log.txt and exits 1 when the log has an error. --expect-log names a log kind (MOD_LOAD, SAFE, UPLOAD, ...) whose errors are expected.
 --test runs the vitest of one device test file (path from the repository root) against the kept daemon of the device, which it starts the first time; a debugging path, a gate always starts a fresh daemon.`;
 
 /** Read the command line of `dk:dev`; throws a usage error. */
@@ -50,6 +54,7 @@ export function parseDevArgs(argv: string[]): DevArgs {
       menu: { type: 'boolean', default: false },
       module: { type: 'string' },
       test: { type: 'string' },
+      'expect-log': { type: 'string' },
       'no-panel': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false }, // handled by the caller before parsing
     },
@@ -87,6 +92,7 @@ export function parseDevArgs(argv: string[]): DevArgs {
     requireFresh: values['require-fresh'],
     preset,
     panel: preset !== undefined && !values['no-panel'],
+    expect: parseExpect(values['expect-log']),
     test: values.test,
   };
 }

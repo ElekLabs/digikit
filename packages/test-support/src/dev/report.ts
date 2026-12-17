@@ -1,4 +1,5 @@
 import { errorText } from '@digi/error-text';
+import { reportLines, type LogReport } from '@digi/dk-session';
 import type { DspMode } from '../session-policy.ts';
 import type { ArenaFigures } from './arena.ts';
 import type { DevReloadReport } from './emu.ts';
@@ -26,6 +27,10 @@ export interface DeviceReport {
   seconds: { build: number; card: number; start: number; reload: number; steps: number; total: number };
   /** The module and service arena after the load, in bytes; absent when the runtime does not report pools. */
   arena?: ArenaFigures;
+  /** What the runtime's log said during the call and since the last call of this daemon (the rule: packages/dk-session/src/log-check.ts). */
+  log: LogReport;
+  /** The file with the decoded events of the call, when it read any. */
+  logFile?: string;
   /** What the firmware showed after each step. */
   steps: ObservedStep[];
   /** Where `shot` steps wrote their PNGs. */
@@ -64,5 +69,7 @@ export function describe(r: DeviceReport): string {
   if (r.arena) lines.push(`    arena ${r.arena.free} of ${r.arena.total} bytes free, largest block ${r.arena.largest}`);
   const shots = r.steps.filter((s) => s.shot);
   if (shots.length) lines.push(`    frames ${r.out}/ (${shots.map((s) => s.shot!.split('/').pop()).join(', ')})`);
+  lines.push(...reportLines(r.log).map((l) => `    ${l}`));
+  if (r.logFile) lines.push(`    log ${r.logFile}`);
   return lines.join('\n');
 }

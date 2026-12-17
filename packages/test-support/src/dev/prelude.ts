@@ -8,14 +8,14 @@ import { repoRoot } from '../firmware-inputs.ts';
 const git = promisify(execFile);
 
 /**
- * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package and the emulator daemons.
- * One Nx run (one startup of the graph, the tasks in parallel, each a cache hit when current). The targets name exactly these five tasks: no other project
- * of the list has a target of these names.
+ * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package, the emulator daemons and patchkit.wasm (the header decoder that names every module file of the card:
+ * every card has the debug module). One Nx run (one startup of the graph, the tasks in parallel, each a cache hit when current). The targets name exactly these six tasks: no other
+ * project of the list has a target of these names.
  */
 export const PRELUDE_ARGS = [
   'run-many',
   '-t',
-  'cli,ports,package,daemons',
+  'cli,ports,package,daemons,wasm',
   '-p',
   'patchkit,plusdrive-format,core/runtime,digi-control',
 ] as const;
@@ -150,7 +150,9 @@ export function realPreludeIo(root: string = repoRoot()): PreludeIo {
         return ['(history changed)']; // the stamped commit is gone: not provably unaffected
       }
     },
-    outputsPresent: () => fs.existsSync(path.join(root, 'dist/daemons.json')),
+    outputsPresent: () =>
+      fs.existsSync(path.join(root, 'dist/daemons.json')) &&
+      fs.existsSync(path.join(root, 'apps/web/public/patchkit.wasm')),
     async nx() {
       const child = spawn('node', ['tools/nx/nx.mjs', ...PRELUDE_ARGS], { cwd: root, stdio: 'inherit' });
       const info = await supervisor.exited(child);
