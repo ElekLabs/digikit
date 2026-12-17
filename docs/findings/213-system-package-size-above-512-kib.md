@@ -16,7 +16,7 @@ Not measured **[O]**: the block order the heap reserved (we see the request leng
 
 ## The limit **[D]**
 
-There is no cliff at 524,288 B on DN2 1.12 or DT2 1.17. Stage 1 asks the heap for `placed_bytes` rounded to 16, plus two guards (`PackagePlacer::begin` -> `RuntimeMemory::claim_package`). Above 512 KiB the buddy gives a 1 MiB block; at the boot hook both devices have a free 1 MiB block and free 2, 4, 8 and 16 MiB blocks (finding 162, section on free lists). So the package may grow to about 1 MiB (1,048,544 B) on both devices, and beyond it the claim takes a 2 MiB block. A refusal (`MemoryRefused`, core-only boot) needs the heap to have no block of the class free; none of that was seen. The proof's failure is the proof's, so the fix is in the proof (arm the watch at the claim, or allow the stock decompressor PCs before it), not in the package size. 17 KiB over 524,288 B (PR 1286) and 522,140 B (PR 1220) are both fine at run time.
+There is no cliff at 524,288 B on DN2 1.12 or DT2 1.17. Stage 1 asks the heap for `placed_bytes` rounded to 16, plus two guards (`PackagePlacer::begin` -> `RuntimeMemory::claim_package`). Above 512 KiB the buddy gives a 1 MiB block; at the boot hook both devices have a free 1 MiB block and free 2, 4, 8 and 16 MiB blocks (finding 162, section on free lists). So the package may grow to about 1 MiB (1,048,544 B) on both devices, and beyond it the claim takes a 2 MiB block. A refusal (`MemoryRefused`, core-only boot) needs the heap to have no block of the class free; none of that was seen. The proof's failure is the proof's, so the fix is in the proof, not in the package size. 17 KiB over 524,288 B (PR 1286) and 522,140 B (PR 1220) are both fine at run time.
 
 ## Two size measures **[V]**
 
@@ -28,3 +28,11 @@ There is no cliff at 524,288 B on DN2 1.12 or DT2 1.17. Stage 1 asks the heap fo
 The difference (36,181 on main, 36,878 on the branch) is the DIGIKIT menu object linked into the package by `syspkg build ... --part runtime/apps/digikit-menu/build/digikit-menu.dko.json`: on the branch 15,872 B text+data and 20,674 B bss, plus alignment and the 32-byte body header. `patchkit size` does not count that part. Body header words (dn2 branch): image 375,792, bss 160,856, relocs 7,519; main: image 358,512, bss 160,088, relocs 7,428. The number the placer requests, and the one to quote for the heap, is the placed one (`BodyHeader::placed_bytes`, `runtime/core/sdk/src/syspkg/body.rs`); the relocation table lives in the bss area, so relocs only count if `4 * relocs > bss`.
 
 Runs: `uv run python -m tools.patchkit.pk_cdemo proof --image dn2-1.12` (and `dt2-1.17`) on the branch and on main; the heap claim and PCs from `DKRT_MEM` and the write watch summary (`ww.summary.json`, `per_pc`).
+
+## The fix and the size at 128 entries **[V]**
+
+`DIGI_WRITE_WATCH_AFTER=store:HEXADDR` (`packages/emulator/boot/src/watch.rs`, `After::Store`) starts the watch at the first non-zero 32-bit store to an address. `pk_cdemo` arms it at the runtime's record of the package base in `DKRT_MEM` (`pk_dkrt.watch_env(at_claim=True)`): the claim itself, an event of the guest, not a time and with no allow-list of the decompressor. The watch then covers exactly the claimed blocks from the claim on.
+
+- `pk_cdemo proof` passes with 0 write-watch events on dn2-1.12 and dt2-1.17 on this branch (scan limit back at 128) and on main (patch applied in lane pkglimit-main).
+- Placed at 128 entries: package block 536,688 B on both devices (dn2 `0x4474bc00`-based claim at 1,149,549,568; dt2 1,158,913,104), arena 524,288 B. That is +44,448 B of menu bss over 32 entries, well inside the ~1 MiB class.
+- The watch still catches a real write after the claim: unit test `after_store_starts_at_the_claim_and_then_reports_a_foreign_write` (a store from a non-allowed PC after the claim counts; before the claim and a zero store do not).
