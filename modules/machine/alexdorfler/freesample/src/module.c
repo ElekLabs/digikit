@@ -200,7 +200,23 @@ static const preset presets[] = {
     {"TAIL ONLY", {64, 100, 0, 0}},
     {"SLIDE", {64, 0, 0, 40}},
     {"SLOW SLIDE", {64, 0, 0, 90}},
-    {"SLIDE BASS", {25, 0, 0, 50}}};
+    {"SLIDE BASS", {25, 0, 0, 50}},
+    {"MINOR THIRD UP", {76, 0, 0, 0}},
+    {"MAJOR THIRD UP", {79, 0, 0, 0}},
+    {"FOURTH UP", {82, 0, 0, 0}},
+    {"FIFTH DOWN", {40, 0, 0, 0}},
+    {"OCT FIFTH UP", {117, 0, 0, 0}},
+    {"SLIGHT SHARP", {65, 0, 0, 0}},
+    {"SEMITONE DOWN", {58, 0, 0, 0}},
+    {"REVERSE UP", {103, 0, 1, 0}},
+    {"REVERSE SHORT", {64, 96, 1, 0}},
+    {"REVERSE SLIDE", {64, 0, 1, 40}},
+    {"QUARTER START", {64, 32, 0, 0}},
+    {"MID DOWN", {25, 64, 0, 0}},
+    {"TAIL DOWN", {25, 100, 0, 0}},
+    {"FAST SLIDE", {64, 0, 0, 15}},
+    {"SLIDE HIGH", {103, 0, 0, 40}},
+    {"SUB SLIDE", {1, 0, 0, 30}}};
 #define FSMP_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 static const char *preset_names[FSMP_PRESETS];
 static dk_ui *g_ui;

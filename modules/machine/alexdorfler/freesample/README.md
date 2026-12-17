@@ -19,7 +19,7 @@ No samples ship with it: it plays the sample knob D selects from the project's s
 
 ## Presets
 
-Press knob B (PTCH): a list of 16 presets opens, ways to play the track's sample. YES sets PTCH, STRT, REV and GLID; the slot, TUNE and LEV
+Press knob B (PTCH): a list of 32 presets opens, ways to play the track's sample. YES sets PTCH, STRT, REV and GLID; the slot, TUNE and LEV
 stay as they are. PTCH is shown as on the display (−63…+63, the original's table).
 
 | # | Preset | PTCH | STRT | REV | GLID |
@@ -40,6 +40,22 @@ stay as they are. PTCH is shown as on the display (−63…+63, the original's t
 | 13 | SLIDE | +0 | 0 | OFF | 40 |
 | 14 | SLOW SLIDE | +0 | 0 | OFF | 90 |
 | 15 | SLIDE BASS | -39 | 0 | OFF | 50 |
+| 16 | MINOR THIRD UP | +12 | 0 | OFF | 0 |
+| 17 | MAJOR THIRD UP | +15 | 0 | OFF | 0 |
+| 18 | FOURTH UP | +18 | 0 | OFF | 0 |
+| 19 | FIFTH DOWN | -24 | 0 | OFF | 0 |
+| 20 | OCT FIFTH UP | +53 | 0 | OFF | 0 |
+| 21 | SLIGHT SHARP | +1 | 0 | OFF | 0 |
+| 22 | SEMITONE DOWN | -6 | 0 | OFF | 0 |
+| 23 | REVERSE UP | +39 | 0 | ON | 0 |
+| 24 | REVERSE SHORT | +0 | 96 | ON | 0 |
+| 25 | REVERSE SLIDE | +0 | 0 | ON | 40 |
+| 26 | QUARTER START | +0 | 32 | OFF | 0 |
+| 27 | MID DOWN | -39 | 64 | OFF | 0 |
+| 28 | TAIL DOWN | -39 | 100 | OFF | 0 |
+| 29 | FAST SLIDE | +0 | 0 | OFF | 15 |
+| 30 | SLIDE HIGH | +39 | 0 | OFF | 40 |
+| 31 | SUB SLIDE | -63 | 0 | OFF | 30 |
 
 ## Page 2
 
