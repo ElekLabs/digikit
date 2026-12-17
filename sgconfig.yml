@@ -1,2 +1,5 @@
 ruleDirs:
   - tools/lint/rules
+languageGlobs:
+  TypeScript:
+    - "**/*.mjs"
