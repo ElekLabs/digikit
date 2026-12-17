@@ -1,8 +1,8 @@
 /* test/demo-machine: the one source of the demo machine's look. The parameter table below is plain data, read twice: by src/module.c (it registers the
    pages and parameters from it) and by src/page.c (it draws the pages from it). The drawing is a pure function of a `demo_view`, so the host stories
    (sdk/stories/scenarios/demo_machine.c), the module on the emulator and its device test draw the same pages from the same code.
-   Pages: DEMO_PAGES canvas pages of DEMO_CELLS parameters in the stock 4 x 2 grid (the other cells draw the empty placeholder); parameter i is on page i / DEMO_CELLS in cell
-   i % DEMO_CELLS, bound to the encoder of its cell.
+   Pages: DEMO_PAGES canvas pages (the replacement pair of the machines service) of up to DEMO_CELLS parameters in the stock 4 x 2 grid (the other cells draw the empty placeholder);
+   parameter i is on page i / DEMO_CELLS in cell i % DEMO_CELLS, bound to the encoder of its cell.
    The first DEMO_WORDS parameters are words of the machine, in declaration order; the zoom is a local control (a UI-only value, no word). */
 #ifndef DEMO_H
 #define DEMO_H
@@ -13,8 +13,8 @@
 #include "../../../../../sdk/stories/param_table.h"
 
 enum {
-    DEMO_PAGES = 3,
-    DEMO_CELLS = 3,
+    DEMO_PAGES = 2,
+    DEMO_CELLS = 6,
     DEMO_PARAMS = 9,
     DEMO_WORDS = 8,
     DEMO_OPTIONS = DK_TABLE_OPTIONS,
@@ -39,6 +39,9 @@ typedef dk_table_param demo_param;
 
 extern const demo_param demo_params[DEMO_PARAMS];
 extern const char *const demo_titles[DEMO_PAGES];
+
+/** The number of parameters on page `page` (DEMO_CELLS, fewer on the last page; 0 past the pages). */
+uint32_t demo_page_cells(uint32_t page);
 
 /** The glyph of the set with this id, or NULL (`dk_table_glyph` traps on an id it does not know): the module links a table of the glyphs it spells, the host stories use the runner's set. */
 const dk_glyph *demo_glyph(const char *id);

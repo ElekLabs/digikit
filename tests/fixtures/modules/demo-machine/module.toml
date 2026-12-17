@@ -6,7 +6,7 @@ category = "test"
 type = "machine"
 author = "digikit"
 status = "experimental"
-summary = "Test module: the design-system demo machine. Three canvas pages of the stock 4 x 2 knob grid show one parameter of each kind (knob, bipolar, fader, switch, tune, sample slot, choice icon, zoom); one source serves the host stories, the emulator and the device test."
+summary = "Test module: the design-system demo machine. Two canvas pages of the stock 4 x 2 knob grid show one parameter of each kind (knob, bipolar, fader, switch, tune, sample slot, choice icon, zoom); one source serves the host stories, the emulator and the device test."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
@@ -29,7 +29,7 @@ id = "demo"
 [uses.dn2]
 "machines.param_rows" = 8
 "machines.page_rows" = 1
-"core.arena" = 380
+"core.arena" = 1196
 
 [uses.st]
 "machines.param_rows" = 8

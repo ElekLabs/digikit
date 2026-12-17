@@ -1,5 +1,5 @@
 /* test/demo-machine: a machine of the design system, declared from the parameter table of src/demo.h (one table, read here to register and in src/page.c to draw).
-   The knob page `DEMO` holds the eight words; three canvas pages show them in the stock 4 x 2 grid (three cells and placeholders), each bound to the encoders of its
+   The knob page `DEMO` holds the eight words; two canvas pages show them in the stock 4 x 2 grid (six cells, then three, and placeholders), each bound to the encoders of its
    first cells. The zoom of the last page is a local control. The voices do nothing (src/voice/peer.c, src/dsp/machine.s). */
 #include <stdint.h>
 #include <dk/core/module.h>
@@ -169,7 +169,7 @@ static int32_t init(dk_module_ctx *ctx)
     for (uint32_t page = 0; page < DEMO_PAGES; page++) {
         dk_page *canvas = dk_machine_add_page(m, demo_titles[page], "DEM");
         dk_machine_page_set_canvas(canvas, 0, page_draw, page_input, (void *)(uintptr_t)page);
-        for (uint32_t cell = 0; cell < DEMO_CELLS; cell++) {
+        for (uint32_t cell = 0; cell < demo_page_cells(page); cell++) {
             uint32_t i = page * DEMO_CELLS + cell;
             if (i < DEMO_WORDS)
                 dk_machine_page_bind(canvas, words[i], cell);

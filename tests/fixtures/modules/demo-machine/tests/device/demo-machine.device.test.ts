@@ -23,7 +23,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
  *
  * A turn of an encoder goes through the stock encoder filter (findings 201 and 202: a dead zone after rest, steps by the parameter's role), whose result this test does not compute: it turns more
  * counts than the dead zone and waits until the module reports that the value moved, and asserts the end state (the cell selected, the value up, no other value moved). The frames after the turns are
- * therefore not compared with the host's scenario frames (those assume one step a count); the frames of pages 2 and 3, which no turn changes, are. Each step ends when the module reports the
+ * therefore not compared with the host's scenario frames (those assume one step a count); the frame of page 2, which no turn changes, is. Each step ends when the module reports the
  * draw or the value it waits for, never on the input being taken or on a frame holding still.
  */
 const MODULE = 'test/demo-machine';
@@ -40,7 +40,6 @@ const SOURCE_KEY = 'SRC'; // the logical key of the source page, the same on bot
 const FRAMES = [
   { golden: 'demo-machine-scenario-1-start', page: 0 },
   { golden: 'demo-machine-scenario-4-src', page: 1 },
-  { golden: 'demo-machine-page-3', page: 2 },
 ];
 
 runtimeTests(
@@ -127,14 +126,14 @@ runtimeTests(
       if ((await watch.current()).object !== base.object)
         await runtime.ui.tap('NO', { until: viewChanged(watch, (c) => c.view === base.object) });
     });
-    // the machine's pages cycle with the source key: the knob page, then the three canvas pages. Press it until the first canvas page is drawn
+    // the machine's pages cycle with the source key: the knob page, then the two canvas pages. Press it until the first canvas page is drawn
     // (the page the menu restores varies): at most one cycle of pages is tried
     let at = 0;
-    for (; at < 4; at++) {
+    for (; at < 3; at++) {
       await pressSource(() => true, 'the source key drawing the next page');
       if ((await report()).page === FRAMES[0]!.page) break;
     }
-    expect(at, 'the first canvas page of the demo machine is reached with the source key').toBeLessThan(4);
+    expect(at, 'the first canvas page of the demo machine is reached with the source key').toBeLessThan(3);
     expect((await compare(FRAMES[0]!.golden, FRAMES[0]!.page)).length, 'the first golden frame is shown').toBe(0);
 
     // a turn per cell of the first page: a turn of more counts than the dead zone, ending when the module reports the value of the cell moved, then the end state

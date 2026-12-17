@@ -6,7 +6,7 @@
 static const demo_option shapes[DEMO_OPTIONS] = {
     {"wave/sine", "SINE"}, {"wave/saw", "SAW"}, {"wave/square", "SQR"}, {"wave/tri", "TRI"}};
 
-/* The order is the order of the words (`demo_params[i]` is word i; the zoom, the last, has none) and the order of the cells: three to a page. */
+/* The order is the order of the words (`demo_params[i]` is word i; the zoom, the last, has none) and the order of the cells: six to a page, the last page holds the rest. */
 const demo_param demo_params[DEMO_PARAMS] = {
     {"Cutoff", "CUT", DEMO_KNOB, 0, 127, 100, "filter/cutoff", 0, DK_ROW_ENCODER},
     {"Decay", "DEC", DEMO_KNOB, 0, 127, 40, "env/decay", 0, DK_ROW_ENCODER},
@@ -19,7 +19,7 @@ const demo_param demo_params[DEMO_PARAMS] = {
     {"Zoom", "ZOOM", DEMO_ZOOM, 0, 36, 4, "play/zoom", 0, DK_ROW_ENCODER},
 };
 
-const char *const demo_titles[DEMO_PAGES] = {"FILTER", "OUTPUT", "SAMPLE"};
+const char *const demo_titles[DEMO_PAGES] = {"VOICE", "SAMPLE"};
 
 enum { ZOOM_UNIT = 64, TUNE_EIGHTHS = 8, CENTRE = 64 };
 
@@ -150,14 +150,22 @@ static dk_param_cell make_cell(uint32_t index, const demo_view *view, char text[
     return cell;
 }
 
+uint32_t demo_page_cells(uint32_t page)
+{
+    uint32_t first = page * DEMO_CELLS;
+    if (page >= DEMO_PAGES)
+        return 0;
+    return DEMO_PARAMS - first < DEMO_CELLS ? DEMO_PARAMS - first : DEMO_CELLS;
+}
+
 void demo_page_draw(const dk_canvas *canvas, uint32_t page, const demo_view *view)
 {
     dk_param_cell cells[DEMO_CELLS];
     char text[DEMO_CELLS][DEMO_TEXT];
     picture_of pics[DEMO_CELLS];
-    if (page >= DEMO_PAGES)
-        return;
-    for (uint32_t k = 0; k < DEMO_CELLS; k++)
+    uint32_t n = demo_page_cells(page);
+    for (uint32_t k = 0; k < n; k++)
         cells[k] = make_cell(page * DEMO_CELLS + k, view, text[k], &pics[k]);
-    dk_param_page_draw(canvas, cells, DEMO_CELLS, 0, 0, 0);
+    if (n)
+        dk_param_page_draw(canvas, cells, n, 0, 0, 0);
 }
