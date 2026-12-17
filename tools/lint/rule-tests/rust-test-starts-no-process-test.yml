@@ -1,0 +1,14 @@
+id: rust-test-starts-no-process
+valid:
+  - 'use std::process::Child;'
+  - 'use std::collections::HashMap as Command;'
+  - 'fn f() { let c = Config::new(); }'
+invalid:
+  - 'fn f() { Command::new("ls"); }'
+  - 'fn f() { process::Command::new("ls"); }'
+  - 'fn f() { std::process::Command::new("ls"); }'
+  - 'use std::process::Command;'
+  - 'use std::process::Command as X;'
+  - 'use std::process::{Child, Command};'
+  - 'use std::process::{Command as X, Stdio};'
+  - "use std::process;\nfn f() { process::Command::new(\"ls\"); }"

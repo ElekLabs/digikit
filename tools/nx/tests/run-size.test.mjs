@@ -1,6 +1,6 @@
 // The nextest thread count follows the run size (tools/nx/resources.mjs nextestThreads, tools/nx/nx.mjs runSize).
 import { describe, expect, it } from 'vitest';
-import { gateEnv, nothingAffected, runSize } from '../nx.mjs';
+import { affectedQuery, gateEnv, nothingAffected, runSize } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -72,10 +72,50 @@ describe('nothingAffected', () => {
       '--affected',
       '--json',
       '--withTarget=test-device,test-e2e',
-      '--base',
-      'origin/main',
+      '--base=origin/main',
       '--exclude=x',
     ]);
+  });
+  const query = (...rest) => affectedQuery(['affected', ...rest]);
+  const WITH = ['show', 'projects', '--affected', '--json'];
+  it('knows every form of its list and nothing else', () => {
+    expect(query('-t', 'a', '--files', 'x.ts', 'y/z.rs')).toEqual([
+      ...WITH,
+      '--withTarget=a',
+      '--files',
+      'x.ts',
+      'y/z.rs',
+    ]);
+    expect(query('--files=x.ts', '--target=a', '--head', 'h', '-p', 'p1,p2', '--uncommitted', '--untracked')).toEqual([
+      ...WITH,
+      '--withTarget=a',
+      '--files',
+      'x.ts',
+      '--head=h',
+      '--projects=p1,p2',
+      '--uncommitted',
+      '--untracked',
+    ]);
+    expect(
+      query('--targets', 'a', '--targets=b', '--skip-nx-cache', '--output-style=static', '--exclude', '!tag:x'),
+    ).toEqual([...WITH, '--withTarget=a,b', '--exclude=!tag:x']);
+    expect(query('-t', 'a', '--output-style', 'stream')).toEqual([...WITH, '--withTarget=a']);
+  });
+  it('has no answer for any doubt, so the slot is taken', () => {
+    for (const doubt of [
+      [], // no target
+      ['--base', 'main'], // no target
+      ['-t', 'a', '--parallel=3'], // unknown flag
+      ['-t', 'a', 'stray'], // stray value
+      ['-t', 'a', '--', 'x'], // `--` ends the flags
+      ['-t', 'a', '--base'], // flag without its value
+      ['-t', 'a', '--base', '--head', 'h'], // value is another flag
+      ['-t', 'a', '--files'], // no files
+      ['-t', 'a', 'constructor'], // an object key is no flag
+      ['-t'],
+    ])
+      expect(query(...doubt)).toBeUndefined();
+    expect(affectedQuery(['run-many', '-t', 'a'])).toBeUndefined();
   });
   it('is true only for an empty answer', () => {
     expect(nothingAffected(args, answer('Creating project graph\n[]\n'))).toBe(true);
@@ -89,5 +129,6 @@ describe('nothingAffected', () => {
     ).toBe(false);
     expect(nothingAffected(args, answer('garbage'))).toBe(false);
     expect(nothingAffected(['run-many', '-t', 'a'], answer('[]'))).toBe(false);
+    expect(nothingAffected(['affected', '-t', 'a', '--files', 'x', '--bogus'], answer('[]'))).toBe(false);
   });
 });

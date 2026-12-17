@@ -20,7 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
-import { LINKS_GEN } from './cargo.mjs';
+import { HERMETIC, LINKS_GEN } from './cargo.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'tools/nx/clippy-baseline.json');
@@ -83,7 +83,7 @@ const runCrate = (name, dir) => {
   return { found, broken, stderr: done.stderr ?? '' };
 };
 
-const main = (argv) => {
+const main = async (argv) => {
   if (argv[0] === '--limit') {
     console.log(baseline()[argv[1]] ?? 0);
     return;
@@ -126,6 +126,15 @@ const main = (argv) => {
       process.exit(1);
     }
     console.log(`clippy: ${name}: ${found.length} diagnostics, baseline ${limit}`);
+    // the cached result of a HERMETIC crate must be complete: every file and variable cargo read is an input of the target
+    if (name in HERMETIC) {
+      const { checkCrate } = await import('./cargo-depfiles.mjs');
+      const bad = checkCrate(name, 'clippy');
+      if (bad.length) {
+        console.error(bad.join('\n'));
+        process.exit(1);
+      }
+    }
     if (found.length < limit)
       console.log(
         `clippy: ${name}: below its baseline: commit the lower count with \`node tools/nx/clippy.mjs --write ${name}\``,
@@ -162,4 +171,8 @@ const main = (argv) => {
   );
 };
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

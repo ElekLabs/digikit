@@ -715,7 +715,11 @@ parent, a command's exit code and output). Two ast-grep rules enforce it, `test-
 their helpers under `tests/`: no import of `node:child_process` or of the C harness) and `rust-test-starts-no-process` (Rust test files:
 no `Command::new`), in `tools/lint/rules/`; `pnpm lint` runs them. A test that fails one is changed, not excepted. The `ignores` of each
 rule have two marked groups: "tests a process", each with a one-line reason, and "to convert", the work still open. The second list only
-shrinks: a file leaves it when its test is converted, and no file joins it. A fixture tool a test runs only to make its input (a cross
+shrinks: a file leaves it when its test is converted, and no file joins it. `node tools/lint/test-contract.mjs` (the `test-contract` gate
+command) compares it with the rule file at the merge-base and fails on a new entry, and on a listed file that does not exist. It does not see
+a listed file that no longer starts a process: remove it by hand. The rules cover each spelling (`import`, `export ... from`,
+`require()`, dynamic `import()`; in Rust `Command::new`, a path ending in `::Command::new` and a `use` of `process::Command`, aliased or
+grouped); the examples are `tools/lint/rule-tests/` and `ast-grep test` runs them in `pnpm lint`. A fixture tool a test runs only to make its input (a cross
 assembler, `git` for an origin repository) and `true` for the pid of a dead process sit in the first group.
 
 - **C under test** (`runtime/platform/*`, `runtime/core`, `runtime/platform/ui`, `modules/*/…/*.c` and the host code in `services`): the

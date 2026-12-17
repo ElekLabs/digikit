@@ -1,6 +1,6 @@
 # A Rust test calls code as a library. It starts a process only when the process is what it tests. C under test is built by `build.rs` with the
 # `cc` crate and its functions are called from the test (docs/TESTING.md "Tests call code as a library"); a CLI's `main` is a thin call of a
-# library function, which the test calls. `ignores` has two groups; the second only shrinks.
+# library function, which the test calls. `ignores` has two groups; the second only shrinks (tools/lint/test-contract.mjs compares it with the rule file at the merge-base and fails on a file that is not there).
 id: rust-test-starts-no-process
 language: Rust
 severity: error
@@ -34,7 +34,11 @@ ignores:
   - 'runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs'
   - 'runtime/core/src/rs/src/package/loader/tests/assembly_tests/inferred_needs.rs'
   - '**/target/**'
+# Every spelling that names the process Command: `Command::new`, a path ending in `::Command::new` (`process::Command::new`, `std::process::Command::new`),
+# and a `use` of it, which also catches an alias (`use std::process::Command as X`) and a group (`use std::process::{Child, Command}`).
+# Examples: tools/lint/rule-tests/rust-test-starts-no-process-test.yml.
 rule:
   any:
     - pattern: Command::new($$$A)
-    - pattern: std::process::Command::new($$$A)
+    - { kind: call_expression, has: { field: function, regex: '::Command::new$' } }
+    - { kind: use_declaration, regex: 'process::(\{[^}]*\b)?Command\b' }

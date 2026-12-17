@@ -1,10 +1,11 @@
 # A test calls code as a library. It starts a process only when the process is what it tests: a daemon that exits with its parent, a CLI's exit code.
 # Code under test that is C is built by a `build.rs` with the `cc` crate and called from a Rust test; a TypeScript test of a Rust or C function
 # imports it (wasm, napi) or compares a committed golden, and never compiles and runs a binary (docs/TESTING.md "Tests call code as a library").
-# A TypeScript test file or a helper under `tests/` fails on an import of `node:child_process` or of the C harness
-# (`@digi/test-support` `c-harness`, which compiles with cc and runs a binary). A test of a daemon, the device or an emulator goes through the
+# A TypeScript test file or a helper under `tests/` fails on `node:child_process` or the C harness (`@digi/test-support` `c-harness`, which
+# compiles with cc and runs a binary) in each spelling: `import`, `export ... from`, `require()` and dynamic `import()` (the examples are
+# tools/lint/rule-tests/test-starts-no-process-test.yml). A test of a daemon, the device or an emulator goes through the
 # helpers of `@digi/test-support/device` (unit-tests-import-no-boot.yml). A `vi.mock('node:child_process')` is a fake, not a process, and stays.
-# `ignores` has two groups; the second only shrinks.
+# `ignores` has two groups; the second only shrinks (tools/lint/test-contract.mjs compares it with the rule file at the merge-base and fails on a file that is not there).
 id: test-starts-no-process
 language: TypeScript
 severity: error
@@ -81,4 +82,11 @@ ignores:
 rule:
   kind: string_fragment
   regex: '^(node:)?child_process$|(^|/)c-harness(\.ts)?$'
-  inside: { kind: import_statement, stopBy: end }
+  inside:
+    kind: string
+    inside:
+      any:
+        - kind: import_statement # import x from 'child_process'
+        - kind: export_statement # export { x } from 'child_process'
+        - { kind: arguments, inside: { pattern: require($_) } } # require('child_process')
+        - { kind: arguments, inside: { pattern: import($_) } } # await import('node:child_process')

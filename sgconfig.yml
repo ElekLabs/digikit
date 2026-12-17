@@ -1,5 +1,7 @@
 ruleDirs:
   - tools/lint/rules
+testConfigs:
+  - testDir: tools/lint/rule-tests
 languageGlobs:
   TypeScript:
     - "**/*.mjs"

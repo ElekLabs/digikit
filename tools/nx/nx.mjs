@@ -100,19 +100,48 @@ function targetsOf(args) {
   return [];
 }
 
-// The `nx show projects` query that lists the projects an `nx affected` run would run tasks for: the same selection flags and the
-// same targets (`--withTarget` takes the list), or undefined when the run is not an `affected` run.
+// The `nx show projects` query that lists the projects an `nx affected` run would run tasks for, or undefined. It answers only for an
+// argument list made entirely of the forms below, with at least one target; any other argument (an unknown flag, a stray value, `--`,
+// a flag without its value) is doubt, and the caller then takes the slot.
+//   one value, `--flag V` or `--flag=V`:  --base --head --exclude -p --projects -t --targets --target
+//   values up to the next flag:           --files A B ...
+//   switches:                             --uncommitted --untracked   (they change the selection: forwarded)
+//   no effect on the selection:           --skip-nx-cache, --output-style V or --output-style=V   (dropped)
+const SELECT = {
+  '--base': '--base',
+  '--head': '--head',
+  '--exclude': '--exclude',
+  '-p': '--projects',
+  '--projects': '--projects',
+};
+const TARGET = ['-t', '--targets', '--target'];
 export function affectedQuery(args) {
   if (args[0] !== 'affected') return undefined;
-  const select = ['--base', '--head', '--files', '--exclude', '-p', '--projects'];
-  const switches = ['--uncommitted', '--untracked'];
   const kept = [];
+  const targets = [];
   for (let i = 1; i < args.length; i++) {
-    const [name] = args[i].split('=');
-    if (switches.includes(args[i])) kept.push(args[i]);
-    else if (select.includes(name)) kept.push(...(args[i].includes('=') ? [args[i]] : [args[i], args[++i]]));
+    const [name, ...inline] = args[i].split('=');
+    const value = inline.length ? inline.join('=') : undefined;
+    const take = () => value ?? (args[i + 1] !== undefined && !args[i + 1].startsWith('-') ? args[++i] : undefined);
+    if (['--uncommitted', '--untracked'].includes(args[i])) kept.push(args[i]);
+    else if (args[i] === '--skip-nx-cache') continue;
+    else if (name === '--output-style') {
+      if (take() === undefined) return undefined;
+    } else if (name === '--files') {
+      const files = value !== undefined ? [value] : [];
+      while (value === undefined && args[i + 1] !== undefined && !args[i + 1].startsWith('-')) files.push(args[++i]);
+      if (!files.length) return undefined;
+      kept.push('--files', ...files);
+    } else if (Object.hasOwn(SELECT, name) || TARGET.includes(name)) {
+      // `--exclude` and `-p` values may start with `!` or `tag:`, never with `-`
+      const v = take();
+      if (!v) return undefined;
+      if (TARGET.includes(name)) targets.push(...v.split(',').filter(Boolean));
+      else kept.push(`${SELECT[name]}=${v}`);
+    } else return undefined;
   }
-  return ['show', 'projects', '--affected', '--json', `--withTarget=${targetsOf(args).join(',')}`, ...kept];
+  if (!targets.length) return undefined;
+  return ['show', 'projects', '--affected', '--json', `--withTarget=${targets.join(',')}`, ...kept];
 }
 
 // Whether an `affected` run has no task at all: no affected project has any of its targets. Only then is the heavy slot not worth

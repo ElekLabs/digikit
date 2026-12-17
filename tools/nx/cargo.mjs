@@ -377,10 +377,30 @@ const FIXTURE_SOURCE = {
   'dkrt-svc-shortcuts': fixture('shortcut-demo'),
 };
 
+// The variables the `cc` crate watches (`rerun-if-env-changed` of a build.rs that compiles C with it): the compiler, archiver and flags, for the host
+// triples we build on (both spellings of a triple, as the crate reads them). A crate with such a build.rs lists them as inputs.
+const CC_HOSTS = [
+  'aarch64-apple-darwin',
+  'x86_64-apple-darwin',
+  'x86_64-unknown-linux-gnu',
+  'aarch64-unknown-linux-gnu',
+];
+const CC_ENV = [
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].flatMap((v) => [
+    v,
+    ...CC_HOSTS.flatMap((t) => [`${v}_${t}`, `${v}_${t.replaceAll('-', '_')}`]),
+  ]),
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].map((v) => `HOST_${v}`),
+  'CRATE_CC_NO_DEFAULTS',
+  'CC_ENABLE_DEBUG_OUTPUT',
+  'CC_FORCE_DISABLE',
+  'MACOSX_DEPLOYMENT_TARGET',
+].map((env) => ({ env }));
+
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
-  coldfire: [],
+  coldfire: [{ env: 'CF_NATIVE_DIR' }], // build.rs: a directory with `kernels.rs` (its name is the input, not its content: a developer's knob)
   periph: [
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
@@ -411,6 +431,8 @@ export const HERMETIC = {
     ...FIXTURE_SOURCE['dkrt-svc-machines'],
     '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
     '{workspaceRoot}/tests/fixtures/records/lowered.golden',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas conformance: the case table and the contract text, `#[path]` and `include_str!`
+    '{workspaceRoot}/sdk/include/dk/platform/input_event.h', // input_event tests: the header against the Rust layout
   ],
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
@@ -426,7 +448,7 @@ export const HERMETIC = {
   'dkrt-abi': [],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
-  'dkrt-test-support': [],
+  'dkrt-test-support': CC_ENV,
   // build.rs compiles tests/c/*.c against these headers and sources.
   'dkui-host': [
     '{workspaceRoot}/sdk/include/**/*',
@@ -436,6 +458,7 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
     '{workspaceRoot}/ports/bindings/include/**/*',
     '{workspaceRoot}/sdk/tests/canvas/*', // canvas_conformance: the case table and the contract text, `include_str!`
+    ...CC_ENV,
   ],
   'sharc-fast-wasm': [],
   dkaudio: [],
@@ -602,16 +625,22 @@ const rustInputs = (workspaceRoot, upstream = true) => {
   return inputs;
 };
 
+// The environment variables a cached cargo target declares as inputs. `cargo-depfiles.mjs` fails a crate whose dep-info names another
+// variable (`env!`, `option_env!`) besides the ones cargo sets itself.
+export const ENV_INPUTS = [
+  'RUSTFLAGS',
+  'CARGO_ENCODED_RUSTFLAGS',
+  'CARGO_BUILD_TARGET',
+  'RUSTC_WRAPPER',
+  'RUSTC_WORKSPACE_WRAPPER',
+];
+
 // What a cargo build or test reads besides the sources: the compiler, the release profile and the flag variables.
 const rustEnvInputs = (rust) => [
   { runtime: `rustup run ${rust} rustc -vV` },
   { runtime: 'node tools/nx/cargo-profile-env.mjs' },
   '{workspaceRoot}/tools/nx/cargo-profile-env.mjs',
-  { env: 'RUSTFLAGS' },
-  { env: 'CARGO_ENCODED_RUSTFLAGS' },
-  { env: 'CARGO_BUILD_TARGET' },
-  { env: 'RUSTC_WRAPPER' },
-  { env: 'RUSTC_WORKSPACE_WRAPPER' },
+  ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
 export const createNodesV2 = [
@@ -642,13 +671,13 @@ export const createNodesV2 = [
               name,
               `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
-              }`,
+              } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
               HERMETIC[name],
             )
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
                 LIB_TESTS[name].inputs,
                 LIB_TESTS[name].env,
               )
