@@ -29,7 +29,23 @@ static const preset presets[] = {
     {"ACID FILTER", 76, 50, 100, 127},
     {"BUS GLUE", 20, 60, 40, 127},
     {"LO-FI", 24, 60, 60, 100},
-    {"WARMTH", 58, 80, 70, 127}};
+    {"WARMTH", 58, 80, 70, 127},
+    {"HIGH PASS ECHO", 34, 64, 60, 40},
+    {"MOD DELAY", 6, 48, 50, 40},
+    {"WASH", 40, 60, 60, 50},
+    {"GRAIN", 8, 40, 64, 100},
+    {"RING METAL", 14, 60, 64, 80},
+    {"TALK BOX", 16, 40, 64, 127},
+    {"OCTAVE DOWN", 18, 32, 127, 100},
+    {"DRIVE", 22, 70, 60, 127},
+    {"TELEPHONE", 88, 80, 50, 127},
+    {"STEP SHUFFLE", 46, 30, 64, 127},
+    {"JAG FILTER", 50, 64, 90, 127},
+    {"TOUCH WAH", 56, 40, 90, 127},
+    {"AUTO PAN", 66, 50, 100, 127},
+    {"MG FILTER", 70, 64, 80, 127},
+    {"THIN OUT", 80, 50, 40, 127},
+    {"XY FLANGER", 62, 64, 70, 60}};
 #define FFX_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 #define FFX_WORD_MIX 7
 static const char *preset_names[FFX_PRESETS];
