@@ -201,6 +201,14 @@
    "owner": "ts:packages/test-support",
    "purpose": "sharc or link: run every test session of the process in that DSP mode (the link memory equivalence proof)"
   },
+  "DIGI_PEER_FRAMES": {
+   "owner": "rust:packages/emulator/engine",
+   "purpose": "TRIAL: 1 keeps the audio frame clock with the mailbox responder of a peer-CPU device (Syntakt link mode)"
+  },
+  "DIGI_ST_RESPONDER": {
+   "owner": "ts:packages/test-support",
+   "purpose": "TRIAL: 1 loads a peer-CPU device with dsp:false (the mailbox responder); pair with DIGI_PEER_FRAMES=1"
+  },
   "DIGI_DSP_PEEK_LOG": {
    "owner": "ts:packages/test-support",
    "purpose": "Output file path: every dsp.peek and dsp.peek_word answer of a test session as JSON lines (the link memory equivalence proof)"
