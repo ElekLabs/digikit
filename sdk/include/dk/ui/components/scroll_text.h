@@ -7,7 +7,6 @@
    state, no macro. */
 #ifndef DK_UI_COMPONENTS_SCROLL_TEXT_H
 #define DK_UI_COMPONENTS_SCROLL_TEXT_H
-#include <string.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/scroll_text.h>
@@ -146,7 +145,9 @@ static inline void dk_scroll_text_advance_in(const dk_canvas *c, dk_font font, c
     }
     if (style->step_ms < 1)
         return;
-    len = text ? (int32_t)strlen(text) : 0;
+    len = 0;
+    while (text && text[len])
+        len++;
     fit = (int32_t)dk_scroll_text_fit_in(c, font, text, (int32_t)c->width);
     s->carry_ms += elapsed_ms < 0 ? 0 : elapsed_ms;
     while (s->carry_ms >= style->step_ms) {
