@@ -511,3 +511,73 @@ The core/ui view pool routes only digikit views (full pages and overlays opened 
 **The event.** `dk_input_event` maps one to one onto dkcontrols' `ControlEvent` and `EventFlags`: `kind` (key or encoder); `control`, a role and not a raw key id (the router maps device ids to roles from device data, finding 202 section 1; the encoder roles add the level encoder, which ui.h lacks today: it defines encoders A to H only); `flags` (u16), exactly the EventFlags bits (down, FUNC, double, repeat, tap, hold, long hold); `delta`, and `coarse`, the single pushed/coarse state (finding 201). `pressed` is removed because it duplicates the DOWN bit, a clean break while there are few users. The Rust types (repr(C)) own the layout, and a size and offset test checks the SDK header.
 
 **Planned implementation.** Owned by the shortcuts and key-handling session after the view pool moves to Rust, each step test-first: the turn rule (a full page takes every turn); keys with no logical name pass; a page with no handler passes keys by these rules; unused plain TRIG stops at the page; a page key closes a list page and reaches the stock page with both its press and its release. Then, in that session's step 3, mantra, project-manager and track-manager return 0 for the keys they do not use (today they return 1 for every key themselves).
+
+## 16. Focus (Em's decision, 2026-12-18)
+
+The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is drafted in `sdk/include/dk/ui/controls/focus.h` (not built, for review).
+
+**Vocabulary.**
+
+- **View**: one page or overlay of the view pool (`dk_ui_view_open`), the unit that has a focus chain.
+- **Component**: one interactive element of a view, one of the dkcontrols behaviours (`ListCursor`, `DialogResult`, `TextField`, `SidePanel`, `TrackToggle`, `CellPage`) as a `Component` variant. A view declares its components by adding them.
+- **Focus**: which one component of a view is offered input first. One component at a time; the first added has it; the module moves it (`set`, `next`, `previous`).
+- **Chord**: one key combination a component acts on (`Chord`, the `CHORDS` of its behaviour; a test per behaviour walks the key space so the list cannot drift).
+- **Scope**: only the shortcuts' word (section 15, "Order of handling"): focused component, then view, then global. This section does not use it for anything else.
+
+**Routing order** of every key and encoder event of a view, stopping at the first that takes it:
+
+1. The focused component's behaviour (`Focus::route`): it answers handled (with its action) or unhandled. Nothing focused is unhandled.
+2. The module's own handler (its `input` callback, after `route` returned unhandled).
+3. The view pool's stock defaults for the surface (section 15, key and turn routing table).
+
+The module never returns a key result for a component: handled keys never reach the pool, and what the component leaves goes down the chain. The module reads the returned action (`HandledBy(id, action)`) and acts on it.
+
+**Ownership.**
+
+| Piece | Owner |
+| --- | --- |
+| View pool, the stock defaults, the scope seam and the matcher's precedence | shortcuts session |
+| `Focus`, the behaviours, `CHORDS`, `focused_chords()`, the contract tests | design system |
+| Values the behaviours act on (a cell's value, a list's rows, the text kept by the module) | the module (the behaviour proposes, the module writes, and may refuse) |
+
+The code lives in the system package by default (flashed only if it must work without the card).
+
+**How a module uses it.**
+
+1. `init`: `Focus::new()` (C: `dk_focus_init`), a view with one component takes two lines: `Focus::single(Component::Cells(CellPage::new()))` and the route call below.
+2. Add components (`add`, at most `FOCUS_CAPACITY` = 8; a ninth fails with `FocusError::Full`, in C a fault).
+3. Set the focus when the view changes it (`set`, `next`, `previous`; wrapping).
+4. In the view's input callback: `focus.route(event, seed, cells)`. `HandledBy(id, action)`: act on `action`; `Unhandled`: the module's own handling, and return 0 for what it does not use so the pool continues.
+5. From the view's tick: `focus.tick(elapsed_ms)`. Time reaches components only this way; no component reads a clock.
+
+**What the provider needs from core/ui (for the shortcuts session to review).** The focused component and its chords, per view, so the scope seam can leave them to the component: `dk_focus_focused` (the component id, kind) and `dk_focus_chord_count` plus `dk_focus_chord` (control role, set bits, clear bits). The view pool reports the focused component's chords as the innermost scope; the matcher's precedence stays one rule in the matcher. The `dk_input_event` needs the `flags` word (section 15, "The event") before the glue can build a `ControlEvent`. Chords are static per component kind; a few act only in a state (`ListCursor`: YES and the level push only on a list with rows; `CellPage`: LEFT and RIGHT only with more than one page), the existing convention.
+
+### The parameter page component (`CellPage`)
+
+First user: mantra's knob page. Contract and the test that proves each item (`cell_page/tests.rs`):
+
+1. **Encoders to cells.** A to D turn cells 0 to 3 of the shown page; E to H and an encoder with no cell are consumed. The cells are read per event through the `Cells` view (count, and per cell kind, value and curve); nothing is copied, so the count and kinds may change while the page is open. Tests: `encoders_a_to_d_*`, `encoders_without_a_cell_*`.
+2. **Values.** A number `min ..= max` (read per event, so `max` may change per frame) or a choice of 2 to 16 labels. The caller owns the value: the action is `Changed { cell, value }`, the module writes it and may refuse; the next event starts from what the view then shows. Test: `the_behaviour_stores_no_value_*`.
+3. **Feel.** The caller supplies each cell's `TurnCurve` (stock feel by role, finding 201, resolved by the module's role as `machines` does). The existing model gives one step per detent for a curve with no velocity gain (`accel` 0) and one count a step, and a stepper for a curve of several counts a step; coarse when pushed. The stock roles (`encoder`, `fader`, `pan`, `onoff`, `play`, `tune`, `slot`) have no small-integer role and no multi-detent choice role, so I added two digikit defaults, `TurnCurve::detent()` (1 count a step, 4 pushed, no ratchet, no lockout) and `TurnCurve::choice(counts)` (the same step pushed or not). **[O]**: whether the stock choice rows step every 3 detents (class D) is not checked here, and the two defaults need to enter the device role table before a device proves the feel. Tests: `a_small_range_*`, `a_choice_steps_*`, `a_pushed_turn_is_coarse`.
+4. **Value peek.** The cell turned last shows its value instead of its label. The behaviour owns when it ends: `tick(elapsed_ms)` runs the knob motion's settle steps, and the peek ends when the turning-ended countdown of that cell's motion ends (`VALUE_PEEK_MS`, 4 s: the countdown of finding 201, a digikit default; the stock peek time is **[O]**). A turn of another cell moves the peek; a page change ends it. Tests: `the_cell_turned_last_*`, `a_turn_of_another_cell_*`, `a_page_change_ends_the_peek_*`.
+5. **Pages.** More cells than fit make pages of four, moved with LEFT and RIGHT (not the PAGE key); at the ends they are consumed; with one page they are unhandled (the module's). Fewer cells pull the page back. Tests: `left_and_right_move_*`, `one_page_leaves_*`.
+6. **PAGE** is unhandled by the component. Requirement for the shortcuts session (section 15, the open "PAGE, PTN and SONG" item): the view pool must pass PAGE (press and release) to the firmware from a page with this component. Test: `yes_no_and_page_are_the_modules_*`.
+7. **Parameter page keys** (key group `page`) are an explicit option: `CellPage::new()` leaves them unhandled, so the pool closes the page and passes the key on (mantra's choice); `CellPage::with_page_keys(own)` handles its own key as `PagePeek` does (a tap cycles, the hold peeks, finding 202) and the other page keys stay unhandled. Test: `with_page_keys_*`.
+8. **YES and NO** are unhandled (the module's).
+9. **Setup** is two lines (`Focus::single(Component::Cells(CellPage::new()))`, then `route` in the input callback), test `a_single_cell_page_is_two_lines`.
+
+### Where component code lives (Em, 2026-12-18, option c)
+
+Constants, metrics and small pure layout helpers stay inline in the SDK headers. Anything that draws a component or holds behaviour (the parameter page, the browser list with its selection block, row columns, scroll text, the track grid, later the waveform, and the dkcontrols behaviours behind `dk_focus`) lives once in the system package and is called through SDK imports with the same function names:
+
+- The headers keep the style, the metrics, the docs and the declaration (`sdk/decl`). Host stories compile the same `.c`, so the goldens stay identical.
+- A style struct that crosses the boundary gets the size and version discipline of the glue template (`size` and `version` first, checked on every call). A module that calls a moved component gains a runtime version floor.
+- A layer rule forbids flashed code from including a moved component, so safe mode and a core-only boot do not depend on the package.
+- Rollout: step 1 is the parameter page (proves the pattern; `dk_focus_add_cells`, `dk_focus_route` and the page's draw are package-side imports from the start); step 2 is the rest.
+- Proof is host-first (pixel-identical stories, the canvas contract, import checks, the layer rule), then device runs picked from the coverage map: the design-stories viewers on DT2, DN2 and Syntakt, the tests that ran the moved code, and a boot check.
+
+Not done in this step: the move itself. The `dk_focus` draft in `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
+
+**Out of scope now.** Nested focus (a component inside a component), mouse and touch, a focus ring drawn by the system (the module draws focus state itself), and several components handling events at once: only the focused one is offered an event, so a page that wants a cells component and, say, a list live together moves the focus between them.
+
+**Open questions.** For the shortcuts session: the pool's treatment of PAGE (item 6) and the `flags` word. For mantra: whether a page with cells and a list wants focus moved by a key (which?) or a fixed pair; the role names for the two new feels.
