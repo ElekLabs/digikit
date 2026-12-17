@@ -55,6 +55,7 @@ export function parseDocComment(raw: string): DocComment {
     notes: [],
     see: [],
     examples: [],
+    images: [],
   };
   if (out.style === 'plain') {
     out.description = plainText(raw);
@@ -91,6 +92,13 @@ export function parseDocComment(raw: string): DocComment {
         break;
       case 'endcode':
         break;
+      case 'image': {
+        // Doxygen: `@image <format> <file> ["caption"]`; the file is a story name here, the only format html.
+        const m = /^html\s+(\S+)(?:\s+"([^"]*)")?\s*$/.exec(text);
+        if (!m?.[1]) throw new Error(`@image: expected \`@image html <story-name> "caption"\`, got "${text}"`);
+        out.images.push({ story: m[1], caption: m[2] });
+        break;
+      }
       case 'note':
       case 'remark':
         out.notes.push(text);

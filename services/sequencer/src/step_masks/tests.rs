@@ -150,3 +150,154 @@ fn each_mask_keeps_the_count_it_was_published_with() {
     assert!(t.admits(0, 24, 3));
     assert!(!t.admits(0, 41, 3));
 }
+
+#[test]
+fn rests_reads_the_mask_in_force_without_changing_anything() {
+    let mut t = Table::new();
+    assert!(!t.rests(0, 5, 1), "no mask: nothing rests");
+    t.publish(0, 1, mask(&[0, 4]), 0);
+    assert!(
+        t.rests(0, 5, 1),
+        "the mask tagged for this pass rules it before any trig took it in force"
+    );
+    assert!(!t.rests(0, 4, 1));
+    assert!(t.pending[0].held, "reading left the mask waiting");
+    assert!(!t.in_force[0].held);
+    assert_eq!(
+        played(&mut t, 0, 1),
+        [0, 4],
+        "admits still takes it in force"
+    );
+    assert!(t.rests(0, 5, 1));
+    assert!(t.rests(0, 5, 2), "it stays in force into the next pass");
+    assert_eq!(t.late[0], 0);
+}
+
+#[test]
+fn a_mask_for_a_pass_to_come_does_not_rest_the_pass_playing_now() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[0]), 0);
+    assert_eq!(played(&mut t, 0, 1), [0]);
+    // the module heard pass 1 and published pass 2: the mask in force still rules pass 1
+    t.publish(0, 2, mask(&[7]), 0);
+    assert!(!t.rests(0, 0, 1), "step 0 plays in pass 1");
+    assert!(
+        t.rests(0, 7, 1),
+        "step 7 is rested by the mask of pass 1, not shown as played by the waiting one"
+    );
+    assert!(!t.rests(0, 7, 2), "pass 2 reads the waiting mask");
+    assert!(t.rests(0, 0, 2));
+}
+
+#[test]
+fn a_late_mask_does_not_rest_and_is_not_counted_by_the_read() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[0]), 0);
+    assert_eq!(played(&mut t, 0, 1), [0]);
+    t.publish(0, 2, mask(&[5]), 0);
+    // pass 3 runs: the mask of 2 is late, the one of 1 stays
+    assert!(t.rests(0, 5, 3), "the mask in force rules pass 3");
+    assert!(!t.rests(0, 0, 3));
+    assert_eq!(t.late[0], 0, "only admits counts a late mask");
+}
+
+#[test]
+fn rests_follows_the_list_count_like_admits() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[8]), 32);
+    assert!(!t.rests(0, 40, 1));
+    assert!(t.rests(0, 41, 1));
+}
+
+#[test]
+fn a_released_track_and_a_track_outside_the_table_rest_nothing() {
+    let mut t = Table::new();
+    t.publish(3, 1, mask(&[0]), 0);
+    assert!(t.rests(3, 1, 1));
+    t.clear(3);
+    assert!(!t.rests(3, 1, 1), "released");
+    assert!(!t.rests(99, 1, 1), "outside the table");
+}
+
+#[test]
+fn a_mask_published_for_pass_zero_is_kept_apart_and_every_start_plays_it() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[3]), 0);
+    t.publish(0, 0, mask(&[0, 4]), 0);
+    assert!(t.pending[0].held, "the mask of pass 1 still waits");
+    assert_eq!(t.pending[0].pass, 1);
+    assert_eq!(played(&mut t, 0, 0), [0, 4]);
+    // the pass counter starts over at the next PLAY: pass 0 again, the same mask
+    assert_eq!(played(&mut t, 0, 0), [0, 4], "not used up");
+    assert_eq!(played(&mut t, 0, 1), [3], "pass 1 plays its own mask");
+    assert_eq!(
+        played(&mut t, 0, 0),
+        [0, 4],
+        "and the next start plays it again"
+    );
+}
+
+#[test]
+fn a_mask_in_force_from_an_earlier_run_is_not_played_at_pass_zero() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[7]), 0);
+    assert_eq!(played(&mut t, 0, 1), [7]);
+    // the run ends; the counter starts over and no mask for pass 0 was published
+    assert_eq!(
+        played(&mut t, 0, 0).len(),
+        16,
+        "pass 0 with no first mask plays as programmed"
+    );
+    assert!(!t.rests(0, 9, 0), "and rests nothing");
+    t.publish(0, 0, mask(&[2]), 0);
+    assert_eq!(played(&mut t, 0, 0), [2]);
+    assert!(t.rests(0, 7, 0));
+    assert!(!t.rests(0, 2, 0));
+}
+
+#[test]
+fn the_first_mask_is_replaced_by_an_edit_and_gone_when_the_track_is_released() {
+    let mut t = Table::new();
+    t.publish(0, 0, mask(&[1]), 0);
+    t.publish(0, 0, mask(&[2, 3]), 0);
+    assert_eq!(played(&mut t, 0, 0), [2, 3], "the edit replaced it");
+    t.clear(0);
+    assert_eq!(played(&mut t, 0, 0).len(), 16, "released: all trigs play");
+    t.publish(1, 0, mask(&[1]), 0);
+    t = Table::new();
+    assert_eq!(played(&mut t, 1, 0).len(), 16, "a service restart drops it");
+}
+
+#[test]
+fn the_first_pass_mask_is_in_force_for_a_late_second_mask() {
+    let mut t = Table::new();
+    t.publish(0, 0, mask(&[6]), 0);
+    assert_eq!(played(&mut t, 0, 0), [6]);
+    // no mask arrived for pass 1: the one that played pass 0 stays
+    assert_eq!(played(&mut t, 0, 1), [6]);
+}
+
+#[test]
+fn the_first_mask_follows_the_list_count_like_the_others() {
+    let mut t = Table::new();
+    t.publish(0, 0, mask(&[8]), 32);
+    assert!(!t.rests(0, 40, 0));
+    assert!(t.rests(0, 41, 0));
+}
+
+#[test]
+fn rests_stopped_shows_the_first_mask_and_nothing_without_one() {
+    let mut t = Table::new();
+    t.publish(0, 1, mask(&[0]), 0);
+    assert_eq!(played(&mut t, 0, 1), [0]);
+    assert!(
+        !t.rests_stopped(0, 5),
+        "no first mask: the next start plays as programmed, whatever pass last played"
+    );
+    t.publish(0, 0, mask(&[5]), 0);
+    assert!(
+        !t.rests_stopped(0, 5),
+        "the first mask rules a stopped track"
+    );
+    assert!(t.rests_stopped(0, 0));
+}

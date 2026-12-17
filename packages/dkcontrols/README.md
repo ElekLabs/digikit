@@ -15,6 +15,7 @@ How a knob turns, and the interaction layer on the stock key events. Pure `no_st
 | `src/page_peek.rs` | `PagePeek` -> `PeekAction` |
 | `src/text_field.rs`, `char_set.rs` | `TextField<N>` -> `TextAction`; the stock character set A |
 | `src/side_panel.rs` | `SidePanel` -> `PanelAction`, `PanelSide` |
+| `src/track_toggle.rs` | `TrackToggle` -> `ToggleAction`: the TRIG keys and the page of a track toggle grid (finding 211) |
 
 Values are the knob's raw words (unit times 256), signed halfwords.
 
@@ -36,4 +37,5 @@ Each is `(caller-owned state, event) -> action`; none reads a clock. Stock facts
 - **DialogResult** (202 section 3). Confirm: YES tap `Steps(Close, Confirmed(true))`, NO tap `Steps(Close, Confirmed(false))`, TRIG passes only with the ctor flag, all else swallowed. Choice: first press only (repeats swallowed), clamped, UP/DOWN or LEFT/RIGHT by flag; YES or level push tap `Steps(Chosen(i), Close)` (callback before close, opposite to Confirm); NO tap `Steps(Close, None)`; FUNC events are `Unhandled` (the view default). Message, popup and progress windows stay firmware.
 - **PagePeek** (202 section 5). A first press of the page's own key arms (any other page key's first press disarms); a tap release of the own key with no peek is `NextPage`; the first repeat (200 ms) is `PeekStart`, not the hold flag (533 ms); the release after a peek is `PeekEnd`, never a page change. The page-group test is **[O]**.
 - **TextField** (202 section 4). UP +1 / DOWN -1 over set A with wrap, on any down; LEFT/RIGHT clamp to `0 ..= min(len, N-1)`; YES tap trims and finishes (`call_done` when non-empty or allowed); NO tap cancels; FUNC + YES tap inserts a blank; FUNC + NO on any down deletes; SETTINGS tap makes a random name from the caller's seed (the stock word table is **[O]**, the words here are ours); FUNC down is `OpenPicker`. The order of set A follows the finding's text, not a dump of the table **[O]**; the data knob picking characters is **[O]**.
+- **TrackToggle** (210). A TRIG key on a first press (down, not a repeat, FUNC ignored) is `Toggle(page * 16 + key)`; UP and DOWN on any down change the page and clamp at the ends (`Consumed` there). The on and off state of the cells is the caller's; the screen is `dk_track_grid_draw` (`sdk/include/dk/ui/components/track_grid.h`).
 - **SidePanel** (204). Per-instance `has_left` / `has_right`. LEFT at the main list opens the left panel, RIGHT the right panel (never gated on a checked row); the opposite arrow returns; LEFT in the left panel (RIGHT in the right) does nothing; NO on a tap steps panel to main and main to `Close`. The bank overlay's LEFT/RIGHT is the owner's.

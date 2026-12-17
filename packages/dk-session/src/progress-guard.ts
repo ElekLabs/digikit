@@ -1,5 +1,6 @@
 // The one rule for a long emulator rpc (`step`, `run_until`): it fails when the emulator makes no progress, never because it took long.
-import { emulatedMsOf, type EmuStatus } from './emu-clock.ts';
+import { emulatedMsOf } from './emulated-ms.ts';
+import type { EmuStatus } from './emu-clock.ts';
 import { StallCounter, unansweredLimit } from './stall-counter.ts';
 
 /** Wall ms between status readings while `run` is in flight (pacing of a reading that only observes progress, not a limit). */

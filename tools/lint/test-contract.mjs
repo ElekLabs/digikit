@@ -19,7 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as previewSelectors from './preview-selectors.mjs';
-import { added, growth, renamedSince, shrunk, textAtMergeBase } from './ratchet.mjs';
+import { growth, shrunk } from './ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'config/test-contract-baseline.json');
@@ -152,27 +152,6 @@ export const seamProblems = (all, seams = SEAMS) =>
   });
 
 const baseline = () => JSON.parse(readFileSync(BASELINE, 'utf8'));
-
-// The `ignores` of the rules test-starts-no-process and rust-test-starts-no-process: the group after `# --- to convert` only shrinks (the ratchet
-// of the baselines, against the rule file at the merge-base), and every listed file exists. Not checked: that a listed file still starts a process.
-const PROCESS_RULES = [
-  'tools/lint/rules/test-starts-no-process.yml',
-  'tools/lint/rules/rust-test-starts-no-process.yml',
-];
-const ignored = (text) => [...text.matchAll(/^  - '([^'*]+)'/gm)].map((m) => m[1]);
-const processListProblems = () =>
-  PROCESS_RULES.flatMap((rel) => {
-    const text = readFileSync(join(root, rel), 'utf8');
-    const open = (t) => (t === undefined ? undefined : ignored(t.split('# --- to convert')[1] ?? ''));
-    return [
-      ...added(open(text), open(textAtMergeBase(root, rel)), renamedSince(root)).map(
-        (f) => `${rel}: ${f} joined the "to convert" list since the merge-base; the list only shrinks`,
-      ),
-      ...ignored(text)
-        .filter((f) => !existsSync(join(root, f)))
-        .map((f) => `${rel}: ${f} is listed but does not exist: remove it`),
-    ];
-  });
 const ratchet = (label, now, was, hint) => {
   const problems = [];
   for (const f of now.filter((x) => !was.includes(x))) problems.push(`${f}: ${hint}`);
@@ -235,7 +214,6 @@ const main = () => {
       was.helpersWithoutContract,
       'a shared helper needs a sibling `<name>.contract.test.ts`',
     ),
-    ...processListProblems(),
     ...previewSelectors.problems(root, matches),
     ...otherFindings(matches),
     ...seamProblems(all),

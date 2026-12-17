@@ -5,9 +5,9 @@
 
    The components fill the box they are given. A cell (`dk_param_cell_draw`) is drawn in its own box, the stock cell of 25 x 25 pixels (finding 188, 189): the knob box of
    `style->knob_h` rows at the top, centred across the box, and the label (or value) text from row `style->text_y`, centred and cut to the whole characters that fit the box width. A
-   row (`dk_param_row_draw`) lays its cells out in the box with the knob grid of the layout tier (`dk_layout_knob_cell`, <dk/ui/layout/knob_grid.h>: a pitch of 26 pixels), one row; a
-   grid of several rows is drawn cell by cell in the boxes of `dk_layout_knob_grid`. Whatever lies outside a box is cut by it.
-   - The knob picture is the cell's glyph (`dk_canvas.glyph`, frame from `dk_glyph_frame_at` over value, min and max). A cell with no glyph shows the default knob: the `knob` glyph
+   row (`dk_param_row_draw`) lays its cells out in the box with the knob grid of the layout tier (`dk_knob_grid`, <dk/ui/layout/knob_grid.h>: a pitch of 26 pixels), one row; a
+   grid of several rows is drawn cell by cell in the boxes of `dk_layout_grid`. Whatever lies outside a box is cut by it.
+   - The knob picture is the cell's own `picture` function when it has one (a slot, a zoom or a choice icon), else the cell's glyph (`dk_canvas.glyph`, frame from `dk_glyph_frame_at` over value, min and max). A cell with no glyph shows the default knob: the `knob` glyph
      the caller passes (a module names `&dk_glyph_widget_knob`, so the knob is linked into the modules that use it and into no other), drawn by `dk_encoder_draw` at the cell's
      value mapped to 0..127. With no `knob` either, only the text.
    - A selected cell is inverted as a whole (the stock highlight): the cell is drawn first, the inversion last. */
@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/knob_grid.h>
+#include <dk/ui/widgets/dotted_frame.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/knob_grid.h>
 #include <dk/ui/widgets/encoder.h>
@@ -40,6 +41,16 @@ static inline dk_param_row_style dk_param_row_style_stock(void)
     return s;
 }
 
+/**
+ * What a cell shows. The stock cell has these states (finding 203 section 7: an unavailable cell blits the "off" bitmap, a padlock; an empty cell the empty bitmap, a dotted
+ * outline). Both pictures are drawn here from the measured shapes (finding 203 section 7 [D], DT2 1.17, DN2 1.12 and, for the outline, ST 1.42).
+ */
+typedef enum dk_param_cell_state {
+    DK_CELL_NORMAL = 0,  /**< the knob picture and the label */
+    DK_CELL_UNAVAILABLE, /**< no knob, a padlock in its place; the label stays */
+    DK_CELL_EMPTY        /**< the placeholder of a cell with no parameter; nothing else is drawn */
+} dk_param_cell_state;
+
 /** One cell of a row: what the caller shows for one encoder. */
 typedef struct dk_param_cell dk_param_cell;
 struct dk_param_cell {
@@ -50,6 +61,12 @@ struct dk_param_cell {
     int32_t value;         /* in the units of the range */
     int32_t min, max;      /* the range of this draw; max <= min counts as a range of one step */
     uint32_t selected;     /* nonzero: the cell is highlighted and shows value_text */
+    dk_param_cell_state state; /* DK_CELL_NORMAL (0) unless the cell is unavailable or empty */
+    /* A picture of the caller's own in place of the glyph and the default knob: the widgets that are no value glyph. Its users are the slot, choice and zoom cells (the demo machine's
+       sample slot, wave choice and zoom; the demo effect's mode choice); the planned consumer is the machine pages the machines service generates (design-system phase 5).
+       Called with the cell's knob box and `picture_arg`; NULL for none. */
+    void (*picture)(const dk_canvas *box, const void *arg);
+    const void *picture_arg;
 };
 
 /**
@@ -74,9 +91,34 @@ static inline void dk_param_text(const dk_canvas *c, int32_t y, const char *text
     c->text(c, ((int32_t)c->width - w) / 2, y, cut);
 }
 
+/* The stock empty cell: the dotted outline (<dk/ui/widgets/dotted_frame.h>) of the knob box, 17 x 17 pixels at DK_PARAM_KNOB_X (finding 203 section 7: measured on DT2 1.17, DN2 1.12 and
+   ST 1.42 [D]). */
+static inline void dk_param_empty_draw(const dk_canvas *c, int32_t knob_h)
+{
+    dk_dotted_frame_draw(c, DK_PARAM_KNOB_X, 0, DK_PARAM_KNOB_W, knob_h);
+}
+
+/* The stock "off" picture of an unavailable cell: a padlock 9 pixels wide and 10 rows high, 3 rows below the top of the knob box and centred in it (finding 203 section 7 [D], measured
+   on DT2 1.17 and DN2 1.12, the same on both). The shackle is 5 pixels on its top row and 1 pixel at each side on the 3 rows under it (the corners clear); the body is 9 x 6 with a
+   one-pixel keyhole in two rows. A fixed picture: it does not follow `knob_h`. */
+static inline void dk_param_off_draw(const dk_canvas *c)
+{
+    int32_t x = DK_PARAM_KNOB_X + (DK_PARAM_KNOB_W - 9) / 2, y = 3;
+    if (!c->fill_rect)
+        return;
+    c->fill_rect(c, x + 2, y, x + 6, y, 1);
+    c->fill_rect(c, x + 1, y + 1, x + 1, y + 3, 1);
+    c->fill_rect(c, x + 7, y + 1, x + 7, y + 3, 1);
+    c->fill_rect(c, x, y + 4, x + 8, y + 4, 1);
+    c->fill_rect(c, x, y + 5, x, y + 8, 1);
+    c->fill_rect(c, x + 8, y + 5, x + 8, y + 8, 1);
+    c->fill_rect(c, x, y + 9, x + 8, y + 9, 1);
+    c->fill_rect(c, x + 4, y + 6, x + 4, y + 7, 1);
+}
+
 /**
  * One cell, drawn in `c`, which is its box.
- * @param c the cell's box (a cell of `dk_layout_knob_grid`)
+ * @param c the cell's box (a cell of `dk_layout_grid` over `dk_knob_grid`)
  * @param cell what to show; NULL draws nothing
  * @param knob the default knob of a cell with no glyph, or NULL for none
  * @param style the measurements; NULL for the stock style
@@ -93,7 +135,15 @@ static inline void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *c
         style = &stock;
     }
     picture = dk_canvas_sub(c, 0, 0, (int32_t)c->width, style->knob_h);
-    if (cell->glyph && c->glyph) {
+    if (cell->state == DK_CELL_EMPTY) {
+        dk_param_empty_draw(c, style->knob_h);
+        return;
+    }
+    if (cell->state == DK_CELL_UNAVAILABLE) {
+        dk_param_off_draw(c);
+    } else if (cell->picture) {
+        cell->picture(&picture.canvas, cell->picture_arg);
+    } else if (cell->glyph && c->glyph) {
         const dk_glyph *g = cell->glyph;
         c->glyph(c, g, dk_glyph_frame_at(g, cell->value, cell->min, cell->max),
                  ((int32_t)c->width - (int32_t)g->w) / 2, (style->knob_h - (int32_t)g->h) / 2);
@@ -125,8 +175,9 @@ static inline void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *c
 static inline void dk_param_row_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t n,
                                      const dk_glyph *knob, const dk_param_row_style *style)
 {
+    const dk_grid grid = dk_knob_grid(0);
     for (uint32_t k = 0; k < n; k++) {
-        dk_sub_canvas cell = dk_layout_knob_cell(c, 0, k);
+        dk_sub_canvas cell = dk_layout_grid_cell(c, &grid, k);
         dk_param_cell_draw(&cell.canvas, &cells[k], knob, style);
     }
 }

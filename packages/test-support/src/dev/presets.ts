@@ -1,5 +1,5 @@
 import { closureOf, type ModuleManifest } from '../emulator/module-manifests.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { BASE_PATCH_SET, type DevRequest } from './request.ts';
 
 /** A named view of the device: what to load, the keys that open it and the frame to take. */

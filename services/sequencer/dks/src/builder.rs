@@ -273,4 +273,4 @@ const _: api::DkSequencerOnPassFn = dk_sequencer_on_pass;
 const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

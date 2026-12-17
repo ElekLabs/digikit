@@ -4,8 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDevices } from '@digi/devices/node';
 import { acceptancePortFiles } from '@digi/devices/ports';
-import { cardCacheRoot, repoRoot, type Device } from '../index.ts';
-import { plusdriveBinary } from './card-store.ts';
+import { cardCacheRoot } from '../session-policy.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
+import { plusdriveBinary } from './plusdrive-binary.ts';
 import { systemPackageFile } from './system-package.ts';
 
 /**

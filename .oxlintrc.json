@@ -22,6 +22,7 @@
     "typescript/no-explicit-any": "error",
     "typescript/no-unnecessary-type-assertion": "error",
     "import/no-duplicates": "error",
+    "import/no-cycle": "error",
     "typescript/prefer-optional-chain": "error",
     "typescript/prefer-includes": "error",
     "eslint/no-useless-concat": "error",

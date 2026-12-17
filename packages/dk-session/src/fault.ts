@@ -1,7 +1,8 @@
 // The fault record the runtime keeps on the card as the settings key `dk/fault` (core/runtime sdk `fault.rs`): reading the settings record over
 // SETTINGS, decoding the 40 bytes, and the ABOUT rows of the menu. The same rows are in `dkrt_sdk::fault::rows` and `tools/device/dklog.py`.
 import { CMD, READ_MAX } from './gen_proto.ts';
-import { deviceError, DkError, type DkSession } from './dkupload-core.ts';
+import type { DkSession } from './dkupload-core.ts';
+import { deviceError, DkError } from './dk-error.ts';
 
 /** The settings key of the last fault. */
 export const FAULT_KEY = 'dk/fault';

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { requireDeclared } from './declared-artifacts.ts';
 import { FIRMWARE } from '../emulator/devices.ts';
 import { DSP_MODE_FACTS, isEmulatorDsp } from '../emulator/dsp-mode.ts';

@@ -82,7 +82,7 @@ impl<P: PassCounters, T: TracksFacet> Sequencer<P, T> {
         })
     }
 
-    /// `consumer` publishes the step `mask` of `track` for pass `pass`. `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
+    /// `consumer` publishes the step `mask` of `track` for pass `pass`; pass 0 is the first pass of every start, kept until replaced or released (`StepMasks::publish`). `E_RANGE` for a track the device lacks, `E_CLAIMED` when `consumer` does not own `track`.
     pub fn shape_mask<C: CoreApi, F: PatternFields>(
         &mut self,
         core: &C,

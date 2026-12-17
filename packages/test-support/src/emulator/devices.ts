@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
-import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../index.ts';
+import { cardCacheRoot } from '../session-policy.ts';
+import { hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../firmware-inputs.ts';
 import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 import type { DspMode } from '../session-policy.ts';

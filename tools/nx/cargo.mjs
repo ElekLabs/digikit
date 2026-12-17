@@ -377,8 +377,7 @@ const FIXTURE_SOURCE = {
   'dkrt-svc-shortcuts': fixture('shortcut-demo'),
 };
 
-// The variables the `cc` crate watches (`rerun-if-env-changed` of a build.rs that compiles C with it): the compiler, archiver and flags, for the host
-// triples we build on (both spellings of a triple, as the crate reads them). A crate with such a build.rs lists them as inputs.
+// The variables a build.rs with the `cc` crate watches, for the hosts we build on.
 const CC_HOSTS = [
   'aarch64-apple-darwin',
   'x86_64-apple-darwin',
@@ -400,7 +399,7 @@ const CC_ENV = [
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
-  coldfire: [{ env: 'CF_NATIVE_DIR' }], // build.rs: a directory with `kernels.rs` (its name is the input, not its content: a developer's knob)
+  coldfire: [{ env: 'CF_NATIVE_DIR' }], // build.rs: a developer's kernels directory
   periph: [
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
@@ -625,8 +624,7 @@ const rustInputs = (workspaceRoot, upstream = true) => {
   return inputs;
 };
 
-// The HERMETIC crates whose clippy build does not complete today (a lint that denies by default, counted in their baseline, stops cargo before the
-// test units are built), so their dep-info is partial: their `rust-clippy` stays uncached, with the reason. A fix of the lint takes the crate out.
+// HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
 export const CLIPPY_INCOMPLETE = {
   'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
   'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
@@ -637,20 +635,17 @@ export const CLIPPY_INCOMPLETE = {
 /** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
 export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
 
-// The declared reads (extra files and env inputs) of a cached crate: its own entry and those of its path dependencies, transitively. It is the
-// one set both the key of the cached targets and the check of `cargo-depfiles.mjs` use: the crate is compiled against its dependencies, so a
-// file one of them includes (`include_str!`) or a variable it reads is part of the crate's result.
+// The extra files and variables of a cached crate and of its path dependencies: one set for the cache key and for cargo-depfiles.mjs.
 export const declaredReads = (workspaceRoot, crateRoot, name) => {
   const own = (n) => HERMETIC[n] ?? LIB_TESTS[n]?.inputs ?? [];
-  // a dependency's `!` exclusions are for its own globs: left out, so its files are never dropped from the key (it can only get wider)
+  // a dependency's `!` exclusions apply to its own globs only
   const dependencies = pathDepNames(workspaceRoot, crateRoot)
     .flatMap(own)
     .filter((e) => typeof e !== 'string' || !e.startsWith('!'));
   return [...new Set([...own(name), ...dependencies])];
 };
 
-// The environment variables a cached cargo target declares as inputs. `cargo-depfiles.mjs` fails a crate whose dep-info names another
-// variable (`env!`, `option_env!`) besides the ones cargo sets itself.
+// The variables every cached cargo target declares.
 export const ENV_INPUTS = [
   'RUSTFLAGS',
   'CARGO_ENCODED_RUSTFLAGS',
@@ -759,14 +754,8 @@ export const createNodesV2 = [
       // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
       // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
       // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too.
-      // Cached for the HERMETIC crates, whose reads `cargo-depfiles.mjs` checks (it covers the clippy units too): the inputs are those of
-      // their cached tests plus clippy's own (the crate's own baseline entry, never the whole file, and tools/nx/clippy.mjs). A clean or
-      // below-baseline run is the cached result; a run above the baseline fails and is never stored.
-      // Uncached, because nothing checks the files they read through `include_str!` and build.rs at run time: the crates that read
-      // firmware, the generated core or out/ data (LINKS_GEN, COMPILE_SOURCE, ARTIFACT_TESTS), the LIB_TESTS crates (their library
-      // tests are cached, the rest of the crate is not hermetic) and the standalone crates. Cargo keeps its own check cache in the
-      // target dir. The crates that link the generated core and the desktop (system GUI libraries) carry the tag `rust-local`: CI has
-      // neither (gate.mjs).
+      // Cached for the HERMETIC crates: cargo-depfiles.mjs proves their reads. The others read firmware, the generated core or out/ data at
+      // run time. The crates that link the generated core and the desktop carry the tag `rust-local`: CI has neither (gate.mjs).
       const rustClippy = (name) => ({
         executor: 'nx:run-commands',
         cache: clippyCached(name),

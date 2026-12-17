@@ -144,9 +144,7 @@ export function affectedQuery(args) {
   return ['show', 'projects', '--affected', '--json', `--withTarget=${targets.join(',')}`, ...kept];
 }
 
-// Whether an `affected` run has no task at all: no affected project has any of its targets. Only then is the heavy slot not worth
-// waiting for (a run once queued 536 s for the machine and then had nothing to run). The query builds the project graph, which takes
-// a few seconds (about 4 s of CPU); a query that fails or prints something else counts as "tasks to run", so the slot is taken.
+// Whether an `affected` run has no task, so that it need not wait for the heavy slot. Any doubt or a failed query counts as "has tasks".
 export function nothingAffected(args, run) {
   const query = affectedQuery(args);
   if (!query) return false;

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { registry } from '@digi/devices/node';
 import { moduleManifests, type ModuleManifest } from '../emulator/module-manifests.ts';
 import { FIRMWARE } from '../emulator/devices.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { parseDevArgs, USAGE, type DevArgs } from './args.ts';
 import { realIo } from './io.ts';
 import { stopKept } from './kept.ts';

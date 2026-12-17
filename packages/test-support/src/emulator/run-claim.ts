@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { snapshotCapBytes } from '../index.ts';
+import { snapshotCapBytes } from '../emulator-config.ts';
 
 /**
  * Persistent run dirs of the device fixtures. A dir is claimed with a pid lock file (`<dir>.lock`) while a daemon runs in it. What the

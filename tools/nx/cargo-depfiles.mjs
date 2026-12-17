@@ -1,17 +1,10 @@
-// Proves that a cached cargo result is complete: every file and environment variable cargo read to build a crate is an input of its target.
-// The cached targets run it after their cargo run (`rust-tests` of the HERMETIC and LIB_TESTS crates run `node tools/nx/cargo-depfiles.mjs tests
-// CRATE` after nextest; `tools/nx/clippy.mjs` calls `checkCrate` after a clean run of a HERMETIC crate), so a run with an undeclared read fails
-// and Nx never stores it.
+// Proves that a cached cargo result is complete: every file and variable cargo read for a crate is an input of its target. The cached
+// `rust-tests` and `rust-clippy` targets run it last, so a result with an undeclared read fails and Nx never stores it.
 //
-//   node tools/nx/cargo-depfiles.mjs tests|clippy CRATE...   check the named crates (what the targets run)
-//   node tools/nx/cargo-depfiles.mjs                         check every cached crate of both targets and the daemon build (run them first)
+//   node tools/nx/cargo-depfiles.mjs tests|clippy CRATE...   the named crates (what the targets run)
+//   node tools/nx/cargo-depfiles.mjs                         every cached crate and the daemon build
 //
-// A file a unit compiled in is covered when it is under the crate or a crate it depends on by path (transitively), in the extra inputs of one
-// of the crate or its path dependencies (`declaredReads` in cargo.mjs: the same set as the key of the targets), or the root Cargo.toml/Cargo.lock. A `# env-dep` variable is covered when cargo sets it (CARGO_*,
-// OUT_DIR, CLIPPY_*) or it is a declared env input (ENV_INPUTS). The `rerun-if-changed` and `rerun-if-env-changed` lines of the crate's build
-// script (cargo records them in the build's `output` file) are checked the same way. Missing dep-info is a failure.
-// Unseen: what a build script or a test reads at run time without a `rerun-if-changed` line (a build script with none only reruns on a change
-// of its own package), and `std::fs` reads of tests: HERMETIC crates must have none.
+// Not seen: what a build script or a test reads at run time (`std::fs`) without a `rerun-if-changed` line. HERMETIC crates must have none.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,7 +107,7 @@ export function checkCrate(name, kind) {
     [
       path.startsWith('..'),
       under(path, 'dist'),
-      // what the build scripts generated (OUT_DIR); the target dir is not under dist/ on CI (CARGO_TARGET_DIR)
+      // build script output (OUT_DIR): on CI the target dir is not under dist/
       under(path, join(rel(profileDir), 'build')),
       ['Cargo.toml', 'Cargo.lock'].includes(path),
       crates.some((c) => under(path, byName.get(c))),
