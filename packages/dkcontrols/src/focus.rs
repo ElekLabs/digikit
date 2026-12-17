@@ -1,5 +1,5 @@
 use crate::{
-    BlockClock, Cells, Chord, ChordSink, Component, ComponentAction, ComponentId, ControlEvent,
+    BlockClock, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent,
     FocusError, RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
 };
 
@@ -195,8 +195,8 @@ impl<const N: usize, const T: usize> Focus<N, T> {
     /// (use [`NoCells`](crate::NoCells) when there is none).
     ///
     /// - A turn, and the first press of a key, go to the focused component. A press nobody takes is unhandled.
-    /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a release the behaviour does not act on is
-    ///   [`ComponentAction::Held`]). A release whose press nobody took is unhandled, whoever has the focus now.
+    /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a behaviour takes every event of a key it took
+    ///   on the press: the contract of [`Chord`]). A release whose press nobody took is unhandled, whoever has the focus now.
     pub fn route(&mut self, event: &ControlEvent, seed: u32, cells: &dyn Cells) -> RouteResult {
         let Some(slot) = event.control().key_slot() else {
             return self.offer(self.focused(), event, seed, cells);
@@ -215,12 +215,7 @@ impl<const N: usize, const T: usize> Focus<N, T> {
         }
         match holder {
             0 => RouteResult::Unhandled,
-            held => match self.offer(Some(ComponentId(held - 1)), event, seed, cells) {
-                RouteResult::Unhandled => {
-                    RouteResult::HandledBy(ComponentId(held - 1), ComponentAction::Held)
-                }
-                taken => taken,
-            },
+            held => self.offer(Some(ComponentId(held - 1)), event, seed, cells),
         }
     }
 

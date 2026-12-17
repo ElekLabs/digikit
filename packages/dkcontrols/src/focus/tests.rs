@@ -323,12 +323,12 @@ fn a_release_whose_press_nobody_took_is_unhandled_whoever_has_the_focus() {
 }
 
 #[test]
-fn a_release_the_behaviour_does_not_act_on_is_held_by_its_component_and_the_key_is_free_after() {
+fn a_release_the_behaviour_does_not_act_on_is_consumed_by_its_component_and_the_key_is_free_after() {
     let (mut focus, _, a, _) = held_by_the_first();
     // synthesized: no TAP
     assert_eq!(
         route(&mut focus, &release(Control::Yes)),
-        RouteResult::HandledBy(a, ComponentAction::Held)
+        RouteResult::HandledBy(a, ComponentAction::List(ListAction::Consumed))
     );
     assert_eq!(
         route(&mut focus, &release(Control::Yes)),

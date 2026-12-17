@@ -9,7 +9,4 @@ pub enum ComponentAction {
     Panel(PanelAction),
     Toggle(ToggleAction),
     Cells(CellAction),
-    /// A repeat or the release of a press this component took, which its behaviour does not act on: the component keeps the key until its release, and there is nothing for the
-    /// module to do.
-    Held,
 }

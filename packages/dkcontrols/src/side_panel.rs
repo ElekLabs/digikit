@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, EventFlags, PanelAction, PanelSide};
+use crate::{Chord, Control, ControlEvent, PanelAction, PanelSide};
 
 /// Which part of the view has the keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,10 +23,9 @@ pub struct SidePanel {
 impl SidePanel {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Left, EventFlags::DOWN, EventFlags::REPEAT),
-        Chord::new(Control::Right, EventFlags::DOWN, EventFlags::REPEAT),
-        Chord::new(Control::No, EventFlags::DOWN, 0),
-        Chord::new(Control::No, EventFlags::TAP, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::No, 0, 0),
     ];
 
     pub const fn new(has_left: bool, has_right: bool) -> SidePanel {
@@ -61,9 +60,10 @@ impl SidePanel {
             {
                 PanelAction::Ignored
             }
-            (Control::No, _) if event.down() => PanelAction::Ignored,
             (Control::No, Active::Panel(_)) if event.tap() => self.leave(),
             (Control::No, Active::Main) if event.tap() => PanelAction::Close,
+            // the repeats and the release of a key taken on its press are consumed with it
+            (Control::No | Control::Left | Control::Right, _) => PanelAction::Ignored,
             _ => PanelAction::Unhandled,
         }
     }

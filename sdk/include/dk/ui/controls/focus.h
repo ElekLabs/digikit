@@ -19,8 +19,8 @@
      (a confirm or choice window). In Rust the push is an effect passed in (`ChordSink`), so host tests check every push.
    - A key group: a chord names one exact key (`group` 0) or a key group (`group` 1: all TRIG keys, all page keys, all encoder clicks, all data encoders).
    - The contract (the pool decides on the press alone): a chord that acts on a release is listed with the press of that key, and the component takes that press; the release
-     of a key goes to the component that took its press, even if the focus moved since, and a release whose press nobody took is unhandled (a release the behaviour does not act
-     on is `DK_FOCUS_HELD`). A release the pool synthesizes when a page closes with a key held has no TAP bit, and no component treats it as a tap.
+     of a key goes to the component that took its press, even if the focus moved since, and a release whose press nobody took is unhandled. A behaviour takes every repeat and the
+     release of a key it took on the press (a test over every component checks it). A release the pool synthesizes when a page closes with a key held has no TAP bit, and no component treats it as a tap.
 
    Rust to C (the provider maps, with a host test over fakes planned before it is built): a Rust `Option` becomes a sentinel (`DK_FOCUS_NONE`, -1 for a missing cell or
    index, 0 for no argument), a `Result` error becomes the loud fault of the verb (the state untouched), and each `*Action` enum of the dkcontrols crate becomes one
@@ -136,8 +136,6 @@ typedef enum dk_focus_action {
     DK_FOCUS_CELLS_PAGE_CHANGED = 22,
     DK_FOCUS_CELLS_PAGE_KEY = 23, /**< cells: `arg0` 1 next page, 2 peek start, 3 peek end */
     DK_FOCUS_CELLS_CONSUMED = 24,
-    DK_FOCUS_HELD =
-        25, /**< any kind: a repeat or the release of a press this component took, which its behaviour does not act on; nothing to do */
 } dk_focus_action;
 
 /** A dialog step in the word of `DK_FOCUS_DIALOG_STEPS`: kind 1 close, 2 confirmed (value 0 or 1), 3 chosen (value the entry). */

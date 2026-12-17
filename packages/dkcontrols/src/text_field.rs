@@ -23,17 +23,14 @@ pub struct TextField<const N: usize> {
 impl<const N: usize> TextField<N> {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Up, EventFlags::DOWN, 0),
-        Chord::new(Control::Down, EventFlags::DOWN, 0),
-        Chord::new(Control::Left, EventFlags::DOWN, 0),
-        Chord::new(Control::Right, EventFlags::DOWN, 0),
-        Chord::new(Control::Yes, EventFlags::DOWN, 0),
-        Chord::new(Control::Yes, EventFlags::TAP, 0),
-        Chord::new(Control::No, EventFlags::DOWN, 0),
-        Chord::new(Control::No, EventFlags::TAP, EventFlags::FUNC),
-        Chord::new(Control::Settings, EventFlags::DOWN, EventFlags::FUNC),
-        Chord::new(Control::Settings, EventFlags::TAP, EventFlags::FUNC),
-        Chord::new(Control::Func, EventFlags::DOWN, EventFlags::REPEAT),
+        Chord::new(Control::Up, 0, 0),
+        Chord::new(Control::Down, 0, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::Yes, 0, 0),
+        Chord::new(Control::No, 0, 0),
+        Chord::new(Control::Settings, 0, EventFlags::FUNC),
+        Chord::new(Control::Func, 0, 0),
     ];
 
     const NONEMPTY: () = assert!(N > 0, "a text field needs room for one character");
@@ -149,6 +146,15 @@ impl<const N: usize> TextField<N> {
                 TextAction::Edited
             }
             Control::Func if event.first_press() => TextAction::OpenPicker,
+            // the repeats and the release of a key taken on its press are consumed with it
+            Control::Up
+            | Control::Down
+            | Control::Left
+            | Control::Right
+            | Control::Yes
+            | Control::No
+            | Control::Func => TextAction::Ignored,
+            Control::Settings if !func => TextAction::Ignored,
             _ => TextAction::Unhandled,
         }
     }

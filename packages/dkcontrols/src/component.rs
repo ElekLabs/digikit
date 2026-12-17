@@ -102,3 +102,6 @@ fn taken<A: PartialEq>(
 ) -> Option<ComponentAction> {
     (action != unhandled).then(|| wrap(action))
 }
+
+#[cfg(test)]
+mod tests;

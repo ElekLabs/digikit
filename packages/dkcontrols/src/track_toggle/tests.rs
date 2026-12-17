@@ -1,4 +1,5 @@
 use super::*;
+use crate::EventFlags;
 use crate::chord_walk::{
     assert_a_release_without_tap_is_no_tap, assert_chords, ROLES,
 };
@@ -32,11 +33,11 @@ fn a_repeat_and_a_release_switch_nothing_and_func_does_not_matter() {
     let mut t = TrackToggle::new(1);
     assert_eq!(
         t.handle(&press(Control::Trig(3), DOWN | EventFlags::REPEAT)),
-        ToggleAction::Unhandled
+        ToggleAction::Consumed
     );
     assert_eq!(
         t.handle(&press(Control::Trig(3), EventFlags::TAP)),
-        ToggleAction::Unhandled
+        ToggleAction::Consumed
     );
     assert_eq!(
         t.handle(&press(Control::Trig(3), DOWN | EventFlags::FUNC)),

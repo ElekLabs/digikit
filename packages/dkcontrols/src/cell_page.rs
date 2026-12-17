@@ -201,9 +201,8 @@ impl CellPage {
                     return CellAction::Unhandled;
                 }
                 match peek.handle(is_own, event) {
-                    // the press of the own key arms the cycle and is the page's: its tap acts on the release (the contract of `Chord`)
-                    PeekAction::None if is_own && event.down() => CellAction::Consumed,
-                    PeekAction::None => CellAction::Unhandled,
+                    // the press of the own key arms the cycle and is the page's: its tap acts on the release, and every other event of the key is consumed with it (the contract of `Chord`)
+                    PeekAction::None => CellAction::Consumed,
                     action => CellAction::PageKey(action),
                 }
             }
@@ -212,19 +211,18 @@ impl CellPage {
     }
 }
 
-const fn page_key_chords(own: u8) -> [Chord; 7] {
+const fn page_key_chords(own: u8) -> [Chord; 6] {
     [
         Chord::group(Control::Data(0), 0, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
         Chord::new(Control::Left, 0, EventFlags::DOWN),
         Chord::new(Control::Right, 0, EventFlags::DOWN),
-        Chord::new(Control::Page(own), EventFlags::DOWN, 0),
-        Chord::new(Control::Page(own), EventFlags::TAP, 0),
+        Chord::new(Control::Page(own), 0, 0),
     ]
 }
 
-const fn page_key_table() -> [[Chord; 7]; PAGE_KEYS as usize] {
+const fn page_key_table() -> [[Chord; 6]; PAGE_KEYS as usize] {
     let mut table = [page_key_chords(0); PAGE_KEYS as usize];
     let mut own = 1;
     while own < PAGE_KEYS {
@@ -235,7 +233,7 @@ const fn page_key_table() -> [[Chord; 7]; PAGE_KEYS as usize] {
 }
 
 /// The chords of a page that handles its own page key, one list per key.
-static WITH_PAGE_KEY: [[Chord; 7]; PAGE_KEYS as usize] = page_key_table();
+static WITH_PAGE_KEY: [[Chord; 6]; PAGE_KEYS as usize] = page_key_table();
 
 impl Default for CellPage {
     fn default() -> CellPage {
