@@ -146,28 +146,6 @@ pub const SCAN_LOADING: u32 = 8;
 pub const SCAN_TRACE: u32 = 16;
 /// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
 pub const SCAN_AUTHOR: usize = 16;
-/// DkrtScan.kind: the module type machine (module_type of dkheader).
-pub const SCAN_KIND_MACHINE: u32 = 1;
-/// DkrtScan.kind: the module type fx (module_type of dkheader).
-pub const SCAN_KIND_FX: u32 = 2;
-/// DkrtScan.kind: the module type lfo-shape (module_type of dkheader).
-pub const SCAN_KIND_LFO_SHAPE: u32 = 3;
-/// DkrtScan.kind: the module type tool (module_type of dkheader).
-pub const SCAN_KIND_TOOL: u32 = 4;
-/// DkrtScan.kind: the module type raw (module_type of dkheader).
-pub const SCAN_KIND_RAW: u32 = 5;
-/// DkrtScan.category: a category the format does not list (category of dkheader).
-pub const SCAN_CAT_OTHER: u32 = 0;
-/// DkrtScan.category: machines (category of dkheader).
-pub const SCAN_CAT_MACHINES: u32 = 1;
-/// DkrtScan.category: fx (category of dkheader).
-pub const SCAN_CAT_FX: u32 = 2;
-/// DkrtScan.category: lfo (category of dkheader).
-pub const SCAN_CAT_LFO: u32 = 3;
-/// DkrtScan.category: tools (category of dkheader).
-pub const SCAN_CAT_TOOLS: u32 = 4;
-/// DkrtScan.category: core (category of dkheader).
-pub const SCAN_CAT_CORE: u32 = 5;
 /// Bytes of DkrtFitOut.line, with the NUL.
 pub const FIT_LINE: usize = 24;
 /// Bytes of DkrtFitRow.reason, with the NUL.

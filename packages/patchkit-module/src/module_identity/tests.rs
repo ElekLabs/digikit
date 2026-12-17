@@ -28,7 +28,8 @@ fn the_module_table_gives_the_type_category_and_author() {
         ("lfo-shape", "lfo", module_type::LFO_SHAPE, category::LFO),
         ("tool", "tools", module_type::TOOL, category::TOOLS),
         ("raw", "core", module_type::RAW, category::CORE),
-        ("tool", "test", module_type::TOOL, category::OTHER),
+        ("tool", "test", module_type::TOOL, category::TEST),
+        ("tool", "other", module_type::TOOL, category::OTHER),
     ] {
         let m = info(&format!(
             "category = \"{cat}\"\ntype = \"{ty}\"\nauthor = \"fadedlimes\"\n"
@@ -48,4 +49,12 @@ fn a_framework_has_no_identity_and_a_bad_author_is_refused_with_the_module_named
         let e = identity_of(&m).unwrap_err().to_string();
         assert!(e.contains("tools/x") && e.contains("author"), "{bad}: {e}");
     }
+}
+
+#[test]
+fn an_unknown_category_is_refused_with_the_module_and_the_allowed_names() {
+    let m = info("category = \"machine\"\ntype = \"machine\"\nauthor = \"digikit\"\n");
+    let e = identity_of(&m).unwrap_err().to_string();
+    assert!(e.contains("tools/x") && e.contains("module.toml") && e.contains("\"machine\""), "{e}");
+    assert!(e.contains("machines, fx, lfo, tools, core"), "{e}");
 }

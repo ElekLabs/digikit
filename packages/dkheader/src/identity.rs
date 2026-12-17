@@ -2,47 +2,33 @@
 //! read it from the header without loading the module. The module's version is not repeated here: the file header holds it (`H_VERSION`).
 //!
 //! `IDENTITY` (tag 21; 20 bytes, one item): u8 type ([`module_type`], the contract of the module), u8 category ([`category`], the display group), u16 0, 16 bytes author (printable
-//! ASCII, NUL padded, at least one character and the NUL: `MODULE_AUTHOR_BYTES`). Only a module (role 0) carries it.
+//! ASCII, NUL padded, at least one character and the NUL: `MODULE_AUTHOR_BYTES`). Only a module (role 0) carries it. Both enums are declared once, in `sdk/decl`
+//! (`[[limits.format.module_type]]`, `[[limits.format.module_category]]`), and generated into `gen_limits.rs`.
 //!
 //! A file packed before this entry has none; [`Identity::inferred`] gives it the identity its claims suggest. That fallback is the one place of the inference and is removed
 //! one release after every shipped module is repacked.
 
-use crate::{table::tag, Needs, PackageHeader, MODULE_AUTHOR_BYTES};
+use crate::{category, module_type, table::tag, Needs, PackageHeader, MODULE_AUTHOR_BYTES};
 
 /// Bytes of the `IDENTITY` item.
 pub const IDENTITY_BYTES: usize = 20;
 /// Bytes of the author field.
 pub const AUTHOR_BYTES: usize = MODULE_AUTHOR_BYTES as usize;
 
-/// The type of a module: what it contributes (`[module] type`). 0 is no type; a value above `RAW` is refused.
-pub mod module_type {
-    pub const MACHINE: u8 = 1;
-    pub const FX: u8 = 2;
-    pub const LFO_SHAPE: u8 = 3;
-    pub const TOOL: u8 = 4;
-    pub const RAW: u8 = 5;
+/// The type named by `[module] type`; `None` for a name `sdk/decl` does not list ([`module_type::NAMES`]).
+pub fn type_of(name: &str) -> Option<u8> {
+    module_type::NAMES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, v)| *v)
 }
 
-/// The display group of a module (`[module] category`). A category the menu does not know is `OTHER`.
-pub mod category {
-    pub const OTHER: u8 = 0;
-    pub const MACHINES: u8 = 1;
-    pub const FX: u8 = 2;
-    pub const LFO: u8 = 3;
-    pub const TOOLS: u8 = 4;
-    pub const CORE: u8 = 5;
-}
-
-/// The category named by `[module] category`, `OTHER` for a name the format does not list.
-pub fn category_of(name: &str) -> u8 {
-    match name {
-        "machines" => category::MACHINES,
-        "fx" => category::FX,
-        "lfo" => category::LFO,
-        "tools" => category::TOOLS,
-        "core" => category::CORE,
-        _ => category::OTHER,
-    }
+/// The category named by `[module] category`; `None` for a name `sdk/decl` does not list ([`category::NAMES`]).
+pub fn category_of(name: &str) -> Option<u8> {
+    category::NAMES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, v)| *v)
 }
 
 /// One `IDENTITY` item.
@@ -54,7 +40,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// `kind` is a [`module_type`], `category` a [`category`], `author` 1 to 15 printable characters (space to tilde); `None` for any other.
+    /// `kind` is a [`module_type`] value, `category` a [`category`] value, `author` 1 to 15 printable characters (space to tilde); `None` for any other.
     pub fn new(kind: u8, category: u8, author: &str) -> Option<Identity> {
         let b = author.as_bytes();
         if b.is_empty() || b.len() >= AUTHOR_BYTES {
@@ -74,15 +60,16 @@ impl Identity {
         let Some(n) = self.author.iter().position(|c| *c == 0) else {
             return false;
         };
-        (module_type::MACHINE..=module_type::RAW).contains(&self.kind)
-            && self.category <= category::CORE
+        module_type::NAMES.iter().any(|(_, v)| *v == self.kind)
+            && category::NAMES.iter().any(|(_, v)| *v == self.category)
             && n != 0
             && self.author[..n].iter().all(|c| (0x20..=0x7e).contains(c))
             && self.author[n..].iter().all(|c| *c == 0)
     }
 
     /// The identity of a file with no `IDENTITY` entry, from what it claims: effect slots make an effect, machine rows a machine, anything else a tool; the category follows the type
-    /// and the author is empty. REMOVE one release after every shipped module carries the entry (docs/plans/extensibility.md, the module menu).
+    /// and the author is empty. An LFO shape pack is not inferred: its claims are none (its shapes are `KEYS` records of the lfo service, which the scan does not read), so no claim tells it from a tool,
+    /// and the one shipped pack is repacked with the entry. REMOVE one release after every shipped module carries the entry (docs/plans/extensibility.md, the module menu).
     pub fn inferred(needs: &Needs) -> Identity {
         let claims = |pool: (u32, u32)| {
             needs

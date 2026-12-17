@@ -151,28 +151,6 @@
 #define DKRT_SCAN_TRACE 16
 /* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
 #define DKRT_SCAN_AUTHOR 16
-/* DkrtScan.kind: the module type machine (module_type of dkheader). */
-#define DKRT_SCAN_KIND_MACHINE 1
-/* DkrtScan.kind: the module type fx (module_type of dkheader). */
-#define DKRT_SCAN_KIND_FX 2
-/* DkrtScan.kind: the module type lfo-shape (module_type of dkheader). */
-#define DKRT_SCAN_KIND_LFO_SHAPE 3
-/* DkrtScan.kind: the module type tool (module_type of dkheader). */
-#define DKRT_SCAN_KIND_TOOL 4
-/* DkrtScan.kind: the module type raw (module_type of dkheader). */
-#define DKRT_SCAN_KIND_RAW 5
-/* DkrtScan.category: a category the format does not list (category of dkheader). */
-#define DKRT_SCAN_CAT_OTHER 0
-/* DkrtScan.category: machines (category of dkheader). */
-#define DKRT_SCAN_CAT_MACHINES 1
-/* DkrtScan.category: fx (category of dkheader). */
-#define DKRT_SCAN_CAT_FX 2
-/* DkrtScan.category: lfo (category of dkheader). */
-#define DKRT_SCAN_CAT_LFO 3
-/* DkrtScan.category: tools (category of dkheader). */
-#define DKRT_SCAN_CAT_TOOLS 4
-/* DkrtScan.category: core (category of dkheader). */
-#define DKRT_SCAN_CAT_CORE 5
 /* Bytes of DkrtFitOut.line, with the NUL. */
 #define DKRT_FIT_LINE 24
 /* Bytes of DkrtFitRow.reason, with the NUL. */
@@ -181,6 +159,30 @@
 #define DKRT_FIT_BRIEF 32
 /* Bytes of DkrtFitRow.mem, with the NUL. */
 #define DKRT_FIT_MEM 8
+/* DkrtScan.kind: a machine: sound-generating voices with a page */
+#define DKRT_SCAN_KIND_MACHINE 1
+/* DkrtScan.kind: an effect with its own FX page */
+#define DKRT_SCAN_KIND_FX 2
+/* DkrtScan.kind: a pack of LFO shapes */
+#define DKRT_SCAN_KIND_LFO_SHAPE 3
+/* DkrtScan.kind: a run-time module without machines or effects */
+#define DKRT_SCAN_KIND_TOOL 4
+/* DkrtScan.kind: a raw module: its own init and nothing the store describes */
+#define DKRT_SCAN_KIND_RAW 5
+/* DkrtScan.category: no group of its own */
+#define DKRT_SCAN_CAT_OTHER 0
+/* DkrtScan.category: machines */
+#define DKRT_SCAN_CAT_MACHINES 1
+/* DkrtScan.category: effects */
+#define DKRT_SCAN_CAT_FX 2
+/* DkrtScan.category: LFO shapes */
+#define DKRT_SCAN_CAT_LFO 3
+/* DkrtScan.category: tools */
+#define DKRT_SCAN_CAT_TOOLS 4
+/* DkrtScan.category: the runtime's own modules */
+#define DKRT_SCAN_CAT_CORE 5
+/* DkrtScan.category: modules of the reserved `test/` namespace (fixtures and checks) */
+#define DKRT_SCAN_CAT_TEST 6
 /* Paths of the saved selection in the v1 card format ([limits.format] sel_v1_paths of sdk/sdk.toml). */
 #define DKRT_SEL_V1_PATHS 8
 /* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */

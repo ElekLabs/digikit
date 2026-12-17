@@ -165,11 +165,6 @@ fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
     assert_eq!(e.need_arena, 4096);
     assert_eq!(
         (e.version, e.kind, e.category, text(&e.author)),
-        (
-            0x0001_0203,
-            SCAN_KIND_LFO_SHAPE as u8,
-            SCAN_CAT_LFO as u8,
-            "tom"
-        )
+        (0x0001_0203, module_type::LFO_SHAPE, category::LFO, "tom")
     );
 }

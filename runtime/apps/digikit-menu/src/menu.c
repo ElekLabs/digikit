@@ -1138,11 +1138,20 @@ static const char *kind_text(int i)
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    if (e->kind == DKRT_SCAN_KIND_FX)
-        return "FX";
-    if (e->kind == DKRT_SCAN_KIND_MACHINE)
+    switch (e->kind) {
+    case DKRT_SCAN_KIND_MACHINE:
         return "MACH";
-    return "TOOL";
+    case DKRT_SCAN_KIND_FX:
+        return "FX";
+    case DKRT_SCAN_KIND_LFO_SHAPE:
+        return "LFO";
+    case DKRT_SCAN_KIND_TOOL:
+        return "TOOL";
+    case DKRT_SCAN_KIND_RAW: /* a raw module has no contract the store describes; the list says so */
+        return "RAW";
+    default:
+        return "????"; /* the scan only writes a declared type: a new one must get its text here */
+    }
 }
 
 /* A size in bytes as <1K, 259K or 1.2M. */

@@ -40,8 +40,8 @@ fn an_author_of_16_characters_or_more_or_with_a_control_character_is_no_identity
     assert!(Identity::new(m, c, "").is_none());
     assert!(Identity::new(m, c, "tab\there").is_none());
     assert!(Identity::new(0, c, "a").is_none());
-    assert!(Identity::new(module_type::RAW + 1, c, "a").is_none());
-    assert!(Identity::new(m, category::CORE + 1, "a").is_none());
+    assert!(Identity::new(module_type::NAMES.len() as u8 + 1, c, "a").is_none());
+    assert!(Identity::new(m, category::NAMES.len() as u8 + 1, "a").is_none());
 }
 
 #[test]
@@ -102,8 +102,11 @@ fn a_file_with_no_entry_is_given_the_identity_its_claims_suggest() {
 }
 
 #[test]
-fn a_category_name_the_format_does_not_list_is_other() {
-    assert_eq!(category_of("machines"), category::MACHINES);
-    assert_eq!(category_of("tools"), category::TOOLS);
-    assert_eq!(category_of("test"), category::OTHER);
+fn a_type_or_category_name_the_declaration_does_not_list_is_none() {
+    assert_eq!(type_of("lfo-shape"), Some(module_type::LFO_SHAPE));
+    assert_eq!(type_of("machine"), Some(module_type::MACHINE));
+    assert_eq!(type_of("machines"), None);
+    assert_eq!(category_of("machines"), Some(category::MACHINES));
+    assert_eq!(category_of("test"), Some(category::TEST));
+    assert_eq!(category_of("machine"), None);
 }

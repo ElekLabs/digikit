@@ -80,3 +80,66 @@ module_key_bindings = 8   # default key bindings of one module: mantra needs pag
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 view_shortcuts = 4        # entries of the table one view passes when it opens (docs/plans/shortcuts.md 8.8a): a view is a screen of a few keys; 4 of the `shortcut_bindings` in all are open at once
 
+
+# The `IDENTITY` entry's two enums (tag 21): `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of `[module] type` / `[module] category`
+# in `module.toml`; `patchkit pack` refuses any other. Generated: `dkheader::module_type` and `dkheader::category` (`NAME` constants and `NAMES`), `DK_MODULE_TYPE_*` and `DK_MODULE_CATEGORY_*` in
+# limits.h, and the menu's scan entry (`DKRT_SCAN_KIND_*`, `DKRT_SCAN_CAT_*` of dkrt.h, `SCAN_KIND_*` and `SCAN_CAT_*` of the runtime). The values are in the file: add at the end, never renumber.
+[[limits.format.module_type]]
+name = "machine"
+value = 1
+doc = "a machine: sound-generating voices with a page"
+
+[[limits.format.module_type]]
+name = "fx"
+value = 2
+doc = "an effect with its own FX page"
+
+[[limits.format.module_type]]
+name = "lfo-shape"
+value = 3
+doc = "a pack of LFO shapes"
+
+[[limits.format.module_type]]
+name = "tool"
+value = 4
+doc = "a run-time module without machines or effects"
+
+[[limits.format.module_type]]
+name = "raw"
+value = 5
+doc = "a raw module: its own init and nothing the store describes"
+
+[[limits.format.module_category]]
+name = "other"
+value = 0
+doc = "no group of its own"
+
+[[limits.format.module_category]]
+name = "machines"
+value = 1
+doc = "machines"
+
+[[limits.format.module_category]]
+name = "fx"
+value = 2
+doc = "effects"
+
+[[limits.format.module_category]]
+name = "lfo"
+value = 3
+doc = "LFO shapes"
+
+[[limits.format.module_category]]
+name = "tools"
+value = 4
+doc = "tools"
+
+[[limits.format.module_category]]
+name = "core"
+value = 5
+doc = "the runtime's own modules"
+
+[[limits.format.module_category]]
+name = "test"
+value = 6
+doc = "modules of the reserved `test/` namespace (fixtures and checks)"

@@ -280,11 +280,14 @@ fn keys_table<B: Bytes>(
             return Err(Error::Register);
         }
         last = tg;
-        if tg == table::tag::USES {
-            // 12 bytes an item (owner, pool, count); the pools of `[records.resources]` (`POOL_*`) are the ones the menu sums, each read as it comes
-            if count.checked_mul(USE_BYTES as u32) != Some(len) {
+        // the entry holds `count` items of its tag's size, as `PackageHeader::parse` checks it
+        if let Some(w) = table::item_bytes(tg) {
+            if count.checked_mul(w as u32) != Some(len) {
                 return Err(Error::Register);
             }
+        }
+        if tg == table::tag::USES {
+            // 12 bytes an item (owner, pool, count); the pools of `[records.resources]` (`POOL_*`) are the ones the menu sums, each read as it comes
             let mut k = 0;
             while k < count {
                 let mut u = [0u8; USE_BYTES];
@@ -312,10 +315,8 @@ fn keys_table<B: Bytes>(
         }
         if tg == table::tag::IDENTITY {
             let mut item = [0u8; IDENTITY_BYTES];
-            if count != 1
-                || len != IDENTITY_BYTES as u32
-                || !src.read(off + at + e.len() as u32, &mut item)
-            {
+            // one item of `IDENTITY_BYTES`: the shape is checked above (`valid_tag`, `item_bytes`), the item here (`Identity::read`)
+            if !src.read(off + at + e.len() as u32, &mut item) {
                 return Err(Error::Register);
             }
             identity = Some(Identity::read(&item).ok_or(Error::Register)?);
