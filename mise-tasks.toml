@@ -298,6 +298,10 @@ description = "Merge gate against DIGI_GATE_BASE (default origin/main): every af
 run = "node tools/nx/gate.mjs --level all --explain"
 description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
+["tia:explain"]
+run = "node tools/nx/tia-explain.mjs"
+description = "Test impact analysis (shadow): the device runs the coverage map says a change from the map's commit to HEAD reaches, with the reason per run; -- --base SHA --record FILE --map DIR. Runs nothing"
+
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
 description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"
