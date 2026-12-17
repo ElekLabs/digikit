@@ -317,7 +317,7 @@ _fs_n_fwd:
 
 
 def generate(template, ident, subs, dst):
-    w = int(subs.get("COMBW", "4096"))  # the comb line in words; the state layout follows it
+    w = int(subs.get("COMBW", "2048"))  # the comb line in words; the state layout follows it
     subs = dict(subs, COMBW=str(w), CLEAR=str((64 + w) * 4), PCMBUF=str((66 + w) * 4), SBYTES=str((66 + w) * 4 + 128 + 4 * int(subs.get("IFXWORDS", "0"))))
     ring = (66 + w) * 4 + 128  # the insert effect's line, after the PCM block
     text = template

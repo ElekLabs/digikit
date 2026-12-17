@@ -1,0 +1,58 @@
+# Freewave
+
+A Digitakt II wavetable synth: two oscillators that morph through their tables, eight phase warps, three-voice unison, a sub and noise. The track's
+own FLTR, AMP and LFO pages follow it, as on a sample. All wavetables are computed from formulas (`gen/gen.py`); none is recorded or copied.
+
+## Controls
+
+Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample slot (not used by this machine).
+
+| Knob | Control | Range | What it does |
+| --- | --- | --- | --- |
+| B | TABL | 0 .. 63 | the tables: 8 x oscillator A's + oscillator B's; the display shows both names |
+| C | POS | 0 .. 127 | the place in both tables; moves smoothly through six waves |
+| E | WARP | 0 .. 127 | the amount of the warp on oscillator A |
+| F | MODE | 0 .. 15 | the warp; 8 .. 15 are the same eight with three detuned voices (UNI) |
+| G | OSCB | 0 .. 127 | oscillator B: 0 off, 1 .. 63 detuned up to 50 cents, from 64 an interval |
+| H | N/S | 0 .. 127 | 64 nothing, below it noise, above it a sine one octave down |
+
+All six are LFO destinations and take parameter locks.
+
+| Table | Waves |
+| --- | --- |
+| 0 BASIC | sine, triangle, saw, square, pulse 25 %, pulse 8 % |
+| 1 RESO | a saw behind a resonant filter that opens |
+| 2 VOX | six vowels |
+| 3 ORGAN | drawbar mixes, few to many |
+| 4 FM | two-operator spectra, soft to harsh |
+| 5 HOLLOW | odd harmonics with a moving notch |
+| 6 METAL | widely spaced high harmonics |
+| 7 FOLD | a sine driven into a wave folder |
+
+| MODE | Warp | WARP turns |
+| --- | --- | --- |
+| 0 SYNC | hard sync | the ratio, 1 to 8 |
+| 1, 2 BEND UP, BEND DOWN | the phase bends to one side | the amount |
+| 3 PWM | the wave is squeezed, then rests | the squeeze, 1 to 8 |
+| 4 ASYM | the middle of the wave moves | the place, 50 to 96 % |
+| 5 QUANT | the phase moves in steps | 2048 down to 2 steps |
+| 6 FM | oscillator B modulates A's phase | the depth |
+| 7 RING | A is multiplied by oscillator B | dry to ring |
+
+FM and RING use oscillator B also while OSCB is 0: B then runs at A's pitch and is not heard itself.
+
+OSCB from 64, in steps of 8: -24, -12, +5, +7, +12, +19, +24, +36 semitones.
+
+Page 2 (one page down) shows the names, the warp, oscillator A's wave at POS (before the warp) and the values. Its knobs are the same controls.
+
+## Limits
+
+- Mono, as every Digitakt II machine voice of this kind; unison is detuned, not spread.
+- A module file may be 128 KiB, so the tables are fixed at eight. Own wavetables are not loaded.
+- Worst measured voice cost: see `machines.voice_cost` in `module.toml` (the budget is 12,140 instructions a block).
+
+## Build
+
+    uv run --with numpy python modules/machine/alexdorfler/freewave/gen/gen.py   # writes src/dsp/freewave.s and src/shapes.h
+    mise run module:check -- alexdorfler/freewave --device dt2
+    mise run module:pack -- alexdorfler/freewave --device dt2

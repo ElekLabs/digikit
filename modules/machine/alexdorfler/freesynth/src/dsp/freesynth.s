@@ -20,7 +20,7 @@
 //   35 the base pitch in octaves   40 sync ratio   41 pulse width   42 fold gain   43 output pointer
 //   44-49 the PCM reader's cursor (start, end, index, fraction, rate Q16.16, done; byte 176)   50 the pool entry's token
 //   (0: none, the PCM types are silent)   51 its plane base   52 its frames   53 its rate in Hz   54 its pool index
-//   64 .. 63 + W the comb line (W = 4096 words: a machine without a comb type keeps a short one)
+//   64 .. 63 + W the comb line (W = 2048 words: a machine without a comb type keeps a short one)
 //   64 + W the last pitch, 65 + W its valid flag: kept over note-ons for GLIDE
 //   66 + W .. 97 + W the PCM block (byte FS_PCM_BUF), written before it is read in every block
 // Loop registers: I0 the output, I3 the state, F9 the gain, F11 1.0, F7 0.0; each type's body runs once per sample and
@@ -34,10 +34,10 @@
 #include "dsp/sample/bank.inc"
 #include "dsp/sample/pool.inc"
 
-#define FS_STATE_CLEAR 16640
-#define FS_STATE_BYTES 16776
+#define FS_STATE_CLEAR 8448
+#define FS_STATE_BYTES 8584
 #define FS_PCM_CURSOR 176
-#define FS_PCM_BUF 16648
+#define FS_PCM_BUF 8456
 
 // I2 = the record and I1 = the control set of pool index R0 (normal-word addresses); ready 3 instructions later. Clobbers R1, R2.
 #define FS_POOL_PTRS \
@@ -1263,7 +1263,7 @@ _fs_combprm:
     F0 = F0 * F1;
     R1 = 0x40000000;
     F0 = MAX(F0, F1);
-    R1 = 0x457fa000;
+    R1 = 0x44ff4000;
     F0 = MIN(F0, F1);
     DM(28, I3) = R0;
     RTS;
@@ -1275,14 +1275,14 @@ _fs_comb:
     R1 = DM(28, I3);
     F2 = FLOAT R13;
     F2 = F2 - F1;
-    R3 = 0x45800000;
+    R3 = 0x45000000;
     F3 = F2 + F3;
     COMP(F2, F7);
     IF LT F2 = PASS F3;
     R4 = TRUNC F2;
     F5 = FLOAT R4;
     F5 = F2 - F5;                         // the fraction
-    R3 = 4096 - 1;
+    R3 = 2048 - 1;
     R4 = R4 AND R3;
     R6 = I3;
     R1 = 256;
