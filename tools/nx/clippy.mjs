@@ -6,6 +6,8 @@
 // prints a note: commit it with `--write`.
 //
 //   node tools/nx/clippy.mjs CRATE                           check one crate (what the Nx target runs)
+//   node tools/nx/clippy.mjs --limit CRATE                   print the baseline count of one crate (0 when absent): the cache key
+//                                                            of the cached `rust-clippy` targets reads only this entry
 //   node tools/nx/clippy.mjs --write [--allow-increase CRATE]... [CRATE...]
 //                                                            rewrite the baseline from a run of the named crates (all of them without names);
 //                                                            refuses to raise a count unless the crate is named by --allow-increase
@@ -82,6 +84,10 @@ const runCrate = (name, dir) => {
 };
 
 const main = (argv) => {
+  if (argv[0] === '--limit') {
+    console.log(baseline()[argv[1]] ?? 0);
+    return;
+  }
   const write = argv.includes('--write');
   const allowed = new Set();
   const names = [];

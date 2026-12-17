@@ -1,7 +1,7 @@
-// Checks the cargo dep-info files of the cached rust-tests targets (HERMETIC and LIB_TESTS in tools/nx/cargo.mjs) against their
-// declared inputs. Every repository file that a test unit compiles in must be under its crate, under a crate it
+// Checks the cargo dep-info files of the cached rust-tests targets (HERMETIC and LIB_TESTS in tools/nx/cargo.mjs) and of the cached
+// rust-clippy targets (HERMETIC; the check units of the no-core target dir) against their declared inputs. Every repository file that a test unit compiles in must be under its crate, under a crate it
 // depends on by path (transitively), in the extra inputs of one of those crates, or the root Cargo.toml/Cargo.lock.
-// Run after the targets ran: `node tools/nx/cargo-depfiles.mjs`. Exit 1 on uncovered files.
+// Run after the targets ran (`rust-clippy` of a hermetic crate must have run in this tree too): `node tools/nx/cargo-depfiles.mjs`. Exit 1 on uncovered files.
 // Run-time reads (std::fs) are not in dep-info: HERMETIC crates must have none.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -25,12 +25,18 @@ for (const r of members) {
 const roots = [...byName.values()];
 
 const depsDir = join(root, 'dist/cargo-tests/release/deps');
+// The check units of `rust-clippy` (tools/nx/clippy.mjs builds into the no-core target dir, dev profile).
+const clippyDepsDir = ['dist/native-target', 'out/native/target']
+  .map((d) => join(root, d, 'nogen/debug/deps'))
+  .find((d) => existsSync(d));
 // The dep-info of the daemon build (`digi-control:daemon-nodsp`: variant cfprof of the no-core target dir, in dist/ in a worktree).
 const daemonDepFile = ['dist/native-target', 'out/native/target']
   .map((d) => join(root, d, 'nogen/cfprof/release/digi-emud.d'))
   .find((f) => existsSync(f));
-if (!existsSync(depsDir) && !daemonDepFile) {
-  console.error('cargo-depfiles: no dep-info: run the hermetic rust-tests targets or digi-control:daemon-nodsp first');
+if (!existsSync(depsDir) && !clippyDepsDir && !daemonDepFile) {
+  console.error(
+    'cargo-depfiles: no dep-info: run the hermetic rust-tests or rust-clippy targets or digi-control:daemon-nodsp first',
+  );
   process.exit(2);
 }
 if (!daemonDepFile) {
@@ -71,14 +77,18 @@ const rel = (p) => relative(root, resolve(root, p));
 let units = 0;
 const owners = new Set();
 const bad = [];
-for (const file of (existsSync(depsDir) ? readdirSync(depsDir) : []).filter((f) => f.endsWith('.d'))) {
-  const deps = parseDepFile(readFileSync(join(depsDir, file), 'utf8'));
+const unitsOf = (dir, only) =>
+  (dir && existsSync(dir) ? readdirSync(dir) : [])
+    .filter((f) => f.endsWith('.d'))
+    .map((f) => ({ file: join(dir, f), only }));
+for (const { file, only } of [...unitsOf(depsDir), ...unitsOf(clippyDepsDir, HERMETIC)]) {
+  const deps = parseDepFile(readFileSync(file, 'utf8'));
   if (!deps.length) continue;
   const first = rel(deps[0]);
   if (first.startsWith('..')) continue;
   const owner = roots.filter((r) => under(first, r)).sort((a, b) => b.length - a.length)[0];
   const name = owner && rootToName.get(owner);
-  if (!name || !(name in HERMETIC || name in LIB_TESTS)) continue;
+  if (!name || !(name in (only ?? HERMETIC) || (!only && name in LIB_TESTS))) continue;
   units++;
   owners.add(name);
   const crates = closure(name);
