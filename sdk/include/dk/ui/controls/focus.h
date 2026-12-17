@@ -31,6 +31,7 @@
 #include <dk/gen/page_consts.h>
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
+#include <dk/ui/components/page_dots.h>
 #include <dk/ui/controls/focus_words.h>
 #include <stdint.h>
 
@@ -199,6 +200,9 @@ dk_component dk_focus_focused(const dk_focus *focus);
 void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_cells *cells,
                     uint32_t seed, dk_route *out);
 
+/** The page of a track toggle component and its pages, for the page dots of the track grid (<dk/ui/components/track_grid.h> `paging`): the one owner of the paging is the toggle, so the
+    grid reads this and the module copies no page or count. Faults when `component` is not a toggle. */
+void dk_focus_toggle_paging(const dk_focus *focus, dk_component component, dk_paging *out);
 /** The cell the cells component shows its value for instead of its label, or -1 for none, for the `count` cells there are now (-1 when its cell is gone, or when the turning of it ended: the glue reads the block clock itself). */
 int32_t dk_focus_peeked_cell(const dk_focus *focus, dk_component component, uint32_t count);
 /** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). */
