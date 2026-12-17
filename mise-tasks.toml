@@ -557,8 +557,8 @@ run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:stories"]
-run = "node tools/devtools/dk-dev.mjs --module test/design-stories"
-description = "dk:dev preset: the design-stories viewer (the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
+run = "node tools/devtools/dk-dev.mjs --module test/design-stories-components"
+description = "dk:dev preset: the design-stories viewer, components section (`dk:dev -- --module test/design-stories-widgets` for the widgets; the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
 
 ["dk:ui-demo"]
 run = "node tools/devtools/dk-dev.mjs --module test/ui-demo"

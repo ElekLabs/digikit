@@ -9,7 +9,7 @@ import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * The on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12): the fixture `test/design-stories` draws each contract story of `sdk/stories` (the stories marked as the contract of a public component; only those run on the device) on the real
+ * The on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12): the fixture `test/design-stories-<section>` draws each contract story of its section of `sdk/stories` (the stories marked as the contract of a public component; only those run on the device) on the real
  * `dk_canvas` of a full-screen view, and this test compares the screen with the host golden of the story (`sdk/stories/golden/<device>/<story>.png`, drawn on the host reference canvas).
  * Only the firmware shows whether the reference canvas lays out as the firmware does, so this is a device test.
  *
@@ -24,12 +24,15 @@ const PAGE = { x: 25, y: 11, w: 99, h: 53 };
 
 type Report = { index: number; count: number; draws: number; open: number; boxes: number; name: string; screen: boolean; box: { x: number; y: number; w: number; h: number }[] };
 
-runtimeTests(
-  'design stories on the real canvas',
+/** The device test of one section of the viewer: the module `test/design-stories-<section>` (the contract stories of `sdk/stories/<section>`). Each section's test file is `<section>.device.test.ts` and calls this. */
+export function designStoriesTest(section: string): void {
+  runtimeTests(
+  `design stories on the real canvas: ${section}`,
   async (rt) => {
     const { session, dk } = rt;
+    const module = `test/design-stories-${section}`;
     const device = session.options.device as Device;
-    await installModule(dk, 'test/design-stories', moduleArtifact(device, 'test/design-stories'), { device, session });
+    await installModule(dk, module, moduleArtifact(device, module), { device, session });
     const report = async (): Promise<Report> => {
       const reply = await dk.request(REPORT);
       expect(reply.status, 'the module registered its command in init').toBe(0);
@@ -71,7 +74,7 @@ runtimeTests(
     const opened = await report();
     expect(opened.count, 'the fixture lists the contract stories of sdk/stories').toBeGreaterThan(0);
 
-    const goldenDir = new URL(`../../../../../../sdk/stories/golden/${device}/`, import.meta.url);
+    const goldenDir = new URL(`../../../../../sdk/stories/golden/${device}/`, import.meta.url);
     const mismatches: string[] = [];
     for (let n = 0; n < opened.count; n++) {
       // select the story, then wait for a frame of it with its boxes recorded: the draw counter moves and the story shown is the one asked for
@@ -107,4 +110,5 @@ runtimeTests(
     await session.expectNoFault('the stories on the real canvas');
   },
   { dsp: 'zero' },
-);
+  );
+}
