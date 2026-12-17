@@ -33,6 +33,8 @@ pub const HELLO: [u8; 6] = [0x48, 0x4f, 0x48, 0x41, 0xa5, 0xa5];
 /// IRQ4 numbers (1-based) that need the hello block in the window.
 const HELLO_FROM: u64 = 2;
 const HELLO_TO: u64 = 3;
+/// IRQ4 the real peer gives MAIN in all (all at boot); the responder with frames stops answering after these.
+pub const BOOT_IRQ4: u64 = 6;
 /// 0xFF bytes in front of the stage-1 loader in MAIN's stream buffer.
 const LEADER: usize = 8;
 /// A frame longer than this is not a boot image (MAIN's own limit for the sound engine is 0x5fffb).
@@ -119,6 +121,10 @@ pub struct MailboxPeer {
     /// `true` when a peer CPU answers MAIN (`machine::peer_cpu`): the responder keeps the image stream and the stage-1 "alive" interrupt, but
     /// the hello block and the replies to doorbell edges come from the peer's own code. A doorbell edge is then an input for the peer.
     pub cpu_mode: bool,
+    /// The audio frame runs although no peer program does (the responder with frames: MAIN's tick and block counter keep their clock).
+    /// The peer's frame source is this type's, so `frame_clock` is the one question the run loop asks. The responder then answers the
+    /// boot doorbell edges only, `BOOT_IRQ4` in all, as the real peer does.
+    frames: bool,
     /// Doorbell edges MAIN made that the peer CPU has not taken yet.
     edges_unread: u32,
     /// Peer CPU mode: the next audio frame is due at this MAIN tick; `frame_pending` while its interrupt waits for MAIN to take it.
@@ -224,10 +230,31 @@ impl MailboxPeer {
             self.doorbell_edges += 1;
             if self.cpu_mode {
                 self.edges_unread += 1;
-            } else {
+            } else if !self.frames || self.irq4_total() < BOOT_IRQ4 {
                 self.queue.push_back((now + REPLY_DELAY, PeerIrq::Eport4));
             }
         }
+    }
+
+    /// IRQ4 delivered plus those queued.
+    fn irq4_total(&self) -> u64 {
+        self.irq4_delivered
+            + self
+                .queue
+                .iter()
+                .filter(|(_, irq)| *irq == PeerIrq::Eport4)
+                .count() as u64
+    }
+
+    /// The responder, with the audio frame clock running (no peer program).
+    pub fn set_responder_frames(&mut self) {
+        self.cpu_mode = false;
+        self.frames = true;
+    }
+
+    /// Whether the audio frame source runs: with the peer program, or as the responder with frames.
+    pub fn frame_clock(&self) -> bool {
+        self.cpu_mode || self.frames
     }
 
     /// Whether doorbell edges wait for the peer CPU.
@@ -272,7 +299,7 @@ impl MailboxPeer {
     /// step (the caller looked a period or more late: a snapshot restored at a later tick, a long masked stretch), the missed frames are
     /// dropped: the deadline moves to the first point of the original grid after `now` and `frame_resyncs` counts it.
     pub fn frame_source(&mut self, now: u64) {
-        if self.cpu_mode && now >= self.next_frame {
+        if self.frame_clock() && now >= self.next_frame {
             self.frames_due += 1;
             if self.frame_pending {
                 self.frames_merged += 1;
@@ -291,13 +318,13 @@ impl MailboxPeer {
 
     /// Peer CPU mode: the frame deadline has passed but `frame_source` has not fired it yet.
     pub fn frame_due(&self, now: u64) -> bool {
-        self.cpu_mode && now >= self.next_frame
+        self.frame_clock() && now >= self.next_frame
     }
 
     /// Peer CPU mode: the MAIN tick after `now` of the next event the run loop must stop at, the frame or the next queued reply.
     /// A deadline that has passed is not returned: its interrupt waits for MAIN. A caller that skips time must check `frame_due` first.
     pub fn next_deadline(&self, now: u64) -> Option<u64> {
-        if !self.cpu_mode {
+        if !self.frame_clock() {
             return None;
         }
         [Some(self.next_frame), self.queue.front().map(|(at, _)| *at)]
@@ -519,6 +546,33 @@ mod tests {
         p.frame_source(FRAME_TICKS);
         assert_eq!(p.due_list(0).collect::<Vec<_>>(), [PeerIrq::Frame]);
         assert_eq!(FRAME_TICKS, 88_000);
+    }
+
+    #[test]
+    fn the_responder_with_frames_runs_the_frame_clock_and_stops_answering_after_the_boot_irq4() {
+        let mut p = MailboxPeer::new();
+        p.set_responder_frames();
+        assert!(p.frame_clock() && !p.cpu_mode);
+        p.frame_source(0);
+        assert_eq!(p.due_list(0).collect::<Vec<_>>(), [PeerIrq::Frame]);
+        assert_eq!(p.next_deadline(0), Some(FRAME_TICKS));
+        for i in 0..BOOT_IRQ4 + 4 {
+            p.gpio_write(PPDSDR_A, 0x10, i);
+            p.gpio_write(PCLRR_A, 0xef, i);
+        }
+        let mut n = 0;
+        while let Some(irq) = p.due(u64::MAX) {
+            p.delivered(irq);
+            n += 1;
+        }
+        assert_eq!(n, BOOT_IRQ4);
+        assert_eq!(p.irq4_delivered, BOOT_IRQ4);
+        // the plain responder answers every edge and has no frame clock
+        let mut r = MailboxPeer::new();
+        r.gpio_write(PPDSDR_A, 0x10, 0);
+        assert!(!r.frame_clock());
+        r.frame_source(0);
+        assert!(!r.pending() || r.due_list(0).count() == 0);
     }
 
     #[test]

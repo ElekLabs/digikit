@@ -1122,6 +1122,8 @@ impl Emulator {
         while iterations < budget && self.error.is_none() {
             if self.peer_cpu.is_some() {
                 self.run_peer();
+            } else {
+                self.run_frame_clock();
             }
             if ACCELERATE_RAM_CLEAR
                 && self
@@ -1366,6 +1368,16 @@ impl Emulator {
         self.bus.board.use_peer_responder();
     }
 
+    /// TRIAL: the responder with the audio frame clock (`dsp: "link"` on a peer-CPU device): MAIN's frame interrupt, vector 191 tick and
+    /// block counter run; no peer program, no peer audio. Call on a fresh runtime, before it runs or restores a state.
+    pub fn use_peer_responder_with_frames(&mut self) {
+        self.use_peer_responder();
+        self.bus.board.use_peer_responder_with_frames();
+        if let Some(time) = self.bus.board.time_mut() {
+            time.set_forced_191(true);
+        }
+    }
+
     /// Whether this device's audio comes from its peer CPU (`[emulator.peer_audio]` with a running peer core).
     pub fn has_peer_audio(&self) -> bool {
         self.peer_audio.is_some() && self.peer_cpu.is_some()
@@ -1430,6 +1442,18 @@ impl Emulator {
             .and_then(|peer| peer.pending_frame_vector())
             .and_then(|vector| self.bus.board.time()?.interrupt_level(vector))
             .unwrap_or(0)
+    }
+
+    /// The responder with frames: the frame source alone (no peer program to run).
+    fn run_frame_clock(&mut self) {
+        if !self.bus.board.peer().is_some_and(|m| m.frame_clock()) {
+            return;
+        }
+        if let Some(now) = self.cpu.icount.checked_add(self.softfloat.counts.calls())
+            && let Some(m) = self.bus.board.peer_mut()
+        {
+            m.frame_source(now);
+        }
     }
 
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
@@ -2461,11 +2485,7 @@ impl Emulator {
             (a, b) => a.or(b),
         };
         // A running peer CPU has its own events: the audio frame and the replies. Idle time never skips past one.
-        let peer_deadline = self
-            .peer_cpu
-            .is_some()
-            .then(|| self.bus.board.peer().and_then(|m| m.next_deadline(now)))
-            .flatten();
+        let peer_deadline = self.bus.board.peer().and_then(|m| m.next_deadline(now));
         let deadline = earliest(deadline, peer_deadline);
         // Instructions to skip. The counting loop has no yield pass (it never
         // had one while interpreted) and skips whole passes of two.

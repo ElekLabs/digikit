@@ -566,6 +566,14 @@ impl Board {
         self.sg_reload = false;
     }
 
+    /// TRIAL: the responder keeps MAIN's audio frame clock (frame interrupt, eDMA software start, DSPI1 status) and answers the boot
+    /// doorbell edges only. Call before guest execution, on a board that `enable_peer(true)` set up.
+    pub fn use_peer_responder_with_frames(&mut self) {
+        if let Some(peer) = self.peer.as_mut() {
+            peer.set_responder_frames();
+        }
+    }
+
     pub fn peer(&self) -> Option<&MailboxPeer> {
         self.peer.as_ref()
     }

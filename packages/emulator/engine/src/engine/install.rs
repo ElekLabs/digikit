@@ -12,7 +12,12 @@ impl Engine {
         self.coverage.arm(runtime);
         // DSP off on a device with a second CPU that runs a program: the mailbox responder answers instead (no peer audio, fast UI).
         if !self.dsp && runtime.has_peer_cpu() {
-            runtime.use_peer_responder();
+            // TRIAL (st link mode): DIGI_PEER_FRAMES=1 keeps the audio frame clock with the responder.
+            if std::env::var_os("DIGI_PEER_FRAMES").is_some_and(|v| v == "1") {
+                runtime.use_peer_responder_with_frames();
+            } else {
+                runtime.use_peer_responder();
+            }
         }
         self.arming.arm(runtime);
     }

@@ -288,6 +288,16 @@ impl CoupledRuntime {
         self.out = silent_out();
     }
 
+    /// TRIAL: the responder with the audio frame clock (see `Emulator::use_peer_responder_with_frames`).
+    pub fn use_peer_responder_with_frames(&mut self) {
+        if !self.emulator.has_peer_cpu() {
+            return;
+        }
+        self.emulator.use_peer_responder_with_frames();
+        self.companion = Box::new(ResponderCompanion);
+        self.out = silent_out();
+    }
+
     /// Whether the DSP side is a stand-in without an engine: zeros or the link responder (`AudioOptions::zero`).
     pub fn without_engine(&self) -> bool {
         matches!(self.companion.kind(), Kind::Zero | Kind::Link)
