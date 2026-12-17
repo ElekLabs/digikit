@@ -40,14 +40,16 @@ int32_t dk_sample_pool_info(dk_sample_pool *p, uint32_t i, void *out)
     memcpy(out, &value, sizeof(value));
     return 0;
 }
-/* the position the runtime answers (dk_playhead_position): 1 sounding at play_frame, 0 silent, negative: no source */
+/* the position the runtime answers (dk_playhead_position): 1 sounding at play_frame on the pool entry play_slot, 0 silent, negative: no source */
 static int32_t play_state;
-static uint32_t play_frame;
-int32_t dk_playhead_position(uint32_t track, uint32_t *frame)
+static uint32_t play_frame, play_slot;
+int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot)
 {
     (void)track;
-    if (play_state == 1)
+    if (play_state == 1) {
         *frame = play_frame;
+        *slot = play_slot;
+    }
     return play_state;
 }
 static int32_t peaks_error = DK_SAMPLE_E_READ;
@@ -250,7 +252,7 @@ static unsigned differing(unsigned char base[53][107], int *first_x)
     return n;
 }
 
-/* The playhead of the wave page: the line follows the frame between the markers, shows for the slot the page showed when the note began to sound, and goes with the note. */
+/* The playhead of the wave page: the line follows the frame between the markers, shows when the voice plays the slot the page shows, and goes with the note. */
 static void check_playhead(const dk_canvas *canvas)
 {
     static unsigned char quiet[53][107];
@@ -273,19 +275,25 @@ static void check_playhead(const dk_canvas *canvas)
     play_frame = 36000;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x1) >= 2 && x1 > x0);
-    /* SMP turned while the note plays: the slot is not the one the note began on, no line */
+    /* the voice plays another entry than the page shows (SMP turned during the note, or locked on the step): no line */
     f.word_values[SHOT_P_SMP] = 1 << 8;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) == 0);
+    /* the page shows the entry the voice plays: the line comes, also after a lock on another slot */
+    play_slot = 1;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) >= 2);
+    play_slot = 0;
     /* a negative status (no source) is silence */
     play_state = DK_PLAYHEAD_NO_SOURCE;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) == 0);
-    /* the note ended: the next note begins on the slot shown now */
+    /* the note ended: no line; a note that plays the slot shown now shows one */
     play_state = 0;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) == 0);
     play_state = 1;
+    play_slot = 1;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) >= 2);
     /* a frame outside the markers: no line */

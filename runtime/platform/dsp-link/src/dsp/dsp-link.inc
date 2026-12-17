@@ -41,8 +41,9 @@
 // It is written in every block while a transfer is active (xid != 0): the engine clears the record each block.
 //
 // Playhead: header word 2 of the record (byte +0x08, no stock code writes it) carries the position of the voice of the selected track, packed as in sdk/dsp/contract/dk_playhead.inc
-// (bit 31 active, bits 27 to 30 the track, bits 0 to 26 the frame); 0 when no voice published in the block. Window 3 word 3 selects the track (track + 1, 0 none). The voices store
-// into `_dk_playhead` during the block; this tail copies it into the record and clears it, so a value reaches the ColdFire in the block it was made and never in a later one.
+// (bit 31 active, bits 25 to 28 the slot, bits 0 to 24 the frame) plus, in bits 29 and 30, the generation of the selection, which this tail adds in every block. Window 3 word 3 selects the track
+// (bits 0 to 4: track + 1, 0 none) and carries the generation (bits 29 and 30). The voices store into `_dk_playhead` during the block; this tail copies it into the record and clears it, so a value
+// reaches the ColdFire in the block it was made and never in a later one.
 // Diagnostics (dl_diag, findings 45, 48 and 77): the fault table. In every block, whatever else is in the image, 32 words go into the record, two in
 // each of the slot rows 1 to 16 (slot row r starts at record byte 0x1c + 0x54 r; the words are at +0x44 and +0x48, inside the entries 11 and 12 that
 // no DSP code writes and the ColdFire reads only for parameters 36 to 39, the place of the acknowledgement in row 0). Word j (0 to 31) is at
@@ -316,8 +317,13 @@ _dl_range:
 // Window 3 was written: a new clear generation zeroes the window (and restarts the pages), then the window pointer is set (0 when stats are off) and
 // copied into the words the services test. R10 and R14 (the chunk's words) stay.
 _dl_stw:
-    R0 = DM(_dl_stctl + 12);              // word 3: the track whose playhead the voices publish, plus 1 (0: none); the voices read the copy (sdk/dsp/contract/dk_playhead.inc)
-    DM(_dk_playhead_sel) = R0;
+    R0 = DM(_dl_stctl + 12);              // word 3: bits 0 to 4 the track whose playhead the voices publish, plus 1 (0: none); bits 29 and 30 the generation of that selection
+    R4 = 0x1f;
+    R5 = R0 AND R4;
+    DM(_dk_playhead_sel) = R5;            // the voices read the copy (sdk/dsp/contract/dk_playhead.inc), from the next block on
+    R4 = 0x60000000;
+    R5 = R0 AND R4;
+    DM(_dl_gen_next) = R5;                // the generation goes with the selection: the tail of this block still stamps the words of the voices that ran under the old one
     R3 = DM(_dl_stctl + 4);
     R0 = DM(_dl_stgen);
     COMP(R3, R0);
@@ -531,8 +537,12 @@ _dl_nofx:
     DM(298, I2) = R0;                     // word 25
     R3 = 0;
     DM(_dk_step) = R3;                    // a block without a module call carries 0
-    R0 = DM(_dk_playhead);                // the playhead of the selected track: header word 2 of the record (byte +0x08), 0 when no voice published in this block
+    R0 = DM(_dk_playhead);                // the playhead of the selected track: header word 2 of the record (byte +0x08), the voices' word with the generation of their selection
+    R4 = DM(_dk_playhead_gen);            // added in every block, also when no voice published: a word that shows the generation tells the ColdFire the DSP has taken the selection
+    R0 = R0 OR R4;
     DM(2, I2) = R0;
+    R4 = DM(_dl_gen_next);
+    DM(_dk_playhead_gen) = R4;            // the selection of the next block's voices
     DM(_dk_playhead) = R3;                // the engine rebuilds the record each block, so a value that is not renewed never reaches the ColdFire twice
     DM(_dk_playhead_age) = R3;
     R0 = DM(_dk_rec);
@@ -603,6 +613,8 @@ _dl_nodiag:
 .VAR _dk_playhead_age = 0;
 .VAR _dk_playhead_sel = 0;
 .VAR _dk_playhead_serial = 0;
+.VAR _dk_playhead_gen = 0;                 // the generation of the selection the voices of this block ran under, in bits 29 and 30
+.VAR _dl_gen_next = 0;                     // the generation of the last window 3 write: the next block's
 // The module step (fault table word 25): the static word that core/dyndsp exports as `_dk_step`.
 .VAR _dk_step = 0;
 // The previous block's record address (word 30).

@@ -1,6 +1,6 @@
 //! The playhead of the device (`dkrt_abi::playhead`): the one `Playhead` owner and the audio host that carries it, chosen by the device's `[capabilities] dsp`.
 //!
-//! - `sharc` (Digitakt II, Digitone II): `DspLinkHost`. `publish` is a live write of window 3 word 3 through the DSP link; `raw` is header word 2 of the last reply
+//! - `sharc` (Digitakt II, Digitone II): `DspLinkHost`. `publish` is a live write of window 3 word 3 through the DSP link (the track + 1 and the generation of the selection); `raw` is header word 2 of the last reply
 //!   record, read by `core/dsp-link`'s `dl_playhead`.
 //! - `peer` (Syntakt): `PeerHost`. `publish` hands the selection to `core/peer-audio` (`peer_audio_playhead_select`), `raw` is the answer word of the receiver's last frame (`peer_audio_playhead`);
 //!   the module keeps the selection and gives 0 while the receiver is not up. An image without the module has no source: both calls answer `Err(NoSource)`. `none` has no source either.
@@ -121,15 +121,18 @@ impl Host for DeviceHost {
     }
 }
 
-/// `dk_playhead_position`: 1 and the frame while the voice of `track` sounds, 0 when it does not, else the negative cause (`-Error::cause`).
+/// `dk_playhead_position`: 1, the frame and the module's slot while the voice of `track` sounds, 0 when it does not, else the negative cause (`-Error::cause`).
 ///
 /// # Safety
-/// `frame` is null or points at a writable `u32`; the UI task calls it.
-pub unsafe extern "C" fn dk_playhead_position(track: u32, frame: *mut u32) -> i32 {
+/// `frame` and `slot` are each null or point at a writable `u32`; the UI task calls it.
+pub unsafe extern "C" fn dk_playhead_position(track: u32, frame: *mut u32, slot: *mut u32) -> i32 {
     match position(track) {
         Ok(p) => {
             if !frame.is_null() {
                 *frame = p.frame;
+            }
+            if !slot.is_null() {
+                *slot = p.slot;
             }
             p.active as i32
         }

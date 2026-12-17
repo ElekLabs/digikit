@@ -6,15 +6,17 @@ extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 enum { BEAT_BOUND_BLOCKS = 2 };
 
-static uint32_t wanted; /* the selection the runtime asked for: the track + 1, 0 for none */
+static uint32_t
+    wanted; /* the selection the runtime asked for: the track + 1 and the generation (wire.h) */
 
-/* Put the selection into the mailbox when it holds another one, and clear the answer with it. Returns whether it wrote. */
+/* Put the selection into the mailbox when it holds another one, and clear the answer with it. The cleared answer names the other generation than the new selection, so it is never taken for
+ * a word made for it. Returns whether it wrote. */
 static bool apply(volatile PeerAudioWire *wire)
 {
     if (wire->playhead_select == wanted)
         return false;
     wire->playhead_select = wanted;
-    wire->playhead = 0;
+    wire->playhead = (wanted & PEER_PLAYHEAD_GENERATION_MASK) ^ 0x20000000u;
     return true;
 }
 

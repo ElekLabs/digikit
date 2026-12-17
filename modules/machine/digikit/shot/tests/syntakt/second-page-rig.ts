@@ -8,9 +8,10 @@ import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-
 import { storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { word } from '@digi/test-support';
+import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { enc } from './overlay-screen.ts';
+import { enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 
@@ -114,3 +115,23 @@ export async function sourceView(rt: { session: Parameters<typeof word>[0] }, ma
   if (found.length === 0) throw new Error('the source page view is not on the main screen object');
   return { page: () => read(found[1]! + 0x90) };
 }
+
+/** Whether the SYN page (the first page of the SRC view, the stock page with SHOT's overlay) is on the screen. */
+export const overlay = (s: boolean[][]) => overlayAt(s) !== undefined;
+
+type Rt = Parameters<Parameters<ReturnType<typeof secondPageRig>['withShot']>[1]>[0]['rt'];
+
+export const settled = (rt: Rt, find: (s: boolean[][]) => boolean, message: string) =>
+  pollUntil(rt.clock, () => grid(rt.session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
+
+/** Presses the SYN key and waits until the firmware view shows page `n`, then until the screen holds still: a frame without the overlay alone is also a page still being drawn. */
+export const pageTo = async (rt: Rt, view: Awaited<ReturnType<typeof sourceView>>, n: number) => {
+  // the tests of a file share one session, so the view keeps the page the last test left
+  const shown = (s: boolean[][]) => overlay(s) === (n === 0);
+  if ((await view.page()) === n) return void (await settled(rt, shown, `page ${n} is drawn`));
+  // measured: the firmware drops a SYN press that follows another within about 800 ms (a press 400 ms after one moves the page once, not twice)
+  await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
+  await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 } });
+  await pollEmulated(rt.session, () => view.page(), (p) => p === n, { emulatedMs: 4000, message: `the SYN key moves the view to page ${n}` });
+  await settled(rt, shown, `page ${n} is drawn`);
+};

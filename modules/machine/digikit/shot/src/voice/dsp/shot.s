@@ -31,7 +31,7 @@
 // across the kernel call, 15 the frame count of the sample, 16 out, 17 out_r (the output pointer pair for the stereo kernel), 18 the note's playhead stamp.
 //
 // Playhead (sdk/dsp/contract/dk_playhead.inc): at the end of every block of a voice that is not done, a voice of the selected track publishes its cursor (state word 2, the frame the next
-// block reads first) and the stamp of its note. A voice that is done publishes nothing, so a voice that ended is not active.
+// block reads first) and the pool entry it latched (state word 12), by the stamp of its note. A voice that is done publishes nothing, so a voice that ended is not active.
 
 #include "dk_machine.inc"
 #include "dsp/contract/call.inc"
@@ -287,6 +287,7 @@ _shot_render_faded:
     R0 = DM(SHOT_ST_DONE, I3);
     R0 = PASS R0;
     IF NE JUMP _shot_playhead_skip;       // the voice ended in this block: not active
+    R4 = DM(SHOT_ST_POOL, I3);            // the slot: the entry of the pool this voice latched at note-on (the nearest published one when the chosen one is empty)
     R5 = DM(SHOT_ST_INDEX, I3);           // the cursor
     R6 = DM(SHOT_ST_STAMP, I3);
     DK_PLAYHEAD_PUBLISH(_shot_playhead_skip, R4, R5, R6, R7, R8);

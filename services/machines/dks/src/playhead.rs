@@ -6,7 +6,7 @@ use dkrt_svc_machines::native_page::{Follow, Screen, Voice};
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn dk_playhead_select(track: i32);
-    fn dk_playhead_position(track: u32, frame: *mut u32) -> i32;
+    fn dk_playhead_position(track: u32, frame: *mut u32, slot: *mut u32) -> i32;
     fn dk_debug_top_view(out: *mut u32) -> i32;
 }
 
@@ -28,9 +28,9 @@ impl Voice for RuntimeVoice {
     }
     fn sounding(&mut self, _track: u32) -> bool {
         #[cfg(target_arch = "m68k")]
-        // SAFETY: as `select`; the frame is not wanted
+        // SAFETY: as `select`; the frame and the slot are not wanted
         unsafe {
-            dk_playhead_position(_track, core::ptr::null_mut()) == 1
+            dk_playhead_position(_track, core::ptr::null_mut(), core::ptr::null_mut()) == 1
         }
         #[cfg(not(target_arch = "m68k"))]
         false

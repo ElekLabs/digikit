@@ -77,14 +77,20 @@ mod c_face {
             *addr_of_mut!(PLAYHEAD) = None;
             let mut frame = 77u32;
             dk_playhead_select(3);
-            assert_eq!(dk_playhead_position(3, &mut frame), -1);
+            assert_eq!(
+                dk_playhead_position(3, &mut frame, core::ptr::null_mut()),
+                -1
+            );
             assert_eq!(frame, 77);
             assert_eq!(
-                dk_playhead_position(16, &mut frame),
+                dk_playhead_position(16, &mut frame, core::ptr::null_mut()),
                 -3,
                 "a track no select took is not the selected one"
             );
-            assert_eq!(dk_playhead_position(3, core::ptr::null_mut()), -1);
+            assert_eq!(
+                dk_playhead_position(3, core::ptr::null_mut(), core::ptr::null_mut()),
+                -1
+            );
             dk_playhead_select(-1);
             dk_playhead_select(-1);
             *addr_of_mut!(PLAYHEAD) = None;

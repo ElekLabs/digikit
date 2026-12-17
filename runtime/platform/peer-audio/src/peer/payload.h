@@ -26,8 +26,8 @@
  * refused: the header is 32 bytes longer.
  *
  * Version 4 adds the playhead of the voice: one word, `playhead_offset`, the byte offset inside the state of each voice of a 32-bit word that the voice keeps up to date,
- * or PEER_VOICE_NO_PLAYHEAD for a voice without one. The word is the one layout of `dkrt_abi::playhead::pack` (<dk/host/playhead.h> has the C side): bit 31 active, bits 27 to 30 the
- * track, bits 0 to 26 the frame. The voice stores it in every render in which it sounds and stores 0 when it ends; the offset is a multiple of 4 and the word lies inside the
+ * or PEER_VOICE_NO_PLAYHEAD for a voice without one. The word is the one layout of `dkrt_abi::playhead::pack` (<dk/host/playhead.h> has the C side): bit 31 active, bits 25 to 28 the
+ * slot (the module's own value), bits 0 to 24 the frame, bits 29 and 30 left to the host (it adds the generation of MAIN's selection). The voice stores it in every render in which it sounds and stores 0 when it ends; the offset is a multiple of 4 and the word lies inside the
  * first `state_clear_bytes` bytes of the state, which note_on clears, so a new note never starts from the old word. The voice exports the offset as the global const `<prefix>_playhead`
  * (`dk_voice_playhead`, <dk/host/playhead.h>) next to its `<prefix>_desc`; patchkit packs it. The host copies the word of the selected track into the mailbox once for each frame (wire.h
  * `reserved`), and only while the voice of that track runs.

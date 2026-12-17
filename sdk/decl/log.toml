@@ -478,7 +478,7 @@ name = "POOL_NO_WINDOW"
 args = ["entry", "count", "-", "-", "-"]
 
 # A page asked where a track's voice is playing and the device could not say (error level, once for each cause until a selection succeeds, docs/plans/syntakt-pages.md "Waveform page, all devices"). `cause`: 1 the
-# audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published. `track`: the track asked about. A peer voice that declares no
+# audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published, 4 the cursor is past the last frame a playhead word carries. `track`: the track asked about. A peer voice that declares no
 # playhead is reported by the receiver instead (PEER_EVENT code 2).
 [[log.kind]]
 id = 76

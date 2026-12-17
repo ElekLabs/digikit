@@ -1,10 +1,9 @@
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
+import { emulatorClock, scheduledTurns, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { ENCODER, overlayAt } from './overlay-screen.ts';
-import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, secondPageRig, sourceView } from './second-page-rig.ts';
+import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView } from './second-page-rig.ts';
 
 // SHOT's wave page is the second page of the SRC view on the Syntakt, as on the other devices. The firmware has one view for every track: the machines service writes its page
 // count from the machine type of the current track (`SourcePages`) and answers the knob codes of the second page. Written, not run: batch with the device runs of the pages work.
@@ -14,23 +13,6 @@ import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc,
 
 describeOn('st', 'SHOT second page on the Syntakt', () => {
   const { withShot } = secondPageRig('SHOT second page');
-  const overlay = (s: boolean[][]) => overlayAt(s) !== undefined;
-  const settled = (rt: Parameters<Parameters<typeof withShot>[1]>[0]['rt'], find: (s: boolean[][]) => boolean, message: string) =>
-    pollUntil(rt.clock, () => grid(rt.session), find, { withinMs: 10_000, intervalMs: 250, message: () => message });
-
-  type Ctx = Parameters<Parameters<typeof withShot>[1]>[0];
-  /** Presses the SYN key and waits until the firmware view shows page `n`, then until the screen holds still: a frame without the overlay alone is also a page still being drawn. */
-  const pageTo = async (rt: Ctx['rt'], view: Awaited<ReturnType<typeof sourceView>>, n: number) => {
-    // the tests of this file share one session, so the view keeps the page the last test left
-    const shown = (s: boolean[][]) => overlay(s) === (n === 0);
-    if ((await view.page()) === n) return void (await settled(rt, shown, `page ${n} is drawn`));
-    // measured: the firmware drops a SYN press that follows another within about 800 ms (a press 400 ms after one moves the page once, not twice)
-    await waitClock(emulatorClock(rt.session), 1000); // the firmware drops a key pressed within about 800 ms of the last
-    await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p) => p === n, what: `the SYN key moves the view to page ${n}`, withinMs: 10_000 } });
-    await pollEmulated(rt.session, () => view.page(), (p) => p === n, { emulatedMs: 4000, message: `the SYN key moves the view to page ${n}` });
-    await settled(rt, shown, `page ${n} is drawn`);
-  };
-
   test('the SYN key pages to the wave page of a SHOT track and back; a stock track has one page', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));

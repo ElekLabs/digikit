@@ -860,25 +860,30 @@ void dk_sample_viewport_zoom(void *vp, int32_t delta);
 uint32_t dk_sample_viewport_frame(uint32_t frames, uint32_t word);
 
 /**
- * Where the voice of `track` is playing, read now (no callback): 1 and the sample frame in `*frame`
- * while a voice of the track is sounding, 0 and frame 0 when it is not. The frame is the voice's
- * cursor, an index into its sample at the sample's own rate, so the call tells nothing of the
- * device. A negative status says no position can be had and the runtime has logged the cause once
- * (PLAYHEAD_REFUSED): DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position
- * source, DK_PLAYHEAD_BAD_TRACK (-2) reserved (a track past 15 is never the selected one),
+ * Where the voice of `track` is playing, read now (no callback): 1, the sample frame in `*frame`
+ * and the module's slot in `*slot` while a voice of the track is sounding, 0 and frame 0 and slot 0
+ * when it is not. The frame is the voice's cursor, an index into its sample at the sample's own
+ * rate, so the call tells nothing of the device. The slot is the module's own value for the sample
+ * the voice plays (SHOT: the entry of its pool the voice latched, which is the nearest published
+ * one when the chosen one is empty): the runtime carries four bits and never reads them. A negative
+ * status says no position can be had and the runtime has logged the cause once (PLAYHEAD_REFUSED):
+ * DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position source,
+ * DK_PLAYHEAD_BAD_TRACK (-2) reserved (a track past 15 is never the selected one),
  * DK_PLAYHEAD_NOT_SELECTED (-3) the track is not the one whose position is published (the page did
- * not ask, or is not on screen). A page does not select the track: the owner of the visible page
- * publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
+ * not ask, or is not on screen), DK_PLAYHEAD_RANGE (-4) the voice's cursor is past the last frame
+ * the word carries (33,554,431), so no place is given. A page does not select the track: the owner
+ * of the visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
  * \<dk/page/page.h\>). Only voices that publish a position (\<dk/host/playhead.h\>) answer. See
  * \<dk/platform/playhead.h\>.
  *
  * @param track the track, 0 to 15
- * @param frame the frame, written on 0 and 1 (not on a negative status)
+ * @param frame the frame, written on 0 and 1 (not on a negative status); may be null
+ * @param slot the module's slot, written on 0 and 1 (not on a negative status); may be null
  * @return 1 sounding, 0 silent, a negative DK_PLAYHEAD_* status
  * @since runtime 0.18.4
  * @note Context: ui.
  */
-int32_t dk_playhead_position(uint32_t track, uint32_t *frame);
+int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
 
 /**
  * Publish the position of the voices of `track`, or of none when `track` is negative. For the owner

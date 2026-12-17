@@ -667,16 +667,17 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
     }
     case 'playhead': {
       // the word the voice published in `block` (or in each block of `blocks = [first, end)`) unpacked as dkrt_abi::playhead does: `active` (default true) and, when active, the
-      // frame: `frame`, or the voice's own cursor word `cursor_index` of that block (the state block word the kernel advances)
+      // frame: `frame`, or the voice's own cursor word `cursor_index` of that block (the state block word the kernel advances), and the slot `slot` (default 0): the pool entry that
+      // sounds. Bits 29 and 30 are the block tail's, which the rig stands in for without them.
       const [first, end] = c.blocks ? [c.blocks[0]!, c.blocks[1]!] : [num(c, 'block'), num(c, 'block') + 1];
       const want = c.active !== false;
       for (let k = first; k < end; k++) {
         const word = t.playhead?.[k];
         if (word === undefined) return `no playhead word after block ${k}`;
         const active = word >>> 31 === 1;
-        const frame = word & 0x7ffffff;
-        const track = (word >>> 27) & 15;
-        observed({ word, active, frame, track });
+        const frame = word & 0x1ffffff;
+        const slot = (word >>> 25) & 15;
+        observed({ word, active, frame, slot });
         expected({ active: want });
         if (active !== want)
           return `the playhead is ${active ? 'active' : 'not active'} after block ${k}, wanted ${want ? 'active' : 'not active'}`;
@@ -684,7 +685,8 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
           if (word !== 0) return `an inactive playhead word is ${word}, not 0`;
           continue;
         }
-        if (track !== (num(c, 'track', 0) & 15)) return `the playhead word names track ${track}`;
+        if (slot !== num(c, 'slot', 0)) return `the playhead word names slot ${slot}, wanted ${num(c, 'slot', 0)}`;
+        if ((word >>> 29) & 3) return `the voice set the generation bits of the playhead word`;
         const cursor = c.cursor_index === undefined ? undefined : t.cursor?.[k]?.[num(c, 'cursor_index')];
         const wanted = cursor ?? num(c, 'frame');
         expected({ active: want, frame: wanted });

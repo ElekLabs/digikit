@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { expect } from 'vitest';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 
 // What the playhead tests of the wave page share (dt2 and dn2: wave-playhead.device.test.ts, st: syntakt/wave-playhead.device.test.ts). The firmware shows what the page does with the voice's
@@ -70,21 +71,27 @@ export async function expectPlayhead(
   }
 }
 
+/** The plot at rest: it shows the zero line or the waveform and three readings in a row agree (the peaks load in the first moments). */
+async function restingPlot(session: Session): Promise<boolean[][]> {
+  const read = () => grid(session);
+  const same = (a: boolean[][], b: boolean[][]) => changedColumns(a, b).length === 0;
+  let previous: boolean[][] | undefined;
+  let agreeing = 0;
+  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).some((row) => row[PLOT.x + 40]);
+  return pollEmulated(session, read, (s) => {
+    agreeing = previous !== undefined && drawn(s) && same(s, previous) ? agreeing + 1 : 0;
+    previous = s;
+    return agreeing >= 3;
+  }, { emulatedMs: 20_000, intervalMs: 300, message: 'the wave page shows its plot and holds still before the note' });
+}
+
 async function observePlayhead(
   session: Session,
   { trig, again, frames, name }: { trig: (until: Until) => Promise<unknown>; again?: (until: Until) => Promise<unknown>; frames: string; name: string },
 ) {
   const read = () => grid(session);
   const same = (a: boolean[][], b: boolean[][]) => changedColumns(a, b).length === 0;
-  // the plot is quiet when it shows the zero line or the waveform and three readings in a row agree (the peaks load in the first moments)
-  let previous: boolean[][] | undefined;
-  let agreeing = 0;
-  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).some((row) => row[PLOT.x + 40]);
-  const quiet = await pollEmulated(session, read, (s) => {
-    agreeing = previous !== undefined && drawn(s) && same(s, previous) ? agreeing + 1 : 0;
-    previous = s;
-    return agreeing >= 3;
-  }, { emulatedMs: 20_000, intervalMs: 300, message: 'the wave page shows its plot and holds still before the note' });
+  const quiet = await restingPlot(session);
   await trig({ state: read, done: (s) => changedColumns(s, quiet).length >= 2, what: 'the playhead line shows while the note sounds', withinMs: 3000 });
   const first = await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 2, {
     emulatedMs: 3000,
@@ -115,4 +122,63 @@ async function observePlayhead(
     intervalMs: 200,
     message: 'the line is gone after the note ends',
   });
+}
+
+/** The emulated time the line is watched for while the voice plays another slot than the page shows: two passes of a 16 step pattern at 120 bpm. */
+const ABSENT_MS = 4500;
+
+/**
+ * The line is drawn exactly when the slot the page shows is the slot that sounds. A step whose SMP is locked to the second entry plays that entry at every pass; what the page shows meanwhile is
+ * the firmware's (the base word, or the locked value while the step plays), so the test reads the word the page reads (`shown`) before and after each screen and holds the rule against it: a line
+ * with the entry 0 shown before, after and a reading earlier is wrong, and the plot must be seen still with entry 0 shown. Then `show` brings the page to entry 1 and the line must come.
+ * `play` starts the sequencer, `stop` stops it; `wait` is emulated time. The page is on the wave page when this is called and the step is locked already.
+ */
+export async function expectLineOnlyForTheSlotPlayed(
+  session: Session,
+  { play, shown, show, stop, wait, frames, name }: { play: () => Promise<unknown>; shown: () => Promise<number>; show: () => Promise<unknown>; stop: () => Promise<unknown>; wait: (ms: number) => Promise<unknown>; frames: string; name: string },
+) {
+  const read = () => grid(session);
+  const quiet = await restingPlot(session);
+  await play();
+  let before = 1;
+  let stillWithEntry0 = 0;
+  for (let waited = 0; waited < ABSENT_MS; waited += 250) {
+    await wait(250);
+    const first = await shown();
+    const lines = changedColumns(await read(), quiet);
+    const last = await shown();
+    const entry0 = before === 0 && first === 0 && last === 0;
+    before = last;
+    if (entry0 && lines.length >= 2) {
+      fs.mkdirSync(frames, { recursive: true });
+      fs.writeFileSync(path.join(frames, `${name}-locked-failed.png`), await session.framePng());
+      throw new Error(`a line shows at column ${lines[0]} after ${waited} emulated ms while the voice plays entry 1 and the page shows entry 0`);
+    }
+    if (entry0) stillWithEntry0++;
+  }
+  expect(stillWithEntry0, 'the page showed entry 0 with a still plot at least once while the locked step played').toBeGreaterThan(0);
+  await show();
+  await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 2, {
+    emulatedMs: 6000,
+    intervalMs: 100,
+    message: 'the line shows once the page shows the slot the voice plays',
+  });
+  fs.mkdirSync(frames, { recursive: true });
+  fs.writeFileSync(path.join(frames, `${name}-locked.png`), await session.framePng());
+  await stop();
+  await pollEmulated(session, read, (s) => changedColumns(s, quiet).length === 0, {
+    emulatedMs: (NOTE_SECONDS + 3) * 1000,
+    intervalMs: 200,
+    message: 'the line is gone after the sequencer stopped and the note ended',
+  });
+}
+
+/** A tap of a mode key (RECORD, PLAY) that ends when the key's lamp changed: the lamps are the firmware's own state of the mode. */
+export async function tapMode(
+  rt: { session: { leds(): Promise<{ leds: string }> }; ui: { tap(key: string, options: { holdMs: number; until: { state: () => Promise<string>; done: (v: string) => boolean; what: string; withinMs: number } }): Promise<unknown> } },
+  key: string,
+) {
+  const lamps = async () => (await rt.session.leds()).leds;
+  const before = await lamps();
+  await rt.ui.tap(key, { holdMs: 40, until: { state: lamps, done: (v) => v !== before, what: `the lamps show ${key} changed the mode`, withinMs: 5000 } });
 }
