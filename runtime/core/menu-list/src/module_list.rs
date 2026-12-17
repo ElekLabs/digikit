@@ -9,7 +9,7 @@ mod view;
 /// The most entries the list holds (the scan cap).
 pub const MAX_ENTRIES: usize = 128;
 
-const BLANK: ModuleEntry<'static> = ModuleEntry::new("", Category::Unknown);
+const BLANK: ModuleEntry<'static> = ModuleEntry::new("", "", Category::Unknown);
 
 /// The one owner of the list state. Entries are copied in by [`rebuild`](ModuleList::rebuild); the rest follows from the filter and the sort key. The list holds no cursor: each verb that changes the rows takes the row the caller's cursor is on and returns the row of the same module afterwards.
 pub struct ModuleList<'a> {
@@ -77,10 +77,10 @@ impl<'a> ModuleList<'a> {
     /// Runs a change of entries, filter or sort and returns the row of the module that was on `row`
     /// (or the nearest valid row, 0 when nothing is visible).
     fn change(&mut self, row: usize, f: impl FnOnce(&mut Self)) -> usize {
-        let name = self.visible(row).map(|e| e.name);
+        let id = self.visible(row).map(|e| e.id);
         f(self);
         self.build_visible();
-        name.and_then(|n| self.index_of(n))
+        id.and_then(|id| self.index_of(id))
             .unwrap_or(row.min(self.visible_count.saturating_sub(1)))
     }
 

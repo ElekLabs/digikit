@@ -42,9 +42,9 @@ impl<'a> ModuleList<'a> {
         (i < self.visible_count).then(|| self.entry_at(i))
     }
 
-    /// The visible row of the module called `name`.
-    pub fn index_of(&self, name: &str) -> Option<usize> {
-        (0..self.visible_count).find(|&i| self.entry_at(i).name == name)
+    /// The visible row of the module with `id`.
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        (0..self.visible_count).find(|&i| self.entry_at(i).id == id)
     }
 
     /// Whether the filter matches nothing while the card has modules: the "NO MODULES OF THIS TYPE" case.

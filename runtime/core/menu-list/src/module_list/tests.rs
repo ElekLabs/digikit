@@ -4,7 +4,7 @@ use crate::{Category as C, ModuleEntry, ModuleList, Pending, SortKey};
 use std::vec::Vec;
 
 fn e(name: &'static str, c: C) -> ModuleEntry<'static> {
-    ModuleEntry::new(name, c)
+    ModuleEntry::new(name, name, c)
 }
 
 fn card() -> Vec<ModuleEntry<'static>> {
@@ -111,6 +111,22 @@ fn row_clamps_when_its_module_is_filtered_out() {
     let mut l = list(&card());
     let row = l.set_filter(C::Fx, 4); // Zeta, the last row, is hidden; one row left
     assert_eq!((row, l.visible(row).unwrap().name), (0, "alpha"));
+}
+
+#[test]
+fn row_follows_its_module_by_id_when_names_repeat() {
+    let mut a = ModuleEntry::new("acme/delay", "DELAY", C::Fx);
+    let mut b = ModuleEntry::new("zed/delay", "DELAY", C::Fx);
+    a.loaded = true;
+    b.loaded = false;
+    let mut l = list(&[a, b]);
+    let row = l.index_of("zed/delay").unwrap();
+    assert_eq!(l.visible(row).unwrap().id, "zed/delay");
+    // Loaded first puts acme/delay on top; zed/delay's row follows by id, not by name.
+    let row = l.set_sort(SortKey::Loaded, row);
+    assert_eq!(l.visible(row).unwrap().id, "zed/delay");
+    let row = l.rebuild(&[b, a], row);
+    assert_eq!(l.visible(row).unwrap().id, "zed/delay");
 }
 
 #[test]
