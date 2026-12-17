@@ -10,8 +10,11 @@ import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, 
 // word, the machines service publishes the track while the page is on top and redraws it while the voice sounds. A real TRIG press plays the note; before it the plot is still, while it sounds a
 // line shows and moves later, and when the note ends it is gone. Frames with the line are saved (4x PNG) to the folder named by DK_WAVE_FRAMES (default out/wave-frames).
 
+// The pool has two entries (the lock test below plays the second). The Syntakt's overview is the entry loaded last, so the plot of the entry the page shows first is blank and the plot of the
+// second is the waveform: the test cannot hold the plot still against one baseline for both until the per-entry peaks of lane/wave-detail are in [O]. It fails on the Syntakt until then
+// (the first test sees no line on the blank plot's page; with one entry the first passes and the lock test ends on a plot that changed with the entry).
 describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
-  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS), 1);
+  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS));
 
   test('a note draws a line that moves later and is gone when the note ends', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
@@ -55,7 +58,7 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
         show: async () => {
           await pageTo(rt, view, 0);
           const now = await smpOf();
-          if (now !== 1) expect((await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
+          expect(now === 1 ? now : (await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
           await pageTo(rt, view, 1);
         },
         stop: () => tapMode(rt, 'PLAY'),

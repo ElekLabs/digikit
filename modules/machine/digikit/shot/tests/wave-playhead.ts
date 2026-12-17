@@ -47,6 +47,20 @@ export function changedColumns(screen: boolean[][], quiet: boolean[][]): number[
   return out;
 }
 
+/**
+ * The plot column of the active marker's solid line, or undefined: a column lit over most of the plot's height (the flag and the rail take a few rows) with a clear halo on both sides, which a
+ * waveform does not have (the dotted marker of the other end is lit over about half the height).
+ */
+const MARKER_ROWS = 24;
+const HALO_ROWS = 6;
+export function markerColumn(screen: boolean[][]): number | undefined {
+  const rows = screen.slice(PLOT.y, PLOT.y + PLOT.h);
+  const lit = (x: number) => (x < 0 || x >= PLOT.w ? 0 : rows.filter((row) => row[PLOT.x + x]).length);
+  const found: number[] = [];
+  for (let x = 0; x < PLOT.w; x++) if (lit(x) >= MARKER_ROWS && lit(x - 1) <= HALO_ROWS && lit(x + 1) <= HALO_ROWS) found.push(x);
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /** The wait a press ends on: the result on the screen, not the input being taken. */
 type Until = { state: () => Promise<boolean[][]>; done: (screen: boolean[][]) => boolean; what: string; withinMs: number };
 

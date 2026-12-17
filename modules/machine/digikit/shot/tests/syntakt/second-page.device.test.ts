@@ -3,7 +3,7 @@ import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { emulatorClock, scheduledTurns, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { ENCODER, overlayAt } from './overlay-screen.ts';
-import { OTHER_SHOT_TRACK, POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView } from './second-page-rig.ts';
+import { POSITION, SHOT_TRACK, STOCK_TRACK, WAVE_ENCODER, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView } from './second-page-rig.ts';
 
 // SHOT's wave page is the second page of the SRC view on the Syntakt, as on the other devices. The firmware has one view for every track: the machines service writes its page
 // count from the machine type of the current track (`SourcePages`) and answers the knob codes of the second page. Written, not run: batch with the device runs of the pages work.
@@ -51,9 +51,8 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
         const moved = await turns.turnUntilMoved(enc(ENCODER[k]), async () => (await read())[at]!, turn[k] * 4);
         expect(Math.sign(moved.value - before[at]!), `ENC ${'ABCDEFGH'[ENCODER[k]]} turns ${k.toUpperCase()} ${turn[k] > 0 ? 'up' : 'down'}`).toBe(turn[k]);
         const after = await read();
-        all.forEach((other, i) => {
-          if (other !== k) expect(after[i], `a turn of ${k.toUpperCase()} leaves ${other.toUpperCase()}`).toBe(before[i]);
-        });
+        const others = all.map((o, i) => i).filter((i) => all[i] !== k);
+        expect(others.map((i) => after[i]), `a turn of ${k.toUpperCase()} leaves the other three`).toEqual(others.map((i) => before[i]));
       }
     });
   });
@@ -138,37 +137,6 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       expect([await word(SHOT_TRACK, POSITION.start), await word(SHOT_TRACK, POSITION.play)], 'a p-lock turn leaves the base words: START is the locked parameter, PLAY is not touched').toEqual(before);
       // [O] the lock's parameter (START, not PLAY) is read back once a step-lock reader exists for the Syntakt; the held-trig path is the one the stock page uses for the code
       await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
-    });
-  });
-
-  // [O] skipped: no key gesture of the Syntakt reaches the multi-track edit here. Measured on the wave page with SHOT on tracks 3 and 4: a turn alone writes START of the
-  // selected track (three turns, +3), and a turn under TRK held + TRIG 4, TRIG 3 + TRIG 4 held, FUNC + TRIG 4 held, or TRK then TRIG 4 tapped writes no base word on either track
-  // (the held-key turn is the p-lock path). The firmware's selection mask (Project+0x15e2, written through a virtual setter with no direct caller) is set by a gesture not found
-  // yet. The per-track code lookup the hook answers is covered by the `SourcePages::multi_code` unit tests.
-  test.skip('the multi-track edit writes the wave page parameter of each SHOT track and nothing on a stock track', async () => {
-    await withShot([SHOT_TRACK, OTHER_SHOT_TRACK], async ({ rt, base, word }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
-      const view = await sourceView(rt, base.object);
-      await pageTo(rt, view, 1);
-      await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
-      const read = async () => [
-        await word(SHOT_TRACK, POSITION.start),
-        await word(OTHER_SHOT_TRACK, POSITION.start),
-        await word(OTHER_SHOT_TRACK, POSITION.play),
-        await word(STOCK_TRACK, POSITION.start),
-        await word(STOCK_TRACK, POSITION.play),
-      ];
-      const before = await read();
-      // multi-track edit: the other tracks' keys held with the edited one (the device's own gesture)
-      const keys = [OTHER_SHOT_TRACK, STOCK_TRACK].map((t) => rt.session.key(`TRIG ${t}`));
-      for (const k of keys) await rt.session.client.inputButton(k, true);
-      await scheduledTurns(rt.session, rt.clock).burst(enc(WAVE_ENCODER.start), 1, 1);
-      for (const k of keys) await rt.session.client.inputButton(k, false);
-      const after = await read();
-      expect(after[0], 'the page track: START moves').toBe(before[0]! + 1);
-      expect(after[1], 'the other SHOT track: START moves').toBe(before[1]! + 1);
-      expect(after[2], 'the other SHOT track: PLAY (the first page code of that knob) stays').toBe(before[2]);
-      expect([after[3], after[4]], 'the stock track: the edit writes nothing').toEqual([before[3], before[4]]);
     });
   });
 });

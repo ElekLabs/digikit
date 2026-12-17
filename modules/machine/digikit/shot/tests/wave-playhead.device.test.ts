@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Sample, prepareUpload } from '@digi/dk-session/dksample';
-import { openSamples } from '@digi/dk-session/samples';
-import { trackApi } from './shot-support.ts';
+import { seedStockPool } from './shot-support.ts';
 import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES } from '@digi/regression/runtime/devices.ts';
@@ -77,18 +75,10 @@ for (const device of DEVICES)
         runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
       });
       await setup.setMachine(SHOT_TRACK - 1, assigned.args[1]!);
-      if (stockPool) {
-        const sample = await Sample.create(Uint8Array.from(fs.readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
-        const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
-        await backend.mkdir(FOLDER);
-        const { select, settle: untilReady } = trackApi(rt);
-        // entries 0 and 1 both hold the tone: the second is the slot a step lock plays below
-        for (const [index, name] of ['a', 'b'].entries()) {
-          await backend.put(FOLDER, prepareUpload(sample, `${name}.wav`, toneWav(NOTE_SECONDS)));
-          expect(await select(`/${FOLDER}/${name}`, index), `pool entry ${index} takes the tone`).toBe(0);
-          expect((await untilReady(index)).state, `pool entry ${index} is ready`).toBe(3);
-        }
-      }
+      // entries 0 and 1 both hold the tone: the second is the slot a step lock plays below
+      const { taken, states } = stockPool ? await seedStockPool(rt, FOLDER, ['a', 'b'], toneWav(NOTE_SECONDS)) : { taken: [], states: [] };
+      expect(taken, 'the pool entries take the tone').toEqual(stockPool ? [0, 0] : []);
+      expect(states, 'the pool entries are ready').toEqual(stockPool ? [3, 3] : []);
       // the machine page shows the overlay page or the wave page, whichever follows the page the track had; the page key moves on to the wave page, where the slot glyph is gone
       const overlay = (s: boolean[][]) => placeOf(s, 'play/slot', true) !== undefined;
       const waveDrawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).filter((row) => row[PLOT.x + 40]).length >= 5;
@@ -125,7 +115,7 @@ for (const device of DEVICES)
         show: async () => {
           await toOverlay();
           const now = await smpOf();
-          if (now !== 1) expect((await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
+          expect(now === 1 ? now : (await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
           await toWave();
         },
         stop: () => tapMode(rt, 'PLAY'),

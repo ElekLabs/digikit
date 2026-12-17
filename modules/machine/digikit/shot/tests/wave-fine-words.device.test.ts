@@ -4,8 +4,8 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
-import { landOnPage, soundObjectAddress, soundWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
+import { knobIndex, landOnPage, soundObjectAddress, soundWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
@@ -16,9 +16,12 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { MS, encoder, pollUntil, resolveInputs, scheduledTurns, word } from '@digi/test-support';
 import { afterAll, describe, expect, test } from 'vitest';
 import { storeSampleCard } from './store-sample-card.ts';
+import { NOTE_SECONDS, markerColumn, toneWav } from './wave-playhead.ts';
+import { seedStockPool } from './shot-support.ts';
 
 // A fine word of START and END (a raw word whose low byte is not zero, a word is unit * 256) must come through everything the firmware does with a stored word, because the turn
 // scale of the wave page leaves such words in the sound object. One fact for each test, on the devices whose path differs:
+//  - zoom: the turn of START on the zoomed wave page leaves a low byte and moves the marker by a few columns;
 //  - project: a save and a load of the project give the same words back;
 //  - p-lock: the playback of a p-lock recorded from a fine base puts a word with the same low byte into the frame the voice reads (the DSP transmit frame);
 //  - lfo: an LFO on START moves the word the voice reads (the frame) and leaves the stored word as it was.
@@ -31,6 +34,7 @@ const TRACK = 1;
 const PAGE_KEY = 'SRC';
 const START_ENC = 'ENC E';
 const END_ENC = 'ENC H';
+const ZOOM_ENC = 'ENC G';
 const STEP = 4;
 /** The word of the destination of LFO 1 in the sound array (finding 149, "The knob words"). */
 const LFO_DEST = 4;
@@ -41,13 +45,11 @@ for (const device of DEVICES)
   describe(`SHOT fine START and END words on the ${device}`, () => {
     const profile = deviceProfile(device);
     const machine = profile.adapter!.machine!;
-    const frame = profile.modules!.frame!;
     const { fx } = profile as unknown as {
       fx: { lfo_frame: number; lfo_frame_stride: number; lfo_frame_words: number; lfo_phase: number; lfo_live: number };
     };
-    const soundIndex = (position: number) => frame.mirror_base + position + (frame.group ? (frame.gap ?? 0) * Math.floor(position / frame.group) : 0);
-    const START = soundIndex(machine.param_slots![1]!);
-    const END = soundIndex(machine.param_slots![2]!);
+    const START = knobIndex(device, machine.param_slots![1]!);
+    const END = knobIndex(device, machine.param_slots![2]!);
     let dir: string | undefined;
     afterAll(() => {
       if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -70,10 +72,13 @@ for (const device of DEVICES)
             name: 'fine-fixture',
             shotPack,
             debugPack,
+            wav: toneWav(NOTE_SECONDS),
             extra: stockPool ? [pack('test/track-select'), pack('test/stock-pool')] : [],
             syx: resolveInputs(device, FIRMWARE[device]).syx,
           });
           dir = made.dir;
+          // the zoom test needs a sample of some length on the page: a pool entry that holds the tone
+          if (!stockPool) seedSettingsCard(made.card, device, [[`${shot}/pool.0`, Buffer.from('fine-fixture').toString('hex')]]);
           return made.card;
         },
       },
@@ -91,6 +96,10 @@ for (const device of DEVICES)
         runTime: { first: dynamicRange(device)[0], modules: () => rt.dk.modules() },
       });
       await setup.setMachine(TRACK - 1, assigned.args[1]!);
+      if (stockPool) {
+        const seeded = await seedStockPool(rt, 'finewords', ['a'], toneWav(NOTE_SECONDS));
+        expect(seeded, 'pool entry 0 takes the tone and is ready').toEqual({ taken: [0], states: [3] });
+      }
       return rt;
     };
     const rt = () => handle.runtime;
@@ -104,7 +113,7 @@ for (const device of DEVICES)
     const slots = () => (device === 'dn2' ? Array.from({ length: 16 }, (_, s) => s) : [0]);
 
     /** On a page of SHOT with START and END on their encoders (the page with the overlay), and the turn of one encoder until its word moved. */
-    const onPage = async (body: (turn: (enc: string, index: number) => Promise<number>) => Promise<void>) => {
+    const onPage = async (body: (turn: (enc: string, index: number) => Promise<number>, zoom: (detents: number) => Promise<void>) => Promise<void>) => {
       const { dk, session, ui } = rt();
       await withViewObserver(dk, events!, async (base, generation) => {
         const watch: ViewWatch = viewWatch(dk, generation);
@@ -136,37 +145,11 @@ for (const device of DEVICES)
             }
           } catch (e) {
             const words = await Promise.all([START, END].map(async (i) => (await stored(i)).toString(16)));
-            throw new Error(`${e}; START ${words[0]}, END ${words[1]}`);
+            throw new Error(`${e}; START ${words[0]}, END ${words[1]}`, { cause: e });
           }
-        });
+        }, (detents) => turns.burst(ZOOM_ENC, 4, detents));
       });
     };
-
-    test('project: a save and a load give a fine START and END back', async () => {
-      await prepare();
-      await poke(START, FINE_START);
-      await poke(END, FINE_END);
-      let start = 0;
-      let end = 0;
-      // the turn is the firmware's own setter, so the kit counts as changed and the save writes it; the step adds whole units to the word as it is
-      await onPage(async (turn) => {
-        start = await turn(START_ENC, START);
-        end = await turn(END_ENC, END);
-      });
-      console.info(`wave-fine-words ${device}: after the turns START ${start.toString(16)}, END ${end.toString(16)}`);
-      expect([start & 0xff, end & 0xff], `the turn kept the low bytes (START ${start.toString(16)}, END ${end.toString(16)})`).toEqual([0x12, 0x34]);
-      await savePanelProject(rt());
-      await poke(START, 0x1000);
-      await poke(END, 0x2000);
-      await loadPanelProject(rt());
-      const after = await pollEmulated(rt().session, async () => [await stored(START), await stored(END)], (w) => w[0] === start && w[1] === end, {
-        emulatedMs: 4000,
-        message: `the load gives START ${start.toString(16)} and END ${end.toString(16)} back`,
-      }).catch(async (e) => {
-        throw new Error(`${e}; read START ${(await stored(START)).toString(16)}, END ${(await stored(END)).toString(16)}`);
-      });
-      expect(after).toEqual([start, end]);
-    });
 
     test('p-lock: the playback of a p-lock recorded from a fine base reaches the voice with its low byte', async () => {
       await prepare();
@@ -183,7 +166,8 @@ for (const device of DEVICES)
         await client.inputTap(keys('RECORD'), HOLD, at(100));
         await client.inputTap(keys(`TRIG ${TRACK}`), HOLD, at(300));
         await client.inputButton(keys(`TRIG ${TRACK}`), true, at(500));
-        await client.inputTurn(encoder(START_ENC), 11, at(600));
+        // the stock encoder filter (finding 201) swallows the first counts after rest: a short burst of events, as `scheduledTurns.burst` sends them, gets one through
+        for (let i = 0; i < 8; i++) await client.inputTurn(encoder(START_ENC), 4, at(600 + 8 * i));
         await client.inputButton(keys(`TRIG ${TRACK}`), false, at(800));
         await client.inputTap(keys('RECORD'), HOLD, at(1000));
         await client.inputTap(keys('PLAY'), HOLD, at(1200));
@@ -246,8 +230,67 @@ for (const device of DEVICES)
           await session.client.runUntil({ elapsed: Number((await session.status()).elapsed) + 20 * MS });
         }
         const varying = (m: Map<number, number[]>) => [...m].filter(([, v]) => Math.max(...v) !== Math.min(...v)).map(([i, v]) => `${i}:${Math.min(...v).toString(16)}-${Math.max(...v).toString(16)}`);
-        throw new Error(`${e}; LFO 1 words 1..8 ${lfoWords.join(' ')}; phase ${phase.map((p) => p.toString(16)).join(' ')}; live row words that vary ${varying(live).join(' ') || 'none'}; frame words that vary ${varying(frames).join(' ') || 'none'}; START index ${START}`);
+        throw new Error(`${e}; LFO 1 words 1..8 ${lfoWords.join(' ')}; phase ${phase.map((p) => p.toString(16)).join(' ')}; live row words that vary ${varying(live).join(' ') || 'none'}; frame words that vary ${varying(frames).join(' ') || 'none'}; START index ${START}`, { cause: e });
       }
       expect(await stored(START), 'the stored word is as it was').toBe(FINE_START);
+    });
+
+    test('zoom: on the zoomed wave page a turn of START moves a fine step and the marker by a few columns', async () => {
+      await prepare();
+      const { session, ui } = rt();
+      await poke(START, 0x1000);
+      await onPage(async (turn, zoom) => {
+        // the page with the overlay is on the screen; the page key walks on to the wave page, whose plot has the markers and the zoom
+        await ui.tap(PAGE_KEY, {
+          until: { state: () => grid(session), done: (screen) => placeOf(screen, 'play/slot', true) === undefined && markerColumn(screen) !== undefined, what: 'the page key shows the wave page', withinMs: 10_000 },
+        });
+        // 16 steps of the zoom are a ratio of 4: a column is about 85 raw words, below the unit of 256
+        const unzoomed = await grid(session);
+        await zoom(4);
+        // the page sets its turn scale when it draws: the frame that shows the zoom is the one after which a turn is fine
+        await pollEmulated(session, () => grid(session), (s) => s.some((row, y) => row.some((lit, x) => lit !== unzoomed[y]![x])), { emulatedMs: 4000, intervalMs: 100, message: 'the zoom is drawn' });
+        try {
+          const before = markerColumn(await grid(session));
+          const fine = await turn(START_ENC, START);
+          expect(fine & 0xff, `the turn left a low byte (word ${fine.toString(16)})`).not.toBe(0);
+          expect(fine - 0x1000, `the turn moved START by less than a unit (word ${fine.toString(16)})`).toBeLessThan(256);
+          const after = markerColumn(
+            await pollEmulated(session, () => grid(session), (s) => {
+              const column = markerColumn(s);
+              return column !== undefined && column !== before;
+            }, { emulatedMs: 4000, intervalMs: 100, message: 'the marker moves on the plot' }),
+          );
+          expect(Math.abs(after! - before!), `the marker moved by a few columns (from ${before} to ${after})`).toBeLessThanOrEqual(3);
+        } finally {
+          await zoom(-4); // the zoom is the page's, kept per track: the next test starts whole
+        }
+      });
+    });
+
+    // Last: the project menu flow arms the view observer for its own waits (`until: { view }`) and leaves it armed, and `onPage` arms its own.
+    test('project: a save and a load give a fine START and END back', async () => {
+      await prepare();
+      await poke(START, FINE_START);
+      await poke(END, FINE_END);
+      let start = 0;
+      let end = 0;
+      // the turn is the firmware's own setter, so the kit counts as changed and the save writes it; the step adds whole units to the word as it is
+      await onPage(async (turn) => {
+        start = await turn(START_ENC, START);
+        end = await turn(END_ENC, END);
+      });
+      console.info(`wave-fine-words ${device}: after the turns START ${start.toString(16)}, END ${end.toString(16)}`);
+      expect([start & 0xff, end & 0xff], `the turn kept the low bytes (START ${start.toString(16)}, END ${end.toString(16)})`).toEqual([0x12, 0x34]);
+      await savePanelProject(rt());
+      await poke(START, 0x1000);
+      await poke(END, 0x2000);
+      await loadPanelProject(rt());
+      const after = await pollEmulated(rt().session, async () => [await stored(START), await stored(END)], (w) => w[0] === start && w[1] === end, {
+        emulatedMs: 4000,
+        message: `the load gives START ${start.toString(16)} and END ${end.toString(16)} back`,
+      }).catch(async (e) => {
+        throw new Error(`${e}; read START ${(await stored(START)).toString(16)}, END ${(await stored(END)).toString(16)}`);
+      });
+      expect(after).toEqual([start, end]);
     });
   });
