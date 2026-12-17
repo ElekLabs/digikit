@@ -44,37 +44,64 @@ int32_t demo_view_observe(demo_view *view, const dk_page_state *state)
     return changed;
 }
 
+/* One text writer per kind, picked through a table: a switch would be laid out as a jump table inside the code, which the ISA check of the object refuses. A writer returns the length. */
+typedef uint32_t (*text_fn)(char out[DEMO_TEXT], const demo_param *p, int32_t v);
+
+static uint32_t text_number(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    (void)p;
+    return dk_table_put_number(out, DEMO_TEXT, v);
+}
+
+static uint32_t text_bipolar(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    (void)p;
+    if (v == CENTRE) {
+        return dk_table_put_string(out, DEMO_TEXT, "C");
+    }
+    uint32_t at = dk_table_put_string(out, DEMO_TEXT, v < CENTRE ? "L" : "R");
+    return at + dk_table_put_number(out + at, DEMO_TEXT - at, v < CENTRE ? CENTRE - v : v - CENTRE);
+}
+
+static uint32_t text_switch(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    (void)p;
+    return dk_table_put_string(out, DEMO_TEXT, v ? "ON" : "OFF");
+}
+
+static uint32_t text_tune(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    (void)p;
+    uint32_t at = dk_table_put_string(out, DEMO_TEXT, v > CENTRE ? "+" : "");
+    return at + dk_table_put_number(out + at, DEMO_TEXT - at, v - CENTRE);
+}
+
+static uint32_t text_choice(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    return dk_table_put_string(out, DEMO_TEXT, p->options[v].text);
+}
+
+static uint32_t text_zoom(char out[DEMO_TEXT], const demo_param *p, int32_t v)
+{
+    (void)p;
+    dk_zoom_text(out, (uint32_t)(256 + v * ZOOM_UNIT));
+    return DEMO_TEXT; /* dk_zoom_text ends its text itself */
+}
+
+static const text_fn text_of_kind[] = {
+    [DEMO_KNOB] = text_number,   [DEMO_BIPOLAR] = text_bipolar, [DEMO_FADER] = text_number,
+    [DEMO_SWITCH] = text_switch, [DEMO_TUNE] = text_tune,       [DEMO_SLOT] = text_number,
+    [DEMO_CHOICE] = text_choice, [DEMO_ZOOM] = text_zoom,
+};
+
 void demo_value_text(char out[DEMO_TEXT], uint32_t index, int32_t value)
 {
     const demo_param *p = &demo_params[index];
     int32_t v = dk_table_clamp(value, p);
-    uint32_t at = 0;
-    switch (p->kind) {
-    case DEMO_BIPOLAR:
-        if (v == CENTRE) {
-            at = dk_table_put_string(out, DEMO_TEXT, "C");
-        } else {
-            at = dk_table_put_string(out, DEMO_TEXT, v < CENTRE ? "L" : "R");
-            at += dk_table_put_number(out + at, v < CENTRE ? CENTRE - v : v - CENTRE);
-        }
-        break;
-    case DEMO_SWITCH:
-        at = dk_table_put_string(out, DEMO_TEXT, v ? "ON" : "OFF");
-        break;
-    case DEMO_TUNE:
-        at = dk_table_put_string(out, DEMO_TEXT, v > CENTRE ? "+" : "");
-        at += dk_table_put_number(out + at, v - CENTRE);
-        break;
-    case DEMO_CHOICE:
-        at = dk_table_put_string(out, DEMO_TEXT, p->options[v].text);
-        break;
-    case DEMO_ZOOM:
-        dk_zoom_text(out, (uint32_t)(256 + v * ZOOM_UNIT));
-        return;
-    default:
-        at = dk_table_put_number(out, v);
+    uint32_t at = text_of_kind[p->kind](out, p, v);
+    if (p->kind != DEMO_ZOOM) {
+        out[at] = 0;
     }
-    out[at] = 0;
 }
 
 /* what the picture function of a cell needs: the parameter and its value, and for a choice the shared picture's data */

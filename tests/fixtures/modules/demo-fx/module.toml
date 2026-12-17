@@ -23,7 +23,7 @@ dsp = "fd"
 
 [[object]]
 path = "build/demo-fx-cf.dko.json"
-sources = ["src/module.c"]
+sources = ["src/module.c", "src/page.c"]
 place = "cf.expansion"
 
 [[object]]

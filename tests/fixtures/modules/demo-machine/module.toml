@@ -38,7 +38,7 @@ id = "demo"
 
 [[object]]
 path = "build/demo-machine-cf.dko.json"
-sources = ["src/module.c"]
+sources = ["src/module.c", "src/page.c"]
 place = "cf.expansion"
 
 [[object]]
