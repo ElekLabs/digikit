@@ -114,8 +114,8 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await settled(rt, (s) => { const c = plotColumns(s); return c.above >= 10 && c.below >= 10; }, 'the plot has peaks above and below the centre line');
       const before = await grid(rt.session);
       const turns = scheduledTurns(rt.session, rt.clock);
-      // the readout sits under the plot at the right: it is the part of the screen below the centre line's plot rows, right of the labels
-      const readout = (s: boolean[][]) => area(s, 64, 40, 64, 24);
+      // the readout sits under the plot at the right: the rows below the plot's bottom rail (y 47), right of the labels; the plot itself is drawn from the overview at x1.0 and from windows when zoomed, so it is not part of the readout
+      const readout = (s: boolean[][]) => area(s, 64, 49, 64, 15);
       await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
       const zoomed = await settled(rt, (s) => readout(s) !== readout(before), 'a turn of ZOOM changes the readout');
       await turns.burst(enc(WAVE_ENCODER.zoom), 1, -4);
