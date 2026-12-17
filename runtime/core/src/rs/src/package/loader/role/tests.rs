@@ -306,8 +306,9 @@ fn the_port_file_has_names_or_sites_one_provides_and_one_fw_and_no_item_of_a_ser
 }
 
 #[test]
-fn only_a_module_carries_actions_and_key_bindings() {
-    use dkheader::{action_kind, ActionItem, KeyBindingItem};
+fn only_a_module_carries_an_identity_actions_and_key_bindings() {
+    use dkheader::{action_kind, category, module_type, ActionItem, Identity, KeyBindingItem};
+    let identity = Identity::new(module_type::TOOL, category::TOOLS, "digikit");
     let actions = [ActionItem::new(1, 0x40, "Open", action_kind::TRIGGER, 0, 0).unwrap()];
     let bindings = [KeyBindingItem::new(1, 0x80, 12, 16)];
     for t in [
@@ -319,6 +320,7 @@ fn only_a_module_carries_actions_and_key_bindings() {
             key_bindings: &bindings,
             ..KEEP
         },
+        Table { identity, ..KEEP },
     ] {
         assert_eq!(check(0, &t), Ok(()), "a content module may");
         assert_eq!(

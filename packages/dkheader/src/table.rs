@@ -43,20 +43,22 @@
 //! - `PAYLOADS` (16): u32 service name hash (the owner, a hard need of the module), u16 local kind, u16 reserved (0), u32 offset in the file, u32 bytes. A
 //!   body the file carries for a service to install (`Payloads` part): the core checks the bounds and the owner, never reads the body.
 //! - `LABELS` (8): u32 pool name hash, 4 ASCII characters (space to tilde): the short text the menu shows for a pool of the file's service.
+//! - `IDENTITY` (20, one item): what a content module is (type, category, author); see `identity.rs`. Only a module (role 0) carries it.
 //! - `ACTIONS` (44) and `KEY_BINDINGS` (12): the actions of a content module and their default keys; see `shortcuts_table.rs`. Only a module (role 0) carries them.
 //!
 //! The packer always writes a table (a module that needs and keeps nothing has the 8-byte head). A file with no table or another magic is refused with `E_CONTRACT`.
 
 use crate::{
     firmware::{bind_item_bytes, FW_BYTES, NAME_BYTES, SITE_BYTES},
+    identity::IDENTITY_BYTES,
     keys::GROUP_HEAD,
     labels::LABEL_BYTES,
     records::PAYLOAD_BYTES,
     resources::RESOURCE_BYTES,
     shortcuts_table::{ACTION_BYTES, KEY_BINDING_BYTES},
     uses::USE_BYTES,
-    ActionItem, Bind, Claim, Group, KeyBindingItem, KindDecl, Label, NameRec, Need, Pair, Payload,
-    Resource, SiteRec, Slot, TailRec, TAIL_BYTES,
+    ActionItem, Bind, Claim, Group, Identity, KeyBindingItem, KindDecl, Label, NameRec, Need, Pair,
+    Payload, Resource, SiteRec, Slot, TailRec, TAIL_BYTES,
 };
 
 /// Header fields: offset of the table and its size in bytes.
@@ -95,6 +97,7 @@ pub mod tag {
     pub const TAILS: u16 = 18;
     pub const ACTIONS: u16 = 19;
     pub const KEY_BINDINGS: u16 = 20;
+    pub const IDENTITY: u16 = 21;
 }
 
 /// Bytes of one item of an entry with a fixed item size; `None` for `KEYS` and `BIND`, whose items vary.
@@ -115,6 +118,8 @@ pub fn item_bytes(t: u16) -> Option<usize> {
         Some(KEY_BINDING_BYTES)
     } else if t == tag::PAYLOADS {
         Some(PAYLOAD_BYTES)
+    } else if t == tag::IDENTITY {
+        Some(IDENTITY_BYTES)
     } else if t == tag::KEYS || t == tag::BIND {
         None
     } else {
@@ -124,7 +129,8 @@ pub fn item_bytes(t: u16) -> Option<usize> {
 
 /// Whether a tag and item count are valid. Every tag of the one version is; which tags a file may carry is the role rule of the loader.
 pub(crate) fn valid_tag(tag: u16, count: usize) -> bool {
-    (tag::NEEDS..=tag::KEY_BINDINGS).contains(&tag) && (tag != tag::CALLBACK_ORDER || count == 1)
+    (tag::NEEDS..=tag::IDENTITY).contains(&tag)
+        && ((tag != tag::CALLBACK_ORDER && tag != tag::IDENTITY) || count == 1)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +184,8 @@ pub struct Table<'a> {
     pub actions: &'a [ActionItem],
     /// The default key bindings of the module's actions.
     pub key_bindings: &'a [KeyBindingItem],
+    /// What the module is (docs/plans/extensibility.md, the module menu); only a content module has one.
+    pub identity: Option<Identity>,
 }
 
 impl Table<'_> {
@@ -186,7 +194,7 @@ impl Table<'_> {
     }
 
     /// (tag, items, payload bytes) of each entry, in tag order.
-    pub(crate) fn entries(&self) -> [(u16, usize, usize); 20] {
+    pub(crate) fn entries(&self) -> [(u16, usize, usize); 21] {
         let kb: usize = self
             .groups
             .iter()
@@ -251,6 +259,11 @@ impl Table<'_> {
                 tag::KEY_BINDINGS,
                 self.key_bindings.len(),
                 KEY_BINDING_BYTES * self.key_bindings.len(),
+            ),
+            (
+                tag::IDENTITY,
+                usize::from(self.identity.is_some()),
+                IDENTITY_BYTES * usize::from(self.identity.is_some()),
             ),
         ]
     }

@@ -1,0 +1,159 @@
+//! The `IDENTITY` entry: what a content module is, written by `patchkit pack` from the `[module]` table of its `module.toml`, so the DIGIKIT menu and the host tools
+//! read it from the header without loading the module. The module's version is not repeated here: the file header holds it (`H_VERSION`).
+//!
+//! `IDENTITY` (20 bytes, one item): u8 type ([`module_type`], the contract of the module), u8 category ([`category`], the display group), u16 0, 16 bytes author (printable
+//! ASCII, NUL padded, at least one character and the NUL: `MODULE_AUTHOR_BYTES`). Only a module (role 0) carries it.
+//!
+//! A file packed before this entry has none; [`Identity::inferred`] gives it the identity its claims suggest. That fallback is the one place of the inference and is removed
+//! one release after every shipped module is repacked.
+
+use crate::{table::tag, Needs, PackageHeader, MODULE_AUTHOR_BYTES};
+
+/// Bytes of the `IDENTITY` item.
+pub const IDENTITY_BYTES: usize = 20;
+/// Bytes of the author field.
+pub const AUTHOR_BYTES: usize = MODULE_AUTHOR_BYTES as usize;
+
+/// The type of a module: what it contributes (`[module] type`). 0 is no type; a value above `RAW` is refused.
+pub mod module_type {
+    pub const MACHINE: u8 = 1;
+    pub const FX: u8 = 2;
+    pub const LFO_SHAPE: u8 = 3;
+    pub const TOOL: u8 = 4;
+    pub const RAW: u8 = 5;
+}
+
+/// The display group of a module (`[module] category`). A category the menu does not know is `OTHER`.
+pub mod category {
+    pub const OTHER: u8 = 0;
+    pub const MACHINES: u8 = 1;
+    pub const FX: u8 = 2;
+    pub const LFO: u8 = 3;
+    pub const TOOLS: u8 = 4;
+    pub const CORE: u8 = 5;
+}
+
+/// The category named by `[module] category`, `OTHER` for a name the format does not list.
+pub fn category_of(name: &str) -> u8 {
+    match name {
+        "machines" => category::MACHINES,
+        "fx" => category::FX,
+        "lfo" => category::LFO,
+        "tools" => category::TOOLS,
+        "core" => category::CORE,
+        _ => category::OTHER,
+    }
+}
+
+/// One `IDENTITY` item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identity {
+    kind: u8,
+    category: u8,
+    author: [u8; AUTHOR_BYTES],
+}
+
+impl Identity {
+    /// `kind` is a [`module_type`], `category` a [`category`], `author` 1 to 15 printable characters (space to tilde); `None` for any other.
+    pub fn new(kind: u8, category: u8, author: &str) -> Option<Identity> {
+        let b = author.as_bytes();
+        if b.is_empty() || b.len() >= AUTHOR_BYTES {
+            return None;
+        }
+        let mut field = [0u8; AUTHOR_BYTES];
+        field[..b.len()].copy_from_slice(b);
+        let id = Identity {
+            kind,
+            category,
+            author: field,
+        };
+        id.valid().then_some(id)
+    }
+
+    fn valid(&self) -> bool {
+        let Some(n) = self.author.iter().position(|c| *c == 0) else {
+            return false;
+        };
+        (module_type::MACHINE..=module_type::RAW).contains(&self.kind)
+            && self.category <= category::CORE
+            && n != 0
+            && self.author[..n].iter().all(|c| (0x20..=0x7e).contains(c))
+            && self.author[n..].iter().all(|c| *c == 0)
+    }
+
+    /// The identity of a file with no `IDENTITY` entry, from what it claims: effect slots make an effect, machine rows a machine, anything else a tool; the category follows the type
+    /// and the author is empty. REMOVE one release after every shipped module carries the entry (docs/plans/extensibility.md, the module menu).
+    pub fn inferred(needs: &Needs) -> Identity {
+        let claims = |pool: (u32, u32)| {
+            needs
+                .claims()
+                .iter()
+                .any(|c| (c.owner, c.resource) == pool && c.count != 0)
+        };
+        let (kind, category) = if claims(crate::POOL_FX_SLOTS) {
+            (module_type::FX, category::FX)
+        } else if claims(crate::POOL_MACHINE_ROWS) {
+            (module_type::MACHINE, category::MACHINES)
+        } else {
+            (module_type::TOOL, category::TOOLS)
+        };
+        Identity {
+            kind,
+            category,
+            author: [0; AUTHOR_BYTES],
+        }
+    }
+
+    /// The module type ([`module_type`]).
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+    /// The display category ([`category`]).
+    pub fn category(&self) -> u8 {
+        self.category
+    }
+    /// The author as the 16-byte NUL padded field the scan entry copies.
+    pub fn author_field(&self) -> &[u8; AUTHOR_BYTES] {
+        &self.author
+    }
+    /// The author text.
+    pub fn author(&self) -> &str {
+        let n = self.author.iter().position(|c| *c == 0).unwrap_or(0);
+        core::str::from_utf8(&self.author[..n]).unwrap_or("")
+    }
+
+    /// Writes the item into the first `IDENTITY_BYTES` of `out`.
+    pub(crate) fn write(&self, out: &mut [u8]) {
+        out[0] = self.kind;
+        out[1] = self.category;
+        out[2..4].fill(0);
+        out[4..IDENTITY_BYTES].copy_from_slice(&self.author);
+    }
+
+    /// Reads an item; `None` for a short slice, an unknown type or category, a non printable author or a nonzero reserved half word.
+    pub fn read(b: &[u8]) -> Option<Identity> {
+        let b: &[u8; IDENTITY_BYTES] = b.get(..IDENTITY_BYTES)?.try_into().ok()?;
+        let id = Identity {
+            kind: b[0],
+            category: b[1],
+            author: b[4..].try_into().ok()?,
+        };
+        (id.valid() && b[2] == 0 && b[3] == 0).then_some(id)
+    }
+}
+
+/// Whether the item at `g` of an `IDENTITY` entry body is valid (the table's check at `parse`).
+pub(crate) fn item_ok(body: &[u8], g: usize) -> bool {
+    Identity::read(&body[g..g + IDENTITY_BYTES]).is_some()
+}
+
+impl PackageHeader<'_> {
+    /// The `IDENTITY` item; `None` when the file has none (an older packer: see [`Identity::inferred`]).
+    pub fn identity(&self) -> Option<Identity> {
+        let (_, b) = self.entry(tag::IDENTITY)?;
+        Identity::read(b)
+    }
+}
+
+#[cfg(test)]
+mod tests;

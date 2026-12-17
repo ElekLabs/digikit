@@ -18,10 +18,13 @@ use dkrt_sdk::proto::{
     CORE_POOL_SELECTION, CORE_POOL_STAGE,
 };
 use dkrt_sdk::{
-    DkrtClaim, DkrtFitOut, DkrtPool, DkrtScan, SCAN_CLAIMS, SCAN_COMPAT, SCAN_MAX, SCAN_NEEDS,
+    DkrtClaim, DkrtFitOut, DkrtPool, DkrtScan, SCAN_AUTHOR, SCAN_CAT_CORE, SCAN_CAT_FX,
+    SCAN_CAT_LFO, SCAN_CAT_MACHINES, SCAN_CAT_OTHER, SCAN_CAT_TOOLS, SCAN_CLAIMS, SCAN_COMPAT,
+    SCAN_KIND_FX, SCAN_KIND_LFO_SHAPE, SCAN_KIND_MACHINE, SCAN_KIND_RAW, SCAN_KIND_TOOL, SCAN_MAX,
+    SCAN_NEEDS,
 };
 
-pub use dkheader::{Needs, ARENA_HDR};
+pub use dkheader::{Listing, Needs, ARENA_HDR};
 
 /// The owner hash of the core pools.
 const CORE: u32 = dkheader::name_hash("core");
@@ -418,6 +421,31 @@ pub fn set_scan_needs(e: &mut DkrtScan, n: &Needs) {
     }
     e.claims_n = k as u32;
     e.flags |= SCAN_NEEDS;
+}
+
+// The scan entry's identity numbers are the header's (`dkheader::module_type`, `dkheader::category`): one meaning, checked here where the entry is filled.
+const _: () = {
+    assert!(SCAN_AUTHOR == dkheader::AUTHOR_BYTES);
+    assert!(SCAN_KIND_MACHINE as u8 == dkheader::module_type::MACHINE);
+    assert!(SCAN_KIND_FX as u8 == dkheader::module_type::FX);
+    assert!(SCAN_KIND_LFO_SHAPE as u8 == dkheader::module_type::LFO_SHAPE);
+    assert!(SCAN_KIND_TOOL as u8 == dkheader::module_type::TOOL);
+    assert!(SCAN_KIND_RAW as u8 == dkheader::module_type::RAW);
+    assert!(SCAN_CAT_OTHER as u8 == dkheader::category::OTHER);
+    assert!(SCAN_CAT_MACHINES as u8 == dkheader::category::MACHINES);
+    assert!(SCAN_CAT_FX as u8 == dkheader::category::FX);
+    assert!(SCAN_CAT_LFO as u8 == dkheader::category::LFO);
+    assert!(SCAN_CAT_TOOLS as u8 == dkheader::category::TOOLS);
+    assert!(SCAN_CAT_CORE as u8 == dkheader::category::CORE);
+};
+
+/// Put what the menu lists of a file into `e`: its needs ([`set_scan_needs`]) and its version, type, category and author.
+pub fn set_scan_listing(e: &mut DkrtScan, l: &Listing) {
+    set_scan_needs(e, &l.needs);
+    e.version = l.version;
+    e.kind = l.identity.kind();
+    e.category = l.identity.category();
+    e.author = *l.identity.author_field();
 }
 
 /// A text written into a zero-filled buffer; it keeps the last byte 0 and drops what does not fit.

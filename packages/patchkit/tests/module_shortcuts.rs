@@ -129,6 +129,7 @@ fn opts() -> dkm::Options {
         gate: false,
         service: None,
         payloads: vec![],
+        identity: None,
     }
 }
 

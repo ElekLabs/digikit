@@ -149,6 +149,30 @@
 #define DKRT_SCAN_LOADING 8
 /* DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it. */
 #define DKRT_SCAN_TRACE 16
+/* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
+#define DKRT_SCAN_AUTHOR 16
+/* DkrtScan.kind: the module type machine (module_type of dkheader). */
+#define DKRT_SCAN_KIND_MACHINE 1
+/* DkrtScan.kind: the module type fx (module_type of dkheader). */
+#define DKRT_SCAN_KIND_FX 2
+/* DkrtScan.kind: the module type lfo-shape (module_type of dkheader). */
+#define DKRT_SCAN_KIND_LFO_SHAPE 3
+/* DkrtScan.kind: the module type tool (module_type of dkheader). */
+#define DKRT_SCAN_KIND_TOOL 4
+/* DkrtScan.kind: the module type raw (module_type of dkheader). */
+#define DKRT_SCAN_KIND_RAW 5
+/* DkrtScan.category: a category the format does not list (category of dkheader). */
+#define DKRT_SCAN_CAT_OTHER 0
+/* DkrtScan.category: machines (category of dkheader). */
+#define DKRT_SCAN_CAT_MACHINES 1
+/* DkrtScan.category: fx (category of dkheader). */
+#define DKRT_SCAN_CAT_FX 2
+/* DkrtScan.category: lfo (category of dkheader). */
+#define DKRT_SCAN_CAT_LFO 3
+/* DkrtScan.category: tools (category of dkheader). */
+#define DKRT_SCAN_CAT_TOOLS 4
+/* DkrtScan.category: core (category of dkheader). */
+#define DKRT_SCAN_CAT_CORE 5
 /* Bytes of DkrtFitOut.line, with the NUL. */
 #define DKRT_FIT_LINE 24
 /* Bytes of DkrtFitRow.reason, with the NUL. */
@@ -549,7 +573,7 @@ typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims and the identity (version, kind, category, author) are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -562,6 +586,11 @@ typedef struct DkrtScan {
     uint32_t need_dsp_align;
     uint32_t claims_n;                           /* valid entries of claims */
     DkrtClaim claims[DKRT_SCAN_CLAIMS];          /* the module's claims on counted pools (its USES, the voice and effect rows of its DSP section) */
+    uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set */
+    uint8_t kind;                                /* SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set */
+    uint8_t category;                            /* SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type) */
+    uint8_t author[DKRT_SCAN_AUTHOR];            /* the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set */
+    uint8_t pad[2];                              /* 0: the struct is a multiple of 4 bytes */
 } DkrtScan;
 
 /* The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text. */
@@ -753,7 +782,7 @@ _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
 _Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
-_Static_assert(sizeof(DkrtScan) == 196, "DkrtScan size");
+_Static_assert(sizeof(DkrtScan) == 220, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");
 _Static_assert(offsetof(DkrtScan, size) == 68, "DkrtScan.size");
@@ -765,6 +794,11 @@ _Static_assert(offsetof(DkrtScan, need_dsp_area) == 88, "DkrtScan.need_dsp_area"
 _Static_assert(offsetof(DkrtScan, need_dsp_align) == 92, "DkrtScan.need_dsp_align");
 _Static_assert(offsetof(DkrtScan, claims_n) == 96, "DkrtScan.claims_n");
 _Static_assert(offsetof(DkrtScan, claims) == 100, "DkrtScan.claims");
+_Static_assert(offsetof(DkrtScan, version) == 196, "DkrtScan.version");
+_Static_assert(offsetof(DkrtScan, kind) == 200, "DkrtScan.kind");
+_Static_assert(offsetof(DkrtScan, category) == 201, "DkrtScan.category");
+_Static_assert(offsetof(DkrtScan, author) == 202, "DkrtScan.author");
+_Static_assert(offsetof(DkrtScan, pad) == 218, "DkrtScan.pad");
 _Static_assert(sizeof(DkrtFitRow) == 100, "DkrtFitRow size");
 _Static_assert(offsetof(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
 _Static_assert(offsetof(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");

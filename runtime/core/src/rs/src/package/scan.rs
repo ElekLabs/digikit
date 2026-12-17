@@ -7,7 +7,7 @@ use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkheader::{needs_of, Bytes};
+use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
@@ -198,8 +198,8 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
                 size: le.size,
                 held: u32::MAX,
             };
-            if let Ok(nd) = needs_of(&mut f) {
-                fit::set_scan_needs(o, &nd);
+            if let Ok(listing) = listing_of(&mut f) {
+                fit::set_scan_listing(o, &listing);
             }
         }
         count += 1;

@@ -300,7 +300,12 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         gate: false,
         service: crate::module::service_of(m)?,
         payloads: m.payloads.clone(),
+        identity: None,
     };
+    // a content module says what it is in its header; a service file has no identity
+    if !service {
+        opts.identity = crate::module_identity::identity_of(&m.manifest.module)?;
+    }
     // a DSP fill is built from the DSP object of this device and is left out of the file of the others; a ColdFire fill keeps its device mask
     opts.service = opts.service.take().map(|mut service| {
         let selected = o.device.as_deref().filter(|_| override_cf);

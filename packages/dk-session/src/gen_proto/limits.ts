@@ -42,6 +42,7 @@ export const KEY_BINDING_DEF_HOLD = 8;
 export const KEY_BINDING_DEF_PRESS = 10;
 export const MODULE_ACTIONS = 16;
 export const MODULE_KEY_BINDINGS = 8;
+export const MODULE_AUTHOR_BYTES = 16;
 export const VIEW_SHORTCUTS = 4;
 export const TABLE_MAGIC = 1145787458;
 export const TABLE_VERSION = 4;

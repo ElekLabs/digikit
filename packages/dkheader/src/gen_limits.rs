@@ -30,6 +30,7 @@ pub const KEY_BINDING_DEF_HOLD: u32 = 8;
 pub const KEY_BINDING_DEF_PRESS: u32 = 10;
 pub const MODULE_ACTIONS: u32 = 16;
 pub const MODULE_KEY_BINDINGS: u32 = 8;
+pub const MODULE_AUTHOR_BYTES: u32 = 16;
 pub const VIEW_SHORTCUTS: u32 = 4;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;

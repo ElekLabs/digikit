@@ -758,3 +758,59 @@ fn the_actions_and_key_bindings_of_a_header_change_no_need_but_the_file_size() {
     );
     assert!(b.file_size > a.file_size);
 }
+
+#[test]
+fn a_listing_carries_the_declared_identity_and_the_version_of_the_header() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::MACHINE, category::MACHINES, "tom").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    let mut f = dkm(4, 0, &keys[..size], &[]);
+    put(&mut f, H_VERSION as usize, 0x0001_0203);
+    let l = listing_of(&mut &f[..]).unwrap();
+    assert_eq!((l.identity, l.version), (id, 0x0001_0203));
+    assert_eq!(l.needs, of(&f).unwrap());
+}
+
+#[test]
+fn a_listing_of_a_file_without_the_entry_infers_the_identity_from_the_claims() {
+    let t = {
+        let mut t = [0u8; 256];
+        let size = write_keys((1, 2, 1), 0, &[0x11], &[], &mut t).unwrap();
+        t[..size].to_vec()
+    };
+    let l = listing_of(&mut &dkm(4, 0, &t, &[])[..]).unwrap();
+    assert_eq!(
+        (
+            l.identity.kind(),
+            l.identity.category(),
+            l.identity.author()
+        ),
+        (module_type::MACHINE, category::MACHINES, "")
+    );
+}
+
+#[test]
+fn an_identity_entry_with_a_bad_item_makes_the_file_unreadable() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::TOOL, category::TOOLS, "x").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    keys[table::HEAD + table::ENTRY_HEAD] = 0;
+    assert_eq!(
+        listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..]).err(),
+        Some(Error::Register)
+    );
+}

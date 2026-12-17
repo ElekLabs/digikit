@@ -59,13 +59,13 @@ fn a_module_without_either_table_is_byte_identical_to_one_before_the_tags_existe
 
 #[test]
 fn a_reader_that_ends_its_tags_at_the_first_unassigned_number_refuses_the_file() {
-    // A reader before these tags had `TAILS` (18) as its last valid tag; the next unassigned tag is refused the same way, with `Tag`.
+    // A reader that predates a tag refuses the file with `Tag` (so an older runtime refuses a file with an `IDENTITY` entry: built for a newer runtime); the next unassigned tag is refused the same way.
     let mut out = written(&Table {
         key_bindings: &[KeyBindingItem::new(1, 0x80, 12, 16)],
         ..Table::default()
     });
     assert_eq!(PackageHeader::parse(&out).err(), None);
-    out[HEAD..HEAD + 2].copy_from_slice(&(tag::KEY_BINDINGS + 1).to_be_bytes());
+    out[HEAD..HEAD + 2].copy_from_slice(&(tag::IDENTITY + 1).to_be_bytes());
     assert_eq!(PackageHeader::parse(&out).err(), Some(HeaderError::Tag));
 }
 

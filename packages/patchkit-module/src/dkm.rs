@@ -289,6 +289,7 @@ fn table_with_needs(
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    identity: Option<dkheader::Identity>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -415,6 +416,7 @@ fn table_with_needs(
         actions: &actions,
         key_bindings: &key_bindings,
         payloads: &places,
+        identity,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -463,6 +465,8 @@ pub struct Options {
     pub service: Option<Provided>,
     /// The bodies the file carries for services (`[[object]] payload = ...`): behind the image, with a `PAYLOADS` item each and a hard need on the owner.
     pub payloads: Vec<crate::module::PayloadBody>,
+    /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
+    pub identity: Option<dkheader::Identity>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -1133,6 +1137,7 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
         &shortcuts,
+        o.identity,
     )?;
     if registration_floor != 0 && table.len() > dkheader::table::BOOT_TABLE_MAX {
         return Err(err!(
@@ -1504,6 +1509,7 @@ pub(crate) mod tests {
     fn opts() -> Options {
         Options {
             payloads: vec![],
+            identity: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1678,6 +1684,27 @@ pub(crate) mod tests {
                 .payload_count(),
             0
         );
+    }
+
+    #[test]
+    fn a_packed_module_carries_its_identity_in_the_header_and_its_version_in_the_header_word() {
+        use dkheader::{Identity, PackageHeader, category, module_type};
+        let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
+        let o = Options {
+            identity: Some(id),
+            version: 0x0001_0203,
+            ..opts()
+        };
+        let f = pack(&object(), &o).unwrap();
+        let d = Dkm::parse(&f).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.identity(), Some(id));
+        assert_eq!(get(&f, H_VERSION), 0x0001_0203);
+        // a module packed with none (a service file, a framework) has no entry
+        let plain = pack(&object(), &opts()).unwrap();
+        let d = Dkm::parse(&plain).unwrap();
+        let k = PackageHeader::parse(&d.register).unwrap();
+        assert_eq!(k.identity(), None);
     }
 
     #[test]

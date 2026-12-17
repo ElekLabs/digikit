@@ -1132,23 +1132,15 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
-/* Whether the module claims units of the pool (owner, name). */
-static int claims(const DkrtScan *e, uint32_t owner, uint32_t name)
-{
-    for (uint32_t k = 0; k < e->claims_n && k < DKRT_SCAN_CLAIMS; k++)
-        if (e->claims[k].owner == owner && e->claims[k].name == name && e->claims[k].units != 0)
-            return 1;
-    return 0;
-}
-
+/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry). */
 static const char *kind_text(int i)
 {
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    if (claims(e, DKRT_USES_FX_SLOTS_OWNER, DKRT_USES_FX_SLOTS_POOL))
+    if (e->kind == DKRT_SCAN_KIND_FX)
         return "FX";
-    if (claims(e, DKRT_USES_MACHINE_ROWS_OWNER, DKRT_USES_MACHINE_ROWS_POOL))
+    if (e->kind == DKRT_SCAN_KIND_MACHINE)
         return "MACH";
     return "TOOL";
 }

@@ -126,6 +126,31 @@ fn inside(off: u32, len: u32, size: u32) -> bool {
 
 /// The needs of the file `src` reads: see the module's text. `Err` for a file the loader would refuse for its format, or one that cannot be read.
 pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
+    read_file(src).map(|(needs, _)| needs)
+}
+
+/// What the DIGIKIT menu lists of a `.dkm`, read in the one pass of [`needs_of`]: the needs, the version of the module (the header word `H_VERSION`) and its identity (the
+/// file's `IDENTITY` entry, or [`Identity::inferred`] for a file packed without one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Listing {
+    pub needs: Needs,
+    pub identity: Identity,
+    /// major << 16 | minor << 8 | patch
+    pub version: u32,
+}
+
+/// The listing of the file `src` reads; `Err` as for [`needs_of`].
+pub fn listing_of<B: Bytes>(src: &mut B) -> Result<Listing, Error> {
+    let (needs, declared) = read_file(src)?;
+    Ok(Listing {
+        identity: declared.unwrap_or_else(|| Identity::inferred(&needs)),
+        version: word(src, H_VERSION)?,
+        needs,
+    })
+}
+
+/// The needs of the file and its `IDENTITY` entry when it has one.
+fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>), Error> {
     let size = src.size();
     if size < HEADER || word(src, H_MAGIC)? != MAGIC || word(src, H_FORMAT)? != FORMAT {
         return Err(Error::Header);
@@ -175,7 +200,7 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
         return Err(Error::Sizes);
     }
     // every file has a header table (a file of the 0.7 format has none, or another one: the loader refuses it)
-    keys_table(src, reg_off, reg_size, &mut n)?;
+    let identity = keys_table(src, reg_off, reg_size, &mut n)?;
     let (dsp_off, dsp_size) = (word(src, H_DSP_OFF)?, word(src, H_DSP_SIZE)?);
     if !inside(dsp_off, dsp_size, size) {
         return Err(Error::Sizes);
@@ -194,7 +219,7 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
     } else if dsp_size != 0 {
         dsp(src, dsp_off, dsp_size, &mut n)?;
     }
-    Ok(n)
+    Ok((n, identity))
 }
 
 /// A peer voice must be content modules, with a boot-sized table that binds
@@ -218,8 +243,14 @@ fn check_peer_keys<B: Bytes>(
 }
 
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then
-/// each entry head; only `USES` is read in full), so the menu never holds the whole table.
-fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), Error> {
+/// each entry head; only `USES` and `IDENTITY` are read in full), so the menu never holds the whole table. The file's `IDENTITY` item, when it has one.
+fn keys_table<B: Bytes>(
+    src: &mut B,
+    off: u32,
+    size: u32,
+    n: &mut Needs,
+) -> Result<Option<Identity>, Error> {
+    let mut identity = None;
     let mut head = [0u8; table::HEAD];
     if (size as usize) < head.len() || !size.is_multiple_of(4) || !src.read(off, &mut head) {
         return Err(Error::Register);
@@ -279,13 +310,23 @@ fn keys_table<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Resu
                 k += 1;
             }
         }
+        if tg == table::tag::IDENTITY {
+            let mut item = [0u8; IDENTITY_BYTES];
+            if count != 1
+                || len != IDENTITY_BYTES as u32
+                || !src.read(off + at + e.len() as u32, &mut item)
+            {
+                return Err(Error::Register);
+            }
+            identity = Some(Identity::read(&item).ok_or(Error::Register)?);
+        }
         at += e.len() as u32 + len;
         i += 1;
     }
     if at != size {
         return Err(Error::Register);
     }
-    Ok(())
+    Ok(identity)
 }
 
 /// The DSP section at `off` (`size` bytes): the arena block of its relocated image, the range it takes of the DSP area and its voice rows. The
