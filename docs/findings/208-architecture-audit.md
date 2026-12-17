@@ -132,6 +132,8 @@ Alike but not duplicates: the guard counters in `machines` and `fx`, settings ke
 - Module kinds are named in the core: `abi/src/dsp.rs`, `abi/src/keys.rs:18-20`, `package/dsp/mod.rs`, `report.rs:72-86` [D]. #1043 reworks the DSP loader.
 - A page canvas exists in `core/ui` and in `machines`, tied together by a conformance test [D].
 - A service hears only about modules that need it. An optional need counts when the service is present (`lifecycle/src/graph.rs`, `services_of`) [V]. Only a hard need makes the loader look for a service on the card (`loader/plan.rs:50-67`) [V].
+- Resource pools are declared by `machines` (5), `fx` (5) and `lfo` (1). `sequencer`, `shortcuts` and `samples` limit tracks, binding slots and pool entries with counts of their own, and `project` declares nothing [V]. `shortcuts` does declare its use of one row of `key_subscribers`.
+- Run-time claims on a pool exist (`pool_claim`, `pool_release`), used only by `fx` [V].
 - No shipped service imports another [V]. Seven fixture modules import a service, and no fixture service does [V].
 - `fx` and `machines` each build one ColdFire object for DT2 and DN2 and choose the device at run time (`dks/module.toml`) [V]. `sequencer` builds one per device.
 

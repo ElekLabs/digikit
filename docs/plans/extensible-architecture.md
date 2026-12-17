@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 9 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. An independent review on the same day found 12 problems, and this version answers them. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
+Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 11 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. An independent review on the same day found 12 problems, and this version answers them. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -32,7 +32,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes: to test the design on paper and on the host, where being wrong is cheap. They ship after the design is settled.
 
-**The size.** 17 PRs [estimate], about 9 device proofs and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 18 PRs [estimate], about 9 device proofs and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -188,7 +188,8 @@ These are shared pieces, not a base class. `Machine`, `Filter` and `Effect` stay
 
 - **`NumberAssignment`:** gives each permanent ID a firmware number, remembers it across restarts and reports when one is taken over. Users: machines, filters, LFO shapes.
 - **`DeclaredUnits`:** what a module declared, checked and turned into firmware rows.
-- **`RowLease`:** takes and returns rows in the platform tables.
+- **`ResourcePool`:** holds anything limited (4.5).
+- **`RowLease`:** a `ResourcePool` whose items are rows in the platform tables.
 - **`DspRows`:** finds a free DSP row, publishes it in steps and clears it.
 - **`UndoLog`:** undoes the steps of a failed load in reverse.
 
@@ -270,7 +271,25 @@ Each service owns one firmware concept and the limited things that go with it.
 
 That is nine. The loader has room for 12 providers [checked].
 
-**Reserving resources.** Every pool is declared in the manifest, with its size and the reason for it: firmware format, physical limit or our budget. A module's claims are derived from what it declares. The loader checks all claims before it changes anything, and a refusal names the pool and who holds it.
+**Reserving resources: declared by default.** If a module can be refused because something has run out or is taken, that thing is a resource, and it has a pool. A service cannot hold one any other way.
+
+Today it can. `machines`, `fx` and `lfo` declare pools. `sequencer` (track claims), `shortcuts` (binding slots) and `samples` (pool entries) keep private counts that the ledger never sees [checked]. The cause is that having a limit and declaring it are separate steps, and nothing checks the second.
+
+- **Declare.** The manifest gives the name, the size and the reason for it: firmware format, physical limit or our budget.
+- **Use.** A typed `ResourcePool` is generated from the manifest. The service claims from it and writes no counting of its own.
+- **Refuse.** The pool refuses when it is full or the item is taken, and names the pool and who holds it. Every service refuses the same way.
+- **Return.** When a module unloads, the shared code gives back everything it held. No service has to remember to.
+- **Report.** The ledger in the system package adds up every pool, so the menu and the workbench can show what is used and by whom. It counts. What a claim means stays with the service.
+
+A service with no resources says so, and leaving it out fails the check. An internal queue that a module never meets is not a resource.
+
+**Three kinds of conflict.**
+
+- **Not enough left.** Known before loading. The ledger refuses, and nothing changes.
+- **Two modules want the same thing,** such as a track. This often depends on what the user does, so the pool decides at that moment. The first to claim keeps it.
+- **Two modules change the same value.** That is a rule, not a limit (4.4).
+
+Some claims are read in an interrupt, such as who owns a track. The pool must be safe and quick to read there. `sequencer` is the first to use it, because it is the hardest case.
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
 
@@ -307,6 +326,7 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 - One owner per piece of state, with private fields. No `_for_test` methods and no free functions changing statics.
 - Tables that assembly reads stay where they are, behind their owner.
 - The owner passes parts to each other. Parts never import the owner, which removes the cycles in 3.3.
+- Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
 - A service uses another only through its declared calls, never its state or hooks.
 
@@ -501,10 +521,50 @@ One break, in Phase 3, for every call served by a service or the system package,
 
 - **Missing modules.** Bindings, snapshots and modulation must survive an absent module and reconnect when it returns.
 - **Interrupt time** is a resource. It needs a limit, as memory has.
-- **Trust.** Modules are native code with no memory protection. That matters once people share them, and is outside this plan.
+- **Trust.** Modules are native code with no memory protection. That matters once people share them. Beyond the rules in 4.15, it is outside this plan.
 - **Wrong machine after moving a card.** A project stores machine numbers, not IDs. Phase 7 adds a warning.
 - **Outside authors.** `fadedlimes` and `tom` modules are in the tree and move with the break. #1058 is an open outside contribution in the same area.
 - **Plan sprawl.** Several architecture plans overlap and disagree. Section 11 deletes them.
+
+### 4.14 What enforces this
+
+A rule nothing checks does not last, as the missing pools show. Each tool answers a different question, and each is already in the repository.
+
+- **Rust:** private by default. The strongest check, at no cost.
+- **`check:layers`:** what may depend on what. It gains a check for import loops inside a service.
+- **`service-check`:** is the service declared properly? It gains: every resource has a pool or the manifest says there are none, the file layout in 4.6, and one facet file per device.
+- **ast-grep:** patterns that must not appear. It gains: calling module code directly, test-only methods in product code, and "full" or "taken" errors written outside the shared pool.
+- **The contract test** every service has: after its modules unload, every pool is empty.
+
+Nx keeps its present job, choosing what to build and test. Its own boundary rule works through ESLint, so it would not see the Rust services.
+
+**Adding a rule.** Only where the mistake has happened. Existing cases go in a list that can only shrink. A rule lands no later than the PR that fixes most of its cases. These checks catch known mistakes. They do not show that a design is good.
+
+### 4.15 Prototype services
+
+Contributors should not have to wait for this plan. An author can already write a service, load it from the card and have a module depend on it [checked]. What is missing is a way to mark it as temporary: almost every module and service is already marked `experimental`, so that word says nothing.
+
+A **prototype service** ships with the one module that needs it. There is no shared placeholder service, because everything would come to depend on it.
+
+**The tools enforce these rules:**
+
+- Only its own module can import it.
+- It is never in a default set, and the workbench shows a warning.
+- It declares its resources like any other service.
+- It cannot take a hook that another service owns. A new firmware hook needs an entry in `ports/fw`, which is where we review it.
+- No flashed or DSP code, and nothing on the Syntakt's analog side.
+- Its saved data is kept under its own name, so removing it cannot damage a project.
+
+**The way out:**
+
+1. **Prototype.** The module and its service prove the idea. The module's calls sit in one small file.
+2. **Review.** Decide who owns the concept, using the five questions in 4.8.
+3. **Adopt.** It becomes a call on that service, or a service of its own.
+4. **Switch.** The module changes that one file, and the prototype is deleted.
+
+Each breaking SDK version forces a decision: adopt it, renew it or drop it.
+
+**What this cannot prevent.** Modules are native code with no memory protection, so a bad prototype can still crash the device. Safe mode starts it without modules after repeated failed boots.
 
 ## 5. Duplication: one home each
 
@@ -665,7 +725,15 @@ Another plan, `one-to-one-declarations.md`, owns part of this area. Agree the sp
 
 *Proof:* generated output is unchanged. No device run expected.
 
-**Done when:** section 3.4 is empty, except for any exception written down.
+**PR 2c, prototype services**
+
+1. Add the `prototype` status and the rules in 4.15 to the packer, `service-check`, the loader where it must, and the workbench.
+2. Add a template for a module with its prototype service, and a short guide that includes the way out.
+3. Try it by writing one small prototype and taking it through all four steps.
+
+*Proof:* host tests for each refusal and an assembly test that loads the pair. No device run expected.
+
+**Done when:** section 3.4 is empty, except for any exception written down, and an author can ship a prototype without changing a shared service.
 
 ### Phase 3: the shared model
 
@@ -693,7 +761,7 @@ Another plan, `one-to-one-declarations.md`, owns part of this area. Agree the sp
 
 **PR 3c, the shared layer**
 
-1. Build the five pieces in 4.3, each with the first service that uses it.
+1. Build the pieces in 4.3, each with the first service that uses it. `ResourcePool` starts with `sequencer`, then `machines` and `fx`. If it is too slow or too large in the interrupt, stop and rethink it there.
 2. Give `fx` an `Effect` owner over its existing tables, with `set_route` as its one way to change a route. Split the popups in `routing.rs` from the routing.
 3. Make loads undo themselves on failure. Test by failing at every step in turn.
 4. Remove the test-only methods and the tests that reach inside.
@@ -786,7 +854,7 @@ Snapshots go first because they need no new firmware hook.
 
 **Goal:** make the result the standard.
 
-1. Update the service template and its checks to 4.6. Older services are listed as exceptions, and the list only shrinks.
+1. Update the service template to 4.6, and finish any check in 4.14 that is still open. Older services are listed as exceptions, and the list only shrinks.
 2. Warn when a project's machine numbers do not match the card.
 3. Add a conformance suite per kind that outside authors can run.
 4. Publish the compatibility promise. Update both skills.
@@ -801,7 +869,7 @@ S2, S3 and S4 can run at any time. No device runs except where noted.
 - **S1, device files:** after PR 3b, one TypeScript reader, one Rust reader built on the device model where it can be, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. Stop if merging the Rust readers forces emulator rebuilds.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves.
 - **S3, the map:** correct the package list in `AGENTS.md`. Fold this into Phase 0.
-- **S4, the other services:** one PR of pure moves for `samples`, `project` and `sequencer`, then one for what is left: `samples`' request type in place of 10 to 13 arguments, one owner in `project`, and the unused core methods. The second needs one device run. `lfo` is tidied in Phase 4. These had no date in the first draft, which would have meant never.
+- **S4, the other services:** one PR of pure moves for `samples`, `project` and `sequencer`, then one after PR 3c for what is left: pools for `shortcuts` and `samples`, `samples`' request type in place of 10 to 13 arguments, one owner in `project`, and the unused core methods. The second needs one device run. `lfo` is tidied in Phase 4. These had no date in the first draft, which would have meant never.
 - **S5, package boundaries:** `test-support` stops importing other packages' source files, and `env.ts` stops importing from UI. Part of the S1 PR.
 
 ### Work list
@@ -813,12 +881,14 @@ Everything the audit found, and where it goes. Details are in [finding 208](../f
 - Silent failures: FX sends, the shortcut queue, LFO numbers, `call_if_bound`, the pass counter and step list (5).
 - Clicks past the core (5).
 - Kind lists, the "needs no DSP" rule, repeated firmware names and versions (1, 10).
+- Checks for import loops and test-only methods, with today's cases listed (2, 8).
 
 **Phase 3**
 
 - `machines` and `fx`: import loops, mixed files, names (2, 3, 6).
 - All duplication between the two (7).
 - Loads that do not undo themselves, in both (5).
+- Undeclared resources in `sequencer`, and the checks for pools (8).
 - Argument lists of `fill_rows`, `write_knob_row`, `lower_param_row` and `page_add_fx_param` (4).
 - SDK differences for card-loaded calls (9).
 - Route names (7).
@@ -835,7 +905,7 @@ Everything the audit found, and where it goes. Details are in [finding 208](../f
 
 - S1: device readers, firmware layouts in tests, device names in `sharc-rig-kit` (10).
 - S2: the three largest files that mix concepts (10).
-- S4: `samples`, `project`, `sequencer`, `rows`, `bitmap`, unused core methods (2, 3, 4, 6, 8).
+- S4: `samples`, `project`, `sequencer`, `rows`, `bitmap`, unused core methods, and undeclared resources in `shortcuts` and `samples` (2, 3, 4, 6, 8).
 - S5: package boundaries (10).
 
 **Not worth doing now**
@@ -852,7 +922,7 @@ Everything the audit found, and where it goes. Details are in [finding 208](../f
 
 **Order.** 0, then 1 and 2 together, then 3. After that 4 and 5 can swap. 6a needs 4 for morphing. 7 is last.
 
-**PRs.** 0 (1), 2 (2), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (4): 17. S3 is part of Phase 0.
+**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (4): 18. S3 is part of Phase 0.
 
 **Proof, cheapest first**
 
@@ -917,15 +987,17 @@ Everything the audit found, and where it goes. Details are in [finding 208](../f
 7. Extra LFO settings are saved per project at first.
 8. The flash stays in Phase 5. The SDK break covers only what loads from the card.
 9. The Syntakt is digital only. Nothing of ours touches its analog tracks, Analog FX block, FX track or FPGA.
+10. Anything a module can be refused for is a declared pool, by default and checked.
+11. Contributors can ship prototype services under the rules in 4.15.
 
 **After Phase 1**
 
-10. The final model, the `parameters` service and the one SDK break.
-11. How much interrupt time modulation may use, in instructions per block.
+12. The final model, the `parameters` service and the one SDK break.
+13. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-12. The flash, and whether it includes more machine voices.
+14. The flash, and whether it includes more machine voices.
 
 ## 11. Documents to delete
 
