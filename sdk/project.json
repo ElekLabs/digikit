@@ -91,6 +91,7 @@
         },
         "{workspaceRoot}/sdk/project.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/gen/**/*",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/runtime/platform/*/module.toml",

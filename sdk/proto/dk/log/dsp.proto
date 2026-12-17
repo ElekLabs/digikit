@@ -1,0 +1,96 @@
+// The DSP: health, diagnostics, its link queue and the sample pool. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+message Health {
+  option (dk.log_id) = 9;
+  uint32 flags_cpu = 1;
+  uint32 dsp_avg_x10 = 2;
+  uint32 dsp_max_x10 = 3;
+  uint32 arena_free = 4;
+  uint32 heap_free_kb = 5;
+}
+
+message DspDiag {
+  option (dk.log_id) = 10;
+  uint32 count_chunk = 1;
+  uint32 w0 = 2;
+  uint32 w1 = 3;
+  uint32 w2 = 4;
+  uint32 w3 = 5;
+}
+
+message DspStopped {
+  option (dk.log_id) = 11;
+  uint32 heartbeat = 1;
+  uint32 voice_beat = 2;
+  uint32 crumb = 3;
+  uint32 dispatches = 4;
+  uint32 resumed = 5;
+}
+
+message DspAbsent {
+  option (dk.log_id) = 20;
+}
+
+// a sample load finished and its handle was seen first; `entry` is client << 8 | pool index, `result` 0 for a usable handle
+message PoolLoad {
+  option (dk.log_id) = 37;
+  uint32 entry = 1;
+  uint32 result = 2;
+  uint32 frames = 3;
+  uint32 base_l = 4;
+  uint32 token = 5;
+}
+
+// a track record went to the DSP; `entry` is client << 8 | track
+message PoolPublish {
+  option (dk.log_id) = 38;
+  uint32 entry = 1;
+  uint32 token = 2;
+  uint32 frames = 3;
+  uint32 base_l = 4;
+  uint32 base_r = 5;
+}
+
+// the pool backing reported that every handle is lost; `count` counts these calls since the start
+message PoolLost {
+  option (dk.log_id) = 39;
+  uint32 count = 1;
+}
+
+// a handle was dropped as invalid (`entry` is client << 8 | pool index, client 0xff in the periodic check); `reason` 1 token 0, 2 load check failed, 3 no frames, 4 periodic check failed (the check's result in the high 16 bits); the first 64 drops and then every 64th are logged
+message PoolInvalid {
+  option (dk.log_id) = 40;
+  uint32 entry = 1;
+  uint32 reason = 2;
+  uint32 token = 3;
+  uint32 count = 4;
+}
+
+// one event of the DSP link queue (info level; an error is at warn level; none is kept in the small ring): `what` 1 submit (owner, id, kind | steps << 8, bytes), 2 start
+// (owner, id), 3 done (owner, id), 4 error (owner, id, link error code, step), 5 resend of a live word (slot, version, attempt), 6 live word taken (slot, version, window, word).
+// The owner is 0 loader, 1 tracks, 2 core, 0xff a live word (its id is 0x8000 | slot).
+message DspLink {
+  option (dk.log_id) = 46;
+  uint32 what = 1;
+  uint32 a = 2;
+  uint32 b = 3;
+  uint32 c = 4;
+  uint32 d = 5;
+}
+
+// the ColdFire mirror of the DSP stats window published a complete sweep (info level, not kept in the small ring; logged only while the counters run, once per sweep,
+// about every 50 blocks): `sweep` is the sweep number PROFILE_DSP reports, `generation` the clear generation (an 8-bit counter) the sweep belongs to, `blocks` the block count of the
+// sweep's header. The source is the module that owns the span channel (the debug module). A host waits on it instead of polling PROFILE_DSP.
+message DspSweep {
+  option (dk.log_id) = 48;
+  uint32 sweep = 1;
+  uint32 generation = 2;
+  uint32 blocks = 3;
+}

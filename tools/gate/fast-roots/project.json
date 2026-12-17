@@ -96,6 +96,7 @@
         "{workspaceRoot}/tests/scenarios/dn2.json",
         "{workspaceRoot}/tests/scenarios/dt2.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/Cargo.toml",
         "{workspaceRoot}/Cargo.lock",
         "{workspaceRoot}/tools/control/digi_client.py",
