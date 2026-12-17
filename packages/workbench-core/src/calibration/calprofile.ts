@@ -86,7 +86,7 @@ function number(file: string, doc: Record<string, unknown>, key: string, min: nu
 export function parseCalProfile(text: string, file: string): CalProfile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
@@ -127,9 +127,7 @@ export function parseCalProfile(text: string, file: string): CalProfile {
       id: c.id,
       steps: ref(file, `case ${c.id}`, c),
       modules: mods,
-      ...(c.teardown !== undefined
-        ? { teardown: ref(file, `case ${c.id} teardown`, c.teardown as Record<string, unknown>) }
-        : {}),
+      ...(c.teardown !== undefined ? { teardown: ref(file, `case ${c.id} teardown`, c.teardown) } : {}),
     };
   });
   const ids = new Set<string>();
@@ -177,7 +175,7 @@ export const CALCASE_SCHEMA = 'dk.calcase/1';
 export function parseCalCase(text: string, file: string): CalCaseFile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
@@ -203,7 +201,7 @@ export function addModuleCases(profile: CalProfile, found: readonly CalCaseFile[
   if (profile.discover !== 'modules') return profile;
   const cases = [...profile.cases];
   const modules = [...profile.modules];
-  for (const f of [...found].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+  for (const f of [...found].toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (cases.some((c) => c.id === f.id))
       throw new Error(`calibration case ${f.id} of module ${f.module} repeats a case id`);
     if (!modules.includes(f.module)) modules.push(f.module);
@@ -224,7 +222,7 @@ export function canonicalJson(v: unknown): string {
   if (typeof v === 'object' && v !== null)
     return `{${Object.entries(v as Record<string, unknown>)
       .filter(([, x]) => x !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, x]) => `${JSON.stringify(k)}:${canonicalJson(x)}`)
       .join(',')}}`;
   return JSON.stringify(v);

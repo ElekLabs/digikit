@@ -126,11 +126,11 @@ describe('per-device proxies', () => {
     const [bare] = CELLS.filter((cell) => !cell.samples);
     const reads = [`${SAMPLES_DIR}/`, `${SAMPLES_DIR}/1-sine220.wav`];
     expect(uncovered({ reads, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
-    expect(uncovered({ reads, modules: [] }, deviceRun(bare.dev)).reads).toEqual([...reads].sort());
+    expect(uncovered({ reads, modules: [] }, deviceRun(bare.dev)).reads).toEqual([...reads].toSorted());
     const own = ['out/regression/sendfx/1-2/report.json', 'out/runs/imported-page-aB3dEf/index.mjs'];
     expect(uncovered({ reads: own, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
     const generated = ['out/native/x-audio/gen/PROVENANCE.txt', 'out/runs/old-run/log.txt'];
-    expect(uncovered({ reads: generated, modules: [] }, deviceRun(card.dev)).reads).toEqual([...generated].sort());
+    expect(uncovered({ reads: generated, modules: [] }, deviceRun(card.dev)).reads).toEqual([...generated].toSorted());
   });
 
   it('covers the guest key by the test key of the same device only', () => {

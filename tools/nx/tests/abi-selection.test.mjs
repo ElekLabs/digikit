@@ -30,7 +30,7 @@ describe('an area with dependents', () => {
   const run = (file, abi) =>
     areaSelection(projects, [file], areas, abi)
       .tests.map((t) => t.project)
-      .sort();
+      .toSorted();
 
   it('runs its tests only for none and additive, and everything for breaking', () => {
     expect(run('runtime/svc/x.rs', () => ({ runtime: 'none' }))).toEqual(['own']);
@@ -46,7 +46,7 @@ describe('an area with dependents', () => {
   it('treats a classifier error as breaking: the conformance cells join and the note says why', () => {
     const got = areaSelection(projects, ['runtime/svc/x.rs'], areas, () => ({ error: 'boom' }));
     expect(got.breaking).toBe(true);
-    expect(got.notes.some((n) => /runtime-abi failed \(boom\): treated as breaking/.test(n))).toBe(true);
+    expect(got.notes.some((n) => n.includes('runtime-abi failed (boom): treated as breaking'))).toBe(true);
   });
 
   it('keeps the service ABI table on the contract path, even for a breaking class', () => {
@@ -72,7 +72,7 @@ describe('an edit of a service', () => {
       expect(
         run(() => cls)
           .tests.map((t) => t.project)
-          .sort(),
+          .toSorted(),
       ).toEqual(['own-suite', 'svc-crate']);
   });
 
@@ -80,13 +80,13 @@ describe('an edit of a service', () => {
     expect(
       run(() => 'breaking')
         .tests.map((t) => t.project)
-        .sort(),
+        .toSorted(),
     ).toEqual(['namer', 'own-suite', 'svc-crate']);
     expect(run(() => 'breaking').breaking).toBe(true);
     expect(
       run(() => undefined)
         .tests.map((t) => t.project)
-        .sort(),
+        .toSorted(),
     ).toEqual(['namer', 'own-suite', 'svc-crate']);
     expect(run(undefined).breaking).toBe(false);
   });

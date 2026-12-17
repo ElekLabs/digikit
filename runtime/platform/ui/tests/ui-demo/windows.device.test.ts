@@ -1,5 +1,5 @@
 import { withHeapMonitor } from '@digi/dk-session';
-import { emulatorSetHas, pollUntil, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorSetHas, pollUntil, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
@@ -35,7 +35,7 @@ runtimeTests(
   'SDK stock popup and progress windows',
   async (rt) => {
     const { session, dk } = rt;
-    const device = session.options.device as Device;
+    const device = session.options.device;
     const artifacts = liveArtifacts(session, 'sdk-ui-windows');
     await installWithDebug(rt, 'test/ui-demo');
     const events = async () => {

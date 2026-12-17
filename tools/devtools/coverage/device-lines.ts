@@ -93,5 +93,5 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
       }
     }
   }
-  return { coverage, perCase, withoutLines: [...withoutLines].sort(), attribution };
+  return { coverage, perCase, withoutLines: [...withoutLines].toSorted(), attribution };
 }

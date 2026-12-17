@@ -111,7 +111,7 @@ export const narrowBytes = (recs) => [
   DAEMON_TEST_KEY,
   PROFILE_DIGESTS,
   'dist/bytes/images-{device}-roots.sha256',
-  ...[...new Set(recs.flatMap(patchSetsOf))].sort().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
+  ...[...new Set(recs.flatMap(patchSetsOf))].toSorted().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
 ];
 // `python`: the record lists Python tools in `sources`. A shared read with `readers` is an input of a key whose import closure holds a
 // reader, of a key that runs patchkit live (unless the read has `live: false`) and, with `python: true`, of a key that runs Python tools.
@@ -312,7 +312,7 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
     ...declaredPackIds(recs, uploadable, opts),
     ...(opts.modulesUnderTest ?? []).filter((id) => opts.moduleUnderTestRoots?.[id]?.pack),
   ];
-  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
+  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].toSorted();
   return [
     ...leaves.map((leaf) => `pack:${leaf}`),
     ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
@@ -343,7 +343,7 @@ const nestedProjectDirs = (root, base) =>
   globSync('**/project.json', { cwd: join(base, root), exclude: (path) => basename(path) === 'node_modules' })
     .map((f) => dirname(f))
     .filter((d) => d !== '.')
-    .sort();
+    .toSorted();
 
 // What a test-only project hashes of a module module under test that is built into the image: the named input `moduleUnderTestFiles` of the module under test
 // (`{ input: MODULE_UNDER_TEST_FILES, projects: [id] }`, like `buildSources`), its files without the directories its objects are built from
@@ -365,7 +365,7 @@ export const moduleUnderTestFilesInput = (root, base = '.') => {
         ...['src', 'include', 'fit', 'sdk', 'build', ...(withTests ? [] : ['tests'])].map(
           (d) => `!{projectRoot}/${d}/**`,
         ),
-        ...[...new Set(nested)].sort().map((d) => `!{projectRoot}/${d}/**`),
+        ...[...new Set(nested)].toSorted().map((d) => `!{projectRoot}/${d}/**`),
         ...notBuildFiles('{projectRoot}'),
         // the Nx project file of the module under test: a target edit changes the task's own hash, no test reads the file
         '!{projectRoot}/project.json',

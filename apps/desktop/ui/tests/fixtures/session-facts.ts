@@ -5,10 +5,9 @@ import { NO_STALE_MODULES, type StaleModules } from '@digi/workbench-core/module
 import type { NativeFacts } from '../../src/session/target/target';
 import { deviceFacts } from '../../src/session/target/device';
 import { claimsOfCommand } from '../../src/session/planner';
-import { BOOTING } from '../../src/session/resources';
+import { BOOTING, LIBRARY_JOB } from '../../src/session/resources';
 import { emulatorFacts } from '../../src/session/target/emulator';
 import type { DocumentFacts, RunFacts, SessionFacts } from '../../src/session/session-state';
-import { LIBRARY_JOB } from '../../src/session/resources';
 
 export const emulator = {
   firmware: { path: '/fw/os.syx', sha256: 'a'.repeat(64), runtime: true, dsp: true, imageSha256: null },

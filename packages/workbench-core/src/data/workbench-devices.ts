@@ -213,7 +213,7 @@ function stimulusParams(id: string, v: unknown): Record<string, MidiParam> {
 
 function table(file: string, text: string): Table {
   try {
-    return parseToml(text) as Table;
+    return parseToml(text);
   } catch (e) {
     throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }

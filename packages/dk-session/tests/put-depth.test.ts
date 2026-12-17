@@ -284,7 +284,7 @@ test('a device error mid-window stops the sending, ends the upload with the firs
     const log: number[] = [];
     await assert.rejects(
       s.put('f', bytes(CH * 20), (n) => log.push(n)),
-      (e) => e instanceof DkError && e.kind === 'device' && e.status === name && /data at 2560/.test(e.message),
+      (e) => e instanceof DkError && e.kind === 'device' && e.status === name && e.message.includes('data at 2560'),
     );
     assert.ok(d.dataSent <= 7, `no new request after the error (sent ${d.dataSent})`);
     assert.equal(d.seen.at(-1), 'ABORT');

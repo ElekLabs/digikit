@@ -70,7 +70,7 @@ describe('session rows', () => {
   it('maps a session to its lanes, tasks and the gate below it', () => {
     const s = rows.find((r) => r.pid === 1);
     expect(s).toMatchObject({ title: 'Test performance optimization', name: 'digitakt2-c0', gate: true });
-    expect(s.lanes.sort()).toEqual([A, B]);
+    expect(s.lanes.toSorted()).toEqual([A, B]);
     expect(s.tasks).toEqual(['p:build', 'q:test']);
     const idle = rows.find((r) => r.pid === 7);
     expect(idle).toMatchObject({ title: undefined, gate: false, tasks: [], lanes: [B] });

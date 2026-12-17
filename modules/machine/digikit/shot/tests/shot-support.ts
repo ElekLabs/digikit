@@ -348,7 +348,7 @@ export async function captureNote(
   during: (clock: PcmClock) => Promise<void>,
 ): Promise<Capture> {
   const tapReport = async () =>
-    (await session.client.call('pcm.tap', { action: 'report' })) as { samples: number; window_rms: number[] };
+    await session.client.call<{ samples: number; window_rms: number[] }>('pcm.tap', { action: 'report' });
   const floats = async () => (await tapReport()).samples;
   await session.client.call('pcm.tap', { action: 'start' });
   await session.client.call('pcm.tap', { action: 'capture', path: file });

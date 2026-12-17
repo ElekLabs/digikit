@@ -78,7 +78,7 @@ test('pauseEmulated fails with the emulator state when emulated time stands stil
 
 test('a poll on emulatedClock trips when the clock stands still and no job runs', async () => {
   let n = 0;
-  const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 5000, cf: { icount: n++ } }) as EmuStatus);
+  const clock = emulatedClock(async () => ({ mode: 'paused', elapsed: 5000, cf: { icount: n++ } }));
   const out = poll(clock, async () => 0, Boolean, {
     withinMs: 1000,
     intervalMs: 5,
@@ -90,15 +90,16 @@ test('a poll on emulatedClock trips when the clock stands still and no job runs'
   );
   for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(10);
   const error = await out;
-  assert.ok(error instanceof Error && /emulated clock stuck/.test(error.message), String(error));
-  assert.ok(/mode paused/.test((error as Error).message), String(error));
+  assert.ok(error instanceof Error && error.message.includes('emulated clock stuck'), String(error));
+  assert.ok(error.message.includes('mode paused'), String(error));
 });
 
 test("a job's icount counts as movement while the clock stands still", async () => {
   let icount = 0;
-  const clock = emulatedClock(
-    async () => ({ audio: { frames: 1000 }, job: { kind: 'boot', icount: (icount += 1000) } }) as EmuStatus,
-  );
+  const clock = emulatedClock(async () => ({
+    audio: { frames: 1000 },
+    job: { kind: 'boot', icount: (icount += 1000) },
+  }));
   let reads = 0;
   const out = poll(clock, async () => ++reads > 30, Boolean, {
     withinMs: 1000,
@@ -138,7 +139,7 @@ test('a halted DSP does not stop the clock', async () => {
   );
   for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(5);
   const error = await out;
-  assert.ok(error instanceof Error && /m: not seen within 50 ms/.test(error.message), String(error));
+  assert.ok(error instanceof Error && error.message.includes('m: not seen within 50 ms'), String(error));
 });
 
 test('emulatedProbe ends a lost probe after its emulated bound, however slow the wall clock', async () => {
@@ -269,13 +270,13 @@ async function frozenStep(statusAt: (wall: number) => Promise<EmuStatus>, wallMs
 
 test('steppedClock: a step whose count stays frozen fails after the stalled readings with the last count', async () => {
   const error = await frozenStep(async () => ({ elapsed: 7 * INSNS_PER_MS, cf: { icount: 99 } }), 10_000);
-  assert.ok(error instanceof Error && /no progress in 3 status readings/.test(error.message), String(error));
-  assert.match((error as Error).message, /99/);
+  assert.ok(error instanceof Error && error.message.includes('no progress in 3 status readings'), String(error));
+  assert.match(error.message, /99/);
 });
 
 test('steppedClock: a status that never answers fails the step after M unanswered readings', async () => {
   const error = await frozenStep(() => new Promise<never>(() => {}), 60_000);
-  assert.ok(error instanceof Error && /no reply to 5 status readings/.test(error.message), String(error)); // unansweredLimit(3)
+  assert.ok(error instanceof Error && error.message.includes('no reply to 5 status readings'), String(error)); // unansweredLimit(3)
 });
 
 test('steppedClock: a slow step that keeps advancing never fails, however long it takes', async () => {

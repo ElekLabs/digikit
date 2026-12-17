@@ -52,7 +52,7 @@ export const localResolution = (meta, root) => {
       const crate = allowed.get(resolved(pkg.manifest_path));
       if (crate === undefined || pkg.source !== null) return null;
       if (!(crate in found)) {
-        found[crate] = [pkg.version, [...node.features].sort()];
+        found[crate] = [pkg.version, [...node.features].toSorted()];
         pending.push(...node.dependencies);
       }
     }

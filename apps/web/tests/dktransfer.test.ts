@@ -13,6 +13,11 @@ import {
   splitMessages,
   storeSpace,
   type DkTransport,
+  concat,
+  fileHashHex,
+  hexOf,
+  poolHash,
+  poolOf,
 } from '@digi/dk-session';
 import { CAP, CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { Prepared } from '@digi/dk-session/dksample';
@@ -33,7 +38,6 @@ import {
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { setFitReader } from '@digi/workbench-core/modules/fit.ts';
 import { nameHash } from '@digi/workbench-core/modules/services.ts';
-import { concat, fileHashHex, hexOf, poolHash, poolOf } from '@digi/dk-session';
 import {
   deletePaths,
   dependencyBadge,
@@ -269,11 +273,11 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
   const rows = (v: { modules: object[]; card_only: object[] }) =>
     [...v.modules, ...v.card_only]
       .map((r) => (r as { path?: string; id: string }).path ?? (r as { id: string }).id)
-      .sort();
+      .toSorted();
   // FOLDERS: the device filters by the LIST prefix, and the host does not read the other files' headers
   const dev = withSamples();
   const view = await buildView(session(dev), headers, lib);
-  assert.deepEqual(rows(view), ['modules/other.dkm', modulePath('someone/machine', 'Machines')].sort());
+  assert.deepEqual(rows(view), ['modules/other.dkm', modulePath('someone/machine', 'Machines')].toSorted());
   assert.deepEqual(
     view.card_only.map((r) => r.name),
     ['someone/effect'],
@@ -283,7 +287,7 @@ test('Modules mode lists the modules/ folder only: the samples/ of a version 3 s
   old.caps = Object.values(CAP).reduce((a: number, bit) => a | (1 << bit), 0) & ~(1 << CAP.FOLDERS);
   assert.deepEqual(
     rows(await buildView(session(old), headers, lib)),
-    ['modules/other.dkm', modulePath('someone/machine', 'Machines')].sort(),
+    ['modules/other.dkm', modulePath('someone/machine', 'Machines')].toSorted(),
   );
   // install compares with the modules/ entries too, and leaves the samples alone
   const events: TransferEvent[] = [];
@@ -623,7 +627,7 @@ test('install with services: a module the services cannot serve is named and ski
     ['someone/pluck'],
   );
   assert.deepEqual(out.uploaded, ['someone/shot']);
-  assert.deepEqual([...dev.files.keys()].sort(), [shot.path, 'services/fx.dks'].sort());
+  assert.deepEqual([...dev.files.keys()].toSorted(), [shot.path, 'services/fx.dks'].toSorted());
   // every ticked module refused: only the refusals are emitted
   const only: TransferEvent[] = [];
   const none = await install(
@@ -682,7 +686,7 @@ test('buildView with services: no port file for the firmware refuses the modules
     v.refusals?.map((r) => [r.module, r.kind]),
     [['someone/pluck', 'no-port']],
   );
-  assert.equal(v.modules[0]!.services?.[0]?.state, 'not on device');
+  assert.equal(v.modules[0].services?.[0]?.state, 'not on device');
 });
 
 test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is replaced, an equal one and one the workbench lacks stay', async () => {
@@ -699,7 +703,7 @@ test('refreshServices (Flash): a .dks or .dkport on the card with other bytes is
   const replaced = await refreshServices(session(dev), headers, depsOf([fx, lfo], { ports: [port] }), [], (e) =>
     events.push(e),
   );
-  assert.deepEqual(replaced.sort(), ['ports/dt-1.dkport', 'services/fx.dks']);
+  assert.deepEqual(replaced.toSorted(), ['ports/dt-1.dkport', 'services/fx.dks']);
   assert.deepEqual(dev.files.get('services/fx.dks'), fx.bytes);
   assert.deepEqual(dev.files.get('ports/dt-1.dkport'), port.bytes);
   assert.deepEqual(dev.files.get('services/other.dks'), Buffer.from('not ours'));
@@ -714,7 +718,7 @@ test('install with services: a .dks that no module on the card needs any more is
   const pluck = (await libraryModule(headers, needing('someone/pluck', ['fx']), needsOf))!;
   const events: TransferEvent[] = [];
   await install(session(dev), headers, ['someone/pluck'], [pluck], (e) => events.push(e), depsOf([fx, old]));
-  assert.deepEqual([...dev.files.keys()].sort(), [pluck.path, 'services/fx.dks'].sort());
+  assert.deepEqual([...dev.files.keys()].toSorted(), [pluck.path, 'services/fx.dks'].toSorted());
   assert.deepEqual(
     events.filter((e) => e.event === 'delete'),
     [{ event: 'delete', path: 'services/old.dks', why: 'unused-service' }],
@@ -747,7 +751,7 @@ test('the one-time migration renames the flat module files to their kind folders
     ['modules/pluck.dkm', 'modules/machine/someone-pluck.dkm'],
     ['modules/probe.dkm', 'modules/tool/digikit-probe.dkm'],
   ]);
-  assert.deepEqual([...dev.files.keys()].sort(), [
+  assert.deepEqual([...dev.files.keys()].toSorted(), [
     'modules/machine/someone-pluck.dkm',
     'modules/machine/x-y.dkm',
     'modules/notes.dkm',
@@ -844,7 +848,7 @@ test('delete: a module takes its now-unused .dks with it and keeps the one anoth
   const events: TransferEvent[] = [];
   const out = await deleteFiles(session(dev), headers, ['modules/pluck.dkm'], (e) => events.push(e));
   assert.deepEqual(out, { deleted: ['modules/pluck.dkm', 'services/fx.dks'] });
-  assert.deepEqual([...dev.files.keys()].sort(), ['modules/shot.dkm', 'services/machines.dks']);
+  assert.deepEqual([...dev.files.keys()].toSorted(), ['modules/shot.dkm', 'services/machines.dks']);
   assert.deepEqual(
     events.find((e) => e.event === 'keep'),
     { event: 'keep', path: 'services/machines.dks', by: ['modules/shot.dkm'] },

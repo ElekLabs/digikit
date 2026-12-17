@@ -38,7 +38,7 @@ export const gitFacts = (root) => ({
 export const baseOf = (entries, head, facts) =>
   [...new Set(entries.map((e) => e.commit))]
     .filter((c) => facts.isAncestor(c, head))
-    .sort((a, b) => facts.time(b) - facts.time(a))[0];
+    .toSorted((a, b) => facts.time(b) - facts.time(a))[0];
 
 /** The changes base..head, with the type-only ones marked. */
 /** `head` undefined reads the working tree. */

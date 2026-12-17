@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { dspModeOf } from '../emulator/dsp-mode.ts';
 import { rigPlan } from '../emulator/devices.ts';
 import { emptyBaselineCoupled, type DspMode } from '../session-policy.ts';

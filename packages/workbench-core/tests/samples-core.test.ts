@@ -362,7 +362,7 @@ test('a file that the device holds with the same bytes is skipped: no put, no ve
   assert.deepEqual(uploadLines(u, {}), ['a: already on the device', 'b: verified', 'c: verified']);
   assert.equal(uploadFailure(u, {}), undefined);
   assert.equal(uploadCancelled(u, {}), undefined);
-  assert.equal(uploadStatus(u['d/a']!)!.kind, 'same');
+  assert.equal(uploadStatus(u['d/a'])!.kind, 'same');
 });
 
 test('deferred files wait as "Saving…" and become ok when the commit after the last file succeeds; no SysEx verify', async () => {
@@ -381,6 +381,6 @@ test('deferred files wait as "Saving…" and become ok when the commit after the
   let w = applyUpload({}, { event: 'prepared', folder: 'd', name: 'a', source: 'a', kind: 'unchanged', bytes: 10 });
   w = applyUpload(w, { event: 'saving', folder: 'd', name: 'a' });
   assert.deepEqual([w['d/a']!.state, w['d/a']!.message], ['verifying', SAVING_MESSAGE]);
-  const status = uploadStatus(w['d/a']!)!;
+  const status = uploadStatus(w['d/a'])!;
   assert.deepEqual([status.kind, status.message], ['verifying', SAVING_MESSAGE]);
 });

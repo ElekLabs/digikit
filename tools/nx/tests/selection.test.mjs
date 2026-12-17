@@ -276,7 +276,7 @@ describe('gate context against the base', () => {
       before: { [file]: GENERATED('replace') },
       sources,
     }).portEntries(file);
-    expect([...got.users].sort()).toEqual(['core/input', 'core/ui']);
+    expect([...got.users].toSorted()).toEqual(['core/input', 'core/ui']);
     expect(got.wide).toBe(false);
   });
 
@@ -513,7 +513,7 @@ describe('invocations of a device selection', () => {
     const calls = invocations(pairs, projects);
     expect(calls).toHaveLength(1);
     expect(calls[0].slice(0, 2)).toEqual(['run-many', '-t']);
-    expect(calls[0][2].split(',').sort()).toEqual(pairs.map((p) => p.target).sort());
+    expect(calls[0][2].split(',').toSorted()).toEqual(pairs.map((p) => p.target).toSorted());
   });
 
   it('keeps a generic name that a project of the call defines without selecting it in its own call', () => {
@@ -538,7 +538,7 @@ describe('invocations of a device selection', () => {
     for (const [, , ts, , ps] of invocations(pairs, projects))
       for (const n of ps.split(','))
         for (const t of ts.split(',')) if (projects.find((x) => x.name === n).targets.includes(t)) ran.add(`${n}:${t}`);
-    expect([...ran].sort()).toEqual(pairs.map((p) => `${p.project}:${p.target}`).sort());
+    expect([...ran].toSorted()).toEqual(pairs.map((p) => `${p.project}:${p.target}`).toSorted());
   });
 });
 

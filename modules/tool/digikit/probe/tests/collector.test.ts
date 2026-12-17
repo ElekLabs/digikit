@@ -56,7 +56,7 @@ test('records that carry a word and the counters', () => {
     'rec 18 4 0 666 9', // a jump of 4: three records missed
     'rec 19 4 1 777 9', // the send route's counter also counts
     'cmd 50',
-    'cmd 51 0000000000' + '05',
+    'cmd 51 000000000005',
   ]);
   expect(out[0]).toBe('reg 50 3');
   expect(out[1]).toBe('init 0');
@@ -106,10 +106,10 @@ test('frames are checked and errors are counted', () => {
 test('read limits and fini clears the callback', () => {
   const out = run([
     ...feed([1, 2, 3, 4], 1),
-    'cmd 51 00000001' + '0002',
-    'cmd 51 00000009' + '0002',
+    'cmd 51 000000010002',
+    'cmd 51 000000090002',
     'cmd 51 00',
-    'cmd 51 00000000' + 'ffff',
+    'cmd 51 00000000ffff',
     'fini',
   ]);
   expect(words(bytesOf(out[2]!))).toEqual([3, 1, 3, 4]);

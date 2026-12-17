@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { cachedRunDir, daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
 import { liveCard } from '../card/live-card.ts';
 import type { RunDirPolicy } from '../rig/rig-defaults.ts';

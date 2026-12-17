@@ -146,7 +146,7 @@ export class FakeDataApi implements RpcPort {
       }
       case 0x55: {
         const j = this.open;
-        if (!j || j.kind !== 'read' || rd(payload, 0) !== j.id) return err('Invalid job id');
+        if (j?.kind !== 'read' || rd(payload, 0) !== j.id) return err('Invalid job id');
         const seq = rd(payload, 4);
         if (seq !== j.last + 1 && seq !== j.last) return err('Invalid sequence number');
         j.last = seq;
@@ -157,7 +157,7 @@ export class FakeDataApi implements RpcPort {
       }
       case 0x56: {
         const j = this.open;
-        if (!j || j.kind !== 'read' || rd(payload, 0) !== j.id) return err('Invalid job id');
+        if (j?.kind !== 'read' || rd(payload, 0) !== j.id) return err('Invalid job id');
         if (!j.done) return err('Reader did not complete');
         this.open = undefined;
         return ok(be(j.id), be(0));
@@ -185,8 +185,7 @@ export class FakeDataApi implements RpcPort {
       }
       case 0x58: {
         const j = this.open;
-        if (!j || j.kind !== 'write' || rd(payload, 0) !== j.id)
-          return err('File transfer is not active', Uint8Array.of(1));
+        if (j?.kind !== 'write' || rd(payload, 0) !== j.id) return err('File transfer is not active', Uint8Array.of(1));
         const len = rd(payload, 12);
         const data = payload.subarray(16, 16 + len);
         if (data.length !== len) return err('Failed to write data', Uint8Array.of(1));
@@ -236,7 +235,7 @@ export class FakeDataApi implements RpcPort {
       }
       case 0x59: {
         const j = this.open;
-        if (!j || j.kind !== 'write' || rd(payload, 0) !== j.id) return err('Invalid job id');
+        if (j?.kind !== 'write' || rd(payload, 0) !== j.id) return err('Invalid job id');
         if (j.body !== j.size || j.head.length < 31) return err('Writer did not process all data');
         if (!j.footDone) return err('Footer was not processed');
         this.open = undefined;

@@ -110,7 +110,7 @@ class Stereo {
       this.rig.use(v);
       if (trig.includes(v)) this.rig.trigger();
       out[v] = await this.rig.block('friendly', this.reads());
-      this.take(out[v]!);
+      this.take(out[v]);
     }
     return out;
   }

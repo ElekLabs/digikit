@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { assert, expect, test } from 'vitest';
 import { aggregate, markdown } from '../coverage/function-coverage.ts';
 import type { CoverageCase } from '../coverage/profiles.ts';
 
@@ -11,6 +11,7 @@ const run = (file: string, name: string, hit: Record<string, string[]>): Coverag
   cold: true,
   startUsed: 'cold',
   lostGenerations: 0,
+  unresolved: 0,
 });
 
 test('totals, never-hit lists and overlaps merge across tests', () => {
@@ -32,7 +33,8 @@ test('totals, never-hit lists and overlaps merge across tests', () => {
     totals,
     2,
   );
-  const d = report.devices.devA!;
+  const d = report.devices.devA;
+  assert(d);
   expect(d.modules.find((m) => m.module === 'fx')).toEqual({ module: 'fx', functions: 3, hit: 2, neverHit: ['c'] });
   expect(d.modules.find((m) => m.module === 'lfo')).toEqual({
     module: 'lfo',
@@ -53,6 +55,6 @@ test('a window that did not boot cold is counted and flagged', () => {
     [{ ...run('f1', 't1', { fx: ['a'] }), cold: false }, run('f1', 't2', { fx: ['a'] })],
     new Map(),
   );
-  expect(report.devices.devA!.notCold).toBe(1);
+  expect(report.devices.devA?.notCold).toBe(1);
   expect(markdown(report)).toContain('1 of 2 windows restored a snapshot instead of booting');
 });

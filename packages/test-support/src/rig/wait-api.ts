@@ -1,15 +1,9 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import {
-  emulatorClock,
-  deviceKeys,
-  MS,
-  readViewStack,
-  viewClassOf,
-  viewStackFacts,
-  type Device,
-  type StackView,
-} from '../index.ts';
+import { emulatorClock } from '../emulated-clock.ts';
+import { deviceKeys } from '../keys.ts';
+import { MS } from '../session-policy.ts';
+import { readViewStack, viewClassOf, viewStackFacts, type StackView } from '../boot-window.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import { Input } from '@digi/target';
 import { Ui } from './ui.ts';
@@ -35,7 +29,7 @@ export function withWaitApi(
   // Built on first use: a host test of a helper (a fake session) never reads the view stack, and the device data it needs exists only for a device.
   let facts: ReturnType<typeof viewStackFacts> | undefined;
   const views = async () => {
-    facts ??= viewStackFacts(session.options.device as Device);
+    facts ??= viewStackFacts(session.options.device);
     if (!facts) throw new Error(`no view stack facts for ${session.options.device}`);
     return readViewStack(emulatorRead(session), facts);
   };
@@ -51,7 +45,7 @@ export function withWaitApi(
     current = events;
     return events;
   };
-  observer = new RuntimeViews(dk, session.options.device as Device, async () => current ?? (await listen()));
+  observer = new RuntimeViews(dk, session.options.device, async () => current ?? (await listen()));
   return {
     ...ps,
     clock,
@@ -63,7 +57,7 @@ export function withWaitApi(
       recordWait,
       session,
       readStack ?? views,
-      (name) => viewClassOf(session.options.device as Device, name),
+      (name) => viewClassOf(session.options.device, name),
       observed ? observer : undefined,
     ),
   };

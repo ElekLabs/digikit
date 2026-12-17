@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { coreLibEnv, repoRoot, type Device } from '../index.ts';
+import { coreLibEnv, repoRoot, type Device } from '../firmware-inputs.ts';
 import type { DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
@@ -55,7 +55,7 @@ export function keptRunDirs(request: DevRequest, root: string = devRunsRoot()): 
     .readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && isKeptNameOf(e.name, request))
     .map((e) => path.join(root, e.name))
-    .sort();
+    .toSorted();
 }
 
 const fileIdentity = (file: string | undefined): string => {

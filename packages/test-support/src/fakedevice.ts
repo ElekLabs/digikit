@@ -1,9 +1,18 @@
 // A fake digikit device that speaks the SysEx protocol of docs/design/digikit-upload.md byte for byte (framing included), as a `DkTransport` for
 // `DkSession`: files, a selection, a log, modules, and a RESTART that is silent for a while and then boots again. Shared by the site's dktransfer.test.ts and
 // the screenshot runs of the site's Transfer page (tools/devtools/web_transfer_shots.mjs).
-import { be32, concat, decode8in7, encode8in7, fileHash, hexOf, serviceHash, type DkTransport } from '@digi/dk-session';
+import {
+  be32,
+  concat,
+  decode8in7,
+  encode8in7,
+  fileHash,
+  hexOf,
+  poolHash,
+  serviceHash,
+  type DkTransport,
+} from '@digi/dk-session';
 import { CAP, CMD, LIMIT_KIND, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
-import { poolHash } from '@digi/dk-session';
 
 export const cs = (s: string): Uint8Array => concat(Buffer.from(s), Uint8Array.of(0));
 
@@ -143,7 +152,7 @@ export class FakeDevice implements DkTransport {
           ...[...this.dirs].map((d): [string, Uint8Array, boolean] => [d, new Uint8Array(0), true]),
         ]
           .filter(([p]) => p.startsWith(prefix))
-          .sort(([a], [b]) => (a < b ? -1 : 1));
+          .toSorted(([a], [b]) => (a < b ? -1 : 1));
         const page = all.slice(first, first + this.pageSize);
         return ok(
           concat(

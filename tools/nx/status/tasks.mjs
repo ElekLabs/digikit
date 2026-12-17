@@ -181,7 +181,7 @@ export const mergeTasks = ({ completed, spans, now }) => {
         waitMs: now - w.from,
         source: 'slot',
       });
-  return tasks.filter((t) => t.start !== undefined).sort((a, b) => a.start - b.start);
+  return tasks.filter((t) => t.start !== undefined).toSorted((a, b) => a.start - b.start);
 };
 
 // Launcher runs from the samples: Nx writes its task history when a run ends, so a run in progress has no task bars yet.

@@ -29,7 +29,7 @@ export function readToml(source: FileSource, file: string): Record<string, unkno
   const text = source.text(file);
   if (text === undefined) return undefined;
   try {
-    return parse(text) as Record<string, unknown>;
+    return parse(text);
   } catch (e) {
     throw new Error(`${baseName(file)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
@@ -42,7 +42,7 @@ export function loadDesign(dir: string, source: FileSource): DesignRoot {
   const sets = (source.entries(join(abs, 'sets')) ?? [])
     .filter((e) => e.isDirectory)
     .map((e) => e.name)
-    .sort();
+    .toSorted();
   const designFile = readToml(source, join(abs, 'design.toml'));
   if (!designFile) throw new Error(`${join(abs, 'design.toml')} is missing`);
   const defaultSet = designFile.default_set;

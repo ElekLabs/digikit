@@ -44,7 +44,7 @@ export const stateProbeKey = (
 ): string =>
   `${target}\n${(loaded ?? [])
     .map((m) => `${m.name}@${m.version ?? 0}:${m.cf_base ?? 0}`)
-    .sort()
+    .toSorted()
     .join(',')}`;
 
 /**

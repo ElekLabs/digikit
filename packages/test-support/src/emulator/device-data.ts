@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
 import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';
@@ -112,7 +112,7 @@ export const portHead = (device: Device, firmware: string) =>
 /** One concern file of the port (`concern` as `portConcernOf` gives it): its anchors and hooks, read from that one file. A missing file is an error; `optional` gives an empty file. */
 export function portConcern(device: Device, firmware: string, concern: string, optional = false): PortFile {
   const text = ownerConcern(portId(device, firmware), concern, optional);
-  return text === undefined ? {} : (parse(text) as PortFile);
+  return text === undefined ? {} : parse(text);
 }
 
 /** The whole port: the head and every concern file merged, anchors sorted by name. Prefer `portHead` and `portConcern`: they read one file. */
@@ -120,7 +120,7 @@ export function portDeclaration(device: Device, firmware: string): PortFile {
   const whole = parse(ownerText(portId(device, firmware))) as PortFile;
   return {
     region: whole.region ?? [],
-    anchor: [...(whole.anchor ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    anchor: [...(whole.anchor ?? [])].toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   };
 }
 

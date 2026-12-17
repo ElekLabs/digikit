@@ -127,7 +127,7 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
         locks.set(turn, { overlay, cc: cc!.hex, shown });
         record(artifacts, `lock-${turn}-result`, { overlay, cc: cc!.hex, shown });
         if (turn === 'send') {
-          const result = lockCheck(device, context.baseline('send').cardImage!, {
+          const result = lockCheck(device, context.baseline('send').cardImage, {
             base: locks.get('base')!.overlay,
             none: locks.get('none')!.overlay,
             amount: locks.get('amount')!.overlay,

@@ -301,8 +301,8 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
       expect(failed, 'the upload fails').toBeInstanceOf(Error);
       s = await state(dk, 'ua3');
       expect(s.files.has('reset.bin'), 'no partial file').toBe(false);
-      expect([...s.files.keys()].sort(), 'the files are those of before and the one before the reset').toEqual(
-        [...before.keys(), 'aborted.bin'].sort(),
+      expect([...s.files.keys()].toSorted(), 'the files are those of before and the one before the reset').toEqual(
+        [...before.keys(), 'aborted.bin'].toSorted(),
       );
       // the host starts again on a fresh link: the same destination takes the file, so no session was left open
       const again = await connect(dk, { mode });
@@ -405,7 +405,7 @@ ufSuite('upload', ({ dt2, logic, rig, rp, call, ports, baseCard, state, expectFi
         };
         link.recv = async (t: number, sig?: AbortSignal) => {
           const r = await recv(t, sig);
-          if (r && r[4] === (BULK_CMD.DATA | 0x40)) m.now--;
+          if (r?.[4] === (BULK_CMD.DATA | 0x40)) m.now--;
           return r;
         };
         return m;

@@ -119,7 +119,7 @@ export const batchBackend = ({
   fallbackAfter = Infinity,
   commitLeft = [0],
   commitHangs = false,
-  have = {} as Record<string, Record<string, Uint8Array>>,
+  have = {},
 }: {
   pending?: number[];
   commitFails?: string;

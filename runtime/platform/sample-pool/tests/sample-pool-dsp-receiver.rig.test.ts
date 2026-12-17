@@ -98,7 +98,7 @@ class Pool {
     const r = await this.rig.call('_dl_tail_chain', regs, { maxSteps: 30000, readRegs: Object.keys(regs) });
     expect(r.halt).toBe('breakpoint');
     // every register comes back as it went in
-    const changed = Object.entries(regs).filter(([k, v]) => r.regs[k] == null || u32(r.regs[k]!) !== u32(v));
+    const changed = Object.entries(regs).filter(([k, v]) => r.regs[k] == null || u32(r.regs[k]) !== u32(v));
     expect(changed).toEqual([]);
   }
 
@@ -216,7 +216,7 @@ describe('core/sample-pool DN2 DSP receiver on the rig', () => {
       // descriptor: 4,100 bytes (0x401 words of 4) into the receive buffer, rebuilt for every submit
       const names = Array.from({ length: 7 }, (_, i) => `_test_desc${i}`);
       const d = await p.vals(...names);
-      expect(names.map((n) => d[n as keyof typeof d])).toEqual([0, rx, 0x100000, 0x401, 4, 0, 0]);
+      expect(names.map((n) => d[n])).toEqual([0, rx, 0x100000, 0x401, 4, 0, 0]);
       await p.init(); // later blocks only report
       const c = await p.vals('_test_open_calls', '_test_submit_calls');
       expect([c._test_open_calls, c._test_submit_calls]).toEqual([1, 1]);

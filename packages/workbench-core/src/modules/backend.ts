@@ -23,7 +23,7 @@ export function isCancelled(e: unknown): boolean {
   return (
     (e as { kind?: string })?.kind === 'cancelled' ||
     (e as { code?: number })?.code === CONTROL_CANCELLED ||
-    /"kind":"cancelled"/.test(raw) ||
+    raw.includes('"kind":"cancelled"') ||
     raw.endsWith(`(code ${CONTROL_CANCELLED})`)
   );
 }

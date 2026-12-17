@@ -38,7 +38,7 @@ export function memoryWasmSource(
       asked.push(name);
       const f = files[name];
       if (!f) throw new Error(`memoryWasmSource: no file ${name}`);
-      return f instanceof Uint8Array ? (f.slice().buffer as ArrayBuffer) : f;
+      return f instanceof Uint8Array ? f.slice().buffer : f;
     },
   };
 }

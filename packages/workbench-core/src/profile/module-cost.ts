@@ -59,7 +59,7 @@ export function moduleCredit(report: PcReport, moduleId: string, top = 8): Modul
   const named = (rows: { name: string; self_count: number }[]): Named[] =>
     rows
       .filter((r) => r.self_count > 0)
-      .sort((a, b) => b.self_count - a.self_count)
+      .toSorted((a, b) => b.self_count - a.self_count)
       .slice(0, top)
       .map((r) => ({
         name: r.name,

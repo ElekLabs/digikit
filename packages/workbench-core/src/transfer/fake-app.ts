@@ -14,27 +14,26 @@ import type { SessionHub, SessionHubOptions } from './session-core.ts';
 export const silentTransport = (): DkTransport => ({ send: () => {}, recv: async () => null });
 
 /** What an empty digikit device answers to INFO: a runtime with no capabilities, an empty card. */
-const emptyInfo = (port: string): DkInfoFull =>
-  ({
-    port,
-    protocol: 1,
-    runtime: 0x001f00,
-    runtime_version: 0x001f00,
-    free_bytes: 0,
-    max_chunk: 128,
-    safe_mode: false,
-    upload_open: false,
-    caps: 0,
-    card_read_only: false,
-    log_sink: false,
-    fault_found: false,
-    card_sectors: null,
-    card_state: null,
-    card_guard: null,
-    image_id: null,
-    svc_abi: null,
-    fw_id: null,
-  }) as DkInfoFull;
+const emptyInfo = (port: string): DkInfoFull => ({
+  port,
+  protocol: 1,
+  runtime: 0x001f00,
+  runtime_version: 0x001f00,
+  free_bytes: 0,
+  max_chunk: 128,
+  safe_mode: false,
+  upload_open: false,
+  caps: 0,
+  card_read_only: false,
+  log_sink: false,
+  fault_found: false,
+  card_sectors: null,
+  card_state: null,
+  card_guard: null,
+  image_id: null,
+  svc_abi: null,
+  fw_id: null,
+});
 
 /** The session of an empty device: it answers the reads of a view (INFO, LIST, MODULES, CAPACITY, LOADS) and the OS version with none with nothing on the card. */
 export const emptyDeviceSession = (port = 'fake') =>

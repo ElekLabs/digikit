@@ -48,7 +48,7 @@ export class NodeFileSystem {
   /** @param {string} dir @returns {string[]} the names in a directory, sorted; empty when it cannot be listed */
   list(dir) {
     try {
-      return readdirSync(dir).sort();
+      return readdirSync(dir).toSorted();
     } catch {
       return [];
     }

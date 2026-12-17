@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "WebWorker"],
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
+  },
+  "include": ["tools/**/*.ts", "vitest*.config.ts", "packages/workbench-core/src/env.d.ts"],
+  "exclude": ["**/node_modules", "**/dist", "**/target"]
+}
