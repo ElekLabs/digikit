@@ -575,6 +575,28 @@ describe('taskListProblems on the real graph shape', () => {
   });
 });
 
+describe('an edit of tables that only helpers read', () => {
+  const edit = (change) =>
+    ownershipSelection(projects, {
+      changed: [`devices/${DEV}.toml`],
+      deviceOf: () => DEV,
+      deviceSets: () => change,
+    });
+
+  it('selects no device and names the reader files', () => {
+    const got = edit({ readers: ['packages/test-support/src/boot-window.ts'] });
+    expect(got.devices).toEqual([]);
+    expect(got.deviceReaders).toEqual({ [DEV]: ['packages/test-support/src/boot-window.ts'] });
+    expect(got.tests).toEqual([]);
+  });
+
+  it('keeps the whole device for a wide edit', () => {
+    const got = edit({ wide: true });
+    expect(got.devices).toEqual([DEV]);
+    expect(got.deviceReaders).toEqual({});
+  });
+});
+
 describe('basic device check for an edit of device patch sets', () => {
   const deviceRun = 'a:test-device--x--d1';
   const projects = [

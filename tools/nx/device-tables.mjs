@@ -43,6 +43,44 @@ export const changedSets = (base, head) => {
   return { sets: names.filter((name) => canonical(was[name]) !== canonical(is[name])) };
 };
 
+const isTable = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// The tables of `a` and `b` (plain objects) whose own values differ, as dotted paths added to `out`. A value that is not a table (a scalar or a list,
+// such as `[[rows.block]]`) belongs to the table that holds it; a table added or removed is one path; a key of the root belongs to '' .
+const differing = (a, b, path, out) => {
+  let own = false;
+  for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
+    const was = a?.[key];
+    const is = b?.[key];
+    const at = path ? `${path}.${key}` : key;
+    if (isTable(was) && isTable(is)) differing(was, is, at, out);
+    else if (canonical(was) !== canonical(is)) {
+      if (isTable(was) || isTable(is)) out.add(at);
+      else own = true;
+    }
+  }
+  if (own) out.add(path);
+};
+
+/**
+ * The tables of a device file that an edit changes, `patch_sets` included, as sorted dotted paths (`ui.views`, `ui`, `patch_sets`): none for a comment-only edit.
+ * Undefined for an absent base (a new file) or a parse error: nobody can say what changed.
+ */
+export const changedTables = (base, head) => {
+  if (base === undefined || base === null || head === undefined || head === null) return undefined;
+  let a;
+  let b;
+  try {
+    a = tablesOf(base);
+    b = tablesOf(head);
+  } catch {
+    return undefined;
+  }
+  const out = new Set();
+  differing(a, b, '', out);
+  return [...out].toSorted();
+};
+
 /** Whether a record that declares `declared` meets a change of the sets `changed`. */
 export const meetsSets = (declared, changed) => declared.some((set) => changed.includes(set));
 

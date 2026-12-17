@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+// @ts-expect-error device-readers.mjs is untyped JavaScript
+import { deviceFileReaders, readerIndex } from '../device-readers.mjs';
 import { type FileChange, hitLines, parseDiff } from './diff-parse.ts';
 import { type CoverageMapEntry, mapDir, readMap } from './map-files.ts';
 import { decide, type Decision, type SelectedRun } from './select.ts';
@@ -128,6 +130,16 @@ export const shadowSelection = ({
     }
     return hashes.get(file);
   };
+  // A device file is select-wide (data) unless the edit changes only tables with their own readers (device-readers.mjs, the same decision as the gate).
+  let readers: Record<string, string[]> | undefined;
+  const wideClass = (file: string | undefined) => {
+    const cls = wideClassOf(file);
+    if (!file || !/^devices\/[^/]+\.toml$/.test(file)) return cls;
+    readers ??= readerIndex(root);
+    return deviceFileReaders(facts.show(from, file), facts.show(worktree ? undefined : head, file), readers)
+      ? undefined
+      : cls;
+  };
   const result = decide({
     selected,
     universe,
@@ -136,7 +148,7 @@ export const shadowSelection = ({
     changes,
     hashAt,
     isAncestor: (c) => facts.isAncestor(c, head),
-    wideClass: wideClassOf,
+    wideClass,
     hitLines,
   });
   return {

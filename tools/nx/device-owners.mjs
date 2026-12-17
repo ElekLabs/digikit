@@ -5,6 +5,8 @@
 //      An edit of the device's own file that changes only `[patch_sets]` lists (`deviceSets`, device-tables.mjs) does not select the device:
 //      it returns the changed set names per device (`deviceSets` of the result), and the device runs of that device whose record declares one of
 //      them in `patchSets` join (test-subset.mjs `deviceRunsOfSets`). A comment-only edit names no set and selects nothing.
+//      An edit confined to tables that only foundation helpers read (`[ui]`, device-readers.mjs) selects no device run of the device either: the basic
+//      device check stands for the helpers (`deviceReaders` of the result names them, test-subset.mjs prints them).
 //      A generated port file (a file of `ports/<dev>-<version>/`) is the exception: the entries that differ from the base select the projects that use
 //      them (rule 2), unless the change is outside the named entries or in an entry nothing names (`wide`, port-entries.mjs).
 //   2. A firmware declaration `ports/fw/<point>.toml` touches the projects that use its changed entries (the use index of port-uses.mjs,
@@ -225,6 +227,7 @@ export const ownershipSelection = (
   const devices = new Set();
   const setFiles = []; // the changed device files that selected by patch sets
   const setChanges = new Map(); // device -> Set of the patch set names an edit of its own file changed
+  const readerChanges = new Map(); // device -> Set of the reader files that prove an edit of tables only they read (device-readers.mjs)
   const deviceRunDevices = new Set(); // devices whose device runs join the selected tests (a port entry of the device changed)
   // project name -> [{ file, rule }]: `rule` is why the file touches the project (`owner`, or `ports` for a firmware declaration)
   const touch = (name, file, rule = 'owner') => touched.set(name, [...(touched.get(name) ?? []), { file, rule }]);
@@ -247,6 +250,11 @@ export const ownershipSelection = (
     const device = deviceOf?.(file);
     if (device) {
       const change = deviceSets?.(file);
+      if (change?.readers) {
+        readerChanges.set(device, new Set([...(readerChanges.get(device) ?? []), ...change.readers]));
+        mapped.push({ file, project: `device ${device} tables read by ${change.readers.join(' ')}` });
+        continue;
+      }
       if (change && !change.wide) {
         setFiles.push(file);
         setChanges.set(device, new Set([...(setChanges.get(device) ?? []), ...change.sets]));
@@ -388,6 +396,7 @@ export const ownershipSelection = (
     devices: [...devices],
     deviceSetFiles: setFiles,
     deviceSets: Object.fromEntries([...setChanges].map(([dev, sets]) => [dev, [...sets].toSorted()])),
+    deviceReaders: Object.fromEntries([...readerChanges].map(([dev, files]) => [dev, [...files].toSorted()])),
     deviceRunDevices: [...deviceRunDevices],
     unowned,
     quiet,

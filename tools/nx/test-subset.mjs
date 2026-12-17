@@ -762,6 +762,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       `  primary device ${primary.primary}: other device runs run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every device run`,
     );
   if (deviceFiles.length) console.log(`  device files: every affected device run of ${deviceFiles.join(' ')}`);
+  for (const [dev, files] of Object.entries(selection.deviceReaders ?? {}))
+    console.log(`  device ${dev} tables read only by ${files.join(' ')}: the basic device check stands for them`);
   for (const [dev, sets] of Object.entries(selection.deviceSets ?? {}))
     console.log(
       `  device patch sets: ${dev} ${sets.join(' ') || '(none changed)'}: the device runs whose record declares them`,
