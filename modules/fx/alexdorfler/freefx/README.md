@@ -5,6 +5,10 @@ and wet. TYPE is the knob divided by 2, so every second step is a new type; 94 a
 
 The TYPE cell shows the effect's name in place of the knob (`glyphs/fx/type-name.glyph.mjs`; its order is that of `src/freefx.h`).
 
+A click on TYPE (press the knob without turning it) lists 16 presets. YES sets TYPE, EDIT1, EDIT2 and MIX: DUB ECHO, SLAPBACK, RHYTHM ECHO,
+SMALL ROOM, BIG HALL, STUTTER LOOP, OCTAVE LOOP, VINYL BRAKE, GATE SLICER, SLOW PHASER, JET FLANGER, RADIO, ACID FILTER, BUS GLUE, LO-FI and
+WARMTH (values in `src/module.c`). It needs the fx service 0.10.1.
+
 | TYPE knob | Effect | EDIT1 | EDIT2 |
 | --- | --- | --- | --- |
 | 0 | Reverb | time, 0.3 to 10 s | level |
