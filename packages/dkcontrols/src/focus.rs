@@ -3,6 +3,17 @@ use crate::{Cells, Chord, Component, ComponentId, ControlEvent, FocusError, Rout
 /// The places of one view's focus chain.
 pub const FOCUS_CAPACITY: usize = 8;
 
+/// The 32-bit words of the state the C `dk_focus` reserves (`DK_FOCUS_WORDS` in `<dk/ui/controls/focus.h>`): the size of [`Focus`] on a 32-bit target, where the module's
+/// state lives. A 64-bit host has wider fields; the provider's host test uses its own size.
+#[cfg(target_pointer_width = "32")]
+pub const FOCUS_WORDS: usize = 362;
+
+// A change to the size of `Focus` stops the build of every 32-bit target until the header and this number follow it.
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(
+    core::mem::size_of::<Focus>() == FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
+);
+
 /// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components and the focus; the module
 /// reads the state it needs through [`get`](Focus::get) and acts on the actions [`route`](Focus::route) returns. Fixed capacity, no allocation, no clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
