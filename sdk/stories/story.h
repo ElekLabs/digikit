@@ -38,7 +38,7 @@ void dk_story_run(void (*draw)(const dk_canvas *), const dk_canvas *page, dk_cli
 /* The glyph of the default set with this id (for example "widget/knob"), or NULL: the runner builds it from the set. */
 const dk_glyph *dk_story_glyph(const char *id);
 
-/* A glyph of the default set with its id: `dk_story_glyph_list` is every glyph, sorted by id. Host runner only (the device viewer does not call it). */
+/* A glyph of the default set with its id: `dk_story_glyph_list` is every glyph the runner draws, sorted by id (the host: the whole set; a viewer module: the rows of its section, section.c). */
 typedef struct dk_story_glyph_entry {
     const char *id;
     const dk_glyph *glyph;
@@ -48,7 +48,7 @@ const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
 /* Every story of the host runner and its count: sdk/stories/index.c. */
 const dk_story *dk_story_list(unsigned *count);
 
-/* The contract stories only (the files `<component>.contract.c`): what the device viewer shows. sdk/stories/contracts.c. */
-const dk_story *dk_story_contracts(unsigned *count);
+/* The contract stories of the section the viewer module is built for (`<tier>/contracts.c`, linked by that module's `section.c`): what the device viewer shows. */
+const dk_story *dk_story_section(unsigned *count);
 
 #endif

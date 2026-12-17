@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { cardStore } from '../emulator/device-data.ts';
 
 const HEADER = 18;

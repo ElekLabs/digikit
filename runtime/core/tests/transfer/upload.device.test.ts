@@ -14,9 +14,9 @@ import {
   rpcRequest,
   splitMessages,
   u32,
-  type DkTransport,
+  type DkTransport,needPool,poolOf
 } from '@digi/dk-session';
-import { word } from '@digi/test-support';
+import { word,wordBase } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { blob, sha, statusOf } from '@digi/regression/runtime/upload-bytes.ts';
@@ -24,13 +24,11 @@ import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { listing, type Files } from '@digi/regression/runtime/card-store.ts';
 import { pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { options } from '@digi/regression/runtime/devices.ts';
+import { FIRMWARE, options } from '@digi/regression/runtime/devices.ts';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
-import { wordBase } from '@digi/test-support';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { liveCheck as check } from '@digi/regression/runtime/artifacts.ts';
-import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles, systemPackageUsedKib } from '@digi/regression/runtime/system-package.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import {
@@ -48,7 +46,6 @@ import {
   usbSend,
   usbTake,
 } from '@digi/regression/runtime/upload-kit.ts';
-import { needPool, poolOf } from '@digi/dk-session';
 
 /** Python tools/patchkit/pk_digikit_upload.py: the `quick`, `ops`, `folders`, `stock`, `txfull` and `screenshot` parts. */
 
@@ -302,7 +299,7 @@ async function folders(rig: CardRig): Promise<void> {
   const cap = poolOf(await dk.capacity(), 'core.store');
   check(
     "CAPACITY: a STORE entry with the area's size in KiB, only the system package used, largest 0",
-    cap !== undefined && cap.limit === totalKib && cap.used === systemPackageUsedKib() && cap.largest === 0,
+    cap?.limit === totalKib && cap.used === systemPackageUsedKib() && cap.largest === 0,
     JSON.stringify(cap),
   );
 
@@ -322,13 +319,13 @@ async function folders(rig: CardRig): Promise<void> {
       `${label}: the card, read by plusdrive, lists the same files and sizes ${store.head}`,
     ).toEqual(listing(files));
     const folderNames = listed.filter((e) => isFolder(e) && !(e.path in files)).map((e) => e.path);
-    expect(folderNames.sort(), `${label}: folders with nothing in them: LIST = the card`).toEqual([...dirs].sort());
+    expect(folderNames.toSorted(), `${label}: folders with nothing in them: LIST = the card`).toEqual([...dirs].toSorted());
     expect(
       store.entries
         .filter((e) => e.dir)
         .map((e) => e.path)
-        .sort(),
-    ).toEqual([...dirs].sort());
+        .toSorted(),
+    ).toEqual([...dirs].toSorted());
     return Object.fromEntries(onCard.map((e) => [e.path, e.firstSector]));
   };
 
@@ -493,11 +490,11 @@ async function folders(rig: CardRig): Promise<void> {
     many.length === 40 &&
       many
         .map((e) => e.path)
-        .sort()
+        .toSorted()
         .join() ===
         Object.keys(files)
           .filter((p) => p.startsWith('many/'))
-          .sort()
+          .toSorted()
           .join(),
     String(many.length),
   );
@@ -704,7 +701,7 @@ class Link implements DkTransport {
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     const raw = await this.base.recv(timeoutMs, signal);
     const r = raw ? parseReply(raw) : null;
-    if (r && r.cmd === DATA_CMD && this.seqs.includes(r.seq)) this.outstanding--;
+    if (r?.cmd === DATA_CMD && this.seqs.includes(r.seq)) this.outstanding--;
     return raw;
   }
 }

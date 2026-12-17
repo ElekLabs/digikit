@@ -110,7 +110,7 @@ function main() {
       .join(', ')}`,
   );
   if (sorted.length > 0) {
-    for (const d of sorted.sort((x, y) => (x.path < y.path ? -1 : 1))) console.error(`  ${d.rule}: ${d.path}`);
+    for (const d of sorted.toSorted((x, y) => (x.path < y.path ? -1 : 1))) console.error(`  ${d.rule}: ${d.path}`);
     console.error('test-names: violations. See docs/TESTING.md "Test names and locations".');
     process.exit(1);
   }

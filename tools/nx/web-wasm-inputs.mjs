@@ -13,7 +13,7 @@ const TESTS = 'apps/web/tests/*.wasm.test.ts';
 
 /** `{workspaceRoot}/…` inputs: the closure of the wasm tests and the package.json of every package it touches. */
 export const webWasmImports = (workspaceRoot) => {
-  const tests = globSync(TESTS, { cwd: workspaceRoot }).sort();
+  const tests = globSync(TESTS, { cwd: workspaceRoot }).toSorted();
   const files = testImportInputs(workspaceRoot, { whole: true })(tests);
   const manifests = new Set();
   for (const f of files) {
@@ -22,7 +22,7 @@ export const webWasmImports = (workspaceRoot) => {
     if (m && existsSync(join(workspaceRoot, m[1], 'package.json')))
       manifests.add(`{workspaceRoot}/${m[1]}/package.json`);
   }
-  return [...new Set([...files, ...manifests])].sort();
+  return [...new Set([...files, ...manifests])].toSorted();
 };
 
 /**
@@ -44,7 +44,7 @@ export const coreObjectSources = (workspaceRoot) => {
   const core = [...byId.values()]
     .filter(({ manifest }) => manifest.category === 'core')
     .map(({ file }) => file)
-    .sort();
+    .toSorted();
   // A named input cannot refer to another project's inputs, so a project entry becomes the files of its root.
   const roots = new Map([...byId].map(([id, { file }]) => [id, dirname(file)])); // a module is a project named by its id
   const tracked = (glob) =>

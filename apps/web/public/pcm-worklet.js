@@ -33,9 +33,9 @@ class PcmProcessor extends AudioWorkletProcessor {
         this.queued += data.length / 2;
         this.received += data.length / 2;
         this.highWater = Math.max(this.highWater, this.queued);
-      } else if (data && data.type === 'config') {
+      } else if (data?.type === 'config') {
         this.start = Math.max(this.minStart, data.startSeconds * sampleRate);
-      } else if (data && data.type === 'flush') {
+      } else if (data?.type === 'flush') {
         this.queue = [];
         this.head = 0;
         this.queued = 0;
@@ -44,7 +44,7 @@ class PcmProcessor extends AudioWorkletProcessor {
     };
     this.port.onmessage = ({ data }) => {
       // The emulator worker's PCM port arrives here.
-      if (data && data.port) {
+      if (data?.port) {
         this.portAttached = true;
         data.port.onmessage = onData;
       } else onData({ data });

@@ -127,7 +127,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   objects publish [--push] [--remote NAME] [OBJECT.dko.json...]
                                          add the core objects of the committed sidecars to the objects store (dry run without --push)
   objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their sidecars
-  lines MODULE... --out DIR              the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
+  lines MODULE... [--device D] --out DIR | lines --plan PLAN... --out DIR   the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)
   dko isa-check FILE...                  ColdFire V4e ISA check of .dko.json (cf), ELF objects and ar archives

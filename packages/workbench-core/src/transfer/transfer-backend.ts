@@ -14,6 +14,7 @@ import {
   type PortFile,
   type RuntimeIdentity,
   type ServiceFile,
+  type ServiceRefusal,
 } from '../modules/services.ts';
 import {
   PORT_EXT,
@@ -43,7 +44,6 @@ import {
 import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core.ts';
 import type { createModuleInventory } from './module-inventory.ts';
 import type { ConnectionApp } from './connection-state.ts';
-import type { ServiceRefusal } from '../modules/services.ts';
 import type { WasmSource } from '../wasm-source.ts';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env.ts';

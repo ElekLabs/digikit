@@ -14,7 +14,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
   const ranked = createMemo(() =>
     props.capture.rows
       .filter(({ calls, maxBlock }) => calls > 0 || maxBlock > 0)
-      .sort((a, b) => b.meanBlock - a.meanBlock || a.row - b.row),
+      .toSorted((a, b) => b.meanBlock - a.meanBlock || a.row - b.row),
   );
   const scale = createMemo(() => ranked().reduce((max, row) => Math.max(max, row.maxBlock, row.meanBlock), 0));
 

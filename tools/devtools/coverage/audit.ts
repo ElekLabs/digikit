@@ -70,7 +70,7 @@ export function audit(cases: AuditCase[], options: AuditOptions): Audit {
   for (const device of new Set(cases.map((c) => c.device))) {
     const mine = cases.filter((c) => c.device === device).map((c) => ({ c, set: keys(c.lines) }));
     const base = new Set<LineKey>();
-    if (mine.length > 1) for (const k of mine[0]!.set) if (mine.every((m) => m.set.has(k))) base.add(k);
+    if (mine.length > 1) for (const k of mine[0]?.set ?? []) if (mine.every((m) => m.set.has(k))) base.add(k);
     for (const m of mine) if (options.baselineFiles?.test(m.c.file)) for (const k of m.set) base.add(k);
     baseline[device] = base.size;
     const owners = new Map<LineKey, number>();
@@ -106,13 +106,15 @@ export function audit(cases: AuditCase[], options: AuditOptions): Audit {
   }
   const overlap = [...perFile.values()]
     .filter((r) => Object.keys(r.both).length > 0)
-    .sort(
+    .toSorted(
       (a, b) => Object.values(b.both).reduce((n, v) => n + v, 0) - Object.values(a.both).reduce((n, v) => n + v, 0),
     );
   return {
     options: { minUnique: options.minUnique, baselineFiles: options.baselineFiles?.source },
     baseline,
-    tests: tests.sort((a, b) => a.unique - b.unique || a.file.localeCompare(b.file) || a.test.localeCompare(b.test)),
+    tests: tests.toSorted(
+      (a, b) => a.unique - b.unique || a.file.localeCompare(b.file) || a.test.localeCompare(b.test),
+    ),
     overlap,
   };
 }

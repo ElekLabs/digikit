@@ -74,7 +74,7 @@ export function unusedServices(view: TransferView): UnusedServices {
   const paths = rows
     .filter((r) => isServiceRow(r) && !attached.has(r.path) && !r.needed_by?.length)
     .map((r) => r.path)
-    .sort();
+    .toSorted();
   return { paths, verified: !view.incomplete_card_needs };
 }
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import { readViewStack, readWord, repoRoot, viewStackFacts, type Device, type ReadMemory } from '@digi/test-support';
+import { readViewStack, readWord, repoRoot, viewStackFacts, type ReadMemory } from '@digi/test-support';
 import { emulatorRead, type Session } from '@digi/test-support/device';
 import { portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
@@ -51,10 +51,10 @@ export const plainItem = (item: string): string => item.replace(/ +: /, ': ');
 export async function readChoiceWindow(
   session: Pick<Session, 'client' | 'options'>,
 ): Promise<ChoiceWindow | undefined> {
-  const facts = viewStackFacts(session.options.device as Device);
+  const facts = viewStackFacts(session.options.device);
   if (!facts) throw new Error(`${session.options.device} has no [ui] facts`);
   const read = emulatorRead(session);
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const vptr = portAnchorAddress(device, FIRMWARE[device], 'cf.window.site.multichoice_vptr_lit');
   const word = readWord(read);
   const [top] = await readViewStack(read, facts);

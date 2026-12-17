@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { audit } from '../coverage/audit.ts';
 import { readLcov, writeLcov, type Coverage } from '../coverage/lcov.ts';
-import { hitLines, instrumentedLines, lineAt, type LinesFile } from '../coverage/line-table.ts';
+import { hitLines, instrumentedLines, lineAt, placedCount, type LinesFile } from '../coverage/line-table.ts';
 
 const table: LinesFile = {
   files: ['a.rs', 'b.rs'],
@@ -27,9 +27,14 @@ describe('line table', () => {
     expect(lineAt(table, 24)).toBeUndefined();
   });
 
+  it('counts the instructions that got a line, not the ones between ranges or past the last', () => {
+    expect(placedCount(table, [2, 15, 22, 30])).toBe(2);
+    expect(placedCount({ files: [], ranges: [] }, [1, 2])).toBe(0);
+  });
+
   it('instruments every line that has code once', () => {
     const lines = instrumentedLines(table);
-    expect([...lines.get('a.rs')!].sort()).toEqual([10, 11]);
+    expect([...lines.get('a.rs')!].toSorted()).toEqual([10, 11]);
     expect([...lines.get('b.rs')!]).toEqual([3]);
   });
 });
@@ -84,15 +89,15 @@ describe('audit', () => {
     expect(by['sends']).toMatchObject({ beyondBaseline: 2, unique: 1 });
     expect(by['sends again']).toMatchObject({ beyondBaseline: 1, unique: 0 });
     expect(by['routes']).toMatchObject({ beyondBaseline: 3, unique: 3 });
-    expect(by['sends again']!.flags).toContain('merge-or-drop');
-    expect(by['routes']!.flags).toEqual([]);
+    expect(by['sends again']?.flags).toContain('merge-or-drop');
+    expect(by['routes']?.flags).toEqual([]);
   });
 
   it('flags a test whose lines a lower level covers, and counts the overlap per file', () => {
     const result = audit(cases, { minUnique: 0, lower: new Map([['unit', lines(3, 4, 99)]]) });
     const by = Object.fromEntries(result.tests.map((t) => [t.test, t]));
     expect(by['sends']).toMatchObject({ lowerCovered: 2, flags: expect.arrayContaining(['move-down']) });
-    expect(by['routes']!.flags).not.toContain('move-down');
+    expect(by['routes']?.flags).not.toContain('move-down');
     expect(result.overlap).toEqual([{ file: 'a.rs', device: 7, both: { unit: 2 } }]);
   });
 

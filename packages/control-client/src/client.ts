@@ -196,10 +196,10 @@ export class Client {
   }
   /** `fromNow`: each `at_instr` counts from the daemon's elapsed count at placement; the reply's `base` is that count. */
   inputSchedule(events: InputScheduleEvent[], fromNow = false): Promise<{ placed: number; base: number }> {
-    return this.call('input.schedule', opt({ events, from_now: fromNow || undefined })) as Promise<{
-      placed: number;
-      base: number;
-    }>;
+    return this.call<{ placed: number; base: number }>(
+      'input.schedule',
+      opt({ events, from_now: fromNow || undefined }),
+    );
   }
   framebufferGet(params: FramebufferParams = {}): Promise<FramebufferResult> {
     return this.call('framebuffer.get', params);

@@ -1,5 +1,5 @@
 import { closureOf, type ModuleManifest } from '../emulator/module-manifests.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { BASE_PATCH_SET, type DevRequest } from './request.ts';
 
 /** A named view of the device: what to load, the keys that open it and the frame to take. */
@@ -41,7 +41,7 @@ export function resolveModuleId(
   if (manifests.has(name)) return name;
   const matches = [...manifests.keys()].filter((id) => id.split('/').pop() === name);
   if (matches.length === 1) return matches[0]!;
-  if (matches.length > 1) throw new Error(`ambiguous module ${JSON.stringify(name)}: ${matches.sort().join(', ')}`);
+  if (matches.length > 1) throw new Error(`ambiguous module ${JSON.stringify(name)}: ${matches.toSorted().join(', ')}`);
   throw new Error(`unknown module ${JSON.stringify(name)}`);
 }
 
@@ -68,7 +68,7 @@ export function modulePreset(
   const missing = closureOf([id], read).filter((m) => m !== id && !available.has(m));
   if (missing.length)
     throw new Error(
-      `${id}: dependencies absent from ${device} ${BASE_PATCH_SET} patch set: ${missing.sort().join(', ')}`,
+      `${id}: dependencies absent from ${device} ${BASE_PATCH_SET} patch set: ${missing.toSorted().join(', ')}`,
     );
   const wait = { wait_ms: 80 };
   const keys =

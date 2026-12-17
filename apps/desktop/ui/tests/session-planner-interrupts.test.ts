@@ -72,7 +72,7 @@ describe('during a boot', () => {
 
   test.each([
     ['Save', save],
-    ['Save As', { kind: 'saveAs' } as Command],
+    ['Save As', { kind: 'saveAs' } satisfies Command],
   ])('%s runs beside the boot', (_n, command) => {
     expect(admission(startupBoot(), command)).toBe('beside');
     expect(explain(startupBoot(), command)).toEqual({ visible: true, enabled: true });

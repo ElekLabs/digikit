@@ -44,7 +44,7 @@ const exactKeys = (label, expected, actual) => {
   const extra = [...actual].filter((key) => !expected.has(key));
   if (!expected.size || missing.length || extra.length)
     throw new Error(
-      `${label}: ${!expected.size ? 'empty inventory; ' : ''}missing [${missing.sort()}], extra [${extra.sort()}]`,
+      `${label}: ${!expected.size ? 'empty inventory; ' : ''}missing [${missing.toSorted()}], extra [${extra.toSorted()}]`,
     );
 };
 
@@ -73,7 +73,7 @@ export const assertTrackedObjectsUnchanged = (before, after) => {
   const refreshed = [...before]
     .filter(([path, hash]) => hash !== after.get(path))
     .map(([path]) => path)
-    .sort();
+    .toSorted();
   if (refreshed.length)
     throw new Error(
       `Preparation refreshed tracked objects. Review these changes before rerunning the byte manifest:\n${refreshed.join('\n')}`,
@@ -280,7 +280,7 @@ export const pathMapper = (moves) => {
   if (!moves || typeof moves !== 'object' || Array.isArray(moves))
     throw new Error('Expected a JSON object of old paths to new paths');
   const dest = new Map();
-  const prefixes = Object.keys(moves).sort((a, b) => b.length - a.length);
+  const prefixes = Object.keys(moves).toSorted((a, b) => b.length - a.length);
   for (const old of prefixes) addUnique(dest, checkedPath(moves[old]), checkedPath(old), 'Move destinations');
   return (path) => {
     const old = prefixes.find((prefix) => path === prefix || path.startsWith(`${prefix}/`));
@@ -292,7 +292,7 @@ export const compareManifests = (baseline, current, device, moves = {}) => {
   const before = manifestIndex(baseline, device, pathMapper(moves));
   const after = manifestIndex(current, device);
   const problems = [];
-  for (const name of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+  for (const name of [...new Set([...before.keys(), ...after.keys()])].toSorted()) {
     const a = before.get(name);
     const b = after.get(name);
     if (!a) problems.push(`extra ${name}`);
@@ -324,7 +324,7 @@ const collect = (root, scratch, tracked) => {
   shared.push(...collectObjects(root, scratch, projects, tracked));
   return new Map(
     [...entries].map(([device, own]) => {
-      const ordered = [...own, ...shared].sort((a, b) => {
+      const ordered = [...own, ...shared].toSorted((a, b) => {
         const left = `${a.kind} ${a.path}`;
         const right = `${b.kind} ${b.path}`;
         return left < right ? -1 : Number(left > right);

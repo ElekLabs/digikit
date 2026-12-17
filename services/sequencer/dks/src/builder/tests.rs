@@ -8,8 +8,8 @@ use dkrt_test_support::FakeCore;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
 
-/// The silence mask is one static per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
+/// The silence mask, the step masks and the owner are statics per process: the tests of this file and the contract tests (`tests/contract.rs`, which take this lock too) take turns.
+pub(crate) static TURN: Mutex<()> = Mutex::new(());
 
 /// Module `record` (record + 1) is the one that runs now, as the module and as the source of the call.
 fn run_as(core: &FakeCore, record: u8) {

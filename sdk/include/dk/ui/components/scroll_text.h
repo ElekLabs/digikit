@@ -8,6 +8,7 @@
 #ifndef DK_UI_COMPONENTS_SCROLL_TEXT_H
 #define DK_UI_COMPONENTS_SCROLL_TEXT_H
 #include <dk/platform/canvas.h>
+#include <dk/platform/sub_canvas.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/scroll_text.h>
 
@@ -83,9 +84,9 @@ static inline uint32_t dk_scroll_text_fit(const dk_canvas *c, const char *text, 
 
 /**
  * One step of the rule. At the start the text waits, then moves one character a step to the end, waits, and moves back; the pause is `pause_steps` steps long after the
- * step of arrival. A text that fits (`len <= fit`) stays at 0 and the state is left as it is.
+ * step of arrival. A text that fits (`len <= fit`) stays at offset 0 (the rest of the state is left as it is).
  * @param s the state; NULL does nothing
- * @param len the characters of the text
+ * @param len the characters of the text a call draws (at most 32, the rule of every canvas)
  * @param fit the characters of the text that fit its box (`dk_scroll_text_fit`)
  * @param pause_steps the steps of pause at each end
  */
@@ -146,7 +147,7 @@ static inline void dk_scroll_text_advance_in(const dk_canvas *c, dk_font font, c
     if (style->step_ms < 1)
         return;
     len = 0;
-    while (text && text[len])
+    while (text && text[len] && len < DK_SUB_TEXT_MAX)
         len++;
     fit = (int32_t)dk_scroll_text_fit_in(c, font, text, (int32_t)c->width);
     s->carry_ms += elapsed_ms < 0 ? 0 : elapsed_ms;

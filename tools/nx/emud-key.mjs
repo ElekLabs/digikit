@@ -161,7 +161,7 @@ export const repoFiles = (root = ROOT, globs = [...SOURCE_GLOBS, ...RECIPE_FILES
   if (done.status !== 0) throw new Error(`git ls-files failed: ${done.stderr}`);
   return [...new Set(done.stdout.split('\0'))]
     .filter((n) => n && !isNotBuildInput(n) && isFile(join(root, n)))
-    .sort(cmp);
+    .toSorted(cmp);
 };
 
 const isFile = (path) => {
@@ -191,7 +191,7 @@ export const treeFiles = (folder) => {
 };
 
 export const hashed = (entries) =>
-  entries.map(([name, path]) => [name, sha256File(path)]).sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
+  entries.map(([name, path]) => [name, sha256File(path)]).toSorted((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
 export const genRecord = (gen) =>
   Object.fromEntries(Object.entries(gen).map(([label, folder]) => [label, hashed(Object.entries(treeFiles(folder)))]));
 
@@ -282,7 +282,7 @@ const crateDirs = ({ packages }, nodes, root) => {
       const rel = relative(base, dir);
       return rel && !rel.startsWith('..') ? [`${rel.split(sep).join('/')}/`] : [];
     })
-    .sort(cmp);
+    .toSorted(cmp);
 };
 
 /** The workspace crates reached only through the patchkit crates (reachable from the daemon crate with them, not without them). */
@@ -360,7 +360,7 @@ export const cargoClosure = (root = ROOT, features = FEATURES) =>
         .filter(Boolean),
     ),
   ]
-    .sort(cmp)
+    .toSorted(cmp)
     .join('\n');
 
 /** Repository file prefixes of the device files of devices without an acceptance cell: the daemon embeds them (device-profile build.rs) but no test of a
@@ -368,7 +368,7 @@ export const cargoClosure = (root = ROOT, features = FEATURES) =>
 export const nonCellDevicePrefixes = (root = ROOT, keep = null) =>
   (existsSync(join(root, 'devices')) ? readdirSync(join(root, 'devices')) : [])
     .filter((f) => f.endsWith('.toml'))
-    .sort(cmp)
+    .toSorted(cmp)
     .flatMap((file) => {
       const t = parse(readFileSync(join(root, 'devices', file), 'utf8'));
       const short = t.device?.short;
@@ -392,7 +392,7 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
       files: names
         .filter((n) => !excluded.some((p) => n.startsWith(p)) && !isTestSource(n))
         .map((n) => [n, sha256File(join(root, n))])
-        .sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
+        .toSorted((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       closure,
       gen: genRecord(inputs.gen),
       // Everything the build had except the PGO profile and its flags (`withoutPgo`), and except the scripts that only make profiles.
@@ -504,7 +504,7 @@ export const repoFilesOfDepfile = (depfileText, root, targetDir) => {
         .filter((p) => !below(p, out) && below(p, base) && p !== base && isFile(p))
         .map((p) => relative(base, p).split(sep).join('/')),
     ),
-  ].sort(cmp);
+  ].toSorted(cmp);
 };
 
 /** The depfile entries that the key does not cover and that are no build output (empty: complete). */
@@ -530,7 +530,7 @@ export const audit = (inputs, depfileText, targetDir, root = ROOT) => {
     if (below(path, out) || leftOut(path)) continue;
     if (isDir(path)) {
       // A build script's rerun-if-changed on a directory: every file below it is an input.
-      for (const n of readdirSync(path, { recursive: true }).sort(cmp)) {
+      for (const n of readdirSync(path, { recursive: true }).toSorted(cmp)) {
         const f = join(path, n);
         if (isFile(f) && !covered.has(resolved(f)) && !leftOut(resolved(f))) missing.push(f);
       }
@@ -555,7 +555,7 @@ export const engineDepfile = (targetDir) => {
         .filter((n) => /^digi_engine-.*\.d$/.test(n))
         .map((n) => join(f, n)),
     )
-    .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
+    .toSorted((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
   if (!found.length) throw new Error(`no digi_engine dependency file below ${targetDir}`);
   return found.at(-1);
 };

@@ -116,7 +116,7 @@ export const recentGate = (lanes, count = 8) =>
   lanes
     .flatMap(({ lane, runs }) => clusters(runs).map((c) => ({ lane, ...c })))
     .filter((c) => c.tasks.length >= 2 && c.wall <= 2 * 3600_000)
-    .sort((a, b) => b.end - a.end)
+    .toSorted((a, b) => b.end - a.end)
     .slice(0, count)
     .map((c) => ({
       lane: c.lane,

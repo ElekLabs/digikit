@@ -12,14 +12,21 @@ export class CliArgs {
     return i >= 0;
   }
 
+  /** The value after the option at `i`, removed with it; an option with no value is an error. */
+  private take(name: string, i: number): string {
+    const value = this.rest.splice(i, 2)[1];
+    if (value === undefined) throw new Error(`${name} needs a value`);
+    return value;
+  }
+
   option(name: string, fallback: string): string {
     const i = this.rest.indexOf(name);
-    return i < 0 ? fallback : this.rest.splice(i, 2)[1]!;
+    return i < 0 ? fallback : this.take(name, i);
   }
 
   options(name: string): string[] {
     const found: string[] = [];
-    for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) found.push(this.rest.splice(i, 2)[1]!);
+    for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) found.push(this.take(name, i));
     return found;
   }
 
@@ -28,7 +35,7 @@ export class CliArgs {
     const found: string[] = [];
     for (let i = this.rest.indexOf(name); i >= 0; i = this.rest.indexOf(name)) {
       this.rest.splice(i, 1);
-      while (this.rest[i] && !this.rest[i]!.startsWith('--')) found.push(this.rest.splice(i, 1)[0]!);
+      for (let v = this.rest[i]; v && !v.startsWith('--'); v = this.rest[i]) found.push(...this.rest.splice(i, 1));
     }
     return found;
   }

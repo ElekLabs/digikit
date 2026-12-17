@@ -8,7 +8,7 @@
 #include "../stories.h"
 #include "menu_screen.h"
 
-enum { PROPOSED_ALL = 9, PROPOSED_FX = 3, PROPOSED_LONG = 3 };
+enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
 
 /* the kinds of module (the folders under modules/): the tag each shows at the right of its row and the words each shows at the top right of the tall block, the one place both are written */
 typedef enum { KIND_MACHINE, KIND_FX, KIND_TOOL, KIND_LFO_SHAPE, KIND_COUNT } proposed_kind;
@@ -47,15 +47,29 @@ static const proposed_module proposed_all[PROPOSED_ALL] = {
     {"LFO SHAPES", KIND_LFO_SHAPE, 0, STATUS_UNLOAD},
     {"SEQ LOG", KIND_TOOL, 1, STATUS_LOAD},
     {"TAG MANAGER", KIND_TOOL, 0, STATUS_TOO_BIG}};
-/* the modules a filter on FX leaves */
-static const proposed_module proposed_fx[PROPOSED_FX] = {{"CHORUS", KIND_FX, 0, STATUS_NONE},
-                                                         {"DELAY", KIND_FX, 1, STATUS_LOADED},
-                                                         {"REVERB", KIND_FX, 1, STATUS_LOADED}};
 /* a name wider than its room: the compact row cuts it, and the tall block scrolls it */
 static const proposed_module proposed_long[PROPOSED_LONG] = {
     {"FM 4OP", KIND_MACHINE, 0, STATUS_NONE},
     {"THE LONG WAVETABLE SYNTH MACHINE", KIND_MACHINE, 1, STATUS_LOADED},
     {"REVERB", KIND_FX, 1, STATUS_LOADED}};
+
+/* the modules of `all` of one kind, in order: what a filter on that kind leaves; returns how many */
+static uint32_t proposed_of_kind(proposed_kind kind, proposed_module *out)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < PROPOSED_ALL; i++)
+        if (proposed_all[i].kind == kind)
+            out[n++] = proposed_all[i];
+    return n;
+}
+
+/* the items of a filter panel: `first` (the row that clears), then one row per kind, the kind words of the one table */
+static void proposed_kind_items(const char *first, const char *items[KIND_COUNT + 1])
+{
+    items[0] = first;
+    for (uint32_t k = 0; k < KIND_COUNT; k++)
+        items[k + 1] = proposed_kind_words[k];
+}
 
 /* the browser items of `count` modules: the status and the kind in words for the tall block, the check and the kind tag for the compact row */
 static void proposed_items(const proposed_module *m, uint32_t count, dk_browser_item *item)
@@ -118,41 +132,35 @@ static void menu_proposed_left_panel(const dk_canvas *c)
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
     dk_side_panel_draw(c, &panel, 0);
 }
-/* FILTER, variant A: a check list in the panel as the stock tag filter is (`<CLEAR>` and values, any number checked); here FX and TOOL */
+/* FILTER: a check list in the panel as the stock tag filter is (`<CLEAR>` and values, any number checked); here FX and TOOL */
 static void menu_proposed_filter_multi(const dk_canvas *c)
 {
-    static const char *const items[] = {"<CLEAR>", "MACHINE", "FX", "TOOL", "LFO SHAPE"};
+    const char *items[KIND_COUNT + 1];
     static const uint8_t checked[] = {0, 0, 1, 1, 0};
+    proposed_kind_items("<CLEAR>", items);
     const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 5, checked, 0, 2};
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
     dk_side_panel_draw(c, &panel, 0);
 }
-/* FILTER, variant B: one type at a time; the checked row is the current one, ALL clears */
-static void menu_proposed_filter_single(const dk_canvas *c)
-{
-    static const char *const items[] = {"ALL", "MACHINE", "FX", "TOOL", "LFO SHAPE"};
-    static const uint8_t checked[] = {0, 0, 1, 0, 0};
-    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 5, checked, 0, 2};
-    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
-    dk_side_panel_draw(c, &panel, 0);
-}
-/* a filter is active: only its rows, and digikit's filter bar at the foot; the list ends above the bar, so its lowest row is cut there as the browser cuts a row at its box's edge (indicator, variant A) */
+/* a filter is active: only its rows, and digikit's filter bar at the foot; the list ends above the bar, so its lowest row is cut there as the browser cuts a row at its box's edge */
 static void menu_proposed_filtered(const dk_canvas *c)
 {
-    proposed_list(c, proposed_fx, PROPOSED_FX, 1, 0, DK_SEARCH_BAR_H);
-    proposed_filter_bar(c, "FX");
+    proposed_module fx[PROPOSED_ALL];
+    proposed_list(c, fx, proposed_of_kind(KIND_FX, fx), 1, 0, DK_SEARCH_BAR_H);
+    proposed_filter_bar(c, proposed_kind_words[KIND_FX]);
 }
 /* a filter hides rows that have pending checks: the bar counts them (question 6); NO would still ask APPLY 3 CHANGES? */
 static void menu_proposed_filtered_pending(const dk_canvas *c)
 {
-    proposed_list(c, proposed_fx, PROPOSED_FX, 1, 0, DK_SEARCH_BAR_H);
+    proposed_module fx[PROPOSED_ALL];
+    proposed_list(c, fx, proposed_of_kind(KIND_FX, fx), 1, 0, DK_SEARCH_BAR_H);
     proposed_filter_bar(c, "FX +2 HIDDEN");
 }
 /* a filter with no rows: the browser's empty text (NO MODULES ON CARD is wrong here) and the bar that explains it */
 static void menu_proposed_filtered_empty(const dk_canvas *c)
 {
     proposed_list(c, 0, 0, 0, 0, DK_SEARCH_BAR_H);
-    proposed_filter_bar(c, "LFO SHAPE");
+    proposed_filter_bar(c, proposed_kind_words[KIND_LFO_SHAPE]);
 }
 /* a module name wider than its row: the compact row cuts it where the kind tag begins (the tag stays whole) */
 static void menu_proposed_long_name(const dk_canvas *c)
@@ -253,13 +261,10 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: LEFT opens the panel with SORT (keys NAME, KIND, LOADED), FILTER and SEARCH in the stock order; FILTER highlighted (question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-filter-multi", menu_proposed_filter_multi, 0,
-     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2, variant A)",
-     DK_STORY_SCREEN},
-    {"menu-proposed-filter-single", menu_proposed_filter_single, 0,
-     "proposed: FILTER as one choice: the checked row is the type, ALL clears (question 2, variant B)",
+     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-filtered", menu_proposed_filtered, 0,
-     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4, variant A)",
+     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4)",
      DK_STORY_SCREEN},
     {"menu-proposed-filtered-pending", menu_proposed_filtered_pending, 0,
      "proposed: the filter bar counts checks hidden by the filter, which stay pending (question 6)",

@@ -3,12 +3,11 @@ import { createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import { createWorkspaceDocument } from '../src/workspace/workspace-document';
-import { run as fixtureRun } from './fixtures/session-facts';
+import { run as fixtureRun, savedDoc, workspace } from './fixtures/session-facts';
 import { holds } from '../src/session/holds';
 import { SESSION } from '../src/session/jobs';
 import { NO_STALE_MODULES } from '@digi/workbench-core/modules/stale-modules.ts';
 import { facts, type FactsDeps } from '../src/session/session-state';
-import { savedDoc, workspace } from './fixtures/session-facts';
 import { EMULATOR_JOB, LIBRARY_JOB, SWITCHING } from '../src/session/resources';
 
 function deps(patch: Partial<FactsDeps> = {}) {

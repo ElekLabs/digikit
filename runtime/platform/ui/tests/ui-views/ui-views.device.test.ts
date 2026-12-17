@@ -1,5 +1,5 @@
 import { RANGES } from '@digi/dk-session/gen_proto';
-import { litPixels, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { litPixels, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -88,7 +88,7 @@ const until = (rt: TestRuntime, done: (r: Report) => boolean, message: string) =
 
 /** The firmware's view stack and SETTINGS menu, read from guest memory. */
 function firmware(rt: TestRuntime) {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const facts = viewStackFacts(device);
   if (!facts) throw new Error(`${device} has no [ui] facts`);
   const read = emulatorRead(rt.session);
@@ -117,7 +117,7 @@ async function leave(rt: TestRuntime): Promise<void> {
 
 async function expectUiViews(rt: TestRuntime): Promise<void> {
   const { session, dk } = rt;
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const fw = firmware(rt);
   await expectRuntimeReady(session, patchkit);
   const tap = tapOf(rt);

@@ -1,6 +1,7 @@
 /* <dk/ui/layout/knob_grid.h>: the stock knob page's cell grid as a `dk_grid` (finding 188): cells of DK_PARAM_CELL_W x DK_PARAM_CELL_H pixels at a pitch of DK_PARAM_CELL_PITCH across
    and DK_PARAM_ROW_PITCH down (<dk/ui/metrics/knob_grid.h> holds the numbers: the one source the parameter row draws with). `dk_layout_grid` and `dk_layout_grid_cell` (<dk/ui/layout/grid.h>)
-   lay it out. Stateless plain C; no allocation, no static state, no macro. */
+   lay it out. `dk_layout_knob_grid` and `dk_layout_knob_cells` stay as the stock instance of `dk_grid` for the machine pages that lay an overlay out on the stock knob cells (the user is a page module in modules/machine; its pages stay byte for byte as they were).
+   Stateless plain C; no allocation, no static state, no macro. */
 #ifndef DK_UI_LAYOUT_KNOB_GRID_H
 #define DK_UI_LAYOUT_KNOB_GRID_H
 #include <dk/ui/layout/grid.h>

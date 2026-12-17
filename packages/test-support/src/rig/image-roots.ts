@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 
 /** The static `--modules` lists of image-roots.json: the one source of patchkit:device-images (tools/nx/device-images.mjs) and the tests. */
 export interface RootSet {

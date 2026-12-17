@@ -68,7 +68,7 @@ export const pythonImportInputs = (workspaceRoot) => {
     for (const name of seedModules) visit(name);
     return [...files]
       .filter((file) => existsSync(join(workspaceRoot, file)))
-      .sort()
+      .toSorted()
       .map((file) => `{workspaceRoot}/${file}`);
   };
 };

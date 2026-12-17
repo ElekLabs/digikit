@@ -37,7 +37,7 @@ export const loaderFiles = (root) => {
     for (const r of m.registry ?? []) add(r.index_table);
     add(m.system_package?.path);
   }
-  return [...files].sort();
+  return [...files].toSorted();
 };
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>
@@ -78,7 +78,7 @@ export const manifestClosure = (byId, ids) => {
     for (const required of module.manifest.requires ?? []) visit(required);
   };
   for (const id of ids) visit(id);
-  return [...files].sort();
+  return [...files].toSorted();
 };
 export const manifestArgs = (files) => files.map((file) => `--manifest ${file}`).join(' ');
 

@@ -61,7 +61,6 @@ ignores:
   - 'runtime/core/tests/diag/debug-guard.device.test.ts'
   - 'runtime/core/tests/diag/fault-trace.device.test.ts'
   - 'runtime/core/tests/ext-facts/reader-grace.device.test.ts'
-  - 'runtime/core/tests/relay/relay-chain.device.test.ts'
   - 'runtime/core/tests/reload/reload-menus.device.test.ts'
   - 'runtime/platform/ui/tests/ui-demo/ui.device.test.ts'
   - 'runtime/platform/ui/tests/ui-views/ui-views.device.test.ts'

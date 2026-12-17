@@ -1,4 +1,4 @@
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import type { Session } from '../device/session.ts';
 import { record } from '../rig/artifacts.ts';
 import { RuntimeClaims } from './runtime-claims.ts';

@@ -1,6 +1,6 @@
 /* test/design-stories: the stories of sdk/stories (packages/dkstories) drawn on the real dk_canvas of a full-screen view.
  *
- * The stories are the C sources of the host runner (listed in module.toml): one source, no copy. A story draws on a canvas of the page's size (99 x 53); the host
+ * The stories are the C sources of the host runner (listed in the module.toml of the section): one source, no copy, and one viewer source for every section. A story draws on a canvas of the page's size (99 x 53); the host
  * golden has it at (25, 11) on the screen with the rest dark, so this view does the same: it clears the screen, draws the story through a box of the view's canvas
  * (`dk_canvas_sub`), and writes "n/N name" in the strip above the page (rows 0 to 7, which the page rectangle does not cover). A screen story (`DK_STORY_SCREEN`, sdk/stories/story.h) is drawn on the view's whole
  * canvas instead, with no label, as the golden of the device's full screen has it. A recording canvas over the box notes the
@@ -22,7 +22,6 @@
 #include <dk/platform/input_event.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/platform/ui.h>
-#include <dk_glyphs.h>
 #include <dk/platform/canvas_record.h>
 #include "../../../../../sdk/stories/stories.h"
 
@@ -42,37 +41,20 @@ static volatile uint32_t box_count;
 static uint32_t recording; /* the story being drawn */
 static box boxes[MAX_BOXES];
 
-/* The glyphs of the stories by id: the digikit set's glyphs, compiled into this module for the names spelled here (a module links only the glyphs its sources name, so a row per glyph the stories draw; tools/nx/check-stories.mjs fails a story glyph with no row). */
+/* The glyph of a story by id, from the rows of the section (section.c). */
 const dk_glyph *dk_story_glyph(const char *id)
 {
-    static const struct {
-        const char *id;
-        const dk_glyph *glyph;
-    } table[] = {
-        {"env/ad", &dk_glyph_env_ad},
-        {"env/adsr", &dk_glyph_env_adsr},
-        {"env/ar", &dk_glyph_env_ar},
-        {"env/curve", &dk_glyph_env_curve},
-        {"nav/enter", &dk_glyph_nav_enter},
-        {"play/slot", &dk_glyph_play_slot},
-        {"play/zoom", &dk_glyph_play_zoom},
-        {"status/busy", &dk_glyph_status_busy},
-        {"status/progress", &dk_glyph_status_progress},
-        {"widget/fader", &dk_glyph_widget_fader},
-        {"widget/knob", &dk_glyph_widget_knob},
-        {"widget/knob-bipolar", &dk_glyph_widget_knob_bipolar},
-        {"widget/switch", &dk_glyph_widget_switch},
-        {"widget/tune", &dk_glyph_widget_tune},
-    };
-    for (unsigned i = 0; i < sizeof table / sizeof table[0]; i++) {
-        const char *a = table[i].id;
+    unsigned count;
+    const dk_story_glyph_entry *rows = dk_story_glyph_list(&count);
+    for (unsigned i = 0; i < count; i++) {
+        const char *a = rows[i].id;
         const char *b = id;
         while (*a && *a == *b) {
             a++;
             b++;
         }
         if (*a == *b)
-            return table[i].glyph;
+            return rows[i].glyph;
     }
     return 0;
 }
@@ -105,7 +87,7 @@ static void put_number(char *out, uint32_t n)
 static void draw(void *arg, const dk_canvas *c)
 {
     unsigned count;
-    const dk_story *all = dk_story_contracts(&count);
+    const dk_story *all = dk_story_section(&count);
     uint32_t index = shown;
     (void)arg;
     if (index >= count)
@@ -143,7 +125,7 @@ static void draw(void *arg, const dk_canvas *c)
 static void step(int delta)
 {
     unsigned count;
-    (void)dk_story_contracts(&count);
+    (void)dk_story_section(&count);
     shown = (shown + (uint32_t)(delta + (int)count)) % count;
 }
 
@@ -196,7 +178,7 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
 {
     uint8_t *out = reply;
     unsigned count;
-    const dk_story *all = dk_story_contracts(&count);
+    const dk_story *all = dk_story_section(&count);
     (void)seq;
     if (cmd != 0x0f)
         return -50;

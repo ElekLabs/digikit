@@ -46,7 +46,7 @@ const pageOf = (e: Entry): MenuPage => ({
 
 /** The menu of the SDK pages from their front matter: areas, then tiers, then pages, each level in `order` (then by path). */
 export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas: MenuGroup[] } {
-  const sorted = [...entries].sort(byPage);
+  const sorted = [...entries].toSorted(byPage);
   const areas = new Map<string, MenuGroup>();
   const group = (name: string, path: string): MenuGroup => ({ name, path, pages: [], groups: [] });
   for (const e of sorted) {
@@ -55,7 +55,7 @@ export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas
     const tier = e.data.tier;
     const target = tier
       ? (area.groups.find((t) => t.name === tier) ??
-        area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1]!)
+        area.groups[area.groups.push(group(tier, `${area.path}/${tier}`)) - 1])
       : area;
     if (e.data.kind === 'index') {
       target.index = pageOf(e);
@@ -63,7 +63,7 @@ export function sdkMenu(entries: readonly Entry[]): { overview?: MenuPage; areas
     } else target.pages.push(pageOf(e));
   }
   const overview = sorted.find((e) => e.data.kind === 'overview');
-  const result = [...areas.values()].sort(byGroup);
+  const result = [...areas.values()].toSorted(byGroup);
   for (const a of result) a.groups.sort(byGroup);
   return { overview: overview && pageOf(overview), areas: result };
 }

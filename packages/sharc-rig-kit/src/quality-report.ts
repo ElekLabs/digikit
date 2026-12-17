@@ -75,7 +75,7 @@ export async function writeQualityReport(
     dir = path.join(moduleDir(module), 'tests/rig');
     names = readdirSync(dir)
       .filter((name) => name.endsWith('.toml'))
-      .sort();
+      .toSorted();
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
       report.diagnostics.push(errorText(error));

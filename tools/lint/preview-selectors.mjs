@@ -56,7 +56,7 @@ export const offenders = (matches) => {
       out.push(n === 1 ? key : `${key} #${n}`);
     }
   }
-  return out.sort();
+  return out.toSorted();
 };
 
 const baselineList = (root) => pick(JSON.parse(readFileSync(join(root, REL), 'utf8')));
