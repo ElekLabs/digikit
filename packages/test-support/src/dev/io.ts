@@ -4,7 +4,7 @@ import { registry } from '@digi/devices/node';
 import { daemonBinary, FIRMWARE, snapshotStore } from '../emulator/devices.ts';
 import type { DspMode } from '../session-policy.ts';
 import { closureOf, readManifest } from '../emulator/module-manifests.ts';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { Session } from '../device/session.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
 import { buildDevCard } from './card.ts';

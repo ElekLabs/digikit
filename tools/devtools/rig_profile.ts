@@ -110,7 +110,7 @@ async function profileMachine(sp: MachineSpec) {
 async function profileEffect(sp: FxSpec, target: Device) {
   const built = buildFx(sp.sources, target);
   const desc = fxDescription(built, sp.desc);
-  const { c, blocks, caseName } = selectCase(fxCases(desc[2]!));
+  const { c, blocks, caseName } = selectCase(fxCases(desc[2] ?? 0));
   const calls: PcCounts[] = [];
   const result = await runFxCase(sp, { ...c, blocks }, fxBudget(), desc, 0xd1617, {
     built,

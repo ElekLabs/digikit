@@ -229,7 +229,9 @@ static unsigned collect(sample out[SAMPLES_MAX])
     for (i = 0; i < total && n < SAMPLES_MAX;
          i++) { /* the first family of three or more static icons */
         unsigned count = 0, k;
-        if (!strncmp(all[i].id, "fonts/", 6) || (i > 0 && same_group(all[i - 1].id, all[i].id)))
+        if (!strncmp(all[i].id, "fonts/", 6) || !strncmp(all[i].id, "brand/", 6) ||
+            (i > 0 && same_group(all[i - 1].id,
+                                 all[i].id))) /* the logos are sizes of one picture, not a choice */
             continue;
         for (k = i; k < total && same_group(all[k].id, all[i].id); k++)
             count += all[k].glyph->kind == DK_GLYPH_KIND_STATIC;

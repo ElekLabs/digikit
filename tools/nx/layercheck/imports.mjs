@@ -7,7 +7,7 @@ import { lineOf, violation } from './violation.mjs';
 
 const UI_FN = /^(?!typedef)[A-Za-z_][A-Za-z0-9_ *]*?\b(dk_ui_[a-z_]+)\(/gm;
 const RT_MANIFEST = 'runtime/core/module.toml';
-const sorted = (set) => [...set].sort();
+const sorted = (set) => [...set].toSorted();
 
 /** `file:line` of the [[import]] named `n`. */
 function where(files, n) {

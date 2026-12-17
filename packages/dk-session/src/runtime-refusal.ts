@@ -1,7 +1,7 @@
 // The loader's E_CONTRACT in words. The one place of this text. E_CONTRACT has three causes (runtime/core/package): the module's runtime word
 // fails the runtime's rule (module-header.ts), a hard need names a service that needs a newer runtime, or the header's table or format does not fit.
 // Only the first is named by versions; the others get a neutral reason.
-import { fmtVersion } from './dkupload-core.ts';
+import { fmtVersion } from './fmt-version.ts';
 import { runtimeAccepts } from './module-header.ts';
 
 /** The load status of a module refused by contract (`E_CONTRACT`, sdk/sdk.toml). */

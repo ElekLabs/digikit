@@ -2,7 +2,8 @@
 // status mapping to a QueryResult lives in workbench-core.
 import { QUERY_REPLY_MAX, QUERY_REQUEST_MAX } from './gen_proto.ts';
 import { be32 } from './bytes.ts';
-import { DkError, type DkSession } from './dkupload-core.ts';
+import type { DkSession } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import { moduleUiRequester } from './module-ui-request.ts';
 import { poll, PollTimeout } from './waits.ts';
 

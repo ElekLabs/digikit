@@ -1,4 +1,5 @@
 use super::*;
+use crate::chord_walk::{assert_chords, ROLES};
 use crate::{EventFlags, TurnCurve, TurnStep};
 
 const DOWN: u8 = EventFlags::DOWN;
@@ -221,4 +222,12 @@ fn a_jump_keeps_the_selection_visible() {
     assert_eq!(c.top(), 12);
     c.select(2);
     assert_eq!(c.top(), 2);
+}
+
+/// A list with rows and the selection in the middle, so every chord applies.
+#[test]
+fn the_chords_are_the_events_it_acts_on() {
+    assert_chords(ListCursor::CHORDS, ROLES, |e| {
+        cursor(5, 3, 16).handle(e) != ListAction::Unhandled
+    });
 }

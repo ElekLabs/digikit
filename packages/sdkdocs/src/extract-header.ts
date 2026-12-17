@@ -243,6 +243,8 @@ export function extractHeader(parser: Parser, path: string, source: string): Hea
     const symbols = attachComments(nodes, (n) => declarations.has(n.type)).flatMap((i) => symbolsOf(i, skipped));
     let parseErrors = 0;
     const count = (n: Node) => {
+      // A `#include` of generated data inside an initializer list is not a parse error of the header.
+      if (n.type === 'ERROR' && n.text === '#include') return;
       if (n.type === 'ERROR' || n.isMissing) parseErrors++;
       else if (n.hasError) n.children.forEach(count);
     };

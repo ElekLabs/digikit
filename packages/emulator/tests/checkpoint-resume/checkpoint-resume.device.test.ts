@@ -108,7 +108,7 @@ cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBO
       expect(later.cf.icount, 'emulated time advances').toBeGreaterThan(before.cf.icount);
       expect(later.dsp_frames, 'audio frames are produced').toBeGreaterThan(before.dsp_frames);
     }
-    const sorted = [...reloadMs].sort((a, b) => a - b);
+    const sorted = [...reloadMs].toSorted((a, b) => a - b);
     console.info(
       `${h.device} checkpoint: ${checkpointMs} ms wall (save ${(Number(saved.save_seconds) * 1000).toFixed(0)} ms, waited ${saved.waited_instructions} instructions), ` +
         `cf ${saved.cf_bytes} B, dsp ${saved.dsp_bytes} B, ${saved.overlay_sectors} overlay sectors; ` +

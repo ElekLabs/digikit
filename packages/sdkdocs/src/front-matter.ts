@@ -27,7 +27,7 @@ export function pageOrders(headers: readonly HeaderDoc[]): {
   const folders = new Map<string, number>();
   const pages = new Map<string, number>();
   const perFolder = new Map<string, number>();
-  for (const h of [...headers].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+  for (const h of [...headers].toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     const folder = folderOf(h);
     if (!folders.has(folder)) folders.set(folder, folders.size + 1);
     const n = (perFolder.get(folder) ?? 0) + 1;

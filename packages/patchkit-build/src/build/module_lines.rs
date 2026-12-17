@@ -132,9 +132,21 @@ pub fn write(env: &Env, moddir: &Path, out: &Path, device: Option<&str>) -> Resu
         ranges.extend(placed(env, &side, &places));
         unmapped += side.unmapped();
     }
+    reproduced(m.id(), ranges.len(), unmapped)?;
     let file = out.join(format!("{name}.lines.json"));
     write_json(&file, ranges, unmapped)?;
     Ok(file)
+}
+
+/// A table of a module whose code the side build reproduced nowhere (every section differs: a build setting that names symbols or lays out code
+/// differently) is an error: an empty table would read as "the module ran no line of the repository".
+fn reproduced(id: &str, ranges: usize, unmapped: usize) -> Result<()> {
+    if ranges == 0 && unmapped > 0 {
+        return Err(err!(
+            "{id}: the line-table build reproduced none of the {unmapped} code sections of the shipped object, so no line can be placed"
+        ));
+    }
+    Ok(())
 }
 
 /// `<out>/runtime-<first 8 hex digits of the image's sha256>.lines.json`: the lines of every module of the image a plan describes

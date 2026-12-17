@@ -176,7 +176,7 @@ else
         const others = Object.entries(fits)
           .filter(([l]) => l !== ownKey)
           .map(([l, f]) => [show(l), f.err] as [string, number])
-          .sort((a, b) => a[1] - b[1]);
+          .toSorted((a, b) => a[1] - b[1]);
         const vs = samples.map((s) => s.v);
         const swing = (Math.max(...vs) - Math.min(...vs)) / FULL_SWING;
         const tableSwing = (Math.max(...shape.samples) - Math.min(...shape.samples)) / 65535;

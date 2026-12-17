@@ -1,6 +1,6 @@
 // Our own 3x5 letter shapes for the digikit small font, one row array per printable ASCII character. A shape is top aligned in the
 // glyph box (6 rows: the capitals and digits take rows 0 to 4, a descender row 5); the shape is no wider than the stock width of its
-// character (metrics.mjs). The large font is these shapes scaled (large.glyph.mjs).
+// character (metrics.mjs). The large font has its own shapes (large-shapes.mjs); the characters it does not draw are these shapes scaled (large.glyph.mjs).
 const caps = {
   A: ['.#.', '#.#', '###', '#.#', '#.#'],
   B: ['##.', '#.#', '##.', '#.#', '##.'],

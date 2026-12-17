@@ -337,8 +337,8 @@ test('a step that fails after the watchdog closed the session names the step and
       throw new Error('controller stopped');
     },
   ).catch((error: Error) => error);
-  expect((failure as Error).message).toMatch(/rig setup stalled in firmware\.load: no emulated progress/);
-  expect(((failure as Error).cause as Error).message).toBe('controller stopped');
+  expect(failure.message).toMatch(/rig setup stalled in firmware\.load: no emulated progress/);
+  expect((failure.cause as Error).message).toBe('controller stopped');
 });
 
 test('a step that fails with the watchdog quiet keeps its own error, and a slow step that advances passes', async () => {

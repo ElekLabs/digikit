@@ -159,7 +159,7 @@ for (const [behavior, prefix, metric, fast, extra, increasing, subset] of [
       () => {
         const ordered = names
           .map((name) => ({ name, raw: raw(rendered, name, prefix), value: measure(name, metric) }))
-          .sort((a, b) => a.raw - b.raw);
+          .toSorted((a, b) => a.raw - b.raw);
         expect(new Set(ordered.map((r) => r.raw)).size, JSON.stringify(ordered)).toBe(ordered.length);
         expect(
           ordered.slice(1).every((r, i) => (increasing ? r.value > ordered[i]!.value : r.value < ordered[i]!.value)),

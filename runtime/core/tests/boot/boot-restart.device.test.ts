@@ -114,9 +114,9 @@ cardRigs(
                 await dynType(session, h.plan, 'test/sine', 'sine'),
               ];
         expect(
-          rows.map(([type]) => type).sort(),
+          rows.map(([type]) => type).toSorted(),
           `the voice rows have the assigned types: ${JSON.stringify(rows)}`,
-        ).toEqual([...assigned].sort());
+        ).toEqual([...assigned].toSorted());
         expect(currentRecord(await h.records())?.counter, 'the UI loop of the new boot cleared the counter').toBe(0);
 
         if (FULL_TIER) {

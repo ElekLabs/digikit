@@ -7,7 +7,7 @@ import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import RemoteAudio from '../src/remote/RemoteAudio';
-import type { MonitorState, RemoteAudioController } from '../src/remote/audio';
+import type { MonitorState } from '../src/remote/audio';
 
 // happy-dom has no Popover API: a popover is open from showPopover to hidePopover
 const openPopovers = new WeakSet<Element>();
@@ -43,7 +43,7 @@ function mount(initial: MonitorState) {
   render(
     () => (
       <AppProvider app={createFakeTransferApp()}>
-        <RemoteAudio audio={audio as unknown as RemoteAudioController} source={() => source} />
+        <RemoteAudio audio={audio} source={() => source} />
       </AppProvider>
     ),
     root,

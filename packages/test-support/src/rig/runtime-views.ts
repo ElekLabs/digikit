@@ -4,8 +4,8 @@ import {
   type FirmwareView,
   type RuntimeEvent,
   type RuntimeEvents,
+  type Clock,
 } from '@digi/dk-session';
-import type { Clock } from '@digi/dk-session';
 import { viewClassOf } from '../boot-window.ts';
 import type { Device } from '../firmware-inputs.ts';
 import type { Until } from './ui.ts';

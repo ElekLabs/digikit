@@ -26,7 +26,7 @@ export const portIds = (): string[] =>
         .filter(([, file]) => file === PORT_FILE)
         .map(([id]) => id),
     ),
-  ].sort();
+  ].toSorted();
 
 /** One concern file of port `id` (`usb`, `dsp/fx`). Required by default: a missing file is an error naming the port and the file. */
 export async function portConcern(id: string, concern: string, optional?: false): Promise<string>;

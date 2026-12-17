@@ -99,7 +99,7 @@ test('reading a folder lists the open level and labels files from their first 64
   await source.read();
   assert.deepEqual(source.entries(), listing);
   assert.deepEqual(host.argsOf('fs.list'), [['/samples', '']]);
-  assert.deepEqual(host.argsOf('fs.read').sort(), [
+  assert.deepEqual(host.argsOf('fs.read').toSorted(), [
     ['/samples', 'kick.wav', 64],
     ['/samples', 'notes.txt', 64],
   ]);

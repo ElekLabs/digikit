@@ -12,7 +12,7 @@ export function readRunsFrom(dir, sinceMs = 0, statuses = EXECUTED) {
   const version = (name) => Number(/-v(\d+)\.db$/.exec(name)?.[1] ?? -1);
   const file = readdirSync(dir)
     .filter((name) => version(name) >= 0)
-    .sort((a, b) => version(b) - version(a))[0];
+    .toSorted((a, b) => version(b) - version(a))[0];
   if (!file) return [];
   const db = new DatabaseSync(join(dir, file), { readOnly: true });
   try {

@@ -13,7 +13,13 @@ enum {
         3, /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
     DK_PARAM_KNOB_H = 17, /* the knob box */
     DK_PARAM_KNOB_W = 17, /* the default knob drawn by a cell without a glyph */
-    DK_PARAM_TEXT_Y = 19  /* the top row of the text, from the top of the cell */
+    DK_PARAM_TEXT_Y = 19, /* the top row of the text, from the top of the cell */
+    DK_PARAM_PAGE_COLS =
+        4, /* the stock parameter page: 4 columns of cells (finding 203 section 7 [V]) */
+    DK_PARAM_PAGE_ROWS = 2, /* and 2 rows */
+    DK_PARAM_PAGE_X =
+        -1, /* the first cell's box from the left of the 99 x 53 page canvas, where the stock grid sits (measured on the sample machine's overlay page against the stock pixels) [D] */
+    DK_PARAM_PAGE_Y = 0 /* its top row: the 2 rows of cells are 52 of the 53 canvas rows */
 };
 
 #endif

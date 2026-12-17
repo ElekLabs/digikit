@@ -4,10 +4,9 @@
 // Run after the targets ran: `node tools/nx/cargo-depfiles.mjs`. Exit 1 on uncovered files.
 // Run-time reads (std::fs) are not in dep-info: HERMETIC crates must have none.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { matchesGlob } from 'node:path';
 import { workspaceMembers } from './cargo-members.mjs';
 import { DAEMON_NODSP_EXTRA, HERMETIC, LIB_TESTS, pathDeps } from './cargo.mjs';
 
@@ -76,7 +75,7 @@ for (const file of (existsSync(depsDir) ? readdirSync(depsDir) : []).filter((f) 
   if (!deps.length) continue;
   const first = rel(deps[0]);
   if (first.startsWith('..')) continue;
-  const owner = roots.filter((r) => under(first, r)).sort((a, b) => b.length - a.length)[0];
+  const owner = roots.filter((r) => under(first, r)).toSorted((a, b) => b.length - a.length)[0];
   const name = owner && rootToName.get(owner);
   if (!name || !(name in HERMETIC || name in LIB_TESTS)) continue;
   units++;

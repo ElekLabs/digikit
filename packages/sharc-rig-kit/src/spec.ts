@@ -117,7 +117,7 @@ type Toml = Record<string, any>; // oxlint-disable-line no-explicit-any
 const tomlCache = new Map<string, Toml>();
 function readToml(file: string): Toml {
   let t = tomlCache.get(file);
-  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8')) as Toml));
+  if (!t) tomlCache.set(file, (t = parse(readFileSync(file, 'utf8'))));
   return t;
 }
 const manifest = (moddir: string): Toml => readToml(path.join(moddir, 'module.toml'));
@@ -134,7 +134,9 @@ export function moduleDirs(): Map<string, string> {
     : [...CONFORMANCE_ROOTS.map((r) => path.join(ROOT, r)), ...extra.split(path.delimiter).filter(Boolean)];
   const found = new Map<string, string>();
   for (const root of roots) {
-    const files = globSync(selected ? 'module.toml' : '**/module.toml', { cwd: root }).sort((a, b) => cmpPath(a, b));
+    const files = globSync(selected ? 'module.toml' : '**/module.toml', { cwd: root }).toSorted((a, b) =>
+      cmpPath(a, b),
+    );
     for (const file of files) {
       const dir = path.dirname(path.join(root, file));
       const id = manifest(dir).module.id as string;
@@ -242,7 +244,7 @@ function machineParams(moddir: string, man: Toml, device: string, n = 0): Param[
 const deviceFiles = new Map<string, Toml>();
 function deviceFile(short: string): Toml {
   if (deviceFiles.size === 0)
-    for (const file of globSync('*.toml', { cwd: path.join(ROOT, 'devices') }).sort()) {
+    for (const file of globSync('*.toml', { cwd: path.join(ROOT, 'devices') }).toSorted()) {
       const d = readToml(path.join(ROOT, 'devices', file));
       if (d.device) deviceFiles.set(d.device.short, d);
     }

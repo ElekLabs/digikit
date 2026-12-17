@@ -13,7 +13,7 @@ export const pythonJson = (value, { sortKeys = false, compact = false } = {}) =>
     Array.isArray(v)
       ? `[${v.map(text).join(item)}]`
       : v && typeof v === 'object'
-        ? `{${(sortKeys ? Object.keys(v).sort(cmp) : Object.keys(v)).map((k) => `${text(k)}${colon}${text(v[k])}`).join(item)}}`
+        ? `{${(sortKeys ? Object.keys(v).toSorted(cmp) : Object.keys(v)).map((k) => `${text(k)}${colon}${text(v[k])}`).join(item)}}`
         : JSON.stringify(v);
   return text(value).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 };

@@ -71,7 +71,7 @@ export function fakeStoreOps(files: { path: string; bytes: Uint8Array }[], o: Fa
           ? { path: f.path, size: 0, hash: '0'.repeat(64) }
           : { path: f.path, size: f.bytes.length, hash: fileHashHex(f.bytes) },
       )
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const read = async (path: string, offset: number, length: number) => {
     await delay();
     const bytes = find(path);

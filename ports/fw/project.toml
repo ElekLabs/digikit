@@ -68,8 +68,8 @@ cpu = "cf"
 sig = "u32 ()"
 rule = { kind = "cf_func", hash = "abf06de823684dac9b8ac6a8a12a81eb", offset = 0x0, len = 4 }
 mark = "D"
-users = ["core/runtime"]
-doc = "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147."
+users = ["core/runtime", "core/services/sequencer"]
+doc = "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass)."
 
 [[value]]
 name = "cf.project.value.transport_word.first"

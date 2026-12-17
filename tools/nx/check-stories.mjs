@@ -1,7 +1,6 @@
 // Check (a command of `patchkit:repo-check`): every public component of the SDK has one contract story (widgets and components) and one showcase story (also the layout tier), every story has a
 // caption, and the generated font data files are current.
 // The components are read from the headers (each sdk/include/dk/ui/{widgets,components}/<name>.h); a contract story is marked in its declaration in sdk/stories/**/*.c.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +10,7 @@ import {
   discoverComponents,
   storySources,
 } from '../../packages/dkstories/cli/components.mjs';
+import { fontFilesOf, nodeSource } from '../../packages/dkglyph/src/index.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const problems = [];
@@ -63,15 +63,11 @@ for (const [name, { header }] of components) {
     );
 }
 
-// The story files are listed by hand in three places that cannot glob: index.c (one list function per file), contracts.c (one per contract file) and the module.toml of the device viewer.
-// The viewer compiles the contract files only (`<tier>/<component>.contract.c`, one per public widget or component: what sits where is the ast-grep rules stories-contract-*), plus the
-// runner and contracts.c. Whether a story is marked in the right file is those rules' business, not repeated here.
+// The story files are listed by hand in places that cannot glob: index.c (one list function per file and per section), <tier>/contracts.c (one per contract file of the tier) and the module.toml of each
+// device viewer section. The viewer has one module per section (the tier of a contract file: `widgets`, `components`), built from the one viewer source: tests/fixtures/modules/design-stories-<tier>/
+// holds its module.toml (the section's contract files, its contracts.c, the runner and gather.c) and its section.c (the section's list and its glyph rows). Whether a story is marked in the right file is
+// the ast-grep rules' business (stories-contract-*), not repeated here.
 const index = readFileSync(join(repo, 'sdk/stories/index.c'), 'utf8');
-const contractsC = readFileSync(join(repo, 'sdk/stories/contracts.c'), 'utf8');
-const viewerToml = readFileSync(join(repo, 'tests/fixtures/modules/design-stories/module.toml'), 'utf8');
-const listed = new Set(
-  [...viewerToml.matchAll(/"\.\.\/\.\.\/\.\.\/\.\.\/(sdk\/stories\/[^"]+\.c)"/g)].map((m) => m[1]),
-);
 const isContract = (f) => f.endsWith('.contract.c');
 const contractFiles = sources.filter(isContract);
 for (const [name, { tier, header }] of components) {
@@ -87,51 +83,78 @@ for (const f of contractFiles) {
   if (!components.has(name) || components.get(name).tier !== f.split('/')[2])
     problems.push(`${f}: no public component ${name} in dk/ui/${f.split('/')[2]}`);
 }
-const required = new Set([...contractFiles, 'sdk/stories/run.c', 'sdk/stories/contracts.c']);
-for (const f of required)
-  if (!listed.has(f)) problems.push(`tests/fixtures/modules/design-stories/module.toml: sources lack ${f}`);
-for (const f of listed)
-  if (!required.has(f))
+const viewerDir = 'tests/fixtures/modules/design-stories'; // the shared viewer source; each section is the module next to it, design-stories-<tier>
+const sections = [...new Set(contractFiles.map((f) => f.split('/')[2]))].toSorted();
+const sectionGlyphs = (tier) => {
+  const used = new Set();
+  for (const f of contractFiles.filter((c) => c.split('/')[2] === tier))
+    for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/"([a-z0-9]+\/[a-z0-9-]+)"/g)) used.add(m[1]);
+  return used;
+};
+for (const tier of sections) {
+  const toml = `${viewerDir}-${tier}/module.toml`;
+  const section = `${viewerDir}-${tier}/section.c`;
+  if (!existsSync(join(repo, toml)) || !existsSync(join(repo, section))) {
     problems.push(
-      `tests/fixtures/modules/design-stories/module.toml: lists ${f}, which the viewer does not compile (contract files, run.c and contracts.c only)`,
+      `${viewerDir}-${tier}: the section ${tier} has contract stories but no viewer module (module.toml and section.c)`,
     );
+    continue;
+  }
+  const text = readFileSync(join(repo, toml), 'utf8');
+  if (!text.includes(`id = "test/design-stories-${tier}"`))
+    problems.push(`${toml}: the id is test/design-stories-${tier}`);
+  const listed = new Set([...text.matchAll(/"(?:\.\.\/){4}(sdk\/stories\/[^"]+\.c)"/g)].map((m) => m[1]));
+  const required = new Set([
+    ...contractFiles.filter((c) => c.split('/')[2] === tier),
+    'sdk/stories/run.c',
+    'sdk/stories/gather.c',
+    `sdk/stories/${tier}/contracts.c`,
+  ]);
+  for (const f of required) if (!listed.has(f)) problems.push(`${toml}: sources lack ${f}`);
+  for (const f of listed)
+    if (!required.has(f))
+      problems.push(
+        `${toml}: lists ${f}, which this section does not compile (its contract files, its contracts.c, run.c and gather.c only)`,
+      );
+  const contractsC = readFileSync(join(repo, `sdk/stories/${tier}/contracts.c`), 'utf8');
+  for (const f of contractFiles.filter((c) => c.split('/')[2] === tier))
+    for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/^const dk_story \*(dk_stories_\w+)\(/gm))
+      if (!contractsC.includes(`${m[1]},`))
+        problems.push(`sdk/stories/${tier}/contracts.c: the list ${m[1]} of ${f} is not in lists[]`);
+  if (!index.includes(`dk_stories_${tier}_contracts,`))
+    problems.push(`sdk/stories/index.c: lists[] lacks dk_stories_${tier}_contracts`);
+
+  // The glyphs the section's contract stories draw: the viewer can resolve only the ids its section.c spells (a module links the glyphs its sources name), so every glyph id spelled in a contract
+  // story of the section (a literal like "widget/knob") must be a row of its table, with its generated C name, and a row no story of the section draws is dropped.
+  const rows = new Map(
+    [...readFileSync(join(repo, section), 'utf8').matchAll(/\{"([a-z0-9]+\/[a-z0-9-]+)",\s*&(\w+)\}/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+  const used = sectionGlyphs(tier);
+  for (const [id, name] of rows)
+    if (name !== `dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}`)
+      problems.push(`${section}: the row "${id}" names ${name}, not its generated C name`);
+  for (const id of rows.keys())
+    if (!used.has(id))
+      problems.push(
+        `${section}: the row "${id}" is drawn by no contract story of ${tier}: drop it (the viewer links only the glyphs it spells)`,
+      );
+  for (const id of used)
+    if (!rows.has(id))
+      problems.push(
+        `${section}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph_list, or the device cannot draw it`,
+      );
+}
 for (const f of sources) {
-  if (f.endsWith('/index.c') || f.endsWith('/contracts.c')) continue;
-  const owner = isContract(f) ? ['sdk/stories/contracts.c', contractsC] : ['sdk/stories/index.c', index];
+  if (f.endsWith('/index.c') || f.endsWith('/contracts.c') || isContract(f)) continue;
   for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/^const dk_story \*(dk_stories_\w+)\(/gm))
-    if (!owner[1].includes(`${m[1]},`)) problems.push(`${owner[0]}: the list ${m[1]} of ${f} is not in lists[]`);
+    if (!index.includes(`${m[1]},`)) problems.push(`sdk/stories/index.c: the list ${m[1]} of ${f} is not in lists[]`);
 }
 
-// The glyphs the contract stories draw: the device viewer can resolve only the ids its own table spells (a module links the glyphs its sources name), so every glyph id
-// spelled in a contract story (a literal like "widget/knob") must be a row of the table of tests/fixtures/modules/design-stories, with its generated C name.
-const viewer = 'tests/fixtures/modules/design-stories/src/design_stories.c';
-const rows = new Map(
-  [...readFileSync(join(repo, viewer), 'utf8').matchAll(/\{"([a-z0-9]+\/[a-z0-9-]+)",\s*&(\w+)\}/g)].map((m) => [
-    m[1],
-    m[2],
-  ]),
-);
-for (const [id, name] of rows)
-  if (name !== `dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}`)
-    problems.push(`${viewer}: the row "${id}" names ${name}, not its generated C name`);
-const used = new Set();
-for (const f of sources.filter(isContract))
-  for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/"([a-z0-9]+\/[a-z0-9-]+)"/g)) used.add(m[1]);
-for (const id of rows.keys())
-  if (!used.has(id))
-    problems.push(
-      `${viewer}: the row "${id}" is drawn by no contract story: drop it (the viewer links only the glyphs it spells)`,
-    );
-for (const id of used)
-  if (!rows.has(id))
-    problems.push(
-      `${viewer}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph, or the device cannot draw it`,
-    );
-
 const fontDir = 'sdk/include/dk/ui/metrics';
-const fresh = JSON.parse(
-  execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'files'], { cwd: repo, encoding: 'utf8' }),
-);
+const fresh = await fontFilesOf(nodeSource, join(repo, 'sdk/design'));
 for (const [file, text] of Object.entries(fresh))
   if (!existsSync(join(repo, fontDir, file)) || text !== readFileSync(join(repo, fontDir, file), 'utf8'))
     problems.push(`${fontDir}/${file} is stale: run mise run glyphs:font`);

@@ -7,7 +7,8 @@
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
 import { concat } from './bytes.ts';
-import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';
@@ -435,7 +436,7 @@ class StoreSamples implements SamplesBackend {
     const dirs = inside
       .filter(isFolderEntry)
       .map((e) => e.path)
-      .sort((a, b) => b.split('/').length - a.split('/').length);
+      .toSorted((a, b) => b.split('/').length - a.split('/').length);
     // a folder with files is only implied by their paths, so it vanishes with its last file: "not in the store" means gone
     const del = async (path: string) => {
       try {

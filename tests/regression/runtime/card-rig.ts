@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
-import { RpcError } from '@digi/control-client';
-import { supervisor } from '@digi/control-client';
+import { RpcError, supervisor } from '@digi/control-client';
 import { cancelJob, resolveInputs, type Device } from '@digi/test-support';
 import { stepWithProgress, type Session } from '@digi/test-support/device';
 import { describe, expect } from 'vitest';
@@ -353,7 +352,9 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     },
     async storeWrites() {
       const { session } = fixture.runtime;
-      return overlayWrites(await exportOverlay(session, `writes-${++seq}`), device).store_sectors.sort((a, b) => a - b);
+      return overlayWrites(await exportOverlay(session, `writes-${++seq}`), device).store_sectors.toSorted(
+        (a, b) => a - b,
+      );
     },
     async writes(tag) {
       return new Set(sectorsOf(await exportOverlay(fixture.runtime.session, tag)));
@@ -458,7 +459,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         const raw = await stepping.transport.recv(30_000);
         if (!raw) throw new Error('no reply to the raw request');
         const reply = parseReply(raw);
-        if (reply && reply.seq === seqNo && reply.cmd === cmd) return reply;
+        if (reply?.seq === seqNo && reply.cmd === cmd) return reply;
       }
     },
     async status(cmd, body, version) {

@@ -1,0 +1,29 @@
+/* <dk/ui/metrics/browser_list.h>: the measurements of the stock preset browser list (finding 210 [D], read from the SoundBrowser paint, DT2 1.17): one tall inverted block that does not move, and compact
+   rows at pitch 6 above and below it. Rows are counted from the top of the box under the title bar (screen row 8 of the stock); columns from the left of the list area (the box less the scroll strip). */
+#ifndef DK_UI_METRICS_BROWSER_LIST_H
+#define DK_UI_METRICS_BROWSER_LIST_H
+
+enum {
+    DK_BROWSER_BLOCK_Y = 13, /* the tall block's top row (stock screen row 21) */
+    DK_BROWSER_BLOCK_H = 20, /* its rows (21..40) */
+    DK_BROWSER_BLOCK_X = 1,  /* its left column; it runs to the list area's right edge */
+    DK_BROWSER_BLOCK_TEXT_X =
+        2, /* the left column of the top line and of the name, and the margin of the top line's right text */
+    DK_BROWSER_BLOCK_TOP_Y =
+        2, /* the top line's text row in the block (stock capitals rows 23..27, seen on screen) */
+    DK_BROWSER_BLOCK_NAME_Y =
+        5, /* the large name's glyph box top row in the block (capitals rows 30..38, seen on screen) */
+    DK_BROWSER_ROW_PITCH =
+        6,                /* compact rows: one row to the next; also the rows a compact row draws */
+    DK_BROWSER_ROW_X = 2, /* their text column */
+    DK_BROWSER_ROW_GAP =
+        3, /* between the bank and slot and the name: a space of the small font (2 px and its 1 px spacing) */
+    DK_BROWSER_TAG_GAP =
+        6, /* digikit's: between a compact row's name and its tag at the right (not stock): one character of the small font and one more, so a cut name does not read as part of the tag */
+    DK_BROWSER_ABOVE_Y =
+        6, /* the text row of the row just above the block (then every pitch up; capitals 14..18 on screen) */
+    DK_BROWSER_BELOW_Y =
+        35 /* the text row of the row just below the block (then every pitch down; capitals 43..47 on screen) */
+};
+
+#endif

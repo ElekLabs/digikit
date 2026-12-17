@@ -59,3 +59,8 @@ export function fontData(m: FontMetricsOf): Record<string, string> {
     'font_widths_large.inc': table(m.large),
   };
 }
+
+/** The font data files of the set (file name to text), as `font files` prints them and the stale check compares them. */
+export async function fontFilesOf(source: FileSource, dir: string, set?: string): Promise<Record<string, string>> {
+  return fontData(await fontMetricsOf(source, dir, set));
+}

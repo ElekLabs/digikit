@@ -16,14 +16,14 @@ export const fileCoverage = (coverage: Coverage, file: string): FileCoverage =>
 /** One test name's records, sorted by file; a function with a name that has a comma is written with the comma as `;` (the format splits on it). */
 export function writeLcov(testName: string, coverage: Coverage): string {
   const out: string[] = [];
-  for (const file of [...coverage.keys()].sort()) {
+  for (const file of [...coverage.keys()].toSorted()) {
     const { lines, functions } = coverage.get(file)!;
     const fns = [...functions].map(([name, f]) => ({ ...f, name: name.replaceAll(',', ';') }));
     out.push(`TN:${testName}`, `SF:${file}`);
     for (const f of fns) out.push(`FN:${f.line},${f.name}`);
     for (const f of fns) out.push(`FNDA:${f.count},${f.name}`);
     out.push(`FNF:${fns.length}`, `FNH:${fns.filter((f) => f.count > 0).length}`);
-    const rows = [...lines].sort((a, b) => a[0] - b[0]);
+    const rows = [...lines].toSorted((a, b) => a[0] - b[0]);
     for (const [line, count] of rows) out.push(`DA:${line},${count}`);
     out.push(`LF:${rows.length}`, `LH:${rows.filter(([, c]) => c > 0).length}`, 'end_of_record');
   }
@@ -47,7 +47,8 @@ export function readLcov(text: string, relative: (path: string) => string | unde
     } else if (!current) continue;
     else if (key === 'DA') {
       const [line, count] = value.split(',').map(Number);
-      current.lines.set(line!, Math.max(current.lines.get(line!) ?? 0, count!));
+      if (line === undefined || count === undefined) continue;
+      current.lines.set(line, Math.max(current.lines.get(line) ?? 0, count));
     } else if (key === 'FN') {
       const at = value.indexOf(',');
       const name = value.slice(at + 1);

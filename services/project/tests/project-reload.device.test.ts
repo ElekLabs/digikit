@@ -86,7 +86,7 @@ cardRigs(
       const after = await answers(rt, (s) => s.puts > before.puts, 'the put ran');
       void after;
     }
-    const modules = async (rt: TestRuntime) => (await run.usb(rt, (dk) => dk.modules())).map((m) => m.name).sort();
+    const modules = async (rt: TestRuntime) => (await run.usb(rt, (dk) => dk.modules())).map((m) => m.name).toSorted();
     const reloadsAt = (rt: TestRuntime) => bootReloads(rt.session, run.plan);
     const fileOf = async (rt: TestRuntime) => {
       const path = slotFile(await projectPaths(usbOf(rt)), SLOT)!;

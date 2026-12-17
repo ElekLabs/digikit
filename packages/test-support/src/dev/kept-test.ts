@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { daemonBinary, snapshotStore } from '../emulator/devices.ts';
 import type { RunDirClaim } from '../emulator/run-claim.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import type { DspMode } from '../session-policy.ts';
 import { coreLibrary, daemonIdentity, devRunsRoot } from './request.ts';
 
@@ -35,7 +35,7 @@ export function keptTestDirs(device: string, root: string = devRunsRoot()): stri
     .readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name.startsWith(`run-test-${device}-`) && !e.name.endsWith('-lock'))
     .map((e) => path.join(root, e.name))
-    .sort();
+    .toSorted();
 }
 
 /** The directory that serializes the `--test` runs of one device (two runs at once would share one daemon). */

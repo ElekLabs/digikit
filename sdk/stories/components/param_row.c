@@ -74,7 +74,8 @@ static void param_row_grid(const dk_canvas *c)
     const dk_param_cell cell = {
         .label = "KNOB", .glyph = dk_story_glyph("widget/knob"), .value = 80, .max = 127};
     dk_sub_canvas cells[6];
-    dk_layout_knob_grid(c, 3, 6, cells);
+    const dk_grid grid = dk_knob_grid(3);
+    dk_layout_grid(c, &grid, 6, cells);
     for (unsigned k = 0; k < 6; k++)
         dk_param_cell_draw(&cells[k].canvas, &cell, 0, 0);
 }

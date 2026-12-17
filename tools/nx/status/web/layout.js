@@ -17,7 +17,7 @@ export const KINDS = [
 export const packRows = (tasks, now, gapMs = 1000) => {
   const ends = [];
   const placed = [...tasks]
-    .sort((a, b) => a.start - b.start)
+    .toSorted((a, b) => a.start - b.start)
     .map((t) => {
       let row = ends.findIndex((end) => end + gapMs <= t.start);
       if (row < 0) row = ends.length;
@@ -39,7 +39,7 @@ export const stackSeries = (samples) => {
     for (const [lane, v] of Object.entries(s.laneCpu)) totals.set(lane, (totals.get(lane) ?? 0) + v);
   const lanes = [...totals]
     .filter(([, v]) => v > 0.01)
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .map(([lane]) => lane);
   const base = samples.map(() => 0);
   return lanes.map((lane) => ({
@@ -75,7 +75,7 @@ export const visibleLanes = (lanes, tasks, runs = []) => {
   for (const t of [...tasks, ...runs]) count.set(t.lane ?? '', (count.get(t.lane ?? '') ?? 0) + 1);
   return lanes
     .filter((l) => l.sessions.length > 0 || count.has(l.lane))
-    .sort((a, b) => (count.get(b.lane) ?? 0) - (count.get(a.lane) ?? 0));
+    .toSorted((a, b) => (count.get(b.lane) ?? 0) - (count.get(a.lane) ?? 0));
 };
 
 // Slot progress: fraction of the last passing duration, capped at 1, and whether it is over (1.5 times, as the report).
@@ -134,7 +134,7 @@ export const splitOther = (samples, count = 3) => {
   const totals = new Map();
   for (const s of samples) for (const t of s.otherTop ?? []) totals.set(t.name, (totals.get(t.name) ?? 0) + t.cores);
   const names = [...totals]
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .slice(0, count)
     .map(([name]) => name);
   if (names.length === 0) return { samples, keys: [] };
@@ -154,7 +154,7 @@ export const splitOther = (samples, count = 3) => {
 
 // Stable lane order: the non-repo processes ('') first (the bottom of a stack), then the lanes by name. It does not
 // depend on use, so a lane keeps its place and its colour from one redraw to the next.
-export const laneOrder = (lanes) => ['', ...[...new Set(lanes)].filter((l) => l).sort()];
+export const laneOrder = (lanes) => ['', ...[...new Set(lanes)].filter((l) => l).toSorted()];
 
 // Colour index of a lane: its place among the named lanes (the '' lane has none: it is always grey).
 export const laneColorIndex = (order, lane) => (lane === '' ? -1 : order.indexOf(lane) - 1);
@@ -178,7 +178,7 @@ export const stackStable = (samples, order) => {
 
 // Label y positions without overlap: sorted by `want`, pushed apart by `gap`, kept inside [lo, hi].
 export const spreadLabels = (wants, gap, lo, hi) => {
-  const idx = wants.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]);
+  const idx = wants.map((w, i) => [w, i]).toSorted((a, b) => a[0] - b[0]);
   const ys = idx.map(([w]) => Math.min(Math.max(w, lo), hi));
   for (let i = 1; i < ys.length; i += 1) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
   if (ys.length && ys.at(-1) > hi) {
@@ -260,7 +260,7 @@ export const laneRows = (tasks, now, expanded = false, { key = 'state', dir = 'a
       }
     : undefined;
   if (key !== 'state') {
-    const list = tasks.filter((t) => expanded || t.state !== 'waiting').sort(compare);
+    const list = tasks.filter((t) => expanded || t.state !== 'waiting').toSorted(compare);
     const kind = (t) => (t.state === 'running' ? 'running' : t.state === 'waiting' ? 'waiting' : 'done');
     return [...(queue && !expanded ? [queue] : []), ...list.map((t) => ({ kind: kind(t), tasks: [t] }))];
   }
@@ -287,7 +287,7 @@ export const laneRows = (tasks, now, expanded = false, { key = 'state', dir = 'a
 // Last passing duration (s) per task id: the slots' own record first, then the latest finished task of the history.
 export const lastPassMap = (tasks, slots = []) => {
   const map = new Map();
-  for (const t of [...tasks].sort((a, b) => a.start - b.start))
+  for (const t of [...tasks].toSorted((a, b) => a.start - b.start))
     if (t.state === 'done' && t.end !== undefined) map.set(t.id, (t.end - t.start - (t.waitMs ?? 0)) / 1000);
   for (const s of slots) if (s.target && s.lastPassS) map.set(s.target, s.lastPassS);
   return map;
@@ -328,7 +328,7 @@ export const laneProgress = (tasks, now, lastPass) => {
 export const longestTasks = (tasks, now, count = 5) =>
   [...tasks]
     .map((t) => ({ ...t, ms: (t.end ?? now) - t.start }))
-    .sort((a, b) => b.ms - a.ms)
+    .toSorted((a, b) => b.ms - a.ms)
     .slice(0, count);
 
 // ---- crosshair

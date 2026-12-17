@@ -215,7 +215,7 @@ test('the pack is given the module.toml of the repository modules in the inputs,
   const { runner } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
   await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
-  assert.deepEqual([...log.pack[0]!.known].sort(), ['lfo', 'tool', 'ui']);
+  assert.deepEqual(log.pack[0]!.known.toSorted(), ['lfo', 'tool', 'ui']);
 });
 
 test('several sources are merged with ld -r; the package files and module_ids.h are in the tree for the compiler', async () => {
@@ -315,7 +315,7 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
       patchkit: fakePatchkit(files, C_MODULE).tools,
       tree,
     }),
-    (e: unknown) => e instanceof CompileError && /cc1 failed \(1\):\ndemo\.c:1: error: boom/.test(e.message),
+    (e: unknown) => e instanceof CompileError && e.message.includes('cc1 failed (1):\ndemo.c:1: error: boom'),
   );
 
   const bad = fakePatchkit(files, C_MODULE).tools;
@@ -392,7 +392,7 @@ test('a module that includes dk_glyphs.h gets the glyph files, with its own glyp
   const { tools, log } = fakePatchkit(files, GLYPH_MODULE, '', null, { includes: true, names: ['dk_glyph_x_one'] });
   await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
 
-  assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).sort(), ['x/one', 'x/own', 'x/two']);
+  assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).toSorted(), ['x/one', 'x/own', 'x/two']);
   assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/dk_glyphs.h`)), '/* header */');
   const compiled = calls.filter((c) => c.tool === 'cc1').map((c) => c.args[c.args.indexOf('-o') - 1]!.split('/').pop());
   assert.deepEqual(

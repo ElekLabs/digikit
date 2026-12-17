@@ -69,6 +69,28 @@ fn a_word_keeps_its_sign() {
     assert_eq!(LAYOUT.fields::<Fake>(PATTERN, 0).pattern_length, -16);
 }
 
+#[test]
+fn a_trig_is_bit_0_of_the_steps_flag_word_in_the_tracks_own_record() {
+    Fake::clear();
+    // track 2 of an odd record size, read a byte at a time (track 1 starts at an odd address)
+    let odd = PATTERN + 2 * 0x499;
+    assert_eq!(odd % 2, 0);
+    Fake::put(odd + 2 * 5, &[0x00, 0x01]);
+    Fake::put(odd + 2 * 6, &[0x00, 0x04]); // bit 2 (mute-like) is not a trig
+    Fake::put(odd + 2 * 7, &[0x01, 0x00]); // a high byte bit is not either
+    Fake::put(odd + 2 * 127, &[0x08, 0x81]);
+    assert!(LAYOUT.has_trig::<Fake>(PATTERN, 2, 5));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 6));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 7));
+    assert!(LAYOUT.has_trig::<Fake>(PATTERN, 2, 127));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 4));
+    assert!(
+        !LAYOUT.has_trig::<Fake>(PATTERN, 1, 5),
+        "another track's record"
+    );
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 128), "past the table");
+}
+
 mod pattern_in_use {
     use super::super::pattern_in_use;
     use dkrt_sdk::E_BUSY;
