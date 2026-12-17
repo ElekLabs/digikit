@@ -130,8 +130,8 @@ pub const HOST_DIR_READY_MAGIC: u32 = 0x52454459;
 pub const DIAG_MAGIC: u32 = 0x44494147;
 /// Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter).
 pub const STORE_LEASES: usize = 24;
-/// Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all.
-pub const SCAN_MAX: usize = 128;
+/// Entries of a dkrt_scan and rows of a dkrt_fit.
+pub const SCAN_MAX: usize = 32;
 /// Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader).
 pub const SCAN_CLAIMS: usize = 8;
 /// DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot).
@@ -839,7 +839,7 @@ pub struct DkrtFitOut {
     pub line: [u8; FIT_LINE],
     pub rows: [DkrtFitRow; SCAN_MAX],
 }
-const _: () = assert!(size_of::<DkrtFitOut>() == 12828, "DkrtFitOut size");
+const _: () = assert!(size_of::<DkrtFitOut>() == 3228, "DkrtFitOut size");
 const _: () = assert!(offset_of!(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 const _: () = assert!(offset_of!(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 const _: () = assert!(offset_of!(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");

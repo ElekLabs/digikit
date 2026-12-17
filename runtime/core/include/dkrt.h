@@ -135,8 +135,8 @@
 #define DKRT_DIAG_MAGIC 0x44494147u
 /* Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter). */
 #define DKRT_STORE_LEASES 24
-/* Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all. */
-#define DKRT_SCAN_MAX 128
+/* Entries of a dkrt_scan and rows of a dkrt_fit. */
+#define DKRT_SCAN_MAX 32
 /* Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader). */
 #define DKRT_SCAN_CLAIMS 8
 /* DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot). */
@@ -812,7 +812,7 @@ _Static_assert(offsetof(DkrtFitRow, short_free) == 16, "DkrtFitRow.short_free");
 _Static_assert(offsetof(DkrtFitRow, reason) == 20, "DkrtFitRow.reason");
 _Static_assert(offsetof(DkrtFitRow, brief) == 60, "DkrtFitRow.brief");
 _Static_assert(offsetof(DkrtFitRow, mem) == 92, "DkrtFitRow.mem");
-_Static_assert(sizeof(DkrtFitOut) == 12828, "DkrtFitOut size");
+_Static_assert(sizeof(DkrtFitOut) == 3228, "DkrtFitOut size");
 _Static_assert(offsetof(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 _Static_assert(offsetof(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 _Static_assert(offsetof(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
