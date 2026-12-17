@@ -1,5 +1,4 @@
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { oledPng, repoRoot, scheduledTurns } from '@digi/test-support';
@@ -33,13 +32,16 @@ function gapWav(): Uint8Array {
   return Uint8Array.from(Buffer.concat([h, pcm]));
 }
 
+/** The plot's columns: right of its axis (column 17, lit, the left bound of a silent run) and left of the END marker's line; the TRK box and labels around it are no part of the wave. */
+const PLOT = { from: 18, to: 110 } as const;
+
 /** Which plot columns have lit pixels well above the centre line (the row with most lit pixels). */
 const loudColumns = (screen: boolean[][]) => {
   const lit = (y: number) => screen[y]!.filter(Boolean).length;
   let centre = 0;
   // the centre line is the fullest row of the plot area (the title bar above it is fuller still)
   for (let y = 20; y < 44; y++) if (lit(y) > lit(centre) || centre === 0) centre = y;
-  return screen[0]!.map((_, x) => screen.slice(Math.max(0, centre - 14), centre - 3).some((row) => row[x]));
+  return screen[0]!.map((_, x) => x >= PLOT.from - 1 && x < PLOT.to && screen.slice(Math.max(0, centre - 14), centre - 3).some((row) => row[x]));
 };
 
 /** The longest run of flat columns with loud columns on both sides, and whether every column after it is loud. */
@@ -79,15 +81,29 @@ describeOn('st', 'SHOT wave page detail on the Syntakt', () => {
         const failed = await events.until('PEAK_JOB', () => true, { withinMs: 1500 }).catch(() => undefined);
         throw failed ? new Error(`a peak job failed: args ${JSON.stringify(failed.args)}`) : e;
       });
+      fs.writeFileSync(path.join(frames, 'overview.png'), oledPng(await rt.session.frameBytes()));
       // the START marker and the first bin leave at most a column or two flat; the 150 silent frames are far less than one bin
       expect(flatRun(loudColumns(whole)).length, 'the overview shows no silent run: every bin holds loud frames').toBeLessThan(3);
-      fs.writeFileSync(path.join(frames, 'overview.png'), oledPng(await rt.session.frameBytes()));
       const turns = scheduledTurns(rt.session, rt.clock);
       let run = { start: -1, length: 0, solidAfter: false };
       let seen = { start: -1, length: 0, solidAfter: false };
       for (let i = 0; i < 40 && seen.length < 3; i++) {
         await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
-        seen = flatRun(loudColumns(await grid(rt.session)));
+        // the window of the new zoom comes from a card read: judge the frame when it holds still, or the loop runs past the depth that shows the silence (all of it silent)
+        let before: boolean[][] | undefined;
+        seen = flatRun(
+          loudColumns(
+            await settledOn(
+              rt,
+              (s) => {
+                const held = before !== undefined && s.every((row, y) => row.every((v, x) => v === before![y]![x]));
+                before = s;
+                return held;
+              },
+              'the frame holds still after a zoom',
+            ),
+          ),
+        );
       }
       try {
         const zoomed = await settledOn(rt, (s) => flatRun(loudColumns(s)).length >= 3, 'the zoomed plot shows a flat run at the START marker');
