@@ -1,4 +1,4 @@
-/* The canvas contract's driver (cases.txt): one set of calls, `sd_*`, that draws on the current canvas, which is the root canvas of a provider or the innermost of the
+/* The canvas contract's driver (canvas.contract.test.txt): one set of calls, `sd_*`, that draws on the current canvas, which is the root canvas of a provider or the innermost of the
    boxes `dk_canvas_sub` (<dk/platform/sub_canvas.h>) made from it. Each provider's conformance test links this file and hands it its own root, so a box runs through the
    one SDK implementation over every provider, and the same calls with no box (depth 0) are the provider's own. */
 #include <stdint.h>

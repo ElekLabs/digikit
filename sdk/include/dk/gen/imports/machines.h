@@ -100,12 +100,13 @@ void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
 
 /**
  * Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the
- * commit refuses the module.
+ * commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that
+ * floor, so an older machines refuses the module with the version refusal.
  *
  * @param prm a parameter from dk_machine_page_add_param
  * @param row a DK_ROW_* template; a row that is not a template, or one the range does not fit,
  * refuses the module at the commit
- * @since machines 0.13.0
+ * @since machines 0.13.1
  * @note Context: init.
  */
 void dk_machine_param_set_row(dk_param *prm, uint32_t row);

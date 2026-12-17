@@ -12,16 +12,24 @@ const PAD = 8;
 const LABEL = 14;
 const MAX_SHOWN = 5;
 
+/** What a sheet shows: only the glyphs of `group` (default: every group), and at most `shown` frames of a value glyph, spread from its first to its last (default 5). */
+export interface SheetOptions {
+  group?: string;
+  shown?: number;
+}
+
 /** The frames a sheet shows for one glyph: all of a static or states glyph, a spread of a value glyph. */
-function shownFrames(frames: Raster[]): Raster[] {
-  if (frames.length <= MAX_SHOWN) return frames;
-  return Array.from({ length: MAX_SHOWN }, (_, i) => frames[Math.round((i * (frames.length - 1)) / (MAX_SHOWN - 1))]!);
+function shownFrames({ kind, frames }: { kind: string; frames: Raster[] }, shown: number): Raster[] {
+  if (kind !== 'value' || frames.length <= shown) return frames;
+  return Array.from({ length: shown }, (_, i) => frames[Math.round((i * (frames.length - 1)) / (shown - 1))]!);
 }
 
 /** PNG contact sheet: one row per group, each glyph at 4x with 1 px grid gaps between pixels. */
-export function sheetPng(set: LoadedSet): Buffer {
+export function sheetPng(set: LoadedSet, { group, shown = MAX_SHOWN }: SheetOptions = {}): Buffer {
   const groups = new Map<string, typeof set.glyphs>();
-  for (const g of set.glyphs) if (g.rendered) groups.set(g.group, [...(groups.get(g.group) ?? []), g]);
+  for (const g of set.glyphs)
+    if (g.rendered && (group === undefined || g.group === group))
+      groups.set(g.group, [...(groups.get(g.group) ?? []), g]);
   const cellW = (r: Raster) => r.w * (SCALE + GAP) + GAP;
   const cellH = (r: Raster) => r.h * (SCALE + GAP) + GAP;
   let width = 2 * PAD + 120;
@@ -30,7 +38,7 @@ export function sheetPng(set: LoadedSet): Buffer {
     let w = 0;
     let h = 0;
     for (const g of list) {
-      const fr = shownFrames(g.rendered!.frames);
+      const fr = shownFrames(g.rendered!, shown);
       w += fr.length * (cellW(fr[0]!) + PAD);
       h = Math.max(h, cellH(fr[0]!));
     }
@@ -49,7 +57,7 @@ export function sheetPng(set: LoadedSet): Buffer {
     ctx.fillText(row.name, PAD, row.top + 12);
     let x = PAD + 100;
     for (const g of row.list) {
-      const fr = shownFrames(g.rendered!.frames);
+      const fr = shownFrames(g.rendered!, shown);
       const x0 = x;
       for (const f of fr) {
         ctx.fillStyle = rgb(OFF);

@@ -15,6 +15,8 @@
 #define DK_ROW_TUNE 4
 /* Row template: a play-mode knob, values 0 .. 3 (REV, REV.L, FWD.L, FWD on the Digitakt II; the Digitone II shows 0 .. 3). */
 #define DK_ROW_PLAY 5
+/* Row template: a sample slot, whole slots 0 .. 127. It stores and shows like DK_ROW_ENCODER; the turn steps one slot for about 4 counts, with the lockout of the stock sample-slot row. Needs machines 0.13.1. */
+#define DK_ROW_SLOT 6
 /* Parameter role: none, an ordinary knob (the default). */
 #define DK_ROLE_NONE 0
 /* Parameter role: the pitch offset of the machine in semitones around 64. On a device whose machine page has a stock TUNE knob the service maps the parameter onto that knob (no knob of its own; the voice sees the parameter in its declared units: 3/8 of a semitone for each unit, neutral 64; a page frame gives the display step of the word in `word_steps`: 8 eighths of a semitone for each unit on the stock TUNE knob, 3 on the parameter's own knob); elsewhere it is an ordinary knob. */

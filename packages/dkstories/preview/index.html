@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stories</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 12px;
+        background: #101116;
+        color: #d8dbe6;
+        font:
+          14px system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      #toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      button {
+        background: #23252f;
+        color: inherit;
+        border: 1px solid #3a3d4a;
+        padding: 3px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button.on {
+        border-color: #6fa8ff;
+      }
+      #status:not(:empty) {
+        padding: 6px 8px;
+        margin-bottom: 8px;
+        border-radius: 4px;
+        background: #4a3d12;
+        color: #ffe9a8;
+        white-space: pre-wrap;
+      }
+      canvas {
+        image-rendering: pixelated;
+        background: #08090c;
+        border: 1px solid #2a2c36;
+      }
+      #layout {
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      #index {
+        position: sticky;
+        top: 12px;
+        flex: none;
+        width: 150px;
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+        font-size: 12px;
+      }
+      #index a {
+        display: block;
+        color: #9aa0b0;
+        text-decoration: none;
+        padding: 1px 0;
+      }
+      #index a:hover {
+        color: #d8dbe6;
+      }
+      #index .sec > a:first-child {
+        color: #d8dbe6;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      #index a.cmp {
+        padding-left: 10px;
+      }
+      #stories {
+        flex: 1;
+        min-width: 0;
+      }
+      section h2 {
+        font-size: 15px;
+        margin: 22px 0 8px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #2a2c36;
+      }
+      .component h3 {
+        font-size: 13px;
+        margin: 14px 0 6px;
+        color: #6fa8ff;
+      }
+      .story {
+        margin-bottom: 14px;
+      }
+      .glyphs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .glyph {
+        margin: 0;
+        padding: 4px;
+        border: 1px solid #2a2f3c;
+        text-align: center;
+        font-size: 11px;
+        color: #9aa0b0;
+      }
+      .glyph.animated {
+        cursor: pointer;
+      }
+      .glyph.animated:hover,
+      .glyph.animated:focus {
+        border-color: #6fa8ff;
+        outline: none;
+      }
+      .glyph.static {
+        cursor: default;
+      }
+      .glyph .badge {
+        display: inline-block;
+        margin-top: 3px;
+        padding: 0 5px;
+        border: 1px solid #3b5a8f;
+        border-radius: 8px;
+        color: #8fb4ff;
+        font-size: 10px;
+      }
+      .desc {
+        margin: 2px 0 6px;
+        color: #9aa0b0;
+        font-size: 12px;
+      }
+      .contract {
+        color: #8fb4ff;
+        font-size: 11px;
+      }
+      details.edge {
+        margin-top: 8px;
+      }
+      details.edge > summary {
+        cursor: pointer;
+        color: #9aa0b0;
+      }
+      .story[data-status='clipped'] .status {
+        color: #ff8a8a;
+      }
+      .story img {
+        image-rendering: pixelated;
+        max-width: 100%;
+      }
+      .story h4 {
+        font-size: 13px;
+        margin: 0 0 6px;
+      }
+      .status {
+        margin-left: 6px;
+        font-weight: normal;
+        color: #9aa0b0;
+      }
+      .story[data-status='fail'] .status,
+      .story[data-status='unreadable'] .status {
+        color: #ff8a8a;
+      }
+      .story[data-status='missing'] .status {
+        color: #ffe9a8;
+      }
+      .panes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption,
+      .none {
+        font-size: 11px;
+        color: #9aa0b0;
+        margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Stories</h1>
+    <div id="status"></div>
+    <div id="toolbar"></div>
+    <div id="layout">
+      <nav id="index"></nav>
+      <main id="stories"></main>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -9,6 +9,7 @@ pub mod dkm_identity;
 pub mod dkmdsp;
 pub mod dkmod;
 pub mod dkmsynth;
+pub mod feel_model;
 pub mod fwgen;
 pub mod header_decode;
 pub(crate) mod image_reader;

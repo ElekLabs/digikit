@@ -4,7 +4,7 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/ui"],
+  "implicitDependencies": ["core/ui", "canvas-contract"],
   "metadata": {
     "runtimeAcceptance": [
       {

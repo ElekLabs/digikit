@@ -56,6 +56,10 @@ export default {
 
 `pairs` (state names, from to) limits the transition frames to those pairs; without it every ordered pair is built. An unknown state name in `pairs` is an error in `check`.
 
+## The digikit font
+
+`fonts/small.glyph.mjs` and `fonts/large.glyph.mjs` are states glyphs with one state per printable ASCII character (0x20 to 0x7e), named by the character; the cell is as wide as the widest glyph and as high as the font's glyph box. The large font scales the shapes of the small one (`fonts/small-shapes.mjs`), so there is one drawing. `fonts/metrics.mjs` holds the stock metrics: the width of each character, the box height and the spacing, measured from the ROM font headers of every device's current image (identical; docs/findings/206-digikit-font-metrics.md). A font glyph (tag `font`) may have blank frames (the space). `glyphs:font` writes the data files `sdk/include/dk/ui/metrics/font_metrics_values.inc`, `font_widths_small.inc` and `font_widths_large.inc` from the metrics (`glyphs.mjs font data -o DIR`); the hand-written `font_metrics.h` includes them; `glyphs.mjs font json` prints them for the story runner, which draws the shapes and measures with the widths.
+
 ## Commands
 
 From a clean checkout (`pnpm install` once). ROOT is a design root and defaults to `sdk/design`; `--set NAME` picks a folder under `sets/` and defaults to `default_set` in `design.toml`. `check` without `--set` checks every set and prints a line per set.
@@ -66,6 +70,7 @@ mise run glyphs:dev [--set NAME] [--module DIR] [--no-open] [--port N]   # live 
 mise run glyphs:check [--set NAME] [--module DIR] # errors, warnings, coverage; exit 1 on errors
 mise run glyphs:sheet [--set NAME] [-o PNG]       # contact sheet, default out/glyphs/<set>.png
 mise run glyphs:json [--set NAME] [--module DIR]  # the built set as JSON on stdout (what dev serves)
+mise run glyphs:font                              # regenerate sdk/include/dk/ui/metrics/font_metrics.h from fonts/metrics.mjs
 ```
 
 ### Module overlays
