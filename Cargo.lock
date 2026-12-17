@@ -1506,6 +1506,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-ui-views"
+version = "0.1.0"
+dependencies = [
+ "dkrt-input-keys",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dksample"
 version = "0.1.0"
 
@@ -1538,6 +1546,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkrt-input-keys",
+ "dkrt-ui-views",
 ]
 
 [[package]]

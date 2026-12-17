@@ -16,9 +16,6 @@
 #include "std_fn.h"
 #include "view_detach.h"
 #include "view_pool.h"
-#include "view_slot.h"
-
-static ui_views g_views;
 
 /* -- views -- */
 /* A module view is the stock View (the generated struct, size 0x4c: the rule cf.view.struct.View) and one word of ours behind it: its pool slot. */
@@ -34,35 +31,35 @@ static void mv_draw(uint8_t *view, uint8_t *bitmap)
     ui_canvas c;
     ui_canvas_fw_for(&fw, bitmap);
     ui_canvas_bind(&c, &fw);
-    ui_views_draw(&g_views, read_u32(view + VIEW_SLOT_AT), &c.canvas);
+    ui_views_draw(ui_views_pool(), read_u32(view + VIEW_SLOT_AT), &c.canvas);
 }
 
 /* Slot 2 of the view vtable: key(this, KeyEvent *): code at +0xc, flags at +0x10. Returns nonzero when the key is used. */
 static uint32_t mv_key(uint8_t *view, uint8_t *ev)
 {
-    return (uint32_t)ui_views_key(&g_views, read_u32(view + VIEW_SLOT_AT), read_u32(ev + 0xc),
-                                  read_u32(ev + 0x10));
+    return (uint32_t)ui_views_key(ui_views_pool(), read_u32(view + VIEW_SLOT_AT),
+                                  read_u32(ev + 0xc), read_u32(ev + 0x10));
 }
 
 /* Slot 2 of the encoder sub-object's vtable (the View's second base, EncoderHandler, at +4): handle(this = view + 4, EncoderEvent *): the 1-based encoder at +0xc,
    the detents at +0x10, the coarse byte at +0x14 (findings 155 and 188). The walker offers the event to each view from the top until one returns nonzero. */
 static uint32_t mv_encoder(uint8_t *sub, uint8_t *ev)
 {
-    return (uint32_t)ui_views_encoder(&g_views, read_u32(sub - VIEW_ENCODER_AT + VIEW_SLOT_AT),
-                                      read_u32(ev + 0xc) - 1, (int32_t)read_u32(ev + 0x10),
-                                      ev[0x14] != 0);
+    return (uint32_t)ui_views_encoder(
+        ui_views_pool(), read_u32(sub - VIEW_ENCODER_AT + VIEW_SLOT_AT), read_u32(ev + 0xc) - 1,
+        (int32_t)read_u32(ev + 0x10), ev[0x14] != 0);
 }
 
 /* core/input's route function: an event of a key that a module view took, whatever view is on top. */
 static int32_t mv_route(uint32_t cookie, uint32_t code, uint32_t flags)
 {
-    return ui_views_route(&g_views, cookie, code, flags);
+    return ui_views_route(ui_views_pool(), cookie, code, flags);
 }
 
 /* The detach callback of the firmware view (registered through slot 16): the view left the stack. */
 static void mv_detached(uint32_t slot)
 {
-    ui_views_gone(&g_views, slot);
+    ui_views_gone(ui_views_pool(), slot);
 }
 
 /* Our own vtable: the View vtable (the vptr the constructor stored) copied, slot 2 (key) and 4 (draw) replaced. Slot 0 stays View's complete
@@ -151,37 +148,37 @@ static const ui_view_fw g_view_fw = {
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
-    if (!g_views.fw) {
-        ui_views_init(&g_views, &g_view_fw, ui_defer_queue_get());
+    if (!ui_views_ready(ui_views_pool())) {
+        ui_views_init(ui_views_pool(), &g_view_fw, ui_defer_queue_get());
         key_input_start(mv_route);
     }
-    return (dk_ui_view *)ui_views_open(&g_views, owner_of(ui), d);
+    return (dk_ui_view *)ui_views_open(ui_views_pool(), owner_of(ui), d);
 }
 
 void dk_ui_view_set_input(dk_ui_view *v, dk_ui_view_input_fn *input)
 {
-    if (g_views.fw)
-        ui_views_set_input(&g_views, (uintptr_t)v, input);
+    if (ui_views_ready(ui_views_pool()))
+        ui_views_set_input(ui_views_pool(), (uintptr_t)v, input);
 }
 
 void dk_ui_view_close(dk_ui_view *v)
 {
-    if (g_views.fw)
-        ui_views_close(&g_views, (uintptr_t)v);
+    if (ui_views_ready(ui_views_pool()))
+        ui_views_close(ui_views_pool(), (uintptr_t)v);
 }
 
 void ui_module_views_poll(void)
 {
-    if (g_views.fw)
-        ui_views_poll(&g_views);
+    if (ui_views_ready(ui_views_pool()))
+        ui_views_poll(ui_views_pool());
 }
 
 uint32_t ui_module_views_used(void)
 {
-    return ui_views_used(&g_views);
+    return ui_views_used(ui_views_pool());
 }
 
 void ui_module_views_drop_owner(uintptr_t owner)
 {
-    ui_views_close_owner(&g_views, owner);
+    ui_views_close_owner(ui_views_pool(), owner);
 }

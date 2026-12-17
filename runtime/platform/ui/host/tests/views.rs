@@ -37,6 +37,8 @@ extern "C" {
     fn vw_fail_poll(on: c_int);
     fn vw_poll_starts() -> c_int;
     fn vw_used() -> u32;
+    fn vw_ready() -> c_int;
+    fn vw_reinit();
     fn vw_count(what: c_int, tag: c_int) -> c_int;
     fn vw_last_flags(tag: c_int) -> u32;
     fn vw_pushed_overlay() -> u32;
@@ -44,6 +46,21 @@ extern "C" {
     fn vw_canvas_width() -> u32;
     fn vw_events() -> c_int;
     fn vw_event(i: c_int, field: c_int) -> u32;
+    fn vw_script(
+        kind: c_int,
+        tag: c_int,
+        step: c_int,
+        op: c_int,
+        a: usize,
+        new_tag: c_int,
+        flags: u32,
+    );
+    fn vw_script_results() -> c_int;
+    fn vw_script_result(i: c_int) -> usize;
+    fn vw_trace_clear();
+    fn vw_trace_len() -> c_int;
+    fn vw_trace(i: c_int) -> u32;
+    fn vw_defer_fill(n: c_int);
 }
 
 /// The log events the pool asked for, as (kind, owner, a, b).
@@ -924,4 +941,565 @@ fn an_input_callback_hears_a_press_it_did_not_use_but_never_its_release() {
         (1, 1),
         "one event, the press"
     );
+}
+
+// ---- what a module callback may do to the pool in the middle of an operation ----
+// A callback runs a script (tests/c/views.c): a list of steps for the callback of a kind and a view tag (for `SC_PUSH`, of a slot).
+type Step = (c_int, usize, c_int, u32); // op, a, tag of a new view, flags
+const SC_KEY: c_int = 0;
+const SC_INPUT: c_int = 1;
+const SC_DRAW: c_int = 2;
+const SC_CLOSED: c_int = 3;
+const SC_PUSH: c_int = 4;
+const OP_OPEN: c_int = 1;
+const OP_CLOSE: c_int = 2;
+const OP_CLOSE_OWNER: c_int = 3;
+const OP_FAIL_PUSH: c_int = 4;
+const OP_FW_DRAW: c_int = 5;
+const OP_FW_KEY: c_int = 6;
+const OP_FW_ENCODER: c_int = 7;
+const OP_FW_GONE: c_int = 8;
+// the kinds of the trace of what ran: callbacks of the module (with the tag of the view), calls to the firmware side and log events (with the slot)
+const T_DRAW: u32 = 1;
+const T_KEY: u32 = 2;
+const T_INPUT: u32 = 3;
+const T_CLOSED: u32 = 4;
+const T_PUSH: u32 = 5;
+const T_CLOSE: u32 = 6;
+const T_OPENED: u32 = 7;
+const T_GONE: u32 = 8;
+
+fn script(kind: c_int, tag: c_int, steps: &[Step]) {
+    for (i, s) in steps.iter().enumerate() {
+        unsafe { vw_script(kind, tag, i as c_int, s.0, s.1, s.2, s.3) };
+    }
+}
+fn open_step(owner: usize, tag: c_int) -> Step {
+    (OP_OPEN, owner, tag, 0)
+}
+fn close_step(h: usize) -> Step {
+    (OP_CLOSE, h, 0, 0)
+}
+fn unload_step(owner: usize) -> Step {
+    (OP_CLOSE_OWNER, owner, 0, 0)
+}
+/// What the steps that give a result gave since the last `clear_trace`.
+fn results() -> Vec<usize> {
+    (0..unsafe { vw_script_results() })
+        .map(|i| unsafe { vw_script_result(i) })
+        .collect()
+}
+fn clear_trace() {
+    unsafe { vw_trace_clear() };
+}
+fn trace() -> Vec<(u32, u32)> {
+    (0..unsafe { vw_trace_len() })
+        .map(|i| {
+            let t = unsafe { vw_trace(i) };
+            (t >> 8, t & 0xff)
+        })
+        .collect()
+}
+/// The handle of the `count`-th use of `slot`.
+fn handle(count: usize, slot: u32) -> usize {
+    count << 8 | (slot as usize + 1)
+}
+fn fw_view(slot: u32) -> u32 {
+    0x1000 + slot
+}
+
+#[test]
+fn an_owner_that_unloads_in_its_key_on_a_press_gets_no_further_call() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    let s = slot(h);
+    unsafe { vw_set_key_result(1) };
+    script(SC_KEY, 0, &[unload_step(1)]);
+    clear_trace();
+    assert_eq!(
+        unsafe { vw_walk(s, NAMED, PRESS) },
+        1,
+        "the key answer is used"
+    );
+    assert_eq!(results(), [1], "the view was closed");
+    assert_eq!((count(KEYS, 0), count(CLOSES, 0)), (1, 1));
+    assert_eq!(unsafe { vw_closed_view(0) }, fw_view(s));
+    assert_eq!(
+        unsafe { vw_used() },
+        1,
+        "it stays until the firmware removes it"
+    );
+    // the press is claimed after the unload: its entry names the closing view
+    assert_eq!(unsafe { vw_receiver(NAMED) }, routed(h));
+    assert_eq!(unsafe { vw_walk(s, NAMED, FLAG_UP) }, 1);
+    assert_eq!(unsafe { vw_receiver(NAMED) }, 0);
+    assert_eq!(
+        unsafe { vw_walk(s, NAMED + 1, PRESS) },
+        1,
+        "a closing view takes a key without a call"
+    );
+    unsafe { vw_gone(s) };
+    assert_eq!(
+        (count(KEYS, 0), count(CLOSED, 0), unsafe { vw_used() }),
+        (1, 0, 0)
+    );
+    assert_eq!(unsafe { vw_receiver(NAMED + 1) }, ORPHAN);
+    assert_eq!(unsafe { vw_walk(s, NAMED + 1, FLAG_UP) }, 1);
+    assert_eq!(unsafe { vw_walk(s, NAMED, PRESS) }, 0, "the slot is free");
+    assert_eq!(count(KEYS, 0), 1);
+    assert_eq!(trace(), [(T_KEY, 0), (T_CLOSE, s), (T_GONE, s)]);
+    assert_eq!(events(), [(VIEW_OPENED, 1, 0, s), (VIEW_CLOSED, 1, s, 0)]);
+}
+
+/// The firmware calls `closed` with the copy it took before the synthetic up: the unload in that up does not stop it.
+#[test]
+fn an_owner_that_unloads_in_the_synthetic_up_of_its_closing_view_still_gets_closed() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    let s = slot(h);
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(s, NAMED, PRESS) }, 1);
+    script(SC_KEY, 0, &[unload_step(1)]);
+    clear_trace();
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(s) };
+    assert_eq!(
+        results(),
+        [0],
+        "the view was closing already: nothing to close"
+    );
+    assert_eq!(count(KEYS, 0), 2, "the press and the synthetic up");
+    assert_eq!(unsafe { vw_last_flags(0) }, SYNTHETIC);
+    assert_eq!(count(CLOSES, 0), 1);
+    assert_eq!(
+        count(CLOSED, 0),
+        1,
+        "closed runs: gone took it before the up"
+    );
+    assert_eq!(unsafe { vw_used() }, 0);
+    assert_eq!(
+        trace(),
+        [(T_CLOSE, s), (T_GONE, s), (T_KEY, 0), (T_CLOSED, 0)]
+    );
+    assert_eq!(unsafe { vw_receiver(NAMED) }, ORPHAN);
+    assert_eq!(unsafe { vw_walk(s, NAMED, FLAG_UP) }, 1);
+    assert_eq!(unsafe { vw_walk(s, NAMED, PRESS) }, 0);
+    assert_eq!((count(KEYS, 0), count(CLOSED, 0)), (2, 1));
+}
+
+#[test]
+fn an_owner_that_unloads_in_its_closed_closes_its_other_views_and_calls_nothing_of_them() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    let b = open(1, 0, 1);
+    let c = open(2, 0, 2);
+    script(SC_CLOSED, 0, &[unload_step(1)]);
+    clear_trace();
+    unsafe { vw_gone(slot(a)) };
+    assert_eq!(results(), [1], "only b: a is free already");
+    assert_eq!(count(CLOSED, 0), 1);
+    assert_eq!(count(CLOSES, 0), 1);
+    assert_eq!(unsafe { vw_closed_view(0) }, fw_view(slot(b)));
+    assert_eq!(
+        trace(),
+        [(T_GONE, slot(a)), (T_CLOSED, 0), (T_CLOSE, slot(b))]
+    );
+    assert_eq!(unsafe { vw_used() }, 2);
+    unsafe { vw_gone(slot(b)) };
+    assert_eq!(count(CLOSED, 1), 0, "its callbacks were dropped");
+    assert_eq!(unsafe { vw_used() }, 1);
+    unsafe { vw_draw(slot(c)) };
+    assert_eq!(count(DRAWS, 2), 1, "the other owner is untouched");
+    assert_eq!(
+        events(),
+        [
+            (VIEW_OPENED, 1, 0, slot(a)),
+            (VIEW_OPENED, 1, 0, slot(b)),
+            (VIEW_OPENED, 2, 0, slot(c)),
+            (VIEW_CLOSED, 1, slot(a), 0),
+            (VIEW_CLOSED, 1, slot(b), 0)
+        ]
+    );
+}
+
+#[test]
+fn an_owner_that_unloads_in_its_draw_is_drawn_no_more() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    let b = open(2, 0, 1);
+    script(SC_DRAW, 0, &[unload_step(1)]);
+    clear_trace();
+    unsafe { vw_draw(slot(a)) };
+    assert_eq!(results(), [1]);
+    assert_eq!((count(DRAWS, 0), count(CLOSES, 0)), (1, 1));
+    assert_eq!(trace(), [(T_DRAW, 0), (T_CLOSE, slot(a))]);
+    unsafe { vw_draw(slot(a)) };
+    assert_eq!(count(DRAWS, 0), 1, "closing: not drawn");
+    unsafe { vw_poll() };
+    assert_eq!(count(INVALIDATES, 0), 1, "only b is asked to redraw");
+    unsafe { vw_gone(slot(a)) };
+    assert_eq!((count(CLOSED, 0), unsafe { vw_used() }), (0, 1));
+    unsafe { vw_draw(slot(b)) };
+    assert_eq!(count(DRAWS, 1), 1);
+}
+
+#[test]
+fn closed_that_opens_a_view_in_a_full_pool_gets_the_slot_with_a_new_count() {
+    let _g = fresh();
+    let hs: Vec<usize> = (0..VIEWS).map(|i| open(1, 0, i as c_int)).collect();
+    let (old, s) = (hs[0], slot(hs[0]));
+    script(SC_CLOSED, 0, &[open_step(1, 6)]);
+    unsafe { vw_close(old) };
+    assert_eq!(open(1, 0, 7), 0, "full while the old view is closing");
+    clear_trace();
+    unsafe { vw_gone(s) };
+    let new = results()[0];
+    assert_eq!(results().len(), 1);
+    assert_eq!(
+        new,
+        handle(2, s),
+        "the slot of the old view, the next count"
+    );
+    assert_eq!(unsafe { vw_used() }, VIEWS as u32);
+    assert_eq!(count(PUSHES, 0), 5);
+    assert_eq!(
+        trace(),
+        [(T_GONE, s), (T_CLOSED, 0), (T_PUSH, s), (T_OPENED, s)]
+    );
+    unsafe { vw_close(old) };
+    assert_eq!(count(CLOSES, 0), 1, "the old handle does nothing now");
+    unsafe { vw_draw(s) };
+    assert_eq!((count(DRAWS, 6), count(DRAWS, 0)), (1, 0));
+    unsafe { vw_close(new) };
+    assert_eq!(count(CLOSES, 0), 2);
+    assert_eq!(unsafe { vw_closed_view(1) }, fw_view(s));
+    assert_eq!(
+        events()[4..],
+        [(VIEW_CLOSED, 1, s, 0), (VIEW_OPENED, 1, 0, s)]
+    );
+}
+
+#[test]
+fn closed_that_closes_another_view_and_its_own_old_handle() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    let b = open(1, 0, 1);
+    script(SC_CLOSED, 0, &[close_step(b), close_step(a)]);
+    clear_trace();
+    unsafe { vw_gone(slot(a)) };
+    assert_eq!(
+        count(CLOSES, 0),
+        1,
+        "b only: a is free, its handle is no-op"
+    );
+    assert_eq!(unsafe { vw_closed_view(0) }, fw_view(slot(b)));
+    assert_eq!(
+        trace(),
+        [(T_GONE, slot(a)), (T_CLOSED, 0), (T_CLOSE, slot(b))]
+    );
+    assert_eq!((unsafe { vw_used() }, count(CLOSED, 1)), (1, 0));
+    unsafe { vw_gone(slot(b)) };
+    assert_eq!((unsafe { vw_used() }, count(CLOSED, 1)), (0, 1));
+    assert_eq!(count(CLOSED, 0), 1);
+}
+
+#[test]
+fn an_input_callback_that_closes_its_view_and_opens_another_on_a_turn_does_it_at_once() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    unsafe { vw_set_input(a, 1, 0) };
+    script(SC_INPUT, 0, &[close_step(a), open_step(1, 3)]);
+    clear_trace();
+    assert_eq!(unsafe { vw_encoder(slot(a), 2, 1, 0) }, 1);
+    assert_eq!(results(), [handle(1, 1)], "the next slot: a's is closing");
+    assert_eq!(
+        trace(),
+        [(T_INPUT, 0), (T_CLOSE, 0), (T_PUSH, 1), (T_OPENED, 1)]
+    );
+    assert_eq!((count(CLOSES, 0), count(PUSHES, 0)), (1, 2));
+    assert_eq!(unsafe { vw_used() }, 2);
+    assert_eq!(
+        unsafe { vw_encoder(slot(a), 2, 1, 0) },
+        1,
+        "closing: taken without a call"
+    );
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 1);
+    unsafe { vw_draw(1) };
+    assert_eq!(count(DRAWS, 3), 1);
+    assert_eq!(events(), [(VIEW_OPENED, 1, 0, 0), (VIEW_OPENED, 1, 0, 1)]);
+}
+
+#[test]
+fn a_synthetic_up_refuses_every_open_and_the_pool_opens_again_after_it() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    let s = slot(h);
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(s, NAMED, PRESS) }, 1);
+    assert_eq!(unsafe { vw_walk(s, NAMED + 1, PRESS) }, 1);
+    // each synthetic up that the view gets tries to open a view and to close the view itself
+    script(SC_KEY, 0, &[open_step(1, 5), close_step(h)]);
+    clear_trace();
+    unsafe { vw_gone(s) };
+    assert_eq!(count(KEYS, 0), 4, "two presses and two synthetic ups");
+    assert_eq!(results(), [0, 0], "both opens refused");
+    assert_eq!((count(CLOSES, 0), count(CLOSED, 0)), (0, 1));
+    assert_eq!(
+        unsafe { vw_poll_starts() },
+        1,
+        "the refusal came before the firmware was asked"
+    );
+    assert_eq!(unsafe { vw_used() }, 0);
+    assert_eq!(
+        trace(),
+        [(T_GONE, s), (T_KEY, 0), (T_KEY, 0), (T_CLOSED, 0)]
+    );
+    let n = open(1, 0, 5);
+    assert_eq!(n, handle(2, s), "the same slot, and not taken before");
+    assert_eq!((count(PUSHES, 0), unsafe { vw_used() }), (2, 1));
+}
+
+#[test]
+fn a_deferred_push_that_fails_frees_the_slot_for_the_open_in_its_closed() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    script(SC_CLOSED, 5, &[(OP_FAIL_PUSH, 0, 0, 0), open_step(1, 6)]);
+    unsafe { vw_set_key_mode(1) };
+    unsafe { vw_walk(slot(a), NAMED, PRESS) };
+    let b = unsafe { vw_opened() };
+    assert_eq!(b, handle(1, 1));
+    unsafe { vw_set_key_mode(0) };
+    unsafe { vw_fail_push(1) };
+    assert_eq!(unsafe { vw_walk(slot(a), NAMED, RELEASE) }, 1);
+    clear_trace();
+    unsafe { vw_defer_poll() };
+    assert_eq!(count(CLOSED, 5), 1, "once");
+    assert_eq!(
+        results(),
+        [handle(2, 1)],
+        "the slot of the failed push, a new count"
+    );
+    assert_eq!(
+        trace(),
+        [(T_PUSH, 1), (T_CLOSED, 5), (T_PUSH, 1), (T_OPENED, 1)]
+    );
+    assert_eq!((count(PUSHES, 0), unsafe { vw_used() }), (3, 2));
+    unsafe { vw_close(b) };
+    assert_eq!(count(CLOSES, 0), 0, "the handle of the failed view is dead");
+    unsafe { vw_draw(1) };
+    assert_eq!(count(DRAWS, 6), 1);
+    assert_eq!(unsafe { vw_defer_pending() }, 0);
+    assert_eq!(events(), [(VIEW_OPENED, 1, 0, 0), (VIEW_OPENED, 1, 0, 1)]);
+}
+
+#[test]
+fn a_full_defer_queue_refuses_the_open_and_takes_no_slot_and_a_close_is_at_once() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    script(SC_KEY, 0, &[open_step(1, 5), close_step(a)]);
+    unsafe { vw_defer_fill(4) };
+    assert_eq!(unsafe { vw_defer_pending() }, 4);
+    clear_trace();
+    assert_eq!(unsafe { vw_walk(slot(a), NAMED, PRESS) }, 0);
+    assert_eq!(results(), [0], "the open is refused");
+    assert_eq!(unsafe { vw_used() }, 1, "its slot is free");
+    assert_eq!(count(CLOSES, 0), 1, "the close happened in the press");
+    assert_eq!(trace(), [(T_KEY, 0), (T_CLOSE, 0)]);
+    assert_eq!(unsafe { vw_defer_pending() }, 4);
+    assert_eq!(
+        unsafe { vw_receiver(NAMED) },
+        FIRMWARE,
+        "nothing was queued: the press is not claimed, so it is the stock firmware's"
+    );
+    // the refused open used a count of its slot
+    assert_eq!(open(1, 0, 6), handle(2, 1));
+    assert_eq!(count(PUSHES, 0), 2);
+}
+
+#[test]
+fn the_firmware_calls_a_slot_that_is_still_being_pushed_and_it_answers_nothing() {
+    let _g = fresh();
+    script(
+        SC_PUSH,
+        0,
+        &[
+            (OP_FW_DRAW, 0, 0, 0),
+            (OP_FW_KEY, 0, 0, PRESS),
+            (OP_FW_ENCODER, 0, 0, 0),
+        ],
+    );
+    clear_trace();
+    let h = open(1, 0, 0);
+    assert_eq!(h, handle(1, 0));
+    assert_eq!(results(), [0, 0], "key and turn: not used");
+    assert_eq!((count(DRAWS, 0), count(KEYS, 0)), (0, 0));
+    assert_eq!(trace(), [(T_PUSH, 0), (T_OPENED, 0)]);
+    assert_eq!(events().len(), 1);
+    unsafe { vw_draw(0) };
+    assert_eq!(count(DRAWS, 0), 1, "open now");
+}
+
+/// The firmware removes the view while its push has not returned: `closed` runs before the caller has the handle, and the push then
+/// opens the slot again, with no callbacks and no owner.
+#[test]
+fn a_slot_that_is_gone_while_its_push_runs_ends_up_open_without_callbacks() {
+    let _g = fresh();
+    script(SC_PUSH, 0, &[(OP_FW_GONE, 0, 0, 0)]);
+    clear_trace();
+    let h = open(1, 0, 0);
+    assert_eq!(h, handle(1, 0));
+    assert_eq!(count(CLOSED, 0), 1, "before the open returned");
+    assert_eq!(
+        trace(),
+        [(T_PUSH, 0), (T_GONE, 0), (T_CLOSED, 0), (T_OPENED, 0)]
+    );
+    assert_eq!(
+        events(),
+        [(VIEW_CLOSED, 1, 0, 0), (VIEW_OPENED, 0, 0, 0)],
+        "opened: owner 0, flags 0"
+    );
+    assert_eq!(unsafe { vw_used() }, 1);
+    unsafe { vw_draw(0) };
+    assert_eq!(count(DRAWS, 0), 0, "no callbacks any more");
+    unsafe { vw_close(h) };
+    assert_eq!(
+        (count(CLOSES, 0), unsafe { vw_closed_view(0) }),
+        (1, fw_view(0))
+    );
+    unsafe { vw_gone(0) };
+    assert_eq!((unsafe { vw_used() }, count(CLOSED, 0)), (0, 1));
+    assert_eq!(events()[2], (VIEW_CLOSED, 0, 0, 0));
+}
+
+#[test]
+fn a_slot_number_at_the_edge_of_the_pool_or_beyond_it_is_ignored() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 1) };
+    for s in [VIEWS as u32, u32::MAX] {
+        unsafe {
+            vw_draw(s);
+            vw_gone(s);
+            assert_eq!(vw_walk(s, NAMED, PRESS), 0);
+            assert_eq!(vw_encoder(s, 0, 1, 0), 0);
+        }
+    }
+    for cookie in [VIEWS as u32, 0xff] {
+        assert_eq!(unsafe { vw_route(cookie, NAMED, FLAG_UP) }, 1);
+    }
+    assert_eq!(
+        (
+            unsafe { vw_used() },
+            count(DRAWS, 0),
+            count(KEYS, 0),
+            unsafe { vw_input(0, CALLS) }
+        ),
+        (1, 0, 0, 0)
+    );
+    assert_eq!(events().len(), 1);
+}
+
+#[test]
+fn the_count_of_a_slot_wraps_from_0xffff_to_1_and_never_gives_0() {
+    let _g = fresh();
+    let first = open(1, 0, 0);
+    assert_eq!(first, handle(1, 0));
+    let mut h = first;
+    for _ in 1..0xffff {
+        unsafe { vw_close(h) };
+        unsafe { vw_gone(0) };
+        h = open(1, 0, 0);
+        assert_ne!(h, 0);
+    }
+    assert_eq!(h, handle(0xffff, 0));
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(0, NAMED, PRESS) }, 1);
+    let last = unsafe { vw_cookie(0) };
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(0) };
+    let w = open(1, 0, 0);
+    assert_eq!(w, handle(1, 0), "1 follows 0xffff");
+    let keys = count(KEYS, 0);
+    assert_eq!(unsafe { vw_route(last, NAMED, FLAG_UP) }, 1);
+    assert_eq!(count(KEYS, 0), keys, "the cookie of count 0xffff is stale");
+    assert_eq!(unsafe { vw_walk(0, NAMED, PRESS) }, 1);
+    let current = unsafe { vw_cookie(0) };
+    assert_eq!(unsafe { vw_route(current, NAMED, FLAG_UP) }, 1);
+    assert_eq!(
+        count(KEYS, 0),
+        keys + 2,
+        "the cookie of count 1 reaches the view"
+    );
+    assert_eq!(
+        w, first,
+        "so the handle of the first use names the view again"
+    );
+    let closes = count(CLOSES, 0);
+    unsafe { vw_close(h) };
+    assert_eq!(
+        count(CLOSES, 0),
+        closes,
+        "the handle of count 0xffff is dead"
+    );
+    assert_eq!(unsafe { vw_used() }, 1);
+}
+
+#[test]
+fn a_pool_before_init_is_not_ready_and_every_verb_does_nothing() {
+    use dkrt_ui_views::{InputFn, ViewDesc, ViewPool};
+    use std::ffi::c_void;
+    extern "C" {
+        fn ui_views_ready(p: *const c_void) -> i32;
+        fn ui_views_open(p: *const c_void, owner: usize, desc: *const ViewDesc) -> usize;
+        fn ui_views_close(p: *const c_void, handle: usize);
+        fn ui_views_close_owner(p: *const c_void, owner: usize) -> u32;
+        fn ui_views_set_input(p: *const c_void, handle: usize, input: Option<InputFn>);
+        fn ui_views_draw(p: *const c_void, slot: u32, canvas: *const c_void);
+        fn ui_views_key(p: *const c_void, slot: u32, code: u32, flags: u32) -> i32;
+        fn ui_views_route(p: *const c_void, cookie: u32, code: u32, flags: u32) -> i32;
+        fn ui_views_encoder(
+            p: *const c_void,
+            slot: u32,
+            encoder: u32,
+            delta: i32,
+            coarse: u32,
+        ) -> i32;
+        fn ui_views_gone(p: *const c_void, slot: u32);
+        fn ui_views_poll(p: *const c_void);
+        fn ui_views_used(p: *const c_void) -> u32;
+    }
+    let pool = ViewPool::new();
+    let p: *const c_void = std::ptr::from_ref(&pool).cast();
+    unsafe {
+        assert_eq!(ui_views_ready(p), 0);
+        assert_eq!(ui_views_open(p, 1, &ViewDesc::EMPTY), 0);
+        ui_views_close(p, 1);
+        assert_eq!(ui_views_close_owner(p, 1), 0);
+        ui_views_set_input(p, 1, None);
+        ui_views_draw(p, 0, std::ptr::null());
+        assert_eq!(ui_views_key(p, 0, NAMED, PRESS), 0);
+        assert_eq!(ui_views_route(p, 0, NAMED, FLAG_UP), 1);
+        assert_eq!(ui_views_encoder(p, 0, 0, 1, 0), 0);
+        ui_views_gone(p, 0);
+        ui_views_poll(p);
+        assert_eq!(ui_views_used(p), 0);
+    }
+}
+
+#[test]
+fn a_pool_is_ready_after_init() {
+    let _g = fresh();
+    assert_eq!(unsafe { vw_ready() }, 1);
+}
+
+#[test]
+fn a_second_init_frees_every_slot() {
+    let _g = fresh();
+    for i in 0..VIEWS {
+        assert_ne!(open(1, 0, i as c_int), 0, "slot {i}");
+    }
+    assert_eq!(unsafe { vw_used() }, VIEWS as u32);
+    unsafe { vw_reinit() };
+    assert_eq!(unsafe { vw_used() }, 0);
+    assert_ne!(open(1, 0, 0), 0, "a slot can be taken again");
 }

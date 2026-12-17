@@ -11,6 +11,8 @@ path = "src/lib.rs"
 [dependencies]
 # core/input's KeyCapture, the real owner that tests/c/views.c runs through src/key_capture.rs
 dkrt-input-keys = { path = "../../input/keys" }
+# the view pool of core/ui, the real owner that tests/c/views.c runs through src/views_pool.rs
+dkrt-ui-views = { path = "../views" }
 
 [build-dependencies]
 cc = "1"

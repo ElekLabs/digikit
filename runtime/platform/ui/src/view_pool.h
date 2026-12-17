@@ -15,7 +15,6 @@
 #include <dk/gen/keys.h>
 #include <dk/gen/log_kinds.h>
 #include "key_defer.h"
-#include "view_cookie.h"
 
 /* What the pool asks of the firmware. `fw` is passed back to each call. */
 typedef struct ui_view_fw {
@@ -40,10 +39,17 @@ typedef struct ui_view_fw {
     void (*key_unwind)(void *fw, uint32_t cookie, int call);
 } ui_view_fw;
 
-/* The pool's state is private to the pool's own files (view_slot.h): a caller holds a `ui_views` and passes it to the calls below. */
+/* The pool's state is private to its owner, the Rust crate `dkrt-ui-views` (runtime/platform/ui/views), whose functions these are: a caller holds a `ui_views` and passes it to the calls below. A pool that was never
+   initialised has no firmware table, and every call does nothing. */
 typedef struct ui_views ui_views;
 
+/* The one pool of the image (runtime/platform/ui/src/rs). */
+ui_views *ui_views_pool(void);
+
 void ui_views_init(ui_views *p, const ui_view_fw *fw, ui_defer *defer);
+
+/* 1 when `ui_views_init` has given the pool its firmware table. */
+int ui_views_ready(const ui_views *p);
 
 /* Open a view for `owner`. In a key callback (a press) the view is opened when the key is released: the handle is valid at once (`closed` runs if the push then
    fails, or if the handle is closed before the push) and the slot is taken. The handle (never 0), or 0 when the desc is wrong (no desc, no draw, unknown flags) or no slot is free or the firmware
@@ -68,7 +74,7 @@ void ui_views_draw(ui_views *p, uint32_t slot, const dk_canvas *c);
    so no key acts on the stock screen that the view covers. A taken key is claimed for the view (`key_claim`): its up and repeats come back through ui_views_route. */
 int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags);
 
-/* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (view_route.c). A cookie of a slot that is free or was reused is stale: the event is dropped with no
+/* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (views/src/view_pool/route.rs). A cookie of a slot that is free or was reused is stale: the event is dropped with no
    call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. */
 int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags);
 
@@ -77,7 +83,7 @@ int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags);
    an open view without a callback, so those turns pass on as they did before the callback existed. */
 int ui_views_encoder(ui_views *p, uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse);
 
-/* Firmware to pool: the view left the stack (view_unwind.c). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
+/* Firmware to pool: the view left the stack (views/src/view_pool/gone.rs). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
    (unless the owner is gone). */
 void ui_views_gone(ui_views *p, uint32_t slot);
 
@@ -87,7 +93,7 @@ void ui_views_poll(const ui_views *p);
 /* Views that are OPEN or CLOSING. */
 uint32_t ui_views_used(const ui_views *p);
 
-/* The logical key for a panel code, or DK_KEY_NONE for a code that has no name. Defined in panel_keys.c (the host test has its own). */
+/* The logical key for a panel code, or DK_KEY_NONE for a code that has no name. Defined in panel_keys.c (the host test has its own); the pool calls it. */
 dk_key ui_key_of_code(uint32_t code);
 
 #endif
