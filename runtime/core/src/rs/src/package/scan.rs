@@ -2,15 +2,18 @@
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
 //! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
+use crate::package::lifecycle::PlatformSet;
+use crate::package::loader::discover::{provided_names, CAND_MAX};
 use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkheader::{listing_of, Bytes};
+use dkheader::{listing_of, Bytes, HardNeeds};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
+use dkrt_lifecycle::{Api, PackageGraph, Refusal};
 use dkrt_sdk::*;
 
 /// The files under `modules/` as the store listed them, before the `.dkm` ones are picked.
@@ -165,12 +168,30 @@ fn same_path(a: &[u8; 64], b: &[u8; 64]) -> bool {
     true
 }
 
+/// Whether a hard need of a module is met by nothing (`SCAN_NEED_UNMET`): the planner's own check, `PackageGraph::check_needs`, over the services `providers` (the `.dks` files
+/// of the card, loaded or not, selected or not) and the capabilities `core` of the runtime and the image. Another refusal of the planner (a version) is not this flag's.
+fn needs_unmet(hard: &HardNeeds, providers: &[u32], core: &[Api]) -> bool {
+    matches!(
+        PackageGraph::check_needs(hard.services(), hard.platform(), providers, core),
+        Err(Refusal::Unmet { .. })
+    )
+}
+
 /// `dkrt_scan(out, max)`: the `.dkm` files under `modules/` in path order, at most `max` (and `SCAN_MAX`) into `out`; the count, or a negative code
 /// (`E_NOT_FOUND`: no store). A commit of an upload that ran during the list makes it start again inside the store (finding 43, "the menu's reader and
 /// a commit"); the header words read after belong to the same table or fail the load check. UI task.
 pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     init_once();
     let list = addr_of_mut!(LIST) as *mut DkrtStoreEntry;
+    // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
+    let mut names = [0u32; CAND_MAX];
+    let svc = store::list(b"services/\0".as_ptr(), list, CAND_MAX as u32);
+    if svc < 0 {
+        return svc;
+    }
+    let found = provided_names(core::slice::from_raw_parts(list, svc as usize), &mut names);
+    let providers = &names[..found];
+    let core = PlatformSet::read(&PLATFORM);
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
     if n < 0 {
         return n;
@@ -200,6 +221,9 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
             };
             if let Ok(listing) = listing_of(&mut f) {
                 fit::set_scan_listing(o, &listing);
+                if needs_unmet(&listing.hard_needs, providers, core.apis()) {
+                    o.flags |= SCAN_NEED_UNMET;
+                }
             }
         }
         count += 1;
@@ -303,3 +327,5 @@ pub unsafe extern "C" fn dkrt_fit(
 
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod unmet_tests;

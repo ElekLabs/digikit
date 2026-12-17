@@ -32,7 +32,7 @@ pub(crate) fn is_runtime_service(h: u32) -> bool {
 }
 
 /// The folder of the provider files in the store root, and the file extension.
-const DIR: &[u8] = b"services/";
+pub(crate) const DIR: &[u8] = b"services/";
 const EXT: &[u8] = b".dks";
 /// The name a port file provides (`PROVIDES`), and the folder and extension of its files.
 pub const PORT_NAME: &[u8] = b"port";
@@ -43,7 +43,7 @@ const STEM_MAX: usize = 50;
 pub const PATH_CAP: usize = DIR.len() + STEM_MAX + EXT.len();
 /// Most `.dks` files of the folder the search remembers. A folder with more `.dks` files sets `Found::truncated`; the files past the limit are not looked at. `truncated` is also
 /// set when every provider slot (`PROVIDER_MAX`) is taken and a need is left unsearched, or the port file has no slot: `find_providers` logs it (`E_PLAN_FIT`).
-const CAND_MAX: usize = 32;
+pub(crate) const CAND_MAX: usize = 32;
 /// Most service hashes the search keeps. Distinct non-runtime needs beyond the provider slots can never all be met; 4 times `PROVIDER_MAX` leaves room for
 /// needs of refused or unmatched services. A need past the limit sets `Found::truncated`.
 const WANT_MAX: usize = 4 * PROVIDER_MAX;
@@ -146,6 +146,24 @@ fn path_of(c: &DkrtStoreEntry) -> &[u8] {
         n += 1;
     }
     &c.path[..n]
+}
+
+/// The service a file of `services/` provides, as a boot finds it: the hash of its stem (`services/<stem>.dks`; `None` for another file). The one rule that names a provider
+/// file, the boot search and the menu's scan (`dkrt_scan`) both use.
+pub(crate) fn service_name(path: &[u8]) -> Option<u32> {
+    stem_of(path).map(name_hash_bytes)
+}
+
+/// The names of the services the candidates `cands` (a listing of `services/`) provide, into `out`; how many (at most `out.len()`).
+pub(crate) fn provided_names(cands: &[DkrtStoreEntry], out: &mut [u32]) -> usize {
+    let mut n = 0;
+    for c in cands {
+        if let (Some(h), true) = (service_name(path_of(c)), n < out.len()) {
+            out[n] = h;
+            n += 1;
+        }
+    }
+    n
 }
 
 /// The stem of `services/<stem>.dks`: None for another extension, a stem over `STEM_MAX` bytes or a file in a subfolder.
@@ -434,8 +452,7 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
         w += 1;
         let mut c = 0;
         while c < nc {
-            let hit = !out.c_used[c]
-                && matches!(stem_of(path_of(&out.cands[c])), Some(stem) if name_hash_bytes(stem) == h);
+            let hit = !out.c_used[c] && service_name(path_of(&out.cands[c])) == Some(h);
             if hit {
                 out.c_used[c] = true;
                 if read_provider(cards, c, out, 1, None) {

@@ -130,8 +130,8 @@ pub const HOST_DIR_READY_MAGIC: u32 = 0x52454459;
 pub const DIAG_MAGIC: u32 = 0x44494147;
 /// Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter).
 pub const STORE_LEASES: usize = 24;
-/// Entries of a dkrt_scan and rows of a dkrt_fit.
-pub const SCAN_MAX: usize = 32;
+/// Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all.
+pub const SCAN_MAX: usize = 128;
 /// Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader).
 pub const SCAN_CLAIMS: usize = 8;
 /// DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot).
@@ -144,6 +144,8 @@ pub const SCAN_LOADED: u32 = 4;
 pub const SCAN_LOADING: u32 = 8;
 /// DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it.
 pub const SCAN_TRACE: u32 = 16;
+/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set.
+pub const SCAN_NEED_UNMET: u32 = 32;
 /// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
 pub const SCAN_AUTHOR: usize = 16;
 /// Bytes of DkrtFitOut.line, with the NUL.
@@ -748,7 +750,7 @@ pub struct DkrtModuleHeader {
 const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims and the identity (version, kind, category, author) are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -837,7 +839,7 @@ pub struct DkrtFitOut {
     pub line: [u8; FIT_LINE],
     pub rows: [DkrtFitRow; SCAN_MAX],
 }
-const _: () = assert!(size_of::<DkrtFitOut>() == 3228, "DkrtFitOut size");
+const _: () = assert!(size_of::<DkrtFitOut>() == 12828, "DkrtFitOut size");
 const _: () = assert!(offset_of!(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 const _: () = assert!(offset_of!(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 const _: () = assert!(offset_of!(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");

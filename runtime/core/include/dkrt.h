@@ -135,8 +135,8 @@
 #define DKRT_DIAG_MAGIC 0x44494147u
 /* Store leases (dkrt_store_lease) that can be live at once, RAM only: a reboot clears them. The sample pool takes one per request and one per peak-window step (one at a time); its request count plus a reserve of 8 must fit (checked at compile time in the adapter). */
 #define DKRT_STORE_LEASES 24
-/* Entries of a dkrt_scan and rows of a dkrt_fit. */
-#define DKRT_SCAN_MAX 32
+/* Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all. */
+#define DKRT_SCAN_MAX 128
 /* Claims of one DkrtScan entry (the most a file may list: NEED_CLAIMS of dkheader). */
 #define DKRT_SCAN_CLAIMS 8
 /* DkrtScan.flags: the file's header does not refuse this runtime or device (a file that is not a .dkm or cannot be read passes: the runtime names the reason at boot). */
@@ -149,6 +149,8 @@
 #define DKRT_SCAN_LOADING 8
 /* DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it. */
 #define DKRT_SCAN_TRACE 16
+/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. */
+#define DKRT_SCAN_NEED_UNMET 32
 /* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
 #define DKRT_SCAN_AUTHOR 16
 /* Bytes of DkrtFitOut.line, with the NUL. */
@@ -575,7 +577,7 @@ typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims and the identity (version, kind, category, author) are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -810,7 +812,7 @@ _Static_assert(offsetof(DkrtFitRow, short_free) == 16, "DkrtFitRow.short_free");
 _Static_assert(offsetof(DkrtFitRow, reason) == 20, "DkrtFitRow.reason");
 _Static_assert(offsetof(DkrtFitRow, brief) == 60, "DkrtFitRow.brief");
 _Static_assert(offsetof(DkrtFitRow, mem) == 92, "DkrtFitRow.mem");
-_Static_assert(sizeof(DkrtFitOut) == 3228, "DkrtFitOut size");
+_Static_assert(sizeof(DkrtFitOut) == 12828, "DkrtFitOut size");
 _Static_assert(offsetof(DkrtFitOut, count) == 0, "DkrtFitOut.count");
 _Static_assert(offsetof(DkrtFitOut, line) == 4, "DkrtFitOut.line");
 _Static_assert(offsetof(DkrtFitOut, rows) == 28, "DkrtFitOut.rows");
