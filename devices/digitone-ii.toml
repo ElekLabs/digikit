@@ -297,6 +297,34 @@ list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
 
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list. **[D]** (the project-flow facts of the workbench, packages/workbench-core/src/data/device-facts/project-flow.toml, hold the same address).
+current_slot_byte = 0x405ce899
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). A VIEW_CHANGED to it ends the build **[D]**.
+help_bubble = 0x402008e8
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x401ec864
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Seen on the DN2 stack above the settings menu **[D]**.
+project_menu = 0x401ec718
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save): a stock menu, so the View sub-object of the stack. Seen on the DN2 stack above the PROJECT menu and after FUNC + SETTINGS **[D]**.
+project_list = 0x401ec284
+# NameView, the name editor of a project slot. Seen on the DN2 stack **[D]**.
+name_editor = 0x40206f78
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DN2 stack **[D]**.
+confirm = 0x4020671c
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DN2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x40207764
+# MessageWindow, the stock message. Seen on the DN2 stack in the ui-demo test **[D]**.
+message = 0x40206cd8
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself. Seen on the DN2 stack in the project test **[D]**.
+popup = 0x40207294
+# MultiChoiceWindow, the stock choice popup. Seen on the DN2 stack in the ui-demo test **[D]**.
+multi_choice = 0x40206df4
+# MachineListView, the machine chooser (SRC or SYN with FUNC). Class read from the DN2 firmware database (`fw.py class`, vtable + 8); not yet seen in a VIEW_CHANGED **[O]**.
+machine_list = 0x401df918
+
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
 [patch]

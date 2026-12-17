@@ -2,15 +2,20 @@
 
 Some checks need a real device, because the emulator cannot show them. Each section lists the steps for one change, what to look for, and what to send back if something fails. Run them in one hardware session at the end of a milestone. Read the hardware warning in [DEVELOPMENT.md](DEVELOPMENT.md) first.
 
-## Mantra, generative rests (Syntakt, at the end of M1)
+## Mantra, generative rests (Digitakt II, Digitone II, Syntakt)
 
-The device tests prove it on the Digitakt II and Digitone II emulations; the Syntakt has no SHARC audio in the emulator, so its sound is checked here. Load `digikit/mantra` with the sequencer, shortcuts and ui modules. Program track 1 with a trig on all 16 steps.
+The device tests prove the rested steps on the Digitakt II and Digitone II emulations. Not proven there: the workbench page against a device, and any sound on the Syntakt. Load `digikit/mantra` with the services it needs and open Mantra in the workbench's sidebar. Program track 1 with a trig on all 16 steps and play.
 
-1. In the Workbench set Track 1 to 1, Generator 1 Gravity, Density 1 to 4, Offset/map 1 to 0. The Syntakt's track length is not read from the firmware (`dk_sequencer_track_length` answers `E_NOT_FOUND` there), so mantra uses 16 steps: keep the track at 16 steps. Play: only steps 1, 5, 9 and 13 sound (from the second pass on).
-2. Raise density to 8, then 16: steps are added in the order of the map; map 1 (offbeat-led) starts on steps 3, 7, 11 and 15.
-3. Choose Spiral, density 4: four hits a pass, one hit moves from pass to pass.
-4. Hold [TRK] and press [PAGE]: the mantra page shows the mask in force; [NO] closes it.
-5. Unload the module (or set Track 1 to 0): all 16 steps sound again.
+1. **Gravity.** Turn track 1 on, choose Gravity, density 4. From the second pass on only steps 1, 5, 9 and 13 sound, and "Now" on the page shows the same.
+2. **An edit while it plays.** Drag density to 8, then 16: steps are added from the next pass on. The slider ends at the track's length.
+3. **Spiral,** density 4: four hits a pass, and one of them moves from pass to pass. The rows +1, +2 and so on come true as the passes go by.
+4. **Switch to Gravity and back:** each generator still has its own values.
+5. **Track length.** Give the track another length, 12 for example, then on the Digitakt II or Digitone II play only some of its pages. Every step that plays is shaped, and the pattern repeats at the length.
+6. **Turn the track off,** then unload the module: each time all its trigs sound again.
+7. **Saved.** Set two tracks, save the project, load another and come back: the page shows the right settings each time. Restart the device: they are still there.
+8. **On the device,** hold [TRK] and press [PAGE]: mantra's page lists the tracks it shapes, and [NO] closes it. Do not turn the encoders while it is open: until the view step of docs/plans/shortcuts.md is in, a turn can reach the screen underneath.
+
+If something is wrong, send the device, the step, a screenshot of the page and the workbench's log.
 
 ## Sequencer, shortcuts and track-solo (#1069)
 

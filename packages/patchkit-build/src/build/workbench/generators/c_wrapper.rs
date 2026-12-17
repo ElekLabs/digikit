@@ -1,8 +1,9 @@
 //! `<name>_generator.c`: the one unique wrapper of a generator. It compiles the author's `generate.c` inside its own file, under another name for `generate`
 //! (so two generators never share a symbol, nor their static helpers), and exports `<name>_generator`, which takes the values as a plain array,
-//! clamps each to the declared range and fills the typed struct.
+//! clamps each to the declared range (a `max = "length"` value to the length of the track in the inputs) and fills the typed struct.
 
 use super::generator::Generator;
+use super::param::{Max, ParamKind};
 use std::fmt::Write as _;
 
 /// The file name of the wrapper of `generator`.
@@ -20,16 +21,18 @@ pub(super) fn render(generator: &Generator) -> String {
     );
     for (i, param) in generator.params().iter().enumerate() {
         let (min, max) = param.range();
-        let cast = match param.kind() {
-            super::param::ParamKind::Value { .. } => "",
-            super::param::ParamKind::Choice { .. } => "(uint32_t)",
+        let (cast, top) = match param.kind() {
+            ParamKind::Value {
+                max: Max::Length, ..
+            } => ("", "(int32_t)in->length".to_string()),
+            ParamKind::Value { .. } => ("", super::text::c_int(max)),
+            ParamKind::Choice { .. } => ("(uint32_t)", super::text::c_int(max)),
         };
         writeln!(
             &mut out,
-            "    p.{} = {cast}dk_generator_clamp(values[{i}], {}, {});",
+            "    p.{} = {cast}dk_generator_clamp(values[{i}], {}, {top});",
             param.name(),
             super::text::c_int(min),
-            super::text::c_int(max)
         )
         .unwrap();
     }

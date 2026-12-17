@@ -108,6 +108,13 @@ node_view_off = 8
 # type of the row the cursor is on (0x1cc, written by stock_select 0x4002f2ae), the type when the list opened (0x1b4: the confirm bar shows while they differ), the track (0x200).
 # Keys by name of the key table: the key handler vfunc_2 (0x4002fdf0) steps by -1 on key id 14 and +1 on 15 (wire codes 40 UP and 30 DOWN through the decoder table 0x401d7a48), commits on id 12
 # (YES, finding 153) and reverts on 13 (NO). How the list opens (`open_key` pressed with `open_held` down, on the selected track) is **[O]**: the same gesture as the other devices' SRC page.
+# The named views of this device (`[ui.views]`, see devices/digitone-ii.toml); the machine list is `[ui.machine_list]` below. Classes read from the 1.42 firmware database (`fw.py sql` on the vtables); sound_menu and confirm were then seen in the Syntakt tests **[D]**.
+[ui.views]
+# SoundMenuView, the SOUND menu (FUNC + SOUND): the View sub-object of the menu (vtable with offset_to_top -56, like the other stock menus). Seen as the class of a VIEW_CHANGED in the peer-store-sample test on Syntakt **[D]**.
+sound_menu = 0x401d28a8
+# ConfirmWindow, a YES/NO question (CLEAR TRACK SOUND?). The peer-store-sample test waits for it on Syntakt **[D]**.
+confirm = 0x40240cb4
+
 [ui.machine_list]
 vptr = 0x401c7760
 type_off = 0x1cc

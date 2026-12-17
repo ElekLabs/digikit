@@ -1,7 +1,7 @@
 //! `workbench/gen/generators.ts`: the generators of a module as the workbench page reads them: name, label, description and parameters.
 
 use super::generator::Generator;
-use super::param::ParamKind;
+use super::param::{Max, ParamKind};
 use crate::build::workbench::ts_schema::quote;
 use std::fmt::Write as _;
 
@@ -24,12 +24,18 @@ pub(super) fn render(generators: &[Generator]) -> String {
                 format!("label: {}", quote(p.label())),
             ];
             match p.kind() {
-                ParamKind::Value { min, max, default } => fields.extend([
-                    "kind: 'value'".to_string(),
-                    format!("min: {min}"),
-                    format!("max: {max}"),
-                    format!("default: {default}"),
-                ]),
+                ParamKind::Value { min, max, default } => {
+                    fields.extend([
+                        "kind: 'value'".to_string(),
+                        format!("min: {min}"),
+                        format!("max: {}", p.range().1),
+                    ]);
+                    // the field is there only for a number whose largest value is the track's length
+                    if *max == Max::Length {
+                        fields.push("maxIsLength: true".to_string());
+                    }
+                    fields.push(format!("default: {default}"));
+                }
                 ParamKind::Choice { labels, default } => {
                     let texts: Vec<String> = labels.iter().map(|l| quote(l.text())).collect();
                     fields.extend([

@@ -1,4 +1,5 @@
-/* mantra_page: the device page of digikit/mantra, opened by its shortcut: for each driven track the generator, its density and the step mask in force. NO closes it. */
+/* mantra_page: the device page of digikit/mantra, opened by its shortcut. For each driven track it shows the
+ * generator, its first value and the step mask in force. NO closes it. */
 #ifndef MANTRA_PAGE_H
 #define MANTRA_PAGE_H
 #include <dk/core/module.h>

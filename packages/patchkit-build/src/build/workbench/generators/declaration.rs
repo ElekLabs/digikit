@@ -19,7 +19,8 @@ pub(super) struct RawParam {
     pub(super) label: String,
     pub(super) kind: RawKind,
     pub(super) min: Option<i32>,
-    pub(super) max: Option<i32>,
+    /// A number, or the word `length` (the track's length).
+    pub(super) max: Option<toml::Value>,
     pub(super) choices: Option<Vec<String>>,
     pub(super) default: Option<toml::Value>,
 }

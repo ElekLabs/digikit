@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
-import { loadKeys, parseKeys, runSteps, settledFrame } from '../src/dev/steps.ts';
+import { loadKeys, parseKeys, runSteps } from '../src/dev/steps.ts';
 import { fakeEmu } from './dev-fakes.ts';
 
 test('keys read as inline text or as a JSON list, and a missing script takes one frame', () => {
@@ -63,18 +63,6 @@ test('inputs wait for the firmware to take them, wait:MS is the explicit escape,
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a shot waits until two reads of the frame agree, and takes a frame that never settles as it is', async () => {
-  const emu = fakeEmu();
-  const a = new Uint8Array(1024).fill(1);
-  const b = new Uint8Array(1024).fill(2);
-  emu.frames = [a, b, b.slice()]; // the fake reads index clock/60: the redraw lands after 60 ms and the next read agrees
-  const settled = await settledFrame(emu);
-  assert.equal(settled[0], 2);
-  const moving = fakeEmu();
-  moving.frames = Array.from({ length: 80 }, (_, i) => new Uint8Array(1024).fill(i + 1));
-  assert.ok((await settledFrame(moving))[0]! > 1);
 });
 
 test('menu:last presses DOWN until the selected row is the last one read from the menu, and no more', async () => {

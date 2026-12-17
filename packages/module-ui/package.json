@@ -10,7 +10,7 @@
     "./testing": "./testing/handlers-for.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p ui/tsconfig.json"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",

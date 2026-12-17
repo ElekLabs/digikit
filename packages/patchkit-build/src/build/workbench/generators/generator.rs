@@ -1,14 +1,12 @@
 //! One generator, checked: its name, label and description, and up to four parameters. Every error names the file.
 
 use super::declaration::RawGenerator;
+use super::limits::{DESCRIPTION_MAX_BYTES, LABEL_MAX_BYTES, PARAMS_MAX};
 use super::param::{Param, ParamKind};
 use super::text;
 use crate::build::module_files::ModuleFiles;
 use crate::error::*;
 use std::collections::HashSet;
-
-/// The most parameters a generator has: the table passes the values as an array of this many numbers.
-pub(super) const MAX_PARAMS: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Generator {
@@ -51,11 +49,11 @@ impl Generator {
                 raw.name
             ));
         }
-        text::plain("label", &raw.label, text::LABEL_MAX_BYTES)?;
-        text::plain("description", &raw.description, text::DESCRIPTION_MAX_BYTES)?;
-        if raw.param.len() > MAX_PARAMS {
+        text::plain("label", &raw.label, LABEL_MAX_BYTES)?;
+        text::plain("description", &raw.description, DESCRIPTION_MAX_BYTES)?;
+        if raw.param.len() > PARAMS_MAX {
             return Err(err!(
-                "{} params: a generator has at most {MAX_PARAMS}",
+                "{} params: a generator has at most {PARAMS_MAX}",
                 raw.param.len()
             ));
         }

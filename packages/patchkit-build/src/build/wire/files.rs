@@ -1,6 +1,6 @@
 //! The committed files a module's query schema generates beside its page (`workbench/gen/`): the protobuf-es code
 //! (`<name>_pb.js`, `<name>_pb.d.ts`, made by packages/wire's generator from patchkit's descriptor set; no protoc or buf) and
-//! `<name>.methods`, the method names in order. Methods are only appended: the number a call carries is the method's position.
+//! `<name>.methods`, the method names in order, and `workbench_queries.h`, the C structs of the messages (the handlers' host tests include it). Methods are only appended: the number a call carries is the method's position.
 
 use super::queries::Queries;
 use crate::build::toolchain::TempDir;
@@ -52,6 +52,7 @@ impl WireFiles {
         }
         let methods = queries.methods();
         let methods_path = gen_dir.join(format!("{name}.methods"));
+        files.push((gen_dir.join(super::HEADER), queries.header().to_string()));
         files.push((
             methods_path.clone(),
             methods.iter().map(|m| format!("{m}\n")).collect(),

@@ -1,5 +1,6 @@
 use super::*;
 use crate::build::module_files::MapFiles;
+use crate::build::workbench::generators::param::Max;
 use std::collections::BTreeMap;
 
 const HEAD: &str = "name = \"g\"\nlabel = \"G\"\ndescription = \"A generator.\"\n";
@@ -110,8 +111,8 @@ fn a_choice_needs_labels_and_a_default_among_them() {
     let choice = |choices: &str, default: &str| {
         format!("[[param]]\nname = \"m\"\nlabel = \"L\"\nkind = \"choice\"\n{choices}{default}\n")
     };
-    assert!(error(&choice("choices = []\n", "default = \"x\"")).contains("1 to 32 labels"));
-    assert!(error(&choice("", "default = \"x\"")).contains("1 to 32 labels"));
+    assert!(error(&choice("choices = []\n", "default = \"x\"")).contains("1 to 16 labels"));
+    assert!(error(&choice("", "default = \"x\"")).contains("1 to 16 labels"));
     assert!(
         error(&choice("choices = [\"a\", \"a\"]\n", "default = \"a\""))
             .contains("duplicate choice")
@@ -194,4 +195,77 @@ fn a_missing_file_is_named_in_the_error() {
         .unwrap_err()
         .to_string();
     assert!(e.starts_with("generators/g/generator.toml: "), "{e}");
+}
+
+#[test]
+fn a_number_may_follow_the_length_of_the_track() {
+    let length = |fields: &str| {
+        format!("[[param]]\nname = \"v\"\nlabel = \"L\"\nkind = \"value\"\n{fields}\n")
+    };
+    let g = parse(&length("min = 0\nmax = \"length\"\ndefault = 4")).unwrap();
+    assert_eq!(
+        g.params()[0].kind(),
+        &ParamKind::Value {
+            min: 0,
+            max: Max::Length,
+            default: 4
+        }
+    );
+    // what the device stores a value within: up to the longest track
+    assert_eq!(g.params()[0].range(), (0, 128));
+    assert!(parse(&length("min = 1\nmax = \"length\"\ndefault = 128")).is_ok());
+    let e = error(&length("min = 0\nmax = \"length\"\ndefault = 129"));
+    assert!(
+        e.contains("default 129 is outside 0 to 128, the longest track"),
+        "{e}"
+    );
+    let e = error(&length("min = 2\nmax = \"length\"\ndefault = 4"));
+    assert!(
+        e.contains("min 2 must be 0 or 1 when max is \"length\""),
+        "{e}"
+    );
+    let e = error(&length("min = 0\nmax = \"width\"\ndefault = 4"));
+    assert!(e.contains("max must be a number or \"length\""), "{e}");
+    let e = error(&length("min = 0\nmax = 1.5\ndefault = 0"));
+    assert!(e.contains("max must be a number or \"length\""), "{e}");
+}
+
+#[test]
+fn what_a_query_cannot_carry_is_refused_naming_the_entry() {
+    let choices = |n: usize| {
+        let labels: Vec<String> = (0..n).map(|i| format!("\"c{i}\"")).collect();
+        format!(
+            "[[param]]\nname = \"m\"\nlabel = \"L\"\nkind = \"choice\"\nchoices = [{}]\ndefault = \"c0\"\n",
+            labels.join(", ")
+        )
+    };
+    assert!(parse(&choices(16)).is_ok());
+    let e = error(&choices(17));
+    assert!(
+        e.contains("param \"m\"") && e.contains("1 to 16 labels"),
+        "{e}"
+    );
+    let long = format!(
+        "[[param]]\nname = \"m\"\nlabel = \"L\"\nkind = \"choice\"\nchoices = [\"{}\"]\ndefault = \"{0}\"\n",
+        "x".repeat(25)
+    );
+    let e = error(&long);
+    assert!(e.contains("param \"m\"") && e.contains("1 to 24"), "{e}");
+    let wide = |name: &str, label: &str| {
+        format!(
+            "[[param]]\nname = \"{name}\"\nlabel = \"{label}\"\nkind = \"value\"\nmin = 0\nmax = 8\ndefault = 4\n"
+        )
+    };
+    assert!(parse(&wide(&"n".repeat(24), &"l".repeat(24))).is_ok());
+    assert!(error(&wide(&"n".repeat(25), "L")).contains("name"));
+    let e = error(&wide("n", &"l".repeat(25)));
+    assert!(e.contains("param \"n\"") && e.contains("label"), "{e}");
+    let text = |description: &str| {
+        format!("name = \"g\"\nlabel = \"G\"\ndescription = \"{description}\"\n")
+    };
+    assert!(Generator::parse(&text(&"d".repeat(96)), "g").is_ok());
+    let e = Generator::parse(&text(&"d".repeat(97)), "g")
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("description") && e.contains("1 to 96"), "{e}");
 }

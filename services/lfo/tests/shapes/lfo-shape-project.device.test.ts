@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
-import { REDRAW, stableFrameHash } from '@digi/regression/runtime/panel-waits.ts';
+import { REDRAW, stableFrameHash, waitPagePopupClosed } from '@digi/regression/runtime/panel-waits.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-kit.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import { servicePath } from '@digi/regression/runtime/service-files.ts';
@@ -28,6 +28,8 @@ cardRigs(
     const modPage = async (rig: LfoRig, dest: number, label: string) => {
       await rig.open();
       await rig.freeze(dest);
+      // the title bar shows the page popup (MOD 1/3) after the key and the project name after it: both frames are taken with the popup closed
+      await waitPagePopupClosed(rig.rt, rig.pageKeyAt);
       const hash = await stableFrameHash(rig.rt);
       console.info(`MOD page screen (${label}): ${await captureRemoteOled(rig.rt.session, `lfo-mod-${label}`)}`);
       return hash;
@@ -66,10 +68,9 @@ cardRigs(
       console.info(`ERR page screen: ${await captureRemoteOled(rt2.session, 'lfo-err-page')}`);
 
       // the value survives a save and a load of the project
+      // the panel flows leave the main screen as they found it (the MOD page stays), so the rig keeps its page
       await savePanelProject(rt2);
-      rig2.closed();
       await loadPanelProject(rt2);
-      rig2.closed();
       expect(await rig2.word(KNOB_WORD.WAVE), 'the number survives save and load').toBe(FIRST_SHAPE << 8);
       expect(await modPage(rig2, dest2, 'err-after'), 'the page is the same after the load').toBe(err);
       await rt2.session.expectNoFault('project with a shape number, no lfo.dks');
