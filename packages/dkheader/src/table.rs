@@ -43,7 +43,7 @@
 //! - `PAYLOADS` (16): u32 service name hash (the owner, a hard need of the module), u16 local kind, u16 reserved (0), u32 offset in the file, u32 bytes. A
 //!   body the file carries for a service to install (`Payloads` part): the core checks the bounds and the owner, never reads the body.
 //! - `LABELS` (8): u32 pool name hash, 4 ASCII characters (space to tilde): the short text the menu shows for a pool of the file's service.
-//! - `IDENTITY` (20, one item): what a content module is (type, category, author); see `identity.rs`. Only a module (role 0) carries it.
+//! - `IDENTITY` (tag 21; 20 bytes, one item): what a content module is (type, category, author); see `identity.rs`. Only a module (role 0) carries it.
 //! - `ACTIONS` (44) and `KEY_BINDINGS` (12): the actions of a content module and their default keys; see `shortcuts_table.rs`. Only a module (role 0) carries them.
 //!
 //! The packer always writes a table (a module that needs and keeps nothing has the 8-byte head). A file with no table or another magic is refused with `E_CONTRACT`.

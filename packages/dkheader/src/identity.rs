@@ -1,7 +1,7 @@
 //! The `IDENTITY` entry: what a content module is, written by `patchkit pack` from the `[module]` table of its `module.toml`, so the DIGIKIT menu and the host tools
 //! read it from the header without loading the module. The module's version is not repeated here: the file header holds it (`H_VERSION`).
 //!
-//! `IDENTITY` (20 bytes, one item): u8 type ([`module_type`], the contract of the module), u8 category ([`category`], the display group), u16 0, 16 bytes author (printable
+//! `IDENTITY` (tag 21; 20 bytes, one item): u8 type ([`module_type`], the contract of the module), u8 category ([`category`], the display group), u16 0, 16 bytes author (printable
 //! ASCII, NUL padded, at least one character and the NUL: `MODULE_AUTHOR_BYTES`). Only a module (role 0) carries it.
 //!
 //! A file packed before this entry has none; [`Identity::inferred`] gives it the identity its claims suggest. That fallback is the one place of the inference and is removed
