@@ -15,6 +15,8 @@ const SC_PATH_LISTS = [
   'tools/nx/fixed-waits.baseline.json',
   'config/lint-warnings-baseline.json',
   'tools/lint/rules/device-wait-ends-on-state.yml',
+  'tools/lint/rules/rust-test-starts-no-process.yml',
+  'tools/lint/rules/test-starts-no-process.yml',
 ];
 // Generated lockfiles list every workspace package by path (generated file).
 const SC_GENERATED = ['pnpm-lock.yaml'];
