@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HOST_COUNT, HOST_DIR_BYTES, HOST_DIR_MAGIC, HOST_DIR_READY, HOST_ID } from '@digi/dk-session';
-import { readTables } from './coverage-recorder.ts';
+import { planOfImage, readTables } from './coverage-recorder.ts';
 
 const DIR_AT = 0x4000_0400;
 const INDEX_AT = 0x4000_0000;
@@ -42,5 +45,24 @@ describe('coverage tables of a loaded runtime', () => {
       'dyndsp_info',
       'DKRT_PROVIDERS',
     ]);
+  });
+});
+
+describe('the plan of a recorded image', () => {
+  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cov-plan-'));
+  const plan = (sha: string) => JSON.stringify({ output: { syx_sha256: sha } });
+
+  it('is the plan file of the run directory whose output is the image', () => {
+    const d = dir();
+    fs.writeFileSync(path.join(d, 'a.plan.json'), plan('aaaa'));
+    fs.writeFileSync(path.join(d, 'b.plan.json'), plan('bbbb'));
+    fs.writeFileSync(path.join(d, 'torn.plan.json'), '{');
+    expect(planOfImage(d, 'bbbb')).toBe(path.join(d, 'b.plan.json'));
+    expect(planOfImage(d, 'cccc')).toBeUndefined();
+  });
+
+  it('is absent when the run directory is gone', () => {
+    expect(planOfImage(path.join(os.tmpdir(), 'cov-plan-none'), 'aaaa')).toBeUndefined();
+    expect(planOfImage(undefined, 'aaaa')).toBeUndefined();
   });
 });

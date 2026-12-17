@@ -32,6 +32,17 @@ export function hitLines(table: LinesFile, offsets: readonly number[]): LineSets
   return out;
 }
 
+/** How many of `offsets` (sorted, module-relative) lie in a range of the table: the instructions that got a line. */
+export function placedCount(table: LinesFile, offsets: readonly number[]): number {
+  let n = 0;
+  let r = 0;
+  for (const at of offsets) {
+    while (r < table.ranges.length && table.ranges[r]![1] <= at) r++;
+    if (r < table.ranges.length && table.ranges[r]![0] <= at) n++;
+  }
+  return n;
+}
+
 /** The file and line of the code at `offset`, or undefined where the table has none. */
 export function lineAt(table: LinesFile, offset: number): { file: string; line: number } | undefined {
   let lo = 0;
