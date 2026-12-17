@@ -25,7 +25,7 @@ red lit only in the current image) appear beside it when the story differs from 
 
 ### Sections
 
-The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, empty until the demo fixtures give it flows). Nothing is listed by hand; `cli/components.mjs` derives them from the tree
+The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
 (and `tools/nx/check-stories.mjs` reads the same discovery):
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
@@ -44,6 +44,11 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
 `stories:check` is the `test-host` target of `@digi/dkstories`, so `mise run test:changed` and the gate run it when a story, an SDK header, the
 renderer, the design root or the machines canvas changes.
+
+## Manifest
+
+`mise run stories` and the checks read the renderer's own list; the SDK docs read the stories' facts as data: `node packages/dkstories/cli/stories.mjs manifest` (the `manifest` Nx target) writes `dist/stories/manifest.json` (`STORIES_MANIFEST` in
+`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices, and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
 
 ## Reference canvas
 

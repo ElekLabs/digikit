@@ -1,7 +1,6 @@
 // Check (a command of `patchkit:repo-check`): every public component of the SDK has one contract story (widgets and components) and one showcase story (also the layout tier), every story has a
 // caption, and the generated font data files are current.
 // The components are read from the headers (each sdk/include/dk/ui/{widgets,components}/<name>.h); a contract story is marked in its declaration in sdk/stories/**/*.c.
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +10,7 @@ import {
   discoverComponents,
   storySources,
 } from '../../packages/dkstories/cli/components.mjs';
+import { fontFilesOf, nodeSource } from '../../packages/dkglyph/src/index.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const problems = [];
@@ -129,9 +129,7 @@ for (const id of used)
     );
 
 const fontDir = 'sdk/include/dk/ui/metrics';
-const fresh = JSON.parse(
-  execFileSync('node', ['packages/dkglyph/cli/glyphs.mjs', 'font', 'files'], { cwd: repo, encoding: 'utf8' }),
-);
+const fresh = await fontFilesOf(nodeSource, join(repo, 'sdk/design'));
 for (const [file, text] of Object.entries(fresh))
   if (!existsSync(join(repo, fontDir, file)) || text !== readFileSync(join(repo, fontDir, file), 'utf8'))
     problems.push(`${fontDir}/${file} is stale: run mise run glyphs:font`);
