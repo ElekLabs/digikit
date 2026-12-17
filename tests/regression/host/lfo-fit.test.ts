@@ -12,6 +12,7 @@ import {
   PAIR_MARGIN,
   RAMP_SAMPLES,
   SINE_OK,
+  samplesOfSeries,
   type Sample,
 } from '../../../services/lfo/tests/shapes/lfo-fit.ts';
 
@@ -83,3 +84,17 @@ test.each(Object.keys(SHAPES))(
     expect(closest, `closest wrong shape (excluding TRI against SINE); worst own error ${worst}`).toBeGreaterThan(BAD);
   },
 );
+
+test('a series read inside the emulator keeps the 12 ms spacing and the halfword of the frame', () => {
+  const gap = 12 * 132_000;
+  const series = Array.from({ length: 4 }, (_, n) => ({
+    at: 5_000_000 + n * gap,
+    values: [0x1234_0000 + n * 0x100 + 7],
+  }));
+  const high = samplesOfSeries(series, 0x1000, 132_000);
+  const low = samplesOfSeries(series, 0x1002, 132_000);
+  expect(high.map((s) => s.v)).toEqual([0x1234, 0x1234, 0x1234, 0x1234]);
+  expect(low.map((s) => s.v)).toEqual([0x0007, 0x0107, 0x0207, 0x0307]);
+  expect(high.map((s, n) => s.t - high[0]!.t - 12 * n)).toEqual([0, 0, 0, 0]);
+  expect(() => samplesOfSeries([{ at: 0, values: [null] }], 0x1000, 132_000)).toThrow(/unmapped/);
+});

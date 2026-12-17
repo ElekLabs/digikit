@@ -104,6 +104,7 @@ impl Engine {
                 JobKind::Until(Until::Elapsed(n)) => runtime.instructions_until(*n),
                 JobKind::Until(Until::Icount(n)) => n.saturating_sub(icount),
                 JobKind::Until(Until::Frames(_)) => budget,
+                JobKind::Sample(sampler) => runtime.instructions_until(sampler.next_at()),
                 JobKind::Boot { limit, .. } => limit.saturating_sub(icount),
                 JobKind::Checkpoint(job) => job.budget(icount),
             });
