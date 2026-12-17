@@ -78,6 +78,7 @@ export const LOG_KIND = {
   PARAM_REFUSED: 77,
   PEAK_JOB: 78,
   JOB_NO_EXECUTOR: 79,
+  RESTART_SETTLED: 80,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -158,6 +159,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   77: ['PARAM_REFUSED', ['call', 'status', 'track', 'word', 'value']],
   78: ['PEAK_JOB', ['kind', 'status', 'entry', 'columns', 'cursor']],
   79: ['JOB_NO_EXECUTOR', ['executor', '-', '-', '-', '-']],
+  80: ['RESTART_SETTLED', ['outcome', 'reason', 'seq', 'version', 'rsr']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

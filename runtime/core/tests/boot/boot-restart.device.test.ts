@@ -11,11 +11,16 @@ import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { RING_SYMBOLS, ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
+import { settingsMailbox } from '@digi/regression/runtime/settings-mailbox.ts';
 
 /**
  * Select, restart, boot (the `restart` part of the Python boot proof `pk_dkrt_boot`). A card with an empty selection boots with no module.
  * The mailbox SELECT writes both record copies at seq 2. The mailbox restart (`dkrt_restart`) and the emulator's soft reset boot the same
  * card again: the module loads and claims its DSP voice rows. Selecting nothing and restarting frees the rows (full tier).
+ *
+ * The restart note (`dk/restart`, docs/design/digikit-store.md "The restart note"): the boot after the restart settles it as `RESTART_SETTLED` outcome 1 (the reset worked: RSR shows a software reset); a power-on
+ * start that finds a note left open settles it as outcome 2 at warn level. The register values are the emulator's model (`machine::board::RSR_*`); only a device shows the chip's own.
  *
  * DSP 'link': the claimed rows are read from the ColdFire capacity ledger (`machines.voice_rows`), and a module's DSP part is acknowledged
  * by the link responder; no DSP state is asserted.
@@ -26,6 +31,14 @@ const MODULES = { dt2: ['test/sine'], dn2: ['test/dyn-dn2', 'test/sine'], st: []
 const VOICES = { dt2: 1, dn2: 2, st: 0 } as const;
 /** The stable period of the proof's records (DSP blocks): short, so the UI loop clears the boot counter within the settle time. */
 const STABLE_BLOCKS = 300;
+/** `RESTART_SETTLED` outcomes, `RCM.RSR` values and the mailbox restart's reason (`restart_note.rs`). */
+const WORKED = 1;
+const NEVER_CAME_BACK = 2;
+const RSR_SOFT = 0x20;
+const RSR_POWER_ON = 0x08;
+const REASON_MAILBOX = 3;
+const NOTE_MAGIC = 0x5253_5431;
+const L_WARN = 1;
 /** Failure bound, in emulated ms, of the wait for the new boot's first UI-loop pass (the wait ends when `ui_reached` is 1; the stable period of 300 DSP blocks is about 0.9 s). */
 const UI_WITHIN_MS = 10_000;
 
@@ -34,7 +47,7 @@ cardRigs(
   {
     dsp: 'link',
     roots: RT,
-    symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'],
+    symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info', ...RING_SYMBOLS],
   },
   (h) => {
     test(
@@ -100,6 +113,12 @@ cardRigs(
         expect(b1, `the next boot loads it (results ${b1.results.join(',')})`).toMatchObject({
           loaded: mods.length,
         });
+        const settled = await ringEvents(session, h.plan, 'RESTART_SETTLED');
+        expect(
+          settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], rsr: e.args[4] })),
+          'the restart left a note and this boot settled it: it came back (a software reset), asked by the mailbox, from the record of the boot before (seq 1)',
+        ).toEqual([{ outcome: WORKED, reason: REASON_MAILBOX, seq: 1, rsr: RSR_SOFT }]);
+        expect((settled[0]!.flags >> 1) & 7, 'at info level').not.toBe(L_WARN);
         expect(b1.seq, 'and starts from the record the selection write left').toBe(4);
         expect(b1.results, 'every module result is 0').toEqual(Array(mods.length).fill(0));
         // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
@@ -127,5 +146,28 @@ cardRigs(
         }
       },
     );
+
+    test('a power-on start that finds an open note warns that the restart never came back', async () => {
+      const rt = await h.boot(await h.card({ modules: [], selection: [], stableBlocks: STABLE_BLOCKS }));
+      const { session } = rt;
+      await h.ready();
+      expect(await ringEvents(session, h.plan, 'RESTART_SETTLED'), 'a cold start with no note logs nothing').toEqual([]);
+      // a restart that never came back leaves exactly this on the card: the note, written, and no software reset after it
+      const note = Buffer.alloc(16);
+      [NOTE_MAGIC, 3, 41, 0x0001_0203].forEach((w, i) => note.writeUInt32BE(w, 4 * i));
+      const mb = settingsMailbox(session, h.plan);
+      expect(await mb.put('dk/restart', note), 'the note is put').toBe(0);
+      expect(await mb.flush(), 'and written to the card').toBe(0);
+      const left = await h.after('open-note');
+      const rt2 = await h.boot(left);
+      await h.ready();
+      const settled = await ringEvents(rt2.session, h.plan, 'RESTART_SETTLED');
+      expect(
+        settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], version: e.args[3], rsr: e.args[4] })),
+        'the power-on boot reports the restart that never came back, with its reason, record seq and runtime version',
+      ).toEqual([{ outcome: NEVER_CAME_BACK, reason: 3, seq: 41, version: 0x0001_0203, rsr: RSR_POWER_ON }]);
+      expect((settled[0]!.flags >> 1) & 7, 'at warn level').toBe(L_WARN);
+      expect(await settingsMailbox(rt2.session, h.plan).get('dk/restart'), 'and the note is settled').toEqual([-68, Buffer.alloc(0)]);
+    });
   },
 );

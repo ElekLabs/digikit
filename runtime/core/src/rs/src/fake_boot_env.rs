@@ -110,6 +110,9 @@ impl BootEnv for FakeBootEnv<'_> {
     unsafe fn settings_load(&self) {
         self.note("settings");
     }
+    unsafe fn settle_restart(&self) {
+        self.note("restart");
+    }
     unsafe fn keep_probe(&self) {
         self.note("probe");
     }

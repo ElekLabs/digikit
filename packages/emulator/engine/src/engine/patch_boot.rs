@@ -499,6 +499,7 @@ impl Engine {
             cold_state,
             dsp_patch: boot_patch,
             relax_fs_check: reset_overlay.is_some() || relax_env,
+            after_soft_reset: reset_overlay.is_some(),
             reset_out: Some(reset_out.clone()),
             keep_ram,
         };

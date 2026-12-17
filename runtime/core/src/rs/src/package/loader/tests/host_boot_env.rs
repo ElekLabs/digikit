@@ -51,6 +51,7 @@ impl BootEnv for HostBootEnv {
     unsafe fn abandon_package(&self) {}
     /// The host has no settings store (`FakeStorage` models the files, not the record).
     unsafe fn settings_load(&self) {}
+    unsafe fn settle_restart(&self) {}
     /// The keep area is firmware RAM at a raw address.
     unsafe fn keep_probe(&self) {}
     unsafe fn crash_at_boot(&self) -> bool {

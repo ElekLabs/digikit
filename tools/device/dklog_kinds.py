@@ -92,6 +92,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     77: ("PARAM_REFUSED", ("call", "status", "track", "word", "value")),
     78: ("PEAK_JOB", ("kind", "status", "entry", "columns", "cursor")),
     79: ("JOB_NO_EXECUTOR", ("executor", "-", "-", "-", "-")),
+    80: ("RESTART_SETTLED", ("outcome", "reason", "seq", "version", "rsr")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

@@ -802,3 +802,15 @@ pub unsafe fn midi_send(len: u32, msg: *const u8, port: u32) {
 }
 
 pub use dkrt_abi::mem::{cstr_eq, cstr_len, rd32, wr32};
+
+impl crate::restart_note::ResetStatus for RealPlatform {
+    #[cfg(not(test))]
+    fn reset_status(&self) -> Option<u8> {
+        // MCF5441x RCM.RSR (finding 36): the register sits in the peripheral window of every device
+        Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
+    }
+    #[cfg(test)]
+    fn reset_status(&self) -> Option<u8> {
+        None
+    }
+}

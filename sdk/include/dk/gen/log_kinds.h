@@ -83,6 +83,7 @@ enum {
     DK_LOG_PARAM_REFUSED = 77,
     DK_LOG_PEAK_JOB = 78,
     DK_LOG_JOB_NO_EXECUTOR = 79,
+    DK_LOG_RESTART_SETTLED = 80,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */
