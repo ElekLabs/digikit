@@ -6,8 +6,8 @@ import { grid } from '@digi/regression/runtime/glyph-screen.ts';
 // What the playhead tests of the wave page share (dt2 and dn2: wave-playhead.device.test.ts, st: syntakt/wave-playhead.device.test.ts). The firmware shows what the page does with the voice's
 // position (the page is drawn by the machines service over the firmware's view, the voice runs on the SHARC or the peer CPU), so the tests press a real TRIG and read the screen.
 
-/** The wave page's plot on the screen: 95 columns by 31 rows from canvas row 6, the wide canvas starts at global x 17. */
-export const PLOT = { x: 17, y: 6, w: 95, h: 31 } as const;
+/** The wave page's plot on the screen: 95 columns by 31 rows from canvas row 6; the wide canvas starts at global x 17 and y 12 (below the title bar). */
+export const PLOT = { x: 17, y: 18, w: 95, h: 31 } as const;
 /** A sample of this many seconds (mono, 44.1 kHz, one tone) so a note lasts long enough to see the line move. */
 export const NOTE_SECONDS = 3;
 
@@ -76,14 +76,15 @@ async function observePlayhead(
 ) {
   const read = () => grid(session);
   const same = (a: boolean[][], b: boolean[][]) => changedColumns(a, b).length === 0;
-  // the peaks load first: the plot is quiet when it shows the waveform (a tone has lit rows well off the zero line in the middle columns) and two readings in a row agree
+  // the plot is quiet when it shows the zero line or the waveform and three readings in a row agree (the peaks load in the first moments)
   let previous: boolean[][] | undefined;
-  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).filter((row) => row[PLOT.x + 40]).length >= 5;
+  let agreeing = 0;
+  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).some((row) => row[PLOT.x + 40]);
   const quiet = await pollEmulated(session, read, (s) => {
-    const settled = previous !== undefined && drawn(s) && same(s, previous);
+    agreeing = previous !== undefined && drawn(s) && same(s, previous) ? agreeing + 1 : 0;
     previous = s;
-    return settled;
-  }, { emulatedMs: 20_000, intervalMs: 300, message: 'the wave page shows the waveform and holds still before the note' });
+    return agreeing >= 3;
+  }, { emulatedMs: 20_000, intervalMs: 300, message: 'the wave page shows its plot and holds still before the note' });
   await trig({ state: read, done: (s) => changedColumns(s, quiet).length >= 2, what: 'the playhead line shows while the note sounds', withinMs: 3000 });
   const first = await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 2, {
     emulatedMs: 3000,
