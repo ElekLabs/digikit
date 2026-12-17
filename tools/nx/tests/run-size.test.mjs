@@ -1,6 +1,6 @@
 // The nextest thread count follows the run size (tools/nx/resources.mjs nextestThreads, tools/nx/nx.mjs runSize).
 import { describe, expect, it } from 'vitest';
-import { gateEnv, runSize } from '../nx.mjs';
+import { gateEnv, nothingAffected, runSize } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -57,5 +57,37 @@ describe('nextestThreads', () => {
 describe('gateEnv', () => {
   it('drops DIGI_KEPT_TEST exported in the shell, so a gate run never attaches to a kept daemon', () => {
     expect(gateEnv({ DIGI_KEPT_TEST: '1', PATH: '/bin' })).toEqual({ PATH: '/bin' });
+  });
+});
+
+describe('nothingAffected', () => {
+  const answer = (text) => () => text;
+  const args = ['affected', '--base', 'origin/main', '-t', 'test-device,test-e2e', '--exclude=x'];
+  it('asks Nx for the projects that have the run targets, with the run selection', () => {
+    let query;
+    nothingAffected(args, (q) => ((query = q), '[]'));
+    expect(query).toEqual([
+      'show',
+      'projects',
+      '--affected',
+      '--json',
+      '--withTarget=test-device,test-e2e',
+      '--base',
+      'origin/main',
+      '--exclude=x',
+    ]);
+  });
+  it('is true only for an empty answer', () => {
+    expect(nothingAffected(args, answer('Creating project graph\n[]\n'))).toBe(true);
+    expect(nothingAffected(args, answer('["a"]'))).toBe(false);
+  });
+  it('keeps the slot when the query fails or the run is not an affected run', () => {
+    expect(
+      nothingAffected(args, () => {
+        throw new Error('x');
+      }),
+    ).toBe(false);
+    expect(nothingAffected(args, answer('garbage'))).toBe(false);
+    expect(nothingAffected(['run-many', '-t', 'a'], answer('[]'))).toBe(false);
   });
 });

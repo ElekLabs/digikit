@@ -1,7 +1,7 @@
 // The one launcher for Nx (`pnpm nx:pilot`): one CPU budget, one priority. The build lock is taken per task (tools/nx/bench-lock.mjs), not here.
 // Nx has no per-kind limits, so the per-target counts (Vitest workers, emulators, cargo jobs)
 // come from this budget and reach the targets through environment variables.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -99,6 +99,41 @@ function targetsOf(args) {
   if (spec?.includes(':') && !spec.startsWith('-')) return [spec.slice(spec.lastIndexOf(':') + 1)];
   return [];
 }
+
+// The `nx show projects` query that lists the projects an `nx affected` run would run tasks for: the same selection flags and the
+// same targets (`--withTarget` takes the list), or undefined when the run is not an `affected` run.
+export function affectedQuery(args) {
+  if (args[0] !== 'affected') return undefined;
+  const select = ['--base', '--head', '--files', '--exclude', '-p', '--projects'];
+  const switches = ['--uncommitted', '--untracked'];
+  const kept = [];
+  for (let i = 1; i < args.length; i++) {
+    const [name] = args[i].split('=');
+    if (switches.includes(args[i])) kept.push(args[i]);
+    else if (select.includes(name)) kept.push(...(args[i].includes('=') ? [args[i]] : [args[i], args[++i]]));
+  }
+  return ['show', 'projects', '--affected', '--json', `--withTarget=${targetsOf(args).join(',')}`, ...kept];
+}
+
+// Whether an `affected` run has no task at all: no affected project has any of its targets. Only then is the heavy slot not worth
+// waiting for (a run once queued 536 s for the machine and then had nothing to run). The query builds the project graph, which takes
+// a few seconds (about 4 s of CPU); a query that fails or prints something else counts as "tasks to run", so the slot is taken.
+export function nothingAffected(args, run) {
+  const query = affectedQuery(args);
+  if (!query) return false;
+  try {
+    const out = run(query);
+    return JSON.parse(out.split('\n').findLast((line) => line.startsWith('['))).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+const queryNx = (env) => (query) => {
+  const done = spawnSync('pnpm', ['exec', 'nx', ...query], { env, encoding: 'utf8' });
+  if (done.status !== 0) throw new Error(done.stderr);
+  return done.stdout;
+};
 
 // Plain launcher runs read and write the shared remote cache when its server already answers; they
 // never start it. `remote-cache.mjs exec` (the gate) sets the Nx variables first and wins.
@@ -215,9 +250,10 @@ async function main() {
       ];
     // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
     // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
-    const heavy = isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args))
-      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
-      : undefined;
+    const heavy =
+      isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args)) && !nothingAffected(args, queryNx(env))
+        ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
+        : undefined;
     if (heavy) command = heavy;
     console.error(
       `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
