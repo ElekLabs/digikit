@@ -1709,26 +1709,33 @@ static void same_knobs(unsigned from, unsigned to)
     stock.velocity[to] = stock.velocity[from];
 }
 
+/* MAIN's selection word and the receiver's answer carry the generation of the selection in bits 29 and 30 (wire.h): generation 1 here, and generation 0 in the tests that do not care. */
+#define SEL(track_plus_1, generation) ((track_plus_1) | (uint32_t)(generation) << 29)
+#define ANS(generation, word) ((word) | (uint32_t)(generation) << 29)
+
 static void test_the_selected_track_is_answered_and_no_other(void)
 {
     one_voice(2);
     bind(3, 1);
     same_knobs(2, 3);
-    wire.playhead_select = 3; /* track 2 + 1 */
+    wire.playhead_select = SEL(3, 1); /* track 2 + 1 */
     start_frame(2);
-    assert(wire.playhead == dk_playhead_pack(2, 0));
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 0)));
     assert(dk_playhead_pack(5, 123456) ==
-           0xa801e240u); /* the vector of runtime/core/abi/src/playhead/tests.rs */
+           0x8a01e240u); /* the vector of runtime/core/abi/src/playhead/tests.rs */
     stock_frame();
-    assert(wire.playhead == dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES));
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES)));
     /* a second voice of the type that plays on another track changes nothing of the answer */
     start_frame(3);
-    assert(wire.playhead == dk_playhead_pack(2, 2 * PEER_AUDIO_BLOCK_FRAMES));
+    assert(wire.playhead == ANS(1, dk_playhead_pack(2, 2 * PEER_AUDIO_BLOCK_FRAMES)));
     /* the selection changes: the next frame answers for the other track, which ran one block before */
-    wire.playhead_select = 4;
+    wire.playhead_select = SEL(4, 1);
     stock_frame();
-    assert(wire.playhead == dk_playhead_pack(3, PEER_AUDIO_BLOCK_FRAMES));
-    /* none selected, a stock track, a track past the peer's: no answer */
+    assert(wire.playhead == ANS(1, dk_playhead_pack(3, PEER_AUDIO_BLOCK_FRAMES)));
+    /* none selected, a stock track, a track past the peer's: no position, only the generation */
+    wire.playhead_select = SEL(0, 2);
+    stock_frame();
+    assert(wire.playhead == ANS(2, 0));
     wire.playhead_select = 0;
     stock_frame();
     assert(wire.playhead == 0);
@@ -1852,7 +1859,7 @@ static void test_main_asks_for_the_playhead_through_its_owner(void)
     one_voice(2);
     assert(peer_audio_playhead_select(3) == 0);
     assert(wire.playhead_select == 3);
-    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    assert(peer_audio_playhead(&word) == 0 && !(word & DK_PLAYHEAD_ACTIVE));
     start_frame(2);
     assert(peer_audio_playhead(&word) == 0 && word == dk_playhead_pack(2, 0));
     stock_frame();
@@ -1860,8 +1867,9 @@ static void test_main_asks_for_the_playhead_through_its_owner(void)
     /* the same selection again keeps the answer, another one clears it in the same step */
     assert(peer_audio_playhead_select(3) == 0 && wire.playhead != 0);
     assert(peer_audio_playhead_select(4) == 0);
-    assert(wire.playhead_select == 4 && wire.playhead == 0);
-    assert(peer_audio_playhead(&word) == 0 && word == 0);
+    /* the cleared answer names another generation than the selection, so it is no word made for it */
+    assert(wire.playhead_select == 4 && wire.playhead == 0x20000000u);
+    assert(peer_audio_playhead(&word) == 0 && !(word & DK_PLAYHEAD_ACTIVE));
     assert(peer_audio_playhead_select(0) == 0 && wire.playhead_select == 0);
 }
 
