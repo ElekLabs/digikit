@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 6 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
+Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 6 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. An independent review on the same day found 12 problems, and this version answers them. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -9,9 +9,9 @@ Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 6 in [se
 - **[experiment]** unknown until Phase 1 shows it.
 - **[estimate]** a judgement, not a measurement.
 
-Firmware facts cite their finding, with the finding's own marks.
+Firmware facts cite their finding, with the finding's own marks. The code audit behind sections 3, 5 and 7 is [finding 208](../findings/208-architecture-audit.md).
 
-Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-answered) · [3 Where we are](#3-where-we-are) · [4 Architecture](#4-the-target-architecture) · [5 Duplication](#5-duplication-one-home-each) · [6 Adding things](#6-how-something-new-gets-added) · [7 Phases](#7-phases) · [8 Proof and risk](#8-proof-risk-and-order) · [9 Unknowns](#9-what-is-still-unknown) · [10 Decisions](#10-decisions-for-em) · [11 Documents](#11-documents-to-delete)
+Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-answered) · [3 Where we are](#3-where-we-are) · [4 Architecture](#4-the-target-architecture) · [5 Duplication](#5-duplication-one-home-each) · [6 Adding things](#6-how-something-new-gets-added) · [7 Phases and work list](#7-phases) · [8 Proof and risk](#8-proof-risk-and-order) · [9 Unknowns](#9-what-is-still-unknown) · [10 Decisions](#10-decisions-for-em) · [11 Documents](#11-documents-to-delete)
 
 ## 1. Summary
 
@@ -25,20 +25,21 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 2. One shared layer for modules that make or change sound: machine, filter, effect.
 3. One new service, `parameters`, that can list, read, set and modulate them.
 4. One device model: what each device is, as checked data that services, the packer and the workbench all read.
-5. One standard shape for every service.
+5. One standard shape for every service, and the existing services tidied to match.
 6. One breaking change to the SDK, then a stable contract.
 
 **What is new and what is not.** The layers, the loader, hot reload and the split between runtime, services and modules stay. New are the device model, the shared layer for sound units, one parameter declaration and the `parameters` service. If the Phase 1 probes pass, Phase 3 builds them. Phase 5, adding filters, is the proof that they work.
 
 **The method.** Design first. Features are used early only as probes: to test the design on paper and on the host, where being wrong is cheap. They ship after the design is settled.
 
-**The size.** 15 PRs [estimate], about 8 device proofs and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 17 PRs [estimate], about 9 device proofs and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
 - **Small runtime, loadable everything else, rare flashes:** 4.1, 4.9, 6.
 - **Services as the interface to modules, offering resources:** 4.5, 4.6.
-- **Coupling, cohesion, layering, locality:** measured in 3, fixed in 4.6, 5 and 7.
+- **Coupling, cohesion, layering:** measured in 3 and [finding 208](../findings/208-architecture-audit.md), fixed in 4.6, 5 and the work list in 7.
+- **Locality:** targets in 6.2, checked at the end of each phase.
 - **Scaling with little churn:** 3.6 measures today's churn; 6 sets the target for each kind of addition.
 - **A 4th LFO, a filter:** 4.3, 4.4, Phases 4 and 5.
 - **Device concepts against our own:** 4.2.
@@ -74,6 +75,8 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 ### 3.3 Cohesion inside services is mixed
 
+The detail, with files and line ranges, is in [finding 208](../findings/208-architecture-audit.md). Three services have large import loops [checked]: in `fx`, 8 of 12 modules all depend on each other, in `lfo` 8 of 9, and in `machines` 6 of 28. `project`, `sequencer` and `shortcuts` have none. 17 functions take eight or more arguments [checked].
+
 All [scouted] unless marked.
 
 - **machines:** import cycles through `machines.rs`, which `apply`, `unload`, `records` and `dsp/part` all point back to. `fill_rows` handles machines, parameters and pages in one function with nine arguments. Six test-only methods sit on the owner [checked]. 25 public modules [checked].
@@ -87,7 +90,7 @@ All [scouted] unless marked.
 
 ### 3.4 Failures that stay silent
 
-- A refused FX send leaves the effect on the master, and the load reports success (`services/fx/src/fxsend/apply.rs:126-133`) [checked].
+- An FX send that cannot be given leaves the effect on the master, and the load reports success. There are two paths: no free send (`services/fx/src/fxsend/apply.rs:79`) and a refused row (`:126-133`) [checked].
 - A full shortcut queue drops the key action (`services/shortcuts/src/shortcuts.rs:68`) [checked].
 - `call_if_bound` turns a missing firmware function into a no-op in `machines` (23 matching lines) [checked].
 - Taking over an LFO shape's number is not logged (`services/lfo/src/lfo.rs:202`) [checked].
@@ -209,8 +212,9 @@ This follows `dk_module_actions`, which already ships: the packer reads the tabl
 
 - `unit` names the machine, filter or effect it belongs to. Without it, the parameter is a module setting.
 - Table order is DSP word order. Today that rule lives only in comments.
-- The permanent ID is the module ID plus the parameter ID. Renaming one breaks saved data, so the packer warns.
+- The permanent ID is the module ID plus the parameter ID. Renaming one breaks saved data. Each module commits a lock file of its IDs beside `build/gen/module_ids.h`, and the packer refuses a removed or renamed ID unless the lock file is changed too.
 - **Range:** whole numbers in knob steps, plus an optional decimal range for the DSP. Effects use decimals today and machines do not. [experiment]
+- **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template (#1058, finding 162). The declaration makes it explicit.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
 - **Header room:** the header table is at most 896 bytes [checked]. An action item is 44 bytes. No shipped module has more than 6 parameters, but the limit of 48 would not fit at that size. The item is kept compact, text stays in the module image, and the packer states the limit.
@@ -222,9 +226,18 @@ This follows `dk_module_actions`, which already ships: the packer reads the tabl
 - `watch` for changes.
 - `claim_offset`, `set_offset` and release, for modulation.
 
-**How it hears about modules.** A service is only told about modules that need it. The packer adds an optional need whenever a module declares parameters. The loader already attaches optional needs when the service is present, and loads without it when it is not [checked]. One gap: a service that loads after a module is not told about it, so `parameters` catches up when it starts.
+**Who depends on whom.** Only `machines` and `fx` know which firmware row a module's parameter landed in [checked], and one service must not read another's state. So the owner tells `parameters`, not the other way round.
 
-**Where values live.** On today's devices, machine and filter values are in the Sound, effect values in the kit, and settings in the settings store. That is a fact about these devices, not part of the model. `parameters` sees a `ValueStore` trait, and only its implementations know about Sounds and kits.
+- `machines`, later filters, and `fx` each register a `ValueStore` with `parameters`: list, get, set, and "is this parameter there now". This is an optional service import.
+- `parameters` holds the IDs and forwards each request to the store that owns the value. It holds no row numbers. Rows stay with `machines` and `fx`.
+- On unload, the owner withdraws a module's parameters first. `parameters` drops their offsets before any row is freed.
+- With `parameters` absent, machines and effects work as they do now.
+
+**What loads it.** The loader looks for a service on the card only for a hard need [checked], so a module that merely declares parameters does not bring `parameters` up. The modules that *use* it do: snapshots, MIDI, extra LFOs and `shot`'s sample picker. If it loads after other modules, the stores already running register with it when it starts. Probe 3 tests this order.
+
+**Where values live.** On today's devices, machine and filter values are in the Sound, effect values in the kit, and settings in the settings store. That is a fact about these devices, known only to each store.
+
+**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200 in #1260). A turn with a trig held takes a different route from the plain setter (finding 160 in #1058), so `set` changes the base value and never writes a lock. It refuses while a trig is held, as the sample picker does today.
 
 **How values combine.**
 
@@ -235,17 +248,19 @@ This follows `dk_module_actions`, which already ships: the packer reads the tabl
 
 The firmware rebuilds its working copy every audio block and adds its LFOs there (findings 04 and 149), so an offset added after that never reaches the saved value and cannot build up. The hook points exist on all three devices [checked]; see the [appendix](#appendix-firmware-facts-for-phase-1). Module code never runs in that interrupt: modules give data, and a service does the arithmetic. Whether it works in practice, and its cost, is an [experiment].
 
+**Cost.** The stock interrupt handler already takes much of its time on the Syntakt: about 117,000 of roughly 126,600 instructions per block, or 92%, by the figures in `devices/syntakt.toml` [checked]. Extra modulation may not fit there. Probe 4 measures the stock cost on each device before adding anything.
+
 **Conflicts.** Offsets add up. For base values the last write wins. Both are shown in the workbench.
 
-**Actions stay in `shortcuts`** until a second binder needs them. MIDI can read the same header table, so nothing has to move first.
+**Actions stay in `shortcuts`.** MIDI can read the same header table, so nothing has to move first.
 
 ### 4.5 Services and the resources they offer
 
 Each service owns one firmware concept and the limited things that go with it.
 
-- **machines:** machine and filter types, their lists, pages and voices. Offers type numbers, page rows and voice rows.
-- **fx:** effects, where they sit and their kit values. Offers effect slots and send slots.
-- **parameters** (new): the parameter list, values and offsets. Offers parameter rows and modulation offsets.
+- **machines:** machine and filter types, their lists, pages and voices. Offers type numbers, parameter rows, page rows and voice rows.
+- **fx:** effects, where they sit and their kit values. Offers effect slots, send slots and parameter rows.
+- **parameters** (new): finding, reading, setting and modulating any parameter. Offers modulation offsets.
 - **lfo:** waveforms, and extra LFOs from Phase 4. Offers wave numbers and extra LFO slots.
 - **sequencer:** trig shaping. Offers track claims and step masks.
 - **samples:** sample pools and waveform peaks. Offers pool entries.
@@ -302,7 +317,7 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 - Something a device cannot do is declared, and using it returns a named refusal.
 - Every implementation is compiled on every build, so one host test covers them all.
 
-**Code size.** Each service file is built for one device, so a generic is compiled once, not three times. Abstractions should cost little, but every PR reports its size. A small service is about 19 KB (`shortcuts`, Syntakt) to 23 KB (`lfo`, DN2) in builds from December [checked].
+**Code size.** `sequencer` builds one file per device, so its generics are compiled once each. `fx` and `machines` build one file for both DT2 and DN2 and choose at run time [checked]. Facets there would either hold both devices' code or need a build per device. PR 3b moves both to a build per device, as `sequencer` does, and reports the size before and after. Every PR reports its size. A small service is about 19 KB (`shortcuts`, Syntakt) to 23 KB (`lfo`, DN2) in builds from December [checked].
 
 ### 4.8 Devices built differently
 
@@ -314,6 +329,15 @@ No new device is planned. The design should still make one possible without chan
 - Its Analog FX block is neither an insert nor a send. The user routes tracks into it, and a thirteenth track, the FX track, plays it with its own trigs and locks. Its sequencer runs 13 tracks, and the thirteenth has the same fields as the rest (finding 196).
 
 Our data does not say this yet. The Syntakt's `[chain]` table is voices, mixer, main, with no FX block, no per-track routing and no analog voices [checked].
+
+**Syntakt: digital only** (Em, 2026-12-17). We never touch the analog side or the FPGA.
+
+- That covers the four analog tracks, the Analog FX block and the FX track that plays it, the analog control frame, and the FPGA itself.
+- Modules can use the eight digital tracks, which the second CPU plays.
+- No sound unit, modulation offset or hook may reach the analog side. The firmware builds the analog control frame in the same interrupt that modulation would hook (finding 143), so an offset is refused for any track that is not digital.
+- `parameters`, snapshots and MIDI mapping leave the analog tracks out too, even though a stock knob turn could reach them.
+- The device model lists the analog tracks and the FX block only so that a request for them is refused by name. They offer no places.
+- The packer already refuses a module that names the FPGA and peer addresses (`[protect]` in `devices/syntakt.toml`). That stays.
 
 **The rule: share the contract, not the architecture.** We do not build one model that covers every Elektron device. It would fit none of them well and grow with each.
 
@@ -331,7 +355,7 @@ Keeping the crate keeps what already works: a pure library with no firmware in i
 
 It holds four kinds of thing:
 
-- **Track groups:** how many tracks, of which kind (audio, MIDI or FX), and which stage they play.
+- **Track groups:** how many tracks, of which kind (digital, analog, MIDI or FX), and which stage they play.
 - **Signal path:** stages, the connections between them, and which connections the user can switch per track. A stage may read several buses, which `chain` cannot say today.
 - **Places:** where a machine, filter or effect can go, how many fit, and which processor runs it.
 - **Modulation:** LFOs per track, and whether modulation applies per track or per voice.
@@ -340,12 +364,16 @@ A sketch for the Syntakt, to be settled in probe 0:
 
 ```toml
 [[tracks]]
-kind = "audio"
-count = 12
+kind = "digital"
+count = 8
 plays = "voice"
 
 [[tracks]]
-kind = "fx"
+kind = "analog"   # listed so it can be refused: no places
+count = 4
+
+[[tracks]]
+kind = "fx"       # plays the Analog FX block: no places
 count = 1
 plays = "fx-block"
 
@@ -363,12 +391,12 @@ writes = "mix"
 
 It is a description, not a layer. Calls do not pass through it, it holds no state, and it knows no addresses. It imports nothing from the repository, as `chain` does not today.
 
-**What it replaces.** Today these facts have no single home [checked]:
+**What it replaces, and what it cannot.** Today these facts have no single home [checked]. The TOML stays the only source, and more than one view can be generated from it.
 
-- The musical fields of `DeviceProfile`: tracks, machine types and voices. Memory addresses, card and key codes stay there, because only the runtime and input need them.
-- The `[chain]` tables, which become part of the fuller device description.
-- The facts table inside `fx`, and the track-count facet in `sequencer`.
-- The constants listed at the end of this section.
+- **Moves to the device model:** what `sequencer`, `fx` and `machines` read about tracks, places and limits, and the `[chain]` tables.
+- **Stays in `DeviceProfile`:** memory, card, keys, and the fields the flashed runtime itself reads, such as the track count behind `dk_device_track_count` and the run-time machine types. They are written into the flashed image, so removing them would need a flash. They are generated from the same TOML lines, so they cannot disagree.
+- **Stays with `fx`:** its facts table. It is already generated, one entry per device that has effects, and most of it is firmware offsets. Only its slot counts move.
+- **Goes:** the constants listed at the end of this section.
 
 **Who reads it.**
 
@@ -408,10 +436,11 @@ Switching reloads the module today. Whether it can be done without that is open,
 
 **Guard rails.**
 
-- Every field has a reader in the product. No fields for devices we do not have.
+- Every field has a reader in the product when it ships. Probe 0 may model more on paper, such as the Syntakt's FX block and analog voices, to test the shape. Those fields are not shipped until something reads them.
+- No fields for devices we do not have.
 - A device that lacks something leaves it out. There is no "unsupported" value to check.
 - No code asks which device it is. It asks what the device has.
-- It must remove the sources it replaces in the same PR. A fifth copy would be worse than today.
+- It must remove the hand-written facts it replaces in the same PR.
 
 **What later changes look like.** Filters add a place to a stage. Track inserts add another. An extra LFO reads the modulation facts. A new device adds a file and, where it behaves differently, facets. A new kind of thing that is not about tracks, sound or modulation does not belong here and gets its own service.
 
@@ -422,19 +451,18 @@ Switching reloads the module today. Whether it can be done without that is open,
 **Assumptions in the code today that would block it,** removed with the device model in Phase 3:
 
 - 16 tracks, as a constant in `machines` (`paramapi.rs:15`) and `fx` (`fxsend/layout.rs:10`), and as the mask width in `sequencer` (`track_owners.rs:11`) [checked].
-- Exactly two devices in `fx` (`fxpage/tables.rs:7`) [checked].
 - Effects as either send or master, spelled out in the SDK. The Syntakt already breaks this.
 
 ### 4.9 The runtime boundary
 
 - The core loads, unloads, schedules and stores. It does not know what a machine or an effect is.
 - New shared mechanisms go in the system package, which loads from the card. Only the resident core and platform need a flash.
-- Remove the three unused `CoreApi` methods, `legacy_state` and `Payloads` when their files are next changed. Move the calls only `project` uses into a small trait of their own. Do not split the rest without a need.
+- Remove `link_drain`, `table_put`, `legacy_state` and `Payloads` in PR S4. Keep `table_row`, the only way to find a row by its key, if a `ValueStore` wants it. Move the calls only `project` uses into a small trait of their own. Do not split the rest without a need.
 - Finish removing machine and effect knowledge from the DSP loader through #1043, not in parallel with it.
 
 ### 4.10 The module contract
 
-One break, in Phase 3, covering everything below. The differences were audited for this plan [scouted]. Probe 1 records the full list as a finding, so the break can be checked against it.
+One break, in Phase 3, for every call served by a service or the system package, since both load from the card. Some calls run in flashed code, such as the `dk_ui_*` family. Renaming those probably needs no flash, because names are resolved on the card, but changing their arguments or errors does. Those changes wait for the Phase 5 flash. Probe 1 lists which call is which. The differences were audited for this plan [scouted]. The list is in [finding 208](../findings/208-architecture-audit.md), section 9.
 
 - **Names:** `dk_<group>_<noun>_<verb>`. The group is the concept, not the file.
 - **Opening a service:** `dk_x_open(ctx, &handle)` returns a status.
@@ -516,16 +544,22 @@ Looks like duplication but is not: the guard counters in `machines` and `fx`, se
 
 Phase 2 removes the repeats in steps 3, 5 and 7: hand-kept `users` lists, names repeated per device, and a version number in three files. A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
 
-### 6.2 What each addition should cost
+### 6.2 Locality targets
 
-- **A parameter, action or preset:** one table row.
-- **A module of an existing kind:** `mise run module:new`, then its own folder.
-- **A new firmware value for a service:** the port declaration, the manifest, the trait and its firmware side.
-- **A new kind of sound unit:** one declaration, its service code, its DSP contract, a template and a fixture. No packer, loader or tool lists.
-- **A new service:** `mise run module:new -- service NAME`, then its own folder.
-- **A new device:** a device file, a port file and the facet files the compiler asks for. The device model's checks say what is missing from the file.
+A change to one idea should touch one place, plus what is generated from it. These are the targets, against what [finding 208](../findings/208-architecture-audit.md) measured. "Places" are hand-edited ones.
 
-Phase 5 tests this: the filter is measured against #689's 171 files.
+- **A parameter:** 1 table row. Today 5 places.
+- **An action or a preset:** 1 table row.
+- **A module of an existing kind:** its own folder only, from `mise run module:new`.
+- **A module kind:** 1 declaration, its service code, its DSP contract, a template and a fixture. Today that plus about 12 lists.
+- **A firmware value for a service:** 3 places: the port declaration, the manifest, and the trait with its firmware side. Today up to 7.
+- **An SDK call:** 2 places: its declaration and its implementation. Today up to 6.
+- **A declaration that several services read:** at most 8 areas. The last one took about 35.
+- **A fact about a device:** 1 line in its TOML.
+- **A new service:** its own folder only.
+- **A new device:** a device file, a port file, and the facets the compiler asks for.
+
+**How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. Phase 5 is the real test: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
 
 ## 7. Phases
 
@@ -537,7 +571,7 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 2. Add the new words to `docs/design/taxonomy.md`.
 3. Move the rules worth keeping into `docs/ARCHITECTURE.md` and `docs/ENGINEERING.md`: device facets, ownership, failure, budget and section 6.
 4. Delete the documents in section 11, first group.
-5. Fix stale statements, including `ARCHITECTURE.md:181`.
+5. Fix stale statements, including `ARCHITECTURE.md:181`. Change `ARCHITECTURE.md:227`, which says a service never depends on another: it may, through declared calls only.
 
 **Delivers:** 1 PR, docs only. **Done when:** each concept has one definition and one owner. The model stays provisional until Phase 1 ends.
 
@@ -549,7 +583,7 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 - Model the Syntakt first, with its FX track, per-track routing and analog voices. Check it against findings and the manual.
 - Model DT2 and DN2 in the same form, and run all three through the crate's checks.
-- Write down the exact field each of `sequencer`, `fx` and `machines` would read, and the code that would go.
+- Write down the exact field each of `sequencer`, `fx` and `machines` would read, and the code that would go. It passes if at least three hand-written device facts or checks go from each of two services, and nothing is added to the third.
 - Pressure test it with route switching (4.8). Run today's cases through the pure decision on the host: saved, default, not allowed, no send free, and a switch while full. Then add a made-up track insert and check that only the model's data changes.
 - Then write a made-up device as a test fixture: 8 tracks, per-track inserts, no send and no loadable machines. The same checks and decisions must run on it with only its data changed. It is never shipped.
 - No product code comes out of this.
@@ -559,20 +593,24 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 - Rewrite `pluck`, `ascend`, `shot`, #689's resonator and an extra LFO in the new form.
 - Show what each loses. If `shot` needs many exceptions, change the model.
 - Settle ranges, callbacks, pages, per-device differences and item size.
-- Record every SDK call that breaks the rules in 4.10, with its replacement.
+- For every SDK call that breaks the rules in 4.10, record its replacement and where it runs: flashed, system package or service.
 
 **Probe 2, on the host: can one path build the rows?**
 
-- Feed `pluck` and `ascend` through one shared path over fakes. Compare the rows with today's, byte for byte.
+- Feed `pluck`, `ascend` and `shot` through one shared path over fakes. `shot` is the hard one, with its SHARC and Syntakt versions.
+- Compare the rows with today's, byte for byte. Words that hold host addresses are compared by what they point to.
 
 **Probe 3, on the host: can one service use another?**
 
-- Build a small pair of fixture services. Test loading order, an absent optional service, unloading and reload.
-- The loader allows it, but nothing uses it and no fixture was found [checked]. Extra LFOs depend on it.
+- Use the real pair: a small `parameters` and a fixture that registers a `ValueStore` with it, as `machines` would.
+- Test every order: either service first, either absent, a module unloading while offsets are held, and a reload of each.
+- The loader allows it, but no service does it yet [checked]. Both 3e and extra LFOs depend on it.
 
 **Probe 4, on the emulator: can we modulate safely?**
 
-- Hook the points listed in the appendix. Offset one parameter on one track on DT2 and DN2, then the Syntakt.
+- First measure the stock handler's cost on each device, in instructions per block. Em's limit is set against what is left.
+- Hook the points listed in the appendix. Offset one parameter on one track on DT2 and DN2, then on one digital track of the Syntakt.
+- On the Syntakt, check that the analog control frame is the same with and without the offset.
 - On DN2, write the offset to every voice that belongs to the track.
 - Check that the DSP value moves, the saved value does not, and unloading restores stock behaviour.
 - Measure the interrupt cost for 1, 4 and 16 tracks.
@@ -581,6 +619,13 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 - Call the stock setter without its p-lock step, which needs no page as far as the code was read.
 - Try it with the page closed, another track selected, a trig held and the sequencer running.
+- Run `shot`'s sample picker on it, including its refusal while a key is held.
+
+**Probe 6, on the emulator: can we hook incoming MIDI?**
+
+- The CC handler runs in a task above the UI that the installer cannot pause, and it can block partway through (finding 196). Today's rules for safe patching do not cover it.
+- Find a safe way to install and remove a hook there, then pass each CC to the UI task through a queue. Try it under heavy MIDI and during a reload.
+- Compare with a smaller option from finding 200 in #1260: answer the firmware's own CC lookup for our machines, so stock CC mapping reaches module knobs.
 
 **Already answered by reading,** so the probes only have to confirm it: the modulation hook points, the DN2 voice map, a setter that does not depend on the open page, and where incoming MIDI arrives. Details are in the appendix.
 
@@ -590,8 +635,9 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 - **0:** change the model before Phase 3. If it does not simplify those three services, drop it, keep `DeviceProfile`, and only add the missing track and routing facts.
 - **1 or 2:** keep builder calls, but one shared family for every kind.
-- **3:** extra LFOs live inside `parameters`.
+- **3:** `parameters` becomes a library inside `machines` and `fx`, and extra LFOs wait.
 - **4:** Phase 4 waits. Nothing else depends on it.
+- **6:** PR 6b waits. Snapshots do not need it.
 - **5:** parameters can be listed and read. MIDI and snapshots need a new design.
 
 ### Phase 2: safety and cheaper additions
@@ -600,7 +646,7 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 **PR 2a, failures become visible**
 
-1. A refused FX send fails the load with a named reason.
+1. An FX send that cannot be given fails the load with a named reason, on both paths.
 2. A dropped shortcut call and a taken-over LFO number are logged.
 3. `sequencer` returns a named refusal when a device has no pass counter.
 4. `call_if_bound` goes. Each function is required, or declared optional.
@@ -615,13 +661,15 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 3. Derive `users` lists from manifests, and keep service versions in one place.
 4. Fail the build when a required value is missing on a device.
 
+Another plan, `one-to-one-declarations.md`, owns part of this area. Agree the split with its owners first.
+
 *Proof:* generated output is unchanged. No device run expected.
 
 **Done when:** section 3.4 is empty, except for any exception written down.
 
 ### Phase 3: the shared model
 
-**Goal:** one way to declare a sound unit and its parameters. **Needs:** Phase 1 approved, and #1220, #1260 and #1270 merged.
+**Goal:** one way to declare a sound unit and its parameters. **Needs:** Phase 1 approved, #1220, #1260 and #1270 merged, and #1058 settled.
 
 **PR 3a, split `machines` and `fx` by concept.** Pure moves.
 
@@ -636,9 +684,10 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 1. Redesign `packages/chain` in place, following probe 0. Rename it in a commit of its own first, so the move and the changes can be reviewed apart.
 2. Generate one `Device` per TOML with `patchkit gen`, which refuses a file that breaks the rules. Keep the placement decision beside it as a pure function.
-3. `sequencer`, `fx` and `machines` read it. The constants, the `fx` facts table, the track facet and the moved `DeviceProfile` fields go.
-4. The packer uses it to refuse a module that cannot fit, naming the device and what is missing.
-5. Replace the old `[chain]` tables. Delete `docs/plans/signal-chain-model.md`.
+3. `sequencer`, `fx` and `machines` read it, and the facts listed in 4.8 move. `DeviceProfile` keeps what the flashed runtime reads.
+4. `fx` and `machines` build one file per device.
+5. The packer uses it to refuse a module that cannot fit, naming the device and what is missing.
+6. Replace the old `[chain]` tables. Delete `docs/plans/signal-chain-model.md`.
 
 *Proof:* host tests over all three devices, and the generated numbers equal today's. One device run, since service code changes.
 
@@ -654,7 +703,7 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 **PR 3d, one SDK break**
 
 1. Add the parameter table, its header item and packer checks.
-2. `machines` and `fx` build rows from it. Both old builders are deleted.
+2. `machines` and `fx` build rows from it. Both old builders are deleted. Each row's LFO setting comes from the declaration, so stock LFOs can reach module knobs on every device. #1058 fixes this for DT2 another way, so settle that PR first.
 3. Routes take the device model's names, with one spelling everywhere. This is in the break because the SDK's route names change.
 4. Apply the rules in 4.10 in the same break.
 5. Move all 8 modules that declare parameters, about 20 fixtures and the templates.
@@ -665,16 +714,18 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 1. Build it from the updated template, without offsets yet.
 2. Remove value actions, which are declared but never called. A parameter replaces them.
-3. Retire `dk_machine_param_get` and `_set`. No module was found calling them [checked].
+3. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
 4. Show parameters in the workbench.
 
 *Proof:* contract tests on every device, one device run setting a value with its page closed.
 
-**Done when:** an author learns one table, and any parameter can be listed, read and set.
+**Done when:** an author learns one table, any parameter can be listed, read and set while `parameters` is loaded, and the targets in 6.2 for parameters and firmware values are met.
 
 ### Phase 4: an extra LFO as a module
 
 **Goal:** the first new capability, with no flash. **Needs:** probes 3 and 4.
+
+Finding 200 in #1260 recommends against our own LFO, because the stock one can reach module knobs once they are listed as destinations. That comes first, in PR 3d. An extra LFO is for more than three per track.
 
 **One PR**
 
@@ -682,13 +733,13 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 2. Model the LFO in `lfo`: waveform, rate, depth, phase, sync and destination.
 3. A module declares one as data. Its rate and depth are ordinary parameters.
 4. Give it a page in the module's own view. The stock LFO page comes later, if wanted.
-5. Save it per project by permanent ID.
+5. Save its settings per project, by permanent ID. They do not follow a change of sound or kit, and cannot be p-locked. Doing better needs space in the Sound, which is a later question.
 6. Ship `lfo4`, a template and a fixture.
 7. Split `lfo`'s drawing from its storage and adopt `NumberAssignment`, since the files are open.
 
 **To decide in the PR:** tempo sync, retrigger on notes, and whether an LFO can target another LFO.
 
-*Proof:* host tests for the maths, device runs on DT2 and DN2. **Done when:** it loads, modulates and unloads, and saved sounds are unchanged. Syntakt works or refuses clearly.
+*Proof:* host tests for the maths, device runs on DT2 and DN2. **Done when:** it loads, modulates and unloads, and saved sounds are unchanged. Syntakt probably refuses, for lack of interrupt time. If it fits, it covers the digital tracks only.
 
 ### Phase 5: filters, with the one flash
 
@@ -707,11 +758,11 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 **Watch:** #689 stalled because the patched filter code fell out of the emulator's fast path. Measure that first. Check flash space too: Syntakt had 52,768 bytes free in finding 184.
 
-*Proof:* DSP rig tests, one device run each on DT2 and DN2, and Em approves the sound. **Done when:** it works, unloading falls back to the named stock filter, and the file count is far below #689's. Syntakt is not included.
+*Proof:* DSP rig tests, one device run each on DT2 and DN2, and Em approves the sound. **Done when:** it works, unloading falls back to the named stock filter, and it meets the filter target in 6.2. Syntakt is not included.
 
 ### Phase 6: performance
 
-**Goal:** play parameters from MIDI and snapshots. **Needs:** Phase 3 and probe 5. Morphing needs Phase 4.
+**Goal:** play parameters from MIDI and snapshots. **Needs:** Phase 3 and probe 5. PR 6b also needs probe 6. Morphing needs Phase 4.
 
 **PR 6a, snapshots module**
 
@@ -722,7 +773,7 @@ Phase 5 tests this: the filter is measured against #689's 171 files.
 
 **PR 6b, MIDI binder**
 
-1. Hook the firmware's CC handler. USB and DIN both pass through it, and it runs in a task, so nothing here is in an interrupt.
+1. Hook the firmware's CC handler the way probe 6 found. USB and DIN both pass through it.
 2. Add `midi`, owning only bindings: channel, CC, range and target.
 3. Share binding layers with `shortcuts`: module default, user, project.
 4. Add learn mode. Stock mappings keep working, and clashes are shown.
@@ -743,21 +794,65 @@ Snapshots go first because they need no new firmware hook.
 
 **Delivers:** 1 PR, one device run for the new warning. **Done when:** someone can build each kind from the docs alone.
 
-**Not scheduled:** `samples`, `project` and `sequencer` are tidied when next changed, using 3.3 as the list. Restructuring them now would be churn without a feature behind it.
-
 ### Side track: the other packages
 
-S2 and S3 can run at any time. No device runs.
+S2, S3 and S4 can run at any time. No device runs except where noted.
 
 - **S1, device files:** after PR 3b, one TypeScript reader, one Rust reader built on the device model where it can be, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. Stop if merging the Rust readers forces emulator rebuilds.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves.
 - **S3, the map:** correct the package list in `AGENTS.md`. Fold this into Phase 0.
+- **S4, the other services:** one PR of pure moves for `samples`, `project` and `sequencer`, then one for what is left: `samples`' request type in place of 10 to 13 arguments, one owner in `project`, and the unused core methods. The second needs one device run. `lfo` is tidied in Phase 4. These had no date in the first draft, which would have meant never.
+- **S5, package boundaries:** `test-support` stops importing other packages' source files, and `env.ts` stops importing from UI. Part of the S1 PR.
+
+### Work list
+
+Everything the audit found, and where it goes. Details are in [finding 208](../findings/208-architecture-audit.md); the numbers are its sections.
+
+**Phase 2**
+
+- Silent failures: FX sends, the shortcut queue, LFO numbers, `call_if_bound`, the pass counter and step list (5).
+- Clicks past the core (5).
+- Kind lists, the "needs no DSP" rule, repeated firmware names and versions (1, 10).
+
+**Phase 3**
+
+- `machines` and `fx`: import loops, mixed files, names (2, 3, 6).
+- All duplication between the two (7).
+- Loads that do not undo themselves, in both (5).
+- Argument lists of `fill_rows`, `write_knob_row`, `lower_param_row` and `page_add_fx_param` (4).
+- SDK differences for card-loaded calls (9).
+- Route names (7).
+
+**Phase 4**
+
+- `lfo`: its loop, `graph.rs`, the error after publishing (2, 3, 5).
+
+**Phase 5**
+
+- SDK differences in flashed calls (9).
+
+**Side track**
+
+- S1: device readers, firmware layouts in tests, device names in `sharc-rig-kit` (10).
+- S2: the three largest files that mix concepts (10).
+- S4: `samples`, `project`, `sequencer`, `rows`, `bitmap`, unused core methods (2, 3, 4, 6, 8).
+- S5: package boundaries (10).
+
+**Not worth doing now**
+
+- The other large `patchkit` files. They were not read closely, and nothing found so far shows them making a change harder.
+- Splitting `CoreApi` into many traits. The calls only `project` uses move in S4. The rest would add code for no user.
+- Merging the two upload protocols. It is a project of its own.
+- The canvas in both `core/ui` and `machines`. The design-system work decides it.
+- `workbench-core` as one large package. No change was found that it makes hard.
+
+**Not audited yet,** so more may turn up: native pages, Syntakt voices, most of the project engine, the platform C code, the emulator and the Python tools. Each is read before the PR that touches it.
 
 ## 8. Proof, risk and order
 
 **Order.** 0, then 1 and 2 together, then 3. After that 4 and 5 can swap. 6a needs 4 for morphing. 7 is last.
 
-**PRs.** 0 (1), 2 (2), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (2): 15.
+**PRs.** 0 (1), 2 (2), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (4): 17. S3 is part of Phase 0.
 
 **Proof, cheapest first**
 
@@ -777,6 +872,7 @@ S2 and S3 can run at any time. No device runs.
 - the interrupt limit is exceeded
 - `shot` or the resonator does not fit the model
 - an existing device test must change during a refactor
+- anything would reach the Syntakt's analog side or FPGA
 
 **Main risks**
 
@@ -793,15 +889,16 @@ S2 and S3 can run at any time. No device runs.
 - Medium-high: Phase 3.
 - Medium-high for DT2 and DN2: Phase 4. The hook points are confirmed, and probe 4 has yet to run.
 - Medium: Phase 5. The firmware side worked once, but the code must be rebuilt.
-- Medium for snapshots and MIDI. The MIDI hook points are confirmed, but nothing has used them.
+- Medium for snapshots.
+- Low for MIDI. The hook points are confirmed, but today's installer cannot patch them safely.
+- Low for modulation on the Syntakt, for lack of interrupt time.
 
 ## 9. What is still unknown
 
-- What an offset costs in interrupt time, and that it behaves as read. Probe 4. No figure for the stock handler was found.
-- What the setter does while a trig is held. Probe 5. Two findings disagree.
-- How a hook behaves in the MIDI task, which runs above the UI and cannot be paused.
+- What an offset costs in interrupt time, and that it behaves as read. Probe 4. DT2 and DN2 have no figure for the stock handler. The Syntakt's suggests little room.
+- Whether p-locks work end to end on module knobs. Probe 5 includes one.
+- Whether the MIDI task can be hooked safely. Probe 6.
 - Whether an effect can change route without reloading its module.
-- The exact signal path inside the Syntakt's FX block. Its current table is marked open.
 - Whether page draw and input can go through the core from inside a hook. PR 2a.
 - How much of `shot` fits in tables. Probe 1.
 - How FX parameters could be modulated. Not planned.
@@ -817,15 +914,18 @@ S2 and S3 can run at any time. No device runs.
 4. A refused FX send fails the load visibly.
 5. Delete the documents in section 11.
 6. One device model, with behaviour left in services. `packages/chain` is kept, redesigned in place and renamed. It goes ahead if probe 0 shows `sequencer`, `fx` and `machines` getting simpler.
+7. Extra LFO settings are saved per project at first.
+8. The flash stays in Phase 5. The SDK break covers only what loads from the card.
+9. The Syntakt is digital only. Nothing of ours touches its analog tracks, Analog FX block, FX track or FPGA.
 
 **After Phase 1**
 
-7. The final model, the `parameters` service and the one SDK break.
-8. How much interrupt time modulation may use.
+10. The final model, the `parameters` service and the one SDK break.
+11. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-9. The flash, and whether it includes more machine voices.
+12. The flash, and whether it includes more machine voices.
 
 ## 11. Documents to delete
 
@@ -859,6 +959,8 @@ Read statically on 2026-12-17. "Bytes confirmed" means the author re-read the in
 
 **Which row is which.** DT2 and Syntakt have one row per track. DN2 has one per voice, and `0x80005308` holds the track number for each of its 16 voices. An offset for a track goes to every voice with that number. What writes this map was not found.
 
+**A turn with a trig held** does not use this setter. It goes through a separate store that writes the p-lock (finding 160 in #1058), so the two cannot be confused.
+
 **Setting a base value.** `cf.param.fn.set_value` is already declared for all three devices. The object it needs can be found from the project, parameter code and track, with no open page (DT2, `0x40045582`, not declared yet). Calling the Sound's own store with notify off and redraw on skips the p-lock recorder. The DN2 version was not read.
 
 **Incoming MIDI.** One firmware task receives both USB and DIN, then calls a handler for each kind of message. The CC handler's first 8 bytes can be displaced on every device (bytes confirmed):
@@ -867,6 +969,6 @@ Read statically on 2026-12-17. "Bytes confirmed" means the author re-read the in
 - **DN2 1.12:** `0x40120f38`, the same 8 bytes.
 - **Syntakt 1.42:** `0x40104258`, `4fef ffe0 48d7 0cfc`.
 
-Notes and program changes have similar handlers. The stock handler ignores a channel that matches no track, the FX channel or the auto channel (read once), which leaves room for our own mappings. A stock CC ends in the same parameter setter as above, though two readings disagree on whether a Sound's saved value changes.
+Notes and program changes have similar handlers. The stock handler ignores a channel that matches no track, the FX channel or the auto channel (read once), which leaves room for our own mappings. A stock CC ends in the same parameter setter as above, though whether it changes a Sound's saved value was not settled. The same handler has its limits described in finding 196: it runs above the UI, cannot be paused, and may block.
 
 **Filters.** A filter type of 16 or more reaches the stock "no filter" path, so a missing filter module plays unfiltered instead of failing (read once, DT2 and DN2). #689 measured which DSP fields carry the three knobs.
