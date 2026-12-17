@@ -105,7 +105,7 @@ Iteration and generated files:
     dist/patchkit/patchkit --root . build --tree runtime
     dist/patchkit/patchkit --root . build --tree services
     pnpm nx:pilot run patchkit:objects-check
-    mise run dk:dev -- ID --device <device> --keys 'tap:...,shot:NAME'
+    mise run dk:dev -- ID --device <device> --keys 'tap:...,shot:NAME'   # DSP mode link by default: no DSP code runs; --dsp sharc --why TEXT only for audio or DSP state
     mise run module:check -- AUTHOR/NAME
     DIGI_GATE_BASE=origin/main mise run test
 
