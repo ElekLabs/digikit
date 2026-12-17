@@ -61,6 +61,21 @@ Rows keep the line numbers of the audit. Converted rows are listed here; the res
 | `tests/regression/runtime/runtime-menu.ts` row 157 | WORKLOAD, keep: `ringWatch.none` asserts the absence of an event over a window; the window is the assertion. |
 | `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | WORKLOAD, open: the sampling gap is the time base of the phase-free fit (`lfo-fit.ts`, thresholds measured at 12 ms spacing over about 1.2 s). A wait on a tick or a phase advance changes the span and the fit, so a redesign (phase read with each sample, the fit against the phase) is a decision for Em, not a wait fix. The wall cost under load (83 reads, 900 s limit) is the open symptom. The LFO shape tests' other rows (redraw, page popup) need new events. |
 
+## Batch 3 and 4 (waits-b34)
+
+Rows keep the audit's line numbers; converted rows are listed here, the rest stay as classified.
+
+| File | Status |
+| --- | --- |
+| `services/machines/tests/roundtrip/project-roundtrip.device.test.ts` | Converted: the save and the load (rows 118 to 128) run the shared project flows (`savePanelProject`, `loadPanelProject`: named views, the dialog chosen from `current_slot_byte`). Left: the panel script of `buildProject` (`drained` keys of the track, page and knob steps: no state of the selected track or the page is known). |
+| `services/fx/tests/send/track-send-kit.device.test.ts` | Converted: the project save (rows 120 to 123). Left: the kit menu keys (no view class of the kit menu is known) and the NEW rows. |
+| `modules/tool/digikit/track-manager/tests/track-manager.device.test.ts` | Converted: SETTINGS (`{ view: 'settings' }`), the cursor to the module row (`moveCursor`), and the YES keys that open the manager and the naming screen and save the name (`ringWatch().tap`: the key ends on VIEW_OPENED, TEXT_INPUT_OPENED, TEXT_INPUT_DONE). Left: TRIG 10 and UP (the module screen's selected track and the edited character are no readable state). |
+| `services/shortcuts/tests/device/shortcuts.device.test.ts` | Converted: SETTINGS, the TRK+YES call (`ringWatch().tap` on the MOD_LOG of `on`), the submenu open and the two NO. Left: TRK+TRIG 3 (the stock track selection has no readback; the next key's logged track proves it). |
+| `modules/tool/digikit/mantra/tests/key-capture/key-capture.device.test.ts` | Converted: the TRK hold and release, PAGE and NO end on the view stack they open or close. Left: PLAY (asserts that nothing happens). |
+| `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | `sample` reads inside the emulator (`mem.cf.sample`, one reply) with the 12 ms emulated spacing the fit is calibrated on; the other rows (`phaseMoves`, `TRIGGER`, `SMOOTH`) stay. |
+
+`ringWatch().tap` (runtime-menu.ts) is the helper for a key whose result is an event of the runtime's small ring (a runtime without the debug module).
+
 ## Files by number of waits to change
 
 | File | Change | Keep | Helper |
