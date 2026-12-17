@@ -16531,7 +16531,7 @@
         "rust": "dkfw::project::transport_state"
       },
       "cpu": "cf",
-      "doc": "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147.",
+      "doc": "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass).",
       "file": "devices/fw/project.toml",
       "kind": "fn",
       "mark": "D",
@@ -16556,7 +16556,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -18677,6 +18678,52 @@
       "subsystem": "samples",
       "users": [
         "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4006ad2a"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4006ad2a"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40070384"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4003f154"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The LED write of a step key in the grid's step loop (finding 205 section 1), reached about 30 times a second for each programmed trig of the page in grid recording, in the view's draw, in the UI task at interrupt level 0 on all three devices (a PC probe with the task pointer on this site and on the key walker, finding 205 section 5c: [V]). The hook may replace the value word (word 1 of the stack, the setter's last argument) of a plain trig that the track's step mask rests (layer 2, or layer 3 when the step's trig bit is set, as a lock without a trig writes layer 3 with the same value); the tail then pushes the words and calls the setter as the stock code does. No other caller of the setter reaches the site.",
+      "file": "devices/fw/sequencer.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.sequencer.hook.grid_trig_led",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.sequencer.site.grid_trig_led",
+      "subsystem": "sequencer",
+      "users": [
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -30503,7 +30550,7 @@
       "name": "samples"
     },
     {
-      "count": 1,
+      "count": 2,
       "cpu": "cf",
       "file": "devices/fw/sequencer.toml",
       "meaning": "the step sequencer: trig builders, event allocation and scheduling, transport, pattern activation, the per-tick handler",
