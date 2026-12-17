@@ -54,12 +54,14 @@ if (host) {
 // the modules whose code ran need a line table
 const linesDir = path.join(out, 'lines');
 const uses: { module: string; device: string }[] = [];
-for (const c of readProfiles(
+const { cases, ships } = readProfiles(
   dirs.map((d) => path.resolve(root, d)),
   reportTools(root, path.resolve(root, 'dist/modules')),
-).cases)
-  for (const module of c.insns.keys()) uses.push({ module, device: c.device });
-ensureLineTables(root, linesDir, uses, path.resolve(root, 'dist/modules'));
+);
+for (const c of cases) for (const module of c.insns.keys()) uses.push({ module, device: c.device });
+ensureLineTables(root, linesDir, uses, path.resolve(root, 'dist/modules'), [
+  ...new Set([...ships.values()].map((f) => path.dirname(f))),
+]);
 
 run('node', [
   'tools/devtools/coverage_report.ts',
