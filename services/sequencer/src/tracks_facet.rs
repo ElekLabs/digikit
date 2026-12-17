@@ -1,4 +1,4 @@
-//! `TracksFacet`: how many voice tracks the device has, the one fact of the sequencer that differs between devices.
+//! `TracksFacet`: how many voice tracks the device has. (The LED values of the trig keys are [`crate::trig_look::TrigLook`].)
 //!
 //! One impl a device (`Dt2Tracks`, `Dn2Tracks`, `StTracks`), each read from the device's generated profile (`[digikit] tracks` of `devices/*.toml`), so a number lives in device data and nowhere in code. The trait has no default method: an impl
 //! that lacks one does not compile. The service file picks its impl at build time (`dks/src/device_tracks.rs`), so the owner is monomorphised for the one device the file is built for: no run-time choice, no `dyn`.

@@ -6,7 +6,7 @@ Some checks need a real device, because the emulator cannot show them. Each sect
 
 The device tests prove the rested steps on the Digitakt II and Digitone II emulations. Not proven there: the workbench page against a device, and any sound on the Syntakt. Load `digikit/mantra` with the services it needs and open Mantra in the workbench's sidebar. Program track 1 with a trig on all 16 steps and play.
 
-1. **Gravity.** Turn track 1 on, choose Gravity, density 4. From the second pass on only steps 1, 5, 9 and 13 sound, and "Now" on the page shows the same.
+1. **Gravity.** Turn track 1 on, choose Gravity, density 4. From the first pass on (also after STOP and PLAY, and after a MIDI stop and continue) only steps 1, 5, 9 and 13 sound, and "Now" on the page shows the same.
 2. **An edit while it plays.** Drag density to 8, then 16: steps are added from the next pass on. The slider ends at the track's length.
 3. **Spiral,** density 4: four hits a pass, and one of them moves from pass to pass. The rows +1, +2 and so on come true as the passes go by.
 4. **Switch to Gravity and back:** each generator still has its own values.
@@ -14,6 +14,7 @@ The device tests prove the rested steps on the Digitakt II and Digitone II emula
 6. **Turn the track off,** then unload the module: each time all its trigs sound again.
 7. **Saved.** Set two tracks, save the project, load another and come back: the page shows the right settings each time. Restart the device: they are still there.
 8. **On the device,** hold [TRK] and press [PAGE]: mantra's page lists the tracks it shapes, and [NO] closes it. Do not turn the encoders while it is open: until the view step of docs/plans/shortcuts.md is in, a turn can reach the screen underneath.
+9. **The trig keys.** In grid recording (RECORD) with Gravity on: the trigs of steps that gravity rests show another colour (the emulator reads 0x1a on the Digitakt II and Digitone II, 4 on the Syntakt; the colour on the device is not yet seen). Stopped, they show the first pass; change the density and the keys follow at once; PLAY: they show the pass playing; STOP shows the first pass again. A trig with a parameter lock on the selected parameter stays the plain colour (known). Send a photo of the keys stopped and playing.
 
 If something is wrong, send the device, the step, a screenshot of the page and the workbench's log.
 
