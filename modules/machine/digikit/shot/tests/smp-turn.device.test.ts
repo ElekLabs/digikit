@@ -40,6 +40,15 @@ const PAGE_KEY = 'SRC';
 // cell. Each is found by its own glyph on the screen; the area read for a change is the glyph's place, 22 px wide for the icon with a two-digit number.
 const SLOT_AREA = { w: 22, h: 17 } as const;
 
+/** The tune dot's place from the tune glyph's top left, read from the header pages.c draws it with. */
+function shotTuneDot(): { x: number; y: number } {
+  const header = fs.readFileSync(path.join(repoRoot(), 'modules/machine/digikit/shot/src/shot.h'), 'utf8');
+  const at = (axis: 'X' | 'Y') => Number(new RegExp(`SHOT_TUNE_DOT_${axis}\\s*=\\s*(\\d+)`).exec(header)?.[1]);
+  const dot = { x: at('X'), y: at('Y') };
+  expect(Number.isInteger(dot.x) && Number.isInteger(dot.y), 'SHOT_TUNE_DOT_X/Y in shot.h').toBe(true);
+  return dot;
+}
+
 for (const device of DEVICES)
   describe(`SHOT SMP turn on the ${device} overlay`, () => {
     const profile = deviceProfile(device);
@@ -72,7 +81,7 @@ for (const device of DEVICES)
       } },
     }).fresh();
 
-    test('a turn of SMP steps the slot and repaints its box, a p-lock turn leaves it, a semitone of TUNE repaints the glyph', async () => {
+    test('a turn of SMP steps the slot and repaints its box, a p-lock turn leaves it, a semitone of TUNE repaints the glyph without a fraction dot', async () => {
       const rt = handle.runtime;
       const { dk, session, ui } = rt;
       await expectRuntimeBoot(rt);
@@ -145,17 +154,22 @@ for (const device of DEVICES)
         expect(await smpOf(), 'a p-lock turn leaves the base slot at 1').toBe(1);
 
         // TUNE: the module reads the stock word in its declared units; the tune glyph in the first cell draws the pitch (no number), so a turn of one semitone repaints it
-        if (machine.tune_slot !== undefined) {
-          const tuneEnc = 'ENC A';
-          const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, machine.tune_slot!)) >> 8;
-          const tune0 = await tuneOf();
-          const tuneAt = placeOf(start, 'widget/tune', false)!;
-          expect(tuneAt, 'the tune glyph is on the page').toBeDefined();
-          const tuneArea = (s: boolean[][]) => area(s, tuneAt.x, tuneAt.y, tuneAt.w, tuneAt.h);
-          const tuneStart = tuneArea(await grid(session));
-          expect((await turns.turnUntilMoved(tuneEnc, tuneOf, STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
-          await settled((s) => tuneArea(s) !== tuneStart, 'the tune glyph repaints after a turn of TUNE');
-        }
+        if (machine.tune_slot === undefined) return;
+        const tuneEnc = 'ENC A';
+        const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, machine.tune_slot!)) >> 8;
+        const tune0 = await tuneOf();
+        const tuneAt = placeOf(start, 'widget/tune', false)!;
+        expect(tuneAt, 'the tune glyph is on the page').toBeDefined();
+        const tuneArea = (s: boolean[][]) => area(s, tuneAt.x, tuneAt.y, tuneAt.w, tuneAt.h);
+        // the fraction dot of the tune cell: lit only between whole semitones, and the module reads the stock word in declared units, so a whole semitone leaves it dark. Its place is
+        // SHOT_TUNE_DOT_X/Y of src/shot.h (the one owner pages.c draws with), from the tune glyph's top left; the lit case is asserted by tests/pages-host.c (a stock TUNE turn is whole)
+        const dotAt = shotTuneDot();
+        const dotLit = (s: boolean[][]) => s[tuneAt.y + dotAt.y]![tuneAt.x + dotAt.x]!;
+        expect(dotLit(await grid(session)), 'no fraction dot at rest').toBe(false);
+        const tuneStart = tuneArea(await grid(session));
+        expect((await turns.turnUntilMoved(tuneEnc, tuneOf, STEP)).value, 'a turn of the stock TUNE knob moves its word by one semitone').toBe(tune0 + 1);
+        const tuned = await settled((s) => tuneArea(s) !== tuneStart, 'the tune glyph repaints after a turn of TUNE');
+        expect(dotLit(tuned), 'one semitone of TUNE is whole: no fraction dot').toBe(false);
       });
       await session.expectNoFault(`SMP turn on the ${device} overlay`);
     });

@@ -215,7 +215,7 @@ function table(file: string, text: string): Table {
   try {
     return parseToml(text) as Table;
   } catch (e) {
-    throw new Error(`${file}: ${errorText(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
 }
 

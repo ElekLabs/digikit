@@ -1,6 +1,7 @@
 //! Canvas clipping and the overlay mask.
 use super::*;
 use crate::native_page::fake_firmware::*;
+use crate::native_page::invert_pixels;
 use dkrt_svc_bitmap::glyph::{Blit, Shape, Stock as GlyphStock, KIND_STATIC};
 use std::vec;
 use std::vec::Vec;
@@ -111,7 +112,7 @@ impl Surface for Pixels {
         self.each(x0, y0, x1, y1, |p| *p = color != 0);
     }
     fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        self.each(x0, y0, x1, y1, |p| *p = !*p);
+        invert_pixels(x0, y0, x1, y1, |x, y| self.each(x, y, x, y, |p| *p = !*p));
     }
 }
 impl Pixels {

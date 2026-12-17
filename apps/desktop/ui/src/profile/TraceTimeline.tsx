@@ -498,6 +498,7 @@ function TimelinePlot(props: { model: TraceModel; trace: TraceCapture; names: Re
               role="region"
               aria-label="Trace plot. Use plus and minus to zoom and arrow keys to pan."
               classList={{ 'trace-timeline-dragging': dragging() }}
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the timeline takes focus for its keyboard navigation (onKeyDown)
               tabIndex={0}
               onKeyDown={navigate}
               onDblClick={inspectCloser}

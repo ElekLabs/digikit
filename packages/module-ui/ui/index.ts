@@ -11,6 +11,7 @@ export { default as SettingsGroup, type SettingsGroupProps } from './SettingsGro
 export { default as SettingsList } from './SettingsList.tsx';
 export { default as SettingsMessage } from './SettingsMessage.tsx';
 export { default as SettingsSubhead } from './SettingsSubhead.tsx';
+export { default as Slider, type SliderProps } from './Slider.tsx';
 export { default as StatusChip, type ChipTone } from './StatusChip.tsx';
 export { default as Switch, type SwitchProps } from './Switch.tsx';
 export { default as TextInput, type TextInputProps } from './TextInput.tsx';

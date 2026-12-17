@@ -43,7 +43,7 @@ write('_fx-effects', {
 });
 
 for (const [id, dir] of moduleDirs()) {
-  const manifest = parse(readFileSync(path.join(dir, 'module.toml'), 'utf8')) as Record<string, any>;
+  const manifest = parse(readFileSync(path.join(dir, 'module.toml'), 'utf8'));
   const kind = conformanceKind(manifest);
   if (!kind) continue;
   const result: Record<string, unknown> = {};

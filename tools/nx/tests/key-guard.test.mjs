@@ -45,16 +45,21 @@ describe('read audit comparison', () => {
     });
   });
 
-  it('counts driver code and a proxy only when the key holds the proxy, and lists everything else', () => {
+  it('counts a foundation and a proxy only when the key holds the proxy, and lists everything else', () => {
     const audit = {
       reads: ['dist/bytes/images.sha256', 'dist/session-cache/a/b.json', 'runtime/core/memory.toml'],
       modules: ['packages/dk-session/src/bytes.ts', 'packages/dk-session/src/gen_bulk.ts'],
     };
-    const held = { files: [], depOutputs: [], patterns: ['dist/bytes/images-x.sha256'] };
+    const held = {
+      files: [],
+      depOutputs: [],
+      patterns: ['dist/bytes/images-x.sha256'],
+      foundations: new Set(['{workspaceRoot}/packages/dk-session/src/bytes.ts']),
+    };
     expect(uncovered(audit, held)).toMatchObject({
       reads: ['runtime/core/memory.toml'],
       modules: ['packages/dk-session/src/gen_bulk.ts'],
-      excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, driver: { modules: 1 } },
+      excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, foundation: { modules: 1 } },
     });
     expect(uncovered(audit, { files: [], depOutputs: [] }).reads).toContain('dist/bytes/images.sha256');
   });

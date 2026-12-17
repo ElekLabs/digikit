@@ -271,7 +271,7 @@ export function readCaptureSet(files: readonly { name: string; text: string }[])
     try {
       v = JSON.parse(f.text);
     } catch (e) {
-      throw new Error(`${f.name}: not JSON (${errorText(e)})`);
+      throw new Error(`${f.name}: not JSON (${errorText(e)})`, { cause: e });
     }
     const o = v as { schema?: string; profile?: string; captures?: unknown };
     if (o?.schema === CAPTURES_SCHEMA) {

@@ -785,10 +785,11 @@ A module with generators (`generators/<name>/`, today digikit/mantra only: docs/
 the C that patchkit writes for them (`<name>_params.h`, `<name>_generator.c`, `generators_table.c`) there. The generator convention (the `generate`
 function, `dk_generator_inputs` and the table types of `generators/generator.h`) is mantra's; the discovery and generation are patchkit's and take no
 other module's code, but another module that wants generators writes its own `generator.h` for them.
+The limits of a `generator.toml` have one owner, `packages/patchkit-build/src/build/workbench/generators/limits.rs`: 24 bytes of name and of label (and of a choice), 96 of description, 4 parameters and 16 choices a parameter. patchkit refuses a declaration beyond them, naming the file and the entry, and writes them to `generator_limits.h` for the module's C; a module that sends its declarations through queries checks the sizes of its messages against those macros when it is built.
 
 ### 5.8a Queries
 
-A module can answer read-only queries from its Workbench page (live state, lists, details). Write the schema as one file
+A module can answer queries from its Workbench page (live state, lists, details), and a query may change state (see "A query that changes state" below). Write the schema as one file
 `workbench/<name>.proto` (proto3) with one `service` of methods, `rpc Name(Request) returns (Reply)`. One `.proto` and one `service` per module;
 import `dk/options.proto` for the bounds. A schema may use `uint32`, `int32`, `bool`, enums, `string` and `bytes` with `[(dk.max_len) = N]`,
 nested messages, and `repeated` with `[(dk.max_count) = N]` (scalars packed). Patchkit refuses maps, `oneof`, `optional`, floats, 64-bit
@@ -815,12 +816,29 @@ Budgets, checked when patchkit generates the code: a request is at most 149 byte
 reply structs together at most 1024 bytes (they are on the stack). Patchkit names the method and the sizes when a schema is over; lower a
 `max_len` or `max_count`.
 
+A query that changes state (a method that writes a setting) is written to be safe to repeat, and says so in the schema with protobuf's own option, which patchkit accepts and keeps in the generated TypeScript:
+
+```proto
+rpc SetTrack(SetTrackRequest) returns (SetTrackReply) {
+  option idempotency_level = IDEMPOTENT;
+}
+```
+
+The rules for such a method: the request carries the whole new value (not a step from the old one), so doing it twice gives what doing it once gives; a repeat of a request that already took effect answers as success whatever else
+has happened; and when the page and the device (or a second page) can both write, the request names the revision of the state the page last saw, a write against another revision answers "changed" with the current state and
+writes nothing, and a request that asks for what the state already is answers as success whatever its revision. The revision can be a hash of the stored values, which needs no state of its own and also follows a change
+made by the device or a project switch. Nothing in the runtime or the client sends a request again by itself: the runtime keeps one call in flight for the whole device and runs calls in the order they arrive, a request
+repeated with the same ticket while it is queued or unread is accepted without running twice, and a request with a new ticket answers busy until the earlier call is read or dropped. So only a page that sends a request
+again after a lost or late reply can make a handler run twice, and an old request can run after a newer one only if the page sends it again after the newer one; the revision turns that away. A handler runs in the UI task,
+where `dk_settings_put` is allowed (the project overlay answers `dk_settings_get` for the current project, so a read in a handler sees what the device sees).
+[Mantra](../modules/tool/digikit/mantra/workbench/mantra.proto) is the example.
+
 The device runs one query at a time for all modules: a call answers busy while another call is queued, running or its reply
 unread (an unread reply is dropped after 2 s), and the client asks again. After a `timeout` a retry may get `busy` for up to about 2 s.
 
 Methods are only appended: the method number a call carries is the method's position in the `service`. `patchkit workbench-ts MODDIR --write`
-writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`) and `<name>.methods` (the names in order)
-and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
+writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`), `<name>.methods` (the names in order) and `workbench_queries.h`
+(the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
 ### 5.9 Module files and `dk_intro_take`

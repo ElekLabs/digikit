@@ -2,7 +2,7 @@
 //! types are the hand-written `generators/generator.h` of the module.
 
 use super::generator::Generator;
-use super::param::ParamKind;
+use super::param::{Max, ParamKind};
 use super::text;
 use std::fmt::Write as _;
 
@@ -40,6 +40,9 @@ pub(super) fn render(generators: &[Generator]) -> String {
             for p in g.params() {
                 let (min, max) = p.range();
                 let (kind, count, choices) = match p.kind() {
+                    ParamKind::Value {
+                        max: Max::Length, ..
+                    } => ("DK_GENERATOR_LENGTH_VALUE", 0, "0".to_string()),
                     ParamKind::Value { .. } => ("DK_GENERATOR_VALUE", 0, "0".to_string()),
                     ParamKind::Choice { labels, .. } => (
                         "DK_GENERATOR_CHOICE",

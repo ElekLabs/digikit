@@ -158,7 +158,14 @@ test('a case plays its steps once and captures `repeats` times: start, warm up, 
 test('a capture is a dk.profile/1 with the case, the input hash, spans and the DSP header and rows', async () => {
   const f = fake();
   const [c] = await run(f.rig, base + `[[case]]\nid = "stock"\nsteps = "hold"\n`);
-  const p = c!.captures[0]!.profile as Record<string, any>;
+  const p = c!.captures[0]!.profile as {
+    schema: string;
+    run: Record<string, unknown> & { input_sha256: string };
+    dsp: unknown;
+    dsp_rows: unknown;
+    spans: { name: string }[];
+    span_clock_hz: number;
+  };
   assert.equal(p.schema, 'dk.profile/1');
   assert.equal(p.run.case_id, 'stock');
   assert.equal(p.run.target, 'tgt');
@@ -169,7 +176,7 @@ test('a capture is a dk.profile/1 with the case, the input hash, spans and the D
   assert.deepEqual(p.dsp, { unit: 'insn', blocks: 100, max_stock_block_delta: 7, overruns: 0 });
   // rows with no calls are left out; this is how a module-free case reads
   assert.deepEqual(p.dsp_rows, [{ row: 0, kind: 'machine', calls: 0, sum_cycles: 0, max_call: 12, max_block: 13 }]);
-  assert.equal(p.spans[0].name, 'm');
+  assert.equal(p.spans[0]?.name, 'm');
   assert.equal(p.span_clock_hz, 132_000_000);
   // the repeats of a case have one input hash; another case or other args another
   const f2 = fake();

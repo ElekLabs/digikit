@@ -1,7 +1,7 @@
 //! The host `Surface`: what the firmware's draw routines do to the page bitmap, over plane 0 of the clipped bitmap, with the digikit font in place of the ROM fonts.
 use crate::font::{Font, Fonts};
 use dkrt_svc_bitmap::glyph::{Blit, Stock as GlyphStock};
-use dkrt_svc_machines::native_page::{Surface, FONT_LARGE};
+use dkrt_svc_machines::native_page::{invert_pixels, Surface, FONT_LARGE};
 
 /// A `width` x `height` plane of two words a column (at most 64 rows), held by raw pointer, as the firmware's bitmap points at the planes: plane 0 of a `Clipped` for a page, a buffer of
 /// the screen's size for a screen story; the owner keeps it alive and in place.
@@ -100,10 +100,6 @@ impl Surface for HostSurface<'_> {
         }
     }
     fn invert_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        for x in x0..=x1 {
-            for row in y0..=y1 {
-                self.flip(x, row);
-            }
-        }
+        invert_pixels(x0, y0, x1, y1, |x, row| self.flip(x, row));
     }
 }

@@ -148,6 +148,7 @@ export default function SidePanels(props: {
               </span>
             }
           >
+            {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- keys of the focusable tabs bubble to the tablist (roving tabindex) */}
             <div class="side-tabs" role="tablist" aria-label="Inspector" ref={tabsEl} onKeyDown={onTabKey}>
               <For each={offered()}>
                 {(t) => (

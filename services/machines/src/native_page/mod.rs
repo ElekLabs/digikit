@@ -33,7 +33,7 @@ pub use input_event::{InputEvent, INPUT_EVENT_BYTES};
 pub use page::{NativePage, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 pub use paint::{draw, draw_page, overlay, overlay_page, Draw};
 pub use state::{State, STATE_BYTES};
-pub use surface::{Stock, Surface, FONT_LARGE, FONT_SMALL};
+pub use surface::{invert_pixels, Stock, Surface, FONT_LARGE, FONT_SMALL};
 pub use table::{target, PageTable, PAGES, TYPES};
 pub use turn::{turn, turn_page, Event};
 pub use view::{Content, View};

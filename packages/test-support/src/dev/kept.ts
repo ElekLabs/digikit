@@ -171,6 +171,7 @@ export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Pro
   } catch (error) {
     throw new Error(
       `could not stop the daemon (pid ${pid}) in ${runDir}: ${(error as Error).message}; it was left running`,
+      { cause: error },
     );
   }
   try {

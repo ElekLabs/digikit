@@ -15,6 +15,7 @@ import {
   renderGlyph,
   setJson,
 } from '@digi/dkglyph';
+import { overlayFiles } from './support/overlay-files.ts';
 
 /** Number of 8-connected groups of set pixels. */
 function components(r: Raster): number {
@@ -301,50 +302,56 @@ describe('set loading and check', () => {
 });
 
 describe('glyph JSON from a file tree', () => {
-  const root = path.resolve(import.meta.dirname, '../../../sdk/design');
-  /** The design root and a module folder with one glyph that imports a helper, as the paths of a browser build. */
-  function tree() {
-    const files = new Map<string, Uint8Array>();
-    const walk = (dir: string, at: string) => {
-      for (const e of readdirSync(dir, { withFileTypes: true }))
-        if (e.isDirectory()) walk(path.join(dir, e.name), `${at}/${e.name}`);
-        else files.set(`${at}/${e.name}`, readFileSync(path.join(dir, e.name)));
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  /** A small design root on disk (the real tokens, one glyph that imports a helper from a sibling folder), and the same files in memory. */
+  function smallRoot() {
+    const dir = mkdtempSync(path.join(tmpdir(), 'dkglyph-tree-'));
+    dirs.push(dir);
+    const put = (rel: string, text: string) => {
+      mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), text);
     };
-    walk(root, '/digikit/sdk/design');
-    const text = (t: string) => new TextEncoder().encode(t);
-    files.set(
-      '/mod/glyphs/own/dot.glyph.mjs',
-      text(
-        "import { x } from './pos.mjs'; export default { title: 'Dot', size: 'knob', draw(p) { p.rect(x, 3, 2, 2); } };",
-      ),
+    put('design.toml', 'default_set = "t"\n');
+    put('tokens.toml', readFileSync(path.resolve(import.meta.dirname, '../../../sdk/design/tokens.toml'), 'utf8'));
+    put('catalogue.toml', '');
+    put('sets/t/set.toml', 'name = "t"\n');
+    put('sets/t/glyphs/wave/shape.mjs', 'export const w = 3;');
+    put(
+      'sets/t/glyphs/a/wide.glyph.mjs',
+      "import { w } from '../wave/shape.mjs'; export default { size: 'knob', draw(p) { p.rect(w, 3, 2, 2); } };",
     );
-    files.set('/mod/glyphs/own/pos.mjs', text('export const x = 4;'));
-    // a helper whose own source holds quotes, imported through another helper: its data URL sits in a quoted specifier
-    files.set(
-      '/mod/glyphs/own/quoted.glyph.mjs',
-      text(
-        "import font from './font.mjs'; export default { title: 'Quoted', size: 'knob', draw(p) { p.rect(font.rows.length, 3, 2, 2); } };",
-      ),
-    );
-    files.set('/mod/glyphs/own/font.mjs', text("export default { rows: ['#.#', \"'#'\"] };"));
-    return {
+    const files = new Map<string, Uint8Array>();
+    const walk = (at: string, rel: string) => {
+      for (const e of readdirSync(path.join(dir, rel), { withFileTypes: true }))
+        if (e.isDirectory()) walk(`${at}/${e.name}`, path.join(rel, e.name));
+        else files.set(`${at}/${e.name}`, readFileSync(path.join(dir, rel, e.name)));
+    };
+    walk('/digikit/sdk/design', '');
+    overlayFiles(files);
+    const source = {
       get(p: string) {
         const f = files.get(p);
         if (!f) throw new Error(`no file ${p}`);
         return f;
       },
-      list: (dir: string) => [...files.keys()].filter((p) => p.startsWith(`${dir}/`)).sort(),
+      list: (d: string) => [...files.keys()].filter((p) => p.startsWith(`${d}/`)).sort(),
     };
+    return { dir, source };
   }
 
   it('is what the file system gives, with the module overlay and the helper files its glyphs import', async () => {
-    const fromTree = await glyphJsonOf(memorySource(tree()), '/digikit/sdk/design', { module: '/mod' });
-    const fromDisk = await glyphJsonOf(nodeSource, root, { module: undefined });
+    const { dir, source } = smallRoot();
+    const fromTree = await glyphJsonOf(memorySource(source), '/digikit/sdk/design', { module: '/mod' });
+    const fromDisk = await glyphJsonOf(nodeSource, dir, { module: undefined });
     expect(fromTree.errors).toEqual([]);
-    const own = fromTree.glyphs.find((g) => g.id === 'own/dot');
-    expect(own?.origin).toBe('module');
+    expect(fromTree.glyphs.find((g) => g.id === 'own/dot')?.origin).toBe('module');
     expect(fromTree.glyphs.find((g) => g.id === 'own/quoted')?.origin).toBe('module');
-    // every glyph of the set, including those that import ../wave/shape.mjs, comes out the same
+    // the set glyph that imports ../wave/shape.mjs comes out the same
+    expect(fromDisk.glyphs.map((g) => g.id)).toEqual(['a/wide']);
     expect(fromTree.glyphs.filter((g) => g.id !== 'own/dot' && g.id !== 'own/quoted')).toEqual(fromDisk.glyphs);
   });
 });

@@ -17,7 +17,6 @@ ignores:
   - '**/node_modules/**'
   - 'out/**'
   # waits before the rule existed: docs/plans/ledgers/device-test-waits.md (remove a file when fixed, add none)
-  - 'packages/test-support/src/dev/steps.ts'
   - 'runtime/core/tests/boot/safe-mode.device.test.ts'
   - 'runtime/core/tests/relay/relay-chain.device.test.ts'
   - 'runtime/core/tests/reload/reload-fx.device.test.ts'
@@ -29,7 +28,6 @@ ignores:
   - 'services/machines/tests/rows/machine-rows-and-source-page.device.test.ts'
   - 'tests/regression/runtime/machine-list.ts'
   - 'tests/regression/runtime/panel-waits.contract.test.ts'
-  - 'tests/regression/runtime/sound-init.ts'
 rule:
   any:
     - pattern: stableFrameHash($$$)
@@ -80,12 +78,9 @@ ignores:
   - 'services/sequencer/tests/device/sequencer-length.device.test.ts'
   - 'services/sequencer/tests/device/sequencer.device.test.ts'
   - 'services/shortcuts/tests/device/shortcuts.device.test.ts'
-  - 'tests/regression/runtime/flows/menu.ts'
   - 'tests/regression/runtime/flows/panel-keys.ts'
-  - 'tests/regression/runtime/fx-routing-ui.ts'
   - 'tests/regression/runtime/machine-list.ts'
   - 'tests/regression/runtime/panel-waits.ts'
-  - 'tests/regression/runtime/project-menus.ts'
   - 'tests/regression/runtime/sequencer-song.ts'
   - 'tests/regression/runtime/sound-init.ts'
 rule:

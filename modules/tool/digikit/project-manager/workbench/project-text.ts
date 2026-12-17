@@ -16,7 +16,9 @@ export function queryErrorText(error: QueryError): string {
       return 'The module is not available.';
     case 'refused':
       return `The module refused the request (code ${error.code}).`;
-    default:
+    case 'format':
+    case 'too-big':
+    case 'unknown-method':
       return `The module could not answer (${error.kind}).`;
   }
 }

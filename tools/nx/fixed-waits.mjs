@@ -11,7 +11,7 @@
 //      `timers/promises` fail outright, no baseline and no comment escape: wait on an event, or ask the owner.
 //   2. Fixed emulated-time settles after an input are counted per file against fixed-waits.baseline.json: `waitClock(`, `advanceLong(`,
 //      `.settle(` and `{ ms: N, why }` (the `ms` form of `ui.wait` / `until`). A rise fails; a fall fails until the smaller baseline is
-//      committed. Bounded state waits (`until: { view | event | state | drained }`, events with `withinMs`) are not counted.
+//      committed. Bounded state waits (`until: { view | stack | event | state | drained }`, events with `withinMs`) are not counted.
 //
 // `node tools/nx/fixed-waits.mjs --write` rewrites the baseline; `--report` prints the counts by helper and the top 20 files.
 import { execFileSync } from 'node:child_process';
@@ -140,7 +140,7 @@ export function judge(result, baseline) {
     fail = true;
     const at = (result.lines[g.path] ?? []).slice(-(g.now - g.was)).join(',');
     out.push(
-      `${g.path}:${at}: fixed settle ${g.was} -> ${g.now}; wait with \`until: { view: 'changed' }\` or a runtime event (packages/dk-session/src/runtime-events.ts)`,
+      `${g.path}:${at}: fixed settle ${g.was} -> ${g.now}; wait with \`until: { view: NAME }\` (a view of [ui.views] of the device file) or a runtime event (packages/dk-session/src/runtime-events.ts)`,
     );
   }
   for (const s of shrank) {

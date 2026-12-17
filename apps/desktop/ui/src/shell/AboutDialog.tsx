@@ -66,6 +66,7 @@ export default function AboutDialog(props: {
 
   return (
     <Show when={props.open}>
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- a click on the backdrop closes; Escape closes from the document listener above */}
       <div
         class="about-screen"
         role="dialog"

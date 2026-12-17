@@ -10,17 +10,48 @@ import { hostMetrics, pcmMetrics } from '@digi/workbench-core/runtime/runtime-me
 type Worklet = {
   port: { onmessage: (e: { data: unknown }) => void };
   process(inputs: unknown[], outputs: Float32Array[][]): boolean;
-  [field: string]: any; // the counters the worklet keeps (silence, underruns, played, ...)
+  [field: string]: unknown; // the counters the worklet keeps (silence, underruns, played, ...)
 };
+
+/** What the worklet posts as its report (the fields these tests read). */
+type Report = {
+  underrunSeconds: number;
+  fades: number;
+  highWaterSeconds: number;
+  portAttached: boolean;
+  receivedPcm: boolean;
+  renderedPcm: boolean;
+};
+
+const isReport = (v: unknown): v is Report =>
+  typeof v === 'object' &&
+  v !== null &&
+  'underrunSeconds' in v &&
+  typeof v.underrunSeconds === 'number' &&
+  'fades' in v &&
+  typeof v.fades === 'number' &&
+  'highWaterSeconds' in v &&
+  typeof v.highWaterSeconds === 'number' &&
+  'portAttached' in v &&
+  typeof v.portAttached === 'boolean' &&
+  'receivedPcm' in v &&
+  typeof v.receivedPcm === 'boolean' &&
+  'renderedPcm' in v &&
+  typeof v.renderedPcm === 'boolean';
 
 function processor() {
   let Processor: (new () => Worklet) | undefined;
-  const reports: any[] = [];
+  const reports: Report[] = [];
   const context = {
     sampleRate: 48000,
     Float32Array,
     AudioWorkletProcessor: class {
-      port = { postMessage: (value: unknown) => reports.push(value) };
+      port = {
+        postMessage: (value: unknown) => {
+          assert.ok(isReport(value), 'the worklet posted a report of the expected shape');
+          reports.push(value);
+        },
+      };
     },
     registerProcessor: (_name: string, ctor: new () => Worklet) => {
       Processor = ctor;
@@ -152,7 +183,7 @@ test('host response histogram is bounded, resettable and exported by value', () 
   m.reset();
   const snapshot = { status: { ready: false } } as RuntimeSnapshot;
   for (const n of [0, 1, 2, 5, 10, 20, 50, 100, 101]) m.step(0, n, snapshot);
-  const report: any = m.report();
+  const report = m.report();
   assert.deepEqual(report.step_response_wall_ms_buckets.counts, [2, 1, 1, 1, 1, 1, 1, 1]);
   assert.equal(report.chunks, 9);
   m.reset();
@@ -219,6 +250,7 @@ test('underrun duration includes the partial quantum and subsequent rebuffering'
   p.sinceReport = 12000;
   render(4);
   const report = reports.at(-1);
+  assert.ok(report);
   assert.equal(report.underrunSeconds, 164 / 48000);
   assert.equal(report.fades, 1);
   assert.equal(report.highWaterSeconds, 12000 / 48000);

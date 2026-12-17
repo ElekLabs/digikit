@@ -1,6 +1,6 @@
 # digikit architecture: domain, services and modules
 
-Status: parked (Em, 2026-12-16) until an independent review ([questions](../plans/service-shape-migration.md#11-independent-review)); it is a proposal, so do not reshape a service to it yet. Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
+Status: replaced by [the extensible architecture plan](../plans/extensible-architecture.md) (Em, 2026-12-17), whose Phase 0 deletes this file once the rules worth keeping have moved. Do not reshape a service to it. Nothing is built. Marks: **[read]** read in the tree on this branch (head the current commit of this branch, base `38d450911`) or in the named plan, **[inferred]** concluded from what was read, **[open]** undecided or unmeasured. A signature in a `[proposed]` block is a sketch drawn from the real code beside it, not a spec.
 
 Sources read: AGENTS.md; `docs/ARCHITECTURE.md` (layers, interfaces A/B/C, ownership table, "Calling module code", "Choosing a site", roles, rules); `docs/TESTING.md` (levels, rules, service contract suite, assembly tests, move procedure); `docs/design/service-shape.md` (which absorbed `docs/design/device-facets.md`); `docs/design/fx-host-model.md`; `docs/design/device-data.md`; `docs/plans/signal-chain-model.md`; `docs/plans/sequencer-change.md`; `docs/plans/shortcuts.md` (8.8b); the code of `services/{machines,fx,lfo,samples,sequencer}`, `runtime/core/abi` (`provider`, `module_callback`, `core_api`, `fw`), `packages/{chain,dkcontrols}`, `services/rows`. Working notes by earlier passes (two architect passes, two domain studies, one map per service group) supply the problem evidence. The service maps were read at `cdbb8953f` (main), a few commits after this branch's base; every `file:line` below was re-read on this branch, and where a map's line differs the branch's line is cited. The DT2 manual in the tree is OS 1.03A; the device is analysed on 1.17 (DN2 1.12).
 
@@ -991,7 +991,7 @@ Em's constraint: the change must not move firmware size, in-memory size or perfo
 
 # Part C: how we get there, safely
 
-The order, the step detail, the proof classes and the status of every step are held by [the migration plan](../plans/service-shape-migration.md); this part keeps the reasoning and the summary of the order.
+The order, the step detail, the proof classes and the status of every step are held by [the extensible architecture plan](../plans/extensible-architecture.md); this part keeps the reasoning and the summary of the order.
 
 No big-bang. Every step is either a pure move proved without a device, or a step folded into a plan that already exists (service-shape's facet steps, fx-host-model, signal-chain P3 and P4), proved once per batch. Payoff and confidence, as AGENTS.md asks before work that takes more than a day:
 

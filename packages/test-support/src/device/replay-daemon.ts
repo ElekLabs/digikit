@@ -6,7 +6,71 @@
 //   client     inputs (counted as actions), memory words (the recorded reads), step and status (a virtual emulated clock, always paused)
 import { bytesOfHex, decode8in7, frame, hexOf, type DkTransport, type TraceRecord } from '@digi/dk-session';
 
-type Rec = TraceRecord & Record<string, any>;
+interface Stamp {
+  a: number;
+  ms: number;
+}
+/** A trace line, by kind: the fields a replay reads. A line of another kind carries none of them. */
+type Rec =
+  | (Stamp & { kind: 'req'; cmd: number; body: string; reply: string; status: number })
+  | (Stamp & { kind: 'read'; addr: number; word: number })
+  | (Stamp & { kind: 'event'; seq: number; t: number; k: number; flags: number; args: number[] })
+  | (Stamp & { kind: 'mark'; test: string })
+  | (Stamp & { kind: 'other' });
+type Req = Extract<Rec, { kind: 'req' }>;
+type Event = Extract<Rec, { kind: 'event' }>;
+
+const field = (r: TraceRecord, key: string): unknown => r[key];
+const num = (r: TraceRecord, key: string): number => {
+  const v = field(r, key);
+  if (typeof v !== 'number') throw new Error(`the trace has a '${r.kind}' line without a number '${key}'`);
+  return v;
+};
+const str = (r: TraceRecord, key: string): string => {
+  const v = field(r, key);
+  if (typeof v !== 'string') throw new Error(`the trace has a '${r.kind}' line without a text '${key}'`);
+  return v;
+};
+const nums = (r: TraceRecord, key: string): number[] => {
+  const v = field(r, key);
+  if (!Array.isArray(v)) throw new Error(`the trace has a '${r.kind}' line without a list '${key}'`);
+  return v.map((x: unknown) => {
+    if (typeof x !== 'number') throw new Error(`the trace has a '${r.kind}' line with a non-number in '${key}'`);
+    return x;
+  });
+};
+
+/** A parsed trace line as the typed record its kind has: a missing or mistyped field fails where the trace is read. */
+function recOf(r: TraceRecord): Rec {
+  const at = { a: r.a, ms: r.ms };
+  switch (r.kind) {
+    case 'req':
+      return {
+        ...at,
+        kind: 'req',
+        cmd: num(r, 'cmd'),
+        body: str(r, 'body'),
+        reply: str(r, 'reply'),
+        status: num(r, 'status'),
+      };
+    case 'read':
+      return { ...at, kind: 'read', addr: num(r, 'addr'), word: num(r, 'word') };
+    case 'event':
+      return {
+        ...at,
+        kind: 'event',
+        seq: num(r, 'seq'),
+        t: num(r, 't'),
+        k: num(r, 'k'),
+        flags: num(r, 'flags'),
+        args: nums(r, 'args'),
+      };
+    case 'mark':
+      return { ...at, kind: 'mark', test: str(r, 'test') };
+    default:
+      return { ...at, kind: 'other' };
+  }
+}
 
 const INSNS_PER_MS = 132_000;
 const LOG = 0x20;
@@ -17,17 +81,18 @@ export class TraceDivergence extends Error {}
 export class ReplayDaemon {
   elapsed = 0;
   done: number;
-  private readonly events: Rec[];
-  private readonly reqs = new Map<number, Rec[]>();
+  private readonly events: Event[];
+  private readonly reqs = new Map<number, Req[]>();
   private readonly reads = new Map<number, number[]>();
   private readonly lastRead = new Map<number, number>();
   private ready: Uint8Array[] = [];
-  private readonly all = new Map<number, Rec>();
+  private readonly all = new Map<number, Req>();
   fallbacks = 0;
   /** The first request the trace could not answer; a test that swallowed the thrown error still fails on it. */
   divergence: TraceDivergence | undefined;
 
-  constructor(records: Rec[], test: string) {
+  constructor(trace: TraceRecord[], test: string) {
+    const records = trace.map(recOf);
     const at = records.findIndex((r) => r.kind === 'mark' && r.test === test);
     if (at < 0) throw new Error(`the trace has no test named '${test}'`);
     const next = records.findIndex((r, i) => i > at && r.kind === 'mark');
@@ -35,7 +100,7 @@ export class ReplayDaemon {
     for (const r of records.slice(0, at)) if (r.kind === 'req') this.all.set(r.cmd, r);
     this.done = records[at]!.a;
     this.elapsed = seg[0]?.ms ?? 0;
-    this.events = records.filter((r) => r.kind === 'event');
+    this.events = records.filter((r): r is Event => r.kind === 'event');
     for (const r of seg) {
       if (r.kind === 'req') (this.reqs.get(r.cmd) ?? this.reqs.set(r.cmd, []).get(r.cmd)!).push(r);
       if (r.kind === 'read') (this.reads.get(r.addr) ?? this.reads.set(r.addr, []).get(r.addr)!).push(r.word);

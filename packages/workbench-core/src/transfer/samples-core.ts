@@ -117,7 +117,7 @@ export function kindTag(kind: Upload['kind']): RowTag | undefined {
       return { text: 'native', title: 'A native sample file: uploaded as it is', tone: 'dim' };
     case 'unchanged':
       return { text: 'other', title: "Won't play as a sample", tone: 'dim' };
-    default:
+    case 'none':
       return undefined;
   }
 }

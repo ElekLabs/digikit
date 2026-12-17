@@ -678,7 +678,7 @@ async function ringCall(s: Shadow, side: string, initialization = false): Promis
     try {
       return checkStores(s, allowed, 'ring store bounds', { [CONTROL + offset + 17]: 1 });
     } catch (error) {
-      throw new Error(`ring store bounds: ${(error as Error).message}`);
+      throw new Error(`ring store bounds: ${(error instanceof Error ? error.message : String(error))}`, { cause: error });
     }
   })();
   if (initialization) {

@@ -31,6 +31,7 @@
     "host",
     "scenarios",
     "../conformance",
+    "../fixtures/modules/**/tests/**/*.device.test.ts",
     "../../packages/**/tests/**/*.device.test.ts",
     "../../modules/**/tests/**/*.ts",
     "../../sdk/tests/*.ts",
@@ -40,6 +41,7 @@
   // The page tests (Solid, DOM) have their own program, tests/module-pages. The rig tests import @digi/sharc-rig-kit by source: sdk/tests/dsp.
   "exclude": [
     "../../modules/**/tests/*.page.test.ts",
+    "../../modules/**/tests/page-support/*.ts",
     "../../modules/**/tests/dkp-spans.test.ts",
     "../../modules/**/tests/project-file.test.ts",
     "../../modules/**/tests/project-text.test.ts",

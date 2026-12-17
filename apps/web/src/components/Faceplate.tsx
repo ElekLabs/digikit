@@ -373,6 +373,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
               OS {accepted(device()).join(' or ')}, stock or patched with digikit. Download stock firmware from
               Elektron's support site.
             </span>
+            {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- Solid spells htmlFor `for` (solid/no-react-specific-props forbids htmlFor); #emu-file is the input */}
             <label class="btn primary" for="emu-file">
               Choose file
             </label>

@@ -43,6 +43,7 @@ export function realIo(): DevIo {
         const e = error as { stderr?: string; stdout?: string; message?: string };
         throw new Error(
           `patchkit ${args[0]}: ${(e.stderr || e.stdout || e.message || '').trim().replace(/^patchkit: /, '')}`,
+          { cause: error },
         );
       }
     },

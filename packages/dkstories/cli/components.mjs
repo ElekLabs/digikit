@@ -56,7 +56,7 @@ export function storySources(repo) {
 /** Every story declaration of the sources: [{name, contract, desc, screen, file}]. */
 export function declaredStories(repo, sources = storySources(repo)) {
   return sources.flatMap((file) =>
-    [...readFileSync(join(repo, file), 'utf8').matchAll(STORY_DECL)].map((m) => ({
+    [...readFileSync(join(repo, file), 'utf8').matchAll(STORY_DECL)].map((/** @type {(string | undefined)[]} */ m) => ({
       name: m[1],
       contract: m[2] ?? null,
       desc: m[3],

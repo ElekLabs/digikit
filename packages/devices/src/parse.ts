@@ -388,7 +388,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     try {
       doc = parseToml(files[file] as string) as Table;
     } catch (e) {
-      throw new Error(`devices/${file}: ${errorText(e)}`);
+      throw new Error(`devices/${file}: ${errorText(e)}`, { cause: e });
     }
     if (doc.device === undefined) continue;
     const d = need(file, '[device]', doc.device, isTable);

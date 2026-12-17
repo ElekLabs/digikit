@@ -78,7 +78,7 @@ The encoders are endless with no detents (Em). The filter works in raw counts an
 
 PR #1126's machines `row_turn` rule (`services/machines` `steps.rs`: 1 to 4 counts = 1 unit, +1 per 4 counts) is 3 to 6 times more sensitive than comparable stock stepped (D) and slot (X3) rows (1 unit per 6, 1 slot per 4 counts, plus the 48-point lockout per step). This is the likely cause of the Syntakt SMP "twitchy" report. **[D]** A simulation at 4 counts per detent and a 100 ms tick gave 16 detents: B 10 to 16 units, D 2 to 3, X3 3 to 4, against 16 for #1126.
 
-Plan: port the filter once into the machines service, exactly as above. Each module row takes its template row's class (parameters as device data in `devices/*.toml`; no device names in code), a 100 ms tick in emulated time drives refill (bucket +1 up to 48, velocity x 2/3), and the saturating clamp stays with the declared range. On ST, which has no X3 row, the slot class is a decision.
+Plan: port the filter once into the machines service, exactly as above. Each module row takes its template row's class (parameters as device data in `devices/*.toml`; no device names in code), a 100 ms tick in emulated time drives refill (bucket +1 up to 48, velocity x 2/3), and the saturating clamp stays with the declared range. On ST, which has no X3 row, the slot class is a decision: Em decided on 2026-12-17 that the SMP knob keeps the stock slot feel (X3) on ST too, as a digikit decision, not a stock fact.
 
 Measuring the tick in emulated time: count entries of the refill callback (DT2 `0x40111c20`, DN2 `0x40113594`, ST `0x400f69dc`); expect 10.0 per emulated second. Counting DTIM3 posts (finding 03) is the cross-check. **[V]** as method; the count itself has not been run.
 

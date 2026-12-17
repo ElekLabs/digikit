@@ -11,8 +11,8 @@
 static uint8_t *g_canvas_font[2];
 
 /* The screen's own calls. Text y and rectangle rows both count from the screen bottom (the title bar of every stock list is drawn at rows 0x39 to 0x3f
-   with the text at y 0x3a: checked in the stock paint code). `maxw` -1: the whole text (the main screen passes -1). A set pixel is colour -1, a clear
-   one 0 (the stock paint calls), and the selection bar of the stock lists is inverted with colour -1. */
+   with the text at y 0x3a: checked in the stock paint code). `maxw` -1: the whole text (the main screen passes -1). The fill takes colour 1 to
+   set, 0 to clear and -1 to invert (the stock paint calls, finding 203 section 4); the text takes -1. */
 static void fwc_text(void *bitmap, int32_t font, int32_t x, int32_t y_up, const char *s)
 {
     dk_fw_text_draw((uint8_t *)bitmap, g_canvas_font[font], x, y_up, -1, s);
@@ -20,12 +20,14 @@ static void fwc_text(void *bitmap, int32_t font, int32_t x, int32_t y_up, const 
 
 static void fwc_fill(void *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color)
 {
-    dk_fw_draw_fill_rect((uint8_t *)bitmap, x0, y0, x1, y1, color ? -1 : 0);
+    dk_fw_draw_fill_rect((uint8_t *)bitmap, x0, y0, x1, y1, color ? 1 : 0);
 }
 
 static void fwc_invert(void *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
-    dk_fw_draw_invert_rect((uint8_t *)bitmap, x0, y0, x1, y1, -1);
+    /* The plain invert: the fill routine with colour -1 flips every pixel of the rectangle. The wrapper `invert_rect` outlines without the four corners first (finding 203 section 4): it is
+       the look of a rounded bar, which a component asks for by its style. */
+    dk_fw_draw_fill_rect((uint8_t *)bitmap, x0, y0, x1, y1, -1);
 }
 
 /* The width routine takes the font data and a std::string (a pointer to the one-word COW object). */

@@ -23,7 +23,6 @@ export interface FontMetricsOf {
 export async function fontMetricsOf(source: FileSource, dir: string, set?: string): Promise<FontMetricsOf> {
   const design = loadDesign(dir, source);
   const file = path.join(dir, 'sets', set ?? design.defaultSet, 'fonts', 'metrics.mjs');
-  if (!source.load) throw new Error('this source cannot load modules');
   const m = (await source.load(file)) as {
     FIRST: number;
     LAST: number;

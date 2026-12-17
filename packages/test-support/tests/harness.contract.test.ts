@@ -86,7 +86,9 @@ test('press and turn: a chord holds all but the last key, taps the last and rele
   const session = await attach();
   await session.press(['FUNC', 'PLAY']);
   assert.deepEqual(
-    daemon.calls.filter((c) => c.method.startsWith('input.')).map((c) => `${c.method}:${c.params.down ?? ''}`),
+    daemon.calls
+      .filter((c) => c.method.startsWith('input.'))
+      .map((c) => `${c.method}:${c.params.down === undefined ? '' : c.params.down === true}`),
     ['input.button:true', 'input.tap:', 'input.button:false'],
   );
   await session.turn('ENC A', -1);

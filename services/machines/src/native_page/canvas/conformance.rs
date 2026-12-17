@@ -1,7 +1,7 @@
 //! The canvas contract on the machine page provider: the cases of sdk/tests/canvas/canvas.contract.test.txt (calls, exact pixels), through the page `Canvas` over a fake of the firmware's drawing
 //! calls that keeps the pixels. The tool-screen provider runs the same file (runtime/platform/ui/host/tests/canvas_conformance.rs).
 use super::{Canvas, HEIGHT};
-use crate::native_page::{CCanvas, Surface, FONT_LARGE};
+use crate::native_page::{invert_pixels, CCanvas, Surface, FONT_LARGE};
 use dkrt_svc_bitmap::glyph::{Blit, Shape, Stock as GlyphStock, KIND_STATIC};
 use std::ffi::{c_int, CString};
 use std::format;
