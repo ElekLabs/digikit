@@ -172,11 +172,10 @@ export function ListRow(props: ListRowProps): JSX.Element {
       draggable={props.drag ? true : undefined}
       onDragStart={(e) => props.drag?.(e)}
       onClick={(e) => {
-        if (props.onSelect && !(e.target as Element).closest('input, button')) props.onSelect(e);
+        if (props.onSelect && !e.target.closest('input, button')) props.onSelect(e);
       }}
       onDblClick={(e) => {
-        if (props.folder && !props.folder.disabled && !(e.target as Element).closest('input, button'))
-          props.folder.onOpen();
+        if (props.folder && !props.folder.disabled && !e.target.closest('input, button')) props.folder.onOpen();
       }}
     >
       <Show when={props.phase}>

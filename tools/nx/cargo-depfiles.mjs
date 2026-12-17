@@ -88,7 +88,7 @@ const buildOutput = (profileDir, packageName) => {
   return (existsSync(dir) ? readdirSync(dir) : [])
     .filter((d) => d.replace(/-[0-9a-f]{16}$/, '') === packageName && existsSync(join(dir, d, 'output')))
     .map((d) => join(dir, d, 'output'))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 };
 
 // Set by cargo itself (the profile and target are inputs through `rustc -vV` and cargo-profile-env.mjs) or declared.

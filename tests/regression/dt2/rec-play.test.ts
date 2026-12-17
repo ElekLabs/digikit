@@ -27,7 +27,7 @@ describe('dt2 rec-play', () => {
     const events = scenario.scenarios.find((s) => s.name === 'dt2-rec-play')!.events;
     await c.inputSchedule(events);
 
-    const points = [...new Set(events.map((e) => e.at_instr))].sort((a, b) => a - b);
+    const points = [...new Set(events.map((e) => e.at_instr))].toSorted((a, b) => a - b);
     const seen: string[] = [];
     let at = 0;
     const advance = async (to: number) => {

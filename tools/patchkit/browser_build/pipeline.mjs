@@ -161,7 +161,7 @@ export class Pipeline {
       }
       await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
       const globals = new Set(await this.nm(`${tmp}/sdk.o`, ['-g', '--defined-only']));
-      const roots = [...new Set((await this.nm(merged, ['-u'])).filter((n) => globals.has(n)))].sort();
+      const roots = [...new Set((await this.nm(merged, ['-u'])).filter((n) => globals.has(n)))].toSorted();
       if (roots.length) {
         await this.run('ld', [
           '-r',
@@ -183,7 +183,7 @@ export class Pipeline {
         const before = new Set(await this.nm(merged, ['-g', '--defined-only']));
         await this.run('ld', ['-r', '-o', `${tmp}/helpers.o`, merged, libgcc]);
         const after = await this.nm(`${tmp}/helpers.o`, ['-g', '--defined-only']);
-        const added = [...new Set(after)].filter((n) => !before.has(n)).sort();
+        const added = [...new Set(after)].filter((n) => !before.has(n)).toSorted();
         await this.run('objcopy', [
           '--remove-section=.eh_frame',
           ...added.map((n) => `--localize-symbol=${n}`),
@@ -303,7 +303,7 @@ export async function buildDkm({ tools, patchkit, fs, dkmod, root, device, log, 
     o.sources.every((s) => s.endsWith('.s')) && o.sources.some((s) => s.split('/').includes('dsp'));
   const ids = patchkit.moduleIds(manifest, id); // build/gen/module_ids.h, written by `patchkit gen` before a native build
   if (ids) fs.put(`${moddir}/build/gen/module_ids.h`, enc.encode(ids));
-  const sdkSources = fs.list(`${root}/sdk/src`).length ? collect(fs, `${root}/sdk/src`).sort() : [];
+  const sdkSources = fs.list(`${root}/sdk/src`).length ? collect(fs, `${root}/sdk/src`).toSorted() : [];
   const dkos = {};
   let dko = '';
   for (const o of objs) {

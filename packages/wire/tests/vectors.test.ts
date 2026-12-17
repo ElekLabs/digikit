@@ -13,7 +13,7 @@ const schemas: Record<string, DescMessage> = {
 };
 const bytes = (hex: string) => Uint8Array.from(Buffer.from(hex, 'hex'));
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
-const schemaOf = (c: Case) => schemas[c.message] as DescMessage;
+const schemaOf = (c: Case) => schemas[c.message];
 const all = cases();
 // the device codec drops unknown fields; protobuf-es keeps them unless told not to
 const noUnknown = { writeUnknownFields: false };

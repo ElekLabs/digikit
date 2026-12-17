@@ -61,7 +61,7 @@ const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const calls = fs
   .readdirSync(dump)
   .filter((n) => n.startsWith('call-'))
-  .sort()
+  .toSorted()
   .map((n) => ({ name: n, ...parseCall(fs.readFileSync(`${dump}/${n}`)) }));
 
 // Compile every kernel module once (timed) -------------------------------------
@@ -88,7 +88,7 @@ for (const c of calls) {
   const inst = new WebAssembly.Instance(mods.get(c.kid), { env: { memory: mem } });
   const run = inst.exports.k0;
   // Arenas: windows that overlap in host memory share one region.
-  const order = c.wins.map((_, i) => i).sort((a, b) => (c.wins[a].host < c.wins[b].host ? -1 : 1));
+  const order = c.wins.map((_, i) => i).toSorted((a, b) => (c.wins[a].host < c.wins[b].host ? -1 : 1));
   const arenas = [];
   const place = [];
   let next = ARENA_BASE;

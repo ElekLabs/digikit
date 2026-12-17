@@ -85,7 +85,7 @@ export const helpers = (all) => {
   const gate = JSON.parse(readFileSync(join(root, 'config/gate.json'), 'utf8'));
   const grouped = gate.harnessGroups.flatMap((g) => g.files).flatMap((p) => expand(p, all));
   const shared = all.filter((f) => /^tests\/regression\/runtime\/.+\.ts$/.test(f) && !isTest(f));
-  return [...new Set([...grouped, ...shared])].filter((f) => f.endsWith('.ts') && !isTest(f)).sort();
+  return [...new Set([...grouped, ...shared])].filter((f) => f.endsWith('.ts') && !isTest(f)).toSorted();
 };
 const expand = (pattern, all) => {
   if (!pattern.includes('*')) return [pattern];
@@ -104,7 +104,7 @@ export const contractOf = (helper) => {
 export const contractNames = (all) =>
   all.filter((f) => {
     if (!/\.test\.tsx?$/.test(f)) return false; // the Vitest files; a tool's own test may name the tool
-    const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || /contract/.test(basename(f));
+    const named = /contract/.test(f.split('/').slice(0, -1).join('/')) || basename(f).includes('contract');
     return named && !/\.contract\.test\.tsx?$/.test(f);
   });
 
@@ -193,7 +193,7 @@ const main = () => {
   if (dash !== -1) return mainFiles(process.argv.slice(dash + 1));
   const all = files();
   const matches = scan();
-  const boot = [...bootImports(matches).keys()].sort();
+  const boot = [...bootImports(matches).keys()].toSorted();
   const missing = helpers(all).filter((h) => !contractOf(h).some((c) => all.includes(c)));
   const REL = 'config/test-contract-baseline.json';
   const lists = { bootImports: (j) => j.bootImports, helpersWithoutContract: (j) => j.helpersWithoutContract };

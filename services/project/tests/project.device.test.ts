@@ -140,7 +140,7 @@ cardRigs(
     }
     /** The module was (re)loaded and its `init` read `value` under its key: the project's own value is in the overlay. */
     async function expectSeen(rt: TestRuntime, value: number, why: string): Promise<void> {
-      const s = await pollUntil(rt.clock, () => userState(rt), (v) => v !== null && v.initRc === 4 && v.value === value, {
+      const s = await pollUntil(rt.clock, () => userState(rt), (v) => v?.initRc === 4 && v.value === value, {
         withinMs: WITHIN_MS,
         message: `${why}: ${USER} read 0x${value.toString(16)}`,
       });

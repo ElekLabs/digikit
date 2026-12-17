@@ -109,7 +109,7 @@ export function renderShots(directory: string, copyTo: string | undefined = proc
   const frames = fs
     .readdirSync(directory)
     .filter((name) => name.endsWith('.oled'))
-    .sort()
+    .toSorted()
     .map((name) => ({ name, raw: fs.readFileSync(path.join(directory, name)) }));
   for (const { name, raw } of frames)
     if (raw.length !== OLED_FRAME_BYTES)

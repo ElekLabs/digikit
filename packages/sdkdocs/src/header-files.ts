@@ -9,7 +9,7 @@ function headersUnder(dir: string): string[] {
     .flatMap((e) =>
       e.isDirectory() ? headersUnder(join(dir, e.name)) : e.name.endsWith('.h') ? [join(dir, e.name)] : [],
     )
-    .sort();
+    .toSorted();
 }
 
 /** Reads every `.h` under `includeRoot` (the SDK's `sdk/include`); a header's path is relative to it, e.g. `dk/platform/canvas.h`. */

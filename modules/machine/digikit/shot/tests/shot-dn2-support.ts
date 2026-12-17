@@ -134,7 +134,7 @@ async function setup(runtime: Parameters<Parameters<typeof runtimeTests>[1]>[0],
     return { beat: beat!, nerr: nerr! };
   };
   const clocks = async () => {
-    const st = (await session.client.call('status')) as { elapsed: number; dsp_frames: number };
+    const st = await session.client.call<{ elapsed: number; dsp_frames: number }>('status');
     return { elapsed: st.elapsed, dspFrames: st.dsp_frames };
   };
   // The track table lives in the samples service (a `.bss` of samples.dks): its address is the load address plus the map offset.

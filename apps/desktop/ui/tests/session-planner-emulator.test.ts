@@ -262,7 +262,7 @@ describe('devices that connect and leave', () => {
   });
 
   test('a device of another model is not the workspace device: the event does not apply', () => {
-    expect(plan(onDevice, { ...connected, device: 'model-b' } as Command, {})).toEqual(hidden);
+    expect(plan(onDevice, { ...connected, device: 'model-b' }, {})).toEqual(hidden);
   });
 
   test('another model, or what the document has already, records nothing', () => {

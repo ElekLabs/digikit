@@ -44,11 +44,11 @@ export const diagnostics = (stream, dir = '') => {
     const span = d.spans.find((s) => s.is_primary) ?? d.spans[0];
     // "aborting due to N previous errors", "N warnings emitted": no span, no finding of their own
     // cargo replays the diagnostics of the workspace crates the crate depends on: each belongs to its own crate's count
-    if (!span || !span.file_name.startsWith(dir)) continue;
+    if (!span?.file_name.startsWith(dir)) continue;
     const text = `${span.file_name}:${span.line_start}: ${d.code?.code ?? d.level}: ${d.message}`;
     seen.set(`${text}:${span.column_start}`, text);
   }
-  return [...seen.values()].sort();
+  return [...seen.values()].toSorted();
 };
 
 const runCrate = (name, dir) => {
@@ -171,7 +171,7 @@ const main = async (argv) => {
     console.error('clippy: baseline not written');
     process.exit(1);
   }
-  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const sorted = Object.fromEntries(Object.entries(next).toSorted(([a], [b]) => (a < b ? -1 : 1)));
   writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
   console.log(
     `clippy: baseline written: ${Object.keys(sorted).length} crates, ${Object.values(sorted).reduce((a, b) => a + b, 0)} diagnostics`,

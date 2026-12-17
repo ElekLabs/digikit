@@ -1,4 +1,4 @@
-import { emulatorClock, pollUntil, readTopMenuItems, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorClock, pollUntil, readTopMenuItems, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { describe, expect, test } from 'vitest';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -66,7 +66,7 @@ for (const device of DEVICES) {
       const rt = await kit.load('page', spec());
       expect(await report(rt), 'the defaults of the table').toMatchObject({ loud: 1, gain: 50, mode: 1, calls: 0 });
       await openPage(rt);
-      const facts = viewStackFacts(rt.session.options.device as Device);
+      const facts = viewStackFacts(rt.session.options.device);
       if (!facts) throw new Error(`${device} has no [ui] facts`);
       expect(await readTopMenuItems(emulatorRead(rt.session), facts), 'the Menu object of the page holds the three fields').toBe(3);
       kit.allowStoreWrites(await kit.storeWrites());

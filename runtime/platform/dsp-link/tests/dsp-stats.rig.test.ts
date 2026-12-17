@@ -142,7 +142,7 @@ class TailRig {
     ])) as [CallResult];
     const near = Object.entries(this.b.linked.symbols)
       .filter(([, at]) => at <= res.final_pc)
-      .sort((x, y) => y[1] - x[1])[0];
+      .toSorted((x, y) => y[1] - x[1])[0];
     expect(res.halt, `the tail returns to the block handler (stopped at ${near?.[0]} + ${res.final_pc - (near?.[1] ?? 0)})`).toBe('breakpoint');
     expect(res.final_pc).toBe(STOCK_BP);
     return { res, words: res.reads };

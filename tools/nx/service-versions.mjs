@@ -103,7 +103,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sdk = readSdk(sdkFiles);
   const bad = [];
   let count = 0;
-  for (const manifest of globSync('services/*/dks/module.toml', { cwd: root }).sort()) {
+  for (const manifest of globSync('services/*/dks/module.toml', { cwd: root }).toSorted()) {
     const moduleText = readFileSync(join(root, manifest), 'utf8');
     const { module: m } = parse(moduleText);
     if (m.role !== 'service' || m.category === 'test') continue;

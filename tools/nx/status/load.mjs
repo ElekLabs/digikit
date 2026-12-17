@@ -22,10 +22,10 @@ export const readOtherLoad = ({ procs, worktrees, ours, self }) => {
       build: BUILD.test(p.command.split(/\s/)[0]),
     }));
   return {
-    build: rows.filter((r) => r.build).sort((a, b) => b.cpu - a.cpu),
+    build: rows.filter((r) => r.build).toSorted((a, b) => b.cpu - a.cpu),
     busy: rows
       .filter((r) => !r.build && r.cpu > BUSY_CPU && !/^(ps|ps\s)/.test(r.command))
-      .sort((a, b) => b.cpu - a.cpu),
+      .toSorted((a, b) => b.cpu - a.cpu),
   };
 };
 

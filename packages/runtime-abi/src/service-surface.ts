@@ -43,7 +43,7 @@ const wholeOf = (t: Table): string =>
   JSON.stringify(
     Object.keys(t)
       .filter((k) => !PROSE.has(k))
-      .sort()
+      .toSorted()
       .map((k) => [k, t[k]]),
   );
 
@@ -91,10 +91,10 @@ export function surfaceOf(sdkSource: SdkSource, moduleText: string): Surface {
   const service = serviceName(doc);
   const imports = providedImports(readSdk(sdkSource), service)
     .map((i) => ({ name: String(i.name), sig: abiSignature(String(i.sig)) }))
-    .sort(byName);
+    .toSorted(byName);
   const records = (((doc.service as Table | undefined)?.record as Table[] | undefined) ?? [])
     .map(({ name, kind, len }) => ({ name: String(name), kind, len }))
-    .sort(byName);
+    .toSorted(byName);
   return { service, imports, records, declared: declaredOf(doc) };
 }
 
@@ -153,7 +153,7 @@ export function classifyService(base: Surface, head: Surface): Classification {
   ];
   const was = base.declared ?? {};
   const now = head.declared ?? {};
-  for (const id of [...new Set([...Object.keys(was), ...Object.keys(now)])].sort()) {
+  for (const id of [...new Set([...Object.keys(was), ...Object.keys(now)])].toSorted()) {
     const sid = `${head.service}:${id}`;
     if (was[id] === undefined) reasons.push({ id: sid, class: 'additive', what: 'added' });
     else if (now[id] === undefined) reasons.push({ id: sid, class: 'breaking', what: 'removed' });

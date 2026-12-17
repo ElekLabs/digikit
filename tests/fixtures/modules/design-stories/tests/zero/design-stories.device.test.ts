@@ -1,4 +1,4 @@
-import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
@@ -28,7 +28,7 @@ runtimeTests(
   'design stories on the real canvas',
   async (rt) => {
     const { session, dk } = rt;
-    const device = session.options.device as Device;
+    const device = session.options.device;
     await installModule(dk, 'test/design-stories', moduleArtifact(device, 'test/design-stories'), { device, session });
     const report = async (): Promise<Report> => {
       const reply = await dk.request(REPORT);

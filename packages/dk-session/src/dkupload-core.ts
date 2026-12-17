@@ -406,7 +406,7 @@ export class DkClient {
           if (raw[6] === seq && (raw[5]! & 0x3f) === cmd) throw e;
           continue;
         }
-        if (r && r.seq === seq && r.cmd === cmd) return r;
+        if (r?.seq === seq && r.cmd === cmd) return r;
       }
     }
     throw new DkError({ error: 'no reply from the device', kind: 'timeout' });
@@ -1288,7 +1288,7 @@ export class DkSession {
           }
           if (!raw) break;
           const r = parseReply(raw);
-          if (r && r.seq === seq && r.cmd === cmd) {
+          if (r?.seq === seq && r.cmd === cmd) {
             if (!retryBusy || statusName(r.status) !== 'E_BUSY' || busy >= BUSY_RETRIES) return r;
             // the device's store is in use: the request did nothing; ask again shortly (not a timeout: it does not use up a retry)
             busy++;
@@ -1892,7 +1892,7 @@ export class DkSession {
         if (row >= st.rows) break;
         const kind = row < modules ? 'module' : row < modules + 3 ? 'phase' : 'poll';
         const index = kind === 'module' ? row : kind === 'phase' ? row - modules : row - modules - 3;
-        spans.push({ row, kind: kind as 'module' | 'phase' | 'poll', index, ...r });
+        spans.push({ row, kind: kind, index, ...r });
       }
     }
     return {
@@ -2031,7 +2031,7 @@ export class DkSession {
       }
     }
     const rank = (x: CardLogFile) => (x.kind === 'rolling' ? 0 : 1);
-    return out.sort((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
+    return out.toSorted((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
   }
   /** Every event of the log. */
   async readLog(quick: Quick = false): Promise<DkLogEvent[]> {
@@ -2148,7 +2148,7 @@ export class DkSession {
         const raw = await abortable(this.t.recv(Math.max(1, left), stop), stop);
         if (!raw) break;
         const r = parseRpcReply(raw);
-        if (r && r[0] === type) return r[1].slice();
+        if (r?.[0] === type) return r[1].slice();
       } while ((left = deadline - Date.now()) > 0);
       throw lost();
     };

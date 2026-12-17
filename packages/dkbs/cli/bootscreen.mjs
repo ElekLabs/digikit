@@ -307,7 +307,7 @@ async function gallery(noOpen) {
           res.end(JSON.stringify(list()));
         } else if (url.startsWith('/example/') && url.endsWith('.dkbs')) {
           const e = examples.get(decodeURIComponent(url.slice(9, -5)));
-          if (!e || !e.bytes.length) {
+          if (!e?.bytes.length) {
             res.statusCode = 404;
             res.end();
           } else {

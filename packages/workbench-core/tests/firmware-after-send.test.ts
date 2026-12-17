@@ -6,22 +6,21 @@ import { afterSend, LIMITS } from '../src/firmware/firmware-flow.ts';
 import type { Answer, FlashState } from '../src/firmware/firmware-core.ts';
 import type { PreparedFlash } from '../src/patch/patchkit-core.ts';
 
-const prepared = (over: Partial<PreparedFlash>): PreparedFlash =>
-  ({
-    ok: true,
-    restore: false,
-    device: 'dn2',
-    os: '1.12',
-    shaStock: '',
-    shaImage: '',
-    imageId: 'c5d8ccb27e139cbc',
-    runtime: '0.5.2',
-    paceMs: 2,
-    checks: [],
-    ends: [],
-    image: new Uint8Array(0),
-    ...over,
-  }) as PreparedFlash;
+const prepared = (over: Partial<PreparedFlash>): PreparedFlash => ({
+  ok: true,
+  restore: false,
+  device: 'dn2',
+  os: '1.12',
+  shaStock: '',
+  shaImage: '',
+  imageId: 'c5d8ccb27e139cbc',
+  runtime: '0.5.2',
+  paceMs: 2,
+  checks: [],
+  ends: [],
+  image: new Uint8Array(0),
+  ...over,
+});
 
 /** A device that left and came back at once, then answers with `answer`. The clock is virtual: a sleep moves it. */
 async function end(p: PreparedFlash, answer: Answer): Promise<FlashState> {

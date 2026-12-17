@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { NxCompactor } from '../failures.mjs';
 import { failedTests, rerunHint, shellQuote, targetOf } from '../rerun.mjs';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 

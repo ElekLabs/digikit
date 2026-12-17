@@ -44,7 +44,7 @@ describe('runPreparedFixture', () => {
       withSession: async (phase, run) => (phases.push(phase), run(link())),
     });
     expect(phases).toEqual(['selected', 'baseline']);
-    expect(Object.keys(report.takes ?? {}).sort()).toEqual(['dry', 'wet']);
+    expect(Object.keys(report.takes ?? {}).toSorted()).toEqual(['dry', 'wet']);
   });
 
   it('plays a scenario stimulus as MIDI on Track 1 instead of tapping the trigger', async () => {

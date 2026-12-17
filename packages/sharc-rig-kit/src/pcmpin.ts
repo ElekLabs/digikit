@@ -276,7 +276,7 @@ function runs(n: number, bad: (i: number) => boolean): [number, number][] {
   for (let i = 0; i < n; i++)
     if (bad(i)) {
       const last = out.at(-1);
-      if (last && last[1] === i - 1) last[1] = i;
+      if (last?.[1] === i - 1) last[1] = i;
       else out.push([i, i]);
     }
   return out;
@@ -457,7 +457,7 @@ function lines(fp: FingerprintV2): [string, string][] {
     : 'not stored';
   const topBands = fp.bandDb
     .map((v, i) => [v, i] as const)
-    .sort((a, b) => b[0] - a[0])
+    .toSorted((a, b) => b[0] - a[0])
     .slice(0, 3)
     .map(([v, i]) => `${Math.round(fp.bandHz[i]!)} Hz ${v}`)
     .join(', ');

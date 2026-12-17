@@ -40,8 +40,7 @@ export function isModulePage(value: unknown): value is ModulePageDefinition {
   const page = value as Partial<ModulePageDefinition> | null;
   return (
     typeof page === 'object' &&
-    page !== null &&
-    page.api === MODULE_PAGE_API &&
+    page?.api === MODULE_PAGE_API &&
     typeof page.id === 'string' &&
     typeof page.Page === 'function' &&
     typeof page.mount === 'function'

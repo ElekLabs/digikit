@@ -34,7 +34,7 @@ const FOLDERS = [
 const MANIFEST_ROOTS = ['modules', 'runtime', 'services'];
 
 function walk(dir, out = []) {
-  for (const name of fs.readdirSync(dir).sort()) {
+  for (const name of fs.readdirSync(dir).toSorted()) {
     const p = path.join(dir, name);
     if (fs.statSync(p).isDirectory()) walk(p, out);
     else out.push(p);
@@ -54,7 +54,7 @@ if (!fs.existsSync(include)) {
   process.stderr.write(`gcc-wasm-inputs: no ${path.relative(ROOT, include)}: run patchkit:gcc-wasm first\n`);
   process.exit(1);
 }
-for (const name of fs.readdirSync(include).sort())
+for (const name of fs.readdirSync(include).toSorted())
   files.push([`/gcc-include/${name}`, fs.readFileSync(path.join(include, name))]);
 files.push(['/libgcc-cf54418.a', fs.readFileSync(path.join(values.toolchain, 'libgcc-cf54418.a'))]);
 fs.mkdirSync(path.dirname(values.out), { recursive: true });

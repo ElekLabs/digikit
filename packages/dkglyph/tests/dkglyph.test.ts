@@ -193,9 +193,9 @@ describe('set loading and check', () => {
     });
     const set = await load(dir);
     const report = checkSet(set);
-    expect(report.errors.some((e) => e.id === 'a/short' && /2 pixel rows/.test(e.text))).toBe(true);
-    expect(report.errors.some((e) => e.id === 'a/clip' && /outside/.test(e.text))).toBe(true);
-    expect(report.warnings.some((w) => w.id === 'a/short' && /catalogue/.test(w.text))).toBe(true);
+    expect(report.errors.some((e) => e.id === 'a/short' && e.text.includes('2 pixel rows'))).toBe(true);
+    expect(report.errors.some((e) => e.id === 'a/clip' && e.text.includes('outside'))).toBe(true);
+    expect(report.warnings.some((w) => w.id === 'a/short' && w.text.includes('catalogue'))).toBe(true);
     expect(report.missingV1).toEqual(['a/gone']);
   });
 
@@ -204,20 +204,20 @@ describe('set loading and check', () => {
       'a/nan.glyph.mjs': "export default { size: 'small', range: 'unipolar', frames: NaN, draw(p) { p.px(0, 0); } };",
     });
     const report = checkSet(await load(dir));
-    expect(report.errors.some((e) => e.id === 'a/nan' && /frame count/.test(e.text))).toBe(true);
+    expect(report.errors.some((e) => e.id === 'a/nan' && e.text.includes('frame count'))).toBe(true);
   });
 
   it('reports a design root without tokens.toml as a set-level error', async () => {
     const dir = makeSet({});
     rmSync(path.join(dir, 'tokens.toml'));
     const report = checkSet(await load(dir));
-    expect(report.errors.some((e) => e.id === '(set)' && /tokens\.toml/.test(e.text))).toBe(true);
+    expect(report.errors.some((e) => e.id === '(set)' && e.text.includes('tokens.toml'))).toBe(true);
   });
 
   it('reports a set without glyphs/ as an error', async () => {
     const dir = makeSet({});
     const report = checkSet(await load(dir));
-    expect(report.errors.some((e) => e.id === '(set)' && /glyphs\//.test(e.text))).toBe(true);
+    expect(report.errors.some((e) => e.id === '(set)' && e.text.includes('glyphs/'))).toBe(true);
   });
 
   it('makes a missing catalogue id an error in the default set and only coverage in another set', async () => {
@@ -277,26 +277,26 @@ describe('set loading and check', () => {
 
     it('reports an override that changes the size class', async () => {
       const r = await overlay({ 'a/s.glyph.mjs': "export default { size: [3, 3], pixels: '###\\n#.#\\n###' };" });
-      expect(errorsOf(r, 'a/s').some((e) => /size/.test(e.text))).toBe(true);
+      expect(errorsOf(r, 'a/s').some((e) => e.text.includes('size'))).toBe(true);
     });
 
     it('reports an override that changes the kind', async () => {
       const r = await overlay({ 'a/s.glyph.mjs': "export default { size: 'small', states: ['x', 'y'], draw() {} };" });
-      expect(errorsOf(r, 'a/s').some((e) => /kind/.test(e.text))).toBe(true);
+      expect(errorsOf(r, 'a/s').some((e) => e.text.includes('kind'))).toBe(true);
     });
 
     it('reports an override that changes the value range', async () => {
       const r = await overlay({
         'a/v.glyph.mjs': "export default { size: 'small', range: 'bipolar', frames: 3, draw(p) { p.px(0, 0); } };",
       });
-      expect(errorsOf(r, 'a/v').some((e) => /range/.test(e.text))).toBe(true);
+      expect(errorsOf(r, 'a/v').some((e) => e.text.includes('range'))).toBe(true);
     });
 
     it('reports an override that changes the state names or their order', async () => {
       const r = await overlay({
         'a/m.glyph.mjs': "export default { size: 'small', states: ['y', 'x'], draw(p, i) { p.px(i, 0); } };",
       });
-      expect(errorsOf(r, 'a/m').some((e) => /states/.test(e.text))).toBe(true);
+      expect(errorsOf(r, 'a/m').some((e) => e.text.includes('states'))).toBe(true);
     });
   });
 });
@@ -338,7 +338,7 @@ describe('glyph JSON from a file tree', () => {
         if (!f) throw new Error(`no file ${p}`);
         return f;
       },
-      list: (d: string) => [...files.keys()].filter((p) => p.startsWith(`${d}/`)).sort(),
+      list: (d: string) => [...files.keys()].filter((p) => p.startsWith(`${d}/`)).toSorted(),
     };
     return { dir, source };
   }

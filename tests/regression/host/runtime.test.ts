@@ -484,10 +484,11 @@ for (const mismatch of [null, 'artifact', 'stock', 'load', 'status-image', 'stat
     const read = fs.readFileSync.bind(fs);
     const spy = vi
       .spyOn(fs, 'readFileSync')
-      .mockImplementation(((file: fs.PathOrFileDescriptor, ...args: unknown[]) =>
+      .mockImplementation((file: fs.PathOrFileDescriptor, ...args: unknown[]) =>
         file === '/stock.syx'
           ? Buffer.from(mismatch === 'stock' ? 'different stock' : 'stock bytes')
-          : read(file, ...(args as []))) as typeof fs.readFileSync);
+          : read(file, ...(args as [])),
+      );
     try {
       if (mismatch === 'artifact') fs.writeFileSync(syx, 'changed bytes');
       fake.client.firmwareLoad.mockResolvedValueOnce({

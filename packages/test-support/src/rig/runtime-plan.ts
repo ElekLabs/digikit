@@ -72,7 +72,7 @@ export function validateRuntimePlan(
 ): void {
   const identity = session.loadResult.runtime;
   // Cache hits report plain IDs in root order; misses report tags in dependency order.
-  const moduleIds = (modules: string[]) => modules.map((module) => module.split('@', 1)[0]).sort();
+  const moduleIds = (modules: string[]) => modules.map((module) => module.split('@', 1)[0]).toSorted();
   const prepared = session.preparedRuntimeImage;
   if (prepared) {
     if (

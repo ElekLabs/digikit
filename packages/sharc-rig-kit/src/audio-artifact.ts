@@ -115,8 +115,7 @@ function readManifest(file: string): RenderManifest {
     !hash(d.build?.rigSha256) ||
     !number(d.cost?.worstBlock) ||
     !s ||
-    !f ||
-    f.version !== 2 ||
+    f?.version !== 2 ||
     !Number.isInteger(f.rate) ||
     f.rate < 100 ||
     ![1, 2].includes(f.channels) ||

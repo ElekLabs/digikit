@@ -23,7 +23,7 @@ export class StartRefused extends Error {
 
 /** Whether the load refused the start because the patched image is not the one the workspace pinned. */
 export function imageChanged(reason: string | undefined): boolean {
-  return !!reason && /patched image differs/.test(reason);
+  return !!reason && reason.includes('patched image differs');
 }
 
 /**
