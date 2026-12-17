@@ -146,9 +146,9 @@ export async function instantiateCore(
   if (wasm instanceof WebAssembly.Module) {
     instance = await WebAssembly.instantiate(wasm, { env });
   } else if (wasm instanceof ArrayBuffer || ArrayBuffer.isView(wasm)) {
-    instance = (await WebAssembly.instantiate(wasm as BufferSource, { env })).instance;
+    instance = (await WebAssembly.instantiate(wasm, { env })).instance;
   } else {
-    instance = (await WebAssembly.instantiateStreaming(wasm as Response | Promise<Response>, { env })).instance;
+    instance = (await WebAssembly.instantiateStreaming(wasm, { env })).instance;
   }
   const checked = coreExports(instance.exports);
   ready = checked;

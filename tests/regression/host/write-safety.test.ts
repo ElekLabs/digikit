@@ -3,8 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Device } from '@digi/test-support';
-import { cardStore, uploadStore } from '../runtime/device-data.ts';
-import { kitAreas } from '../runtime/device-data.ts';
+import { cardStore, uploadStore, kitAreas } from '../runtime/device-data.ts';
 import { encodeOverlay, layOver, overlayWrites, runtimeSafety, type SafetyPolicy } from '../runtime/write-safety.ts';
 
 const directories: string[] = [];

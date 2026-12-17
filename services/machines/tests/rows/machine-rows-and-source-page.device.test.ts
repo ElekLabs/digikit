@@ -1,5 +1,5 @@
 import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.ts';
-import { frameRows, litPixels, pollUntil, readViewStack, readWord, viewStackFacts, type Device } from '@digi/test-support';
+import { frameRows, litPixels, pollUntil, readViewStack, readWord, viewStackFacts } from '@digi/test-support';
 import { emulatorRead, type Session } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
@@ -143,7 +143,7 @@ async function stableFrame(rt: Rt): Promise<Uint8Array> {
 
 async function pageState(session: Session): Promise<{ pages: number; index: number }> {
   const read = emulatorRead(session);
-  const facts = viewStackFacts(session.options.device as Device);
+  const facts = viewStackFacts(session.options.device);
   if (!facts) throw new Error('no [ui] facts');
   const top = (await readViewStack(read, facts)).find((v) => v.vptr === SOURCE_PAGE_VPTR);
   if (!top) throw new Error('no SourcePageView on the view stack');
@@ -187,7 +187,7 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has on
       expect([hasDots(first), hasDots(second)], `${when}: stock type ${type} draws the page dots on both pages`).toEqual([true, true]);
       expect(hasSampleView(first) || hasSampleView(second), `${when}: stock type ${type} draws the sample view on one page`).toBe(true);
     }
-    expect(seen.sort(), `${when}: the sample machines were reached`).toEqual(STOCK_SAMPLE_TYPES);
+    expect(seen.toSorted(), `${when}: the sample machines were reached`).toEqual(STOCK_SAMPLE_TYPES);
   }
 
   test('an added machine has one SRC page, the stock sample machines keep two', async () => {

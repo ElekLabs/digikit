@@ -114,7 +114,7 @@ async function expectSamplesLive({ session }: PatchedSession): Promise<void> {
     const entry = listing.find((e) => e.name === 'test');
     check(
       'ReadDir lists it as a file with the size sent',
-      entry?.kind === 'F' && entry!.size === prep.bytes.length,
+      entry?.kind === 'F' && entry.size === prep.bytes.length,
       JSON.stringify(entry),
     );
     check(
@@ -178,7 +178,7 @@ async function expectSamplesLive({ session }: PatchedSession): Promise<void> {
     await expectSampleCard(session, out, verified.firmware!);
 
     // removeTree and a resumed upload through the backend the page uses, on the real +Drive (scratch folders only)
-    const backend = openSamples('stock-rpc', { session: protocol as never, hashOf });
+    const backend = openSamples('stock-rpc', { session: protocol, hashOf });
     await expectRemoveTree(backend, (name) => prepareUpload(sample, `${name}.wav`, wav));
     await expectSkipOnUpload(backend, wav, (name, w) => prepareUpload(sample, `${name}.wav`, w));
   } finally {

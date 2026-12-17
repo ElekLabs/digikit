@@ -15,7 +15,7 @@ export function boundaryReport(root) {
     byFile.set(key, (byFile.get(key) ?? 0) + 1);
   }
   lines.push('', 'per rule:');
-  for (const [k, n] of [...byRule].sort((a, b) => cmp(a[0], b[0]))) lines.push(`  ${k}: ${n}`);
+  for (const [k, n] of [...byRule].toSorted((a, b) => cmp(a[0], b[0]))) lines.push(`  ${k}: ${n}`);
   lines.push('per file:');
   const files = [...byFile].map(([key, n]) => [...JSON.parse(key), n]);
   files.sort((a, b) => cmp(a[0], b[0]) || b[2] - a[2] || cmp(a[1], b[1]));

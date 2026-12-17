@@ -71,7 +71,7 @@ function testOnlyDeps(root, manifest, data, text) {
 const subdirs = (dir) =>
   isDir(dir)
     ? readdirSync(dir)
-        .sort()
+        .toSorted()
         .map((n) => join(dir, n))
     : [];
 
@@ -94,7 +94,7 @@ export function checkServiceCrates(root) {
             `${rel(root, manifest)}:${lineOf(text, key)}`,
             'service-crates',
             `the service crate depends on ${real}${alias} ([${label}])`,
-            `a service crate depends only on ${[...allowed].sort().join(', ')}; reach the core through CoreApi (dkrt-abi), and put test fakes in dkrt-test-support`,
+            `a service crate depends only on ${[...allowed].toSorted().join(', ')}; reach the core through CoreApi (dkrt-abi), and put test fakes in dkrt-test-support`,
           ),
         );
       }

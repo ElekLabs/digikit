@@ -67,20 +67,20 @@ test('the rate reads "0.44× real time" and the underruns are a rate; both open 
   const { root, onShowPerformance } = bar(emulator);
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('.reading')];
   expect(buttons.map(text)).toEqual(['0.44× real time', '3 underruns/min', 'CF 41%', 'DSP est. 20%']);
-  buttons[0]!.click();
-  buttons[1]!.click();
+  buttons[0].click();
+  buttons[1].click();
   expect(onShowPerformance.mock.calls).toEqual([['Metrics'], ['Metrics']]);
-  expect(buttons[1]!.classList.contains('warn')).toBe(true);
+  expect(buttons[1].classList.contains('warn')).toBe(true);
 });
 
 test('the CF and DSP load open the utilization; a quiet audio path does not warn', () => {
   const { root, onShowPerformance } = bar({ ...emulator, underrunRate: 0 });
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('.reading')];
-  buttons[2]!.click();
-  buttons[3]!.click();
+  buttons[2].click();
+  buttons[3].click();
   expect(onShowPerformance.mock.calls).toEqual([['Utilization'], ['Utilization']]);
-  expect(text(buttons[1]!)).toBe('0 underruns/min');
-  expect(buttons[1]!.classList.contains('warn')).toBe(false);
+  expect(text(buttons[1])).toBe('0 underruns/min');
+  expect(buttons[1].classList.contains('warn')).toBe(false);
 });
 
 test('the Log button is always there, opens the Log and carries the unread error count', () => {

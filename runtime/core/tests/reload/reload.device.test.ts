@@ -126,7 +126,7 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
 
   // (a) a code-only module
   await reloadChecked(rt, plan, SHAPE_PATH, '(a) code-only module', epoch);
-  expect((await moduleRows(rt)).map((m) => m.name).sort(), '(a) the modules are the same').toEqual(before.map((m) => m.name).sort());
+  expect((await moduleRows(rt)).map((m) => m.name).toSorted(), '(a) the modules are the same').toEqual(before.map((m) => m.name).toSorted());
 
   // (b) the machine with DSP, a note held over the reload, PCM captured
   const sine = before.find((m) => m.name === 'test/sine')!;
@@ -450,7 +450,7 @@ async function listed(rt: TestRuntime, plan: RuntimePlan, type: number): Promise
   return (await word(rt.session, r.row + r.name)) !== r.empty;
 }
 
-const moduleNames = async (rt: TestRuntime) => (await moduleRows(rt)).map((m) => m.name).sort();
+const moduleNames = async (rt: TestRuntime) => (await moduleRows(rt)).map((m) => m.name).toSorted();
 
 /** The state of one module in LOADS, by file name. */
 const loadsEntry = async (rt: TestRuntime, modulePath: string) => (await rt.dk.loadStates()).find((m) => m.name === modulePath.split('/').at(-1));
@@ -482,7 +482,7 @@ async function expectLiveCodeOnly(rt: TestRuntime, artifacts: string, shapePath:
   const shape = await loadsEntry(rt, shapePath);
   expect(shape?.state, '(code-only) LOADS says ACTIVE').toBe('ACTIVE');
   expect(shape?.index, '(code-only) the load took a new selection index').toBe(before);
-  expect(await moduleNames(rt), '(code-only) MODULES lists it').toEqual([...names, SHAPE_ID].sort());
+  expect(await moduleNames(rt), '(code-only) MODULES lists it').toEqual([...names, SHAPE_ID].toSorted());
 
   const gone = await transferCommand(rt.session, ['unload', shapePath], path.join(artifacts, 'cli-unload-shape.log'));
   expect(gone.at(-1), '(code-only) wb transfer unload').toMatchObject({ event: 'done', op: 'unload', done: [shapePath] });
@@ -509,13 +509,13 @@ async function trackWords(rt: TestRuntime, device: Device): Promise<number[] | u
 }
 
 async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const artifacts = liveArtifacts(rt.session, 'missing');
-  const sinePath = moduleStorePath(device as 'dt2' | 'dn2', 'test/sine');
+  const sinePath = moduleStorePath(device, 'test/sine');
   await cliInstall(rt.session, 'test/sine', artifacts, [DEBUG_MODULE]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['rows_info', 'DKRT_BOOT', 'voices.rows', 'dyndsp_info']);
   // the next boot would load the debug module alone: the machine is outside the saved selection
-  await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE)]);
+  await rt.dk.select([moduleStorePath(device, DEBUG_MODULE)]);
   await transferCommand(rt.session, ['install', OTHER_ID], path.join(artifacts, 'install-other.log'));
   const sine = (await rt.dk.modules()).find((m) => m.name === 'test/sine')!;
   const type = sine.types[0]!;
@@ -523,7 +523,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   const start = await rt.dk.capacity();
   const bootIndex = (await loadsEntry(rt, sinePath))?.index;
   expect(bootIndex, 'the machine has a selection index from the boot').toBeGreaterThanOrEqual(0);
-  await expectLiveCodeOnly(rt, artifacts, moduleStorePath(device as 'dt2' | 'dn2', SHAPE_ID), epoch, start);
+  await expectLiveCodeOnly(rt, artifacts, moduleStorePath(device, SHAPE_ID), epoch, start);
   await pickSine(rt);
 
   expect(await listed(rt, plan, type), 'the loaded machine is in the selection list').toBe(true);
@@ -563,7 +563,7 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   // the boot path: the selection is the debug module alone, the machine's number stays in the sticky map, and the machines service parks it once the boot's loads are over
   const down = await transferCommand(rt.session, ['unload', sinePath], path.join(artifacts, 'cli-unload.log'));
   expect(down.at(-1), 'wb transfer unload: the done event lists the path').toMatchObject({ event: 'done', op: 'unload', done: [sinePath] });
-  await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE), moduleStorePath(device as 'dt2' | 'dn2', OTHER_ID)]);
+  await rt.dk.select([moduleStorePath(device, DEBUG_MODULE), moduleStorePath(device, OTHER_ID)]);
   await restart(rt, plan);
   const parked = await pollUntil(rt.clock, () => shortName(rt, plan, type), (n) => n === 'MISS', { withinMs: 30_000, message: 'the absent machine reads MISS after the restart' });
   expect(parked).toBe('MISS');

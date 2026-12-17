@@ -68,7 +68,7 @@ async function projectCarriers(host, device) {
     if (m && m.group !== 'Services' && readNeeds(headers, bytes).some((n) => n.hard && n.hash32 === project))
       found.push(m);
   }
-  return found.sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1));
+  return found.toSorted((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1));
 }
 
 /** The runtime facts INFO gives about memory. The runtime does not report which memory source it took, so that field is null and says why. */

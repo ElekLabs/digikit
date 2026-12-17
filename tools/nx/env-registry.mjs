@@ -32,7 +32,7 @@ export function namesInSources(files, readText) {
 export function unlisted(found, registry) {
   const known = new Set([...Object.keys(registry.vars), ...Object.keys(registry.not_env ?? {})]);
   const prefixes = Object.keys(registry.prefixes ?? {});
-  return [...found.keys()].filter((n) => !known.has(n) && !prefixes.some((p) => n.startsWith(p))).sort();
+  return [...found.keys()].filter((n) => !known.has(n) && !prefixes.some((p) => n.startsWith(p))).toSorted();
 }
 
 /** The report lines for the unlisted names. */

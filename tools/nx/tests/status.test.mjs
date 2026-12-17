@@ -87,7 +87,7 @@ describe('snapshot', () => {
         ]),
       }),
     );
-    const [a, b] = s.emulators.sort((x, y) => x.pid - y.pid);
+    const [a, b] = s.emulators.toSorted((x, y) => x.pid - y.pid);
     expect(a).toMatchObject({
       target: 'p:test-device--a',
       cpu: 87.5,
@@ -110,7 +110,7 @@ describe('snapshot', () => {
       [`${SLOTS}/wait-888.1`]: JSON.stringify({ at: NOW - 5000, cores: 1 }), // dead waiter
     };
     const s = takeSnapshot(deps({ io: fakeIo(files, [100, 555, 777]) }));
-    expect(s.emulators.map((e) => e.pid).sort()).toEqual([100, 555]);
+    expect(s.emulators.map((e) => e.pid).toSorted()).toEqual([100, 555]);
     expect(s.emulators.find((e) => e.pid === 555)).toMatchObject({ target: undefined, mode: 'zero', cores: 1 });
     expect(s.waiting.map((w) => w.pid)).toEqual([777]);
   });
@@ -396,7 +396,7 @@ describe('sessions in the lanes their work runs in', () => {
       [31],
     );
     const by = Object.fromEntries(s.sessions.map((c) => [c.pid, c.lanes]));
-    expect(by[10].sort()).toEqual([LANE, '/lanes/beta']); // a command names alpha, a shell sits in beta
+    expect(by[10].toSorted()).toEqual([LANE, '/lanes/beta']); // a command names alpha, a shell sits in beta
     expect(by[20]).toEqual([MAIN]); // its shell is in main too: nothing elsewhere
     expect(by[30]).toEqual(['/lanes/beta']); // a slot holder of beta below it
   });

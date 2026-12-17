@@ -115,7 +115,7 @@ function filesBelow(src: string, dest: string): CardEntry[] {
       const file = path.join((e as { parentPath?: string }).parentPath ?? (e as { path: string }).path, e.name);
       return entryOf(`${dest}/${path.relative(src, file).split(path.sep).join('/')}`, file);
     })
-    .sort((a, b) => (a.path < b.path ? -1 : 1));
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 }
 
 /**

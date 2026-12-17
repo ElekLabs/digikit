@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createRoot, onCleanup } from 'solid-js';
-import type { RunOptions, RunOutcome } from '@digi/workbench-core/profile/calibration-run.ts';
+import type { RunOptions } from '@digi/workbench-core/profile/calibration-run.ts';
 import type { Calibrator } from '../../../src/profile/calibration/calibration-backend.ts';
 import { createCalibrationState } from '../../../src/profile/calibration/calibration-state.ts';
 
@@ -24,18 +24,18 @@ function fake(failing = false) {
     run: async (opts) => {
       seen.opts = opts;
       opts.onEvent?.({ kind: 'capture', case: 'stock', n: 1, of: 2 });
-      opts.onCapture?.(capture as never);
+      opts.onCapture?.(capture);
       if (failing) opts.onEvent?.({ kind: 'fail', case: 'stock', reason: 'no calls' });
       await Promise.race([gate, new Promise<void>((r) => opts.signal!.addEventListener('abort', () => r()))]);
       seen.aborted = !!opts.signal?.aborted;
       return {
         profile: 'heavy',
         emulator: true,
-        captures: [capture as never],
+        captures: [capture],
         skipped: [],
         failed: [],
         stopped: seen.aborted,
-      } as RunOutcome;
+      };
     },
     fit: async () => ({}),
   };

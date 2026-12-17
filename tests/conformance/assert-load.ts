@@ -1,5 +1,5 @@
-import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock, type Device } from '@digi/test-support';
-import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { cardNeedsPortFile, emulatorClock, moduleStorePathOf, waitClock } from '@digi/test-support';
+import { moduleArtifact,moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileHashHex, type DkLogEvent } from '@digi/dk-session';
@@ -9,7 +9,6 @@ import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
@@ -32,7 +31,7 @@ export const RUNTIME_FAILURES: ReadonlySet<number> = new Set([
  * package): the install then uploads nothing, so a stale or missing file fails here and is never uploaded over USB behind the test's back. */
 export async function expectSeededCard(runtime: PatchedSession, module: RuntimeModule): Promise<void> {
   const { session, dk } = runtime;
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const { modules, services, port, storePaths } = loadCardFiles(device, module.id);
   const want = new Map<string, string>([[SYSTEM_PACKAGE_STORE_PATH, fileHashHex(fs.readFileSync(systemPackageFile()))]]);
   modules.forEach((m, i) => want.set(storePaths[i]!, fileHashHex(fs.readFileSync(m.file))));
@@ -60,7 +59,7 @@ export async function expectModuleLoad(
   const storePath = moduleStorePathOf(module.id, bytes);
   // The debug module is loaded next to every module (the cell reads its LOG); for the debug module itself, once.
   const names = [...new Set([DEBUG_MODULE, module.id])];
-  const device = session.options.device as Device;
+  const device = session.options.device;
   // the service files the module needs (services/<name>.dks) go on the card with it; the port file of the device's firmware goes with a service that has a hard NEED of `port`
   // (one that names the firmware by imports or hooks, docs/plans/port-file.md): a service without a firmware reference (shortcuts) brings none
   const needed = neededServices([artifact]);
@@ -69,7 +68,7 @@ export async function expectModuleLoad(
   // every test card holds the system package
   const paths = [
     ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(needsPort ? [cardPortFile(device).name] : [])]),
-  ].sort();
+  ].toSorted();
   const artifacts = path.join(liveArtifacts(session, 'module-load'), module.id.split('/')[1]!);
   fs.mkdirSync(artifacts, { recursive: true });
 
@@ -82,7 +81,7 @@ export async function expectModuleLoad(
   ).toEqual(names);
   const entries = await dk.list();
   record(artifacts, 'store', entries);
-  expect(entries.map((entry) => entry.path).sort(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
+  expect(entries.map((entry) => entry.path).toSorted(), 'the card holds the system package, the module files and the service files they need after the reboot, no strays').toEqual(paths);
   const packageBytes = fs.readFileSync(systemPackageFile());
   expect(entries.find((entry) => entry.path === SYSTEM_PACKAGE_STORE_PATH), 'the system package is whole').toEqual({
     path: SYSTEM_PACKAGE_STORE_PATH,

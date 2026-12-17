@@ -1,5 +1,4 @@
 import { expect, test, vi } from 'vitest';
-import type { DkSession } from '@digi/dk-session';
 import { createFakeSessions, createFakeTransferApp, type FakeTransferApp } from '../src/transfer/fake-app.ts';
 
 const mocks = vi.hoisted(() => ({ info: vi.fn(), scan: vi.fn(), buildView: vi.fn() }));
@@ -13,9 +12,7 @@ function setup(): FakeTransferApp {
   mocks.scan.mockReset().mockResolvedValue([]);
   mocks.buildView.mockReset().mockResolvedValue({ device: 'dn2' });
   return createFakeTransferApp({
-    sessions: createFakeSessions(
-      () => ({ info: mocks.info, rpc: async () => new Uint8Array() }) as unknown as DkSession,
-    ),
+    sessions: createFakeSessions(() => ({ info: mocks.info, rpc: async () => new Uint8Array() })),
     env: {
       library: { scan: mocks.scan, read: async () => new Uint8Array() },
       targets: {

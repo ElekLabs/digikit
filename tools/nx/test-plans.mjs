@@ -61,7 +61,7 @@ export const planLines = (gateOutput, affectedTasks) => {
           .trim(),
       );
   }
-  return [...lines].sort();
+  return [...lines].toSorted();
 };
 
 /**
@@ -200,7 +200,7 @@ const planOf = async (base, head, short, level) => {
 const flag = (argv, name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : fallback);
 
 const diffDirs = (a, b) => {
-  const files = [...new Set([...readdirSync(a), ...readdirSync(b)])].filter((f) => f.endsWith('.txt')).sort();
+  const files = [...new Set([...readdirSync(a), ...readdirSync(b)])].filter((f) => f.endsWith('.txt')).toSorted();
   let differs = 0;
   for (const f of files) {
     const read = (d) =>

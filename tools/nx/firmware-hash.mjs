@@ -53,6 +53,6 @@ if (args.includes('--overrides')) {
   const bin = process.env.PATCHKIT_BIN;
   lines.push(`PATCHKIT_BIN ${JSON.stringify(bin)} ${bin ? await sha256FileOrMissing(resolve(root, bin)) : ''}`);
 }
-for (const file of [...files].sort())
+for (const file of [...files].toSorted())
   lines.push(`${file} ${await sha256FileOrMissing(file.startsWith('/') ? file : inRoot(file))}`);
 console.log(sha256Of(`firmware-hash v3\n${lines.join('\n')}`));

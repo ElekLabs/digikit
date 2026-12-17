@@ -118,7 +118,7 @@ const group = (entries) => {
     if (!byFile.has(e.file)) byFile.set(e.file, []);
     byFile.get(e.file).push(e);
   }
-  return [...byFile].sort(([x], [y]) => (x < y ? -1 : 1));
+  return [...byFile].toSorted(([x], [y]) => (x < y ? -1 : 1));
 };
 
 const section = (title, entries) => {
@@ -126,7 +126,7 @@ const section = (title, entries) => {
   const out = [`${title} (${entries.length})`];
   for (const [file, list] of group(entries)) {
     out.push(`  ${file}`);
-    for (const e of list.sort((x, y) => x.line - y.line)) out.push(`    ${e.line}: ${e.key}`);
+    for (const e of list.toSorted((x, y) => x.line - y.line)) out.push(`    ${e.line}: ${e.key}`);
   }
   return out;
 };

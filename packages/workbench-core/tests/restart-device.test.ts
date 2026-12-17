@@ -20,7 +20,7 @@ test('restartDevice: RESTART, then one waitForRestart on the session clock, no t
   const { s, calls } = fakeSession(async (o) => (seen.push(o), [{ name: 'a' }, { name: 'b' }]));
   const events: { event: string }[] = [];
   const stillBooting = () => false;
-  const out = await restartDevice(s, (e) => events.push(e as { event: string }), {
+  const out = await restartDevice(s, (e) => events.push(e), {
     bootTimeoutMs: 123,
     loadedTimeoutMs: 456,
     stillBooting,

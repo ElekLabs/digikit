@@ -82,7 +82,7 @@ function segments(steps: Step[], fallback: Scope | undefined): Segment[] {
     if (scope === undefined) {
       if (last) last.steps.push(step);
       else pending.push(step);
-    } else if (last && last.scope === scope) last.steps.push(step);
+    } else if (last?.scope === scope) last.steps.push(step);
     else {
       list.push({ scope, steps: [...pending, step] });
       pending = [];

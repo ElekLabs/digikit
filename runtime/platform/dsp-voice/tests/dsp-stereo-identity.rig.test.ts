@@ -116,7 +116,7 @@ describe(title, () => {
 
   it.each(Object.keys(STAGES))('with equal input R equals L bit for bit: %s', async (name) => {
     const stage = STAGES[name]!;
-    const blocks = await identicalRun(rig, name, RESET[name] ? rig.sym[RESET[name]!] : undefined);
+    const blocks = await identicalRun(rig, name, RESET[name] ? rig.sym[RESET[name]] : undefined);
     blocks.forEach(({ left, right }, n) => {
       expect(left, `block ${n}`).toEqual(right);
       expect(
@@ -151,7 +151,7 @@ describe(title, () => {
 
   it('every stage with a reset is in the table', () => {
     // the gain stage restarts through its argument and the shaper has no state; every other stage has a reset mirror
-    expect(Object.keys(STAGES).filter((n) => !(n in RESET)).sort()).toEqual(['gain', 'shaper-early', 'shaper-late']);
+    expect(Object.keys(STAGES).filter((n) => !(n in RESET)).toSorted()).toEqual(['gain', 'shaper-early', 'shaper-late']);
     expect(RING_WORDS).toBe(8192);
   });
 });

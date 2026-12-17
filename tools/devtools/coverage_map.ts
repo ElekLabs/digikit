@@ -119,9 +119,9 @@ if (stems.size && fs.existsSync(out))
 let written = 0;
 for (const [id, t] of tests) {
   const files: Record<string, { sha256: string; lines: number[] }> = {};
-  for (const [file, lines] of [...t.lines].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, lines] of [...t.lines].toSorted(([a], [b]) => a.localeCompare(b))) {
     const sha256 = hashOf(file);
-    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].sort((a, b) => a - b) };
+    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].toSorted((a, b) => a - b) };
   }
   const target = path.join(out, `${id}.json`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -131,7 +131,7 @@ for (const [id, t] of tests) {
       test: t.test,
       device: t.device,
       commit,
-      ...(t.incomplete.size ? { incomplete: [...t.incomplete].sort() } : {}),
+      ...(t.incomplete.size ? { incomplete: [...t.incomplete].toSorted() } : {}),
       files,
     }),
   );

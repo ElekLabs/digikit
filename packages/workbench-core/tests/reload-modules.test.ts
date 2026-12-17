@@ -33,9 +33,7 @@ test('reloadModules: reloaded, refused before the unload (the old module runs) a
     'm/d.dkm': { result: -9, unloaded: true },
   });
   const events: { event: string }[] = [];
-  const out = await reloadModules(s, ['m/a.dkm', 'm/b.dkm', 'm/c.dkm', 'm/d.dkm'], (e) =>
-    events.push(e as { event: string }),
-  );
+  const out = await reloadModules(s, ['m/a.dkm', 'm/b.dkm', 'm/c.dkm', 'm/d.dkm'], (e) => events.push(e));
   expect(asked).toEqual(['m/a.dkm', 'm/b.dkm', 'm/c.dkm', 'm/d.dkm']);
   expect(out.reloaded).toEqual(['m/a.dkm']);
   expect(out.refused).toEqual([
@@ -70,9 +68,7 @@ test('liveModules: a load and an unload sort their results the same way and name
     'm/d.dkm': { result: -9, unloaded: true },
   });
   const events: { event: string }[] = [];
-  const out = await liveModules(s, 'load', ['m/a.dkm', 'm/b.dkm', 'm/c.dkm', 'm/d.dkm'], (e) =>
-    events.push(e as { event: string }),
-  );
+  const out = await liveModules(s, 'load', ['m/a.dkm', 'm/b.dkm', 'm/c.dkm', 'm/d.dkm'], (e) => events.push(e));
   expect(asked).toEqual(['load m/a.dkm', 'load m/b.dkm', 'load m/c.dkm', 'load m/d.dkm']);
   expect(out.done).toEqual(['m/a.dkm']);
   expect(out.refused).toEqual([

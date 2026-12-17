@@ -105,7 +105,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
   /** The controller's `firmware.load` of one card. From the moment it is issued an abort of the run asks the controller to cancel its job. */
   async function controllerLoad(spec: LoadSpec, file: EmuSource | null, run: AbortSignal): Promise<Boot> {
     const r = deps.runtime();
-    if (!r || !r.loadPath) return { kind: 'refused', reason: undefined };
+    if (!r?.loadPath) return { kind: 'refused', reason: undefined };
     const stopped = () => signal.aborted || run.aborted;
     if (stopped()) return cancelled();
     const name = file?.name ?? spec.path;

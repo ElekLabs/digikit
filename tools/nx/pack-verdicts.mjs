@@ -28,7 +28,7 @@ for (const { dev } of CELLS) {
     verdicts[`needs:${sha256File(file)}`] = verdict;
   }
 }
-const sorted = Object.fromEntries(Object.entries(verdicts).sort(([a], [b]) => a.localeCompare(b)));
+const sorted = Object.fromEntries(Object.entries(verdicts).toSorted(([a], [b]) => a.localeCompare(b)));
 mkdirSync(join(root, 'dist/bytes'), { recursive: true });
 const target = join(root, 'dist/bytes/pack-verdicts.json');
 const text = `${JSON.stringify(sorted, null, 2)}\n`;

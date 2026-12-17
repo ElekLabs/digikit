@@ -3,7 +3,7 @@ const names = (list) => list.map((e) => e.target ?? `pid ${e.pid}`).join(', ');
 const BUDGET = /> budget \d+/;
 
 export const whyIdle = ({ emulators, waiting, runs, other, machine }) => {
-  const load = [...other.build, ...other.busy].sort((a, b) => b.cpu - a.cpu)[0];
+  const load = [...other.build, ...other.busy].toSorted((a, b) => b.cpu - a.cpu)[0];
   const loadText = load ? `${load.command} ${load.cpu.toFixed(0)}%${load.lane ? ` in ${load.lane}` : ''}` : undefined;
   if (waiting.length === 0 && emulators.length > 0) return `tail: ${names(emulators)}`;
   const byBudget = waiting.filter((w) => BUDGET.test(w.reason ?? ''));

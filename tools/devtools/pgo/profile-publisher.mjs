@@ -17,9 +17,9 @@ const FRESH_SECONDS = 3600; // a record or profile used less than this long ago 
 export const staleRecords = (records, pinned, now, linked) => {
   const newestMain = records
     .filter((r) => r.onMain && r.exists)
-    .sort((a, b) => b.trainedAt - a.trainedAt || b.used - a.used || (a.name < b.name ? 1 : -1))[0];
+    .toSorted((a, b) => b.trainedAt - a.trainedAt || b.used - a.used || (a.name < b.name ? 1 : -1))[0];
   return [...records]
-    .sort((a, b) => b.used - a.used || (a.name < b.name ? 1 : -1))
+    .toSorted((a, b) => b.used - a.used || (a.name < b.name ? 1 : -1))
     .filter(
       (r, rank) =>
         rank >= KEEP &&

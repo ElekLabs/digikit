@@ -56,7 +56,7 @@ const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
 const kindsText = (kinds = {}) =>
   Object.entries(kinds)
     .filter(([, k]) => k.cpu >= 1)
-    .sort((a, b) => b[1].cpu - a[1].cpu)
+    .toSorted((a, b) => b[1].cpu - a[1].cpu)
     .map(([name, k]) => `${name} ${(k.cpu / 100).toFixed(1)}${k.n > 1 ? ` (x${k.n})` : ''}`)
     .join(', ');
 const REASON_NAME = Object.fromEntries(REASON_CLASSES);
@@ -363,7 +363,7 @@ const drawTimeline = () => {
   const runs = h.runs.filter((r) => (r.end ?? now) >= from);
   const activity = (lane) =>
     tasks.filter((t) => (t.lane ?? '') === lane && (t.state === 'running' || t.state === 'waiting')).length;
-  const lanes = visibleLanes(h.lanes, tasks, runs).sort(
+  const lanes = visibleLanes(h.lanes, tasks, runs).toSorted(
     (a, b) => activity(b.lane) - activity(a.lane) || a.name.localeCompare(b.name),
   );
   const lastPass = lastPassMap(h.tasks, lastSample().slots);
@@ -403,7 +403,7 @@ const drawTimeline = () => {
         const counts = reasonCounts(lw);
         const main = Object.entries(counts)
           .filter(([k]) => k !== 'queue')
-          .sort((a, b) => b[1] - a[1])[0];
+          .toSorted((a, b) => b[1] - a[1])[0];
         const cls = main && main[1] > 0 ? main[0] : lw.length ? 'queue' : 'other';
         const tipText = `${row.queue.count} waiting for an emulator slot\nlongest ${duration(row.queue.longestMs / 1000)}, since ${clock(row.queue.since)}\n${blockingSummary(lw, lastSample().emu) ?? 'no decision recorded'}\nclick to list them`;
         body.push(

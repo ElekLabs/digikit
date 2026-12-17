@@ -9,11 +9,11 @@ import type { DefaultModuleEntry } from '@digi/workbench-core/firmware/default-m
 import { errorText } from '@digi/error-text';
 
 // the one-line summary of a module is in its own module.toml
-const manifests = import.meta.glob('../../../../../modules/*/*/*/module.toml', {
+const manifests = import.meta.glob<string>('../../../../../modules/*/*/*/module.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 /** The `summary` of the module with this id in a set of module.toml texts, or ''. */
 export function summaryOf(texts: string[], id: string): string {

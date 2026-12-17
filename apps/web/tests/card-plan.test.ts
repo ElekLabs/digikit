@@ -88,13 +88,13 @@ test('the prepared card holds the files and the selection the after-boot install
   const dev = await afterBoot(inputs, ids);
   const card = await planCard(plan, installer, inputs);
   // the after-boot install puts the files module by module, so its order is its own: the card is the same set
-  assert.deepEqual(card.files.map((f) => f.path).sort(), [...dev.files.keys()].sort(), 'the same files');
+  assert.deepEqual(card.files.map((f) => f.path).toSorted(), [...dev.files.keys()].toSorted(), 'the same files');
   for (const f of card.files) assert.deepEqual(f.bytes, dev.files.get(f.path), f.path);
   assert.deepEqual(card.selection, dev.selection);
   assert.ok(
     card.files.some((f) => f.path.startsWith('ports/')) && card.files.some((f) => f.path === 'services/fx.dks'),
   );
-  assert.deepEqual(card.files[0]!.path, SYSTEM_PACKAGE_PATH);
+  assert.deepEqual(card.files[0].path, SYSTEM_PACKAGE_PATH);
 });
 
 test('the request names the store paths and where the host reads each, and carries no bytes', async () => {
@@ -105,7 +105,7 @@ test('the request names the store paths and where the host reads each, and carri
     request.files.map((f) => f.path),
     card.files.map((f) => f.path),
   );
-  assert.deepEqual(request.files[0]!.from, { kind: 'package' });
+  assert.deepEqual(request.files[0].from, { kind: 'package' });
   assert.deepEqual(request.files.find((f) => f.path === 'services/fx.dks')!.from, {
     kind: 'library',
     device: 'a-device',

@@ -435,7 +435,7 @@ class StoreSamples implements SamplesBackend {
     const dirs = inside
       .filter(isFolderEntry)
       .map((e) => e.path)
-      .sort((a, b) => b.split('/').length - a.split('/').length);
+      .toSorted((a, b) => b.split('/').length - a.split('/').length);
     // a folder with files is only implied by their paths, so it vanishes with its last file: "not in the store" means gone
     const del = async (path: string) => {
       try {

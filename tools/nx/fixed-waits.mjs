@@ -77,7 +77,7 @@ export function scope(files, readText, exists = (p) => files.includes(p)) {
       }
     }
   }
-  return [...set].sort();
+  return [...set].toSorted();
 }
 
 /** `{ wall: [{line}], fixed: [{line, helper}] }` for one file. */
@@ -176,16 +176,16 @@ function main() {
       );
       process.exit(1);
     }
-    const sorted = Object.fromEntries(Object.entries(result.fixed).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const sorted = Object.fromEntries(Object.entries(result.fixed).toSorted(([a], [b]) => (a < b ? -1 : 1)));
     writeFileSync(BASELINE, JSON.stringify({ fixed: sorted }, null, 2) + '\n');
     console.log('fixed-waits: baseline written');
     return;
   }
   if (args.has('--report')) {
-    for (const [h, n] of Object.entries(result.byHelper).sort((a, b) => b[1] - a[1]))
+    for (const [h, n] of Object.entries(result.byHelper).toSorted((a, b) => b[1] - a[1]))
       console.log(`${String(n).padStart(6)}  ${h}`);
     for (const [p, n] of Object.entries(result.fixed)
-      .sort((a, b) => b[1] - a[1])
+      .toSorted((a, b) => b[1] - a[1])
       .slice(0, 20))
       console.log(`${String(n).padStart(6)}  ${p}`);
   }

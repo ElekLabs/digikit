@@ -374,7 +374,7 @@ export function loadFailures(events: DkLogEvent[]): LoadFailure[] {
       else out.delete(key);
     } else if (e.kind === LOG_KIND.MOD_NEEDS) {
       const f = out.get(String(e.args[0]!));
-      if (f && f.result === E_IMPORT) f.needs = asciiOf(e.args[1]!, e.args[2]!, e.args[3]!);
+      if (f?.result === E_IMPORT) f.needs = asciiOf(e.args[1]!, e.args[2]!, e.args[3]!);
     }
   }
   return [...out.values()];
@@ -425,7 +425,7 @@ export type AddrNamer = (cpu: AddrCpu, addr: number, ret?: boolean) => string | 
  */
 function recordName(resolve: AddrNamer, cpu: AddrCpu, addr: number, ret = false): string | null {
   const n = resolve(cpu, addr, ret);
-  return n && n.includes(': ') ? `${n}, unverified` : n;
+  return n?.includes(': ') ? `${n}, unverified` : n;
 }
 
 /** A crash PC is an address. The last word of a DSP fault is a packed breadcrumb. */

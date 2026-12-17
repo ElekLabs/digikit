@@ -97,7 +97,7 @@ describe('roles', () => {
 
 describe('spans', () => {
   it('flags content modules and apps, not other core modules', () => {
-    const span = 'DK_SPAN_' + 'BEGIN(x);\n';
+    const span = ['DK_SPAN_', 'BEGIN(x);\n'].join('');
     const root = tree({
       'modules/fx/a/b/module.toml': manifest('a/b'),
       'modules/fx/a/b/src/x.c': `int f(void);\n${span}`,
@@ -147,17 +147,17 @@ describe('imports', () => {
 
 const RT = 'runtime/core/src/rs/src';
 // Fixture text the checks would flag, built from parts so this file does not hold it whole.
-const FW = 'dkfw' + '::call();\n';
-const SVC_PATH = 'crate::serv' + 'ices::fx';
+const FW = ['dkfw', '::call();\n'].join('');
+const SVC_PATH = ['crate::serv', 'ices::fx'].join('');
 
 describe('arrows', () => {
   it('flags a service naming a core module or another service, and the core naming services outside handlers', () => {
     const root = tree({
-      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${'serv' + 'ices'}::fx::Y;\nuse crate::${'serv' + 'ices'}::lfo::Z;\nuse crate::state::S;\n`,
+      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${['serv', 'ices'].join('')}::fx::Y;\nuse crate::${['serv', 'ices'].join('')}::lfo::Z;\nuse crate::state::S;\n`,
       [`${RT}/services/fx/tests.rs`]: 'use crate::state::S;\n',
       [`${RT}/services/mod.rs`]: `use ${SVC_PATH};\n`,
       [`${RT}/package/handlers.rs`]: `use ${SVC_PATH};\n`,
-      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${'serv' + 'ices'}::fx::f();\n// ${SVC_PATH}\n`,
+      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${['serv', 'ices'].join('')}::fx::f();\n// ${SVC_PATH}\n`,
     });
     expect(checkArrows(root).map((v) => v.text.split(': arrows: ')[0] + ': ' + v.message)).toEqual([
       `${RT}/core.rs:1: the core names crate::services::fx`,
@@ -248,7 +248,7 @@ describe('service-crates', () => {
   });
 
   it('flags a service folder or module in the runtime crate and a service crate named outside the handlers', () => {
-    const ref = 'use dkrt_svc_' + 'fx::X;\n';
+    const ref = ['use dkrt_svc_', 'fx::X;\n'].join('');
     const root = tree({
       [`${RT}/services/lfo/a.rs`]: '',
       [`${RT}/services/mod.rs`]: 'pub mod lfo;\n',
@@ -267,7 +267,7 @@ describe('service-crates', () => {
 describe('kind-free', () => {
   const sdk =
     '[[import]]\nname = "dk_add_thing"\nprovided = true\nservice = "fx"\n[[import]]\nname = "dk_machine_param_get"\nprovided = true\nservice = "fx"\nwrapper = "fw"\n';
-  const kind = 'KIND_' + 'EFFECT';
+  const kind = ['KIND_', 'EFFECT'].join('');
 
   it('flags builders and kinds in the runtime and abi crates, nothing in exempt files, test files or test modules', () => {
     const root = tree({
@@ -301,7 +301,7 @@ describe('resident boundary', () => {
     const prefixed = Object.fromEntries(Object.entries(files).map(([k, v]) => [SRC + k, v]));
     return checkResidentBoundary(tree(prefixed)).map((v) => [v.rule, v.where.split('src/').pop().split(':')[0]]);
   };
-  const sorted = (a) => [...a].sort((x, y) => `${x}`.localeCompare(`${y}`));
+  const sorted = (a) => [...a].toSorted((x, y) => `${x}`.localeCompare(`${y}`));
 
   it('flags resident code reaching package code except through hooks', () => {
     expect(

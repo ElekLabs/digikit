@@ -65,7 +65,13 @@ export function traceTimeline(capture: TraceCapture) {
   }
   const end = Math.max(markerEnd, eventEnd);
   const retained = parsed.length === 0 ? undefined : { start: eventStart, end: eventEnd };
-  return { origin: firstTick, end, retained, markers, lanes: [...lanes.values()].sort((a, b) => a.owner - b.owner) };
+  return {
+    origin: firstTick,
+    end,
+    retained,
+    markers,
+    lanes: [...lanes.values()].toSorted((a, b) => a.owner - b.owner),
+  };
 }
 
 export function moveTraceView(view: TraceView, end: number, start: number): TraceView {

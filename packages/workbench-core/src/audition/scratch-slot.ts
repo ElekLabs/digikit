@@ -36,7 +36,7 @@ export interface ScratchChoiceInput {
 
 /** A slot holds the scratch project: that slot, with that name. */
 export const holdsScratch = (entry: { slot: number; name?: string } | undefined, slot: number): boolean =>
-  entry !== undefined && entry.slot === slot && entry.name === SCRATCH_NAME;
+  entry?.slot === slot && entry.name === SCRATCH_NAME;
 
 /** The 0-based scratch slot, or an error that says what to do. Nothing is pressed here. */
 export function chooseScratch({ slots, slotCount, device, saved, override }: ScratchChoiceInput): number {
@@ -51,7 +51,7 @@ export function chooseScratch({ slots, slotCount, device, saved, override }: Scr
       );
     return override;
   }
-  if (saved && saved.device === device && saved.name === SCRATCH_NAME && holdsScratch(at(saved.slot), saved.slot))
+  if (saved?.device === device && saved.name === SCRATCH_NAME && holdsScratch(at(saved.slot), saved.slot))
     return saved.slot;
   for (let slot = Math.min(MAX_AUTO_SLOT, slotCount - 1); slot >= 0; slot--) if (!at(slot)) return slot;
   const free = Array.from({ length: slotCount }, (_, slot) => slot).filter((slot) => !at(slot));

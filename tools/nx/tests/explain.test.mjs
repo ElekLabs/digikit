@@ -113,7 +113,7 @@ describe('the explain file', () => {
       ['mod:pack', [{ kind: 'moved-ecosystem', file: 'pnpm-lock.yaml' }, dep('core:build-objects')]],
       ['tests:test-device--a--d1', [{ kind: 'project-configuration', file: 'tests/t/project.json' }, file(SRC)]],
     ]);
-    expect([...reasonFiles(reasons)].sort()).toEqual(['pnpm-lock.yaml', SRC, 'tests/t/project.json'].sort());
+    expect([...reasonFiles(reasons)].toSorted()).toEqual(['pnpm-lock.yaml', SRC, 'tests/t/project.json'].toSorted());
   });
 
   it('keeps a changed input of a device run that also feeds only unchanged objects, and ignores it for a producer', () => {
@@ -141,7 +141,7 @@ describe('the import closure of a device run in the explain file', () => {
       ['tests:device-js--a', [file('tests/t/helper.ts')]],
       ['core:build-objects', [file(SRC), file('runtime/core/other.ts')]],
     ]);
-    expect([...closureInputs(reasons, 'tests:test-device--a--d1')].sort()).toEqual([
+    expect([...closureInputs(reasons, 'tests:test-device--a--d1')].toSorted()).toEqual([
       'tests/t/a.device.test.ts',
       'tests/t/helper.ts',
     ]);

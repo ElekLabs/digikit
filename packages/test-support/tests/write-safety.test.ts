@@ -3,8 +3,12 @@ import { test } from 'vitest';
 import type { RuntimePlan } from '../src/rig/runtime-plan.ts';
 import { machineTableHoles } from '../src/safety/write-safety.ts';
 
-const planOf = (symbols: Record<string, number>): RuntimePlan =>
-  ({ base: { device: 'st', version: '1.42', syx_sha256: '' }, modules: [], symbols, output: null }) as RuntimePlan;
+const planOf = (symbols: Record<string, number>): RuntimePlan => ({
+  base: { device: 'st', version: '1.42', syx_sha256: '' },
+  modules: [],
+  symbols,
+  output: null,
+});
 
 const A = 0x478d0000;
 const TABLE = 3200;
