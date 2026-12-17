@@ -226,6 +226,7 @@ fn checked_header(file: &[u8], (resident_major, resident_minor): (u16, u16)) -> 
 pub struct Artifact {
     bytes: Vec<u8>,
     header: Header,
+    body: BodyHeader,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -263,11 +264,20 @@ impl Artifact {
         let mut image = body[HEADER_BYTES..HEADER_BYTES + placed.image as usize].to_vec();
         dkrt_sdk::syspkg::body::relocate(&mut image, placed.reloc_table(body), 0)
             .map_err(|e| err!("invalid system package relocations: {e:?}"))?;
-        Ok(Self { bytes, header })
+        Ok(Self {
+            bytes,
+            header,
+            body: placed,
+        })
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// The bytes stage 1 asks the heap for: the one measure of what the package takes, `BodyHeader::placed_bytes` (the placer's own function).
+    pub fn placed_bytes(&self) -> u64 {
+        self.body.placed_bytes()
     }
 
     pub fn metadata(&self) -> Metadata {
@@ -547,3 +557,6 @@ pub fn run(args: &[String]) -> Result<()> {
     println!("{out}: {} bytes, table {major}.{minor}", file.len());
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
