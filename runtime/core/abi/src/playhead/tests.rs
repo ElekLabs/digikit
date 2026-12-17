@@ -267,7 +267,7 @@ fn the_fourth_selection_without_an_answer_waits_and_goes_when_the_link_shows_the
     p.host.word = stamped(0, 3);
     assert_eq!(p.position(4), Ok(Position::SILENT));
     assert_eq!(p.selected(), Some(4));
-    assert_eq!(p.host.sent.last(), Some(&(5 | 0)));
+    assert_eq!(p.host.sent.last(), Some(&5));
     // a word of the old generation 0 cannot be mistaken: the link still holds generation 3
     assert_eq!(p.position(4), Ok(Position::SILENT));
 }
