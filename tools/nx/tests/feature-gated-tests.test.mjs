@@ -42,8 +42,8 @@ describe('features a test command enables', () => {
   };
 
   it('adds default and what a named feature forwards to inside the crate', () => {
-    expect([...closure(['profile'], table)].sort()).toEqual(['play', 'profile', 'sharc']);
-    expect([...featuresOfCommand('cargo nextest run -p c --features profile', 'c', table)].sort()).toEqual([
+    expect([...closure(['profile'], table)].toSorted()).toEqual(['play', 'profile', 'sharc']);
+    expect([...featuresOfCommand('cargo nextest run -p c --features profile', 'c', table)].toSorted()).toEqual([
       'default',
       'play',
       'profile',

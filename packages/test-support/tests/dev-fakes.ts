@@ -12,7 +12,7 @@ export function fakeClock(): Clock & { at: number } {
     },
     describe: async () => 'fake',
   };
-  return clock as Clock & { at: number };
+  return clock;
 }
 
 export interface FakeEmu extends DevEmu {
@@ -25,6 +25,10 @@ export interface FakeEmu extends DevEmu {
     | undefined;
   frames: Uint8Array[];
   stackNow: { view: number; vptr: number; opaque: number }[];
+  /** The menu on top: a DOWN tap selects the next row (stopping at the last), unless `menuStuck` (a dropped key, or no menu on top). */
+  menuRows: number;
+  menuSelected: number;
+  menuStuck: boolean;
 }
 
 /** A running emulator that records what the loop asks of it. */
@@ -39,15 +43,20 @@ export function fakeEmu(over: { dsp?: DspMode; status?: { dsp?: string; audio?: 
     moduleResult: undefined,
     frames: [new Uint8Array(1024)],
     stackNow: [{ view: 1, vptr: 2, opaque: 1 }],
+    menuRows: 12,
+    menuSelected: 0,
+    menuStuck: false,
     device: 'dn2',
     dsp,
     runDir: '/run',
     clock,
     status: async () => over.status ?? { dsp, audio: dsp === 'sharc' ? {} : null },
     stack: async () => emu.stackNow,
+    menu: async () => ({ items: emu.menuRows, selected: emu.menuSelected }),
     frame: async () => emu.frames[Math.min((clock.at / 60) | 0, emu.frames.length - 1)]!,
     ui: {
       tap: async (key, o) => {
+        if (key === 'DOWN' && !emu.menuStuck) emu.menuSelected = Math.min(emu.menuSelected + 1, emu.menuRows - 1);
         calls.push(
           `tap ${String(key)}${o.held !== undefined ? ` held ${String(o.held)}` : ''} until ${Object.keys(o.until)[0]}`,
         );

@@ -1,5 +1,5 @@
 # Glyphs the digikit design should provide. v1 = true marks the first batch.
-# Groups: widget, toggle, play, transport, wave, lfo, filter, env, pitch, tone, voice, fx, mod, kind, status, media, nav, menu, fonts.
+# Groups: widget, toggle, play, transport, wave, lfo, filter, env, pitch, tone, voice, fx, mod, kind, status, media, nav, menu, brand, fonts.
 
 # widget: value glyphs for parameter slots (knob class unless noted)
 [[glyph]]
@@ -557,3 +557,33 @@ id = "fonts/digits"
 group = "fonts"
 v1 = false
 note = "states 0-9, 3x5"
+
+# the digikit text font (stock metrics: fonts/metrics.mjs): one state per printable ASCII character
+[[glyph]]
+id = "fonts/small"
+group = "fonts"
+v1 = false
+note = "states 0x20-0x7e, 5x6 cell, the small font"
+
+[[glyph]]
+id = "fonts/large"
+group = "fonts"
+v1 = false
+note = "states 0x20-0x7e, 8x15 cell, the large font (own 9 row capitals, digits and a few marks; the other characters the small shapes scaled)"
+
+# brand: the digikit logo (packages/workbench-core/ui/brand/digikit.svg) at the sizes the screens need
+[[glyph]]
+id = "brand/logo"
+group = "brand"
+v1 = false
+note = "ABOUT left side, 32x32: chip outline, pins, the brand dK"
+[[glyph]]
+id = "brand/logo-medium"
+group = "brand"
+v1 = false
+note = "DIGIKIT root pane, 27x27"
+[[glyph]]
+id = "brand/logo-small"
+group = "brand"
+v1 = false
+note = "settings pane icon slot, 15x15"

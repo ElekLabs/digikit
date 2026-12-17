@@ -77,9 +77,9 @@ for (const device of DEVICES) {
     /** The store's files besides the module itself (the system package is one of them). */
     const files = async (rt: TestRuntime) =>
       new Map((await usb(rt, (dk) => dk.list())).filter((e) => !spec.selection.includes(e.path)).map((e) => [e.path, e]));
-    const names = (m: Map<string, unknown>) => [...m.keys()].sort();
+    const names = (m: Map<string, unknown>) => [...m.keys()].toSorted();
     /** The listing of a card that carries the system package. */
-    const withPackage = (list: string[]) => [...list, SYSTEM_PACKAGE_STORE_PATH].sort();
+    const withPackage = (list: string[]) => [...list, SYSTEM_PACKAGE_STORE_PATH].toSorted();
     const boot = async (tag: string) => {
       const rt = await kit.load(tag, spec);
       expect((await bootInfo(rt.session, kit.plan)).results, 'both modules load').toEqual([0, 0]);

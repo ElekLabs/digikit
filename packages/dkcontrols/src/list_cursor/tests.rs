@@ -1,16 +1,18 @@
 use super::*;
+use crate::chord_walk::{assert_chords, ROLES};
 use crate::{EventFlags, TurnCurve, TurnStep};
 
 const DOWN: u8 = EventFlags::DOWN;
 
-/// The class E feel as data: 6 counts per row.
+/// The stock list encoder's config, class E of finding 201: lockout on, rows not x256, 6 counts per row, coarse steps of 4; the list's push factor of 8 is the coarse multiplier (finding 202 section 2).
 fn cursor(count: usize, visible: usize, sens: i32) -> ListCursor {
-    let part = TurnStep::new(256, 6, 1);
+    let normal = TurnStep::new(0, 6, 1, false);
+    let coarse = TurnStep::new(0, 6, 4, false);
     ListCursor::new(
         count,
         visible,
         sens,
-        TurnCurve::new(false, false, part, part),
+        TurnCurve::new(false, normal, coarse, 1, 8),
     )
 }
 
@@ -110,28 +112,71 @@ fn trig_and_page_keys_are_not_consumed_but_encoder_clicks_are() {
 }
 
 #[test]
-fn the_level_encoder_goes_through_the_curve_and_stops_at_the_ends() {
+fn a_knob_at_rest_swallows_its_first_counts() {
+    // the bucket starts at 48: an event emits only at 24 or less, and each swallowed event takes 3 per count (finding 201)
     let mut c = cursor(5, 5, 16);
-    // divisor 6: 6 counts are one row, 12 are two
+    assert_eq!(c.handle(&level(6, false)), ListAction::Consumed);
+    assert_eq!(c.handle(&level(6, false)), ListAction::Consumed);
+    assert_eq!(c.selected(), 0);
     assert_eq!(c.handle(&level(6, false)), ListAction::Moved);
     assert_eq!(c.selected(), 1);
-    c.handle(&level(12, false));
-    assert_eq!(c.selected(), 3);
-    assert_eq!(c.handle(&level(-6, false)), ListAction::Moved);
-    assert_eq!(c.selected(), 2);
-    c.handle(&level(-600, false));
-    assert_eq!(c.selected(), 0);
-    assert_eq!(c.handle(&level(-6, false)), ListAction::Consumed);
-    c.handle(&level(600, false));
-    assert_eq!(c.selected(), 4);
 }
 
 #[test]
-fn a_pushed_level_encoder_turns_eight_times_the_counts() {
+fn a_step_locks_the_encoder_until_swallowed_counts_drain_the_bucket() {
+    let mut c = cursor(10, 5, 16);
+    for _ in 0..2 {
+        c.handle(&level(6, false));
+    }
+    c.handle(&level(6, false));
+    assert_eq!(c.selected(), 1);
+    // the step charged 48: the bucket is 60, two events are swallowed (60 to 42 to 24), the third passes
+    assert_eq!(c.handle(&level(6, false)), ListAction::Consumed);
+    assert_eq!(c.handle(&level(6, false)), ListAction::Consumed);
+    assert_eq!(c.selected(), 1);
+    assert_eq!(c.handle(&level(6, false)), ListAction::Moved);
+    assert_eq!(c.selected(), 2);
+}
+
+#[test]
+fn counts_below_a_row_wait_in_the_residue_and_one_event_can_step_several_rows() {
     let mut c = cursor(20, 5, 16);
-    // 6 counts x 8 = 48 counts = 8 rows
+    // 600 counts from rest are swallowed whole and drain the bucket to 0
+    assert_eq!(c.handle(&level(600, false)), ListAction::Consumed);
+    // 3 + 3 counts are one row: the residue carries
+    assert_eq!(c.handle(&level(3, false)), ListAction::Consumed);
+    assert_eq!(c.selected(), 0);
+    assert_eq!(c.handle(&level(3, false)), ListAction::Moved);
+    assert_eq!(c.selected(), 1);
+    // the bucket is 48 again: drain it with a large swallowed event, then 12 counts are two rows
+    c.handle(&level(600, false));
+    c.handle(&level(12, false));
+    assert_eq!(c.selected(), 3);
+}
+
+#[test]
+fn the_level_encoder_stops_at_the_ends() {
+    let mut c = cursor(5, 5, 16);
+    c.handle(&level(600, false));
+    assert_eq!(c.handle(&level(600, false)), ListAction::Moved);
+    assert_eq!(c.selected(), 4);
+    c.handle(&level(-600, false));
+    c.handle(&level(-600, false));
+    assert_eq!(c.selected(), 0);
+    c.handle(&level(-600, false));
+    assert_eq!(c.handle(&level(-600, false)), ListAction::Consumed);
+    assert_eq!(c.selected(), 0);
+}
+
+#[test]
+fn a_pushed_level_encoder_is_the_coarse_event() {
+    let mut c = cursor(100, 5, 16);
+    // finding 201 section 1 and 2: the pushed event takes the coarse multiplier (6 x 8 = 48 counts), the coarse step (0, 6, 4) and a velocity reset.
+    // The first event is swallowed (the bucket of 48 is above 24: it drains by 3 x 48); the second is 48 counts: quotient 8, step 4 = 32 rows
     c.handle(&level(6, true));
-    assert_eq!(c.selected(), 8);
+    assert_eq!(c.selected(), 0);
+    c.handle(&level(6, true));
+    assert_eq!(c.selected(), 32);
 }
 
 #[test]
@@ -177,4 +222,12 @@ fn a_jump_keeps_the_selection_visible() {
     assert_eq!(c.top(), 12);
     c.select(2);
     assert_eq!(c.top(), 2);
+}
+
+/// A list with rows and the selection in the middle, so every chord applies.
+#[test]
+fn the_chords_are_the_events_it_acts_on() {
+    assert_chords(ListCursor::CHORDS, ROLES, |e| {
+        cursor(5, 3, 16).handle(e) != ListAction::Unhandled
+    });
 }

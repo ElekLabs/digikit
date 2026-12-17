@@ -57,10 +57,30 @@ test('inputs wait for the firmware to take them, wait:MS is the explicit escape,
     );
     assert.ok(seen.every((s) => s.stack[0] === '1:2*' && /^[0-9a-f]{8}$/.test(s.frame)));
     assert.equal(seen[4]!.shot, path.join(dir, 'menu.png'));
-    const png = fs.readFileSync(seen[4]!.shot!);
+    const png = fs.readFileSync(seen[4]!.shot);
     assert.deepEqual([...png.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
     assert.equal(png.readUInt32BE(16), 512); // 4x OLED: 128 x 64 becomes 512 x 256
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('menu:last presses DOWN until the selected row is the last one read from the menu, and no more', async () => {
+  const emu = fakeEmu();
+  emu.menuRows = 5;
+  emu.menuSelected = 1;
+  await runSteps(emu, parseKeys('menu:last'), os.tmpdir());
+  assert.equal(emu.menuSelected, 4);
+  assert.deepEqual(emu.calls, Array(3).fill('tap DOWN until drained'));
+  emu.calls.length = 0;
+  await runSteps(emu, parseKeys('menu:last'), os.tmpdir());
+  assert.deepEqual(emu.calls, []);
+});
+
+test('menu:last stops with an error after one DOWN that does not move the selection, instead of pressing forever', async () => {
+  const emu = fakeEmu();
+  emu.menuRows = 5;
+  emu.menuStuck = true;
+  await assert.rejects(runSteps(emu, parseKeys('menu:last'), os.tmpdir()), /DOWN did not move the selection/);
+  assert.deepEqual(emu.calls, ['tap DOWN until drained']);
 });

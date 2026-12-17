@@ -59,7 +59,7 @@ function entryReason(id: string, base: Entry, head: Entry): Reason | undefined {
 // A struct embedded by value in another changes that one's layout: the chain of embedding structs, from the changed one up.
 function embeddingReasons(base: RuntimeInterface, head: RuntimeInterface, changed: Set<string>): Reason[] {
   const embeds = (id: string): string[] => [...new Set([...(base.embeds[id] ?? []), ...(head.embeds[id] ?? [])])];
-  const ids = [...new Set([...Object.keys(base.embeds), ...Object.keys(head.embeds)])].sort();
+  const ids = [...new Set([...Object.keys(base.embeds), ...Object.keys(head.embeds)])].toSorted();
   const via = new Map<string, string>();
   for (let grew = true; grew;) {
     grew = false;
@@ -102,7 +102,7 @@ function orderReasons(base: RuntimeInterface, head: RuntimeInterface): Reason[] 
 /** Compare two interface snapshots. Reasons are sorted by id. */
 export function classify(base: RuntimeInterface, head: RuntimeInterface): Classification {
   const reasons: Reason[] = [];
-  const ids = [...new Set([...Object.keys(base.entries), ...Object.keys(head.entries)])].sort();
+  const ids = [...new Set([...Object.keys(base.entries), ...Object.keys(head.entries)])].toSorted();
   for (const id of ids) {
     const b = base.entries[id];
     const h = head.entries[id];

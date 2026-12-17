@@ -115,7 +115,7 @@ class Build {
     const globals = new Set(await this.symbols(lib, ['-g', '--defined-only']));
     const roots = [
       ...new Set([...(await this.symbols(merged, ['-u'])), ...named].filter((n) => globals.has(n))),
-    ].sort();
+    ].toSorted();
     if (!roots.length) return merged;
     await this.run('ld', [
       '-r',
@@ -178,7 +178,7 @@ class Build {
         const before = new Set(await this.symbols(merged, ['-g', '--defined-only']));
         await this.run('ld', ['-r', '-o', `${tmp}/helpers.o`, merged, LIBGCC]);
         const after = await this.symbols(`${tmp}/helpers.o`, ['-g', '--defined-only']);
-        const added = [...new Set(after)].filter((n) => !before.has(n)).sort();
+        const added = [...new Set(after)].filter((n) => !before.has(n)).toSorted();
         // not in place: objcopy's temporary file needs mkstemp, which WASI lacks
         await this.run('objcopy', [
           '--remove-section=.eh_frame',
@@ -280,7 +280,7 @@ export async function buildDkm({
     // the generated query and glyph sources are compiled with the first ColdFire object that has a C source (two would define them twice)
     let queryTaken: boolean = false;
     let glyphsTaken: boolean = false;
-    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).sort();
+    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).toSorted();
     const dkos: Record<string, string> = {};
     for (const o of objectsOf(manifest)) {
       if (o.sources.length === 0) {

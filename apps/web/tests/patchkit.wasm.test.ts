@@ -104,13 +104,13 @@ test('patchkit.wasm carries the device files but no port', () => {
     .join('\n');
   const firmwareHash = /\[\[firmware\]\][^[]*?sha256 = "([0-9a-f]{64})"/g;
   for (const m of deviceText.matchAll(firmwareHash)) {
-    const sha = m[1]!;
+    const sha = m[1];
     assert.equal(Buffer.from(bytes).includes(Buffer.from(sha)), true, `device file hash ${sha.slice(0, 12)} missing`);
   }
   for (const f of portIds()) {
     const text = portConcern(f, 'port');
     for (const m of text.matchAll(/_sha256 = "([0-9a-f]{64})"/g)) {
-      const sha = m[1]!;
+      const sha = m[1];
       if (deviceText.includes(sha)) continue;
       assert.equal(Buffer.from(bytes).includes(Buffer.from(sha)), false, `${f} ${sha.slice(0, 12)} embedded`);
     }
@@ -238,7 +238,7 @@ test.skipIf(!need)(
       const paramRows = limit(dev, 'param_rows') + limit(dev, 'fx_slots') * 8 + limit(dev, 'send_rows');
       assert.equal(params.length, paramRows, `${dev}: reserved parameter rows (three blocks)`);
       assert.deepEqual(
-        [params[0]!.id, params[0]!.index],
+        [params[0].id, params[0].index],
         ['dp0', want[dev].firstParam],
         `${dev}: first reserved parameter code`,
       );

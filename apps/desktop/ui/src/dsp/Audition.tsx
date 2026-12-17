@@ -84,14 +84,13 @@ export function createAuditionState(target: AuditionTarget, module: string, [bus
 
 type AuditionState = ReturnType<typeof createAuditionState>;
 
-type EmulatorSource = Extract<AuditionTarget['source'], { kind: 'emulator' }>;
 type UsbSource = Extract<AuditionTarget['source'], { kind: 'usb' }>;
 
 export default function Audition(props: { state: AuditionState; showEmulatorTest?: boolean }) {
   const source = props.state.target.source;
   return (
     <Show
-      when={source.kind === 'emulator' ? (source as EmulatorSource) : undefined}
+      when={source.kind === 'emulator' ? source : undefined}
       keyed
       fallback={<UsbTakes state={props.state} source={source as UsbSource} />}
     >

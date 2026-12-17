@@ -30,3 +30,11 @@
 .equ NameView_maxlen, 0x6c
 .equ NameView_done, 0x7c
 .equ NameView_allow_empty, 0x94
+/* cf.window.struct.PopupWindow: PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1). */
+.equ PopupWindow_size, 0xa0
+.equ PopupWindow_countdown, 0x60
+/* cf.window.struct.ProgressWindow: ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui). */
+.equ ProgressWindow_size, 0x88
+.equ ProgressWindow_value, 0x6c
+.equ ProgressWindow_max, 0x70
+.equ ProgressWindow_indeterminate, 0x74

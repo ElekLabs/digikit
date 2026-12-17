@@ -11,7 +11,7 @@ import { protocGenEs } from './protoc-es.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const flag = process.argv.indexOf('--patchkit');
-const patchkit = flag > 0 ? (process.argv[flag + 1] as string) : join(root, 'target/debug/patchkit');
+const patchkit = flag > 0 ? process.argv[flag + 1] : join(root, 'target/debug/patchkit');
 const proto = 'project_manager.proto';
 
 const dir = mkdtempSync(join(tmpdir(), 'wire-gen-'));

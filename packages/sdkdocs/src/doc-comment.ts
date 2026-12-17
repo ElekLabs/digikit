@@ -16,4 +16,11 @@ export interface DocComment {
   see: string[];
   /** The bodies of `@code` blocks. */
   examples: string[];
+  /** The `@image html <story-name> "caption"` tags: the story (a name in the story manifest) and the caption that overrides its own. */
+  images: ImageRef[];
+}
+
+export interface ImageRef {
+  story: string;
+  caption: string | undefined;
 }

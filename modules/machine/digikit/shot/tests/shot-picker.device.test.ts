@@ -50,7 +50,7 @@ runtimeTests(
       // Navigation only: the browser lists folders first, then names without case (row 0 is "..").
       const rank = (e: { name: string; kind: string }) => [e.kind === 'folder' ? 0 : 1, e.name.toLowerCase()] as const;
       const order = async (dir: string) =>
-        (await backend.list(dir)).sort((a, b) => {
+        (await backend.list(dir)).toSorted((a, b) => {
           const [ka, na] = rank(a);
           const [kb, nb] = rank(b);
           return ka - kb || (na < nb ? -1 : na > nb ? 1 : 0);

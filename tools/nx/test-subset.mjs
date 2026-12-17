@@ -50,6 +50,7 @@ import {
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
+import { runShadow } from './tia/shadow.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -103,7 +104,7 @@ export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
   }
   const top = [...per]
     .map(([file, selects]) => ({ file, selects }))
-    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+    .toSorted((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
   return { count: tests.length, limit, top: top.slice(0, shown) };
 };
 
@@ -687,7 +688,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     };
   const { tests, unknown, mapped, deviceFiles } = selection;
   const problem = baseProblem({ base, changed: selection.changed, gate });
+  // Test impact analysis in shadow mode (docs/plans/test-impact-analysis.md): computed beside the selection, printed and recorded, never acted on; a failure
+  // never fails the gate but is printed on the tia line and kept in the record. Also for a selection of no device run (the map may name runs it misses).
+  const shadowOf = (record, worktree = false, basic = []) =>
+    runShadow({
+      root,
+      record,
+      basic,
+      worktree,
+      universe: projects.flatMap((p) =>
+        p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
+      ),
+    });
   if (gate && base && !selection.changed.length) {
+    if (!guardOnly && !prebuild) shadowOf({ deviceRuns: [] }, !run);
     console.log(`test:subset: no file changed since ${base}: no device tests to run.`);
     process.exit(0);
   }
@@ -786,20 +800,33 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const recordTo = run && !prebuild && base ? recordDir({ env: process.env, gate, root }) : undefined;
   if (recordTo)
     try {
-      writeSelection(
-        recordTo,
-        selectionRecord({
-          meta: runMeta(root, { base, level, wide, allDevices }),
-          selection,
-          picked,
-          ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
-          basicDeviceRuns: picked.basicDeviceRuns,
-          skipped,
-        }),
-      );
+      const record = selectionRecord({
+        meta: runMeta(root, { base, level, wide, allDevices }),
+        selection,
+        picked,
+        ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
+        basicDeviceRuns: picked.basicDeviceRuns,
+        skipped,
+      });
+      record.tia = shadowOf(record, false, picked.basicDeviceRuns);
+      writeSelection(recordTo, record);
     } catch (e) {
       console.log(`selection record not written: ${e.message}`);
     }
+  // The plan (no --run) shows the same line for the working tree against the last map's commit.
+  if (gate && base && !run && !prebuild)
+    shadowOf(
+      selectionRecord({
+        meta: runMeta(root, { base, level, wide, allDevices }),
+        selection,
+        picked,
+        ran: ranDeviceRuns(pairs, picked.basicDeviceRuns),
+        basicDeviceRuns: picked.basicDeviceRuns,
+        skipped,
+      }),
+      true,
+      picked.basicDeviceRuns,
+    );
   const m = modeSummary(tests);
   console.log(
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
@@ -846,7 +873,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           .map(([kind, h]) => [h, kind === 'hit']),
       );
       // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
-      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
+      const remoteDown = (probe.stderr ?? '').includes('not answering') || probe.status !== 0;
       if (probe.stderr?.trim()) console.log(probe.stderr.trim());
       if (!dir)
         console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');

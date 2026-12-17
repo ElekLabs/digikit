@@ -71,7 +71,7 @@ export function prune(
   const known = eventFiles(out, io)
     .map((file) => ({ file, stat: io.stat(file) }))
     .flatMap((e) => (e.stat ? [{ file: e.file, size: e.stat.size, mtimeMs: e.stat.mtimeMs }] : []))
-    .sort((a, b) => a.mtimeMs - b.mtimeMs);
+    .toSorted((a, b) => a.mtimeMs - b.mtimeMs);
   const removed: string[] = [];
   let total = known.reduce((sum, e) => sum + e.size, 0);
   for (const e of known) {

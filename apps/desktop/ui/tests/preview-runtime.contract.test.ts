@@ -107,7 +107,7 @@ describe.each([
     const { dk, sent } = await runtime(modules);
     const info = await dk.info();
     const names = Object.keys(CAP) as Cap[];
-    expect(Object.keys(COMMANDS).sort()).toEqual([...names].sort());
+    expect(Object.keys(COMMANDS).toSorted()).toEqual([...names].toSorted());
     expect(hasCap(info, 'LOG')).toBe(modules.includes('digikit/debug'));
     for (const name of names) {
       for (const cmd of COMMANDS[name]) {

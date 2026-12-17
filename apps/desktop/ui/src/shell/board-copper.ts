@@ -63,7 +63,7 @@ export class Copper {
     const dot = (goal.x - start.x) * along.x + (goal.y - start.y) * along.y;
     const perp = { x: goal.x - start.x - dot * along.x, y: goal.y - start.y - dot * along.y };
     const lateral = (p: Pair) => (at(p.from).x - start.x) * perp.x + (at(p.from).y - start.y) * perp.y;
-    const sorted = [...pairs].sort((a, b) => lateral(b) - lateral(a));
+    const sorted = [...pairs].toSorted((a, b) => lateral(b) - lateral(a));
     for (const pair of sorted) {
       const path = this.router.route(pair.from, pair.force, pair.goal, {
         limit: 1200,

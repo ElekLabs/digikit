@@ -2,7 +2,7 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "ui-native-page-tests",
   "tags": ["test-only"],
-  "implicitDependencies": ["core/ui", "core/rows", "dkrt-svc-rows", "core/services/machines", "dkrt-svc-machines"],
+  "implicitDependencies": ["core/ui", "canvas-contract", "core/rows", "dkrt-svc-rows", "core/services/machines", "dkrt-svc-machines"],
   "metadata": {
     "runtimeAcceptance": [
       {

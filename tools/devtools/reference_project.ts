@@ -35,7 +35,7 @@ async function requireAsset(source: string, hint: string) {
 async function writeWorkspace(options: ProjectOptions, destination: string, name: string) {
   const [id, version] = fixture.port.split('-');
   const { root } = options;
-  const profile = options.registry.get(id!);
+  const profile = options.registry.get(id ?? fixture.port);
   const stock = profile.firmware.find((f) => f.version === version);
   if (!stock?.filename) throw new Error(`No registered stock firmware for ${fixture.port}.`);
   const firmware = await requireAsset(

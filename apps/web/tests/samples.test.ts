@@ -58,7 +58,7 @@ class FakeStore {
     const b = this.files.get(path);
     if (!b) throw new DkError({ error: 'verify: E_NOFILE', kind: 'device', status: 'E_NOFILE' });
     const card = Uint8Array.from(b);
-    if (this.corrupt && this.corrupt[0] === path) card[this.corrupt[1]] ^= 1;
+    if (this.corrupt?.[0] === path) card[this.corrupt[1]] ^= 1;
     return sha(offset === undefined ? card : card.subarray(offset, offset + (length as number)));
   }
   async capacity() {
@@ -73,7 +73,7 @@ const prepared = (name: string, n: number, salt?: number): Prepared => {
   const b = bytes(n, salt);
   const stored = new Uint8Array(n + 16);
   stored.set(b);
-  return { name, bytes: b, stored, kind: 'converted' } as Prepared;
+  return { name, bytes: b, stored, kind: 'converted' };
 };
 
 // DkSession ends a request by `Date.now()` against its 50 ms deadline. The clock stands still here (only Date is faked), so a slow host cannot pass the deadline; the fake drive answers or returns null at once, so nothing waits on the clock.
@@ -219,7 +219,7 @@ test('digikit: the same verify result keys as the +Drive', async () => {
     const dev = openSamples(kind, { session: a.s, hashOf });
     const f = prepared('x', 40, 3);
     await dev.put('k', f);
-    keys.push(Object.keys(await dev.verify('k', f)).sort());
+    keys.push(Object.keys(await dev.verify('k', f)).toSorted());
   }
   assert.deepEqual(keys[0], keys[1]);
 });
@@ -231,17 +231,17 @@ test('digikit: samples/ is the folder, a prefix matches whole names, folders are
   await dev.put('drums/kicks', prepared('b', 20));
   await dev.put('drumsticks', prepared('c', 20));
   await dev.mkdir('empty');
-  assert.deepEqual([...store.files.keys()].sort(), [
+  assert.deepEqual([...store.files.keys()].toSorted(), [
     'samples/drums/a',
     'samples/drums/kicks/b',
     'samples/drumsticks/c',
   ]);
-  assert.deepEqual((await dev.list('')).map((e) => `${e.kind}:${e.name}`).sort(), [
+  assert.deepEqual((await dev.list('')).map((e) => `${e.kind}:${e.name}`).toSorted(), [
     'folder:drums',
     'folder:drumsticks',
     'folder:empty',
   ]);
-  assert.deepEqual((await dev.list('drums')).map((e) => `${e.kind}:${e.name}`).sort(), ['file:a', 'folder:kicks']);
+  assert.deepEqual((await dev.list('drums')).map((e) => `${e.kind}:${e.name}`).toSorted(), ['file:a', 'folder:kicks']);
   assert.ok(store.calls.includes('list samples/drums/'), 'LIST by prefix, with the slash');
   await assert.rejects(dev.put('x', { ...prepared('a/b', 1) }), /not a file name/);
   await assert.rejects(dev.remove('drums', 'nothing'), (e: DkError) => e.status === 'E_NOFILE');
@@ -304,7 +304,7 @@ async function tree(kind: string) {
   return { ...h, dev };
 }
 const names = async (dev: { list(f: string): Promise<{ name: string }[]> }, folder: string) =>
-  (await dev.list(folder)).map((e) => e.name).sort();
+  (await dev.list(folder)).map((e) => e.name).toSorted();
 
 for (const kind of ['stock-rpc', 'digikit']) {
   test(`${kind}: removeTree removes the nested files and the folder, and keeps a sibling with the same prefix`, async () => {

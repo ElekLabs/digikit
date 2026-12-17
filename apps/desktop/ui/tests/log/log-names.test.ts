@@ -153,7 +153,7 @@ function origin(ring: DkLogEvent[], caps = CAPS) {
       pages.n++;
       return [1, 3, ring.filter((e) => e.seq >= from)];
     },
-    logConfig: async () => ({ level: 3, modules: [], debug: true }) as never,
+    logConfig: async () => ({ level: 3, modules: [], debug: true }),
     setLogConfig: async () => ({}) as never,
     modules: async () => [{ index: 0, name: 'test/dyn-demo' }],
     fault: async () => null,

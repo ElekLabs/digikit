@@ -27,7 +27,7 @@ export const RULES = [
 
 /** The strongest rule among `reasons` (`[{ rule }]`). */
 export const ruleOf = (reasons) =>
-  [...reasons].sort((a, b) => RULES.indexOf(a.rule) - RULES.indexOf(b.rule))[0]?.rule ?? 'unknown';
+  [...reasons].toSorted((a, b) => RULES.indexOf(a.rule) - RULES.indexOf(b.rule))[0]?.rule ?? 'unknown';
 
 const idOf = ({ project, target }) => `${project}:${target}`;
 

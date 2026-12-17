@@ -36,7 +36,7 @@ test.skipIf(!existsSync(wasmPath))(
     assert.ok(sine.DSP_AREA > 0 && sine.DSP_AREA % 64 === 0, 'the DSP range is whole granules');
     const claimed = (n: Required<Needs>, id: string) =>
       n.claims
-        .filter((c) => c.owner === poolHash(id.split('.')[0]!) && c.pool === poolHash(id.split('.')[1]!))
+        .filter((c) => c.owner === poolHash(id.split('.')[0]) && c.pool === poolHash(id.split('.')[1]))
         .reduce((a, c) => a + c.units, 0);
     assert.ok(sine.ARENA_XFER > 0 && claimed(sine, 'machines.voice_rows') >= 1 && claimed(sine, 'machines.types') >= 1);
     assert.equal(sine.ARENA % 16, 0);

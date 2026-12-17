@@ -141,7 +141,7 @@ function build(device: Device) {
   let connects = 0;
   const recovered = new WeakSet<object>();
   const call = <T>(method: string, params?: Record<string, unknown>) =>
-    rig.session.client.call(method, params) as Promise<T>;
+    rig.session.client.call<T>(method, params);
   const SEEDS: Record<string, Buffer> = { 'old.bin': pattern(5000, 3), 'keep.bin': pattern(1300, 5) };
 
   /** A card with usb-fast selected and two sample files; on the DT2 they are in the +Drive's Samples folder, on the DN2 in the store's samples/ folder. */
@@ -204,7 +204,7 @@ function build(device: Device) {
   };
   const unchanged = (before: Map<string, Entry>, after: Map<string, Entry>, except: string[]) => {
     const strip = (m: Map<string, Entry>) =>
-      [...m].filter(([p]) => !except.includes(p)).sort(([a], [b]) => a.localeCompare(b));
+      [...m].filter(([p]) => !except.includes(p)).toSorted(([a], [b]) => a.localeCompare(b));
     expect(strip(after), 'no other file changed').toEqual(strip(before));
   };
 

@@ -250,7 +250,7 @@ export const chargeCores = (declared, recorded = []) =>
     : Math.min(declared, Math.max(Math.ceil(Math.max(...recorded)), Math.ceil(declared / 2), 1));
 
 export const percentile = (values, p) => {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = [...values].toSorted((a, b) => a - b);
   return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : undefined;
 };
 
@@ -388,7 +388,7 @@ export const orderedWaiters = (dir, slots) => {
     const overtaken = Number(lockText(overFile(dir, name))) || 0;
     found.push({ ...ticket, overtaken, pid, name, rank, ownRunEmpty: runEmpty });
   }
-  return found.sort((x, y) => y.rank - x.rank || y.priority - x.priority || x.at - y.at);
+  return found.toSorted((x, y) => y.rank - x.rank || y.priority - x.priority || x.at - y.at);
 };
 
 // The decision of one round, pure. `waiters` are in serving order and include `me` (a ticket name). The first waiter that
@@ -635,8 +635,8 @@ export const refusalKind = (reason = '') => {
   if (/^all \d+ slots in use/.test(reason)) return 'slots-full';
   if (reason.startsWith('cores ')) return 'core-budget';
   if (reason.startsWith('idle ')) return 'idle-reserve';
-  if (/admit lock held/.test(reason)) return 'ramp-lock';
-  if (/higher-priority/.test(reason)) return 'behind-waiter';
+  if (reason.includes('admit lock held')) return 'ramp-lock';
+  if (reason.includes('higher-priority')) return 'behind-waiter';
   return 'other';
 };
 

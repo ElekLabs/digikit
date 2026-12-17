@@ -18,6 +18,7 @@
 #include "owner_unload.h"
 #include "poll.h"
 #include "std_fn.h"
+#include "view_detach.h"
 
 #define MAX_CHOICE 32
 
@@ -39,22 +40,16 @@ static void inv_answer_bool(const uint32_t *any, int arg)
     inv_answer(any, (arg & 0xff) != 0);
 }
 
-/* the window left the view stack (detach, with the manager and the view as arguments): any way of closing ends the dialog */
-static void inv_detach(const uint32_t *any)
+/* the window left the view stack (the sweep's detach callback): any way of closing ends the dialog */
+static void dialog_gone(uint32_t serial)
 {
-    ui_dialog_detach(&g_dialog, any[0]);
-}
-
-static void on_detach(uint8_t *view, uint32_t serial)
-{
-    fn f = ui_make_fn(serial, 0, inv_detach);
-    ((void (*)(uint8_t *, fn *))vtable(view)[VT_DETACH_ADD])(view, &f);
+    ui_dialog_detach(&g_dialog, serial);
 }
 
 /* A dialog: its detach callback (any way of closing ends the dialog), then the push; 0 when shown. */
 static int show(uint8_t *blk, uint32_t serial)
 {
-    on_detach(blk + 0x10, serial);
+    ui_view_on_detach(blk + 0x10, serial, dialog_gone);
     return ui_push_shared(blk) ? 0 : -1;
 }
 

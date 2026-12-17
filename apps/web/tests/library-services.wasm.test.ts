@@ -68,7 +68,7 @@ test.skipIf(!existsSync(wasmPath) || !existsSync(join(siteModulesDir, 'index.jso
       const mods = index.modules
         .filter((m) => m.devices[dev])
         .map((m) => {
-          const b = bytesOf(m.devices[dev]!);
+          const b = bytesOf(m.devices[dev]);
           return { id: m.id, needs: readNeeds(reader, b), tableProblem: tableProblem(reader, b) };
         });
       for (const port of portFiles) {

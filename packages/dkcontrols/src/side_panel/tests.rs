@@ -1,4 +1,5 @@
 use super::*;
+use crate::chord_walk::{assert_chords, ROLES};
 use crate::EventFlags;
 
 fn press(control: Control) -> ControlEvent {
@@ -60,4 +61,12 @@ fn other_keys_go_to_the_active_list() {
     let mut p = SidePanel::new(true, true);
     assert_eq!(p.handle(&press(Control::Up)), PanelAction::Unhandled);
     assert_eq!(p.handle(&tap(Control::Yes)), PanelAction::Unhandled);
+}
+
+/// A view with both panels, main list active, so every chord applies.
+#[test]
+fn the_chords_are_the_events_it_acts_on() {
+    assert_chords(SidePanel::CHORDS, ROLES, |e| {
+        SidePanel::new(true, true).handle(e) != PanelAction::Unhandled
+    });
 }

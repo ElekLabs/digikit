@@ -1,5 +1,6 @@
 // The one rule for a long emulator rpc (`step`, `run_until`): it fails when the emulator makes no progress, never because it took long.
-import { emulatedMsOf, type EmuStatus } from './emu-clock.ts';
+import { emulatedMsOf } from './emulated-ms.ts';
+import type { EmuStatus } from './emu-clock.ts';
 import { StallCounter, unansweredLimit } from './stall-counter.ts';
 
 /** Wall ms between status readings while `run` is in flight (pacing of a reading that only observes progress, not a limit). */
@@ -11,8 +12,9 @@ const WATCH_MS = 2000;
  * fails with the reply channel closed, `controller/jobs.rs` `drop_job`) and the engine ends the job on its own instruction count.
  */
 export function countOf(status: EmuStatus): string {
-  const cf = status.cf as { icount?: unknown } | null | undefined;
-  return `${status.epoch}|${emulatedMsOf(status)}|${cf?.icount}`;
+  const cf = status.cf;
+  const icount = cf && 'icount' in cf ? cf.icount : undefined;
+  return `${status.epoch}|${emulatedMsOf(status)}|${icount}`;
 }
 
 /**

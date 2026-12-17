@@ -1,5 +1,5 @@
 // The shapes of the Transfer list and install: rows, view, events, install dependencies and the library module.
-import type { ModuleStateName, PoolEntry } from '@digi/dk-session';
+import type { DkInfoFull, ModuleStateName, PoolEntry } from '@digi/dk-session';
 import type { ManifestNeed } from '../library/manifest.ts';
 import type { Group } from './module-path.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
@@ -11,7 +11,6 @@ import {
   type ServiceRef,
   type ServiceRefusal,
 } from './services.ts';
-import type { DkInfoFull } from '@digi/dk-session';
 import { type Compatibility } from '../library/compatibility.ts';
 
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */

@@ -90,7 +90,7 @@ export function viewStackFactsOf(
   where = 'device file',
 ): ViewStackFacts | undefined {
   const ui = file.ui;
-  if (!ui || ui.brain_ptr === undefined) return undefined;
+  if (ui?.brain_ptr === undefined) return undefined;
   const u = `${where} [ui]`;
   return {
     brainPtr: num(ui, 'brain_ptr', u),
@@ -281,15 +281,26 @@ function menuField(struct: string, field: string): number {
   return f.off;
 }
 
-/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
-export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+/** The stock menu on top of the view stack (such as SETTINGS): its item count and selected row (`Menu +0x10`). Throws on an empty stack. */
+export async function readTopMenu(
+  read: ReadMemory,
+  facts: ViewStackFacts,
+): Promise<{ items: number; selected: number }> {
   const [top] = await readViewStack(read, facts);
   if (!top) throw new Error('the view stack is empty');
   const word = readWord(read);
   const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
   const begin = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_begin'));
   const end = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_end'));
-  return (end - begin) / MENU_ITEM_BYTES;
+  return {
+    items: (end - begin) / MENU_ITEM_BYTES,
+    selected: await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected')),
+  };
+}
+
+/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
+export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  return (await readTopMenu(read, facts)).items;
 }
 
 /** The row under the cursor of the top view's stock menu (`selected` of the Menu object: the row index in the item vector). The top view must be a stock menu; throws on an empty stack. */

@@ -141,13 +141,13 @@ describe('explain is the plan with no answers', () => {
     [
       'a command with a question is enabled',
       s.savedEdited(),
-      { kind: 'close' } as Command,
+      { kind: 'close' } satisfies Command,
       { visible: true, enabled: true },
     ],
     [
       'a command that does not apply is hidden',
       s.hardwareOnly(),
-      { kind: 'start' } as Command,
+      { kind: 'start' } satisfies Command,
       { visible: false, enabled: false },
     ],
     [
@@ -159,13 +159,13 @@ describe('explain is the plan with no answers', () => {
     [
       'a holder is named',
       s.savedHeld(),
-      { kind: 'close' } as Command,
+      { kind: 'close' } satisfies Command,
       { visible: true, enabled: false, reason: 'Wait for Uploading to finish', holder: 'Uploading' },
     ],
     [
       'Quit is enabled while another owner holds',
       s.savedHeld(),
-      { kind: 'quit' } as Command,
+      { kind: 'quit' } satisfies Command,
       { visible: true, enabled: true },
     ],
     [

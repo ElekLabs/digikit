@@ -310,7 +310,7 @@ cardRigs('owner step', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) =>
     const { session } = rt as PatchedSession;
     const stats = await serviceSymbol(rt, h.plan, 'local-step', STATS);
     const read = async (index: number) =>
-      ((await session.client.call('mem.cf.peek', { addr: stats + 4 * index })) as { value: number }).value >>> 0;
+      (await session.client.call<{ value: number }>('mem.cf.peek', { addr: stats + 4 * index })).value >>> 0;
     const counts = async () => ({ steps: await read(0), reentries: await read(1) });
 
     const seen = await counts();

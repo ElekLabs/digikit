@@ -18,5 +18,5 @@ export const liveTasks = ({ procs, extra, lanes }) => {
     t.pids += 1;
     by.set(key, t);
   }
-  return [...by.values()].sort((a, b) => b.ageS - a.ageS);
+  return [...by.values()].toSorted((a, b) => b.ageS - a.ageS);
 };

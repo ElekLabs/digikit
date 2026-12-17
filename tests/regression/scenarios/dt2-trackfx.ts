@@ -42,7 +42,7 @@ export class Timeline {
       description,
       seconds: Math.ceil((release / hz + tail) * 100) / 100,
       exact_events: true,
-      events: this.events.sort((a, b) => a.at_instr - b.at_instr),
+      events: this.events.toSorted((a, b) => a.at_instr - b.at_instr),
     };
   }
 }
@@ -148,7 +148,7 @@ export function ladder(): Scenario[] {
         description: 'BR ladder',
         seconds: Math.ceil(((74_000_000 + offset) / hz) * 100) / 100,
         exact_events: true,
-        events: tl.events.sort((a, b) => a.at_instr - b.at_instr),
+        events: tl.events.toSorted((a, b) => a.at_instr - b.at_instr),
       });
     }
   }

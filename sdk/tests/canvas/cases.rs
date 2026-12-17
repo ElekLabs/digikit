@@ -1,8 +1,8 @@
-//! The reader of `cases.txt`, the canvas contract: compiled by path into each provider's conformance test (`runtime/platform/ui/host/tests/canvas_conformance.rs` and
-//! `services/machines/src/native_page/canvas/conformance.rs`), so the file has one parser. Test code only; the provider side (what an op draws) stays in each test.
+//! The reader of `canvas.contract.test.txt`, the canvas contract: compiled by path into each provider's conformance test (`runtime/platform/ui/host/tests/canvas_conformance.rs`,
+//! `services/machines/src/native_page/canvas/conformance.rs` and `packages/dkstories/src/canvas_c/conformance.rs`), so the file has one parser. Test code only; the provider side (what an op draws) stays in each test.
 use std::vec::Vec;
 
-const CASES: &str = include_str!("cases.txt");
+const CASES: &str = include_str!("canvas.contract.test.txt");
 
 /// The pixel width of the canvas of every case.
 pub const WIDTH: usize = 99;

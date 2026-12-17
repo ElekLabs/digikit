@@ -38,7 +38,7 @@ function form(
   options: Parameters<typeof createMemoryModuleChannel>[1] = {},
 ) {
   const { channel } = createMemoryModuleChannel(schema, options);
-  const settings = createModuleClient(channel).settings(schema as SettingsSchema);
+  const settings = createModuleClient(channel).settings(schema);
   return createRoot(() =>
     createSettingFieldModel(
       schema.settings.find((s) => s.id === id)!,
@@ -105,7 +105,7 @@ describe('a generic form field', () => {
       ...channel,
       getSetting: async () => ({ ok: false, error: { code: 'invalid-stored', message: 'bad' } }) as const,
     };
-    const settings = createModuleClient(refusing).settings(schema as SettingsSchema);
+    const settings = createModuleClient(refusing).settings(schema);
     const model = createRoot(() => createSettingFieldModel(schema.settings[3], settings));
     await model.read();
     expect(model.storedRefused()).toBe(true);

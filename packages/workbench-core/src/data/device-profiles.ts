@@ -9,7 +9,7 @@ const deviceFiles = import.meta.glob('../../../../devices/*.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 /** The registry with the Workbench-only facts (project flow, stimulus controllers, panel keys). */
 export const registry = withWorkbenchFacts(deviceRegistry, {
@@ -94,7 +94,7 @@ function profile(id: DeviceId): DeviceProfile {
       ...(f.boot
         ? { main_sha256: f.boot.mainSha256, boot_contract: BOOT_CONTRACT, symbol_profile: SYMBOL_PROFILE }
         : {}),
-    } as FirmwareIdentity;
+    };
   });
   return { name: d.name, short: id, firmware };
 }

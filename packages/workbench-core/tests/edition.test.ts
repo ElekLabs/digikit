@@ -39,7 +39,7 @@ test('a host that fails or stays silent leaves the app running as the user editi
   const failed = await resolveEdition({ edition: () => Promise.reject(new Error('no')) }, () => true);
   assert.equal(failed.edition.kind, 'user');
   assert.equal(failed.failure?.message, 'no');
-  assert.match(editionFailureText(failed.failure!), /could not be read.*user edition.*no$/);
+  assert.match(editionFailureText(failed.failure), /could not be read.*user edition.*no$/);
   vi.useFakeTimers();
   try {
     const silent = resolveEdition({ edition: () => new Promise(() => {}) }, () => true);

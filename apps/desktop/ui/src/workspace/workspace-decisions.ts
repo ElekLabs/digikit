@@ -142,7 +142,7 @@ export function lastSeenWrite(doc: WorkspaceDocument, facts: HardwareFacts, now:
   if (doc.target !== 'hardware' || facts.model !== doc.device || !doc.hardware) return undefined;
   const seen = doc.hardware.lastSeen;
   const os = facts.os ?? 'unknown';
-  if (seen && seen.os === os && seen.runtime === facts.runtime && seen.imageId === facts.imageId) return undefined;
+  if (seen?.os === os && seen.runtime === facts.runtime && seen.imageId === facts.imageId) return undefined;
   return {
     os,
     ...(facts.runtime && { runtime: facts.runtime }),

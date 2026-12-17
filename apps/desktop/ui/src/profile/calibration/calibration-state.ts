@@ -14,7 +14,6 @@ import {
   tableRows,
   type CalibrationDoc,
   type CaptureSet,
-  type CalProfileDoc,
   type Side,
 } from '@digi/workbench-core/profile/calibration-view.ts';
 import { selectCalCases } from '@digi/workbench-core/calibration/calprofile.ts';
@@ -70,8 +69,8 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
   const rows = createMemo(() =>
     tableRows(
       {
-        emu: sets().emu?.captures as CalProfileDoc[] | undefined,
-        dev: sets().dev?.captures as CalProfileDoc[] | undefined,
+        emu: sets().emu?.captures,
+        dev: sets().dev?.captures,
       },
       fit(),
     ),

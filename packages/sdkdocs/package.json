@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.1.0",
     "comment-parser": "1.4.11",
     "github-slugger": "2.0.0",
     "remark-parse": "11.0.0",

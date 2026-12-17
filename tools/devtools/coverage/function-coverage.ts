@@ -42,11 +42,11 @@ export function aggregate(cases: CoverageCase[], totals: FunctionTotals, minTest
         for (const name of new Set(names)) byName.set(name, (byName.get(name) ?? 0) + 1);
       }
     const known = totals.get(device) ?? new Map<string, string[]>();
-    const modules = [...new Set([...known.keys(), ...counts.keys()])].sort().map((module): ModuleCoverage => {
+    const modules = [...new Set([...known.keys(), ...counts.keys()])].toSorted().map((module): ModuleCoverage => {
       const hit = counts.get(module) ?? new Map<string, number>();
       // a function that ran but is not in the module's map (a name the totals lack) still counts as run
       const all = new Set([...(known.get(module) ?? []), ...hit.keys()]);
-      return { module, functions: all.size, hit: hit.size, neverHit: [...all].filter((f) => !hit.has(f)).sort() };
+      return { module, functions: all.size, hit: hit.size, neverHit: [...all].filter((f) => !hit.has(f)).toSorted() };
     });
     const overlaps = [...counts].flatMap(([module, byName]) =>
       [...byName].filter(([, n]) => n >= minTests).map(([name, n]): Overlap => ({ module, function: name, tests: n })),

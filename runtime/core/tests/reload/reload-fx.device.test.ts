@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { pollUntil, waitClock, word } from '@digi/test-support';
+import { pollUntil, waitClock, word,wordBase } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -15,7 +15,6 @@ import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { effectPage, mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
-import { wordBase } from '@digi/test-support';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';

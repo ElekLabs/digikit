@@ -67,7 +67,7 @@ function makeTrackRoute(
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);
         await rpc(runtime.session, 'card.overlay', { path: overlay });
         const result = await patchkit(
-          ['store', 'dump', context.baseline('send').cardImage!, '--device', device, '--overlay', overlay, '--json'],
+          ['store', 'dump', context.baseline('send').cardImage, '--device', device, '--overlay', overlay, '--json'],
           { timeout: 30_000 },
         );
         const dump = JSON.parse(result.stdout) as StoreDump;

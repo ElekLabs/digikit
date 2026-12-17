@@ -22,7 +22,7 @@ export async function playBars(
   message = `the transport did not play ${bars} bars`,
   intervalMs: number = WITHIN.intervalMs,
 ): Promise<void> {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const stepAt = portAnchorAddress(device, FIRMWARE[device], STEP);
   let last = -1;
   let wraps = 0;

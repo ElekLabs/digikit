@@ -41,6 +41,7 @@ members = [
     "packages/dkupload",
     "packages/dkmidi",
     "packages/dkbulk",
+    "packages/dkstories",
     "packages/dksample",
     # the digikit runtime's SDK (no_std): its tests run on the host
     "runtime/core/sdk",

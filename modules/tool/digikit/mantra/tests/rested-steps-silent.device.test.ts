@@ -51,7 +51,7 @@ const STATE_ASKS = 40;
 const GENERATOR = 'gravity';
 const DENSITY = 1;
 /** The gravity parameter after density, at its declared default (the map: four on the floor). */
-const VARIANT = generators.find((g) => g.name === GENERATOR)!.params[1]!.default;
+const VARIANT = generators.find((g) => g.name === GENERATOR)!.params[1].default;
 /** The steps gravity plays at these settings in every pass played of a pass `length` steps long (the mask of a pass is the same for all of them, else the expectation below is wrong). */
 const maskAt = (length: number): number[] => {
   const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);

@@ -1,50 +1,40 @@
-/// One part (normal or coarse) of a [`TurnCurve`](crate::TurnCurve): `counts * accel / 256` scaled counts, one step for each `divisor` of them (rounded up), `step` raw
-/// units to the value for each step.
+/// One part (normal or coarse) of a [`TurnCurve`](crate::TurnCurve), the `(p0, div, step)` triple of the stock row config and its output unit: `accel` feeds the
+/// velocity ratchet, `divisor` counts make one step, `step` is the units of one step, and `x256` multiplies the output by 256 (a whole unit of a 1/256 word).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TurnStep {
     accel: i32,
     divisor: i32,
     step: i32,
+    x256: bool,
 }
 
 impl TurnStep {
-    pub const fn new(accel: i32, divisor: i32, step: i32) -> TurnStep {
+    pub const fn new(accel: i32, divisor: i32, step: i32, x256: bool) -> TurnStep {
         TurnStep {
             accel,
             divisor,
             step,
+            x256,
         }
     }
 
-    /// The acceleration of the raw counts, x256 (256 leaves them as they are).
+    /// The velocity gain: a turn of more than one step adds `accel * steps / 8` to the velocity.
     pub const fn accel(&self) -> i32 {
         self.accel
     }
 
-    /// The scaled counts that make one step.
+    /// The counts that make one step (the residue carries the counts of a part-step turn).
     pub const fn divisor(&self) -> i32 {
         self.divisor
     }
 
-    /// The raw units one step adds.
+    /// The units one step adds.
     pub const fn step(&self) -> i32 {
         self.step
     }
 
-    /// The signed raw delta of an event of `counts` counts: no counts are no delta, otherwise `ceil(|counts| * accel / 256 / divisor)` steps with the sign of `counts`.
-    pub fn delta(&self, counts: i32) -> i32 {
-        let scaled = (counts.unsigned_abs() as i64).saturating_mul(self.accel as i64) / 256;
-        let divisor = (self.divisor as i64).max(1);
-        let steps = (scaled + divisor - 1) / divisor;
-        let steps = steps.min(i32::MAX as i64) as i32;
-        let magnitude = steps.saturating_mul(self.step);
-        if counts < 0 {
-            -magnitude
-        } else {
-            magnitude
-        }
+    /// The output is multiplied by 256.
+    pub const fn x256(&self) -> bool {
+        self.x256
     }
 }
-
-#[cfg(test)]
-mod tests;

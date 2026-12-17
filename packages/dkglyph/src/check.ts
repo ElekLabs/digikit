@@ -35,7 +35,8 @@ function glyphMessages(
   if (r.kind === 'value' && !(Number.isInteger(r.declaredFrames) && (r.declaredFrames ?? 0) >= 2))
     err(`a value glyph needs an integer frame count of at least 2, has ${r.declaredFrames}`);
   const all = [...r.frames, ...(r.transitions ?? []).flatMap((t) => t.frames)];
-  if (all.some((f) => f.count() === 0)) err('a frame is empty');
+  // a font has blank characters (the space)
+  if (!g.def.tags?.includes('font') && all.some((f) => f.count() === 0)) err('a frame is empty');
   const margin = typeof g.def.size === 'string' ? (margins[g.def.size] ?? 1) : 1;
   if (g.def.invertible !== false && margin > 0 && all.some((f) => touchesMargin(f, margin)))
     warnings.push({

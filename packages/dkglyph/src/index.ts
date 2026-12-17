@@ -1,6 +1,7 @@
 export { checkSet, type CheckReport, type Message } from './check.ts';
 export { loadDesign, type CatalogueEntry, type DesignRoot } from './design.ts';
-export { OFF, ON, sheetPng } from './export.ts';
+export { OFF, ON, sheetPng, type SheetOptions } from './export.ts';
+export { fontData, fontFilesOf, fontMetricsOf, type FontMetrics, type FontMetricsOf } from './font.ts';
 export { glyphJson, glyphJsonOf, hexOf, setJson, type GlyphJson, type SetJson } from './json.ts';
 export {
   pixelRows,

@@ -1,6 +1,6 @@
 # digikit service shape: services, device facets and components
 
-Status: parked (Em, 2026-12-16) until an independent review ([questions](../plans/service-shape-migration.md#11-independent-review)); it is a proposal, so do not reshape a service to it yet. Nothing here is built unless marked **[today]**.
+Status: replaced by [the extensible architecture plan](../plans/extensible-architecture.md) (Em, 2026-12-17), whose Phase 0 deletes this file once the rules worth keeping have moved. Do not reshape a service to it. Nothing here is built unless marked **[today]**.
 
 How this relates. This document is the normative reference for what every service looks like: its crate and file layout, its device facets and port seams (the rules for one path on every device), its framework pieces, the pattern catalogue, the other component kinds, and how each is enforced. [domain-model.md](domain-model.md) stays the why: the problems, the layers, the parts of a service, the order of moves (Part C), the test strategy and the decisions. It cites the sections here for what a service looks like; this document cites its Part C moves (M1, M2, L2, S2 and so on). It absorbs and replaces the former `device-facets.md`, whose rules, enforcement rules and decisions now live in section 2. Section 10 lists the changes this document asked of domain-model.md; they are applied there.
 

@@ -1,14 +1,11 @@
-use crate::{Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
-
-/// The push multiplier of the level encoder in a list.
-const PUSH_FACTOR: i32 = 8;
+use crate::{Chord, Control, ControlEvent, EventFlags, KnobMotion, ListAction, TurnCurve};
 
 /// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
 
 /// The selection and scroll window of a list or menu, as the stock key handler keeps them (finding 202 section 2). Owns the selection, the top of the window and the
-/// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (device data owns the feel; the stock list encoder is
-/// class E of finding 201, 6 counts per row).
+/// level encoder's [`KnobMotion`]. The selection is the value the stock filter turns: the caller supplies the curve (the stock list encoder is class E of finding 201: 6 counts
+/// per row, the lockout on, a dead zone of 8 counts from rest; a pushed event is its coarse event: the curve's coarse step and coarse multiplier, 8 in a list, and a velocity reset).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListCursor {
     count: usize,
@@ -21,6 +18,20 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
+    /// YES and the level push act only on a list with rows.
+    pub const CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Up, EventFlags::DOWN, 0),
+        Chord::new(Control::Down, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, EventFlags::DOWN, 0),
+        Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Yes, EventFlags::TAP, 0),
+        Chord::new(Control::LevelPush, EventFlags::TAP, 0),
+        Chord::new(Control::No, EventFlags::TAP, 0),
+        Chord::new(Control::EncoderClick(0), 0, 0),
+        Chord::new(Control::Level, 0, 0),
+    ];
+
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
     pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
         ListCursor {
@@ -90,7 +101,7 @@ impl ListCursor {
         ListAction::Moved
     }
 
-    /// The level encoder: `counts` (x8 pushed) through the knob motion, which turns the selected row within `0 ..= count - 1`.
+    /// The level encoder: `counts` through the knob motion, which turns the selected row within `0 ..= count - 1`.
     fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
         if self.count == 0 {
             return ListAction::Consumed;
@@ -123,8 +134,8 @@ impl ListCursor {
             Control::No if event.tap() => ListAction::Back,
             Control::EncoderClick(_) => ListAction::Consumed,
             Control::Level => {
-                let factor = if event.pushed() { PUSH_FACTOR } else { 1 };
-                self.turn(event.delta().saturating_mul(factor), event.coarse())
+                // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
+                self.turn(event.delta(), event.pushed())
             }
             _ => ListAction::Unhandled,
         }

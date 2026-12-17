@@ -16,7 +16,7 @@ export interface DevArgs {
   boot: boolean;
   /** Refuse when a daemon already answers in the run directory (a caller that must own its daemon). */
   requireFresh: boolean;
-  /** `menu`, `ui-demo` or `module:ID`: a named view that sets the target, the store and the keys. */
+  /** `menu` or `module:ID`: a named view that sets the target, the store and the keys. */
   preset?: string;
   /** Open the live browser faceplate on the kept daemon (the presets do). */
   panel: boolean;
@@ -25,10 +25,10 @@ export interface DevArgs {
 }
 
 export const USAGE = `usage: dk:dev TARGET [--device dn2[,dt2]] [--keys FILE|TEXT] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--require-fresh] [--watch] [--stop]
-       dk:dev --menu | --ui-demo | --module ID [--device dn2|dt2] [--no-panel] [--stop]
+       dk:dev --menu | --module ID [--device dn2|dt2] [--keys FILE|TEXT] [--no-panel] [--stop]
        dk:dev --test FILE [--device ID] [--stop]
 TARGET is a patch set of devices/<device>.toml (emulator) or module ids separated by commas: a core module of the emulator set means this runtime, any other module goes on
-the card and is selected at boot. --keys is a script of tap:KEY, wait:MS, wait:EVENT, turn:ENC:BY and shot:NAME (each with *N), or a JSON list. --json prints the report as JSON.
+the card and is selected at boot. --keys is a script of tap:KEY, wait:MS, wait:EVENT, turn:ENC:BY and shot:NAME (each with *N), or a JSON list. --json prints the report as JSON. With a preset, --keys runs after the keys that open its view.
 --test runs the vitest of one device test file (path from the repository root) against the kept daemon of the device, which it starts the first time; a debugging path, a gate always starts a fresh daemon.`;
 
 /** Read the command line of `dk:dev`; throws a usage error. */
@@ -48,31 +48,28 @@ export function parseDevArgs(argv: string[]): DevArgs {
       boot: { type: 'boolean', default: false },
       'require-fresh': { type: 'boolean', default: false },
       menu: { type: 'boolean', default: false },
-      'ui-demo': { type: 'boolean', default: false },
       module: { type: 'string' },
       test: { type: 'string' },
       'no-panel': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false }, // handled by the caller before parsing
     },
   });
-  const presets = [
-    values.menu && 'menu',
-    values['ui-demo'] && 'ui-demo',
-    values.module !== undefined && `module:${values.module}`,
-  ].filter(Boolean) as string[];
+  const presets = [values.menu && 'menu', values.module !== undefined && `module:${values.module}`].filter(
+    Boolean,
+  ) as string[];
   if (values.test !== undefined) {
     if (presets.length || positionals.length || values.store !== undefined || values.keys !== undefined || values.trace)
       throw new Error('--test takes a file and --device only');
     if (values.watch || values.boot) throw new Error('--test does not combine with --watch or --boot');
   }
-  if (presets.length > 1) throw new Error('--menu, --ui-demo and --module are alternatives');
+  if (presets.length > 1) throw new Error('--menu and --module are alternatives');
   const preset = presets[0];
-  if (preset && (positionals.length || values.store !== undefined || values.keys !== undefined || values.trace))
-    throw new Error('a preset takes no target, --store, --keys or --trace');
+  if (preset && (positionals.length || values.store !== undefined || values.trace))
+    throw new Error('a preset takes no target, --store or --trace');
   if (!preset && values.test === undefined && positionals.length !== 1) throw new Error(USAGE);
   if (!preset && values['no-panel']) throw new Error('--no-panel belongs to a preset');
   if (values.stop && (values.watch || values.boot)) throw new Error('--stop does not combine with --watch or --boot');
-  const devices = values.device!.split(',').filter(Boolean);
+  const devices = values.device.split(',').filter(Boolean);
   if (!devices.length) throw new Error('--device names at least one device');
   if (preset && devices.length !== 1) throw new Error('a preset opens one device');
   if (values.test !== undefined && devices.length !== 1) throw new Error('--test runs on one device');
@@ -81,13 +78,13 @@ export function parseDevArgs(argv: string[]): DevArgs {
     devices,
     keys: values.keys,
     store: parseStore(values.store),
-    trace: values.trace!,
+    trace: values.trace,
     out: values.out,
-    stop: values.stop!,
-    json: values.json!,
-    watch: values.watch!,
-    boot: values.boot!,
-    requireFresh: values['require-fresh']!,
+    stop: values.stop,
+    json: values.json,
+    watch: values.watch,
+    boot: values.boot,
+    requireFresh: values['require-fresh'],
     preset,
     panel: preset !== undefined && !values['no-panel'],
     test: values.test,

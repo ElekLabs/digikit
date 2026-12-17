@@ -1,4 +1,4 @@
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { deviceProfile } from '../emulator/device-data.ts';
 import { rigPlan, type RigPlan } from '../emulator/devices.ts';
 import { resolveImage, type ResolvedImage } from './image.ts';
