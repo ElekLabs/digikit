@@ -97,6 +97,7 @@ const KEEP: Table<'static> = Table {
     labels: &[],
     actions: &[],
     key_bindings: &[],
+    identity: None,
 };
 
 #[test]
