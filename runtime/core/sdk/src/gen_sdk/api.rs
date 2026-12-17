@@ -27,7 +27,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 149] = [
+pub const IMPORT_NAMES: [&str; 151] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -118,6 +118,8 @@ pub const IMPORT_NAMES: [&str; 149] = [
     "dk_machine_page_bind",
     "dk_machine_page_bind_local",
     "dk_fx_set_routes",
+    "dk_fx_param_on_click",
+    "dk_fx_param_set",
     "dk_fx_set_mix",
     "dk_sample_pool_open",
     "dk_sample_pool_add",
@@ -253,7 +255,7 @@ pub const BUILTIN_NAMES: [&str; 69] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 40] = [
+pub const PROVIDED: [(&str, &str); 42] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -280,6 +282,8 @@ pub const PROVIDED: [(&str, &str); 40] = [
     ("machines", "dk_machine_page_bind"),
     ("machines", "dk_machine_page_bind_local"),
     ("fx", "dk_fx_set_routes"),
+    ("fx", "dk_fx_param_on_click"),
+    ("fx", "dk_fx_param_set"),
     ("fx", "dk_fx_set_mix"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),

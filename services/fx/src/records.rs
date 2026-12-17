@@ -115,11 +115,17 @@ impl<C: CoreApi> Records<C> for Fx {
             return Err(E_FORMAT);
         }
         // SAFETY: `body` holds the `BODY_LEN` bytes of a record; the pages and send cells are this crate's tables
-        let glyphs = self
-            .builder()
-            .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
-        let r = unsafe { fxpage::apply(core, consumer.id().get(), body.as_ptr(), &glyphs) };
+        let index = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+        let glyphs = self.builder().glyphs_of(index as usize);
+        let owner = consumer.id().get();
+        let r = unsafe { fxpage::apply(core, owner, body.as_ptr(), &glyphs) };
         if r == OK {
+            // the callbacks the effect gave its knobs (`dk_fx_param_on_click`), on the row its page took
+            // SAFETY: reads the rows of the chain this crate owns
+            if let Some(k) = unsafe { crate::dsp::fx_row_of(core, owner, index) } {
+                let actions = self.builder().clicks_of(index as usize);
+                self.clicks().set_row(k, owner, &actions);
+            }
             Ok(())
         } else {
             Err(r)

@@ -10,6 +10,8 @@
 #[cfg(test)]
 extern crate std;
 pub mod builder;
+pub mod click;
+mod click_ids;
 pub mod dsp;
 pub mod fx;
 pub mod fxpage;

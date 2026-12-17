@@ -20,6 +20,12 @@ dk_param *dk_fx_page_add_param(dk_page *p, const char *name, const char *short_n
 /* Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one. Context: init. Since fx 0.10.0. */
 void dk_fx_set_routes(dk_fx *fx, uint32_t allowed, uint32_t def);
 
+/* Run `fn(arg, 0)` when the effect parameter's knob is clicked on its effect page (press and release, no turn): as dk_machine_param_on_click, with track 0 (an effect's values belong to the kit). Context: init. Since fx 0.10.1. */
+void dk_fx_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
+
+/* Set word `word` of the clicked effect (its knobs in the order added, MIX the last word, 7) to `raw` (unit * 256, 0 to 0x7f00): the page shows it and the effect gets it as after a knob turn. Only in the flow of a click (from a dk_fx_param_on_click callback until the page gets its next key or turn). Returns 0, DK_PARAM_E_STATE or DK_PARAM_E_ARG. Context: ui. Since fx 0.10.1. */
+int32_t dk_fx_param_set(uint32_t word, int32_t raw);
+
 /* Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called). Context: init. Since fx 0.10.0. */
 void dk_fx_set_mix(dk_fx *fx, uint32_t def);
 

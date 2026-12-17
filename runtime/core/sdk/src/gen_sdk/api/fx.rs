@@ -18,5 +18,11 @@ pub type DkFxPageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, 
 /// `dk_fx_set_routes`: Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one.
 pub type DkFxSetRoutesFn = unsafe extern "C" fn(fx: *mut u8, allowed: u32, def: u32);
 
+/// `dk_fx_param_on_click`: Run `fn(arg, 0)` when the effect parameter's knob is clicked on its effect page (press and release, no turn): as dk_machine_param_on_click, with track 0 (an effect's values belong to the kit).
+pub type DkFxParamOnClickFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamClickFn>, arg: *mut u8);
+
+/// `dk_fx_param_set`: Set word `word` of the clicked effect (its knobs in the order added, MIX the last word, 7) to `raw` (unit * 256, 0 to 0x7f00): the page shows it and the effect gets it as after a knob turn. Only in the flow of a click (from a dk_fx_param_on_click callback until the page gets its next key or turn). Returns 0, DK_PARAM_E_STATE or DK_PARAM_E_ARG.
+pub type DkFxParamSetFn = unsafe extern "C" fn(word: u32, raw: i32) -> i32;
+
 /// `dk_fx_set_mix`: Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called).
 pub type DkFxSetMixFn = unsafe extern "C" fn(fx: *mut u8, def: u32);

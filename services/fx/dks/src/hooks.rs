@@ -56,7 +56,13 @@ entries! {
     fxp_init,
     fxp_keylist,
     fxp_sound,
+    fx_key_hook,
+    fx_turn_hook,
 }
+
+// the click entries of the effect knobs (`click.rs`)
+#[cfg(target_arch = "m68k")]
+global_asm!(include_str!("hooks-click.s"));
 
 #[cfg(target_arch = "m68k")]
 global_asm!(

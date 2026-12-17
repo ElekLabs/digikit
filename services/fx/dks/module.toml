@@ -1,6 +1,6 @@
 [module]
 id = "core/services/fx"
-version = "0.10.0"
+version = "0.10.1"
 name = "fx service"
 category = "core"
 role = "service"
@@ -102,6 +102,18 @@ entry = "fxp_keylist"
 name = "cf.page.hook.sound_load_exit"
 entry = "fxp_sound"
 
+# The click of an effect knob (`click.rs`, `hooks-click.s`): the entries of the key and turn handlers the effect pages share with the other parameter pages. Only where the port
+# declares the sites.
+[[hook]]
+name = "cf.page.hook.param_key"
+entry = "fx_key_hook"
+optional = true
+
+[[hook]]
+name = "cf.page.hook.param_turn"
+entry = "fx_turn_hook"
+optional = true
+
 # The knob method of the Fx class (finding 189): the vtable word of `ParameterSet` slot 24 of the class that the effect knobs of core/fx reach takes the address of the service's method, which draws the
 # glyph of a knob of its own table and calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`).
 [[patch]]
@@ -123,6 +135,11 @@ space = "dsp"
 [[gen]]
 kind = "rust-fx-tables"
 path = "../src/fxpage/tables.rs"
+
+# The key id of encoder A's push for each device: the click of an effect knob (`click.rs`).
+[[gen]]
+kind = "rust-click-ids"
+path = "../src/click_ids/tables.rs"
 
 [[object]]
 path = "build/fx-dsp-dt2.dko.json"

@@ -11,16 +11,20 @@ const _: api::DkFxAddPageFn = crate::builder::dk_fx_add_page;
 const _: api::DkFxParamSetGlyphFn = crate::builder::dk_fx_param_set_glyph;
 const _: api::DkFxPageAddParamFn = crate::builder::dk_fx_page_add_param;
 const _: api::DkFxSetRoutesFn = crate::builder::dk_fx_set_routes;
+const _: api::DkFxParamOnClickFn = crate::builder::dk_fx_param_on_click;
+const _: api::DkFxParamSetFn = crate::click::dk_fx_param_set;
 const _: api::DkFxSetMixFn = crate::builder::dk_fx_set_mix;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 6] {
+pub fn exports() -> [(u32, *const u8); 8] {
     [
         (dkrt_svc_rt::name_hash("dk_fx_add"), crate::builder::dk_fx_add as *const u8),
         (dkrt_svc_rt::name_hash("dk_fx_add_page"), crate::builder::dk_fx_add_page as *const u8),
         (dkrt_svc_rt::name_hash("dk_fx_param_set_glyph"), crate::builder::dk_fx_param_set_glyph as *const u8),
         (dkrt_svc_rt::name_hash("dk_fx_page_add_param"), crate::builder::dk_fx_page_add_param as *const u8),
         (dkrt_svc_rt::name_hash("dk_fx_set_routes"), crate::builder::dk_fx_set_routes as *const u8),
+        (dkrt_svc_rt::name_hash("dk_fx_param_on_click"), crate::builder::dk_fx_param_on_click as *const u8),
+        (dkrt_svc_rt::name_hash("dk_fx_param_set"), crate::click::dk_fx_param_set as *const u8),
         (dkrt_svc_rt::name_hash("dk_fx_set_mix"), crate::builder::dk_fx_set_mix as *const u8),
     ]
 }

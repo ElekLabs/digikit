@@ -2,6 +2,7 @@
 //! send cells and the effect rows are tables the service keeps by name (`fxpage::DKRT_FXP*`, `fxsend::DKRT_FXS`, `rows::DKRT_FROWS`: see README.md for the reader of each).
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `records.rs`, `dsp/part.rs` and `queries.rs` hold the other parts.
 use crate::builder::Builder;
+use crate::click::Clicks;
 use crate::dsp::FxGuard;
 use crate::fxpage;
 use crate::fxsend;
@@ -14,6 +15,8 @@ use dkrt_abi::service::{tick_phase, TableFault};
 /// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
     builder: Builder,
+    /// The clicks of the effect knobs (`dk_fx_param_on_click`) and the flow of `dk_fx_param_set`.
+    clicks: Clicks,
     guard: FxGuard,
     routing: Routing,
     /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
@@ -25,6 +28,7 @@ impl Fx {
     pub const fn new() -> Fx {
         Fx {
             builder: Builder::new(),
+            clicks: Clicks::new(),
             guard: FxGuard::new(),
             routing: Routing::new(),
             ui: 0,
@@ -34,6 +38,11 @@ impl Fx {
     /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
     pub fn builder(&mut self) -> &mut Builder {
         &mut self.builder
+    }
+
+    /// The clicks of the effect knobs: the hooks of the parameter page and `dk_fx_param_set` reach them here.
+    pub fn clicks(&mut self) -> &mut Clicks {
+        &mut self.clicks
     }
 
     /// What the FX ROUTING steps keep between two popups, and the UI handle they show them with (0: none).
@@ -63,6 +72,7 @@ impl<C: CoreApi> Provider<C> for Fx {
             return Err(r);
         }
         let mut fx = Fx::new();
+        fx.clicks.bind_device(core);
         fx.ui = routing::attach();
         slot.write(fx);
         Ok(())
@@ -73,6 +83,8 @@ impl<C: CoreApi> Provider<C> for Fx {
     // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`fxpage::apply`).
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.builder.end();
+        // no callback of the module that goes may run, and its click flow ends
+        self.clicks.forget_owner(consumer.get());
         // the wait of a reload that tore this effect down some other way is over
         self.routing.effect_gone(core, consumer.get());
         // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1

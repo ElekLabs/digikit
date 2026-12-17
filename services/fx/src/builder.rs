@@ -8,6 +8,7 @@
 //!
 //! A call never fails one by one: on overflow, on a bad argument, outside `init` or with a handle that is not ours it returns the placeholder handle (`placeholder`), the
 //! first error is kept, and the setters ignore a placeholder. The error is reported at the commit.
+use crate::click::Action;
 use crate::fxpage::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
@@ -63,6 +64,8 @@ pub struct CParam {
     pub fdef: u32,
     /// the module's `dk_glyph` of the knob (an address in its image, 0: none; `dk_fx_param_set_glyph`)
     pub glyph: u32,
+    /// the callback of a click on the knob and its argument (`dk_fx_param_on_click`; addresses in the module's image, 0: none)
+    pub click: Action,
 }
 
 const F0: CFx = CFx {
@@ -89,6 +92,10 @@ const P0: CParam = CParam {
     fmax: 0,
     fdef: 0,
     glyph: 0,
+    click: Action {
+        callback: 0,
+        arg: 0,
+    },
 };
 
 /// What `init` declared of the effects. The arrays are slices of the load scratch block (`CollectionSize::lay`): a module has as many effects as its header table lists keys, one page
@@ -299,6 +306,40 @@ impl Build {
         }
     }
 
+    /// `dk_fx_param_on_click`. A handle of another service (a machine's parameter) is refused at the commit.
+    pub fn param_click(&mut self, gate: &Gate, h: *mut u8, callback: u32, arg: u32) {
+        match find(&self.params[..self.nparam], h) {
+            Some(i) => self.params[i].click = Action { callback, arg },
+            None => {
+                if gate.foreign(h) {
+                    self.fail(E_FORMAT);
+                }
+            }
+        }
+    }
+
+    /// The click action of each knob of each effect, by the effect's index in the module and the knob's place in its page, as [`Build::glyphs`].
+    pub fn clicks(&self) -> [[Action; FX_KNOBS]; MAX_FX] {
+        let mut out = [[Action::default(); FX_KNOBS]; MAX_FX];
+        let mut f = 0;
+        while f < self.nf {
+            let fx = &self.fxs[f];
+            if fx.page >= 0 && (fx.index as usize) < MAX_FX {
+                let mut n = 0;
+                let mut i = 0;
+                while i < self.nparam {
+                    if self.params[i].page as i32 == fx.page && n < FX_KNOBS {
+                        out[fx.index as usize][n] = self.params[i].click;
+                        n += 1;
+                    }
+                    i += 1;
+                }
+            }
+            f += 1;
+        }
+        out
+    }
+
     /// The glyph of each knob of each effect, by the effect's index in the module and the knob's place in its page (the order the parameters were added): what `apply` registers.
     pub fn glyphs(&self) -> [[u32; FX_KNOBS]; MAX_FX] {
         let mut out = [[0u32; FX_KNOBS]; MAX_FX];
@@ -345,6 +386,8 @@ pub struct Builder {
     gate: Gate,
     /// The glyphs of the knobs of the last commit's effects (`Build::glyphs`), for `apply`: the collection is closed by then.
     glyphs: [[u32; FX_KNOBS]; MAX_FX],
+    /// The click actions of the knobs of the last commit's effects (`Build::clicks`), as `glyphs`.
+    clicks: [[Action; FX_KNOBS]; MAX_FX],
 }
 
 impl Builder {
@@ -353,7 +396,19 @@ impl Builder {
             build: Build::empty(),
             gate: Gate::new(),
             glyphs: [[0; FX_KNOBS]; MAX_FX],
+            clicks: [[Action {
+                callback: 0,
+                arg: 0,
+            }; FX_KNOBS]; MAX_FX],
         }
+    }
+
+    /// The click actions the last commit's effect `index` gave its knobs (none: callback 0).
+    pub fn clicks_of(&self, index: usize) -> [Action; FX_KNOBS] {
+        self.clicks
+            .get(index)
+            .copied()
+            .unwrap_or([Action::default(); FX_KNOBS])
     }
 
     /// The glyphs the last commit's effect `index` gave its knobs (0: none).
@@ -453,6 +508,12 @@ impl Builder {
     pub fn param_glyph<C: CoreApi>(&mut self, core: &C, h: *mut u8, glyph: u32) {
         if self.gate.open_any(core) {
             self.build.param_glyph(&self.gate, h, glyph);
+        }
+    }
+
+    pub fn param_click<C: CoreApi>(&mut self, core: &C, h: *mut u8, callback: u32, arg: u32) {
+        if self.gate.open_any(core) {
+            self.build.param_click(&self.gate, h, callback, arg);
         }
     }
 
@@ -648,6 +709,7 @@ impl Builder {
             if !b.is_empty() {
                 lower(b, c.keys, sink)?;
                 self.glyphs = b.glyphs();
+                self.clicks = b.clicks();
             }
             return Ok(());
         }

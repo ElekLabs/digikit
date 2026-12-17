@@ -38,6 +38,7 @@ mod tables;
 #[cfg(test)]
 mod tests;
 mod tick;
+mod word;
 pub use aligned16::*;
 pub use apply::*;
 pub use facts::*;
@@ -50,3 +51,4 @@ pub use state::*;
 pub use symbols::*;
 pub use table::*;
 pub use tick::*;
+pub use word::*;

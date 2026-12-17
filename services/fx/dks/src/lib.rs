@@ -11,6 +11,7 @@ use dkrt_svc_fx::fx::Fx;
 #[rustfmt::skip]
 mod gen_exports;
 pub mod builder;
+pub mod click;
 pub mod glyph;
 mod hooks;
 pub mod ui;
@@ -30,8 +31,11 @@ dkrt_svc_rt::service!(
         ("cf.page.hook.fx_array.init_exit", hooks::fxp_init),
         ("cf.page.hook.fx_key_list.load", hooks::fxp_keylist),
         ("cf.page.hook.sound_load_exit", hooks::fxp_sound),
+        ("cf.page.hook.param_key", hooks::fx_key_hook, optional),
+        ("cf.page.hook.param_turn", hooks::fx_turn_hook, optional),
     ],
     fills = [],
     patches = [("cf.page.hook.fx_param_set.knob", 4, glyph::knob_word)],
-    exports = gen_exports::exports()
+    exports = gen_exports::exports(),
+    tick = click::tick
 );
