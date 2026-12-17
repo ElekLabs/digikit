@@ -44,6 +44,7 @@ export {
 } from './parameter-observer.ts';
 export {
   ViewObserverUnsupported,
+  armViewObserver,
   withViewObserver,
   type FirmwareView,
   type ViewObserverState,
