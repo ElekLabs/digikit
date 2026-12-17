@@ -26,6 +26,7 @@ const KEEP: Table<'static> = Table {
     labels: &[],
     actions: &[],
     key_bindings: &[],
+    identity: None,
 };
 
 /// A role `role` file with `table` as it is.
