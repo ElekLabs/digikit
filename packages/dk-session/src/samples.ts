@@ -7,7 +7,8 @@
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
 import { concat } from './bytes.ts';
-import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';

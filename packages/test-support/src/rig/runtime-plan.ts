@@ -6,8 +6,8 @@ import {
   repoRoot,
   resolveInputs,
   validatePreparedRuntimeImage,
-  word,
-} from '../index.ts';
+} from '../firmware-inputs.ts';
+import { word } from '../session-memory.ts';
 import type { Session, SessionOptions } from '../device/session.ts';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from '../emulator/devices.ts';

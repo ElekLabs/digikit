@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
 import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';

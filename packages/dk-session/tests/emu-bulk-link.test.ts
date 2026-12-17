@@ -1,7 +1,7 @@
 // The emulator's bulk link: a candidate only while the guest's USB MIDI port entry is taken over by the adapter, the bus reset once per boot of the guest, the
 // zero-length packet as its own transfer, and whole frames out of the capture.
 import { describe, expect, test } from 'vitest';
-import { INSNS_PER_MS } from '../src/emu-clock.ts';
+import { INSNS_PER_MS } from '../src/emulated-ms.ts';
 import { emulatorClock } from '../src/emu-bulk-link.ts';
 import { EmuBulkLink, EmuOutOnlyLink, bulkReply, bulkRequest, usbPortAddresses } from '../src/index.ts';
 import { BULK_CMD } from '../src/gen_bulk.ts';

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { moduleStorePathOf, repoRoot, type Device } from '../index.ts';
+import { moduleStorePathOf } from '../module-path.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { requireDeclared } from './declared-artifacts.ts';
 
 /** Prepared separately with patchkit pack; acceptance never builds a toolchain, module or daemon. A service (`role = "service"`) is a `.dks`, any other module a `.dkm`. */

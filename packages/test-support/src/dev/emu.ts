@@ -3,7 +3,7 @@ import path from 'node:path';
 import { supervisor, RpcError } from '@digi/control-client';
 import { fileHashHex, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import type { Session } from '../device/session.ts';
 import { readTopMenu, readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';

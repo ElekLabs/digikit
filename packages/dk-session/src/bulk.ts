@@ -9,7 +9,7 @@
 // discarded before the next request. Written without TS-only runtime syntax so node can import it.
 import { be32, concat } from './bytes.ts';
 import { deadline } from './deadline.ts';
-import { DkError } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import { wallClock, type Clock } from './waits.ts';
 import {
   BULK_ALIGN,

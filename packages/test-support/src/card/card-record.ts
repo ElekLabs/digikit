@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { SEL_V1_PATHS } from '@digi/dk-session';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import type { Session } from '../device/session.ts';
 import { cardStore } from '../emulator/device-data.ts';
 import { rpc } from '../guest/guest-access.ts';
