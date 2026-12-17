@@ -17,6 +17,18 @@ typedef struct dk_grid {
 } dk_grid;
 
 /**
+ * The left edge of column `col` of `grid` in the grid's box, the one rule of the column positions.
+ * @param grid the shape of the grid
+ * @param col the column, from 0 at the left
+ * @return the left edge in pixels, held within the range a box takes
+ */
+static inline int32_t dk_layout_grid_x(const dk_grid *grid, uint32_t col)
+{
+    const int64_t limit = DK_SUB_COORD_LIMIT, px = (int64_t)col * grid->pitch_x;
+    return (int32_t)(px > limit ? limit : px < -limit ? -limit : px);
+}
+
+/**
  * The box of cell `k` of `grid`, the one rule of `dk_layout_grid`.
  * @param box the box the grid starts in (at its top-left pixel)
  * @param grid the shape of the grid
@@ -28,11 +40,10 @@ static inline dk_sub_canvas dk_layout_grid_cell(const dk_canvas *box, const dk_g
 {
     const int64_t limit = DK_SUB_COORD_LIMIT;
     /* clamp before the pitch multiply so a huge k or cols cannot overflow int32 */
-    int64_t x = (int64_t)(grid->cols ? k % grid->cols : k) * grid->pitch_x;
     int64_t y = grid->cols ? (int64_t)(k / grid->cols) * grid->pitch_y : 0;
-    x = x > limit ? limit : x < -limit ? -limit : x;
     y = y > limit ? limit : y < -limit ? -limit : y;
-    return dk_canvas_sub(box, (int32_t)x, (int32_t)y, grid->cell_w, grid->cell_h);
+    return dk_canvas_sub(box, dk_layout_grid_x(grid, grid->cols ? k % grid->cols : k), (int32_t)y,
+                         grid->cell_w, grid->cell_h);
 }
 
 /**

@@ -146,13 +146,10 @@ static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *g
     for (uint32_t i = 0; grid->spans && i < grid->span_count; i++) {
         const dk_track_span *s = &grid->spans[i];
         int32_t left, right;
-        dk_sub_canvas first, last;
         if (s->first > s->last || s->last >= cols)
             continue;
-        first = dk_layout_grid_cell(&area.canvas, &style->grid, s->first);
-        last = dk_layout_grid_cell(&area.canvas, &style->grid, s->last);
-        left = area.x + first.x;
-        right = area.x + last.x + (int32_t)last.canvas.width - 1;
+        left = area.x + dk_layout_grid_x(&style->grid, s->first);
+        right = area.x + dk_layout_grid_x(&style->grid, s->last) + style->grid.cell_w - 1;
         if (s->bracket)
             dk_track_span_bracket(c, left + style->bracket_left, right - style->bracket_right,
                                   style->bracket_y, style->bracket_leg);
