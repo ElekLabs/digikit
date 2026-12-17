@@ -1,4 +1,4 @@
-use crate::{Control, ControlEvent, PanelAction, PanelSide};
+use crate::{Chord, Control, ControlEvent, EventFlags, PanelAction, PanelSide};
 
 /// Which part of the view has the keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +21,13 @@ pub struct SidePanel {
 }
 
 impl SidePanel {
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
+    pub const CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Left, EventFlags::DOWN, EventFlags::REPEAT),
+        Chord::new(Control::Right, EventFlags::DOWN, EventFlags::REPEAT),
+        Chord::new(Control::No, EventFlags::TAP, 0),
+    ];
+
     pub const fn new(has_left: bool, has_right: bool) -> SidePanel {
         SidePanel {
             has_left,

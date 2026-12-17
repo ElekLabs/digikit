@@ -1,4 +1,5 @@
 use super::*;
+use crate::chord_walk::{assert_chords, ROLES};
 use crate::EventFlags;
 
 const DOWN: u8 = EventFlags::DOWN;
@@ -123,4 +124,12 @@ fn func_down_opens_the_picker() {
         f.handle(&key(Control::Func, DOWN), 0),
         TextAction::OpenPicker
     );
+}
+
+/// A named field with the cursor inside it, so every chord applies.
+#[test]
+fn the_chords_are_the_events_it_acts_on() {
+    assert_chords(TextField::<8>::CHORDS, ROLES, |e| {
+        TextField::<8>::new(b"AB", false).handle(e, 7) != TextAction::Unhandled
+    });
 }
