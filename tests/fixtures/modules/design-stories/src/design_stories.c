@@ -23,6 +23,7 @@
 #include <dk/platform/sub_canvas.h>
 #include <dk/platform/ui.h>
 #include <dk_glyphs.h>
+#include <dk/platform/canvas_record.h>
 #include "../../../../../sdk/stories/stories.h"
 
 enum { PAGE_W = 99, PAGE_H = 53, ORIGIN_X = 25, ORIGIN_Y = 11, MAX_BOXES = 24, NAME_BYTES = 32 };
@@ -76,8 +77,9 @@ const dk_glyph *dk_story_glyph(const char *id)
     return 0;
 }
 
-static void note(int32_t x, int32_t y, int32_t w, int32_t h)
+static void note(void *arg, int32_t x, int32_t y, int32_t w, int32_t h)
 {
+    (void)arg;
     if (boxes_for == recording || box_count >= MAX_BOXES)
         return; /* recorded once per story */
     boxes[box_count].x = x;
@@ -85,70 +87,6 @@ static void note(int32_t x, int32_t y, int32_t w, int32_t h)
     boxes[box_count].w = w;
     boxes[box_count].h = h;
     box_count++;
-}
-
-/* The recording canvas: it forwards every call to the box (`dk_canvas_sub` of the view's canvas, which moves the story to the place of the page and cuts it to the page)
- * and notes the text boxes the story draws. A canvas of its own over the box: `dk_canvas` embedded first, the box its state. */
-typedef struct recorder {
-    dk_canvas canvas;
-    const dk_canvas *box;
-} recorder;
-
-static void rec_text(const dk_canvas *self, int32_t x, int32_t y, const char *t)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    note(x, y, box->text_width(box, t), 8);
-    box->text(box, x, y, t);
-}
-static void rec_fill_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                          int32_t color)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    box->fill_rect(box, x0, y0, x1, y1, color);
-}
-static void rec_invert_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    box->invert_rect(box, x0, y0, x1, y1);
-}
-static void rec_frame_rect(const dk_canvas *self, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                           int32_t color)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    box->frame_rect(box, x0, y0, x1, y1, color);
-}
-static int32_t rec_text_width(const dk_canvas *self, const char *t)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    return box->text_width(box, t);
-}
-static void rec_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *t)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    note(x, y, box->text_width_in(box, font, t), font == DK_FONT_LARGE ? 15 : 8);
-    box->text_in(box, x, y, font, t);
-}
-static int32_t rec_text_width_in(const dk_canvas *self, dk_font font, const char *t)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    return box->text_width_in(box, font, t);
-}
-static void rec_blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h,
-                     int32_t x, int32_t y)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    box->blit(box, columns, w, h, x, y);
-}
-static void rec_glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x,
-                      int32_t y)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    box->glyph(box, g, frame, x, y);
-}
-static int32_t rec_text_height_in(const dk_canvas *self, dk_font font)
-{
-    const dk_canvas *box = ((const recorder *)self)->box;
-    return box->text_height_in(box, font);
 }
 
 static void put_number(char *out, uint32_t n)
@@ -175,10 +113,7 @@ static void draw(void *arg, const dk_canvas *c)
     int screen = all[index].canvas == DK_STORY_SCREEN;
     dk_sub_canvas page = screen ? dk_canvas_sub(c, 0, 0, (int32_t)c->width, (int32_t)c->height)
                                 : dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
-    recorder rec = {{page.canvas.width, page.canvas.height, rec_text, rec_fill_rect,
-                     rec_invert_rect, rec_frame_rect, rec_text_width, rec_text_in,
-                     rec_text_width_in, rec_blit, rec_glyph, rec_text_height_in},
-                    &page.canvas};
+    dk_recorder rec = dk_recorder_make(&page.canvas, note, 0);
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     recording = index;
     if (boxes_for != index)

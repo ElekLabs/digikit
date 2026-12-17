@@ -1,4 +1,5 @@
 use super::*;
+use crate::chord_walk::{assert_chords, PAGE_KEYS};
 use crate::{Control, EventFlags};
 
 fn ev(bits: u8) -> ControlEvent {
@@ -44,4 +45,14 @@ fn a_release_without_tap_does_not_cycle() {
     let mut p = PagePeek::new();
     p.handle(true, &ev(DOWN));
     assert_eq!(p.handle(true, &ev(0)), PeekAction::None);
+}
+
+/// The owner feeds page keys only; the own key is armed and not peeking, so both chords apply.
+#[test]
+fn the_chords_are_the_events_it_acts_on() {
+    assert_chords(PagePeek::CHORDS, PAGE_KEYS, |e| {
+        let mut p = PagePeek::new();
+        p.handle(true, &ev(EventFlags::DOWN));
+        p.handle(true, e) != PeekAction::None
+    });
 }
