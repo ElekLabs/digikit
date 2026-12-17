@@ -132,7 +132,7 @@ static void menu_proposed_left_panel(const dk_canvas *c)
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
     dk_side_panel_draw(c, &panel, 0);
 }
-/* FILTER, variant A: a check list in the panel as the stock tag filter is (`<CLEAR>` and values, any number checked); here FX and TOOL */
+/* FILTER: a check list in the panel as the stock tag filter is (`<CLEAR>` and values, any number checked); here FX and TOOL */
 static void menu_proposed_filter_multi(const dk_canvas *c)
 {
     const char *items[KIND_COUNT + 1];
@@ -142,17 +142,7 @@ static void menu_proposed_filter_multi(const dk_canvas *c)
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
     dk_side_panel_draw(c, &panel, 0);
 }
-/* FILTER, variant B: one type at a time; the checked row is the current one, ALL clears */
-static void menu_proposed_filter_single(const dk_canvas *c)
-{
-    const char *items[KIND_COUNT + 1];
-    static const uint8_t checked[] = {0, 0, 1, 0, 0};
-    proposed_kind_items("ALL", items);
-    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 5, checked, 0, 2};
-    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
-    dk_side_panel_draw(c, &panel, 0);
-}
-/* a filter is active: only its rows, and digikit's filter bar at the foot; the list ends above the bar, so its lowest row is cut there as the browser cuts a row at its box's edge (indicator, variant A) */
+/* a filter is active: only its rows, and digikit's filter bar at the foot; the list ends above the bar, so its lowest row is cut there as the browser cuts a row at its box's edge */
 static void menu_proposed_filtered(const dk_canvas *c)
 {
     proposed_module fx[PROPOSED_ALL];
@@ -271,13 +261,10 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: LEFT opens the panel with SORT (keys NAME, KIND, LOADED), FILTER and SEARCH in the stock order; FILTER highlighted (question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-filter-multi", menu_proposed_filter_multi, 0,
-     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2, variant A)",
-     DK_STORY_SCREEN},
-    {"menu-proposed-filter-single", menu_proposed_filter_single, 0,
-     "proposed: FILTER as one choice: the checked row is the type, ALL clears (question 2, variant B)",
+     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-filtered", menu_proposed_filtered, 0,
-     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4, variant A)",
+     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4)",
      DK_STORY_SCREEN},
     {"menu-proposed-filtered-pending", menu_proposed_filtered_pending, 0,
      "proposed: the filter bar counts checks hidden by the filter, which stay pending (question 6)",
