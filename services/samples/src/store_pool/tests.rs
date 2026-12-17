@@ -235,6 +235,13 @@ unsafe extern "C" fn read(
             return dkrt_sdk::E_READ;
         }
         let data = &h.files[(*file).first as usize - 1].1;
+        // the contract of the store's `dkrt_store_read`: a 16-byte aligned buffer, 1 to MAX_IO_SECTORS sectors, all inside the file's own extent (its size rounded up to whole sectors)
+        if dst as usize & 15 != 0 {
+            return dkrt_sdk::E_CONTRACT;
+        }
+        if dkrt_sdk::store::file_span((*file).first, data.len() as u32, sector, count).is_err() {
+            return dkrt_sdk::E_RANGE;
+        }
         let from = sector as usize * 512;
         for i in 0..count as usize * 512 {
             *dst.add(i) = data.get(from + i).copied().unwrap_or(0);

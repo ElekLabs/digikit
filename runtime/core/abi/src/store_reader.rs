@@ -42,8 +42,8 @@ impl Sector {
     }
 }
 
-/// Most sectors one `Lease::read_run` takes. 4 is the measured size that works on the Syntakt (80 s stereo file); a run of 8 or 16 sectors made the window job end at once without a window (the zoomed plot never showed detail), so the faster times it gave were failures, not speed [O: cause not found].
-pub const RUN_SECTORS: usize = 4;
+/// Most sectors one `Lease::read_run` takes: 8 (4 KiB). A bigger run is fewer card commands (on a real card each command costs about 0.5 ms before its data, finding 126) and a longer hold of the store lock (about 0.25 ms of transfer for 4 KiB). The emulator shows no difference between 4 and 8 or any size: it moves no data in time, and the counting of the PCM costs the same for a byte whatever the run (measured: 0.44 ms for 4 KiB of PCM, 4 sectors take half). A run of 8 ends with status 0 on the Syntakt in the emulator for every window of an 80 s stereo file; the earlier report that 8 or 16 fail was not reproduced [O: a real card].
+pub const RUN_SECTORS: usize = 8;
 
 /// A buffer for a run of up to `RUN_SECTORS` sectors read at once: one card transaction for the run instead of one for each sector.
 #[repr(align(16))]

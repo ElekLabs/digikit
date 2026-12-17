@@ -93,17 +93,39 @@ impl Fold {
         }
     }
 
-    /// Fold the next frames into `out` (`columns` pairs). `bytes` is their big-endian PCM16, `channels` values to a frame; a frame past the end of the window is ignored.
+    /// Fold the next frames into `out` (`columns` pairs). `bytes` is their big-endian PCM16, `channels` values to a frame; a frame past the end of the window is ignored. The frames of
+    /// one column are folded in one pass over their values (the column's pair is read and written once), not one frame at a time.
     pub(crate) fn feed(&mut self, out: &mut [[i16; 2]], bytes: &[u8], channels: usize) {
-        for frame in bytes.chunks_exact(2 * channels) {
-            if self.at - self.first >= self.frames {
+        let stride = 2 * channels;
+        let mut rest = &bytes[..bytes.len() - bytes.len() % stride];
+        while !rest.is_empty() {
+            let window_end = self.first + self.frames;
+            if self.at >= window_end {
                 return;
             }
             self.seek();
-            for value in frame.as_chunks::<2>().0 {
-                widen(&mut out[self.col as usize], i16::from_be_bytes(*value));
+            // the last column takes every frame up to the end of the window; another one ends at its own edge
+            let stop = if self.col + 1 == self.columns {
+                window_end
+            } else {
+                self.end().min(window_end)
+            };
+            let n = ((stop - self.at) as usize).min(rest.len() / stride);
+            let (head, tail) = rest.split_at(n * stride);
+            let pair = &mut out[self.col as usize];
+            let (mut low, mut high) = (pair[0], pair[1]);
+            for value in head.as_chunks::<2>().0 {
+                let value = i16::from_be_bytes(*value);
+                if value < low {
+                    low = value;
+                }
+                if value > high {
+                    high = value;
+                }
             }
-            self.at += 1;
+            *pair = [low, high];
+            self.at += n as u32;
+            rest = tail;
         }
     }
 }

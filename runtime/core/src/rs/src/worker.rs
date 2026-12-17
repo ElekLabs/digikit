@@ -9,10 +9,11 @@
 //! Task rules: `step` runs in the worker task. It computes on its own memory and calls no import. `done` runs in the
 //! UI task and may call the API.
 //!
-//! One job is in flight at a time and the executor runs steps of it only for `BUDGET_BLOCKS` per submit. Then the job goes to the end of
-//! the queue (round robin). Without the block clock it runs exactly one step per submit. The stock worker is shared with the stock sample
-//! loads; the I/O task is shared with the project store's jobs, which run a step in turn between two submits (one I/O slot of eight is the
-//! flight's, so a long job never holds back a save by more than one budget).
+//! One job is in flight at a time and the executor runs steps of it only for `BUDGET_BLOCKS` per turn (about 10 ms; without the block clock one step).
+//! On the stock worker the flight then ends and the job goes to the end of the queue at the next UI pass (round robin between jobs). On the I/O task the flight
+//! stays where it is: the task runs it again after every other runnable I/O job has had a step (the project store's jobs, one I/O slot of eight is the flight's), so
+//! a long job never holds back a save by more than one budget, and it needs no UI pass to go on while nobody else waits. The stock worker is shared with the stock
+//! sample loads and keeps one budget per submit.
 //!
 //! Values `JOB_MORE` and `JOB_E_CANCELLED` must match sdk/include/dk/platform/job.h.
 mod executor;
@@ -112,8 +113,8 @@ extern "C" fn invoker(_storage: *const u8) {
     unsafe { run_flight() }
 }
 
-/// Run steps of the flight job while it asks for more, is not cancelled and the budget lasts. Then publish the last result.
-unsafe fn run_flight() {
+/// Run steps of the flight job while it asks for more, is not cancelled and the budget lasts. The last step's result.
+unsafe fn fly() -> i32 {
     let step = read_volatile(addr_of!(FLIGHT_STEP));
     let ctx = read_volatile(addr_of!(FLIGHT_CTX));
     let start = crate::platform::fw_blocks();
@@ -131,9 +132,19 @@ unsafe fn run_flight() {
             }
         }
     }
+    result
+}
+
+/// Publish the last result of the flight: the UI pass collects it.
+unsafe fn land(result: i32) {
     write_volatile(addr_of_mut!(FLIGHT_RESULT), result);
     compiler_fence(Ordering::SeqCst);
     write_volatile(addr_of_mut!(FLIGHT_STATE), FLIGHT_END);
+}
+
+/// One flight on the stock worker: a budget of steps, then the result goes to the UI pass, which submits the job again when it asks for more.
+unsafe fn run_flight() {
+    land(fly());
 }
 
 /// The executor of this device, chosen on the first submit from the port declaration (`Executor::choose`).
@@ -165,10 +176,31 @@ unsafe fn submit() -> Submit {
     }
 }
 
-/// The I/O task's step: run the flight once (one budget), then end. The next UI pass collects the result and submits again when the job
-/// asks for more.
+/// Is a job of the queue waiting for its turn? (A flight on the I/O task hands the turn back to the UI pass when it is, so the queue stays round robin.)
+unsafe fn others_queued() -> bool {
+    locked(|| {
+        let mut i = 0;
+        while i < JOBS {
+            if TABLE[i].state == QUEUED {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    })
+}
+
+/// The I/O task's step: run one budget of the flight. A job that asks for more, with no other job of the queue waiting, is not handed back to the UI pass: the step
+/// asks the task to run it again (`IO_MORE`), and the task gives the turn to every other runnable I/O job first (round robin, the project store's jobs), so a save
+/// waits for one budget at most and a flight with no company goes on at once, with no UI pass between two budgets. With another queued job, or when the job ends or
+/// is cancelled, the result goes to the UI pass, which requeues the job at the end and submits the oldest (the queue is round robin as on the stock worker). A cancel
+/// that arrives between two budgets costs one more step, as a flight cancelled before it starts runs one on the stock worker.
 unsafe extern "C" fn io_flight(_ctx: *mut u8) -> i32 {
-    run_flight();
+    let result = fly();
+    if result == JOB_MORE && read_volatile(addr_of!(FLIGHT_CANCEL)) == 0 && !others_queued() {
+        return crate::io::IO_MORE;
+    }
+    land(result);
     0
 }
 
@@ -494,12 +526,12 @@ pub(crate) unsafe fn test_reset() {
     crate::io::test_reset();
 }
 
-/// Host test helper: the executor runs the flight that a UI pass submitted.
+/// Host test helper: the executor runs one budget of the flight (on the I/O task: one round, in which each runnable I/O job has a step).
 #[cfg(test)]
 pub(crate) unsafe fn test_run_flight() {
     if FLIGHT_STATE == FLIGHT_RUN {
         if EXECUTOR == Executor::Io {
-            crate::io::test_drain();
+            crate::io::test_round();
         } else {
             run_flight();
         }
