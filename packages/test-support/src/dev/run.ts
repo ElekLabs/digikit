@@ -78,10 +78,11 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const t0 = io.now();
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
-  // the one decision: the mode asked for, else the default; the rig's rule makes a device without a DSP boot cold
-  const dsp =
-    rigPlan(request.device, { dsp: options.dsp ?? (hasDsp(request.device) ? DEFAULT_DSP : undefined) }).dsp ??
-    DEFAULT_DSP;
+  if (options.dsp && !hasDsp(request.device))
+    throw new Error(`--dsp ${options.dsp}: ${request.device} has no DSP mode to choose yet; it boots cold`);
+  // the mode asked for, else the default; the rig's rule makes a device without a DSP boot cold
+  const dsp = rigPlan(request.device, { dsp: options.dsp }).dsp ?? DEFAULT_DSP;
+  io.log(`${request.device}: DSP ${dsp}${options.why ? ` (${options.why})` : ''}`);
   const runDir = io.runDirFor(request, dsp);
   if (options.requireFresh && (await io.answers(runDir)))
     throw new Error(`a daemon already answers in ${runDir}; it is not this call's, so --require-fresh stops here`);

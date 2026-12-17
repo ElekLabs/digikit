@@ -486,8 +486,6 @@ anything is built, and `--dsp` does not combine with `--test` (the test file dec
 Each DSP mode has its own kept daemon directory (its name carries the mode); a daemon of another mode is never reused, it ends by its idle exit (20 minutes) or by `--stop`, which stops the kept daemons of the target in every mode. The mode and audio status are checked after connecting and reloading.
 
 Services of the card come with the store. A service id in `--store` (a module with `role = "service"`, for example `core/services/machines`) is packed to a `.dks` (`patchkit services --pack-dir`) and put at `services/<name>.dks` with the port file of the device's firmware at `ports/<device>-<version>.dkport`. A stored module that needs a service gets that service without being listed: `patchkit services` ([PATCHING.md](PATCHING.md#which-services-a-module-needs)) reads the NEEDS items of the packed `.dkm` files and maps them to the service modules of the manifests; the device tests read its answer, which the pack target writes as `<leaf>.services.json` (`neededServices` in `packages/test-support/src/rig/service-files.ts`). So `mise run dk:dev -- emulator --device dn2 --store 'test/dyn-dn2*' --keys 'tap:SYN,shot:syn'` brings `machines.dks` along. The packed services are written to `<run dir>/pack/services/` on each run and the port file comes from `dist/ports` (packed without firmware; nothing is bound).
-Other patch sets, including `sample-tracks`, use the conservative object check. Each DSP mode has its own kept daemon directory;
-the mode and audio status are checked after connecting and reloading. No additional flag is needed.
 
 The daemon method is `dev.reload` (docs/CONTROL.md). It applies the modules again and compares the result with the running image:
 

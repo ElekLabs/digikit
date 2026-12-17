@@ -216,11 +216,15 @@ test('a daemon in another mode than the run directory names is an error', async 
   assert.ok(w.running.calls.includes('detach'));
 });
 
-test('a device without a DSP boots cold on the default and refuses link when asked', async () => {
+test('a device without a DSP boots cold on the default and refuses any explicit --dsp', async () => {
   const w = world();
   const report = await runDevice(request({ device: 'st' }), options(), w.io);
   assert.equal(report.dsp, 'cold');
-  await assert.rejects(runDevice(request({ device: 'st' }), { ...options(), dsp: 'link' }, world().io), /no DSP/);
+  for (const dsp of ['link', 'sharc', 'zero'] as const)
+    await assert.rejects(
+      runDevice(request({ device: 'st' }), { ...options(), dsp }, world().io),
+      /no DSP mode to choose/,
+    );
 });
 
 test('the status of a daemon must agree with its mode', () => {
