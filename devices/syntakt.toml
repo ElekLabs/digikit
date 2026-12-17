@@ -83,6 +83,11 @@ bits = 16
 byte_order = "big"
 apply = "restart"
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The Brain pointer global (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). 1.42 evidence: the Brain getter 0x4016e044 tests it
 # (`tst.l` at +8), allocates 0xf0 bytes and stores the pointer there. The view stack offsets are those of the Digitakt II: the manager getter (0x40008392) returns Brain + 0x40, and the
 # controller push (0x40100d86) walks the list from controller + 0x14 (the sentinel), takes each node's next at +0 and its View pointer at +8. The top view is the node before the sentinel.
@@ -295,6 +300,52 @@ pan = 0xd5
 onoff = 0xd5
 tune = 0x9e
 play = 0xd5
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Syntakt (finding 201 section 3): continuous 0 .. 127 are B, TUNE A with factors 1 and 12. Its copies 0xd5 (onoff, play) are class B rows and no stock Syntakt row is the
+# sample slot, but the roles keep the feel of their kind: the stepped kinds (onoff, play) take D and the slot X3, as on the other devices. That is a decision, not a firmware fact: the
+# seven config lambdas are byte-identical on all three images, and the Syntakt has D rows (71) of its own.
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 12
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
 # (docs/findings/173-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword

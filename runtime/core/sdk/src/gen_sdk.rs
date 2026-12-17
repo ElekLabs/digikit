@@ -8,6 +8,7 @@ pub mod logk;
 mod optional;
 pub mod proto;
 pub mod records;
+pub mod rows;
 mod runtime_version;
 pub mod sample_pool;
 pub mod settings;
