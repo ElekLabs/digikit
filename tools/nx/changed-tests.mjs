@@ -1,5 +1,5 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
-// 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level test`) against DIGI_GATE_BASE (default origin/main).
+// 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level changed`: the `test` level plus the affected `test-host-c`) against DIGI_GATE_BASE (default origin/main).
 // 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
 //    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
 import { spawnSync } from 'node:child_process';
@@ -101,7 +101,7 @@ const quiet = (fn) => {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const base = (process.env.DIGI_GATE_BASE ||= 'origin/main');
-  const gate = spawnSync('node', ['tools/nx/gate.mjs', '--level', 'test'], {
+  const gate = spawnSync('node', ['tools/nx/gate.mjs', '--level', 'changed'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
