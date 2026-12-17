@@ -30,6 +30,7 @@ sources = [
   "../../../../sdk/stories/components/column_row.contract.c",
   "../../../../sdk/stories/components/scrollbar.contract.c",
   "../../../../sdk/stories/components/search_bar.contract.c",
+  "../../../../sdk/stories/components/selection_block.contract.c",
   "../../../../sdk/stories/components/selection_row.contract.c",
   "../../../../sdk/stories/components/settings_pane.contract.c",
   "../../../../sdk/stories/components/side_panel.contract.c",

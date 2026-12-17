@@ -21,6 +21,7 @@ const dk_story *dk_story_contracts(unsigned *count)
             dk_stories_components_column_row_contract,
             dk_stories_components_scrollbar_contract,
             dk_stories_components_search_bar_contract,
+            dk_stories_components_selection_block_contract,
             dk_stories_components_selection_row_contract,
             dk_stories_components_settings_pane_contract,
             dk_stories_components_side_panel_contract,
