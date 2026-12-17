@@ -18,6 +18,29 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 
 All six are LFO destinations and take parameter locks.
 
+## Presets
+
+Press knob B (TABL): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
+
+| # | Preset | TABL | POS | WARP | MODE | OSCB | N/S |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | SUPERSAW | 0 | 51 | 0 | 8 | 12 | 64 |
+| 1 | SYNC LEAD | 0 | 51 | 60 | 0 | 0 | 64 |
+| 2 | VOX PAD | 18 | 40 | 0 | 8 | 20 | 64 |
+| 3 | TALK BASS | 18 | 0 | 0 | 0 | 72 | 110 |
+| 4 | ORGAN | 27 | 80 | 0 | 0 | 96 | 64 |
+| 5 | FM BELL | 36 | 70 | 40 | 6 | 112 | 64 |
+| 6 | FM BASS | 32 | 30 | 30 | 6 | 72 | 100 |
+| 7 | RESO SWEEP | 9 | 64 | 20 | 0 | 8 | 64 |
+| 8 | HOLLOW PWM | 45 | 50 | 50 | 3 | 0 | 90 |
+| 9 | METAL RING | 54 | 60 | 80 | 7 | 88 | 64 |
+| 10 | FOLD GROWL | 56 | 90 | 70 | 1 | 72 | 64 |
+| 11 | BIT SQUARE | 4 | 76 | 100 | 5 | 0 | 64 |
+| 12 | ASYM PLUCK | 1 | 51 | 90 | 4 | 1 | 64 |
+| 13 | NOISE HIT | 62 | 100 | 60 | 7 | 120 | 20 |
+| 14 | SUB BASS | 0 | 0 | 0 | 0 | 0 | 127 |
+| 15 | WIDE FOLD | 63 | 60 | 30 | 9 | 104 | 64 |
+
 | Table | Waves |
 | --- | --- |
 | 0 BASIC | sine, triangle, saw, square, pulse 25 %, pulse 8 % |

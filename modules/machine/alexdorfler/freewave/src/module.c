@@ -5,6 +5,8 @@
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
 #include <dk/gen/machine.h>
+#include <dk/platform/param.h>
+#include <dk/platform/ui.h>
 #include <dk/page/page.h>
 #include <dk_glyphs.h>
 #include "freewave.h"
@@ -15,6 +17,53 @@ static const char *const table_names[FW_TABLES] = {"BASIC", "RESO", "VOX", "ORGA
 static const char *const warp_names[FW_WARPS] = {"SYNC", "BEND+", "BEND-", "PWM", "ASYM", "QUANT", "FM", "RING"};
 /* OSCB 64 .. 127 in eights: the intervals of _fw_intervals in the DSP, in semitones */
 static const char *const intervals[8] = {"-24", "-12", "+5", "+7", "+12", "+19", "+24", "+36"};
+
+/* The presets: a click on TABL lists them, YES sets the six controls (units, in the order of FW_P_*). The track's FLTR, AMP and LFO pages stay
+   as they are. */
+typedef struct preset {
+    const char *name;
+    uint8_t value[FW_P_COUNT];
+} preset;
+static const preset presets[] = {
+    {"SUPERSAW", {0, 51, 0, 8, 12, 64}},
+    {"SYNC LEAD", {0, 51, 60, 0, 0, 64}},
+    {"VOX PAD", {18, 40, 0, 8, 20, 64}},
+    {"TALK BASS", {18, 0, 0, 0, 72, 110}},
+    {"ORGAN", {27, 80, 0, 0, 96, 64}},
+    {"FM BELL", {36, 70, 40, 6, 112, 64}},
+    {"FM BASS", {32, 30, 30, 6, 72, 100}},
+    {"RESO SWEEP", {9, 64, 20, 0, 8, 64}},
+    {"HOLLOW PWM", {45, 50, 50, 3, 0, 90}},
+    {"METAL RING", {54, 60, 80, 7, 88, 64}},
+    {"FOLD GROWL", {56, 90, 70, 1, 72, 64}},
+    {"BIT SQUARE", {4, 76, 100, 5, 0, 64}},
+    {"ASYM PLUCK", {1, 51, 90, 4, 1, 64}},
+    {"NOISE HIT", {62, 100, 60, 7, 120, 20}},
+    {"SUB BASS", {0, 0, 0, 0, 0, 127}},
+    {"WIDE FOLD", {63, 60, 30, 9, 104, 64}}};
+#define FW_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
+static const char *preset_names[FW_PRESETS];
+static dk_ui *g_ui;
+static uint32_t click_track;
+static int32_t last_preset;
+
+static void preset_pick(void *arg, int32_t index)
+{
+    (void)arg;
+    if (index < 0 || index >= FW_PRESETS)
+        return;
+    last_preset = index;
+    for (uint32_t w = 0; w < FW_P_COUNT; w++)
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    dk_ui_toast(g_ui, presets[index].name);
+}
+
+static void table_click(void *arg, uint32_t track)
+{
+    (void)arg;
+    click_track = track;
+    dk_ui_choice_at(g_ui, "FREEWAVE PRESET", preset_names, FW_PRESETS, last_preset, preset_pick, 0);
+}
 
 static unsigned at_most(unsigned v, unsigned last)
 {
@@ -101,6 +150,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(table, DK_ROW_FADER);
     dk_machine_param_set_range(table, 0, FW_TABLES * FW_TABLES - 1);
     dk_machine_param_set_glyph(table, &dk_glyph_osc_table_name); /* the names in place of the knob */
+    dk_machine_param_on_click(table, table_click, 0);             /* a click lists the presets */
     dk_param *pos = dk_machine_page_add_param(p, "Position", "POS", FW_D_POS);
     dk_machine_param_set_row(pos, DK_ROW_FADER);
     dk_param *warp = dk_machine_page_add_param(p, "Warp", "WARP", FW_D_WARP);
@@ -123,7 +173,19 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, mode, 5);
     dk_machine_page_bind(view, oscb, 6);
     dk_machine_page_bind(view, mix, 7);
+
+    for (int32_t i = 0; i < FW_PRESETS; i++)
+        preset_names[i] = presets[i].name;
+    /* without core/ui a click on TABL does nothing: the machine plays as before */
+    if (dk_ui_open(ctx, &g_ui) != DK_OK)
+        g_ui = 0;
     return DK_OK;
 }
 
-const dk_module_def dk_module = {.init = init};
+static void fini(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    g_ui = 0;
+}
+
+const dk_module_def dk_module = {.init = init, .fini = fini};
