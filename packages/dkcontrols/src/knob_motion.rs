@@ -59,7 +59,7 @@ impl KnobMotion {
         self.bucket
     }
 
-    /// The raw `value` (a signed halfword) after a turn of `counts` signed counts by `curve`, saturated to `min ..= max` as the stock `ParameterSet::vfunc_8` does. A turn
+    /// The `value` (an `i32`, in the [unit](crate::ValueUnit) of `curve`) after a turn of `counts` signed counts by `curve`, saturated to `min ..= max` as the stock `ParameterSet::vfunc_8` does. A turn
     /// that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is. The step is added to the stored word as it is (a fraction a CC or LFO set stays).
     pub fn turn(
         &mut self,
@@ -70,7 +70,7 @@ impl KnobMotion {
         min: i32,
         max: i32,
     ) -> i32 {
-        let word = value as i16 as i32;
+        let word = value;
         if counts == 0 {
             return word;
         }
@@ -94,7 +94,7 @@ impl KnobMotion {
         if self.residue.signum() != sign {
             self.residue = 0;
         }
-        if self.bucket > BUCKET_OPEN {
+        if curve.dead_zone() && self.bucket > BUCKET_OPEN {
             // swallowed: the counts drain the bucket and are not added to the residue
             let drain = (delta.unsigned_abs().min(i32::MAX as u32 / 3) as i32) * BUCKET_DRAIN;
             self.bucket = self.bucket.saturating_sub(drain).max(0);

@@ -3,7 +3,7 @@ use crate::{Control, EventFlags};
 /// One input event for the behaviours: a key (with the stock flags) or an encoder turn (a signed delta, coarse and pushed).
 ///
 /// Intended mapping to the C `dk_input_event` (milestone A owns that header; not touched here): `control` from the key id through the device's id table, `flags` the new
-/// flags word (the bits of [`EventFlags`]), `delta` and `coarse` the encoder count and coarse byte the firmware event already carries, `pushed` the level or
+/// flags word (the bits of [`EventFlags`]), `delta` the signed encoder counts (the unit of finding 201; the one place that says it is `<dk/platform/input_event.h>`) and `coarse` the coarse byte the firmware event already carries, `pushed` the level or
 /// data encoder's push state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ControlEvent {

@@ -1,6 +1,8 @@
 extern crate std;
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
+};
 use crate::{Cell, TurnCurve};
 use std::{vec, vec::Vec};
 
@@ -144,11 +146,11 @@ fn the_cell_turned_last_shows_its_value_until_the_turning_ended() {
     let mut page = CellPage::new();
     awake(&mut page, &cells, 1);
     page.handle(&turn(1, 1), &cells);
-    assert_eq!(page.peeked(), Some(1));
+    assert_eq!(page.peeked(cells.count()), Some(1));
     page.tick(VALUE_PEEK_MS - 100);
-    assert_eq!(page.peeked(), Some(1));
+    assert_eq!(page.peeked(cells.count()), Some(1));
     page.tick(100);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
 }
 
 #[test]
@@ -160,12 +162,12 @@ fn a_turn_of_another_cell_moves_the_peek_and_the_time_carries() {
     page.handle(&turn(0, 1), &cells);
     page.tick(3000);
     page.handle(&turn(1, 1), &cells);
-    assert_eq!(page.peeked(), Some(1));
+    assert_eq!(page.peeked(cells.count()), Some(1));
     page.tick(30);
     page.tick(70);
     // one whole settle step from two part steps
     page.tick(VALUE_PEEK_MS - 100);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
 }
 
 fn eleven() -> Fake {
@@ -185,13 +187,13 @@ fn left_and_right_move_between_pages_of_four_and_stop_at_the_ends() {
         page.handle(&key(Control::Right, EventFlags::DOWN), &cells),
         CellAction::PageChanged
     );
-    assert_eq!(page.page(), 1);
+    assert_eq!(page.page(cells.count()), 1);
     page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
     assert_eq!(
         page.handle(&key(Control::Right, EventFlags::DOWN), &cells),
         CellAction::Consumed
     );
-    assert_eq!(page.page(), 2);
+    assert_eq!(page.page(cells.count()), 2);
     // page 2 holds cells 8 to 10: encoder D has none
     assert_eq!(page.handle(&turn(3, 1), &cells), CellAction::Consumed);
 }
@@ -213,11 +215,11 @@ fn a_page_change_ends_the_peek_and_fewer_cells_pull_the_page_back() {
     awake(&mut page, &cells, 0);
     page.handle(&turn(0, 1), &cells);
     page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
     page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
     cells.0.truncate(5);
     page.handle(&turn(7, 1), &cells);
-    assert_eq!(page.page(), 1);
+    assert_eq!(page.page(cells.count()), 1);
 }
 
 #[test]
@@ -272,23 +274,116 @@ fn chords_match_what_the_page_acts_on() {
 #[test]
 fn chords_with_page_keys_match_too() {
     let cells = eleven();
-    assert_chords(
-        CellPage::CHORDS_WITH_PAGE_KEYS,
-        &[
-            Control::Up,
-            Control::Yes,
-            Control::Left,
-            Control::Page(0),
-            Control::Data(1),
-        ],
-        |e| {
-            let mut page = CellPage::with_page_keys(0).unwrap();
-            awake(&mut page, &cells, 1);
-            let armed = key(Control::Page(0), EventFlags::DOWN);
-            page.handle(&armed, &cells);
-            page.handle(e, &cells) != CellAction::Unhandled
-        },
+    for own in [0u8, 4] {
+        let chords = CellPage::with_page_keys(own).unwrap().chords();
+        assert_chords(
+            chords,
+            &[
+                Control::Up,
+                Control::Yes,
+                Control::Left,
+                Control::Page(0),
+                Control::Page(2),
+                Control::Page(4),
+                Control::Data(1),
+            ],
+            |e| {
+                let mut page = CellPage::with_page_keys(own).unwrap();
+                awake(&mut page, &cells, 1);
+                let armed = key(Control::Page(own), EventFlags::DOWN);
+                page.handle(&armed, &cells);
+                page.handle(e, &cells) != CellAction::Unhandled
+            },
+        );
+    }
+}
+
+#[test]
+fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
+    let cells = eleven();
+    let keys: Vec<Control> = ROLES.iter().copied().chain([Control::Page(2)]).collect();
+    for own in [0u8, 4] {
+        let chords = CellPage::with_page_keys(own).unwrap().chords();
+        assert_releases_have_their_press(chords, &keys, |e| {
+            CellPage::with_page_keys(own).unwrap().handle(e, &cells) != CellAction::Unhandled
+        });
+        // armed by its own press, a release without tap does not cycle
+        assert_a_release_without_tap_is_no_tap(&keys, |e| {
+            let mut page = CellPage::with_page_keys(own).unwrap();
+            page.handle(&key(Control::Page(own), EventFlags::DOWN), &cells);
+            !matches!(
+                page.handle(e, &cells),
+                CellAction::Unhandled | CellAction::Consumed
+            )
+        });
+    }
+    assert_releases_have_their_press(CellPage::CHORDS, &keys, |e| {
+        CellPage::new().handle(e, &cells) != CellAction::Unhandled
+    });
+}
+
+#[test]
+fn a_knob_at_rest_answers_its_first_detent() {
+    // from rest, with no `awake`
+    let cells = Fake(vec![number(0, 16, 5)]);
+    let mut page = CellPage::new();
+    assert_eq!(
+        page.handle(&turn(0, 1), &cells),
+        CellAction::Changed { cell: 0, value: 6 }
     );
+}
+
+#[test]
+fn a_two_state_switch_is_on_one_detent_right_and_off_one_left_from_rest() {
+    let switch = |value| Cell {
+        kind: CellKind::Choice { labels: 2 },
+        value,
+        curve: TurnCurve::switch(),
+    };
+    let mut page = CellPage::new();
+    assert_eq!(
+        page.handle(&turn(0, 1), &Fake(vec![switch(0)])),
+        CellAction::Changed { cell: 0, value: 1 }
+    );
+    assert_eq!(
+        page.handle(&turn(0, -1), &Fake(vec![switch(1)])),
+        CellAction::Changed { cell: 0, value: 0 }
+    );
+}
+
+#[test]
+fn the_feel_is_read_per_event_so_the_range_can_pick_it() {
+    // a density cell: 0 to 16 with a short track, 0 to 128 with a long one; the caller hands the curve for the range of the moment
+    let cell = |max| Cell {
+        kind: CellKind::Number { min: 0, max },
+        value: 0,
+        curve: if max <= 16 {
+            TurnCurve::detent()
+        } else {
+            TurnCurve::choice(1)
+        },
+    };
+    let mut page = CellPage::new();
+    for max in [16, 128, 16] {
+        assert_eq!(
+            page.handle(&turn(0, 1), &Fake(vec![cell(max)])),
+            CellAction::Changed { cell: 0, value: 1 }
+        );
+    }
+}
+
+#[test]
+fn the_queries_follow_the_cells_that_are_there_now() {
+    let cells = eleven();
+    let mut page = CellPage::new();
+    awake(&mut page, &cells, 0);
+    page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
+    page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
+    page.handle(&turn(0, 1), &cells);
+    assert_eq!((page.page(11), page.peeked(11)), (2, Some(8)));
+    // the track changed under the open page: five cells, with no event through the page
+    assert_eq!((page.page(5), page.peeked(5)), (1, None));
+    assert_eq!((page.page(0), page.peeked(0)), (0, None));
 }
 
 #[test]
@@ -296,7 +391,7 @@ fn a_turn_of_no_counts_starts_no_peek() {
     let cells = Fake(vec![number(0, 16, 0)]);
     let mut page = CellPage::new();
     page.handle(&turn(0, 0), &cells);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
 }
 
 #[test]
@@ -305,10 +400,10 @@ fn fewer_cells_end_a_peek_of_a_cell_that_is_gone() {
     let mut page = CellPage::new();
     awake(&mut page, &cells, 3);
     page.handle(&turn(3, 1), &cells);
-    assert_eq!(page.peeked(), Some(3));
+    assert_eq!(page.peeked(cells.count()), Some(3));
     cells.0.truncate(2);
     page.handle(&key(Control::Yes, EventFlags::DOWN), &cells);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
 }
 
 #[test]
@@ -318,12 +413,12 @@ fn fewer_pages_end_the_peek_and_the_tick_ends_the_new_ones() {
     page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
     page.handle(&key(Control::Right, EventFlags::DOWN), &cells);
     awake(&mut page, &cells, 2);
-    assert_eq!(page.peeked(), Some(10));
+    assert_eq!(page.peeked(cells.count()), Some(10));
     cells.0.truncate(5);
     page.handle(&turn(0, 1), &cells);
-    assert_eq!(page.page(), 1);
+    assert_eq!(page.page(cells.count()), 1);
     page.tick(VALUE_PEEK_MS);
-    assert_eq!(page.peeked(), None);
+    assert_eq!(page.peeked(cells.count()), None);
 }
 
 #[test]

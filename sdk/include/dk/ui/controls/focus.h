@@ -11,7 +11,15 @@
    - The caller owns a fixed-size state, `dk_focus`. `dk_focus_init` writes its `size` and `version` (u16 each) and zeroes the rest; every other call checks both and
      faults loudly on a mismatch, a null pointer or a bad argument (no silent no-op, no stale output). A failing verb leaves the state as it was.
    - Verbs are `dk_focus_<verb>(&state, ...)`. Inputs are arguments, never flags in the state. Events are `const dk_input_event *` (<dk/platform/input_event.h>).
-   - Chords are not part of the state glue: `dk_focus_chord` reads them out for the scope seam.
+   - Push, not pull: `dk_focus_init` takes the view (`dk_ui_view *`, <dk/platform/ui.h>) and keeps it. At init, and whenever the focus changes (`add` of the first component,
+     `set`, `next`, `previous`), the focus pushes the focused component's chords to the view pool with `dk_ui_view_set_chords(view, chords, count, modal)` (a call the shortcuts
+     session adds to core/ui; declared by it, used here). The pool keeps the list and decides a press by it, without asking back. The lists are static for the package's lifetime
+     (one table per component kind, built from the Rust `CHORDS`), so the pool keeps the pointer. `modal`: while that component has the focus no view or global shortcut fires
+     (a confirm or choice window). In Rust the push is an effect passed in (`ChordSink`), so host tests check every push.
+   - A key group: a chord names one exact key (`group` 0) or a key group (`group` 1: all TRIG keys, all page keys, all encoder clicks, all data encoders).
+   - The contract (the pool decides on the press alone): a chord that acts on a release is listed with the press of that key, and the component takes that press; the release
+     of a key goes to the component that took its press, even if the focus moved since, and a release whose press nobody took is unhandled (a release the behaviour does not act
+     on is `DK_FOCUS_HELD`). A release the pool synthesizes when a page closes with a key held has no TAP bit, and no component treats it as a tap.
 
    Rust to C (the provider maps, with a host test over fakes planned before it is built): a Rust `Option` becomes a sentinel (`DK_FOCUS_NONE`, -1 for a missing cell or
    index, 0 for no argument), a `Result` error becomes the loud fault of the verb (the state untouched), and each `*Action` enum of the dkcontrols crate becomes one
@@ -21,16 +29,20 @@
 #include <dk/gen/keys.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/input_event.h>
+#include <dk/platform/ui.h>
 #include <stdint.h>
 
 /** Limits of the focus chain, fixed by the Rust owner. */
 enum {
-    DK_FOCUS_VERSION = 1,  /**< the version of `dk_focus` this header describes */
-    DK_FOCUS_CAPACITY = 8, /**< the most components of one focus */
-    DK_FOCUS_TEXT = 24,    /**< the most bytes of a text component */
-    /** The 32-bit words of the state: the size of the Rust `Focus` on a 32-bit target (`FOCUS_WORDS` in packages/dkcontrols/src/focus.rs, 1448 bytes). Both sides assert it:
-        a change of `Focus` stops the 32-bit build there, and the `_Static_assert` below stops this header. */
-    DK_FOCUS_WORDS = 362,
+    DK_FOCUS_VERSION = 1, /**< the version of `dk_focus` this header describes */
+    DK_FOCUS_CAPACITY =
+        4, /**< the most components of one focus (a const generic of the Rust `Focus`, 4 by default) */
+    DK_FOCUS_TEXTS =
+        1, /**< the most text components of one focus (the text lives beside the components, not in each place) */
+    DK_FOCUS_TEXT = 24, /**< the most bytes of a text component */
+    /** The 32-bit words of the state: the size of the Rust `Focus` (capacity 4, one text) on a 32-bit target (`FOCUS_WORDS` in packages/dkcontrols/src/focus.rs, 496 bytes).
+        Both sides assert it: a change of `Focus` stops the 32-bit build there, and the `_Static_assert` below stops this header. */
+    DK_FOCUS_WORDS = 124,
     DK_FOCUS_PAGE_KEYS = 6, /**< the parameter page keys (the Rust `PAGE_KEYS`) */
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
@@ -61,12 +73,16 @@ typedef enum dk_component_kind {
     DK_COMPONENT_CELLS = 6,
 } dk_component_kind;
 
-/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/gen/page_consts.h>): two digikit defaults that have no stock role yet (design-system.md section 16, item 3). */
+/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
+    The units of a cell follow its feel (one rule, no separate declaration, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob
+    unit times 256, as the stock rows do); a `DK_FEEL_*` keeps them in plain integers. The three digikit feels have no dead zone at rest: the first detent of a resting knob steps. */
 enum {
     DK_FEEL_DETENT =
         0x100, /**< a small number: one step per detent, four pushed (`TurnCurve::detent`) */
     DK_FEEL_CHOICE =
         0x101, /**< a choice: one step per three detents, pushed or not (`TurnCurve::choice(3)`) */
+    DK_FEEL_SWITCH =
+        0x102, /**< a two-state switch: one detent right is on, one left is off (`TurnCurve::switch()`) */
 };
 
 /** One cell of a parameter page as the module shows it now. The module owns `value`; the behaviour only proposes a new one. It matches the Rust `Cell`, with the feel as a role:
@@ -74,11 +90,13 @@ enum {
 typedef struct dk_cell {
     uint32_t
         is_choice; /**< 0 a number from `min` to `max`, 1 a choice of `max + 1` labels (2 to 16; `min` is 0) */
-    int32_t min;   /**< the lowest value of a number */
-    int32_t max;   /**< the highest value of a number, or the last choice */
-    int32_t value; /**< the value now */
+    int32_t min; /**< the lowest value of a number */
+    int32_t max; /**< the highest value of a number, or the last choice */
+    int32_t
+        value; /**< the value now, a whole int32 in the units of the feel (see `DK_FEEL_DETENT`) */
     uint32_t
-        feel; /**< a `DK_ROW_*` role or `DK_FEEL_DETENT` / `DK_FEEL_CHOICE`; any other value faults */
+        feel; /**< a `DK_ROW_*` role or a `DK_FEEL_*`; any other value faults. Read on every event, so the range may pick the feel of the moment (a density of 16 or 128: `DK_FEEL_DETENT` or
+                   a role): that choice is the module's, made in `cell`, not state of the component */
 } dk_cell;
 
 /** The cells of a parameter page, read on every event: nothing of them is copied, so the count and the kinds may change while the page is open. */
@@ -88,38 +106,40 @@ typedef struct dk_cells {
     void (*cell)(void *arg, uint32_t index, dk_cell *out); /**< fills cell `index`, below `count` */
 } dk_cells;
 
-/** What a component reported, one code per variant of the Rust action enums of the dkcontrols crate (`Unhandled` is `dk_route.handled == 0`). Payload in `arg0` and `arg1`. */
+/** What a component reported, one code per variant of the Rust action enums of the dkcontrols crate (`Unhandled` is `dk_route.handled == 0`; named `DK_FOCUS_<component>_<action>`, so they cannot meet the `DK_ACTION_*` of <dk/platform/actions.h>). Payload in `arg0` and `arg1`. */
 typedef enum dk_focus_action {
-    DK_ACTION_NONE = 0,
-    DK_ACTION_LIST_MOVED = 1,  /**< list: the cursor moved */
-    DK_ACTION_LIST_PICKED = 2, /**< list: `arg0` the row */
-    DK_ACTION_LIST_BACK = 3,
-    DK_ACTION_LIST_ADJUSTED = 4, /**< list: `arg0` the signed amount */
-    DK_ACTION_LIST_CONSUMED = 5,
-    DK_ACTION_DIALOG_MOVED = 6, /**< dialog: `arg0` the entry */
-    DK_ACTION_DIALOG_STEPS =
+    DK_FOCUS_NO_ACTION = 0,
+    DK_FOCUS_LIST_MOVED = 1,  /**< list: the cursor moved */
+    DK_FOCUS_LIST_PICKED = 2, /**< list: `arg0` the row */
+    DK_FOCUS_LIST_BACK = 3,
+    DK_FOCUS_LIST_ADJUSTED = 4, /**< list: `arg0` the signed amount */
+    DK_FOCUS_LIST_CONSUMED = 5,
+    DK_FOCUS_DIALOG_MOVED = 6, /**< dialog: `arg0` the entry */
+    DK_FOCUS_DIALOG_STEPS =
         7, /**< dialog: `arg0` and `arg1` are steps (`DK_DIALOG_STEP(kind, value)`; 0 for none) */
-    DK_ACTION_DIALOG_SWALLOWED = 8,
-    DK_ACTION_TEXT_EDITED = 9,
-    DK_ACTION_TEXT_FINISHED = 10, /**< text: `arg0` 1 when the call is done */
-    DK_ACTION_TEXT_CANCELLED = 11,
-    DK_ACTION_TEXT_OPEN_PICKER = 12,
-    DK_ACTION_TEXT_IGNORED = 13,
-    DK_ACTION_PANEL_OPEN = 14, /**< panel: `arg0` 0 left, 1 right */
-    DK_ACTION_PANEL_BACK_TO_MAIN = 15,
-    DK_ACTION_PANEL_CLOSE = 16,
-    DK_ACTION_PANEL_IGNORED = 17,
-    DK_ACTION_TOGGLE_TOGGLE = 18, /**< toggle: `arg0` the track */
-    DK_ACTION_TOGGLE_PAGE_CHANGED = 19,
-    DK_ACTION_TOGGLE_CONSUMED = 20,
-    DK_ACTION_CELLS_CHANGED =
+    DK_FOCUS_DIALOG_SWALLOWED = 8,
+    DK_FOCUS_TEXT_EDITED = 9,
+    DK_FOCUS_TEXT_FINISHED = 10, /**< text: `arg0` 1 when the call is done */
+    DK_FOCUS_TEXT_CANCELLED = 11,
+    DK_FOCUS_TEXT_OPEN_PICKER = 12,
+    DK_FOCUS_TEXT_IGNORED = 13,
+    DK_FOCUS_PANEL_OPEN = 14, /**< panel: `arg0` 0 left, 1 right */
+    DK_FOCUS_PANEL_BACK_TO_MAIN = 15,
+    DK_FOCUS_PANEL_CLOSE = 16,
+    DK_FOCUS_PANEL_IGNORED = 17,
+    DK_FOCUS_TOGGLE_TOGGLE = 18, /**< toggle: `arg0` the track */
+    DK_FOCUS_TOGGLE_PAGE_CHANGED = 19,
+    DK_FOCUS_TOGGLE_CONSUMED = 20,
+    DK_FOCUS_CELLS_CHANGED =
         21, /**< cells: `arg0` the cell, `arg1` its new value (the module writes it, and may refuse) */
-    DK_ACTION_CELLS_PAGE_CHANGED = 22,
-    DK_ACTION_CELLS_PAGE_KEY = 23, /**< cells: `arg0` 1 next page, 2 peek start, 3 peek end */
-    DK_ACTION_CELLS_CONSUMED = 24,
+    DK_FOCUS_CELLS_PAGE_CHANGED = 22,
+    DK_FOCUS_CELLS_PAGE_KEY = 23, /**< cells: `arg0` 1 next page, 2 peek start, 3 peek end */
+    DK_FOCUS_CELLS_CONSUMED = 24,
+    DK_FOCUS_HELD =
+        25, /**< any kind: a repeat or the release of a press this component took, which its behaviour does not act on; nothing to do */
 } dk_focus_action;
 
-/** A dialog step in the word of `DK_ACTION_DIALOG_STEPS`: kind 1 close, 2 confirmed (value 0 or 1), 3 chosen (value the entry). */
+/** A dialog step in the word of `DK_FOCUS_DIALOG_STEPS`: kind 1 close, 2 confirmed (value 0 or 1), 3 chosen (value the entry). */
 #define DK_DIALOG_STEP(kind, value) ((int32_t)(((kind) << 16) | ((value) & 0xffff)))
 
 /** What `dk_focus_route` did with an event. */
@@ -133,18 +153,20 @@ typedef struct dk_route {
     int32_t arg1;           /**< the action's second value, else 0 */
 } dk_route;
 
-/** One chord a component acts on, as the Rust `Chord`: a key (`kind` DK_INPUT_KEY, `control` a `dk_key`; the page keys 0 to 5 are the device's `page` key group) or a turn
-    (`kind` DK_INPUT_ENCODER, `control` the encoder 0 to 7), and the flag bits that must be set and clear. The flag bits are the Rust `EventFlags` (down 1, func 2, double 4, repeat 8, tap 16, hold 32,
-    long hold 64): a release is a chord with `clear` = down. */
+/** One chord a component acts on, as the Rust `Chord`: a key (`kind` DK_INPUT_KEY, `control` a `dk_key`) or a turn (`kind` DK_INPUT_ENCODER, `control` the encoder 0 to 7), and the
+    flag bits that must be set and clear. With `group` 1 `control` names a key group (the page keys 0 to 5 are the device's `page` key group; a group of TRIG keys, encoder clicks or
+    data encoders) and not one key. The flag bits are the Rust `EventFlags` (down 1, func 2, double 4, repeat 8, tap 16, hold 32, long hold 64): a release is a chord with `clear` = down.
+    The lists pushed with `dk_ui_view_set_chords` are arrays of these. */
 typedef struct dk_chord {
     uint32_t kind;  /**< a `dk_input_kind` */
-    dk_key control; /**< a `dk_key` for a key; the encoder for a turn */
+    dk_key control; /**< a `dk_key` for a key (or the group's first key); the encoder for a turn */
+    uint32_t group; /**< 0 the exact key, 1 the key group of `control` */
     uint32_t set;   /**< flag bits that must be set */
     uint32_t clear; /**< flag bits that must be clear */
 } dk_chord;
 
-/** Make `focus` an empty focus: writes the size and version, zeroes the rest. Safe to repeat. Faults on a null pointer. */
-void dk_focus_init(dk_focus *focus);
+/** Make `focus` an empty focus for `view`: writes the size and version, zeroes the rest, keeps `view` and pushes the empty chord list. Safe to repeat. Faults on a null pointer. */
+void dk_focus_init(dk_focus *focus, dk_ui_view *view);
 
 /** Declare a list of `count` rows, `visible` on screen, item sensitivity `sens`. The first component added has the focus. Faults when the focus is full. Returns its id. */
 dk_component dk_focus_add_list(dk_focus *focus, uint32_t count, uint32_t visible, int32_t sens);
@@ -163,7 +185,7 @@ dk_component dk_focus_add_toggle(dk_focus *focus, uint32_t pages);
     `DK_FOCUS_NO_PAGE_KEY` leaves the parameter page keys to the view pool, which closes the page and passes them on. Faults when full or when `own_page_key` is above `DK_FOCUS_NO_PAGE_KEY`. */
 dk_component dk_focus_add_cells(dk_focus *focus, uint32_t own_page_key);
 
-/** Give `component` the focus. Faults when it is not one of the focus's. */
+/** Give `component` the focus (pushes its chords). Faults when it is not one of the focus's. */
 void dk_focus_set(dk_focus *focus, dk_component component);
 /** The focus to the next component, wrapping; returns the new holder. Faults when the focus is empty. */
 dk_component dk_focus_next(dk_focus *focus);
@@ -176,17 +198,13 @@ dk_component dk_focus_focused(const dk_focus *focus);
 void dk_focus_route(dk_focus *focus, const dk_input_event *event, const dk_cells *cells,
                     uint32_t seed, dk_route *out);
 
-/** Time passed (`elapsed_ms`, the difference of two clock readings): ends the value peek of a cells component once its turning has ended. */
-void dk_focus_tick(dk_focus *focus, uint32_t elapsed_ms);
+/** The block clock reading `dk_time_blocks()` (<dk/core/time.h>): the focus keeps the last reading and does the difference and the conversion itself, so no module does. The first
+    call only starts the clock; call it from the view's tick. Ends the value peek of a cells component once its turning has ended. */
+void dk_focus_tick(dk_focus *focus, uint32_t now_blocks);
 
-/** The cell the cells component shows its value for instead of its label, or -1 for none. */
-int32_t dk_focus_peeked_cell(const dk_focus *focus, dk_component component);
-/** The page of cells a cells component shows (0 for the first). */
-uint32_t dk_focus_cells_page(const dk_focus *focus, dk_component component);
-
-/** The number of chords of the focused component (0 for an empty focus). The scope seam reads them to leave those chords to the component. */
-uint32_t dk_focus_chord_count(const dk_focus *focus);
-/** Chord `index` (below `dk_focus_chord_count`) of the focused component into `out`. */
-void dk_focus_chord(const dk_focus *focus, uint32_t index, dk_chord *out);
+/** The cell the cells component shows its value for instead of its label, or -1 for none, for the `count` cells there are now (-1 when its cell is gone, even with no event since). */
+int32_t dk_focus_peeked_cell(const dk_focus *focus, dk_component component, uint32_t count);
+/** The page of cells a cells component shows (0 for the first), for the `count` cells there are now (pulled back when the cells shrank, even with no event since). */
+uint32_t dk_focus_cells_page(const dk_focus *focus, dk_component component, uint32_t count);
 
 #endif

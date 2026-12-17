@@ -3,11 +3,13 @@
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
+mod block_clock;
 mod cell_action;
 mod cell_page;
 mod cells;
 mod char_set;
 mod chord;
+mod chord_sink;
 #[cfg(test)]
 mod chord_walk;
 mod component;
@@ -37,23 +39,26 @@ mod toggle_action;
 mod track_toggle;
 mod turn_curve;
 mod turn_step;
+mod value_unit;
 
+pub use block_clock::BlockClock;
 pub use cell_action::CellAction;
 pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, PAGE_KEYS, VALUE_PEEK_MS};
 pub use cells::{Cell, CellKind, Cells, NoCells};
 pub use char_set::{char_step, BLANK, CHAR_SET_A};
 pub use chord::Chord;
-pub use component::{Component, FOCUS_TEXT};
+pub use chord_sink::ChordSink;
+pub use component::{Component, TextSlot, FOCUS_TEXT};
 pub use component_action::ComponentAction;
 pub use component_id::ComponentId;
-pub use control::Control;
+pub use control::{Control, KEY_SLOTS};
 pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
 #[cfg(target_pointer_width = "32")]
 pub use focus::FOCUS_WORDS;
-pub use focus::{Focus, FOCUS_CAPACITY};
+pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS};
 pub use focus_error::FocusError;
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
@@ -75,3 +80,4 @@ pub use toggle_action::ToggleAction;
 pub use track_toggle::{TrackToggle, CELLS_PER_PAGE};
 pub use turn_curve::TurnCurve;
 pub use turn_step::TurnStep;
+pub use value_unit::ValueUnit;

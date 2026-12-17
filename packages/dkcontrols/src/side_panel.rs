@@ -25,6 +25,7 @@ impl SidePanel {
     pub const CHORDS: &'static [Chord] = &[
         Chord::new(Control::Left, EventFlags::DOWN, EventFlags::REPEAT),
         Chord::new(Control::Right, EventFlags::DOWN, EventFlags::REPEAT),
+        Chord::new(Control::No, EventFlags::DOWN, 0),
         Chord::new(Control::No, EventFlags::TAP, 0),
     ];
 
@@ -60,6 +61,7 @@ impl SidePanel {
             {
                 PanelAction::Ignored
             }
+            (Control::No, _) if event.down() => PanelAction::Ignored,
             (Control::No, Active::Panel(_)) if event.tap() => self.leave(),
             (Control::No, Active::Main) if event.tap() => PanelAction::Close,
             _ => PanelAction::Unhandled,

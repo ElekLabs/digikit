@@ -1,5 +1,7 @@
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
+};
 use crate::{EventFlags, TurnCurve, TurnStep};
 
 const DOWN: u8 = EventFlags::DOWN;
@@ -86,10 +88,11 @@ fn left_and_right_adjust_by_one_or_half_the_sensitivity() {
 fn yes_push_and_no_act_on_the_tap_only() {
     let mut c = cursor(4, 4, 16);
     c.select(2);
-    assert_eq!(c.handle(&press(Control::Yes)), ListAction::Unhandled);
+    // the press is taken (its tap acts), and does nothing
+    assert_eq!(c.handle(&press(Control::Yes)), ListAction::Consumed);
     assert_eq!(c.handle(&tap(Control::Yes)), ListAction::Picked(2));
     assert_eq!(c.handle(&tap(Control::LevelPush)), ListAction::Picked(2));
-    assert_eq!(c.handle(&press(Control::No)), ListAction::Unhandled);
+    assert_eq!(c.handle(&press(Control::No)), ListAction::Consumed);
     assert_eq!(c.handle(&tap(Control::No)), ListAction::Back);
 }
 
@@ -229,5 +232,18 @@ fn a_jump_keeps_the_selection_visible() {
 fn the_chords_are_the_events_it_acts_on() {
     assert_chords(ListCursor::CHORDS, ROLES, |e| {
         cursor(5, 3, 16).handle(e) != ListAction::Unhandled
+    });
+}
+
+#[test]
+fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
+    assert_releases_have_their_press(ListCursor::CHORDS, ROLES, |e| {
+        cursor(5, 3, 16).handle(e) != ListAction::Unhandled
+    });
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+        !matches!(
+            cursor(5, 3, 16).handle(e),
+            ListAction::Unhandled | ListAction::Consumed
+        )
     });
 }

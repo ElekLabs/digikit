@@ -5,7 +5,6 @@ use crate::{
 
 /// Cells per page: the encoders A to D.
 pub const CELLS_PER_ENCODER_PAGE: usize = 4;
-const ENCODERS: usize = 8;
 /// The parameter page keys of a device (`Control::Page` 0 to 5).
 pub const PAGE_KEYS: u8 = 6;
 /// How long the value of the cell turned last stays shown once the turning ends: the turning-ended countdown of the knob motion (finding 201: 40 settle steps, 4 s).
@@ -23,7 +22,7 @@ pub const VALUE_PEEK_MS: u32 = 4000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellPage {
     page: usize,
-    motions: [KnobMotion; ENCODERS],
+    motions: [KnobMotion; CELLS_PER_ENCODER_PAGE],
     peek: Option<usize>,
     clock: SettleClock,
     keys: Option<(PagePeek, u8)>,
@@ -32,29 +31,18 @@ pub struct CellPage {
 impl CellPage {
     /// The chords this behaviour acts on (a test walks the key space against it). LEFT and RIGHT act only with more than one page of cells, a press and its release both (they travel together).
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Data(0), 0, 0),
+        Chord::group(Control::Data(0), 0, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
         Chord::new(Control::Left, 0, EventFlags::DOWN),
         Chord::new(Control::Right, 0, EventFlags::DOWN),
-    ];
-
-    /// The chords with the parameter page key of the page.
-    pub const CHORDS_WITH_PAGE_KEYS: &'static [Chord] = &[
-        Chord::new(Control::Data(0), 0, 0),
-        Chord::new(Control::Left, EventFlags::DOWN, 0),
-        Chord::new(Control::Right, EventFlags::DOWN, 0),
-        Chord::new(Control::Left, 0, EventFlags::DOWN),
-        Chord::new(Control::Right, 0, EventFlags::DOWN),
-        Chord::new(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
-        Chord::new(Control::Page(0), EventFlags::TAP, 0),
     ];
 
     /// A page of cells on page 0 that leaves the parameter page keys unhandled.
     pub const fn new() -> CellPage {
         CellPage {
             page: 0,
-            motions: [KnobMotion::new(); ENCODERS],
+            motions: [KnobMotion::new(); CELLS_PER_ENCODER_PAGE],
             peek: None,
             clock: SettleClock::new(),
             keys: None,
@@ -72,17 +60,26 @@ impl CellPage {
         Some(page)
     }
 
+    /// The chords of this page: [`CHORDS`](CellPage::CHORDS), and with [`with_page_keys`](CellPage::with_page_keys) also its own page key (the key itself, not the key group: the
+    /// other page keys are not the page's).
     pub fn chords(&self) -> &'static [Chord] {
-        if self.keys.is_some() {
-            Self::CHORDS_WITH_PAGE_KEYS
-        } else {
-            Self::CHORDS
+        match self.keys {
+            Some((_, own)) => WITH_PAGE_KEY
+                .get(usize::from(own))
+                .map_or(Self::CHORDS, |chords| &chords[..]),
+            None => Self::CHORDS,
         }
     }
 
-    /// The page of cells shown, 0 for the first.
-    pub const fn page(&self) -> usize {
-        self.page
+    /// The page of cells shown, 0 for the first, for `count` cells now: the page is pulled back when the cells shrank since the last event, so a draw never shows a page that is
+    /// gone.
+    pub const fn page(&self, count: usize) -> usize {
+        let last = Self::pages(count) - 1;
+        if self.page > last {
+            last
+        } else {
+            self.page
+        }
     }
 
     /// The pages `count` cells make (at least 1).
@@ -94,9 +91,12 @@ impl CellPage {
         }
     }
 
-    /// The cell that shows its value instead of its label, if any.
-    pub const fn peeked(&self) -> Option<usize> {
-        self.peek
+    /// The cell that shows its value instead of its label, if any, for `count` cells now (none when its cell is gone).
+    pub const fn peeked(&self, count: usize) -> Option<usize> {
+        match self.peek {
+            Some(cell) if cell < count => Some(cell),
+            _ => None,
+        }
     }
 
     /// The parameter page key peek of [`with_page_keys`](CellPage::with_page_keys): whether the all-values peek is on.
@@ -187,14 +187,51 @@ impl CellPage {
 
     fn page_key(&mut self, key: u8, event: &ControlEvent) -> CellAction {
         match &mut self.keys {
-            Some((peek, own)) => match peek.handle(key == *own, event) {
-                PeekAction::None => CellAction::Unhandled,
-                action => CellAction::PageKey(action),
-            },
+            Some((peek, own)) => {
+                let is_own = key == *own;
+                if !is_own {
+                    // another page key only disarms the cycle; it is the pool's (it repeats and ends a peek for itself)
+                    if event.first_press() {
+                        peek.handle(false, event);
+                    }
+                    return CellAction::Unhandled;
+                }
+                match peek.handle(is_own, event) {
+                    // the press of the own key arms the cycle and is the page's: its tap acts on the release (the contract of `Chord`)
+                    PeekAction::None if is_own && event.down() => CellAction::Consumed,
+                    PeekAction::None => CellAction::Unhandled,
+                    action => CellAction::PageKey(action),
+                }
+            }
             None => CellAction::Unhandled,
         }
     }
 }
+
+const fn page_key_chords(own: u8) -> [Chord; 7] {
+    [
+        Chord::group(Control::Data(0), 0, 0),
+        Chord::new(Control::Left, EventFlags::DOWN, 0),
+        Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, 0, EventFlags::DOWN),
+        Chord::new(Control::Right, 0, EventFlags::DOWN),
+        Chord::new(Control::Page(own), EventFlags::DOWN, 0),
+        Chord::new(Control::Page(own), EventFlags::TAP, 0),
+    ]
+}
+
+const fn page_key_table() -> [[Chord; 7]; PAGE_KEYS as usize] {
+    let mut table = [page_key_chords(0); PAGE_KEYS as usize];
+    let mut own = 1;
+    while own < PAGE_KEYS {
+        table[own as usize] = page_key_chords(own);
+        own += 1;
+    }
+    table
+}
+
+/// The chords of a page that handles its own page key, one list per key.
+static WITH_PAGE_KEY: [[Chord; 7]; PAGE_KEYS as usize] = page_key_table();
 
 impl Default for CellPage {
     fn default() -> CellPage {

@@ -1,12 +1,18 @@
-use crate::{Cells, Chord, Component, ComponentId, ControlEvent, FocusError, RouteResult};
+use crate::{
+    BlockClock, Cells, Chord, ChordSink, Component, ComponentAction, ComponentId, ControlEvent,
+    FocusError, RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
+};
 
-/// The places of one view's focus chain.
-pub const FOCUS_CAPACITY: usize = 8;
+/// The default places of one view's focus chain: a typical view has one or two components.
+pub const FOCUS_CAPACITY: usize = 4;
 
-/// The 32-bit words of the state the C `dk_focus` reserves (`DK_FOCUS_WORDS` in `<dk/ui/controls/focus.h>`): the size of [`Focus`] on a 32-bit target, where the module's
-/// state lives. A 64-bit host has wider fields; the provider's host test uses its own size.
+/// The default number of text fields of a focus.
+pub const FOCUS_TEXTS: usize = 1;
+
+/// The 32-bit words of the state the C `dk_focus` reserves (`DK_FOCUS_WORDS` in `<dk/ui/controls/focus.h>`): the size of the default [`Focus`] on a 32-bit target, where the
+/// module's state lives. A 64-bit host has wider fields; the provider's host test uses its own size.
 #[cfg(target_pointer_width = "32")]
-pub const FOCUS_WORDS: usize = 362;
+pub const FOCUS_WORDS: usize = 124;
 
 // A change to the size of `Focus` stops the build of every 32-bit target until the header and this number follow it.
 #[cfg(target_pointer_width = "32")]
@@ -14,40 +20,93 @@ const _: () = assert!(
     core::mem::size_of::<Focus>() == FOCUS_WORDS * 4 && core::mem::align_of::<Focus>() <= 4
 );
 
-/// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components and the focus; the module
-/// reads the state it needs through [`get`](Focus::get) and acts on the actions [`route`](Focus::route) returns. Fixed capacity, no allocation, no clock.
+/// The focus chain of one view (design-system.md "Focus"): the components the view declares, and which one has the focus. Owns the components, the focus, who took each held
+/// key, and the clock of its components; the module reads the state it needs through [`get`](Focus::get) and acts on the actions [`route`](Focus::route) returns. Fixed
+/// capacity (`N` components, `T` text fields), no allocation.
+///
+/// Push, not pull: every verb that changes which component has the focus pushes that component's [chords](Chord) to the [`ChordSink`] (the view pool's copy), so the pool
+/// decides on a press without asking back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Focus {
-    components: [Option<Component>; FOCUS_CAPACITY],
+pub struct Focus<const N: usize = FOCUS_CAPACITY, const T: usize = FOCUS_TEXTS> {
+    components: [Option<Component>; N],
+    texts: [Option<TextField<FOCUS_TEXT>>; T],
     len: usize,
     focused: usize,
+    /// Per held key: the component that took its press, as its index + 1 (0 for nobody).
+    held: [u8; KEY_SLOTS],
+    clock: BlockClock,
 }
 
-impl Focus {
-    pub const fn new() -> Focus {
-        Focus {
-            components: [None; FOCUS_CAPACITY],
+impl<const N: usize, const T: usize> Focus<N, T> {
+    /// An empty focus; pushes the empty chord list.
+    pub fn new(sink: &mut dyn ChordSink) -> Focus<N, T> {
+        let focus = Focus {
+            components: [None; N],
+            texts: [None; T],
             len: 0,
             focused: 0,
-        }
-    }
-
-    /// A focus of one component, which has the focus for good: the two-line setup of a view with one component.
-    pub const fn single(component: Component) -> Focus {
-        let mut focus = Focus::new();
-        focus.components[0] = Some(component);
-        focus.len = 1;
+            held: [0; KEY_SLOTS],
+            clock: BlockClock::new(),
+        };
+        focus.push(sink);
         focus
     }
 
-    /// Declare a component; the first one added has the focus. Fails with [`FocusError::Full`] and changes nothing when all places are taken.
-    pub fn add(&mut self, component: Component) -> Result<ComponentId, FocusError> {
-        if self.len == FOCUS_CAPACITY {
+    /// A focus of one component, which has the focus for good: the two-line setup of a view with one component. Fails only when `N` is 0.
+    pub fn single(
+        component: Component,
+        sink: &mut dyn ChordSink,
+    ) -> Result<Focus<N, T>, FocusError> {
+        let mut focus = Focus::new(sink);
+        focus.add(component, sink)?;
+        Ok(focus)
+    }
+
+    /// Declare a component; the first one added has the focus. Fails with [`FocusError::Full`] and changes nothing when all places are taken (or the component points at a
+    /// text field this focus does not have: use [`add_text`](Focus::add_text)).
+    pub fn add(
+        &mut self,
+        component: Component,
+        sink: &mut dyn ChordSink,
+    ) -> Result<ComponentId, FocusError> {
+        if self.len == N {
             return Err(FocusError::Full);
+        }
+        if let Component::Text(slot) = component {
+            if self.texts.get(usize::from(slot.0)).is_none_or(Option::is_none) {
+                return Err(FocusError::NoComponent);
+            }
         }
         self.components[self.len] = Some(component);
         self.len += 1;
+        if self.len == 1 {
+            self.push(sink);
+        }
         Ok(ComponentId((self.len - 1) as u8))
+    }
+
+    /// Declare a text component holding `field`. Fails with [`FocusError::Full`] and changes nothing when all places or all text fields are taken.
+    pub fn add_text(
+        &mut self,
+        field: TextField<FOCUS_TEXT>,
+        sink: &mut dyn ChordSink,
+    ) -> Result<ComponentId, FocusError> {
+        let slot = self
+            .texts
+            .iter()
+            .position(Option::is_none)
+            .ok_or(FocusError::Full)?;
+        if self.len == N {
+            return Err(FocusError::Full);
+        }
+        self.texts[slot] = Some(field);
+        match self.add(Component::Text(TextSlot(slot as u8)), sink) {
+            Ok(id) => Ok(id),
+            Err(error) => {
+                self.texts[slot] = None;
+                Err(error)
+            }
+        }
     }
 
     pub const fn len(&self) -> usize {
@@ -64,30 +123,37 @@ impl Focus {
     }
 
     /// Give `id` the focus.
-    pub fn set(&mut self, id: ComponentId) -> Result<(), FocusError> {
+    pub fn set(&mut self, id: ComponentId, sink: &mut dyn ChordSink) -> Result<(), FocusError> {
         if id.index() >= self.len {
             return Err(FocusError::NoComponent);
         }
         self.focused = id.index();
+        self.push(sink);
         Ok(())
     }
 
     /// The focus to the next component, wrapping to the first; the new holder.
-    pub fn focus_next(&mut self) -> Result<ComponentId, FocusError> {
-        self.step(1)
+    pub fn focus_next(&mut self, sink: &mut dyn ChordSink) -> Result<ComponentId, FocusError> {
+        self.step(1, sink)
     }
 
     /// The focus to the previous component, wrapping to the last.
-    pub fn focus_previous(&mut self) -> Result<ComponentId, FocusError> {
-        self.step(self.len.saturating_sub(1))
+    pub fn focus_previous(&mut self, sink: &mut dyn ChordSink) -> Result<ComponentId, FocusError> {
+        self.step(self.len.saturating_sub(1), sink)
     }
 
-    fn step(&mut self, by: usize) -> Result<ComponentId, FocusError> {
+    fn step(&mut self, by: usize, sink: &mut dyn ChordSink) -> Result<ComponentId, FocusError> {
         if self.len == 0 {
             return Err(FocusError::NoComponent);
         }
         self.focused = (self.focused + by) % self.len;
+        self.push(sink);
         Ok(ComponentId(self.focused as u8))
+    }
+
+    /// The one place the chords of the focused component go out.
+    fn push(&self, sink: &mut dyn ChordSink) {
+        sink.set_chords(self.focused_chords(), self.focused_modal());
     }
 
     pub fn get(&self, id: ComponentId) -> Option<&Component> {
@@ -98,40 +164,96 @@ impl Focus {
         self.components.get_mut(id.index())?.as_mut()
     }
 
-    /// Step 1 of the routing order: the focused component's behaviour takes the event or leaves it. `seed` feeds a text component's random name; `cells` is what a
-    /// cell component reads (use [`NoCells`](crate::NoCells) when there is none).
+    /// The field of a text component.
+    pub fn text(&self, id: ComponentId) -> Option<&TextField<FOCUS_TEXT>> {
+        match self.get(id)? {
+            Component::Text(slot) => self.texts.get(usize::from(slot.0))?.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn text_mut(&mut self, id: ComponentId) -> Option<&mut TextField<FOCUS_TEXT>> {
+        match self.components.get(id.index())?.as_ref()? {
+            Component::Text(slot) => self.texts.get_mut(usize::from(slot.0))?.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// Step 1 of the routing order: a component's behaviour takes the event or leaves it. `seed` feeds a text component's random name; `cells` is what a cell component reads
+    /// (use [`NoCells`](crate::NoCells) when there is none).
+    ///
+    /// - A turn, and the first press of a key, go to the focused component. A press nobody takes is unhandled.
+    /// - The repeats and the release of a key go to the component that took its press, even if the focus moved meanwhile (a release the behaviour does not act on is
+    ///   [`ComponentAction::Held`]). A release whose press nobody took is unhandled, whoever has the focus now.
     pub fn route(&mut self, event: &ControlEvent, seed: u32, cells: &dyn Cells) -> RouteResult {
-        let id = match self.focused() {
-            Some(id) => id,
-            None => return RouteResult::Unhandled,
+        let Some(slot) = event.control().key_slot() else {
+            return self.offer(self.focused(), event, seed, cells);
+        };
+        if event.first_press() {
+            let result = self.offer(self.focused(), event, seed, cells);
+            self.held[slot] = match result {
+                RouteResult::HandledBy(id, _) => id.0 + 1,
+                RouteResult::Unhandled => 0,
+            };
+            return result;
+        }
+        let holder = self.held[slot];
+        if !event.down() {
+            self.held[slot] = 0;
+        }
+        match holder {
+            0 => RouteResult::Unhandled,
+            held => match self.offer(Some(ComponentId(held - 1)), event, seed, cells) {
+                RouteResult::Unhandled => {
+                    RouteResult::HandledBy(ComponentId(held - 1), ComponentAction::Held)
+                }
+                taken => taken,
+            },
+        }
+    }
+
+    fn offer(
+        &mut self,
+        id: Option<ComponentId>,
+        event: &ControlEvent,
+        seed: u32,
+        cells: &dyn Cells,
+    ) -> RouteResult {
+        let Some(id) = id else {
+            return RouteResult::Unhandled;
         };
         let taken = self
-            .get_mut(id)
-            .and_then(|component| component.route(event, seed, cells));
+            .components
+            .get_mut(id.index())
+            .and_then(Option::as_mut)
+            .and_then(|component| component.route(event, seed, cells, &mut self.texts));
         match taken {
             Some(action) => RouteResult::HandledBy(id, action),
             None => RouteResult::Unhandled,
         }
     }
 
-    /// The chords of the focused component, for the shortcut scope seam (empty with no component).
+    /// The chords of the focused component (empty with no component): what [`ChordSink`] gets.
     pub fn focused_chords(&self) -> &'static [Chord] {
         self.focused()
             .and_then(|id| self.get(id))
             .map_or(&[], Component::chords)
     }
 
-    /// `elapsed_ms` passed since the last call: time reaches every component here, the focused or not.
-    pub fn tick(&mut self, elapsed_ms: u32) {
+    /// Whether the focused component is modal.
+    pub fn focused_modal(&self) -> bool {
+        self.focused()
+            .and_then(|id| self.get(id))
+            .is_some_and(Component::modal)
+    }
+
+    /// The reading `now_blocks` of the block clock (`dk_time_blocks`): the time passed since the last call reaches every component here, the focused or not. The first call
+    /// only starts the clock.
+    pub fn tick(&mut self, now_blocks: u32) {
+        let elapsed_ms = self.clock.advance(now_blocks);
         for component in self.components.iter_mut().flatten() {
             component.tick(elapsed_ms);
         }
-    }
-}
-
-impl Default for Focus {
-    fn default() -> Focus {
-        Focus::new()
     }
 }
 

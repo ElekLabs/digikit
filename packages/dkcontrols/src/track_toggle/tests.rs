@@ -1,5 +1,7 @@
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, ROLES,
+};
 
 const DOWN: u8 = EventFlags::DOWN;
 
@@ -72,5 +74,15 @@ fn a_screen_of_no_pages_has_one() {
 fn the_chords_are_the_events_it_acts_on() {
     assert_chords(TrackToggle::CHORDS, ROLES, |e| {
         TrackToggle::new(2).handle(e) != ToggleAction::Unhandled
+    });
+}
+
+#[test]
+fn a_release_without_tap_is_no_tap() {
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+        !matches!(
+            TrackToggle::new(2).handle(e),
+            ToggleAction::Unhandled | ToggleAction::Consumed
+        )
     });
 }

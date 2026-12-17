@@ -25,10 +25,13 @@ impl ListCursor {
         Chord::new(Control::Down, EventFlags::DOWN, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Yes, EventFlags::DOWN, 0),
         Chord::new(Control::Yes, EventFlags::TAP, 0),
+        Chord::new(Control::LevelPush, EventFlags::DOWN, 0),
         Chord::new(Control::LevelPush, EventFlags::TAP, 0),
+        Chord::new(Control::No, EventFlags::DOWN, 0),
         Chord::new(Control::No, EventFlags::TAP, 0),
-        Chord::new(Control::EncoderClick(0), 0, 0),
+        Chord::group(Control::EncoderClick(0), 0, 0),
         Chord::new(Control::Level, 0, 0),
     ];
 
@@ -128,9 +131,14 @@ impl ListCursor {
                     amount
                 })
             }
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            Control::Yes | Control::LevelPush if event.down() && self.count > 0 => {
+                ListAction::Consumed
+            }
             Control::Yes | Control::LevelPush if event.tap() && self.count > 0 => {
                 ListAction::Picked(self.selected)
             }
+            Control::No if event.down() => ListAction::Consumed,
             Control::No if event.tap() => ListAction::Back,
             Control::EncoderClick(_) => ListAction::Consumed,
             Control::Level => {

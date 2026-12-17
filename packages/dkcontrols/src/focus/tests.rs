@@ -1,11 +1,33 @@
+extern crate std;
 use super::*;
 use crate::{
     CellPage, ComponentAction, Control, DialogAction, DialogResult, DialogStep, EventFlags,
-    ListAction, ListCursor, NoCells, SidePanel, TurnCurve,
+    ListAction, ListCursor, NoCells, SidePanel, TextAction, TurnCurve,
 };
+use std::vec::Vec;
+
+/// Records every push, so a test sees each one.
+#[derive(Default)]
+struct Sink(Vec<(&'static [Chord], bool)>);
+
+impl ChordSink for Sink {
+    fn set_chords(&mut self, chords: &'static [Chord], modal: bool) {
+        self.0.push((chords, modal));
+    }
+}
+
+impl Sink {
+    fn last(&self) -> (&'static [Chord], bool) {
+        *self.0.last().unwrap()
+    }
+}
 
 fn tap(control: Control) -> ControlEvent {
     ControlEvent::key(control, EventFlags::from_bits(EventFlags::TAP))
+}
+
+fn release(control: Control) -> ControlEvent {
+    ControlEvent::key(control, EventFlags::from_bits(0))
 }
 
 fn press(control: Control) -> ControlEvent {
@@ -20,9 +42,13 @@ fn route(focus: &mut Focus, event: &ControlEvent) -> RouteResult {
     focus.route(event, 0, &NoCells)
 }
 
+fn single(component: Component) -> Focus {
+    Focus::single(component, &mut Sink::default()).unwrap()
+}
+
 #[test]
 fn the_focused_component_takes_what_its_behaviour_handles() {
-    let mut focus = Focus::single(list());
+    let mut focus = single(list());
     let id = focus.focused().unwrap();
     assert_eq!(
         route(&mut focus, &press(Control::Down)),
@@ -36,7 +62,7 @@ fn the_focused_component_takes_what_its_behaviour_handles() {
 
 #[test]
 fn what_the_behaviour_leaves_falls_through_and_changes_nothing() {
-    let mut focus = Focus::single(list());
+    let mut focus = single(list());
     let before = focus;
     assert_eq!(
         route(&mut focus, &press(Control::Trig(3))),
@@ -47,12 +73,13 @@ fn what_the_behaviour_leaves_falls_through_and_changes_nothing() {
 
 #[test]
 fn a_swallowing_dialog_is_handled_so_the_chain_stops_there() {
-    let mut focus = Focus::single(Component::Dialog(DialogResult::confirm(false)));
+    let mut focus = single(Component::Dialog(DialogResult::confirm(false)));
     let id = focus.focused().unwrap();
     assert_eq!(
         route(&mut focus, &press(Control::Up)),
         RouteResult::HandledBy(id, ComponentAction::Dialog(DialogAction::Swallowed))
     );
+    route(&mut focus, &press(Control::Yes));
     assert_eq!(
         route(&mut focus, &tap(Control::Yes)),
         RouteResult::HandledBy(
@@ -67,89 +94,140 @@ fn a_swallowing_dialog_is_handled_so_the_chain_stops_there() {
 
 #[test]
 fn only_the_focused_component_sees_the_event() {
-    let mut focus = Focus::new();
-    let a = focus.add(list()).unwrap();
-    let b = focus.add(list()).unwrap();
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let a = focus.add(list(), &mut sink).unwrap();
+    let b = focus.add(list(), &mut sink).unwrap();
     route(&mut focus, &press(Control::Down));
     assert!(matches!(focus.get(a), Some(Component::List(l)) if l.selected() == 1));
     assert!(matches!(focus.get(b), Some(Component::List(l)) if l.selected() == 0));
-    focus.set(b).unwrap();
+    focus.set(b, &mut sink).unwrap();
     route(&mut focus, &press(Control::Down));
     assert!(matches!(focus.get(b), Some(Component::List(l)) if l.selected() == 1));
 }
 
 #[test]
 fn the_first_added_has_the_focus_and_next_and_previous_wrap() {
-    let mut focus = Focus::new();
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
     assert_eq!(focus.focused(), None);
-    let a = focus.add(list()).unwrap();
+    let a = focus.add(list(), &mut sink).unwrap();
     let b = focus
-        .add(Component::Panel(SidePanel::new(true, true)))
+        .add(Component::Panel(SidePanel::new(true, true)), &mut sink)
         .unwrap();
-    let c = focus.add(list()).unwrap();
+    let c = focus.add(list(), &mut sink).unwrap();
     assert_eq!(focus.focused(), Some(a));
-    assert_eq!(focus.focus_next(), Ok(b));
-    assert_eq!(focus.focus_next(), Ok(c));
-    assert_eq!(focus.focus_next(), Ok(a));
-    assert_eq!(focus.focus_previous(), Ok(c));
+    assert_eq!(focus.focus_next(&mut sink), Ok(b));
+    assert_eq!(focus.focus_next(&mut sink), Ok(c));
+    assert_eq!(focus.focus_next(&mut sink), Ok(a));
+    assert_eq!(focus.focus_previous(&mut sink), Ok(c));
 }
 
 #[test]
 fn an_empty_focus_routes_nothing_and_refuses_moves() {
-    let mut focus = Focus::new();
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
     assert_eq!(
         route(&mut focus, &press(Control::Down)),
         RouteResult::Unhandled
     );
-    assert_eq!(focus.focus_next(), Err(FocusError::NoComponent));
-    assert_eq!(focus.focus_previous(), Err(FocusError::NoComponent));
+    assert_eq!(focus.focus_next(&mut sink), Err(FocusError::NoComponent));
+    assert_eq!(
+        focus.focus_previous(&mut sink),
+        Err(FocusError::NoComponent)
+    );
     assert!(focus.focused_chords().is_empty());
 }
 
 #[test]
 fn set_to_a_missing_component_fails_and_keeps_the_focus() {
-    let mut focus = Focus::single(list());
-    let other = focus.add(list()).unwrap();
-    focus.set(other).unwrap();
-    assert_eq!(focus.set(ComponentId(5)), Err(FocusError::NoComponent));
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::single(list(), &mut sink).unwrap();
+    let other = focus.add(list(), &mut sink).unwrap();
+    focus.set(other, &mut sink).unwrap();
+    let pushes = sink.0.len();
+    assert_eq!(
+        focus.set(ComponentId(5), &mut sink),
+        Err(FocusError::NoComponent)
+    );
     assert_eq!(focus.focused(), Some(other));
+    assert_eq!(sink.0.len(), pushes, "a refusal pushes nothing");
 }
 
 #[test]
-fn chords_follow_the_focus() {
-    let mut focus = Focus::new();
-    focus.add(list()).unwrap();
+fn every_focus_change_pushes_the_chords_of_the_new_holder_and_so_does_init() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    assert_eq!(sink.last(), (&[][..], false));
+    focus.add(list(), &mut sink).unwrap();
+    assert_eq!(sink.last(), (ListCursor::CHORDS, false));
     focus
-        .add(Component::Dialog(DialogResult::confirm(false)))
+        .add(Component::Dialog(DialogResult::confirm(false)), &mut sink)
         .unwrap();
-    assert_eq!(focus.focused_chords(), ListCursor::CHORDS);
-    focus.focus_next().unwrap();
-    assert_eq!(focus.focused_chords(), DialogResult::CONFIRM_CHORDS);
+    // the focus did not change: nothing new to push
+    assert_eq!(sink.0.len(), 2);
+    focus.focus_next(&mut sink).unwrap();
+    assert_eq!(sink.last(), (DialogResult::CONFIRM_CHORDS, true));
+    focus.focus_previous(&mut sink).unwrap();
+    assert_eq!(sink.last(), (ListCursor::CHORDS, false));
+    focus.set(ComponentId(1), &mut sink).unwrap();
+    assert_eq!(sink.last(), (DialogResult::CONFIRM_CHORDS, true));
+    assert_eq!(sink.0.len(), 5);
 }
 
 #[test]
-fn a_choice_dialog_reports_the_chords_of_its_direction() {
-    let vertical = Focus::single(Component::Dialog(DialogResult::choice(3, true)));
-    let horizontal = Focus::single(Component::Dialog(DialogResult::choice(3, false)));
-    assert_eq!(
-        vertical.focused_chords(),
-        DialogResult::VERTICAL_CHOICE_CHORDS
-    );
-    assert_eq!(
-        horizontal.focused_chords(),
-        DialogResult::HORIZONTAL_CHOICE_CHORDS
-    );
+fn a_choice_dialog_pushes_the_chords_of_its_direction_and_is_modal() {
+    let mut sink = Sink::default();
+    Focus::<4, 1>::single(Component::Dialog(DialogResult::choice(3, true)), &mut sink).unwrap();
+    assert_eq!(sink.last(), (DialogResult::VERTICAL_CHOICE_CHORDS, true));
+    Focus::<4, 1>::single(Component::Dialog(DialogResult::choice(3, false)), &mut sink).unwrap();
+    assert_eq!(sink.last(), (DialogResult::HORIZONTAL_CHOICE_CHORDS, true));
 }
 
 #[test]
 fn a_full_focus_refuses_loudly_and_keeps_what_it_has() {
-    let mut focus = Focus::new();
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
     for _ in 0..FOCUS_CAPACITY {
-        focus.add(list()).unwrap();
+        focus.add(list(), &mut sink).unwrap();
     }
     let before = focus;
-    assert_eq!(focus.add(list()), Err(FocusError::Full));
+    let pushes = sink.0.len();
+    assert_eq!(focus.add(list(), &mut sink), Err(FocusError::Full));
     assert_eq!(focus, before);
+    assert_eq!(sink.0.len(), pushes);
+}
+
+#[test]
+fn the_capacity_is_a_parameter() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<1, 0>::new(&mut sink);
+    focus.add(list(), &mut sink).unwrap();
+    assert_eq!(focus.add(list(), &mut sink), Err(FocusError::Full));
+}
+
+#[test]
+fn a_text_field_lives_beside_the_components_and_a_second_one_needs_room() {
+    use crate::TextField;
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let id = focus
+        .add_text(TextField::new(b"AB", false), &mut sink)
+        .unwrap();
+    assert_eq!(focus.text(id).unwrap().text(), b"AB");
+    assert_eq!(sink.last(), (TextField::<FOCUS_TEXT>::CHORDS, false));
+    let before = focus;
+    assert_eq!(
+        focus.add_text(TextField::new(b"C", false), &mut sink),
+        Err(FocusError::Full)
+    );
+    assert_eq!(focus, before);
+    route(&mut focus, &press(Control::Up));
+    assert_eq!(focus.text(id).unwrap().text(), b"BB");
+    assert_eq!(
+        route(&mut focus, &press(Control::Yes)),
+        RouteResult::HandledBy(id, ComponentAction::Text(TextAction::Ignored))
+    );
 }
 
 #[test]
@@ -168,32 +246,122 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
             }
         }
     }
-    let mut focus = Focus::new();
-    let page = focus.add(Component::Cells(CellPage::new())).unwrap();
-    focus.add(list()).unwrap();
-    for _ in 0..8 {
-        focus.route(
-            &ControlEvent::turn(Control::Data(0), 1, false, false),
-            0,
-            &One,
-        );
-        focus.route(
-            &ControlEvent::turn(Control::Data(0), -1, false, false),
-            0,
-            &One,
-        );
-    }
-    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked() == Some(0)));
-    focus.focus_next().unwrap();
-    focus.tick(crate::VALUE_PEEK_MS);
-    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked().is_none()));
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let page = focus
+        .add(Component::Cells(CellPage::new()), &mut sink)
+        .unwrap();
+    focus.add(list(), &mut sink).unwrap();
+    focus.route(
+        &ControlEvent::turn(Control::Data(0), 1, false, false),
+        0,
+        &One,
+    );
+    focus.tick(1000);
+    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(1) == Some(0)));
+    focus.focus_next(&mut sink).unwrap();
+    // 4 s of the block clock (1500 blocks a second) after the turn
+    focus.tick(1000 + 4 * 1500);
+    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(1).is_none()));
 }
 
 #[test]
 fn a_single_cell_page_is_two_lines() {
-    let mut focus = Focus::single(Component::Cells(CellPage::new()));
+    let mut focus = single(Component::Cells(CellPage::new()));
+    assert_eq!(
+        route(&mut focus, &press(Control::Yes)),
+        RouteResult::Unhandled
+    );
+}
+
+/// Two lists; the first took the press of YES, then the focus moved to the second.
+fn held_by_the_first() -> (Focus, Sink, ComponentId, ComponentId) {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    let a = focus.add(list(), &mut sink).unwrap();
+    let b = focus.add(list(), &mut sink).unwrap();
+    assert_eq!(
+        route(&mut focus, &press(Control::Yes)),
+        RouteResult::HandledBy(a, ComponentAction::List(ListAction::Consumed))
+    );
+    focus.set(b, &mut sink).unwrap();
+    (focus, sink, a, b)
+}
+
+#[test]
+fn a_release_goes_to_the_component_that_took_the_press_even_if_the_focus_moved() {
+    let (mut focus, _, a, _) = held_by_the_first();
+    assert_eq!(
+        route(&mut focus, &tap(Control::Yes)),
+        RouteResult::HandledBy(a, ComponentAction::List(ListAction::Picked(0)))
+    );
+}
+
+#[test]
+fn a_release_is_routed_once() {
+    let (mut focus, _, _, _) = held_by_the_first();
+    route(&mut focus, &tap(Control::Yes));
     assert_eq!(
         route(&mut focus, &tap(Control::Yes)),
         RouteResult::Unhandled
     );
+}
+
+#[test]
+fn a_release_whose_press_nobody_took_is_unhandled_whoever_has_the_focus() {
+    let mut focus = single(list());
+    assert_eq!(
+        route(&mut focus, &tap(Control::Yes)),
+        RouteResult::Unhandled
+    );
+    // a press nobody took (TRIG is not the list's) leaves nothing to release
+    route(&mut focus, &press(Control::Trig(1)));
+    assert_eq!(
+        route(&mut focus, &release(Control::Trig(1))),
+        RouteResult::Unhandled
+    );
+}
+
+#[test]
+fn a_release_the_behaviour_does_not_act_on_is_held_by_its_component_and_the_key_is_free_after() {
+    let (mut focus, _, a, _) = held_by_the_first();
+    // synthesized: no TAP
+    assert_eq!(
+        route(&mut focus, &release(Control::Yes)),
+        RouteResult::HandledBy(a, ComponentAction::Held)
+    );
+    assert_eq!(
+        route(&mut focus, &release(Control::Yes)),
+        RouteResult::Unhandled
+    );
+}
+
+#[test]
+fn a_new_press_takes_over_a_lost_release() {
+    let (mut focus, _, _, b) = held_by_the_first();
+    assert_eq!(
+        route(&mut focus, &press(Control::Yes)),
+        RouteResult::HandledBy(b, ComponentAction::List(ListAction::Consumed))
+    );
+    assert!(matches!(
+        route(&mut focus, &tap(Control::Yes)),
+        RouteResult::HandledBy(id, _) if id == b
+    ));
+}
+
+#[test]
+fn a_turn_goes_to_the_focused_component_with_no_press() {
+    let mut sink = Sink::default();
+    let mut focus = Focus::<4, 1>::new(&mut sink);
+    focus.add(list(), &mut sink).unwrap();
+    let b = focus.add(list(), &mut sink).unwrap();
+    focus.set(b, &mut sink).unwrap();
+    assert!(matches!(
+        focus.route(
+            &ControlEvent::turn(Control::Level, 12, false, false),
+            0,
+            &NoCells
+        ),
+        RouteResult::HandledBy(id, _) if id == b
+    ));
 }

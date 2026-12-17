@@ -1,4 +1,4 @@
-use crate::TurnStep;
+use crate::{TurnStep, ValueUnit};
 
 /// The rule from encoder counts to the step of a value, the stock row config of one class and the multipliers of one row template: a normal and a coarse
 /// [`TurnStep`], the lockout switch and the factor the counts of an event are multiplied by. One curve is resolved for a row once, when the row is registered.
@@ -10,6 +10,8 @@ pub struct TurnCurve {
     multiplier: i32,
     coarse_multiplier: i32,
     word_scale: i32,
+    dead_zone: bool,
+    unit: ValueUnit,
 }
 
 impl TurnCurve {
@@ -28,7 +30,17 @@ impl TurnCurve {
             multiplier,
             coarse_multiplier,
             word_scale: 1,
+            dead_zone: true,
+            unit: ValueUnit::Words,
         }
+    }
+
+    /// A digikit feel: whole integers, and no dead zone at rest (a resting knob answers its first detent: with a small range, or a two-state switch, the stock dead zone reads as
+    /// a dead knob).
+    const fn digikit(mut self) -> TurnCurve {
+        self.dead_zone = false;
+        self.unit = ValueUnit::Integer;
+        self
     }
 
     /// The module words one output unit of the stock row is worth. The stock filter's output is in the units of the stock row's value (`TurnStep::x256` scales it to a word where the
@@ -54,12 +66,28 @@ impl TurnCurve {
             1,
             1,
         )
+        .digikit()
     }
 
     /// The feel of a choice: one step per `counts` counts (the stepper classes of finding 201 use several), clamped, no ratchet, the same pushed (a digikit default **[O]**).
     pub const fn choice(counts: i32) -> TurnCurve {
         let part = TurnStep::new(0, counts, 1, false);
-        TurnCurve::new(true, part, part, 1, 1)
+        TurnCurve::new(true, part, part, 1, 1).digikit()
+    }
+
+    /// The feel of a two-state switch: one detent right is on, one left is off (`choice(1)`).
+    pub const fn switch() -> TurnCurve {
+        TurnCurve::choice(1)
+    }
+
+    /// Whether a knob at rest swallows its first counts (the stock bucket). The digikit feels turn it off.
+    pub const fn dead_zone(&self) -> bool {
+        self.dead_zone
+    }
+
+    /// The unit of the values this curve steps: the range, the value and the step of a cell are all in it.
+    pub const fn unit(&self) -> ValueUnit {
+        self.unit
     }
 
     pub const fn nolock(&self) -> bool {

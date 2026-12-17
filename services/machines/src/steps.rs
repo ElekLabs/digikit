@@ -60,7 +60,7 @@ impl Steps {
         Some(
             self.motions
                 .get_mut(k)?
-                .turn(curve, counts, coarse, value, min, max),
+                .turn(curve, counts, coarse, value as i16 as i32, min, max), // a stock row holds a signed halfword
         )
     }
 

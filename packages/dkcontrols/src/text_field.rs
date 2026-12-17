@@ -27,9 +27,11 @@ impl<const N: usize> TextField<N> {
         Chord::new(Control::Down, EventFlags::DOWN, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Yes, EventFlags::DOWN, 0),
         Chord::new(Control::Yes, EventFlags::TAP, 0),
-        Chord::new(Control::No, EventFlags::DOWN | EventFlags::FUNC, 0),
+        Chord::new(Control::No, EventFlags::DOWN, 0),
         Chord::new(Control::No, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::Settings, EventFlags::DOWN, EventFlags::FUNC),
         Chord::new(Control::Settings, EventFlags::TAP, EventFlags::FUNC),
         Chord::new(Control::Func, EventFlags::DOWN, EventFlags::REPEAT),
     ];
@@ -116,6 +118,8 @@ impl<const N: usize> TextField<N> {
                 self.cursor = (self.cursor + 1).min(self.max_cursor());
                 TextAction::Edited
             }
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            Control::Yes if event.down() => TextAction::Ignored,
             Control::Yes if event.tap() && func => {
                 self.text.copy_within(self.cursor..N - 1, self.cursor + 1);
                 self.text[self.cursor] = BLANK;
@@ -137,7 +141,9 @@ impl<const N: usize> TextField<N> {
                 }
                 TextAction::Edited
             }
+            Control::No if event.down() => TextAction::Ignored,
             Control::No if event.tap() && !func => TextAction::Cancelled,
+            Control::Settings if event.down() && !func => TextAction::Ignored,
             Control::Settings if event.tap() && !func => {
                 self.random_name(seed);
                 TextAction::Edited

@@ -7,12 +7,18 @@ use crate::{
 /// The most characters of a text component.
 pub const FOCUS_TEXT: usize = 24;
 
+/// The place of a text component's field among the texts of its [`Focus`](crate::Focus). The field is not in the component, so the slot of every component stays small; only
+/// [`Focus::add_text`](crate::Focus::add_text) makes one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextSlot(pub(crate) u8);
+
 /// One focusable component of a view: one of the behaviours, owned by the [`Focus`](crate::Focus) it was added to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Component {
     List(ListCursor),
     Dialog(DialogResult),
-    Text(TextField<FOCUS_TEXT>),
+    /// A text field, kept by its focus ([`Focus::text`](crate::Focus::text)).
+    Text(TextSlot),
     Panel(SidePanel),
     Toggle(TrackToggle),
     Cells(CellPage),
@@ -31,12 +37,18 @@ impl Component {
         }
     }
 
-    /// Apply one event: `None` when the component does not take it.
+    /// Modal: while this component has the focus, no view or global shortcut fires (a confirm or choice window).
+    pub fn modal(&self) -> bool {
+        matches!(self, Component::Dialog(_))
+    }
+
+    /// Apply one event: `None` when the component does not take it. `texts` are the text fields of the focus.
     pub(crate) fn route(
         &mut self,
         event: &ControlEvent,
         seed: u32,
         cells: &dyn Cells,
+        texts: &mut [Option<TextField<FOCUS_TEXT>>],
     ) -> Option<ComponentAction> {
         match self {
             Component::List(c) => taken(
@@ -49,11 +61,14 @@ impl Component {
                 DialogAction::Unhandled,
                 ComponentAction::Dialog,
             ),
-            Component::Text(c) => taken(
-                c.handle(event, seed),
-                TextAction::Unhandled,
-                ComponentAction::Text,
-            ),
+            Component::Text(slot) => {
+                let field = texts.get_mut(usize::from(slot.0))?.as_mut()?;
+                taken(
+                    field.handle(event, seed),
+                    TextAction::Unhandled,
+                    ComponentAction::Text,
+                )
+            }
             Component::Panel(c) => taken(
                 c.handle(event),
                 PanelAction::Unhandled,

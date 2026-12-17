@@ -304,8 +304,9 @@ fn no_counts_and_a_part_step_leave_the_word_as_it_is() {
     r.value = 0x0180;
     assert_eq!(r.turn(3), 256);
     assert_eq!(r.value, 0x0280);
-    // a negative halfword keeps its sign
-    assert_eq!(k.turn(&B, 0, false, 0xfe00, -5 << 8, 5 << 8), -0x0200);
+    // the value is a whole i32: it is not cut to a halfword
+    assert_eq!(k.turn(&B, 0, false, -0x0200, -5 << 8, 5 << 8), -0x0200);
+    assert_eq!(k.turn(&B, 0, false, 100_000, 0, 200_000), 100_000);
 }
 
 #[test]
@@ -334,4 +335,12 @@ fn settle_is_false_at_rest() {
 fn the_placeholder_steps_a_unit_a_count_once_the_dead_zone_is_past() {
     let mut r = Rig::new(TurnCurve::placeholder()).open(8);
     assert_eq!(r.run(&[1, -1, 3]), [256, -256, 3 * 256]);
+}
+
+#[test]
+fn a_digikit_feel_steps_from_rest_and_a_stock_feel_still_swallows() {
+    let mut detent = KnobMotion::new();
+    assert_eq!(detent.turn(&TurnCurve::detent(), 1, false, 3, 0, 16), 4);
+    let mut stock = KnobMotion::new();
+    assert_eq!(stock.turn(&TurnCurve::placeholder(), 1, false, 3, 0, 4096), 3);
 }

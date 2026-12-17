@@ -18,7 +18,7 @@ pub struct TrackToggle {
 impl TrackToggle {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Trig(0), EventFlags::DOWN, EventFlags::REPEAT),
+        Chord::group(Control::Trig(0), EventFlags::DOWN, EventFlags::REPEAT),
         Chord::new(Control::Up, EventFlags::DOWN, 0),
         Chord::new(Control::Down, EventFlags::DOWN, 0),
     ];
