@@ -95,7 +95,7 @@ static dk_slot_state sample_visual(int ready, int status)
                                         : DK_SLOT_LOADING;
 }
 
-/* The overlay canvas holds the stock knob grid (finding 203 section 7): cell k is a box of `dk_layout_knob_grid`, the first one column left of the canvas. The glyphs this page
+/* The overlay canvas holds the stock knob grid (finding 203 section 7): cell k is a box of `dk_layout_grid` over `dk_knob_grid`, the first one column left of the canvas. The glyphs this page
    replaces sit in their stock sprite places inside those boxes (measured, in columns and rows from the cell's box), and the rows they clear are the sprite rows of a cell. */
 enum {
     GRID_LEFT = -1, /* the grid's first column, from the canvas's left */
@@ -143,7 +143,8 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
     dk_sub_canvas grid = dk_layout_inset(c, GRID_LEFT, 0, 0, 0);
     dk_sub_canvas cell[CELL_SLOT + 1];
-    dk_layout_knob_grid(&grid.canvas, 0, CELL_SLOT + 1, cell);
+    const dk_grid knobs = dk_knob_grid(0);
+    dk_layout_grid(&grid.canvas, &knobs, CELL_SLOT + 1, cell);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
     clear_cell(&grid.canvas, &cell[0], TUNE_CLEAR_X, TUNE_CLEAR_W);

@@ -25,7 +25,41 @@ static inline uint32_t dk_text_append(char *out, uint32_t n, uint32_t cap, const
 }
 
 /**
- * Cuts `out` by whole characters until it is no wider than `max_px`, measured with the canvas. A canvas without `text_width` cuts nothing; a room under 1 pixel cuts all.
+ * The width of `text` in `font` on `c`: by `text_width_in`, or for the small font by `text_width` of a canvas that has no `text_width_in`; 0 when the canvas cannot measure.
+ * @param c the canvas that measures
+ * @param font the font the text is drawn in
+ * @param text the text
+ * @return the width in pixels
+ */
+static inline int32_t dk_text_width_in(const dk_canvas *c, dk_font font, const char *text)
+{
+    if (c->text_width_in)
+        return c->text_width_in(c, font, text);
+    return font == DK_FONT_SMALL && c->text_width ? c->text_width(c, text) : 0;
+}
+
+/**
+ * Cuts `out` by whole characters until it is no wider than `max_px`, measured with the canvas in `font`. A canvas that cannot measure cuts nothing; a room under 1 pixel cuts all.
+ * @param c the canvas that measures
+ * @param font the font the text is drawn in
+ * @param out the text, `n` characters; terminated again after the cut
+ * @param n the characters in `out`
+ * @param max_px the room in pixels
+ * @return the characters left in `out`
+ */
+static inline uint32_t dk_text_fit_in(const dk_canvas *c, dk_font font, char *out, uint32_t n,
+                                      int32_t max_px)
+{
+    if (max_px < 1)
+        n = 0;
+    out[n] = 0;
+    while (n && dk_text_width_in(c, font, out) > max_px)
+        out[--n] = 0;
+    return n;
+}
+
+/**
+ * Cuts `out` by whole characters until it is no wider than `max_px`, measured with the canvas in the small font. A canvas without `text_width` cuts nothing; a room under 1 pixel cuts all.
  * @param c the canvas that measures
  * @param out the text, `n` characters; terminated again after the cut
  * @param n the characters in `out`
@@ -34,11 +68,6 @@ static inline uint32_t dk_text_append(char *out, uint32_t n, uint32_t cap, const
  */
 static inline uint32_t dk_text_fit(const dk_canvas *c, char *out, uint32_t n, int32_t max_px)
 {
-    if (max_px < 1)
-        n = 0;
-    out[n] = 0;
-    while (n && c->text_width && c->text_width(c, out) > max_px)
-        out[--n] = 0;
-    return n;
+    return dk_text_fit_in(c, DK_FONT_SMALL, out, n, max_px);
 }
 #endif
