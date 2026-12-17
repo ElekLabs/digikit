@@ -27,9 +27,9 @@ export const readMap = (dir: string): CoverageMapEntry[] => {
   for (const dev of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')))
     for (const f of readdirSync(join(dir, dev.name)).filter((n) => n.endsWith('.json'))) {
       try {
-        const e = JSON.parse(readFileSync(join(dir, dev.name, f), 'utf8'));
+        const e = JSON.parse(readFileSync(join(dir, dev.name, f), 'utf8')) as Partial<CoverageMapEntry>;
         if (typeof e.test === 'string' && typeof e.commit === 'string' && e.files && typeof e.files === 'object')
-          entries.push({ ...e, device: e.device ?? dev.name });
+          entries.push({ ...e, device: e.device ?? dev.name } as CoverageMapEntry);
       } catch {
         /* skipped */
       }

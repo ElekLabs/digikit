@@ -5,12 +5,19 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // @ts-expect-error device-readers.mjs is untyped JavaScript
-import { deviceFileReaders, readerIndex } from '../device-readers.mjs';
+import { deviceFileReaders as untypedReaders, readerIndex as untypedIndex } from '../device-readers.mjs';
 import { type FileChange, hitLines, parseDiff } from './diff-parse.ts';
 import { type CoverageMapEntry, mapDir, readMap } from './map-files.ts';
 import { decide, type Decision, type SelectedRun } from './select.ts';
 import { typeOnlyChange } from './type-strip.ts';
 import { wideClassOf } from './wide-class.ts';
+
+const deviceFileReaders = untypedReaders as (
+  base: string | undefined,
+  head: string | undefined,
+  index: Record<string, string[]>,
+) => string[] | undefined;
+const readerIndex = untypedIndex as (root: string) => Record<string, string[]>;
 
 const git = (root: string, ...args: string[]) => {
   const done = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
