@@ -1,10 +1,11 @@
-/* mantra_page: see mantra_page.h. Layout for 128 x 64 in the stock font: one block of two rows for each driven track (a line of text, a row of the first 16 steps). `draw` runs for every
- * frame, so the page reads the lanes and the mask in force each time and follows the passes with no key. */
+/* mantra_page: see mantra_page.h. Layout for 128 x 64 in the stock font: for each driven track a block of two
+ * rows, a line of text and the first 16 steps. `draw` runs for every frame, so the page reads the settings
+ * and the mask in force each time and follows the passes with no key. */
 #include "mantra_page.h"
 
 #include "generators.h"
-#include "lanes.h"
 #include "mantra.h"
+#include "track_settings.h"
 
 #define MARGIN 2
 #define BLOCK_H 15
@@ -29,24 +30,26 @@ static void put_number(char *out, uint32_t value)
     *out = 0;
 }
 
-/* "T3 gravity D4" */
-static void describe(char out[24], const lane *l)
+/* "T3 gravity D4": the track, the generator and the first parameter's initial with its value. */
+static void describe(char out[24], uint32_t track, const track_setting *s)
 {
     char number[11];
     uint32_t at = 0;
     out[at++] = 'T';
-    put_number(number, l->track + 1u);
+    put_number(number, track + 1u);
     for (const char *c = number; *c; ++c)
         out[at++] = *c;
     out[at++] = ' ';
-    const dk_generator_info *g = generators_find(l->generator);
-    for (const char *c = g ? g->name : "?"; *c && at < 14; ++c)
+    for (const char *c = s->generator->name; *c && at < 14; ++c)
         out[at++] = *c;
-    out[at++] = ' ';
-    out[at++] = 'D';
-    put_number(number, l->params.density);
-    for (const char *c = number; *c; ++c)
-        out[at++] = *c;
+    if (s->generator->param_count > 0) {
+        const char initial = s->generator->params[0].name[0];
+        out[at++] = ' ';
+        out[at++] = (char)(initial >= 'a' && initial <= 'z' ? initial - 'a' + 'A' : initial);
+        put_number(number, (uint32_t)s->values[0]);
+        for (const char *c = number; *c; ++c)
+            out[at++] = *c;
+    }
     out[at] = 0;
 }
 
@@ -54,18 +57,20 @@ static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
     canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
-    uint32_t tracks = (uint32_t)dk_device_track_count();
     int32_t y = 0;
     uint32_t shown = 0;
-    for (uint32_t i = 0; i < LANES; ++i) {
-        lane l = lanes_read(i, tracks);
-        if (l.track == LANE_OFF || !(mantra_driven() >> l.track & 1u))
+    for (uint32_t track = 0; track < mantra_track_count(); ++track) {
+        track_setting s;
+        if (!(mantra_driven() >> track & 1u))
             continue;
+        track_settings_read(track, &s);
+        if (!s.generator)
+            continue; /* turned to a generator this build lacks since the last sync: the next one releases it */
         char text[24];
-        describe(text, &l);
+        describe(text, track, &s);
         canvas->text(canvas, MARGIN, y, text);
         uint8_t mask[GENERATOR_MASK_BYTES];
-        mantra_mask(l.track, mask);
+        mantra_mask(track, mask);
         for (uint32_t s = 0; s < SHOWN_STEPS; ++s) {
             int32_t x = MARGIN + (int32_t)(s * CELL_W);
             int32_t top = y + TEXT_H + 1;
@@ -78,7 +83,7 @@ static void draw(void *arg, const dk_canvas *canvas)
         ++shown;
     }
     if (shown == 0)
-        canvas->text(canvas, MARGIN, 0, "NO LANE DRIVES A TRACK");
+        canvas->text(canvas, MARGIN, 0, "NO TRACK IS DRIVEN");
 }
 
 static int32_t key(void *arg, dk_key k, uint32_t flags)

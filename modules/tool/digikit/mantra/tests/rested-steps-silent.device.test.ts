@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { windowRms } from '@digi/signal';
 import { hasDsp, pollUntil } from '@digi/test-support';
+import { createServiceClient, type ServiceClient } from '@digi/module-ui';
+import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-queries.ts';
 import { expect, test } from 'vitest';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portHasAnchor } from '@digi/regression/runtime/device-data.ts';
@@ -12,15 +14,15 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
-import { encodeSettings } from '@digi/regression/runtime/project-kit.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { schema } from '../workbench/gen/settings.ts';
+import { generators } from '../workbench/gen/generators.ts';
+import { Mantra } from '../workbench/gen/mantra_pb.js';
 import { generatorSteps } from './generator-mask.ts';
 
 /**
  * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every
- * one of its 12 steps (the track length, set as the pattern length the firmware's wrap rule reads, not the default 16; note C, `test/sine-blip`); the settings record on the card drives track 1 with gravity at density 1 before the first boot. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 1.5 s of 12 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
+ * one of its 12 steps (the track length, set as the pattern length the firmware's wrap rule reads, not the default 16; note C, `test/sine-blip`); the test turns track 1 on with gravity at density 1 through the module's own `SetTrack` query, over the USB session with the client code the Workbench page uses, and reads what the module reports with `GetState`. The premise: a hit sounds for less than one step. A step is 125 ms (a pass is 1.5 s of 12 steps) and `test/sine-blip` rings 80 ms (3840 samples at 48 kHz), so every step's hit is separable and a rested step is a silent window. (`test/sine` itself rings 2.0 s on the SHARC, the whole pass, so one hit would fill every window of a pass and no rest could show.) The capture is read as windows of one step, 125 ms (`windowRms`): a window sounds when its level is `soundsOver` the level
  * of a silent capture (the same test as the sequencer's audio test), and an onset is a sounding window after a silent one. Three captures, each from a stop: the silent reference (nothing
  * plays), the gated play, and the play after mantra unloads. The CONTROL comes first: with mantra not driving, every window of every step sounds. Then the gated play: the steps the
  * generator's mask names sound, one onset each in each pass, and a silent stretch in every pass (the mask is the generator's own, `generatorSteps`, for the settings written to the card).
@@ -43,30 +45,13 @@ const AUDIBLE_DB = 40;
 const WINDOW_FRAMES = 6000;
 const SILENT_MS = 1000;
 const DRAINED = { drained: true } as const;
-const SETTING = (id: string) => `${MANTRA}/${id}`;
-const be32 = (n: number) => Buffer.from([n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff]);
-const setting = (id: string) => {
-  const found = schema.settings.find((s) => s.id === id);
-  if (!found) throw new Error(`${id} is no setting of ${MANTRA}`);
-  return found;
-};
-/** The index of a choice of a setting, from the module's generated settings schema. */
-const choiceIndex = (id: string, label: string): number => {
-  const s = setting(id);
-  if (s.kind !== 'choice') throw new Error(`${id} is no choice setting of ${MANTRA}`);
-  const at = (s.choices as readonly string[]).indexOf(label);
-  if (at < 0) throw new Error(`${label} is no choice of ${id}`);
-  return at;
-};
-const integerDefault = (id: string): number => {
-  const s = setting(id);
-  if (s.kind !== 'integer') throw new Error(`${id} is no integer setting of ${MANTRA}`);
-  return s.default as number;
-};
-
-const GENERATOR = choiceIndex('gen1', 'Gravity');
+/** The 0-based track the module drives: track 1 of the pattern. */
+const TRACK = 0;
+const STATE_ASKS = 40;
+const GENERATOR = 'gravity';
 const DENSITY = 1;
-const VARIANT = integerDefault('var1');
+/** The gravity parameter after density, at its declared default (the map: four on the floor). */
+const VARIANT = generators.find((g) => g.name === GENERATOR)!.params[1]!.default;
 /** The steps gravity plays at these settings in every pass played of a pass `length` steps long (the mask of a pass is the same for all of them, else the expectation below is wrong). */
 const maskAt = (length: number): number[] => {
   const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);
@@ -100,6 +85,12 @@ function shape(pcm: Float32Array): { windows: number; quiet: number; loud: numbe
   return { windows: levels.length, quiet, loud, onsets, sounding: peak, levels: levels.map((l) => Number(l.toFixed(5))), pattern: levels.map((l) => (sounds(l) ? '#' : '.')).join('') };
 }
 
+/** The value of an answer of the module; a failed call fails the test. */
+function answer<T>(out: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (!out.ok) throw new Error(`a Mantra query failed: ${JSON.stringify(out.error)}`);
+  return out.value;
+}
+
 /** The level of a capture's silence: the largest window RMS of a capture in which nothing plays. */
 const silentLevel = (pcm: Float32Array): number => {
   const mono = new Float32Array(pcm.length / 2);
@@ -108,18 +99,37 @@ const silentLevel = (pcm: Float32Array): number => {
 };
 
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+  /** Runs `use` with the client of the loaded module's queries, the same `createServiceClient` over `deviceQueryChannel` that the Workbench builds for its page (the runtime is paused). */
+  const asking = <T>(rt: TestRuntime, use: (mantra: ServiceClient<typeof Mantra>) => Promise<T>): Promise<T> =>
+    h.usb(rt, async (dk) => {
+      const loaded = (await dk.modules()).find((m) => m.name.includes('mantra') && m.uiInstance !== undefined);
+      if (!loaded) throw new Error('mantra is not loaded with a Workbench instance');
+      const endpoint = dk.moduleQueries(loaded.index, loaded.uiInstance!, () => true);
+      return use(createServiceClient(deviceQueryChannel(async () => endpoint), Mantra));
+    });
+
   /** One run: track 1 plays 12 steps; `list` is its step-list count (0 for none). Returns the silent level and the gated and control captures (mantra loaded, then unloaded). */
   const scenario = async (list: number) => {
-    const settings = encodeSettings(1, [
-      [SETTING('track1'), be32(1)],
-      [SETTING('gen1'), Buffer.from([GENERATOR])],
-      [SETTING('dens1'), be32(DENSITY)],
-    ]);
-    const padded = Buffer.concat([settings, Buffer.alloc(512 * Math.ceil(settings.length / 512) - settings.length)]);
     const mantra = moduleStorePath(h.device, MANTRA);
-    const rt: TestRuntime = await h.load('mantra', { modules: [SINE, MANTRA], selection: [SINE, MANTRA].map((id) => moduleStorePath(h.device, id)), foreign: { [h.store.setA]: padded } });
+    const rt: TestRuntime = await h.load('mantra', { modules: [SINE, MANTRA], selection: [SINE, MANTRA].map((id) => moduleStorePath(h.device, id)) });
     const loaded = await bootInfoLoaded(rt.session, h.plan, 2);
     expect(loaded.results.slice(0, 2), 'the machine and mantra load').toEqual([0, 0]);
+
+    // the Workbench's way in: the module's queries over the USB session, each call stepping emulated time until the answer is there
+    const turnedOn = answer(
+      await asking(rt, async (client) => {
+        const seen = answer(await client.getTracks({ firstTrack: 0 }));
+        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [DENSITY], revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
+      }),
+    );
+    expect(turnedOn, 'SetTrack writes the track').toMatchObject({ changed: false, track: { track: TRACK, on: true, generator: GENERATOR, values: [DENSITY, VARIANT] } });
+    // the module claims the track in its next UI pass: GetState lists it among the driven tracks (a bounded number of calls, each a step of emulated time)
+    let driven = false;
+    for (let ask = 0; ask < STATE_ASKS && !driven; ask++) {
+      const state = answer(await asking(rt, (client) => client.getState({})));
+      driven = state.driven.some((d) => d.track === TRACK);
+    }
+    expect(driven, 'GetState lists the track as driven').toBe(true);
 
     await programTrack(rt, h.device, 1, Array.from({ length: LENGTH }, (_, i) => i + 1), NOTE);
     await setPatternLength(rt, h.device, LENGTH);
@@ -148,6 +158,12 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     };
 
     const gated = await play('gated');
+    // what the module reports of the pass last heard: the mask in force names the generator's own steps (it is the same in every pass) and every step from the track's length
+    const state = answer(await asking(rt, (client) => client.getState({})));
+    const heard = state.driven.find((d) => d.track === TRACK);
+    const stepsOf = (mask: Uint8Array, length: number) => Array.from({ length }, (_, step) => step).filter((step) => ((mask[step >> 3]! >> (step & 7)) & 1) === 1);
+    expect(heard?.heard, 'GetState: a pass was heard').toBe(true);
+    expect(stepsOf(heard!.mask, list > 0 ? LIST : LENGTH), 'GetState: the mask in force is the generator\'s').toEqual(maskAt(list > 0 ? LIST : LENGTH));
     expect(await h.usb(rt, (dk) => dk.unloadAndWait(mantra)), 'mantra unloads while the transport is stopped').toEqual({ result: 0, unloaded: true });
     const control = await play('control');
     record(h.artifacts, list > 0 ? 'rested-steps-list' : 'rested-steps', { silent, gated, control });

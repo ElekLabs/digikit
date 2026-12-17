@@ -43,6 +43,7 @@ fn the_generators_are_the_folders_in_the_order_of_their_names() {
     assert_eq!(
         names,
         [
+            "generator_limits.h",
             "gravity_params.h",
             "gravity_generator.c",
             "spiral_params.h",
@@ -183,4 +184,41 @@ fn a_broken_generator_stops_the_read_with_its_file_named() {
     files.insert("generators/bad/generate.c".into(), vec![]);
     let e = Generators::read(&MapFiles(&files)).unwrap_err().to_string();
     assert!(e.starts_with("generators/bad/generator.toml: "), "{e}");
+}
+
+const FOLLOWING: &str = "name = \"follow\"\nlabel = \"Follow\"\ndescription = \"d.\"\n\n\
+[[param]]\nname = \"density\"\nlabel = \"Density\"\nkind = \"value\"\nmin = 0\nmax = \"length\"\ndefault = 4\n";
+
+#[test]
+fn a_number_that_follows_the_track_length_is_held_to_it_by_the_wrapper_and_says_so_in_the_table_and_the_typescript()
+ {
+    let found = read(&module(&[("follow", FOLLOWING)])).unwrap();
+    assert!(
+        file(&found, "follow_generator.c")
+            .contains("p.density = dk_generator_clamp(values[0], 0, (int32_t)in->length);")
+    );
+    assert!(
+        file(&found, "generators_table.c")
+            .contains("{\"density\", \"Density\", DK_GENERATOR_LENGTH_VALUE, 0, 128, 4, 0, 0},")
+    );
+    assert!(
+        found
+            .ts()
+            .contains("kind: 'value', min: 0, max: 128, maxIsLength: true, default: 4")
+    );
+}
+
+#[test]
+fn the_limits_header_gives_the_declaration_limits_to_the_module_c() {
+    let found = read(&module(&[("gravity", GRAVITY)])).unwrap();
+    let header = file(&found, "generator_limits.h");
+    for line in [
+        "#define GENERATOR_MAX_NAME 24u",
+        "#define GENERATOR_MAX_LABEL 24u",
+        "#define GENERATOR_MAX_DESCRIPTION 96u",
+        "#define GENERATOR_MAX_CHOICES 16u",
+        "#define GENERATOR_MAX_PARAMS 4u",
+    ] {
+        assert!(header.contains(line), "{line}\n{header}");
+    }
 }

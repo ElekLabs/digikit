@@ -294,6 +294,10 @@ description = "Test ledger: every test case of the repo (Vitest list mode; Rust 
 run = "node tools/nx/test-plans.mjs"
 description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into dist/test-ledger/plans (per worktree); --diff OLD_DIR NEW_DIR compares two. Runs no test"
 
+["test:fresh"]
+run = "node tools/nx/fresh-proof.mjs"
+description = "Fresh proof: run named device runs (-- PROJECT:TARGET ...) for real, bypassing their cached passes, by salting only their keys (DIGI_FRESH_PROOF). For a foundation change that alters behaviour specific tests rely on; docs/TESTING.md Foundations"
+
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
 description = "Device tests of the named Nx projects and of the projects that name them (core/services/lfo-shape-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-check-basic; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"

@@ -16,6 +16,7 @@
   // The tests of the panels; the panel sources are the project modules/tsconfig.workbench-panels.json, whose settings these tests share.
   "include": [
     "../../modules/**/tests/*.page.test.ts",
+    "../../modules/**/tests/page-support/*.ts",
     "../../modules/**/tests/dkp-spans.test.ts",
     "../../modules/**/tests/project-file.test.ts",
     "../../modules/**/tests/project-text.test.ts"
