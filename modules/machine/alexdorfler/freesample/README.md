@@ -17,6 +17,30 @@ No samples ship with it: it plays the sample knob D selects from the project's s
 
 **Copying a value:** a bipolar original value v (−63…+63) is entered as v + 64. PITCH 0 is 64, +39 is 103, −12 is 52.
 
+## Presets
+
+Press knob B (PTCH): a list of 16 presets opens, ways to play the track's sample. YES sets PTCH, STRT, REV and GLID; the slot, TUNE and LEV
+stay as they are. PTCH is shown as on the display (−63…+63, the original's table).
+
+| # | Preset | PTCH | STRT | REV | GLID |
+| --- | --- | --- | --- | --- | --- |
+| 0 | NORMAL | +0 | 0 | OFF | 0 |
+| 1 | OCTAVE DOWN | -39 | 0 | OFF | 0 |
+| 2 | TWO OCT DOWN | -63 | 0 | OFF | 0 |
+| 3 | OCTAVE UP | +39 | 0 | OFF | 0 |
+| 4 | FIFTH UP | +24 | 0 | OFF | 0 |
+| 5 | FOURTH DOWN | -18 | 0 | OFF | 0 |
+| 6 | CHIPMUNK | +63 | 0 | OFF | 0 |
+| 7 | REVERSE | +0 | 0 | ON | 0 |
+| 8 | REVERSE DOWN | -39 | 0 | ON | 0 |
+| 9 | REVERSE HALF | +0 | 64 | ON | 0 |
+| 10 | SKIP ATTACK | +0 | 8 | OFF | 0 |
+| 11 | MID START | +0 | 64 | OFF | 0 |
+| 12 | TAIL ONLY | +0 | 100 | OFF | 0 |
+| 13 | SLIDE | +0 | 0 | OFF | 40 |
+| 14 | SLOW SLIDE | +0 | 0 | OFF | 90 |
+| 15 | SLIDE BASS | -39 | 0 | OFF | 50 |
+
 ## Page 2
 
 PITCH as the original shows it (−63…+63), the START POINT as a mark on a bar over the whole sample, and STRT, REV, GLID along the bottom.

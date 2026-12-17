@@ -8,6 +8,7 @@
 #include <dk/gen/machine.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/param.h>
+#include <dk/platform/ui.h>
 #include <dk/page/page.h>
 #include <dk/sample/view.h>
 #include <dk_glyphs.h>
@@ -177,6 +178,53 @@ static void sample_event(void *arg, const dk_page_event *event)
     zoom_step[event->track] = z < 0 ? 0 : z > ZOOM_STEPS_MAX ? ZOOM_STEPS_MAX : z;
 }
 
+/* The presets: ways to play the track's sample. A click on PTCH lists them, YES sets the four controls (units, in the order of
+   FSMP_P_*). The slot, TUNE and LEV stay as they are. */
+typedef struct preset {
+    const char *name;
+    uint8_t value[FSMP_P_COUNT];
+} preset;
+static const preset presets[] = {
+    {"NORMAL", {64, 0, 0, 0}},
+    {"OCTAVE DOWN", {25, 0, 0, 0}},
+    {"TWO OCT DOWN", {1, 0, 0, 0}},
+    {"OCTAVE UP", {103, 0, 0, 0}},
+    {"FIFTH UP", {88, 0, 0, 0}},
+    {"FOURTH DOWN", {46, 0, 0, 0}},
+    {"CHIPMUNK", {127, 0, 0, 0}},
+    {"REVERSE", {64, 0, 1, 0}},
+    {"REVERSE DOWN", {25, 0, 1, 0}},
+    {"REVERSE HALF", {64, 64, 1, 0}},
+    {"SKIP ATTACK", {64, 8, 0, 0}},
+    {"MID START", {64, 64, 0, 0}},
+    {"TAIL ONLY", {64, 100, 0, 0}},
+    {"SLIDE", {64, 0, 0, 40}},
+    {"SLOW SLIDE", {64, 0, 0, 90}},
+    {"SLIDE BASS", {25, 0, 0, 50}}};
+#define FSMP_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
+static const char *preset_names[FSMP_PRESETS];
+static dk_ui *g_ui;
+static uint32_t click_track;
+static int32_t last_preset;
+
+static void preset_pick(void *arg, int32_t index)
+{
+    (void)arg;
+    if (index < 0 || index >= FSMP_PRESETS)
+        return;
+    last_preset = index;
+    for (uint32_t w = 0; w < FSMP_P_COUNT; w++)
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    dk_ui_toast(g_ui, presets[index].name);
+}
+
+static void pitch_click(void *arg, uint32_t track)
+{
+    (void)arg;
+    click_track = track;
+    dk_ui_choice_at(g_ui, "FREESAMPLE PRESET", preset_names, FSMP_PRESETS, last_preset, preset_pick, 0);
+}
+
 static int32_t init(dk_module_ctx *ctx)
 {
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_FREESAMPLE, "Freesample", "FSMP");
@@ -186,6 +234,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", FSMP_D_PITCH);
     dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
+    dk_machine_param_on_click(pitch, pitch_click, 0); /* a click lists the presets */
     dk_param *start = dk_machine_page_add_param(p, "Start", "STRT", FSMP_D_START);
     dk_machine_param_set_row(start, DK_ROW_FADER);
     dk_machine_param_set_glyph(start, &dk_glyph_play_start_knob);
@@ -206,7 +255,18 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, glide, 6);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
+    for (int32_t i = 0; i < FSMP_PRESETS; i++)
+        preset_names[i] = presets[i].name;
+    /* without core/ui a click on PTCH does nothing: the machine plays as before */
+    if (dk_ui_open(ctx, &g_ui) != DK_OK)
+        g_ui = 0;
     return DK_OK;
 }
 
-const dk_module_def dk_module = {.init = init};
+static void fini(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    g_ui = 0;
+}
+
+const dk_module_def dk_module = {.init = init, .fini = fini};
