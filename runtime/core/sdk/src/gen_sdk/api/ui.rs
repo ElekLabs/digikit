@@ -80,3 +80,18 @@ pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, lin
 
 /// `dk_ui_view_set_input`: Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away.
 pub type DkUiViewSetInputFn = unsafe extern "C" fn(view: *mut u8, input: Option<UiViewInputFn>);
+
+/// `dk_ui_popup_open`: Show `text` (cut to 23 characters) on the stock Popup window: a short transient box over the screen that the firmware closes by itself after its timeout; every key is swallowed while it is open. NO closes it at once on the Digitakt II and Digitone II (the stock key handler, read from the firmware); on the Syntakt its key handler is a different match and NO closing it is open until the device test has shown it. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). The handle stays valid until the popup has closed, however it closed; `dk_ui_popup_close` on it then does nothing. Closed for the module when it unloads.
+pub type DkUiPopupOpenFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> *mut u8;
+
+/// `dk_ui_popup_close`: Close a popup opened with `dk_ui_popup_open` before its timeout. The firmware removes it in its next sweep. A handle that is closed already, or one whose popup timed out, does nothing.
+pub type DkUiPopupCloseFn = unsafe extern "C" fn(popup: *mut u8);
+
+/// `dk_ui_progress_open`: Show the stock Progress window titled `title` (cut to 23 characters), a box with a bar at 0 of 1; it takes every key and never closes by itself, so the module must call `dk_ui_progress_close`. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). Closed for the module when it unloads.
+pub type DkUiProgressOpenFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8) -> *mut u8;
+
+/// `dk_ui_progress_set`: Set the bar of a progress window to `value` of `max` and redraw it: it fills value / max of its width. `value` is held to 0..`max` (a negative value is an empty bar, one above `max` a full bar); a `max` below 1 gives an empty bar whatever `value` is; a `max` above 1048575 is scaled down with `value` (the bar keeps its proportion to the pixel), so no `value` overflows the firmware's arithmetic. A handle that is closed already does nothing.
+pub type DkUiProgressSetFn = unsafe extern "C" fn(progress: *mut u8, value: i32, max: i32);
+
+/// `dk_ui_progress_close`: Close a progress window opened with `dk_ui_progress_open`. The firmware removes it in its next sweep. A handle that is closed already does nothing.
+pub type DkUiProgressCloseFn = unsafe extern "C" fn(progress: *mut u8);

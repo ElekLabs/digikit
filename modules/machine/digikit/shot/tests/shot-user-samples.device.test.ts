@@ -479,6 +479,8 @@ runtimeTests(
       const device = session.options.device;
       const tuneSlot = deviceProfile(device).adapter?.machine?.tune_slot;
       const PITCH_OCTAVE = tuneSlot === undefined ? 0x6000 : 0x4000 + 12 * 256;
+      // The octave is asserted within 1 percent, 17 cents; a stock TUNE word has 256 raw units for each semitone (43 raw is 17 cents) and the word of PITCH more, so half of 43.
+      const PITCH_TOLERANCE = 0x15;
       const mem = memory(session);
       const paramsPlan = tablePlan;
       const pitchAddress = planSymbol(paramsPlan, '_dv_params') + 4 * 4; // a byte-alias address; one little-endian word per parameter
@@ -497,7 +499,7 @@ runtimeTests(
       let turned: Awaited<ReturnType<ReturnType<typeof scheduledTurns>['turnTo']>>;
       try {
         await expectPollEmulated(session, readPitch, (value) => expect(value).toBe(0x4000), { emulatedMs: 10000, intervalMs: 100 });
-        turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE);
+        turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE, { tolerance: PITCH_TOLERANCE });
       } finally {
         if (holdTrig) await session.client.inputButton(session.key('TRIG 1'), false);
       }

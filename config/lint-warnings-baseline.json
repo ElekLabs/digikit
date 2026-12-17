@@ -252,7 +252,7 @@
   "modules/machine/digikit/shot/tests/shot-peer-voice.hostc.test.ts: typescript/no-unnecessary-condition": 1,
   "modules/machine/digikit/shot/tests/shot-peer-voice.hostc.test.ts: vitest/no-conditional-expect": 3,
   "modules/machine/digikit/shot/tests/shot-user-samples.device.test.ts: eslint/no-shadow": 2,
-  "modules/machine/digikit/shot/tests/smp-turn.device.test.ts: vitest/no-conditional-expect": 4,
+  "modules/machine/digikit/shot/tests/smp-turn.device.test.ts: vitest/no-conditional-expect": 2,
   "modules/tool/digikit/debug/tests/debug-reply.ts: typescript/prefer-nullish-coalescing": 1,
   "modules/tool/digikit/debug/tests/debug.test.ts: vitest/no-conditional-expect": 1,
   "modules/tool/digikit/probe/tests/collector.test.ts: eslint/no-shadow": 1,

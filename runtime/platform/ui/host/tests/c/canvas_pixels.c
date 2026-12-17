@@ -1,5 +1,5 @@
 /* The canvas contract on the tool-screen provider (src/canvas_map.h, the code core/ui links): a fake of the firmware's drawing calls that keeps the pixels of a 99 x 53
-   screen, driven by canvas_conformance.rs with the cases of sdk/tests/canvas/cases.txt. The fake follows the firmware's conventions, which the provider converts to:
+   screen, driven by canvas_conformance.rs with the cases of sdk/tests/canvas/canvas.contract.test.txt. The fake follows the firmware's conventions, which the provider converts to:
    rows counted from the screen bottom, a blit source with row k from the bottom in bit 31 - k, and the stock text routine's cutting (the fake font is in the cases file). */
 #include <stdint.h>
 #include <string.h>

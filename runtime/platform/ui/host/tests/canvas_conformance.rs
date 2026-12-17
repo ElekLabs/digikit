@@ -1,4 +1,4 @@
-//! The canvas contract on the tool-screen provider: the cases of sdk/tests/canvas/cases.txt (calls, exact pixels), through the C canvas of core/ui over a fake of the firmware's
+//! The canvas contract on the tool-screen provider: the cases of sdk/tests/canvas/canvas.contract.test.txt (calls, exact pixels), through the C canvas of core/ui over a fake of the firmware's
 //! drawing calls (tests/c/canvas_pixels.c). The machine page provider runs the same file (services/machines/src/native_page/canvas/conformance.rs).
 use dkui_host::session;
 use std::ffi::{c_int, CString};

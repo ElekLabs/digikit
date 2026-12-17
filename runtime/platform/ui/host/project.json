@@ -15,6 +15,7 @@
         "{workspaceRoot}/runtime/platform/input/src/cf/key_{capture,receiver}.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/menu_owners.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/{std_fn,fw_block,menu,menu_rows,menu_list,menu_unload}.{c,h}",
+        "{workspaceRoot}/runtime/platform/ui/src/{window_pool,window_life,popup_window,progress_window,progress_range}.c",
         "{workspaceRoot}/runtime/platform/ui/src/*.h",
         "{workspaceRoot}/runtime/platform/ui/src/owner_unload.c",
         "{workspaceRoot}/runtime/platform/ui/include/*.h",

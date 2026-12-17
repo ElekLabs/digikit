@@ -13,9 +13,10 @@ use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::{
-    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, LEN_ACTION, LEN_MACHINE, LEN_PAGE, LEN_PARAM,
+    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, LEN_ACTION, LEN_MACHINE,
+    LEN_PAGE, LEN_PARAM, LEN_PARAM_V2,
 };
-use dkrt_sdk::{limits, E_FORMAT};
+use dkrt_sdk::{limits, rows, E_FORMAT};
 use dkrt_svc_rows::rows_info::MACH_TEXT;
 
 /// The `what` of each problem.
@@ -25,6 +26,10 @@ pub mod what {
     pub const PARAM: &str =
         "a parameter has minimum above maximum, a range outside the stored word (-128 to 127 units), or a name that is not printable ASCII";
     pub const PARAM_INDEX: &str = "the parameter index is not its position";
+    pub const PARAM_ROLE: &str =
+        "a parameter's role is not a row template of the registry (0 to 6)";
+    pub const PARAM_KIND_MIXED: &str =
+        "the parameters of one file are of two record kinds (the old one without a role, and the one with it)";
     pub const PAGE: &str =
         "a page has a level above 0xffff, or a name or title that is not printable ASCII";
     pub const MACHINE: &str = "a machine has a position other than 255, own_dsp above 1, a level above 0xffff, or a name that is not printable ASCII";
@@ -65,6 +70,22 @@ pub unsafe fn param_body(b: *const u8) -> bool {
         && text_ok(b.add(56), 16)
 }
 
+/// Is `kind` a parameter record: the first kind, or the one with the role after the texts (`KIND_PARAM_V2`)?
+pub fn is_param(kind: u32) -> bool {
+    kind == KIND_PARAM || kind == KIND_PARAM_V2
+}
+
+/// A `KIND_PARAM_V2` record's role: a `DK_ROW_*` value.
+///
+/// # Safety
+/// `b` points at the body of a record of `LEN_PARAM_V2` bytes.
+pub unsafe fn param_role(b: *const u8) -> bool {
+    (rd32(b.add(PARAM_ROLE_AT)) as usize) < rows::ROW_COUNT
+}
+
+/// Where the role is in the body of a `KIND_PARAM_V2` record, after the two texts.
+pub const PARAM_ROLE_AT: usize = 72;
+
 /// A PAGE record's level and its two texts.
 pub unsafe fn page_body(b: *const u8) -> bool {
     rd32(b.add(36)) <= 0xffff
@@ -86,6 +107,8 @@ pub unsafe fn machine_texts(b: *const u8) -> bool {
 pub fn body_len(kind: u32) -> Option<usize> {
     let whole = if kind == KIND_PARAM {
         LEN_PARAM
+    } else if kind == KIND_PARAM_V2 {
+        LEN_PARAM_V2
     } else if kind == KIND_MACHINE {
         LEN_MACHINE
     } else if kind == KIND_PAGE {
@@ -99,7 +122,7 @@ pub fn body_len(kind: u32) -> Option<usize> {
 }
 
 fn rows(kind: u32) -> usize {
-    if kind == KIND_PARAM {
+    if is_param(kind) {
         limits::PARAM_ROWS
     } else if kind == KIND_MACHINE {
         limits::MACHINE_ROWS
@@ -112,7 +135,7 @@ fn rows(kind: u32) -> usize {
 
 /// Where the counter of `kind` is in [`Acc::seen`].
 fn slot(kind: u32) -> usize {
-    if kind == KIND_PARAM {
+    if is_param(kind) {
         0
     } else if kind == KIND_MACHINE {
         1
@@ -132,6 +155,8 @@ pub struct Acc {
     keys: [Option<u32>; limits::MACHINE_ROWS],
     /// The parameters that have an action.
     acted: u32,
+    /// The record kind of the first parameter (0: none yet): the parameters of a file are of one kind, so that file order is the order of one kind's records.
+    param_kind: u32,
 }
 
 impl Acc {
@@ -140,6 +165,7 @@ impl Acc {
             seen: [0; 4],
             keys: [None; limits::MACHINE_ROWS],
             acted: 0,
+            param_kind: 0,
         }
     }
 
@@ -163,7 +189,20 @@ impl Acc {
         let p = body.as_ptr();
         // SAFETY: `body` has the body length of `kind`, which every read below stays inside
         unsafe {
-            if kind == KIND_PARAM {
+            if is_param(kind) {
+                if self.param_kind == 0 {
+                    self.param_kind = kind;
+                } else if self.param_kind != kind {
+                    report(Problem::record(
+                        kind,
+                        index,
+                        E_FORMAT,
+                        what::PARAM_KIND_MIXED,
+                    ));
+                }
+                if kind == KIND_PARAM_V2 && !param_role(p) {
+                    report(Problem::record(kind, index, E_FORMAT, what::PARAM_ROLE));
+                }
                 if rd32(p) != index as u32 {
                     report(Problem::record(kind, index, E_FORMAT, what::PARAM_INDEX));
                 }

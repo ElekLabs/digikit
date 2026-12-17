@@ -390,10 +390,6 @@ void dk_fw_draw_fill_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, i
                           int32_t color)
 {
 }
-void dk_fw_draw_invert_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                            int32_t color)
-{
-}
 uint32_t dk_fw_input_key_down(uint32_t key)
 {
     return 0;
