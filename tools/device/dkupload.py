@@ -292,26 +292,46 @@ class RtMidiTransport:
     def __init__(self, port_substring: str):
         import rtmidi  # type: ignore[import-not-found]
 
+        # Each MidiIn / MidiOut is an ALSA sequencer client until it is deleted. Linux has 64 user clients (128..191), and a poll
+        # that opens a transport while the device reboots would use them up ("open /dev/snd/seq failed: Cannot allocate memory")
+        # if a failed open or a close left them to the cycle collector: delete them explicitly.
         self.mi, self.mo = rtmidi.MidiIn(), rtmidi.MidiOut()
-        names_in, names_out = self.mi.get_ports(), self.mo.get_ports()
-        pi = next(
-            (i for i, n in enumerate(names_in) if port_substring.lower() in n.lower()),
-            None,
-        )
-        po = next(
-            (i for i, n in enumerate(names_out) if port_substring.lower() in n.lower()),
-            None,
-        )
-        if pi is None or po is None:
-            raise SystemExit(f"no MIDI port matching {port_substring!r}: {names_in}")
-        self.mi.open_port(pi)
-        self.mo.open_port(po)
-        self.mi.ignore_types(sysex=False, timing=True, active_sense=True)
+        try:
+            names_in, names_out = self.mi.get_ports(), self.mo.get_ports()
+            pi = next(
+                (
+                    i
+                    for i, n in enumerate(names_in)
+                    if port_substring.lower() in n.lower()
+                ),
+                None,
+            )
+            po = next(
+                (
+                    i
+                    for i, n in enumerate(names_out)
+                    if port_substring.lower() in n.lower()
+                ),
+                None,
+            )
+            if pi is None or po is None:
+                raise SystemExit(
+                    f"no MIDI port matching {port_substring!r}: {names_in}"
+                )
+            self.mi.open_port(pi)
+            self.mo.open_port(po)
+            self.mi.ignore_types(sysex=False, timing=True, active_sense=True)
+        except BaseException:
+            self.close()
+            raise
 
     def close(self) -> None:
+        """Close the ports and free the ALSA clients (the transport is unusable afterwards)."""
         for p in (self.mi, self.mo):
             with contextlib.suppress(Exception):  # the device may be gone already
                 p.close_port()
+            with contextlib.suppress(Exception):
+                p.delete()
 
     def send(self, msg: bytes) -> None:
         self.mo.send_message(list(msg))
