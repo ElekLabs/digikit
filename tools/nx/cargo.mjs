@@ -377,10 +377,29 @@ const FIXTURE_SOURCE = {
   'dkrt-svc-shortcuts': fixture('shortcut-demo'),
 };
 
+// The variables a build.rs with the `cc` crate watches, for the hosts we build on.
+const CC_HOSTS = [
+  'aarch64-apple-darwin',
+  'x86_64-apple-darwin',
+  'x86_64-unknown-linux-gnu',
+  'aarch64-unknown-linux-gnu',
+];
+const CC_ENV = [
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].flatMap((v) => [
+    v,
+    ...CC_HOSTS.flatMap((t) => [`${v}_${t}`, `${v}_${t.replaceAll('-', '_')}`]),
+  ]),
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].map((v) => `HOST_${v}`),
+  'CRATE_CC_NO_DEFAULTS',
+  'CC_ENABLE_DEBUG_OUTPUT',
+  'CC_FORCE_DISABLE',
+  'MACOSX_DEPLOYMENT_TARGET',
+].map((env) => ({ env }));
+
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
-  coldfire: [],
+  coldfire: [{ env: 'CF_NATIVE_DIR' }], // build.rs: a developer's kernels directory
   periph: [
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
@@ -411,6 +430,8 @@ export const HERMETIC = {
     ...FIXTURE_SOURCE['dkrt-svc-machines'],
     '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
     '{workspaceRoot}/tests/fixtures/records/lowered.golden',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas conformance: the case table and the contract text, `#[path]` and `include_str!`
+    '{workspaceRoot}/sdk/include/dk/platform/input_event.h', // input_event tests: the header against the Rust layout
   ],
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
@@ -422,11 +443,11 @@ export const HERMETIC = {
   ],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
-  'dkrt-svc-bitmap': [],
+  'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
   'dkrt-abi': [],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
-  'dkrt-test-support': [],
+  'dkrt-test-support': CC_ENV,
   // build.rs compiles tests/c/*.c against these headers and sources.
   'dkui-host': [
     '{workspaceRoot}/sdk/include/**/*',
@@ -435,6 +456,8 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/platform/ui/{include,src}/**/*',
     '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
     '{workspaceRoot}/ports/bindings/include/**/*',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas_conformance: the case table and the contract text, `include_str!`
+    ...CC_ENV,
   ],
   'sharc-fast-wasm': [],
   dkaudio: [],
@@ -601,16 +624,42 @@ const rustInputs = (workspaceRoot, upstream = true) => {
   return inputs;
 };
 
+// HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
+export const CLIPPY_INCOMPLETE = {
+  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
+  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
+  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
+  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+};
+/** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
+export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
+
+// The extra files and variables of a cached crate and of its path dependencies: one set for the cache key and for cargo-depfiles.mjs.
+export const declaredReads = (workspaceRoot, crateRoot, name) => {
+  const own = (n) => HERMETIC[n] ?? LIB_TESTS[n]?.inputs ?? [];
+  // a dependency's `!` exclusions apply to its own globs only
+  const dependencies = pathDepNames(workspaceRoot, crateRoot)
+    .flatMap(own)
+    .filter((e) => typeof e !== 'string' || !e.startsWith('!'));
+  return [...new Set([...own(name), ...dependencies])];
+};
+
+// The variables every cached cargo target declares.
+export const ENV_INPUTS = [
+  'RUSTFLAGS',
+  'CARGO_ENCODED_RUSTFLAGS',
+  'CARGO_BUILD_TARGET',
+  'RUSTC_WRAPPER',
+  'RUSTC_WORKSPACE_WRAPPER',
+];
+
 // What a cargo build or test reads besides the sources: the compiler, the release profile and the flag variables.
 const rustEnvInputs = (rust) => [
   { runtime: `rustup run ${rust} rustc -vV` },
   { runtime: 'node tools/nx/cargo-profile-env.mjs' },
   '{workspaceRoot}/tools/nx/cargo-profile-env.mjs',
-  { env: 'RUSTFLAGS' },
-  { env: 'CARGO_ENCODED_RUSTFLAGS' },
-  { env: 'CARGO_BUILD_TARGET' },
-  { env: 'RUSTC_WRAPPER' },
-  { env: 'RUSTC_WORKSPACE_WRAPPER' },
+  ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
 export const createNodesV2 = [
@@ -618,6 +667,13 @@ export const createNodesV2 = [
   (files, _opts, ctx) =>
     files.map((f) => {
       const inputs = rustInputs(ctx.workspaceRoot);
+      const rootOf = new Map(
+        workspaceMembers(ctx.workspaceRoot).map((r) => [
+          read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name,
+          r,
+        ]),
+      );
+      const reads = (name) => declaredReads(ctx.workspaceRoot, rootOf.get(name), name);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
       const hermeticInputs = [
         'source',
@@ -627,12 +683,11 @@ export const createNodesV2 = [
         NO_NPM,
         ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
         ...rustEnvInputs(rust),
-        { env: 'RUST_TEST_THREADS' },
       ];
       const cachedTests = (name, command, extra = [], env) => ({
         executor: 'nx:run-commands',
         cache: true,
-        inputs: [...hermeticInputs, ...extra],
+        inputs: [...hermeticInputs, { env: 'RUST_TEST_THREADS' }, ...extra],
         outputs: [],
         options: { command, cwd: '.', ...(env && { env }) },
       });
@@ -642,14 +697,14 @@ export const createNodesV2 = [
               name,
               `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
-              }`,
-              HERMETIC[name],
+              } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+              reads(name),
             )
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
-                LIB_TESTS[name].inputs,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+                reads(name),
                 LIB_TESTS[name].env,
               )
             : {
@@ -698,15 +753,23 @@ export const createNodesV2 = [
       });
       // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
       // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
-      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too. Uncached: cargo keeps its own
-      // check cache in the target dir, and a hit here would have to name every file a crate reads by `include_str!` and `build.rs`
-      // (`cargo-depfiles.mjs` checks that for the cached test targets only). The crates that link the generated core and the desktop
-      // (system GUI libraries) carry the tag `rust-local`: CI has neither (gate.mjs).
+      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too.
+      // Cached for the HERMETIC crates: cargo-depfiles.mjs proves their reads. The others read firmware, the generated core or out/ data at
+      // run time. The crates that link the generated core and the desktop carry the tag `rust-local`: CI has neither (gate.mjs).
       const rustClippy = (name) => ({
         executor: 'nx:run-commands',
-        cache: false,
+        cache: clippyCached(name),
         parallelism: true,
-        inputs: [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        inputs: clippyCached(name)
+          ? [
+              ...hermeticInputs,
+              ...reads(name),
+              '{workspaceRoot}/tools/nx/clippy.mjs',
+              '{workspaceRoot}/tools/nx/rust-env.mjs',
+              { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
+            ]
+          : [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });
       const projects = {};
