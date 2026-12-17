@@ -83,9 +83,9 @@ static int32_t init(dk_module_ctx *ctx)
     dk_page *wave = dk_machine_add_page(m, "SHOT WAVE", "SHT");
     dk_machine_page_set_canvas(wave, DK_PAGE_WIDE_CANVAS | DK_PAGE_PLAYHEAD, range_draw,
                                range_input, 0);
-    dk_machine_page_bind(wave, start, 4);
+    dk_machine_page_bind(wave, start, SHOT_WAVE_SLOT_START);
     dk_machine_page_bind_local(wave, 0, 6);
-    dk_machine_page_bind(wave, end, 7);
+    dk_machine_page_bind(wave, end, SHOT_WAVE_SLOT_END);
 
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)

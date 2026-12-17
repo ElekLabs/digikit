@@ -50,6 +50,15 @@ int32_t dk_playhead_position(uint32_t track, uint32_t *frame)
         *frame = play_frame;
     return play_state;
 }
+/* the turn scale the page set while it drew (dk_machine_page_set_turn_scale): the last raw word of each slot and how many calls were made since it was cleared */
+static uint32_t turn_scale[8], turn_calls;
+int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step)
+{
+    assert(slot < 8 && raw_per_step >= 1 && raw_per_step <= 256);
+    turn_scale[slot] = raw_per_step;
+    turn_calls++;
+    return 0;
+}
 static int32_t peaks_error = DK_SAMPLE_E_READ;
 int32_t dk_sample_pool_peaks(dk_sample_pool *p, uint32_t i, uint32_t token, void *out, uint32_t cap)
 {
@@ -234,7 +243,7 @@ static void check_no_overlap(const dk_canvas *canvas, const dk_page_state *state
     }
 }
 
-/* The columns of the plot (rows 6..36, x 0..94) that differ between the picture now and the one `base` holds: the playhead, its halo and nothing else. */
+/* The columns of the plot (rows 6..36, x 0..94) that differ between the picture now and the one `base` holds: the playhead's and nothing else. */
 static unsigned differing(unsigned char base[53][107], int *first_x)
 {
     unsigned n = 0;
@@ -269,10 +278,10 @@ static void check_playhead(const dk_canvas *canvas)
     play_state = 1;
     play_frame = 12000;
     shot_range_draw(canvas, &f);
-    assert(differing(quiet, &x0) >= 2 && x0 > 0);
+    assert(differing(quiet, &x0) == 1 && x0 > 0);
     play_frame = 36000;
     shot_range_draw(canvas, &f);
-    assert(differing(quiet, &x1) >= 2 && x1 > x0);
+    assert(differing(quiet, &x1) == 1 && x1 > x0);
     /* SMP turned while the note plays: the slot is not the one the note began on, no line */
     f.word_values[SHOT_P_SMP] = 1 << 8;
     shot_range_draw(canvas, &f);
@@ -287,7 +296,7 @@ static void check_playhead(const dk_canvas *canvas)
     assert(differing(quiet, &x0) == 0);
     play_state = 1;
     shot_range_draw(canvas, &f);
-    assert(differing(quiet, &x0) >= 2);
+    assert(differing(quiet, &x0) == 1);
     /* a frame outside the markers: no line */
     play_state = 0;
     shot_range_draw(canvas, &f);
@@ -300,7 +309,7 @@ static void check_playhead(const dk_canvas *canvas)
     assert(differing(quiet, &x0) == 0);
     play_frame = 6000;
     shot_range_draw(canvas, &f);
-    assert(differing(quiet, &x0) >= 2);
+    assert(differing(quiet, &x0) == 1);
     play_state = 0;
 }
 
@@ -427,6 +436,14 @@ int main(void)
     shot_range_input(&event, &f);
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x1.0"));
+    /* whole sample: a column is 342 raw words, so the step stays a whole unit (256) */
+    assert(turn_scale[SHOT_WAVE_SLOT_START] == 256 && turn_scale[SHOT_WAVE_SLOT_END] == 256);
+    /* the first page sets none */
+    turn_calls = 0;
+    range_draw = 0;
+    shot_controls_draw(&canvas, &f);
+    range_draw = 1;
+    assert(turn_calls == 0);
     /* Deep zoom (40 steps = 32x) asks for a 95-column window of the viewport at START. */
     event.kind = DK_INPUT_ENCODER;
     event.delta = 16;
@@ -437,6 +454,8 @@ int main(void)
     memset(bitmap, 0, sizeof(bitmap));
     shot_range_draw(&canvas, &f);
     assert(!strcmp(zoom_label, "x32") && window_calls == 1);
+    /* the knobs of START (position 4) and END (7) step about one column: 0x7f00 over 32 and 95 columns is 10 raw words, so a click moves the marker by about a column and keeps the low byte */
+    assert(turn_scale[SHOT_WAVE_SLOT_START] == 10 && turn_scale[SHOT_WAVE_SLOT_END] == 10);
     assert(window_columns == 95 && window_first == 0 && window_span == 1500);
     assert(bitmap[15][50] == 0); /* pending: the zeroed overview is stretched */
     shot_range_draw(&canvas, &f);

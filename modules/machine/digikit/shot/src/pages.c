@@ -4,7 +4,7 @@
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/split.h>
 #include <dk/ui/components/waveform.h>
-#include <dk/platform/sample_viewport.h>
+#include <dk/ui/controls/sample_viewport.h>
 #include <dk/platform/playhead.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
@@ -202,17 +202,23 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     left_range[f->track] = 0;
     dk_sample_viewport_out view;
     dk_sample_viewport_sync(&viewport[f->track], &in, &view);
-    uint32_t first = view.first, span = view.span;
     uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
     unsigned ratio = view.ratio_q8;
+    /* The knob of each marker steps about one column of the plot (never more than a whole unit, never less than one raw word), so zoomed in a click moves the line by about a column. The
+       page sets it on every draw: the machines service forgets it with the page. The first page sets none and keeps whole units. */
+    {
+        uint32_t step = view.word_per_column > SHOT_UNIT_RAW ? SHOT_UNIT_RAW : view.word_per_column;
+        dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_START, step);
+        dk_machine_page_set_turn_scale(SHOT_WAVE_SLOT_END, step);
+    }
     const dk_sample_peak *window = 0;
     unsigned count = 0;
     /* A pixel that covers less than one overview bin needs the detail window; until it is ready the overview is stretched. */
-    int needs_window =
-        real && span < (frames + DK_SAMPLE_PEAK_BINS - 1) / DK_SAMPLE_PEAK_BINS * PLOT_WIDTH;
+    int needs_window = real && view.window.span < (frames + DK_SAMPLE_PEAK_BINS - 1) /
+                                                      DK_SAMPLE_PEAK_BINS * PLOT_WIDTH;
     if (needs_window)
-        window =
-            sample_view_window(&shot_samples, slot, info.token, first, span, PLOT_WIDTH, &count);
+        window = sample_view_window(&shot_samples, slot, info.token, view.window.first,
+                                    view.window.span, PLOT_WIDTH, &count);
     const dk_sample_peak *prev = 0;
     uint32_t pfirst = 0, pspan = 0;
     unsigned pcols = 0;
@@ -227,15 +233,14 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
                       ? DK_WAVEFORM_NO_DETAIL
                       : DK_WAVEFORM_READY;
     wave.frames = frames;
-    wave.first = first;
-    wave.span = span;
+    wave.window = view.window;
     wave.start_frame = start_frame;
     wave.end_frame = end_frame;
-    wave.active = view.end_active ? DK_WAVEFORM_END : DK_WAVEFORM_START;
+    wave.active = view.end_active ? DK_RANGE_END : DK_RANGE_START;
     wave.overview = peaks;
     wave.bins = bins;
-    wave.window = window;
-    wave.window_cols = count;
+    wave.exact = window;
+    wave.exact_cols = count;
     wave.held = prev;
     wave.held_first = pfirst;
     wave.held_span = pspan;

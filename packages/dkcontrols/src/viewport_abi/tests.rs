@@ -25,12 +25,12 @@ fn call(vp: &mut SampleViewport, entering: u32, start: u32) -> ViewportReading {
 fn the_calls_are_the_methods_of_the_viewport() {
     let mut vp = SampleViewport::new();
     // an all-zero state is valid: the first call sets the whole view
-    assert_eq!(call(&mut vp, 0, 0).span, 48_000);
+    assert_eq!(call(&mut vp, 0, 0).window.span, 48_000);
     unsafe { zoom(bytes_mut(&mut vp), 24) };
     // synced: START leaves the view, which follows it; entered: START is brought in
-    assert_eq!(call(&mut vp, 0, 6_000).first, 0);
-    assert_eq!(call(&mut vp, 0, 6_400).first, 400);
-    assert_eq!(call(&mut vp, 1, 40_000).first, 37_000);
+    assert_eq!(call(&mut vp, 0, 6_000).window.first, 0);
+    assert_eq!(call(&mut vp, 0, 6_400).window.first, 400);
+    assert_eq!(call(&mut vp, 1, 40_000).window.first, 37_000);
     assert_eq!(frame(48_000, 0x7f00), 48_000);
 }
 

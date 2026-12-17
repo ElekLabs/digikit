@@ -22,45 +22,45 @@ fn zoomed(steps: i32) -> SampleViewport {
 
 /// The column of frame `at` in the plot (the drawing's rule: `(at - first) * (width - 1) / span`).
 fn column(r: ViewportReading, at: u32) -> u32 {
-    (at - r.first) * (WIDTH - 1) / r.span
+    (at - r.window.first) * (r.window.columns - 1) / r.window.span
 }
 
 #[test]
 fn a_new_viewport_shows_the_whole_sample_with_start_active() {
     let r = entered().reading();
-    assert_eq!((r.first, r.span, r.end_active, r.ratio_q8), (0, FRAMES, 0, 256));
+    assert_eq!((r.window.first, r.window.span, r.end_active, r.ratio_q8), (0, FRAMES, 0, 256));
     // a viewport of all zeros has seen nothing: it reads as one frame with no columns
     let r = SampleViewport::new().reading();
-    assert_eq!((r.first, r.span, r.word_per_column), (0, 0, 1));
+    assert_eq!((r.window.first, r.window.span, r.word_per_column), (0, 0, 1));
 }
 
 #[test]
 fn a_zoom_step_is_the_eighth_root_of_two() {
     // 8 steps double it, 24 steps are x8
-    assert_eq!(zoomed(8).reading().span, FRAMES / 2);
-    assert_eq!(zoomed(24).reading().span, 6000);
+    assert_eq!(zoomed(8).reading().window.span, FRAMES / 2);
+    assert_eq!(zoomed(24).reading().window.span, 6000);
     assert_eq!(zoomed(24).reading().ratio_q8, 2048);
     // one step: 256 / 279 of the sample
-    assert_eq!(zoomed(1).reading().span, FRAMES * 256 / 279);
+    assert_eq!(zoomed(1).reading().window.span, FRAMES * 256 / 279);
 }
 
 #[test]
 fn zoom_stops_at_one_frame_per_column_and_at_the_whole_sample() {
     let mut vp = zoomed(1000);
-    assert_eq!(vp.reading().span, WIDTH);
+    assert_eq!(vp.reading().window.span, WIDTH);
     let last = vp.reading();
     vp.zoom(1);
     assert_eq!(vp.reading(), last);
     // the turns past the end are not stored: one turn back leaves the last step
     vp.zoom(-1);
-    assert!(vp.reading().span > WIDTH);
+    assert!(vp.reading().window.span > WIDTH);
     vp.zoom(-1000);
-    assert_eq!(vp.reading().span, FRAMES);
+    assert_eq!(vp.reading().window.span, FRAMES);
     // a sample shorter than the plot cannot zoom
     let mut short = SampleViewport::new();
     short.enter(60, WIDTH, 0, 60);
     short.zoom(40);
-    assert_eq!(short.reading().span, 60);
+    assert_eq!(short.reading().window.span, 60);
     // zoom before any call does nothing
     let mut none = SampleViewport::new();
     none.zoom(5);
@@ -76,7 +76,7 @@ fn zoom_keeps_the_active_marker_where_it_is_on_the_plot() {
     let at = column(before, 20_000);
     vp.zoom(8);
     let after = vp.reading();
-    assert_eq!(after.span, 3000);
+    assert_eq!(after.window.span, 3000);
     assert!(column(after, 20_000).abs_diff(at) <= 1);
     vp.zoom(-8);
     let back = vp.reading();
@@ -90,7 +90,7 @@ fn zoom_brings_a_marker_outside_the_view_to_the_centre() {
     // END is active and far outside; START is the one a zoom would keep: turn END last, then move the view away from it
     vp.sync(FRAMES, WIDTH, 20_000, 30_000);
     let r = vp.reading();
-    assert!(r.first <= 30_000 && 30_000 - r.first <= r.span);
+    assert!(r.window.first <= 30_000 && 30_000 - r.window.first <= r.window.span);
     // a view that does not hold the active marker (the zoom is turned with START active, the view scrolled by END earlier)
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, 0, 40_000);
@@ -99,8 +99,8 @@ fn zoom_brings_a_marker_outside_the_view_to_the_centre() {
     again.end_active = 0;
     again.zoom(8);
     let r = again.reading();
-    assert_eq!(r.span, 3000);
-    assert_eq!(r.first, 0);
+    assert_eq!(r.window.span, 3000);
+    assert_eq!(r.window.first, 0);
 }
 
 #[test]
@@ -126,17 +126,17 @@ fn the_view_follows_a_marker_that_leaves_it_and_keeps_it_at_the_edge() {
     vp.sync(FRAMES, WIDTH, 5_500, FRAMES);
     // START moves right out of [0, 6000]: the marker sits at the right edge, the view moved by the part past it
     let r = vp.sync(FRAMES, WIDTH, 6_400, FRAMES);
-    assert_eq!((r.first, r.span), (400, 6000));
+    assert_eq!((r.window.first, r.window.span), (400, 6000));
     assert_eq!(column(r, 6_400), WIDTH - 1);
     // a step further moves the view by that step
     let r = vp.sync(FRAMES, WIDTH, 6_410, FRAMES);
-    assert_eq!(r.first, 410);
+    assert_eq!(r.window.first, 410);
     // inside the view: no scroll, and a move back inside is not followed
     let r = vp.sync(FRAMES, WIDTH, 3_000, FRAMES);
-    assert_eq!(r.first, 410);
+    assert_eq!(r.window.first, 410);
     // left edge
     let r = vp.sync(FRAMES, WIDTH, 100, FRAMES);
-    assert_eq!(r.first, 100);
+    assert_eq!(r.window.first, 100);
     assert_eq!(column(r, 100), 0);
 }
 
@@ -144,16 +144,16 @@ fn the_view_follows_a_marker_that_leaves_it_and_keeps_it_at_the_edge() {
 fn a_move_larger_than_the_view_centres_the_marker() {
     let mut vp = zoomed(24);
     let r = vp.sync(FRAMES, WIDTH, 20_000, FRAMES);
-    assert_eq!(r.first, 20_000 - 3_000);
+    assert_eq!(r.window.first, 20_000 - 3_000);
     // END a little in from the end: it left the view by less than a view, so it sits at the right edge
     let r = vp.sync(FRAMES, WIDTH, 20_000, FRAMES - 100);
-    assert_eq!(r.first, FRAMES - 100 - r.span);
+    assert_eq!(r.window.first, FRAMES - 100 - r.window.span);
     // END back to 30000, more than a view away: centred
     let r = vp.sync(FRAMES, WIDTH, 20_000, 30_000);
-    assert_eq!(r.first, 30_000 - 3_000);
+    assert_eq!(r.window.first, 30_000 - 3_000);
     // a jump to the start centres within the sample: first clamps at 0
     let r = vp.sync(FRAMES, WIDTH, 100, FRAMES - 100);
-    assert_eq!(r.first, 0);
+    assert_eq!(r.window.first, 0);
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn the_view_stays_inside_the_sample() {
     let mut vp = zoomed(24);
     for end in [FRAMES, 47_999, 0, 1] {
         let r = vp.sync(FRAMES, WIDTH, 0, end);
-        assert!(r.first + r.span <= FRAMES, "{r:?}");
+        assert!(r.window.first + r.window.span <= FRAMES, "{r:?}");
     }
     for start in [FRAMES, 0, 24_000] {
         let r = vp.sync(FRAMES, WIDTH, start, 0);
-        assert!(r.first + r.span <= FRAMES, "{r:?}");
+        assert!(r.window.first + r.window.span <= FRAMES, "{r:?}");
     }
 }
 
@@ -174,10 +174,10 @@ fn a_new_sample_or_width_resets_to_the_whole_view() {
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, 20_000, FRAMES);
     let r = vp.sync(10_000, WIDTH, 0, 10_000);
-    assert_eq!((r.first, r.span, r.end_active), (0, 10_000, 0));
+    assert_eq!((r.window.first, r.window.span, r.end_active), (0, 10_000, 0));
     let mut vp = zoomed(24);
     let r = vp.sync(FRAMES, 64, 0, FRAMES);
-    assert_eq!((r.first, r.span), (0, FRAMES));
+    assert_eq!((r.window.first, r.window.span), (0, FRAMES));
 }
 
 #[test]
@@ -185,16 +185,16 @@ fn entering_brings_start_into_view() {
     // END was the marker last time: the view sits at the right end
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, 0, FRAMES - 10);
-    assert_eq!(vp.reading().first, FRAMES - 10 - vp.reading().span);
+    assert_eq!(vp.reading().window.first, FRAMES - 10 - vp.reading().window.span);
     // START turned on another page, the page entered again: the view goes to START
     let start = frame(0x2400);
     vp.enter(FRAMES, WIDTH, start, FRAMES);
     let r = vp.reading();
     assert_eq!(r.end_active, 0);
-    assert_eq!(r.first, start - r.span / 2);
+    assert_eq!(r.window.first, start - r.window.span / 2);
     // START in view on entry: the view is left as it is
     vp.enter(FRAMES, WIDTH, start + 100, FRAMES);
-    assert_eq!(vp.reading().first, r.first);
+    assert_eq!(vp.reading().window.first, r.window.first);
 }
 
 #[test]
@@ -206,20 +206,20 @@ fn start_36_end_127_at_x8_shows_the_active_marker_on_both_orders() {
     // START turned last
     let mut vp = zoomed(24);
     let r = vp.sync(FRAMES, WIDTH, start, end);
-    assert_eq!(r.span, 6000);
-    assert!(start >= r.first && start - r.first <= r.span, "START in view: {r:?}");
+    assert_eq!(r.window.span, 6000);
+    assert!(start >= r.window.first && start - r.window.first <= r.window.span, "START in view: {r:?}");
     assert_eq!(r.end_active, 0);
     // END turned last (from 126.9 to 127: here from START at 36 to END at the end)
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, start, end - 300);
     let r = vp.sync(FRAMES, WIDTH, start, end);
     assert_eq!(r.end_active, 1);
-    assert!(end - r.first <= r.span, "END in view: {r:?}");
+    assert!(end - r.window.first <= r.window.span, "END in view: {r:?}");
     assert_eq!(column(r, end), WIDTH - 1);
     // the page is left and entered again with START at 36: START is in view, not the stale END view
     vp.enter(FRAMES, WIDTH, start, end);
     let r = vp.reading();
-    assert!(start >= r.first && start - r.first <= r.span, "START in view on entry: {r:?}");
+    assert!(start >= r.window.first && start - r.window.first <= r.window.span, "START in view on entry: {r:?}");
 }
 
 #[test]

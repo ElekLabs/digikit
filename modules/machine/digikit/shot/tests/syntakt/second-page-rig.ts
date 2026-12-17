@@ -36,7 +36,8 @@ export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play
 export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
-export function secondPageRig(name: string, wav?: Uint8Array) {
+/** `entries`: how many pool slots (from 0) name the store file; the overview of the page is fed by the last load, so a test that reads the plot of slot 0 asks for one. */
+export function secondPageRig(name: string, wav?: Uint8Array, entries = 2) {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -55,9 +56,9 @@ export function secondPageRig(name: string, wav?: Uint8Array) {
       async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'second-page', name: 'second-page-fixture', shotPack, debugPack, ...(wav ? { wav } : {}) });
         dir = made.dir;
-        // pool slots 0 and 1 name the store file, so the wave page has a sample to draw
+        // the first `entries` pool slots name the store file, so the wave page has a sample to draw
         const hex = Buffer.from('second-page-fixture').toString('hex');
-        seedSettingsCard(made.card, device, [[`${shot}/pool.0`, hex], [`${shot}/pool.1`, hex]]);
+        seedSettingsCard(made.card, device, Array.from({ length: entries }, (_, i) => [`${shot}/pool.${i}`, hex] as [string, string]));
         return made.card;
       },
     },

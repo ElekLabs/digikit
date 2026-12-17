@@ -1,4 +1,4 @@
-//! The C calls of the SDK over [`SampleViewport`]: `dk_sample_viewport_sync`, `dk_sample_viewport_zoom` and `dk_sample_viewport_frame` of `<dk/platform/sample_viewport.h>`. The runtime's import table
+//! The C calls of the SDK over [`SampleViewport`]: `dk_sample_viewport_sync`, `dk_sample_viewport_zoom` and `dk_sample_viewport_frame` of `<dk/ui/controls/sample_viewport.h>`. The runtime's import table
 //! points at these functions (`runtime/core/src/rs/src/package/viewport.rs` checks their types against `sdk/decl`); a host test of C code exports them under the import names.
 //! The pointers are the C `void *` (`*mut u8`, as `sdk/decl` types them). Pure: no allocation, no callback, no state but the caller's `SampleViewport`.
 use crate::{SampleViewport, ViewportReading};
@@ -19,10 +19,11 @@ pub struct ViewportInput {
     pub entering: u32,
 }
 
-// The header `<dk/platform/sample_viewport.h>` asserts the same sizes.
+// The headers `<dk/ui/controls/sample_viewport.h>` and `<dk/sample/frame_window.h>` assert the same sizes.
 const _: () = assert!(core::mem::size_of::<SampleViewport>() == 28);
 const _: () = assert!(core::mem::size_of::<ViewportInput>() == 20);
-const _: () = assert!(core::mem::size_of::<ViewportReading>() == 20);
+const _: () = assert!(core::mem::size_of::<crate::FrameWindow>() == 12);
+const _: () = assert!(core::mem::size_of::<ViewportReading>() == 24);
 
 /// `dk_sample_viewport_sync(vp, in, out)`: enters or syncs, then writes the view to `out`. A null pointer does nothing.
 ///

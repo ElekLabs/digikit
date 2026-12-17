@@ -32,7 +32,7 @@ export function toneWav(seconds: number): Uint8Array {
   return Uint8Array.from(Buffer.concat([h, pcm]));
 }
 
-/** The plot columns of `screen` that differ from `quiet`, left to right: the playhead (a 2 px line with a clear halo) and nothing else. */
+/** The plot columns of `screen` that differ from `quiet`, left to right: the playhead (a 1 px inverted line) and nothing else. */
 export function changedColumns(screen: boolean[][], quiet: boolean[][]): number[] {
   const out: number[] = [];
   for (let x = 0; x < PLOT.w; x++) {
@@ -85,8 +85,8 @@ async function observePlayhead(
     previous = s;
     return agreeing >= 3;
   }, { emulatedMs: 20_000, intervalMs: 300, message: 'the wave page shows its plot and holds still before the note' });
-  await trig({ state: read, done: (s) => changedColumns(s, quiet).length >= 2, what: 'the playhead line shows while the note sounds', withinMs: 3000 });
-  const first = await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 2, {
+  await trig({ state: read, done: (s) => changedColumns(s, quiet).length >= 1, what: 'the playhead line shows while the note sounds', withinMs: 3000 });
+  const first = await pollEmulated(session, read, (s) => changedColumns(s, quiet).length >= 1, {
     emulatedMs: 3000,
     intervalMs: 100,
     message: 'the playhead line shows while the note sounds',

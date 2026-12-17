@@ -1,4 +1,4 @@
-use crate::ViewportReading;
+use crate::{FrameWindow, ViewportReading};
 
 /// The raw word of the last position: START and END words run from 0 to this.
 pub const WORD_FULL: u32 = 0x7f00;
@@ -118,8 +118,11 @@ impl SampleViewport {
     pub fn reading(&self) -> ViewportReading {
         let span = self.span();
         ViewportReading {
-            first: self.first,
-            span,
+            window: FrameWindow {
+                first: self.first,
+                span,
+                columns: self.width,
+            },
             end_active: self.end_active,
             ratio_q8: if span == 0 {
                 256

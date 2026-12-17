@@ -10,7 +10,8 @@ static dk_waveform_view whole(const dk_sample_peak *peaks, uint32_t start, uint3
     dk_waveform_view v = {0};
     v.status = DK_WAVEFORM_READY;
     v.frames = WAVE_FRAMES;
-    v.span = WAVE_FRAMES;
+    v.window.span = WAVE_FRAMES;
+    v.window.columns = WAVE_COLS;
     v.start_frame = start;
     v.end_frame = end;
     v.overview = peaks;
@@ -25,7 +26,7 @@ static void waveform_showcase(const dk_canvas *c)
     dk_sub_canvas box = dk_story_waveform_box(c);
     dk_waveform_view v = whole(peaks, 4800, 43200);
     dk_story_waveform_peaks(peaks, 0);
-    v.active = DK_WAVEFORM_END;
+    v.active = DK_RANGE_END;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
 /* no sample: the zero line and the markers, no waveform */
@@ -35,7 +36,7 @@ static void waveform_empty(const dk_canvas *c)
     dk_waveform_view v = whole(0, 0, 127);
     v.status = DK_WAVEFORM_EMPTY;
     v.frames = 127;
-    v.span = 127;
+    v.window.span = 127;
     v.bins = 0;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
@@ -62,12 +63,13 @@ static void waveform_deep_zoom(const dk_canvas *c)
     }
     v.status = DK_WAVEFORM_READY;
     v.frames = WAVE_FRAMES;
-    v.first = 12000;
-    v.span = 1500;
+    v.window.first = 12000;
+    v.window.span = 1500;
+    v.window.columns = WAVE_COLS;
     v.start_frame = 12600;
     v.end_frame = 40000;
-    v.window = columns;
-    v.window_cols = WAVE_COLS;
+    v.exact = columns;
+    v.exact_cols = WAVE_COLS;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
 /* both markers on the edges of the view: the flags flip inwards, the lines stay in the plot */
@@ -86,8 +88,8 @@ static void waveform_arrows_loud(const dk_canvas *c)
     dk_sub_canvas box = dk_story_waveform_box(c);
     dk_waveform_view v = whole(peaks, 2000, 46000);
     dk_story_waveform_peaks(peaks, 1);
-    v.first = 10000;
-    v.span = 20000;
+    v.window.first = 10000;
+    v.window.span = 20000;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
 /* both markers over full-scale audio, inside the view: the lines and flags read on it */
@@ -107,11 +109,11 @@ static void waveform_no_detail(const dk_canvas *c)
     dk_waveform_view v = whole(peaks, 20000, 24000);
     dk_story_waveform_peaks(peaks, 0);
     v.status = DK_WAVEFORM_NO_DETAIL;
-    v.first = 19000;
-    v.span = 6000;
+    v.window.first = 19000;
+    v.window.span = 6000;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
-/* a voice plays: the playhead is a line 2 columns wide over the full height, with no flag */
+/* a voice plays: the playhead is one inverted column over the full height, with no flag */
 static void waveform_playhead(const dk_canvas *c)
 {
     static dk_sample_peak peaks[DK_STORY_WAVE_BINS];
@@ -130,8 +132,8 @@ static void waveform_playhead_outside(const dk_canvas *c)
     dk_waveform_view v = whole(peaks, 4800, 43200);
     uint32_t playhead = 2000;
     dk_story_waveform_peaks(peaks, 0);
-    v.first = 10000;
-    v.span = 30000;
+    v.window.first = 10000;
+    v.window.span = 30000;
     v.playhead = &playhead;
     dk_waveform_draw(&box.canvas, &v, 0);
 }
@@ -169,7 +171,7 @@ static const dk_story waveform_stories[] = {
      "no detail window from the backing: the overview and NO DETAIL on a clear box in the plot",
      DK_STORY_PAGE},
     {"waveform-playhead", waveform_playhead, 0,
-     "a playhead over full-scale audio: a 2 column line over the full height, no flag",
+     "a playhead over full-scale audio: one inverted column over the full height, dark on the waveform, no flag",
      DK_STORY_PAGE},
     {"waveform-playhead-outside", waveform_playhead_outside, 0,
      "a playhead before the view is not drawn", DK_STORY_PAGE},

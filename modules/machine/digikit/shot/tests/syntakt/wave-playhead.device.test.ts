@@ -13,7 +13,7 @@ import { NOTE_SECONDS, expectPlayhead, toneWav } from '../wave-playhead.ts';
 // line shows and moves later, and when the note ends it is gone. Frames with the line are saved (4x PNG) to the folder named by DK_WAVE_FRAMES (default out/wave-frames).
 
 describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
-  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS));
+  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS), 1);
 
   test('a note draws a line that moves later and is gone when the note ends', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {

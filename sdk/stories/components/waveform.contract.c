@@ -29,7 +29,8 @@ static void waveform_contract(const dk_canvas *c)
     dk_story_waveform_peaks(peaks, 0);
     v.status = DK_WAVEFORM_READY;
     v.frames = 48000;
-    v.span = 48000;
+    v.window.span = 48000;
+    v.window.columns = 95;
     v.start_frame = 4800;
     v.end_frame = 43200;
     v.overview = peaks;

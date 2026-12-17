@@ -1,5 +1,5 @@
 /* Sample page drawing that is not the waveform: the direction/loop mark of the PLAY cell. The waveform with its markers is the component <dk/ui/components/waveform.h>; the zoom and the
- * scroll of its view are dk_sample_viewport_* (<dk/platform/sample_viewport.h>). */
+ * scroll of its view are dk_sample_viewport_* (<dk/ui/controls/sample_viewport.h>). */
 #ifndef DK_SAMPLE_VIEW_H
 #define DK_SAMPLE_VIEW_H
 #include <dk/page/page.h>

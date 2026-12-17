@@ -9,6 +9,7 @@ mod control_event;
 mod dialog_action;
 mod dialog_result;
 mod event_flags;
+mod frame_window;
 mod key_timing;
 mod knob_motion;
 mod list_action;
@@ -33,6 +34,7 @@ pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
+pub use frame_window::FrameWindow;
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
     REPEAT_INTERVAL_TICKS,

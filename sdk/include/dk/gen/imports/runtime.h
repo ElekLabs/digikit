@@ -821,12 +821,12 @@ uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
  * it, keeping it at the edge it left by (a move larger than the view centres it). A new length or
  * width resets to the whole sample. Pure: no allocation, no callback; an all-zero
  * `dk_sample_viewport` is valid; the same inputs again change nothing. See
- * \<dk/platform/sample_viewport.h\>.
+ * \<dk/ui/controls/sample_viewport.h\>.
  *
  * @param vp the caller's dk_sample_viewport (28 bytes, 4-byte aligned; opaque)
  * @param input a dk_sample_viewport_in: frames, width, start_frame, end_frame, entering
- * @param out a dk_sample_viewport_out written with the view: first, span, end_active, ratio_q8,
- * word_per_column
+ * @param out a dk_sample_viewport_out written with the view: window (a dk_frame_window: first,
+ * span, columns), end_active, ratio_q8, word_per_column
  * @since runtime 0.18.3
  * @note Context: any.
  */
@@ -837,7 +837,7 @@ void dk_sample_viewport_sync(void *vp, const void *input, void *out);
  * from the whole sample (step 0) to one frame per column, and turns past either end are dropped.
  * The active marker keeps its place on the plot; a marker outside the view is brought to the
  * centre. It uses the length and width of the last `dk_sample_viewport_sync`, so it does nothing
- * before one. Read the view with the next sync. See \<dk/platform/sample_viewport.h\>.
+ * before one. Read the view with the next sync. See \<dk/ui/controls/sample_viewport.h\>.
  *
  * @param vp the caller's dk_sample_viewport
  * @param delta zoom steps, positive to zoom in

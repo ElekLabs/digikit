@@ -13,6 +13,9 @@
 #include "shot_params.h"
 #include "sample_view.h"
 
+/* The wave page binds START and END to these encoder positions (module.c); the page sets their turn scale (pages.c). */
+enum { SHOT_WAVE_SLOT_START = 4, SHOT_WAVE_SLOT_END = 7, SHOT_UNIT_RAW = 256 };
+
 extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f);
