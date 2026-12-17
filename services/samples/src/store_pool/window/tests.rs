@@ -220,6 +220,67 @@ fn a_step_reads_a_bounded_run_of_the_frames_of_the_window_only() {
     );
 }
 
+/// A run reads only sectors of the file's own extent (the fake refuses a read past the file's last sector, as the store does with `E_RANGE`), whatever the run's size, the file's
+/// length, the window's start or its end: files that end just before, on and after a sector edge, windows that start at every offset of a sector and end at the file's last frame.
+#[test]
+fn runs_stay_inside_the_extent_for_any_start_and_any_file_end() {
+    let source_for = |r: &Rig| WindowSource::File(r.pool.reader);
+    for channels in [1u32, 2] {
+        // a frame is 2 or 4 bytes and the header 64: these lengths put the last frame at every offset of a sector and the end of the PCM on both sides of a sector edge
+        for total in (1u32..=140).chain([
+            255, 256, 257, 1000, 1023, 1024, 1025, 4095, 4096, 4097, 9000,
+        ]) {
+            let r = rig(224, 0);
+            add_file("a.nat", total, channels);
+            let source = source_for(&r);
+            for (first, frames, columns) in [
+                (0, total, 1),
+                (0, total, 95),
+                (total / 2, total - total / 2, 7),
+                (total.saturating_sub(1), 1, 1),
+                (total / 3, (total / 3).max(1).min(total - total / 3), 3),
+            ] {
+                if frames == 0 || first + frames > total {
+                    continue;
+                }
+                let got = run(&source, &r, total, channels, first, frames, columns)
+                    .unwrap_or_else(|e| panic!("{channels} channels {total} frames, window {first}+{frames}: error {e}"));
+                assert_eq!(
+                    got,
+                    brute(
+                        frames,
+                        columns,
+                        channels as usize,
+                        &pcm(total, channels, first, frames)
+                    ),
+                    "{channels} channels {total} frames, window {first}+{frames} in {columns}"
+                );
+            }
+        }
+    }
+    // the runs of the longest window take every size from 1 to RUN_SECTORS: the reads end exactly at the PCM's last sector
+    let r = rig(224, 0);
+    let total = 40000;
+    add_file("a.nat", total, 2);
+    HOST.with(|h| h.borrow_mut().reads.clear());
+    run(
+        &WindowSource::File(r.pool.reader),
+        &r,
+        total,
+        2,
+        0,
+        total,
+        95,
+    )
+    .unwrap();
+    let last = HOST.with(|h| h.borrow().reads.iter().map(|&(s, n)| s + n).max().unwrap());
+    assert_eq!(
+        last as usize,
+        (64 + total as usize * 4).div_ceil(512),
+        "no read past the PCM's last sector"
+    );
+}
+
 #[test]
 fn a_read_error_ends_the_window_and_a_repeat_gives_the_same_columns() {
     let r = rig(224, 0);

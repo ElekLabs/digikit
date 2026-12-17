@@ -99,13 +99,14 @@ unsafe fn more_twice_then_done_once() {
         assert_eq!(s.status, 0);
         tick();
         assert_eq!(s.done_calls, 1);
+        // the stock worker is submitted again by every UI pass; a flight on the I/O task has no company, so it stays on its one slot
         assert_eq!(
             if MODE_IO {
                 crate::io::TEST_POSTS
             } else {
                 TEST_SUBMITS
             },
-            3
+            if MODE_IO { 1 } else { 3 }
         );
     }
 }
@@ -234,8 +235,8 @@ unsafe extern "C" fn io_step(ctx: *mut u8) -> i32 {
     }
 }
 
-/// A job of the other user of the executor (the project store's jobs run on the I/O task) gets all its steps in the same pass as one flight
-/// step of a long job: the flight is one slot and one budget, never the whole job.
+/// A job of the other user of the executor (the project store's jobs run on the I/O task) gets a step in every round of a long job's flight: the flight is one slot and one
+/// budget at a time, never the whole job.
 unsafe fn a_store_job_is_not_held_back_by_a_long_job() {
     reset();
     let mut long = script(1, 1000);
@@ -248,10 +249,65 @@ unsafe fn a_store_job_is_not_held_back_by_a_long_job() {
     assert_eq!(long.calls, 1);
     if MODE_IO {
         assert_eq!(
-            save.calls, 3,
-            "the store job ran to its end in the pass of one flight step"
+            save.calls, 1,
+            "the store job had its step in the round of the flight's budget"
+        );
+        pump();
+        pump();
+        assert_eq!(
+            (long.calls, save.calls),
+            (3, 3),
+            "the store job ran to its end while the long job went on"
         );
     }
+}
+
+/// On the I/O task a flight with no other job of the queue goes on by itself: no UI pass lies between two budgets.
+unsafe fn a_flight_with_no_company_needs_no_ui_pass() {
+    reset();
+    let mut long = script(1, 4);
+    post(0, Some(step), Some(done), ptr(&mut long));
+    tick();
+    for _ in 0..5 {
+        test_run_flight();
+    }
+    assert_eq!(long.calls, 5, "five budgets with no UI pass between them");
+    assert_eq!(crate::io::TEST_POSTS, 1, "one slot for the whole job");
+    tick();
+    assert_eq!((long.done_calls, long.status), (1, 0));
+}
+
+/// A job that waits in the queue gets its turn at the next budget of a long job: the flight lands and the UI pass requeues it.
+unsafe fn a_queued_job_ends_the_flight_at_its_budget() {
+    reset();
+    let mut long = script(1, 1000);
+    let mut other = script(2, 0);
+    post(0, Some(step), Some(done), ptr(&mut long));
+    tick();
+    test_run_flight();
+    test_run_flight();
+    assert_eq!(long.calls, 2);
+    post(0, Some(step), Some(done), ptr(&mut other));
+    test_run_flight();
+    assert_eq!(
+        long.calls, 3,
+        "the third budget is its last while the other job waits"
+    );
+    tick();
+    test_run_flight();
+    tick();
+    assert_eq!((other.calls, other.done_calls), (1, 1));
+    assert_eq!(long.done_calls, 0);
+}
+
+#[test]
+fn a_flight_with_no_company_needs_no_ui_pass_on_the_io_task() {
+    unsafe { on(true, a_flight_with_no_company_needs_no_ui_pass) }
+}
+
+#[test]
+fn a_queued_job_ends_the_flight_at_its_budget_on_the_io_task() {
+    unsafe { on(true, a_queued_job_ends_the_flight_at_its_budget) }
 }
 
 #[test]
