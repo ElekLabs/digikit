@@ -557,3 +557,16 @@ id = "fonts/digits"
 group = "fonts"
 v1 = false
 note = "states 0-9, 3x5"
+
+# the digikit text font (stock metrics: fonts/metrics.mjs): one state per printable ASCII character
+[[glyph]]
+id = "fonts/small"
+group = "fonts"
+v1 = false
+note = "states 0x20-0x7e, 5x6 cell, the small font"
+
+[[glyph]]
+id = "fonts/large"
+group = "fonts"
+v1 = false
+note = "states 0x20-0x7e, 8x15 cell, the large font (the small shapes scaled)"

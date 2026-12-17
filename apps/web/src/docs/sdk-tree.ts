@@ -1,5 +1,3 @@
-import type { CollectionEntry } from 'astro:content';
-
 /** One page in the menu. */
 export interface MenuPage {
   id: string;
@@ -17,7 +15,18 @@ export interface MenuGroup {
   groups: MenuGroup[];
 }
 
-type Entry = Pick<CollectionEntry<'sdkDocs'>, 'id' | 'data'>;
+/** A page of the `sdkDocs` collection (src/content.config.ts): the part the menu reads; a collection entry fits. */
+export interface Entry {
+  id: string;
+  data: {
+    title: string;
+    header?: string | undefined;
+    area?: string | undefined;
+    tier?: string | undefined;
+    order: number;
+    kind: 'index' | 'header' | 'overview';
+  };
+}
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byPage = (a: Entry, b: Entry) => a.data.order - b.data.order || byText(a.id, b.id);

@@ -190,6 +190,7 @@ mod tests {
             default: 0,
             name: "P".to_string(),
             short: "P".to_string(),
+            role: Some(0),
         };
         Register {
             device: 2,

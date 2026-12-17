@@ -297,6 +297,11 @@ mark_index = 70
 # The byte offset of the u32 that follows the array's 71 halfwords (the loader and saver copy it between the storage record's +0x98 and the array).
 tail_off = 0x8e
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The firmware's view stack, read by the device tests (finding 71 section 2, finding 03): the UI state that shows which window takes the panel keys. All **[D]** (read from the 1.17 image).
 # `brain_ptr` is the global that the Brain getter tests (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). The view manager is at brain +
 # `view_manager_off` (the offset of the manager member in Brain, from the getter cf.view.fn.brain.view_manager); its std::list of views has the sentinel node at manager + `list_off` (+0 next, +`list_prev_off`
@@ -676,6 +681,50 @@ pan = 0x47       # 71 PAN
 onoff = 0x32     # 50 RSET
 tune = 0xca      # 202 TUNE
 play = 0xcb      # 203 PLAY: pictogram painter 0x400c2040, text REV, REV.L, FWD.L, FWD
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Digitakt II (finding 201 section 3): continuous 0 .. 127 are B, RSET and PLAY (the stepped kinds) D, TUNE A with factors 1 and 3, the sample slot X3 (4 stock rows).
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 3
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # A clone of SAMPLE (machine 0) keeps knob 3: it is the sample slot, the firmware's own sample number field. The DSP gets only the sample
 # number bits of its value (`value & 0x3ff`), the module default replaces the track's sample number, so no module parameter goes there.

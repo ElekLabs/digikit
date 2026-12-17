@@ -1,9 +1,11 @@
 /* ui_text.h: pixel widths and pixel padding of list text, shared by core/ui and the menu of the system package.
-   The list font is not monospace: a letter, a digit, '-' or '_' takes 4 pixels, a space 3, '.' 2 and '~' 5 (measured on the firmware list
-   font). Character 0x01 draws nothing and takes 4 pixels, so it pads a column the width of one letter. */
+   The list font is not monospace: each character takes its glyph width plus one pixel (a letter or digit 4, a space 3, '.' 2, '~' 5), from the
+   width table of <dk/ui/metrics/font_metrics.h> (generated from sdk/design, the one source of the stock widths; measured on the firmware list font).
+   A character outside 0x20 to 0x7e, such as 0x01, draws nothing and takes 4 pixels, so it pads a column the width of one letter. */
 #ifndef DK_UI_TEXT_H
 #define DK_UI_TEXT_H
 #include <stdint.h>
+#include <dk/ui/metrics/font_metrics.h>
 
 #define DK_UI_PAD '\x01'
 
@@ -11,8 +13,10 @@
 static inline int dk_ui_px_of(const char *s)
 {
     int w = 0;
-    for (; *s; s++)
-        w += *s == ' ' ? 3 : *s == '.' ? 2 : *s == '~' ? 5 : 4;
+    for (; *s; s++) {
+        int cw = dk_font_char_width(0, (unsigned char)*s);
+        w += cw ? cw + DK_FONT_SMALL_SPACING : 4;
+    }
     return w;
 }
 

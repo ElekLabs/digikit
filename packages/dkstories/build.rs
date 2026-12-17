@@ -1,0 +1,47 @@
+// Compiles the story sources of sdk/stories (C, against sdk/include) into the runner.
+use std::path::Path;
+
+/// Every `.c` under `dir` (the stories sit in `sdk/stories/<tier>/<component>.c`); the goldens hold no source.
+fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    for e in std::fs::read_dir(dir)
+        .expect("sdk/stories")
+        .filter_map(|e| e.ok())
+    {
+        let p = e.path();
+        if p.is_dir() {
+            println!("cargo:rerun-if-changed={}", p.display());
+            collect(&p, out);
+        } else if p.extension().is_some_and(|x| x == "c") {
+            out.push(p);
+        }
+    }
+}
+
+fn main() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk");
+    let dir = root.join("stories");
+    let mut build = cc::Build::new();
+    build
+        .include(root.join("include"))
+        .include(&dir)
+        .warnings(true)
+        .warnings_into_errors(true)
+        .std("c11");
+    let mut sources = Vec::new();
+    collect(&dir, &mut sources);
+    sources.sort();
+    // one translation unit: a box finds the count of its parent by the address of the box functions, which every unit would otherwise have a copy of
+    let unity: String = sources
+        .iter()
+        .map(|s| format!("#include \"{}\"\n", s.display()))
+        .collect();
+    let unity_path = Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("stories.c");
+    std::fs::write(&unity_path, unity).expect("write stories.c");
+    build.file(&unity_path);
+    for s in &sources {
+        println!("cargo:rerun-if-changed={}", s.display());
+    }
+    println!("cargo:rerun-if-changed={}", dir.display());
+    println!("cargo:rerun-if-changed={}", root.join("include").display());
+    build.compile("dkstories_c");
+}

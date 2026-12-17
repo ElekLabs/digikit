@@ -8,6 +8,8 @@
 //   helper-contract  a shared helper (a non-test .ts below tests/regression/runtime, or a file of a harnessGroups `files` list in
 //                 config/gate.json) has a sibling `<name>.contract.test.ts` (for a package source, in the package's `tests/`). Not a
 //                 syntax rule: it asks whether a file exists, which ast-grep cannot see, so it is this script.
+//   seam-contract the pilot seams (SEAMS): the seam header has a `<seam>.contract.test.*` and its implementation files, in the listed
+//                 directories, start with the seam name (`canvas.rs`, `canvas_map.c`, `canvas_c/`), so one name finds the whole seam.
 //   contract-name a directory or test file with "contract" in its name holds `*.contract.test.*` files only (a path rule, again not syntax).
 //
 // The first two have a ratchet baseline, config/test-contract-baseline.json: a file leaves it when it is fixed, no file joins it. tools/lint/ratchet.mjs
@@ -120,6 +122,35 @@ export const findingProblems = (matches, was) => [
   ...otherFindings(matches),
 ];
 
+/** The pilot seams (docs/TESTING.md "Seam contracts"): the header, and the directories whose files that name `<seam>` implement it. */
+export const SEAMS = {
+  canvas: {
+    header: 'sdk/include/dk/platform/canvas.h',
+    impl: ['runtime/platform/ui/src', 'services/machines/src/native_page', 'packages/dkstories/src'],
+  },
+};
+
+/** What a seam lacks: its header, its `<seam>.contract.test.*`, and implementation files that mention the seam without starting with it. */
+export const seamProblems = (all, seams = SEAMS) =>
+  Object.entries(seams).flatMap(([seam, { header, impl }]) => {
+    const problems = [];
+    if (!all.includes(header))
+      problems.push(`${header}: the header of seam ${seam} is gone: update SEAMS in tools/lint/test-contract.mjs`);
+    if (!all.some((f) => basename(f).startsWith(`${seam}.contract.test.`)))
+      problems.push(
+        `${header}: seam ${seam} has no \`${seam}.contract.test.*\` (its cases, or the test that runs them)`,
+      );
+    for (const f of all) {
+      const dir = impl.find((d) => f.startsWith(`${d}/`));
+      if (!dir) continue;
+      const parts = f.slice(dir.length + 1).split('/');
+      const odd = parts.find((p) => p.includes(seam) && !new RegExp(`^${seam}(?:[._]|$)`).test(p));
+      if (odd)
+        problems.push(`${f}: an implementation file of seam ${seam} starts with \`${seam}\` (\`${odd}\`): rename it`);
+    }
+    return problems;
+  });
+
 const baseline = () => JSON.parse(readFileSync(BASELINE, 'utf8'));
 const ratchet = (label, now, was, hint) => {
   const problems = [];
@@ -185,6 +216,7 @@ const main = () => {
     ),
     ...previewSelectors.problems(root, matches),
     ...otherFindings(matches),
+    ...seamProblems(all),
     ...contractNames(all).map(
       (f) => `${f}: "contract" in the name of a test that is not a \`*.contract.test.ts\`: rename it or its directory`,
     ),

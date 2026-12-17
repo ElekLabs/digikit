@@ -147,7 +147,8 @@ export function parseInlineSteps(text: string): StepDef[] {
           : { action: 'turn', encoder: arg.slice(0, at), by: Number(arg.slice(at + 1)) };
       if (!Number.isInteger(step.by)) throw new Error(`key script: cannot read ${token0} (turn:ENC:BY)`);
     } else if (kind === 'shot' && arg) step = { action: 'shot', name: arg };
-    else throw new Error(`key script: cannot read ${token0} (tap:KEY wait:MS turn:ENC:BY shot:NAME)`);
+    else if (kind === 'menu' && arg === 'last') step = { action: 'menu-last' };
+    else throw new Error(`key script: cannot read ${token0} (tap:KEY wait:MS turn:ENC:BY shot:NAME menu:last)`);
     if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`key script: bad repeat in ${token0}`);
     for (let i = 0; i < repeat; i++) out.push({ ...step });
   }

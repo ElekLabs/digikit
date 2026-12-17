@@ -46,9 +46,8 @@ test('the options of dk:dev: a target and its flags, or one preset', () => {
   for (const bad of [
     [],
     ['a', 'b'],
-    ['--menu', '--ui-demo'],
+    ['--menu', '--module', 'x'],
     ['--menu', 'x'],
-    ['--menu', '--keys', 'tap:A'],
     ['x', '--no-panel'],
     ['x', '--stop', '--watch'],
     ['--menu', '--device', 'dn2,dt2'],
@@ -81,10 +80,16 @@ test('a module preview: an alias or the exact id, a runtime kind, its dependenci
     assert.equal(id, 'example/preview');
     assert.deepEqual(preset.request, { target: 'emulator', store: ['example/preview*'], trace: false });
   }
-  for (const kind of ['framework', 'raw'])
+  for (const kind of ['framework', 'lfo-shape'])
     assert.throws(
-      () => modulePreset('preview', 'dn2', sets, manifests(m('example/preview', kind))),
-      /runtime machine, fx or service/,
+      () =>
+        modulePreset(
+          'preview',
+          'dn2',
+          sets,
+          manifests(m('core/base', 'framework'), m('example/preview', kind, ['core/base'])),
+        ),
+      /machine, fx, service or tool/,
     );
   const missing = manifests(
     m('core/base', 'framework'),
@@ -108,6 +113,11 @@ test("a machine preview opens its source row, with the device's stock rows; any 
     ).length,
     5,
   );
+  for (const kind of ['tool', 'raw'])
+    assert.match(
+      modulePreset('preview', 'dn2', sets, lib(kind)).preset.keys,
+      /menu:last,tap:YES,wait:600,shot:module$/,
+    );
   assert.match(
     modulePreset('preview', 'dn2', sets, lib('fx')).preset.keys,
     /tap:DOWN\*3,tap:YES,wait:600,shot:module$/,
