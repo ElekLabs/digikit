@@ -6,6 +6,8 @@
 #include <dk/gen/imports/samples.h>
 #include <dk/gen/machine.h>
 #include <dk/gen/page_consts.h>
+#include <dk/platform/param.h>
+#include <dk/platform/ui.h>
 #include <dk/page/page.h>
 #include <dk/page/widgets.h>
 #include "nusynth.h"
@@ -168,6 +170,53 @@ static void no_event(void *arg, const dk_page_event *event)
     (void)event;
 }
 
+/* The presets: a click on OSC lists them, YES sets the six controls (units, in the order of NU_P_*). None uses AUDIO IN or SAMPLE. The
+   track's FLTR, AMP and LFO pages stay as they are. */
+typedef struct preset {
+    const char *name;
+    uint8_t value[NU_P_COUNT];
+} preset;
+static const preset presets[] = {
+    {"BOOST LEAD", {1, 64, 60, 20, 2, 60}},
+    {"UNI PAD", {13, 64, 50, 0, 27, 80}},
+    {"OCT BASS", {9, 52, 40, 0, 9, 90}},
+    {"CHIP ARP", {23, 76, 40, 0, 4, 80}},
+    {"CHIP DRUM", {24, 64, 60, 0, 1, 90}},
+    {"SYNC SCREAM", {17, 64, 90, 0, 3, 50}},
+    {"RING METAL", {25, 64, 80, 0, 0, 64}},
+    {"X-SAW GROWL", {29, 52, 60, 0, 15, 10}},
+    {"VPM KEYS", {41, 64, 40, 0, 27, 50}},
+    {"VPM BELL", {43, 76, 70, 0, 23, 60}},
+    {"ADD ORGAN", {46, 64, 50, 0, 31, 40}},
+    {"SINE SUB", {4, 52, 0, 0, 0, 64}},
+    {"TALK SAW", {0, 64, 50, 0, 17, 40}},
+    {"LOFI NOISE", {53, 64, 50, 0, 5, 60}},
+    {"RES NOISE", {54, 64, 60, 0, 15, 50}},
+    {"PUMP PAD", {5, 64, 30, 0, 36, 60}}};
+#define NU_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
+static const char *preset_names[NU_PRESETS];
+static dk_ui *g_ui;
+static uint32_t click_track;
+static int32_t last_preset;
+
+static void preset_pick(void *arg, int32_t index)
+{
+    (void)arg;
+    if (index < 0 || index >= NU_PRESETS)
+        return;
+    last_preset = index;
+    for (uint32_t w = 0; w < NU_P_COUNT; w++)
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
+    dk_ui_toast(g_ui, presets[index].name);
+}
+
+static void osc_click(void *arg, uint32_t track)
+{
+    (void)arg;
+    click_track = track;
+    dk_ui_choice_at(g_ui, "NUSYNTH PRESET", preset_names, NU_PRESETS, last_preset, preset_pick, 0);
+}
+
 static int32_t init(dk_module_ctx *ctx)
 {
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NUSYNTH, "Nusynth", "NSYN");
@@ -177,6 +226,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *osc = dk_machine_page_add_param(p, "Oscillator", "OSC", NU_D_OSC);
     dk_machine_param_set_row(osc, DK_ROW_FADER);
     dk_machine_param_set_range(osc, 0, NU_OSCS - 1);
+    dk_machine_param_on_click(osc, osc_click, 0); /* a click lists the presets */
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", NU_D_PITCH);
     dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
@@ -201,7 +251,18 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, iedit, 7);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
+    for (int32_t i = 0; i < NU_PRESETS; i++)
+        preset_names[i] = presets[i].name;
+    /* without core/ui a click on OSC does nothing: the machine plays as before */
+    if (dk_ui_open(ctx, &g_ui) != DK_OK)
+        g_ui = 0;
     return DK_OK;
 }
 
-const dk_module_def dk_module = {.init = init};
+static void fini(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    g_ui = 0;
+}
+
+const dk_module_def dk_module = {.init = init, .fini = fini};

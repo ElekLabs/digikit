@@ -21,6 +21,32 @@ OSC 0 .. 54 are the synthesis types, 55 AUDIO IN, 56 SAMPLE: the sample knob D o
 Page 2 (one page down) shows the oscillator's number and name, the insert effect's name, and PTCH, EDIT, GLID and IEDT.
 Its knobs B C E F G H are the same controls.
 
+## Presets
+
+Press knob B (OSC): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+as on the display (-63 .. +63).
+
+| # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | BOOST LEAD | 1 | +0 | 60 | 20 | 2 | 60 |
+| 1 | UNI PAD | 13 | +0 | 50 | 0 | 27 | 80 |
+| 2 | OCT BASS | 9 | -12 | 40 | 0 | 9 | 90 |
+| 3 | CHIP ARP | 23 | +12 | 40 | 0 | 4 | 80 |
+| 4 | CHIP DRUM | 24 | +0 | 60 | 0 | 1 | 90 |
+| 5 | SYNC SCREAM | 17 | +0 | 90 | 0 | 3 | 50 |
+| 6 | RING METAL | 25 | +0 | 80 | 0 | 0 | 64 |
+| 7 | X-SAW GROWL | 29 | -12 | 60 | 0 | 15 | 10 |
+| 8 | VPM KEYS | 41 | +0 | 40 | 0 | 27 | 50 |
+| 9 | VPM BELL | 43 | +12 | 70 | 0 | 23 | 60 |
+| 10 | ADD ORGAN | 46 | +0 | 50 | 0 | 31 | 40 |
+| 11 | SINE SUB | 4 | -12 | 0 | 0 | 0 | 64 |
+| 12 | TALK SAW | 0 | +0 | 50 | 0 | 17 | 40 |
+| 13 | LOFI NOISE | 53 | +0 | 50 | 0 | 5 | 60 |
+| 14 | RES NOISE | 54 | +0 | 60 | 0 | 15 | 50 |
+| 15 | PUMP PAD | 5 | +0 | 30 | 0 | 36 | 60 |
+
+The cross (X-) oscillators and VPM-SINE 1 carry DC at most EDIT settings; X-SAW GROWL takes it out with the HPF insert at its lowest cutoff.
+
 ## Settings that live on the Digitakt II's own pages
 
 The original part's other controls are the track's stock ones. Set them there:
