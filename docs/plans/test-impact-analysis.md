@@ -1,6 +1,6 @@
 # Test impact analysis for device rechecks
 
-Status: proposal (2026-12-16). The decisions below are agreed with Em; the build order is not started. Open questions are at the end.
+Status: step 2 (shadow mode) built on `feat/tia-shadow-select`, 2026-12-17; steps 3 to 5 not started. Decisions below are agreed with Em; his answers to the open questions are at the end.
 
 ## Background
 
@@ -40,6 +40,8 @@ PR, file level selects 85 of 203 tests (42 %) and line level 21 (10 %). The unma
 - **Line level comes later**, only after a shadow comparison on real PRs (compute both, act on file level) shows it never misses what a
   full gate catches.
 - **Each PR's first gate stays full** and refreshes the map. TIA applies to rechecks only.
+- **Type-only changes do not count (2026-12-17).** A changed `.ts`/`.tsx` file whose type-stripped JS is identical (Node's strip-only transform, `module.stripTypeScriptTypes`, with whitespace and comments normalised) is not a changed file for device selection. An enum or namespace the strip refuses counts as changed. Unit and type tasks are unaffected.
+- **A test marked `incomplete` in the map is always selected**: it cannot be judged.
 - **Contracts cover seams that device tests do not reach** (the canvas contract pilot). TIA and contracts stack; neither replaces the other.
 - **The coverage HTML report gains a per-line "which tests run this line" view**, built from the same map files (one owner).
 
@@ -89,14 +91,20 @@ matches, and no changed path is in the always-wide classes. One failed condition
 
 | Step | What | Size |
 | --- | --- | --- |
-| 1 | `coverage-map` reader module (load, validate, hash check, file-to-tests index) | 1 day |
-| 2 | Shadow mode: `selectByMap` computed beside every recheck, printed and logged, not acted on | 1 day |
+| 1 | Map reader and the decision (`tools/nx/tia/`: `map-files.mjs`, `select.mjs`, `diff-parse.mjs`, `type-strip.mjs`, `wide-class.mjs`) | built |
+| 2 | Shadow mode: the decision computed beside every recheck by `test-subset --gate --run`, printed, recorded under `tia` in `selection.json`, not acted on; `mise run tia:explain` | built; see [TESTING](../TESTING.md) "Test impact analysis" |
 | 3 | Recheck mode of the gate acts on file level, basic check always, always-wide classes | 1 to 2 days |
 | 4 | HTML per-line "which tests run this line" view on the reader | 1 day |
 | 5 | Line-level selection, enabled by a flag, after the shadow comparison clears it | 1 day plus data |
 | 6 | Contract seams beyond the canvas pilot, as seams appear (separate plans) | not in this plan |
 
 Steps 1 to 3 give the payoff. Steps 4 and 5 are independent of each other.
+
+## Later, not in phase 1
+
+- **Host coverage of test helper files** (`packages/test-support`, harness imports): a changed helper is in no map today, so it keeps every device run that imports it (the `unmapped` reason). Host coverage would let the map judge it.
+- **Splitting the device-file select-wide rule per table**: a changed `devices/*.toml` or port file selects wide as a whole; per-table reach would narrow it.
+- The shadow diff of a PR's first gate is not computed (no map yet in a new lane); the map is per lane (`out/coverage-map/<lane>`) because `out/` is shared and a map names its commit.
 
 ## Proof for each step
 
@@ -125,8 +133,18 @@ Past merges are the test set. For N recent merged PRs with a recorded full gate 
 - **Map drift.** A map older than a few merges of its project is mostly valid by hash but misses new call paths from added code; the
   hash rule covers changed files, not files that start calling them. New files select wide, and a refresh per first gate bounds this.
 
-## Open questions for Em
+## Answers to the open questions (Em, 2026-12-16)
 
-- Are the always-wide classes right, or do generated tables with a stable generator (SDK glue) narrow by their generator's tests?
-- Should the shadow comparison run on every recheck from step 2, or only on a sample of PRs, given the extra seconds per recheck?
-- Is a control full gate on the first narrowed merges the right guard, or one control per week?
+1. **Always-wide classes:** keep them (headers, data, generated tables, ports and device data, boot code).
+2. **Shadow mode** runs on every recheck.
+3. **No scheduled full run** on Em's machine. The safety net is a full device run on the first few narrowed merges and at milestones.
+
+## Findings from the shadow samples (2026-12-17)
+
+- **[D] The map reaches runs the project selection does not.** An edit to `services/fx/src/fxpage/tick.rs` line 14: Nx selects 30 device runs, and the map (the 04b4aef1b5 gate, `tick.rs` unchanged since) adds 7 whose entries ran that line: `machines-glyph-tests:glyph-set`, `digikit/shot:shot-dsp-link`, `runtime-capacity-tests:capacity` and `commit`, `digikit/debug:debug-dsp-stats`, `runtime-reload-tests:reload-fx`, `runtime-diag-tests:fault-trace` (dt2). They boot an image with the fx service loaded, so its tick runs in them, but their projects do not depend on `services/fx`. The graph under-selects what runs the code; whether those runs are worth running is a policy question (the shadow record lists them as `add`). Nx selection is unchanged here.
+- **[D] A change to a committed-object source selects nothing in Nx** (`canvas_fw.c`: "feeds only committed objects, unchanged"), so the gate used to print no tia line either. It now prints the line for an empty selection too, because the map may name runs the selection misses.
+- **[C] Modules with no line table** were dropped from the map without a mark; `coverage_map.ts` now marks the tests that ran them `incomplete`.
+
+## Open questions
+
+- A changed file no map names (host code, build files, helpers) keeps the device runs the selection picked for it, and narrows the rest (the plan's "safe default": one failed condition widens that change, not the whole PR). Em's answer "unmapped files select wide" may mean the whole selection; the shadow record shows how many runs each reading would skip.
