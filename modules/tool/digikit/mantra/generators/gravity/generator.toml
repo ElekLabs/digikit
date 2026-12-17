@@ -7,7 +7,7 @@ name = "density"
 label = "Density"
 kind = "value"
 min = 0
-max = 128
+max = "length"
 default = 4
 
 [[param]]

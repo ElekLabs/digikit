@@ -1,0 +1,80 @@
+/* driven_track: one track that mantra drives, and everything mantra knows about it: whether the service
+ * lets it have the track, the pass last heard, the mask in force, and the mask published for the next pass.
+ * mantra.c holds one per track and joins them to the service and the settings; the verbs here are the only
+ * code that changes a track. The fields are private to driven_track.c (the struct is public only so that
+ * mantra.c can hold an array of it). */
+#ifndef DRIVEN_TRACK_H
+#define DRIVEN_TRACK_H
+#include <dk/core/module.h>
+
+#include "generator.h"
+#include "track_settings.h"
+
+typedef enum driven_state {
+    DRIVEN_OFF,     /* not driven; the last claim, if any, was not refused */
+    DRIVEN_BLOCKED, /* wanted, but another module owns the track: tried again at each sync */
+    DRIVEN_REFUSED, /* wanted, but the service refused for another reason: logged once, tried again */
+    DRIVEN_CLAIMED, /* ours; no pass heard since the claim */
+    DRIVEN_HEARD    /* ours; a pass was heard since the claim */
+} driven_state;
+
+/* The mask last published for the track, the pass it is for, and the settings it was made from. */
+typedef struct published_mask {
+    uint8_t steps[GENERATOR_MASK_BYTES];
+    uint32_t pass;
+    const dk_generator_info
+        *generator; /* 0 for a mask the service refused: made again at the next sync */
+    int32_t values[GENERATOR_MAX_PARAMS];
+    int waiting; /* the service holds it and has not yet put it in force */
+} published_mask;
+
+typedef struct driven_track {
+    uint32_t track;
+    driven_state state;
+    uint32_t pass;                          /* the pass last heard */
+    uint8_t in_force[GENERATOR_MASK_BYTES]; /* the mask playing in that pass */
+    published_mask next;
+} driven_track;
+
+/* A track that is off. `track` is its number. */
+void driven_track_init(driven_track *t, uint32_t track);
+
+/* Claims the track from the service. DK_OK when it is driven now; DK_E_CLAIMED when another module owns it
+ * (state BLOCKED); any other refusal is logged once (state REFUSED). A claim starts over: every step in
+ * force, no pass heard, nothing published. */
+int32_t driven_track_claim(driven_track *t, dk_sequencer *seq);
+
+/* Stops driving the track: releases it if it was ours, so its trigs play as programmed; forgets a refusal. */
+void driven_track_stop(driven_track *t, dk_sequencer *seq);
+
+int driven_track_is_driven(const driven_track *t);
+int driven_track_is_blocked(const driven_track *t);
+
+/* The pass `pass` began. The mask published for it comes in force; with none (the first pass after the claim,
+ * or pass numbers that started over after a transport stop) the mask in force stays. */
+void driven_track_hear(driven_track *t, uint32_t pass);
+
+/* Publishes the mask of the pass after the one heard, made from `s` for a track of `length` steps (1 to
+ * GENERATOR_MAX_STEPS), replacing the one the service still holds. A mask the service refuses counts as made
+ * from no settings, so `driven_track_needs_republish` asks for it again. */
+void driven_track_publish_next(driven_track *t, dk_sequencer *seq, const track_setting *s,
+                               uint32_t length);
+
+/* 1 when a pass was heard and the mask published for the next one was made from other settings than `s`. */
+int driven_track_needs_republish(const driven_track *t, const track_setting *s);
+
+/* 1 and the pass last heard and the mask in force in it; 0 (all steps in `mask`) when no pass was heard. */
+int driven_track_now(const driven_track *t, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES]);
+
+/* The mask in force: all steps when no pass was heard. */
+void driven_track_mask(const driven_track *t, uint8_t out[GENERATOR_MASK_BYTES]);
+
+/* The pass the preview starts at: the one last heard, 0 before the first. */
+uint32_t driven_track_first_pass(const driven_track *t);
+
+/* The mask of pass `first_pass + i` as it will play, for a track of `length` steps and the settings `s`: the
+ * one in force for i = 0, the published one for i = 1 when the service holds it, else made from `s`. */
+void driven_track_preview_mask(const driven_track *t, const track_setting *s, uint32_t i,
+                               uint32_t length, uint8_t out[GENERATOR_MASK_BYTES]);
+
+#endif
