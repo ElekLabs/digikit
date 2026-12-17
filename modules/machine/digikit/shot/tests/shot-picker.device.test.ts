@@ -9,6 +9,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
@@ -39,11 +40,12 @@ runtimeTests(
       const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
       const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
       await backend.mkdir(FOLDER);
-      for (const [name, tones] of [
-        ['K1.wav', [440, 660]],
-        ['K2.wav', [330, 495]],
+      // K2 is shorter than K1: the frames of a slot tell which of the two it holds.
+      for (const [name, seconds, tones] of [
+        ['K1.wav', 3, [440, 660]],
+        ['K2.wav', 2, [330, 495]],
       ] as const) {
-        const file = prepareUpload(sample, name, wav(3, [...tones]));
+        const file = prepareUpload(sample, name, wav(seconds, [...tones]));
         await backend.put(FOLDER, file);
         expect((await backend.verify(FOLDER, file)).ok, `${name} verifies on the card`).toBe(true);
       }
@@ -62,7 +64,7 @@ runtimeTests(
       const fileRow = (name: string) => 1 + inFolder.findIndex((e) => e.name === name);
       expect(folderRow).toBeGreaterThan(0);
       expect(fileRow('K1')).toBeGreaterThan(0);
-      expect(fileRow('K2')).toBeGreaterThan(0);
+      expect(fileRow('K2')).toBeGreaterThan(1);
       const move = async (key: 'UP' | 'DOWN', n: number) => {
         for (let i = 0; i < n; i++) await ui.tap(key);
       };
@@ -182,6 +184,20 @@ runtimeTests(
       expect(replaced.state, 'slot 0 is READY again').toBe(3);
       expect(replaced.token, 'slot 0 holds a new file').not.toBe(ready0.token);
       expect(await smp(), 'SMP is slot 0').toBe(0);
+      expect(replaced.frames, 'K2 is shorter than K1').toBeLessThan(ready0.frames);
+
+      // REPLACE on slot 0, which now holds K2 (row 2 of KICKS, not the first row): the cursor is on K2, so YES at once loads K2 again.
+      await ui.tap('PUSH D', 600);
+      await move('UP', 20);
+      await ui.tap('RIGHT', 600);
+      await ui.tap('YES', 1500);
+      await ui.tap('YES', 300);
+      const again = await pollEmulated(session, () => api.status(0), (st) => st.state === 3 && st.token !== replaced.token, {
+        emulatedMs: 20_000,
+        message: 'YES on the opened browser reloads slot 0',
+      });
+      expect(again.token, 'YES on the opened browser loaded a file: the cursor was on a file').not.toBe(replaced.token);
+      expect(again.frames, 'the cursor was on K2, the file slot 0 holds').toBe(replaced.frames);
 
       // NO goes back one level: KICKS, the root, the slot list, the page. Nothing is picked.
       await ui.tap('PUSH D', 600);

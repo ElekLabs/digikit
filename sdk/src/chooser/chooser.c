@@ -250,7 +250,8 @@ static void add_entry(void)
 
 /* The start of a browser is settled once its listing is complete (or failed). A folder that is gone (dk_chooser_dir_gone: the listing ended in not found) moves the browser up to its parent, again and
    again, until a folder lists or the root is reached; then the cursor goes to the file by name, when it is in the listing (otherwise it stays on the first row). The browser
-   shows nothing to move to but its first row while g_seek is set, so the cursor is still there when the listing ends. */
+   shows nothing to move to but its first row while g_seek is set, so the cursor is still there when the listing ends. g_state is DONE when the row is set: the real menu stores the
+   row and fills again at once if it is open (or at its open), clamping the row to that fill, so the file's row exists then. */
 static void settle(void)
 {
     while (g_seek && g_state != ST_READING) {
@@ -500,7 +501,7 @@ int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current)
 
 void dk_chooser_browse(int32_t slot)
 {
-    if (g_d && g_list && g_browser && slot >= 0 && slot < g_d->count)
+    if (g_d && g_list && g_browser && dk_ui_menu_is_open(g_list) && slot >= 0 && slot < g_d->count)
         browse(slot);
 }
 

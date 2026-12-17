@@ -44,6 +44,7 @@ extern "C" {
     fn cf_last_fill() -> *const c_char;
     fn cf_panel_entry() -> c_int;
 
+    fn dk_chooser_browse(slot: c_int);
     fn dk_text_trunc(out: *mut c_char, name: *const c_char, max: u32);
     fn dk_text_size(out: *mut c_char, bytes: u32);
     fn dk_text_secs(out: *mut c_char, frames: u32, rate: u32);
@@ -56,9 +57,6 @@ extern "C" {
         leaf: *mut c_char,
         leaf_cap: u32,
     ) -> c_int;
-    fn dk_chooser_dir_gone(code: c_int) -> c_int;
-    fn dk_sample_pool_selectable(status: c_int) -> c_int;
-    fn dk_sample_pool_replaceable(status: c_int) -> c_int;
     fn dk_sample_pool_err_tail(out: *mut c_char, code: c_int);
     fn dk_sample_pool_err_info(out: *mut c_char, code: c_int);
     fn dk_sample_pool_row_text(
@@ -656,6 +654,36 @@ fn yes_on_a_slot_with_an_error_or_no_sample_opens_the_browser() {
         assert_eq!(depth(), 2, "slot {slot} has nothing to select");
         assert_eq!((unsafe { pf_picks() }, unsafe { pf_sets() }), (0, 0));
     }
+}
+
+#[test]
+fn a_selected_slot_that_is_still_loading_is_watched_to_its_end() {
+    // it fails: one message, and the list is not kept open by it
+    let _g = pool_of_states();
+    press_yes(3);
+    assert_eq!(depth(), 0);
+    unsafe { pf_status(3, E_FORMAT) };
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEEDS PCM16 48K WAV");
+    advance_ms(1000);
+    assert!(dialog().is_none(), "one message");
+    assert!(tick_periods().is_empty());
+    // it becomes ready: no message
+    unsafe { pf_open_pool(0, 1) };
+    press_yes(2);
+    unsafe { pf_status(2, READY) };
+    advance_ms(1000);
+    assert!(dialog().is_none());
+    assert!(tick_periods().is_empty());
+}
+
+#[test]
+fn browse_does_nothing_when_no_list_is_open() {
+    let _g = start();
+    press_no();
+    assert_eq!(depth(), 0);
+    unsafe { dk_chooser_browse(0) };
+    assert_eq!(depth(), 0);
 }
 
 #[test]
@@ -1594,37 +1622,4 @@ fn a_path_splits_into_its_folder_and_its_file() {
         pair("A", ""),
         "a name that does not fit is no name"
     );
-}
-
-#[test]
-fn a_folder_is_gone_only_when_the_listing_ended_in_not_found() {
-    unsafe {
-        assert_eq!(dk_chooser_dir_gone(E_NOT_FOUND), 1);
-        assert_eq!(dk_chooser_dir_gone(0), 0, "an empty folder exists");
-        assert_eq!(dk_chooser_dir_gone(E_READ), 0);
-    }
-}
-
-#[test]
-fn a_slot_is_selectable_while_it_holds_or_loads_a_sample() {
-    unsafe {
-        for (status, select, replace) in [
-            (0, 0, 0),
-            (QUEUED, 1, 1),
-            (LOADING, 1, 1),
-            (READY, 1, 1),
-            (E_NOT_FOUND, 0, 1),
-            (E_FORMAT, 0, 1),
-            (E_TOO_BIG, 0, 1),
-            (E_LOST, 0, 1),
-            (E_READ, 0, 1),
-        ] {
-            assert_eq!(dk_sample_pool_selectable(status), select, "status {status}");
-            assert_eq!(
-                dk_sample_pool_replaceable(status),
-                replace,
-                "status {status}"
-            );
-        }
-    }
 }

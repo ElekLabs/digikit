@@ -266,7 +266,12 @@ static void pool_error(void *arg, int32_t code, char *text)
 /* The flow finished with a loaded slot: the machine sets its SMP value to it. */
 static void pool_done(void *arg, int32_t slot)
 {
+    int32_t st;
     (void)arg;
+    /* A slot that is still loading was selected, not filled: the flow ends, so its load is watched from here (a fill has begun its watch already, and keeps its file size). */
+    st = dk_sample_pool_status(g_pool, (uint32_t)slot);
+    if ((st == DK_SAMPLE_QUEUED || st == DK_SAMPLE_LOADING) && !(g_watch & (1u << slot)))
+        watch_begin((uint32_t)slot, 0);
     if (g_pick)
         g_pick(g_pick_arg, slot);
 }
