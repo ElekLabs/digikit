@@ -44,7 +44,12 @@ export const deviceRunsOf = ({ tests, picked, ran, basicDeviceRuns, mapped = [],
   const deviceReasons = mapped
     .filter((m) => deviceFiles.some((d) => m.project === `device ${d}`))
     .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.slice('device '.length) }));
-  for (const id of picked.deviceRuns ?? []) add(id, deviceReasons);
+  // an edit of `[ui]` facts selects the device runs of its device that use them (`device <dev> facts ...` of `mapped`)
+  const factReasons = mapped
+    .filter((m) => /^device \w+ facts/.test(m.project))
+    .map((m) => ({ rule: 'devices', file: m.file, detail: m.project.split(' ')[1] }));
+  for (const id of picked.deviceRuns ?? [])
+    add(id, [...deviceReasons, ...factReasons.filter((r) => id.endsWith(`--${r.detail}`))]);
   for (const id of picked.conformance ?? []) add(id, [{ rule: 'conformance', detail: id.split(':')[0] }]);
   for (const f of picked.fixed ?? []) add(idOf(f), [{ rule: 'affected', detail: f.project }]);
   if (picked.basicCheck?.length) for (const id of basicDeviceRuns) add(id, picked.basicWhy);

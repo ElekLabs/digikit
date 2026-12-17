@@ -1,10 +1,10 @@
 // The TIA decision (tools/nx/tia) over fakes: what a change reaches in the coverage map, and what the map cannot vouch for.
 import { describe, expect, it } from 'vitest';
-import { hitLines, parseDiff } from '../tia/diff-parse.mjs';
-import { decide, markDerived } from '../tia/select.mjs';
-import { runShadow } from '../tia/shadow.mjs';
-import { typeOnlyChange } from '../tia/type-strip.mjs';
-import { wideClassOf } from '../tia/wide-class.mjs';
+import { hitLines, parseDiff } from '../tia/diff-parse.ts';
+import { decide, markDerived } from '../tia/select.ts';
+import { runShadow } from '../tia/shadow.ts';
+import { typeOnlyChange } from '../tia/type-strip.ts';
+import { wideClassOf } from '../tia/wide-class.ts';
 
 const entry = (stem, files, extra = {}) => ({
   test: `${stem} a case`,

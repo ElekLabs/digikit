@@ -5,17 +5,21 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadProjects } from './test-subset.mjs';
-import { shadowSelection } from './tia/shadow.mjs';
+// @ts-expect-error test-subset.mjs is untyped JavaScript
+import { loadProjects as untypedProjects } from './test-subset.mjs';
+import type { Reason, SelectedRun } from './tia/select.ts';
+import { isOk, shadowSelection } from './tia/shadow.ts';
+
+const loadProjects = untypedProjects as (root: string) => { name: string; targets: string[] }[];
 
 const here = resolve(fileURLToPath(import.meta.url), '../../..');
 
-const newestRecord = (root) => {
+const newestRecord = (root: string): { file: string; record: { deviceRuns?: SelectedRun[] } } | undefined => {
   const dir = join(root, 'out/runs/gate');
   try {
     for (const d of readdirSync(dir).toSorted().reverse()) {
       try {
-        const r = JSON.parse(readFileSync(join(dir, d, 'selection.json'), 'utf8'));
+        const r = JSON.parse(readFileSync(join(dir, d, 'selection.json'), 'utf8')) as { deviceRuns?: SelectedRun[] };
         if (r.deviceRuns?.length) return { file: join(dir, d, 'selection.json'), record: r };
       } catch {
         /* next */
@@ -27,7 +31,7 @@ const newestRecord = (root) => {
   return undefined;
 };
 
-const reasonText = (r) =>
+const reasonText = (r: Reason): string =>
   ({
     'basic-check': 'basic device check always runs',
     wide: `select-wide ${r.class} file ${r.file}`,
@@ -44,25 +48,28 @@ const reasonText = (r) =>
       r.lineLevel === undefined
         ? ' (no line data)'
         : r.lineLevel
-          ? `, lines ${r.lines.join(',')} run`
+          ? `, lines ${(r.lines ?? []).join(',')} run`
           : ', its changed lines were not run'
     } by ${r.test}`,
   })[r.kind] ?? r.kind;
 
 const main = () => {
   const args = process.argv.slice(2);
-  const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-  const root = opt('--root') ? resolve(opt('--root')) : here;
+  const opt = (name: string): string | undefined => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const rootArg = opt('--root');
+  const root = rootArg ? resolve(rootArg) : here;
+  const recordArg = opt('--record');
   const found =
-    opt('--record') && opt('--record') !== 'none'
-      ? { file: opt('--record'), record: JSON.parse(readFileSync(opt('--record'), 'utf8')) }
+    recordArg && recordArg !== 'none'
+      ? { file: recordArg, record: JSON.parse(readFileSync(recordArg, 'utf8')) as { deviceRuns?: SelectedRun[] } }
       : newestRecord(root);
   // the universe of device runs is this checkout's graph; `--root` only moves the git and file reads
   const projects = loadProjects(here);
   const universe = projects.flatMap((p) =>
     p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
   );
-  const env = opt('--map') ? { ...process.env, DIGI_COVERAGE_MAP: resolve(opt('--map')) } : process.env;
+  const mapArg = opt('--map');
+  const env = mapArg ? { ...process.env, DIGI_COVERAGE_MAP: resolve(mapArg) } : process.env;
   const selected = found?.record.deviceRuns ?? [];
   const r = shadowSelection({
     root,
@@ -72,7 +79,7 @@ const main = () => {
     worktree: args.includes('--worktree'),
     env,
   });
-  if (r.status !== 'ok') {
+  if (!isOk(r)) {
     console.log(`tia: ${r.status}`);
     return;
   }

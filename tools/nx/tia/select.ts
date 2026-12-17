@@ -9,12 +9,15 @@
 //   reach a file of one of its entries changed since the map (hash differs), with the old-side lines the change touches;
 //   skip  none of these: the map shows the test cannot reach what changed.
 
+import type { FileChange, Hunk } from './diff-parse.ts';
+import type { CoverageMapEntry } from './map-files.ts';
+
 export const TARGET = /^([^:]+):test-device--(.+)--(dn2|dt2|st)$/;
 
 /** `{ project, stem, device }` of a device run id, or undefined (a generic `test-device--dn2` name has no test file to judge by). */
-export const parseTarget = (id) => {
+export const parseTarget = (id: string): { project: string; stem: string; device: string } | undefined => {
   const m = TARGET.exec(id);
-  return m ? { project: m[1], stem: m[2], device: m[3] } : undefined;
+  return m ? { project: m[1] as string, stem: m[2] as string, device: m[3] as string } : undefined;
 };
 
 const SIDECAR = /^(.*)\/build\/[^/]+\.dko\.prov\.json$/;
@@ -24,7 +27,7 @@ const SIDECAR = /^(.*)\/build\/[^/]+\.dko\.prov\.json$/;
  * changes beside it, not a change of its own: the map attributes the code to those source lines. A sidecar that changes with no source of its module
  * in the diff (a toolchain or dependency rebuild) stays a change of its own. Returns the changes with the explained sidecars marked `derived`.
  */
-export const markDerived = (changes) =>
+export const markDerived = (changes: FileChange[]): FileChange[] =>
   changes.map((c) => {
     const dir = SIDECAR.exec(c.path)?.[1];
     if (dir === undefined) return c;
@@ -32,21 +35,56 @@ export const markDerived = (changes) =>
     return from.length ? { ...c, derived: from.map((o) => o.path) } : c;
   });
 
-const entryKey = (device, stem) => `${device}/${stem}`;
+const entryKey = (device: string, stem: string) => `${device}/${stem}`;
 const MAX_LINES = 6;
 
-/**
- * @param {object} p
- * @param {{ id: string, why?: { rule: string, file?: string }[] }[]} p.selected the device runs the project selection runs, with their reasons
- * @param {string[]} [p.universe] every device run of the repository: the ones outside `selected` that the map reaches are `add`
- * @param {string[]} [p.basic] ids of the basic device check
- * @param {{ test: string, device: string, commit: string, incomplete?: string[], files: Record<string, { sha256: string, lines: number[] }> }[]} p.entries
- * @param {{ path: string, oldPath: string, status: string, hunks?: { start: number, count: number }[], typeOnly?: boolean }[]} p.changes base..head
- * @param {(file: string) => string | undefined} p.hashAt sha256 of the file at head, undefined when absent
- * @param {(commit: string) => boolean} p.isAncestor is the entry's commit an ancestor of head
- * @param {(file: string) => string | undefined} p.wideClass the select-wide class of a path
- * @param {(lines: number[], hunks: object[]) => number[]} p.hitLines
- */
+/** A device run the project selection picked, with the reasons (`rule`, and the `file` it fired for). */
+export interface SelectedRun {
+  id: string;
+  why?: { rule: string; file?: string }[];
+}
+
+/** A reason a device run is kept or added: `kind` says which; the other fields depend on it (see tia-explain.ts). */
+export interface Reason {
+  kind: string;
+  file?: string;
+  class?: string;
+  rule?: string;
+  status?: string;
+  test?: string;
+  modules?: string[];
+  lineLevel?: boolean;
+  lines?: number[];
+}
+
+export interface DecideInput {
+  /** the device runs the project selection runs, with their reasons */
+  selected: SelectedRun[];
+  /** every device run of the repository: the ones outside `selected` that the map reaches are `add` */
+  universe?: string[];
+  /** ids of the basic device check */
+  basic?: string[];
+  entries: CoverageMapEntry[];
+  /** base..head */
+  changes: FileChange[];
+  /** sha256 of the file at head, undefined when absent */
+  hashAt: (file: string) => string | undefined;
+  /** is the entry's commit an ancestor of head */
+  isAncestor: (commit: string) => boolean;
+  /** the select-wide class of a path */
+  wideClass: (file: string | undefined) => string | undefined;
+  hitLines: (lines: number[], hunks: Hunk[]) => number[];
+}
+
+export interface Decision {
+  wide: { file: string; class: string }[];
+  runs: { id: string; keep: boolean; reasons: Reason[] }[];
+  skip: string[];
+  keep: string[];
+  add: { id: string; reasons: Reason[] }[];
+  lineSkip: string[];
+}
+
 export const decide = ({
   selected,
   universe = [],
@@ -57,34 +95,34 @@ export const decide = ({
   isAncestor,
   wideClass,
   hitLines,
-}) => {
+}: DecideInput): Decision => {
   const marked = markDerived(changes);
   const effective = marked.filter((c) => !c.typeOnly && !c.derived);
-  const byPath = new Map();
+  const byPath = new Map<string, FileChange>();
   for (const c of marked) {
     byPath.set(c.path, c);
     if (c.oldPath) byPath.set(c.oldPath, c);
   }
   const wide = effective
     .map((c) => ({ file: c.path, class: wideClass(c.path) ?? wideClass(c.oldPath) }))
-    .filter((w) => w.class);
+    .filter((w): w is { file: string; class: string } => w.class !== undefined);
   const mapped = new Set(entries.flatMap((e) => Object.keys(e.files)));
-  const tests = new Map();
+  const tests = new Map<string, CoverageMapEntry[]>();
   for (const e of entries) {
-    const key = entryKey(e.device, e.test.split(' ')[0]);
+    const key = entryKey(e.device, e.test.split(' ')[0] as string);
     tests.set(key, [...(tests.get(key) ?? []), e]);
   }
   const basicIds = new Set(basic);
 
   // What the map says about one device run: reasons to run it, or why the map cannot say.
-  const reach = (id) => {
+  const reach = (id: string): { keep: Reason[]; reach: Reason[] } => {
     const t = parseTarget(id);
     if (!t) return { keep: [{ kind: 'no-test-file' }], reach: [] };
     if (t.device === 'st') return { keep: [{ kind: 'st-unverified' }], reach: [] };
     const own = tests.get(entryKey(t.device, t.stem));
     if (!own) return { keep: [{ kind: 'no-map' }], reach: [] };
-    const keep = [];
-    const found = new Map();
+    const keep: Reason[] = [];
+    const found = new Map<string, Reason>();
     for (const e of own) {
       if (e.incomplete?.length) keep.push({ kind: 'incomplete', test: e.test, modules: e.incomplete });
       if (!isAncestor(e.commit)) keep.push({ kind: 'stale-commit', test: e.test });
@@ -112,7 +150,7 @@ export const decide = ({
     return { keep, reach: [...found.values()] };
   };
 
-  const judged = selected.map(({ id, why = [] }) => {
+  const judged = selected.map(({ id, why = [] }): Decision['runs'][number] => {
     if (basicIds.has(id) || why.some((w) => w.rule === 'basic-check'))
       return { id, keep: true, reasons: [{ kind: 'basic-check' }] };
     const got = reach(id);

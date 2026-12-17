@@ -10,6 +10,7 @@ import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
+import { deviceFactsOf, readerSources } from './device-readers.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -57,6 +58,7 @@ export const gateContext = (root, base, io = {}) => {
     projects = [],
     usesSourceAt = (ref) => usesSource(root, ref),
     deviceGlobs = () => deviceShorts(root).map((short) => ({ short, globs: filesOf(short, root) })),
+    sources = () => readerSources(root),
   } = io;
   const globs = deviceGlobs();
   const uniq = (v, i, a) => a.indexOf(v) === i;
@@ -139,11 +141,17 @@ export const gateContext = (root, base, io = {}) => {
     },
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
+    // `{ facts }` when only `[ui]` facts differ (device-readers.mjs: the views and helper exports the tests that use them are found by),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
     deviceSets: (file) => {
       if (!globs.some(({ globs: g }) => g[0] === file)) return undefined;
       const head = read(file);
-      return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head);
+      if (head === undefined) return { wide: true };
+      const was = base === undefined ? undefined : show(file);
+      const change = changedSets(was, head);
+      if (!change.wide) return change;
+      const facts = deviceFactsOf(was, head, sources());
+      return facts ? { facts } : change;
     },
   };
 };
