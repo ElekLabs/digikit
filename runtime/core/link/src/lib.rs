@@ -126,7 +126,7 @@ impl<T: Transport> Link<T> {
         true
     }
 
-    /// Tell the DSP which track's playhead the voices publish (window 3 word 3: `Selection::wire`, the track + 1, 0 none). The same value again changes nothing.
+    /// Tell the DSP which track's playhead the voices publish (window 3 word 3: `Selection::wire`, the track + 1 in bits 0 to 4, 0 none, and the generation of the selection in bits 29 and 30). The same value again changes nothing.
     pub fn set_playhead_track(&mut self, wire: u32) {
         self.set_live(Slot::new(WIN_STATS as u32, playhead::LINK_WORD), wire);
     }

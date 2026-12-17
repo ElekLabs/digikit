@@ -15,11 +15,14 @@ import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { repoRoot } from '@digi/test-support';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
-import { NOTE_SECONDS, PLOT, expectPlayhead, toneWav } from './wave-playhead.ts';
+import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
+import { scheduledTurns } from '@digi/test-support';
+import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 
 // SHOT's wave page draws a line where the voice of its track is playing. The page asks for the position (DK_PAGE_PLAYHEAD); the machines service publishes the track while the page is on top
 // and redraws it while the voice sounds; the voice runs on the SHARC. A real TRIG press plays the note, and the screen is the only place the firmware's view, the redraw and the DSP's published
-// frame meet: before the note the plot is still, while it sounds a line shows and moves later, a second note sends it back to the newer note, and after the note ends it is gone.
+// frame meet: before the note the plot is still, while it sounds a line shows and moves later, a second note sends it back to the newer note, and after the note ends it is gone. Then a step whose SMP
+// is locked to the second pool entry plays that entry while the page shows the first: the line does not show until the page shows the entry the voice plays.
 // Frames with the line are saved (4x PNG) to the folder named by DK_WAVE_FRAMES (default out/wave-frames).
 
 const shot = 'digikit/shot';
@@ -79,10 +82,12 @@ for (const device of DEVICES)
         const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
         await backend.mkdir(FOLDER);
         const { select, settle: untilReady } = trackApi(rt);
-        const file = prepareUpload(sample, 'a.wav', toneWav(NOTE_SECONDS));
-        await backend.put(FOLDER, file);
-        expect(await select(`/${FOLDER}/a`, 0), 'pool entry 0 takes the tone').toBe(0);
-        expect((await untilReady(0)).state, 'pool entry 0 is ready').toBe(3);
+        // entries 0 and 1 both hold the tone: the second is the slot a step lock plays below
+        for (const [index, name] of ['a', 'b'].entries()) {
+          await backend.put(FOLDER, prepareUpload(sample, `${name}.wav`, toneWav(NOTE_SECONDS)));
+          expect(await select(`/${FOLDER}/${name}`, index), `pool entry ${index} takes the tone`).toBe(0);
+          expect((await untilReady(index)).state, `pool entry ${index} is ready`).toBe(3);
+        }
       }
       // the machine page shows the overlay page or the wave page, whichever follows the page the track had; the page key moves on to the wave page, where the slot glyph is gone
       const overlay = (s: boolean[][]) => placeOf(s, 'play/slot', true) !== undefined;
@@ -94,6 +99,38 @@ for (const device of DEVICES)
         again: (until) => ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until }),
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: `${device}-playhead`,
+      });
+      // SMP locked on a step to the second entry: the voice plays entry 1 while the page shows entry 0. A step lock is made on the page with SHOT's controls (the overlay): GRID RECORDING, a trig,
+      // the step key held while SMP turns by one unit; the page key goes back to the wave page.
+      const smpPosition = profile.adapter!.machine!.param_slots![0]!;
+      const smpOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, smpPosition)) >> 8;
+      const smpEnc = 'ENC D';
+      const STEP = 4; // detents of one unit of the stock encoder (smp-turn.device.test.ts)
+      const turns = scheduledTurns(session, rt.clock);
+      const toOverlay = () => ui.tap(PAGE_KEY, { until: { state: () => grid(session), done: overlay, what: 'the page key shows the overlay page', withinMs: 10_000 } });
+      const toWave = () => ui.tap(PAGE_KEY, { until: { state: () => grid(session), done: (s) => !overlay(s) && waveDrawn(s), what: 'the page key shows the wave page', withinMs: 10_000 } });
+      expect(await smpOf(), 'the page shows entry 0').toBe(0);
+      await toOverlay();
+      await tapMode(rt, 'RECORD');
+      await ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until: { state: () => grid(session), done: overlay, what: 'the trig press leaves the overlay page', withinMs: 5000 } });
+      const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
+      await session.client.inputButton(stepKey, true);
+      await turns.burst(smpEnc, 1, STEP);
+      await session.client.inputButton(stepKey, false);
+      await tapMode(rt, 'RECORD');
+      await toWave();
+      await expectLineOnlyForTheSlotPlayed(session, {
+        play: () => tapMode(rt, 'PLAY'),
+        shown: smpOf,
+        show: async () => {
+          await toOverlay();
+          const now = await smpOf();
+          if (now !== 1) expect((await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
+          await toWave();
+        },
+        stop: () => tapMode(rt, 'PLAY'),
+        frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
+        name: `${device}-lock`,
       });
       await session.expectNoFault(`wave page playhead on the ${device}`);
     });

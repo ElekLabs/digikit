@@ -22,7 +22,12 @@ enum {
     PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
-/* Version 10 gave the two spare words (`reserved`, zero until then) the playhead: `playhead_select` is MAIN's word (the track + 1 whose voice position is wanted, 0 for none), `playhead` the receiver's answer (the word the voice of that track keeps in its state, peer/payload.h version 4, or 0). MAIN writes the selection and clears the answer in one step, the receiver writes the answer once in every frame after the voices ran: the word of the selected track while that track's voice runs (not after a kill, an end, a retire or a change of the voice), else 0. The receiver zeroes both at each start (the new epoch), so an answer of an earlier boot never outlives it; MAIN applies its selection again when it reads a selection that is not the one it holds (core/peer-audio `playhead.h`). A word names its track, so MAIN also refuses an answer of another track than the one asked for. Nothing is copied for a track that is not selected.
+/* The playhead_select word (below): the track + 1 in bits 0 to 4 and the generation of MAIN's selection in bits 29 and 30, the same layout as `dkrt_abi::playhead::Selection::wire`
+ * (a test of the runtime reads these numbers). The answer word carries the generation in the same bits. */
+#define PEER_PLAYHEAD_TRACK_MASK 0x1fu
+#define PEER_PLAYHEAD_GENERATION_MASK 0x60000000u
+
+/* Version 10 gave the two spare words (`reserved`, zero until then) the playhead: `playhead_select` is MAIN's word (the track + 1 whose voice position is wanted in bits 0 to 4, 0 for none, and the generation of the selection in bits 29 and 30), `playhead` the receiver's answer (the word the voice of that track keeps in its state, peer/payload.h version 4, or 0, with the generation of the selection added in every frame). MAIN writes the selection and clears the answer in one step, the receiver writes the answer once in every frame after the voices ran: the word of the selected track while that track's voice runs (not after a kill, an end, a retire or a change of the voice), else 0. The receiver zeroes both at each start (the new epoch), so an answer of an earlier boot never outlives it; MAIN applies its selection again when it reads a selection that is not the one it holds (core/peer-audio `playhead.h`). A word carries the generation of the selection it answers, so MAIN refuses an answer made for an earlier selection. Nothing is copied for a track that is not selected.
  * Version 9 added the boot epoch and the frame counter next to the version word (`epoch`, `heartbeat`; MAIN's PeerLink, src/main/peer_link.h, is their only reader). Version 8 moved the voice counters out of the window (finding 172: the window repeats every 4 KB, so a block at window 0x1000 aliased the stock frame data at 0): the peer keeps
  * them in its own state and the STATS command (20) copies the block into the reply. Version 7 removed VOICE_BIND (12): a track plays the voice of its machine type. The peer reads the type byte of every digital track from the stock frame
  * each block (the high byte of word 0 of the track's PeerVoiceWords, finding 173) and plays the voice installed for that machine type on the track's lane; a
@@ -125,9 +130,9 @@ typedef struct PeerAudioWire {
     uint32_t
         heartbeat; /* the receiver's frame counter (version 9): advances once for each audio frame while the receiver runs */
     uint32_t
-        playhead_select; /* MAIN's (version 10): the track + 1 whose playhead is published, 0 for none; the receiver zeroes it at each start */
+        playhead_select; /* MAIN's (version 10): the track + 1 whose playhead is published (bits 0 to 4), 0 for none, and the generation of the selection (bits 29, 30); the receiver zeroes it at each start */
     uint32_t
-        playhead; /* the receiver's (version 10): the playhead word of the selected track (peer/payload.h) or 0; written once in each frame, zeroed at each start */
+        playhead; /* the receiver's (version 10): the playhead word of the selected track (peer/payload.h) or 0, with the generation of the selection (bits 29, 30); written once in each frame, zeroed at each start */
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
     uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
     uint32_t voice_starts; /* voices the host has started, counted always */

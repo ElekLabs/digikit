@@ -508,15 +508,18 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     }
 }
 
-/* The playhead of the selected track (wire.h version 10): the answer of this frame, written once after the voices ran. MAIN's word names the track + 1, 0 for none, which wraps past the tracks, so a frame
- * with no selection costs this one load, a compare and one store, and a track that is not selected costs nothing. The voice's word counts only while its voice runs: `running` ends with a kill, a retire,
- * a change of the bound type, a fault and the voice's own end, so the word of a voice that stopped is never handed out. A voice that declares no playhead answers 0 and reports it once for each
- * install (only while a log sink listens, as for every event). A stock track, a mute track and a silent type have no voice of ours: they answer 0 without a report. */
+/* The playhead of the selected track (wire.h version 10): the answer of this frame, written once after the voices ran. MAIN's word holds the track + 1 in bits 0 to 4 (0 for none) and the generation of its
+ * selection in bits 29 and 30 (`dkrt_abi::playhead::Selection::wire`). The answer is the voice's word with that generation: the generation is added in every frame, also when no voice answered, so MAIN
+ * sees the receiver has taken the selection. The word is read from the mailbox once, so the track and the generation belong to the same selection. A track past the tracks costs one load, a compare and
+ * one store, and a track that is not selected costs nothing. The voice's word counts only while its voice runs: `running` ends with a kill, a retire, a change of the bound type, a fault and the voice's
+ * own end, so the word of a voice that stopped is never handed out. A voice that declares no playhead answers no position and reports it once for each install (only while a log sink listens, as for
+ * every event). A stock track, a mute track and a silent type have no voice of ours: they answer none without a report. */
 static inline __attribute__((always_inline)) void
 publish_playhead(PeerVoiceHost *host, volatile PeerAudioWire *wire, uint8_t *arena)
 {
     uint32_t word = 0;
-    uint32_t track = wire->playhead_select - 1;
+    uint32_t select = wire->playhead_select;
+    uint32_t track = (select & PEER_PLAYHEAD_TRACK_MASK) - 1;
     if (track < PEER_AUDIO_TRACKS) {
         uint32_t slot = host->bound[track];
         if (slot >= 1 && slot <= PEER_AUDIO_VOICE_TYPES) {
@@ -531,7 +534,8 @@ publish_playhead(PeerVoiceHost *host, volatile PeerAudioWire *wire, uint8_t *are
             }
         }
     }
-    wire->playhead = word;
+    wire->playhead =
+        (word & ~PEER_PLAYHEAD_GENERATION_MASK) | (select & PEER_PLAYHEAD_GENERATION_MASK);
 }
 
 static inline __attribute__((always_inline)) void

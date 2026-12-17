@@ -7,8 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { MachineRig, machineSpec, nw, publish, writePlanes } from '@digi/sharc-rig-kit';
 
 const MODULE = 'digikit/shot';
-// Not track 0: a shift or mask that drifted would hide in zeros. The word is built by hand from the vector the Rust test asserts (`pack(5, 123_456) == 0xa801_e240`, runtime/core/abi/src/playhead/tests.rs).
+// Not track 0 and not entry 0: a shift or mask that drifted would hide in zeros. The word is built by hand from the vector the Rust test asserts (`pack(5, 123_456) == 0x8a01_e240`, runtime/core/abi/src/playhead/tests.rs).
 const TRACK = 5;
+/** The pool entry both notes play (the SMP word is the entry << 8). */
+const ENTRY = 5;
 const FRAMES = 200;
 const SAMPLE = readFileSync(path.join(import.meta.dirname, 'rig/ref/pcm-1-2.i16'));
 const I16 = new DataView(SAMPLE.buffer, SAMPLE.byteOffset, SAMPLE.byteLength);
@@ -16,17 +18,17 @@ const PLANES = Array.from({ length: SAMPLE.byteLength / 2 }, (_, i) => I16.getIn
 
 /** Word 2 of a voice's state: the cursor (the frame the next block starts at). */
 const CURSOR = 2;
-/** The word of track 5 with `frame`: bit 31 active, track 5 in bits 27 to 30 (0xa8000000 is the vector's top half). */
-const word = (frame: number) => (0xa8000000 | frame) >>> 0;
+/** The word of entry 5 with `frame`: bit 31 active, entry 5 in bits 25 to 28 (0x8a000000 is the vector's top half); bits 29 and 30 are the block tail's. */
+const word = (frame: number) => (0x8a000000 | frame) >>> 0;
 
 async function open(): Promise<MachineRig> {
   const spec = machineSpec(MODULE, 'dn2')!;
   const rig = await MachineRig.open(spec, { recordStores: true, track: 0, poison: true });
   writePlanes((a, w) => rig.poke(a, w), PLANES.slice(0, FRAMES), PLANES.slice(FRAMES, 2 * FRAMES));
-  publish((a, w) => rig.poke(a, w), nw(rig.built.data[spec.sampleRecords!]!), 0, FRAMES, 48000, 2);
+  publish((a, w) => rig.poke(a, w), nw(rig.built.data[spec.sampleRecords!]!), ENTRY, FRAMES, 48000, 2);
   rig.poke(nw(rig.built.data._dk_playhead_sel!), TRACK + 1);
   // slot 0 is the older note and plays the whole sample; slot 1, the newer, plays the first 74 frames and ends first. Both belong to the track.
-  const play = { sample: 0, start: 0, play: 768, pitch: 16384 };
+  const play = { sample: ENTRY << 8, start: 0, play: 768, pitch: 16384 };
   rig.use(0);
   rig.setOwner(TRACK);
   rig.setParams(Object.entries({ ...play, end: 32512 }));

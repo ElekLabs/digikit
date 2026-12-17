@@ -1,12 +1,10 @@
 import path from 'node:path';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { grid } from '@digi/regression/runtime/glyph-screen.ts';
-import { repoRoot } from '@digi/test-support';
-import { test } from 'vitest';
-import { overlayAt } from './overlay-screen.ts';
-import { SHOT_TRACK, onScreen, secondPageRig, sourceView } from './second-page-rig.ts';
-import { NOTE_SECONDS, expectPlayhead, toneWav } from '../wave-playhead.ts';
+import { repoRoot, scheduledTurns } from '@digi/test-support';
+import { expect, test } from 'vitest';
+import { ENCODER, enc } from './overlay-screen.ts';
+import { POSITION, SHOT_TRACK, onScreen, overlay, pageTo, secondPageRig, sourceView } from './second-page-rig.ts';
+import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from '../wave-playhead.ts';
 
 // SHOT's wave page draws a line where the voice of its track is playing, on the Syntakt as on the other devices (../wave-playhead.device.test.ts). The peer voice publishes the frame in a mailbox
 // word, the machines service publishes the track while the page is on top and redraws it while the voice sounds. A real TRIG press plays the note; before it the plot is still, while it sounds a
@@ -17,18 +15,52 @@ describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
 
   test('a note draws a line that moves later and is gone when the note ends', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
-      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, (s) => overlayAt(s) !== undefined, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
       const view = await sourceView(rt, base.object);
-      // the firmware drops a SYN press that follows another within about 800 ms: press again until the view is on the wave page
-      for (let attempt = 0; (await view.page()) !== 1; attempt++) {
-        if (attempt === 4) throw new Error('the SYN key did not move the view to the wave page');
-        await rt.ui.tap('SYN', { until: { state: () => view.page(), done: (p) => p === 1, what: 'the SYN key moves the view to the wave page', withinMs: 1500 } }).catch(() => undefined);
-      }
-      await pollEmulated(rt.session, () => grid(rt.session), (s) => overlayAt(s) === undefined, { emulatedMs: 4000, message: 'the wave page is drawn' });
+      await pageTo(rt, view, 1);
       await expectPlayhead(rt.session, {
         trig: (until) => rt.ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until }),
         frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
         name: 'st-playhead',
+      });
+      await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
+    });
+  });
+
+  // SMP locked on a step to the second entry: the voice plays entry 1 while the page shows entry 0. The lock is made on the first page (SHOT's overlay): GRID RECORDING, a trig, the step key held
+  // while SMP turns by one unit; the SYN key pages to the wave page. The page word on the Syntakt is the live word (finding 202: the held-key turn writes it and the sequencer's lock writes it
+  // while the step plays): the test holds the rule "a line exactly when the page shows the entry that sounds" against the word it reads (see expectLineOnlyForTheSlotPlayed).
+  test('a step locked to another slot draws no line until the page shows that slot', async () => {
+    await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page'));
+      const view = await sourceView(rt, base.object);
+      await pageTo(rt, view, 0);
+      const smpOf = () => word(SHOT_TRACK, POSITION.smp);
+      const smpEnc = enc(ENCODER.smp);
+      const STEP = 4; // detents of one unit of the stock encoder
+      const turns = scheduledTurns(rt.session, rt.clock);
+      expect(await smpOf(), 'the page shows entry 0').toBe(0);
+      await tapMode(rt, 'RECORD');
+      await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'the trig press keeps the first page'));
+      const stepKey = rt.session.key(`TRIG ${SHOT_TRACK}`);
+      await rt.session.client.inputButton(stepKey, true);
+      await turns.burst(smpEnc, 1, STEP);
+      await rt.session.client.inputButton(stepKey, false);
+      await tapMode(rt, 'RECORD');
+      // the held-key turn wrote the lock and, on this device, the live word: the base entry the page shows is entry 0 again once the sequencer has restored it
+      await pageTo(rt, view, 1);
+      await expectLineOnlyForTheSlotPlayed(rt.session, {
+        play: () => tapMode(rt, 'PLAY'),
+        shown: smpOf,
+        show: async () => {
+          await pageTo(rt, view, 0);
+          const now = await smpOf();
+          if (now !== 1) expect((await turns.turnUntilMoved(smpEnc, smpOf, (1 - now) * STEP)).value, 'the page now shows entry 1').toBe(1);
+          await pageTo(rt, view, 1);
+        },
+        stop: () => tapMode(rt, 'PLAY'),
+        frames: process.env.DK_WAVE_FRAMES ?? path.join(repoRoot(), 'out/wave-frames'),
+        name: 'st-lock',
       });
     });
   });

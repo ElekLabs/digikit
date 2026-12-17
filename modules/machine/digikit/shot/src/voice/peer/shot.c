@@ -255,7 +255,9 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     s->done = done;
     if (!done)
         s->playhead = dk_playhead_pack(
-            in->track, (uint32_t)idx); /* the cursor, as the SHARC voice publishes it */
+            s->entry & (SHOT_POOL_ENTRIES - 1),
+            (uint32_t)
+                idx); /* the entry this voice plays and the cursor, as the SHARC voice publishes them */
     gain = gain_q32(SHOT_GAIN_BITS);
     step = done ? gain_q32(SHOT_RAMP_STEP_BITS) : 0;
     for (i = 0; i < DK_BLOCK; ++i) {

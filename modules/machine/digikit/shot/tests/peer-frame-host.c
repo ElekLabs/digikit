@@ -267,32 +267,41 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
     assert(trigger_peak(TRACK) == 0);
 }
 
-/* The playhead of the selected track (<dk/host/playhead.h>): the voice's cursor while it sounds, in frames of the sample, and no word once it has ended. One block of the note at the neutral
- * pitch is DK_BLOCK frames of the 48 kHz sample. A track that is not selected is not answered, and the track number is the one the word was asked for. */
+/* The playhead of the selected track (<dk/host/playhead.h>): the voice's cursor while it sounds, in frames of the sample, with the pool entry that plays (here entry 3, not 0) and, in every frame, the
+ * generation of MAIN's selection (wire.h); no active word once the voice has ended. One block of the note at the neutral pitch is DK_BLOCK frames of the 48 kHz sample. A track that is not selected is
+ * not answered. */
+enum { ENTRY = 3 };
+#define SELECT(track, generation) ((track) + 1u | (uint32_t)(generation) << 29)
+#define ANSWER(generation, word) ((word) | (uint32_t)(generation) << 29)
 static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
 {
     reset();
     assert(install_shot(1, 0) == PEER_AUDIO_OK);
-    publish_sine(1, 0);
-    knobs(TRACK, 0);
-    knobs(TRACK + 1, 0);
-    wire.playhead_select = TRACK + 1;
+    publish_sine(1, ENTRY);
+    knobs(TRACK, ENTRY << 8);
+    knobs(
+        TRACK + 1,
+        9 << 8); /* SMP 9 is not published: the voice plays the nearest entry below it, and the word names that entry */
+    wire.playhead_select = SELECT(TRACK, 2);
     assert(wire.playhead == 0);
     stock.start = (uint8_t)(1u << TRACK);
     frame();
     stock.start = 0;
-    assert(wire.playhead == dk_playhead_pack(TRACK, PEER_AUDIO_BLOCK_FRAMES));
+    assert(wire.playhead == ANSWER(2, dk_playhead_pack(ENTRY, PEER_AUDIO_BLOCK_FRAMES)));
     uint32_t last = wire.playhead;
     unsigned frames = 1;
-    while (wire.playhead) {
+    while (wire.playhead & DK_PLAYHEAD_ACTIVE) {
         frame();
         ++frames;
-        assert(wire.playhead == 0 ||
-               wire.playhead == dk_playhead_pack(TRACK, frames * PEER_AUDIO_BLOCK_FRAMES));
+        assert(!(wire.playhead & DK_PLAYHEAD_ACTIVE) ||
+               wire.playhead ==
+                   ANSWER(2, dk_playhead_pack(ENTRY, frames * PEER_AUDIO_BLOCK_FRAMES)));
         assert(frames < 1000);
-        if (wire.playhead)
+        if (wire.playhead & DK_PLAYHEAD_ACTIVE)
             last = wire.playhead;
     }
+    /* the voice has ended: no position, and the answer still names the generation, so MAIN sees the receiver holds its selection */
+    assert(wire.playhead == ANSWER(2, 0));
     /* the last block that sounded ended below the end of the sample, and the voice ended in the block after it */
     assert((last & DK_PLAYHEAD_FRAME_MAX) + PEER_AUDIO_BLOCK_FRAMES >=
            SAMPLE_FRAMES - PEER_AUDIO_BLOCK_FRAMES);
@@ -301,13 +310,20 @@ static void the_playhead_follows_the_cursor_and_ends_with_the_voice(void)
     stock.start = (uint8_t)(3u << TRACK);
     frame();
     stock.start = 0;
-    assert(wire.playhead == dk_playhead_pack(TRACK, PEER_AUDIO_BLOCK_FRAMES));
-    wire.playhead_select = TRACK + 2;
+    assert(wire.playhead == ANSWER(2, dk_playhead_pack(ENTRY, PEER_AUDIO_BLOCK_FRAMES)));
+    wire.playhead_select = SELECT(TRACK + 1, 3);
     frame();
-    assert(wire.playhead == dk_playhead_pack(TRACK + 1, 2 * PEER_AUDIO_BLOCK_FRAMES));
-    wire.playhead_select = TRACK + 3; /* a track that plays nothing */
+    assert(wire.playhead == ANSWER(3, dk_playhead_pack(ENTRY, 2 * PEER_AUDIO_BLOCK_FRAMES)));
+    /* a track that plays nothing, and a selection of none: the generation alone */
+    wire.playhead_select = SELECT(TRACK + 2, 0);
     frame();
-    assert(wire.playhead == 0);
+    assert(wire.playhead == ANSWER(0, 0));
+    wire.playhead_select = 1u << 29;
+    frame();
+    assert(wire.playhead == ANSWER(1, 0));
+    /* a voice that leaves the generation bits set does not choose the generation of the answer */
+    assert((dk_playhead_pack(ENTRY, DK_PLAYHEAD_FRAME_MAX + 5) & ~DK_PLAYHEAD_FRAME_MAX &
+            0x60000000u) == 0);
 }
 
 /* MAIN's link to the peer (peer_link.c) is real: the runtime's block clock is a counter. The reconcile of the owners is a stub that is done at once (it has tests of its own). */
