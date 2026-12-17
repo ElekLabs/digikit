@@ -132,7 +132,7 @@ pub fn write(env: &Env, moddir: &Path, out: &Path, device: Option<&str>) -> Resu
         ranges.extend(placed(env, &side, &places));
         unmapped += side.unmapped();
     }
-    reproduced(&m.id(), ranges.len(), unmapped)?;
+    reproduced(m.id(), ranges.len(), unmapped)?;
     let file = out.join(format!("{name}.lines.json"));
     write_json(&file, ranges, unmapped)?;
     Ok(file)
