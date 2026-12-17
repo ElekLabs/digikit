@@ -4,16 +4,15 @@
 #ifndef DK_STORIES_MENU_SCREEN_H
 #define DK_STORIES_MENU_SCREEN_H
 #include <dk/ui.h>
+#include <dk/ui/metrics/browser_list.h>
 #include "../story.h"
 
 enum {
     MENU_NO_SELECTION = 0xffffu, /* a text page: no highlighted row */
-    MENU_COLUMN_GAP =
-        6, /* clear pixels between a row's flex column (the name, the value) and the fixed column before or after it: one character of the list font (5 columns with its spacing) and one more, so a cut name does not read as part of the tag (Em, 2026-12-17) */
-    MENU_LABEL_W = 46, /* the label column of a gauge row */
-    MENU_VALUE_W = 34, /* the value column of a gauge row */
-    MENU_GAUGE_H = 5,  /* the bar of a gauge row */
-    MENU_GAUGE_GAP = 3 /* clear columns between the bar and the value */
+    MENU_LABEL_W = 46,           /* the label column of a gauge row */
+    MENU_VALUE_W = 34,           /* the value column of a gauge row */
+    MENU_GAUGE_H = 5,            /* the bar of a gauge row */
+    MENU_GAUGE_GAP = 3           /* clear columns between the bar and the value */
 };
 
 /** One screen of rows under a title bar. A panel flag means the list has that panel (it draws the closed edge tab and the list is inset as the stock does). */
@@ -123,7 +122,7 @@ static inline void menu_info_rows_draw(const dk_canvas *area, const char *const 
     dk_sub_canvas row[8];
     uint32_t shown = dk_layout_list_visible(area, DK_LIST_COMPACT_PITCH);
     const dk_column_spec spec[2] = {
-        {DK_COLUMN_FIXED, dk_layout_widest_text(area, labels, count), MENU_COLUMN_GAP},
+        {DK_COLUMN_FIXED, dk_layout_widest_text(area, labels, count), DK_BROWSER_TAG_GAP},
         {DK_COLUMN_FLEX, 0, 0}};
     shown = shown < count ? shown : count;
     dk_layout_list_rows(area, DK_LIST_COMPACT_PITCH, shown, row);
