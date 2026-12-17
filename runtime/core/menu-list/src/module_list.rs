@@ -1,8 +1,7 @@
-//! [`ModuleList`]: the entries, the filter, the sort and the cursor of the MODULES list.
+//! [`ModuleList`]: the entries, the filter, the sort and the visible rows of the MODULES list (the view model; navigation is `ListCursor`'s).
 
 use crate::{Category, CategorySet, FilterLabel, ModuleEntry, Pending, SortKey};
 
-mod cursor;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -12,7 +11,7 @@ pub const MAX_ENTRIES: usize = 128;
 
 const BLANK: ModuleEntry<'static> = ModuleEntry::new("", Category::Unknown);
 
-/// The one owner of the list state. Entries are copied in by [`rebuild`](ModuleList::rebuild); the rest follows from the filter, the sort key and the cursor.
+/// The one owner of the list state. Entries are copied in by [`rebuild`](ModuleList::rebuild); the rest follows from the filter and the sort key. The list holds no cursor: each verb that changes the rows takes the row the caller's cursor is on and returns the row of the same module afterwards.
 pub struct ModuleList<'a> {
     entries: [ModuleEntry<'a>; MAX_ENTRIES],
     count: usize,
@@ -21,8 +20,6 @@ pub struct ModuleList<'a> {
     /// Entry indices of the visible rows, in order.
     visible: [u8; MAX_ENTRIES],
     visible_count: usize,
-    /// A row of the visible list; 0 when it is empty.
-    cursor: usize,
 }
 
 impl<'a> ModuleList<'a> {
@@ -34,16 +31,15 @@ impl<'a> ModuleList<'a> {
             sort: SortKey::Name,
             visible: [0; MAX_ENTRIES],
             visible_count: 0,
-            cursor: 0,
         }
     }
 
-    /// Replaces the entries (at most [`MAX_ENTRIES`]; the rest are dropped) and keeps the cursor on the module of the same name if it is still visible.
-    pub fn rebuild(&mut self, entries: &[ModuleEntry<'a>]) {
-        let name = self.cursor_entry().map(|e| e.name);
-        self.count = entries.len().min(MAX_ENTRIES);
-        self.entries[..self.count].copy_from_slice(&entries[..self.count]);
-        self.refresh(name);
+    /// Replaces the entries (at most [`MAX_ENTRIES`]; the rest are dropped) and returns the new row of the module that was on `row`.
+    pub fn rebuild(&mut self, entries: &[ModuleEntry<'a>], row: usize) -> usize {
+        self.change(row, |l| {
+            l.count = entries.len().min(MAX_ENTRIES);
+            l.entries[..l.count].copy_from_slice(&entries[..l.count]);
+        })
     }
 
     pub fn filter(&self) -> CategorySet {
@@ -54,23 +50,23 @@ impl<'a> ModuleList<'a> {
         self.sort
     }
 
-    /// Shows only `c`.
-    pub fn set_filter(&mut self, c: Category) {
-        self.change(|l| l.filter = CategorySet::only(c));
+    /// Shows only `c`. These verbs take the row the cursor is on and return the module's new row.
+    pub fn set_filter(&mut self, c: Category, row: usize) -> usize {
+        self.change(row, |l| l.filter = CategorySet::only(c))
     }
 
     /// Adds `c` to the filter, or removes it when it is in.
-    pub fn toggle_category(&mut self, c: Category) {
-        self.change(|l| l.filter = l.filter.toggled(c));
+    pub fn toggle_category(&mut self, c: Category, row: usize) -> usize {
+        self.change(row, |l| l.filter = l.filter.toggled(c))
     }
 
     /// Shows all categories.
-    pub fn clear_filter(&mut self) {
-        self.change(|l| l.filter = CategorySet::EMPTY);
+    pub fn clear_filter(&mut self, row: usize) -> usize {
+        self.change(row, |l| l.filter = CategorySet::EMPTY)
     }
 
-    pub fn set_sort(&mut self, key: SortKey) {
-        self.change(|l| l.sort = key);
+    pub fn set_sort(&mut self, key: SortKey, row: usize) -> usize {
+        self.change(row, |l| l.sort = key)
     }
 
     /// The text of the filter bar: `ALL`, `FX`, `MACHINE+FX`.
@@ -78,19 +74,14 @@ impl<'a> ModuleList<'a> {
         self.filter.label()
     }
 
-    /// Runs a change of filter or sort and keeps the cursor on its module.
-    fn change(&mut self, f: impl FnOnce(&mut Self)) {
-        let name = self.cursor_entry().map(|e| e.name);
+    /// Runs a change of entries, filter or sort and returns the row of the module that was on `row`
+    /// (or the nearest valid row, 0 when nothing is visible).
+    fn change(&mut self, row: usize, f: impl FnOnce(&mut Self)) -> usize {
+        let name = self.visible(row).map(|e| e.name);
         f(self);
-        self.refresh(name);
-    }
-
-    /// Rebuilds the visible map and puts the cursor on `keep` if it is visible, else clamps it.
-    fn refresh(&mut self, keep: Option<&str>) {
         self.build_visible();
-        let found =
-            keep.and_then(|n| (0..self.visible_count).find(|&i| self.entry_at(i).name == n));
-        self.cursor = found.unwrap_or(self.cursor.min(self.visible_count.saturating_sub(1)));
+        name.and_then(|n| self.index_of(n))
+            .unwrap_or(row.min(self.visible_count.saturating_sub(1)))
     }
 
     fn pending_where(&self, hidden_only: bool) -> usize {

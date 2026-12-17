@@ -22,7 +22,7 @@ fn card() -> Vec<ModuleEntry<'static>> {
 
 fn list(entries: &[ModuleEntry<'static>]) -> ModuleList<'static> {
     let mut l = ModuleList::new();
-    l.rebuild(entries);
+    l.rebuild(entries, 0);
     l
 }
 
@@ -43,14 +43,14 @@ fn name_sort_ignores_case() {
 #[test]
 fn kind_sort_is_category_then_name() {
     let mut l = list(&card());
-    l.set_sort(SortKey::Kind);
+    l.set_sort(SortKey::Kind, 0);
     assert_eq!(names(&l), ["Beta", "Zeta", "alpha", "delta", "Gamma"]);
 }
 
 #[test]
 fn loaded_sort_puts_loaded_first_then_name() {
     let mut l = list(&card());
-    l.set_sort(SortKey::Loaded);
+    l.set_sort(SortKey::Loaded, 0);
     assert_eq!(names(&l), ["Beta", "Gamma", "alpha", "delta", "Zeta"]);
 }
 
@@ -65,15 +65,15 @@ fn equal_keys_keep_input_order() {
 #[test]
 fn filter_combinations() {
     let mut l = list(&card());
-    l.toggle_category(C::Machine);
+    l.toggle_category(C::Machine, 0);
     assert_eq!(names(&l), ["Beta", "Zeta"]);
-    l.toggle_category(C::Fx);
+    l.toggle_category(C::Fx, 0);
     assert_eq!(names(&l), ["alpha", "Beta", "Zeta"]);
-    l.toggle_category(C::Machine);
+    l.toggle_category(C::Machine, 0);
     assert_eq!(names(&l), ["alpha"]);
-    l.set_filter(C::Tool);
+    l.set_filter(C::Tool, 0);
     assert_eq!(names(&l), ["Gamma"]);
-    l.clear_filter();
+    l.clear_filter(0);
     assert_eq!(l.visible_count(), 5);
     assert!(l.filter().is_empty());
 }
@@ -82,51 +82,43 @@ fn filter_combinations() {
 fn labels_come_from_one_table() {
     let mut l = list(&card());
     assert_eq!(l.filter_label().as_str(), "ALL");
-    l.toggle_category(C::Fx);
+    l.toggle_category(C::Fx, 0);
     assert_eq!(l.filter_label().as_str(), "FX");
-    l.toggle_category(C::Machine);
+    l.toggle_category(C::Machine, 0);
     assert_eq!(l.filter_label().as_str(), "MACHINE+FX");
     for c in [C::Lfo, C::Tool, C::Core, C::Unknown] {
-        l.toggle_category(c);
+        l.toggle_category(c, 0);
     }
     assert_eq!(l.filter_label().as_str(), "MACHINE+FX+LFO+TOOL+CORE+OTHER");
     assert_eq!(C::Machine.tag(), "SYN");
 }
 
 #[test]
-fn cursor_stays_on_its_module_across_filter_and_sort() {
+fn row_follows_its_module_across_filter_and_sort() {
     let mut l = list(&card());
-    l.move_cursor(3); // Gamma
-    assert_eq!(l.cursor_entry().unwrap().name, "Gamma");
-    l.set_sort(SortKey::Kind);
-    assert_eq!(l.cursor_entry().unwrap().name, "Gamma");
-    l.toggle_category(C::Tool);
-    assert_eq!((l.cursor(), l.cursor_entry().unwrap().name), (0, "Gamma"));
-    l.clear_filter();
-    assert_eq!(l.cursor_entry().unwrap().name, "Gamma");
+    let row = l.index_of("Gamma").unwrap();
+    assert_eq!(row, 3);
+    let row = l.set_sort(SortKey::Kind, row);
+    assert_eq!(l.visible(row).unwrap().name, "Gamma");
+    let row = l.toggle_category(C::Tool, row);
+    assert_eq!((row, l.visible(row).unwrap().name), (0, "Gamma"));
+    let row = l.clear_filter(row);
+    assert_eq!(l.visible(row).unwrap().name, "Gamma");
 }
 
 #[test]
-fn cursor_clamps_when_its_module_is_filtered_out() {
+fn row_clamps_when_its_module_is_filtered_out() {
     let mut l = list(&card());
-    l.move_cursor(4); // Zeta, the last row
-    l.set_filter(C::Fx); // one row left
-    assert_eq!((l.cursor(), l.cursor_entry().unwrap().name), (0, "alpha"));
+    let row = l.set_filter(C::Fx, 4); // Zeta, the last row, is hidden; one row left
+    assert_eq!((row, l.visible(row).unwrap().name), (0, "alpha"));
 }
 
 #[test]
-fn cursor_moves_by_rows_and_pages_and_stops_at_the_ends() {
-    let mut l = list(&card());
-    l.move_cursor(-1);
-    assert_eq!(l.cursor(), 0);
-    l.move_cursor(2);
-    assert_eq!(l.cursor(), 2);
-    l.page(1, 4);
-    assert_eq!(l.cursor(), 4);
-    l.page(-1, 3);
-    assert_eq!(l.cursor(), 1);
-    l.move_cursor(isize::MAX);
-    assert_eq!(l.cursor(), 4);
+fn index_of_and_visible_map_rows_and_modules() {
+    let l = list(&card());
+    assert_eq!(l.index_of("Zeta"), Some(4));
+    assert_eq!(l.index_of("nope"), None);
+    assert!(l.visible(5).is_none());
 }
 
 #[test]
@@ -137,7 +129,7 @@ fn pending_counts_split_by_the_filter() {
     v[3].pending = Pending::Unload; // Gamma, tool
     let mut l = list(&v);
     assert_eq!((l.pending_count(), l.hidden_pending_count()), (3, 0));
-    l.set_filter(C::Fx);
+    l.set_filter(C::Fx, 0);
     assert_eq!((l.pending_count(), l.hidden_pending_count()), (3, 2));
 }
 
@@ -145,11 +137,10 @@ fn pending_counts_split_by_the_filter() {
 fn empty_result_is_a_filter_matching_nothing_on_a_card_with_modules() {
     let mut l = list(&[e("a", C::Fx)]);
     assert!(!l.is_empty_result());
-    l.set_filter(C::Tool);
+    l.set_filter(C::Tool, 0);
     assert!(l.is_empty_result());
-    assert!(l.cursor_entry().is_none());
-    l.move_cursor(3);
-    assert_eq!(l.cursor(), 0);
+    assert!(l.visible(0).is_none());
+    assert_eq!(l.set_sort(SortKey::Kind, 3), 0, "no rows: row 0");
     assert!(
         !ModuleList::new().is_empty_result(),
         "an empty card is NO MODULES ON CARD"
@@ -157,30 +148,29 @@ fn empty_result_is_a_filter_matching_nothing_on_a_card_with_modules() {
 }
 
 #[test]
-fn rebuild_is_idempotent_and_keeps_the_cursor_by_name() {
+fn rebuild_is_idempotent_and_returns_the_row_of_the_same_module() {
     let mut l = list(&card());
-    l.move_cursor(2);
-    let before = (names(&l), l.cursor());
-    l.rebuild(&card());
-    assert_eq!((names(&l), l.cursor()), before);
-    // The module moves in a new scan: the cursor follows it.
+    let before = names(&l);
+    assert_eq!(l.rebuild(&card(), 2), 2);
+    assert_eq!(names(&l), before);
+    // The module moves in a new scan: its row follows it.
     let mut v = card();
     v.insert(0, e("0first", C::Core));
-    l.rebuild(&v);
-    assert_eq!(l.cursor_entry().unwrap().name, "delta");
+    let row = l.rebuild(&v, 2);
+    assert_eq!(l.visible(row).unwrap().name, "delta");
     // It is gone: clamp.
-    l.rebuild(&[e("only", C::Fx)]);
-    assert_eq!((l.cursor(), l.cursor_entry().unwrap().name), (0, "only"));
+    let row = l.rebuild(&[e("only", C::Fx)], row);
+    assert_eq!((row, l.visible(row).unwrap().name), (0, "only"));
 }
 
 #[test]
 fn rebuild_keeps_filter_and_sort_and_caps_entries() {
     let mut l = list(&card());
-    l.set_filter(C::Fx);
-    l.set_sort(SortKey::Loaded);
-    l.rebuild(&card());
+    l.set_filter(C::Fx, 0);
+    l.set_sort(SortKey::Loaded, 0);
+    l.rebuild(&card(), 0);
     assert_eq!((l.sort(), names(&l)), (SortKey::Loaded, std::vec!["alpha"]));
     let many: Vec<_> = (0..200).map(|_| e("x", C::Fx)).collect();
-    l.rebuild(&many);
+    l.rebuild(&many, 0);
     assert_eq!(l.visible_count(), crate::MAX_ENTRIES);
 }
