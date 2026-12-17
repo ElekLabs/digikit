@@ -22,14 +22,16 @@ conflicts = []
 id = "demo"
 
 [uses.dt2]
-"machines.param_rows" = 8
+"machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 284
+"core.arena" = 932
+"machines.voice_cost" = 439
 
 [uses.dn2]
-"machines.param_rows" = 8
+"machines.param_rows" = 6
 "machines.page_rows" = 1
-"core.arena" = 1196
+"core.arena" = 1028
+"machines.voice_cost" = 360
 
 [uses.st]
 "machines.param_rows" = 8

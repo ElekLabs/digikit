@@ -10,8 +10,10 @@ The look has one owner. `src/demo.h` and `src/page.c` hold the **parameter table
 
 | Page | Cells (kind of value, skin) |
 | --- | --- |
-| 1 VOICE | CUT: value glyph `filter/cutoff`; DEC: value glyph `env/decay`; PAN: bipolar knob; LEV: fader; ACT: switch; TUNE: tune ring |
-| 2 SAMPLE | SMP: sample slot (`DK_ROW_SLOT`); SHP: choice icon (wave shapes); ZOOM: zoom, a local control |
+| 1 VOICE | CUT: value glyph `filter/cutoff`; DEC: value glyph `env/decay`; PAN: bipolar knob; LEV: fader; TUNE: tune ring; SMP: sample slot (`DK_ROW_SLOT`) |
+| 2 LOCAL | ACT: switch; SHP: choice icon (wave shapes); ZOOM: zoom; all three local controls |
+
+The first six parameters are the machine's words, the most a Digitakt II gives a module (`param_slots` of its device file); the rest are local controls (UI-only values). `demo_word_count()` reads the split from the table's kinds.
 
 The selected cell is the one whose word changed last (the turn that moved it); it is inverted and shows its value in place of the label. The voices do nothing (`src/dsp/machine.s`, `src/voice/peer.c`).
 

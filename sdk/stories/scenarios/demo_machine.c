@@ -140,7 +140,7 @@ static void scenario_4(const dk_canvas *c)
 
 static const dk_story demo_machine_stories[] = {
     {"demo-machine-page-1", page_1, 0,
-     "page 1, VOICE: cutoff, decay, pan, fader, switch and tune ring in the 4 x 2 grid, two placeholders",
+     "page 1, VOICE: cutoff, decay, pan, fader, tune ring and the sample slot in the 4 x 2 grid, two placeholders",
      DK_STORY_PAGE},
     {"demo-machine-page-1-selected", page_1_selected, 0,
      "page 1 with the decay cell selected: inverted, its value in place of the label",
@@ -152,7 +152,7 @@ static const dk_story demo_machine_stories[] = {
     {"demo-machine-page-1-max", page_1_max, 0, "page 1 with every value at its maximum",
      DK_STORY_PAGE},
     {"demo-machine-page-2", page_2, 0,
-     "page 2, SAMPLE: the sample slot, the shape choice icon and the zoom, at their defaults",
+     "page 2, LOCAL: the switch, the shape choice icon and the zoom, at their defaults",
      DK_STORY_PAGE},
     {"demo-machine-page-2-selected", page_2_selected, 0,
      "page 2 with the shape cell selected: its option name in place of the label", DK_STORY_PAGE},
@@ -171,7 +171,7 @@ static const dk_story demo_machine_stories[] = {
      "scenario, step 3, key ENC B +1: the next cell selected by its turn, the decay one step up",
      DK_STORY_PAGE},
     {"demo-machine-scenario-4-src", scenario_4, 0,
-     "scenario, step 4, key SRC: page 2 (SAMPLE), where the selected cell is not shown",
+     "scenario, step 4, key SRC: page 2 (LOCAL), where the selected cell is not shown",
      DK_STORY_PAGE},
 };
 

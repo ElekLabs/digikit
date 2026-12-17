@@ -3,7 +3,8 @@
    (sdk/stories/scenarios/demo_machine.c), the module on the emulator and its device test draw the same pages from the same code.
    Pages: DEMO_PAGES canvas pages (the replacement pair of the machines service) of up to DEMO_CELLS parameters in the stock 4 x 2 grid (the other cells draw the empty placeholder);
    parameter i is on page i / DEMO_CELLS in cell i % DEMO_CELLS, bound to the encoder of its cell.
-   The first DEMO_WORDS parameters are words of the machine, in declaration order; the zoom is a local control (a UI-only value, no word). */
+   The parameters of a kind before DEMO_FIRST_LOCAL are words of the machine, in declaration order (a device has as few as six knob positions for them, so the table keeps six);
+   the others (the switch, the choice, the zoom) are local controls (UI-only values, no word) and come last. `demo_word_count` is the one count, read from the table. */
 #ifndef DEMO_H
 #define DEMO_H
 #include <stdint.h>
@@ -16,7 +17,6 @@ enum {
     DEMO_PAGES = 2,
     DEMO_CELLS = 6,
     DEMO_PARAMS = 9,
-    DEMO_WORDS = 8,
     DEMO_OPTIONS = DK_TABLE_OPTIONS,
     DEMO_TEXT = 8
 };
@@ -26,12 +26,18 @@ typedef enum demo_kind {
     DEMO_KNOB, /**< continuous, drawn with the glyph of its skin (a knob, a filter cutoff, an envelope decay) */
     DEMO_BIPOLAR, /**< continuous around the centre (pan) */
     DEMO_FADER,
-    DEMO_SWITCH,
     DEMO_TUNE,   /**< the tune ring, in semitones around the centre */
     DEMO_SLOT,   /**< a sample slot */
-    DEMO_CHOICE, /**< one of DEMO_OPTIONS, shown as the icon of the option */
-    DEMO_ZOOM    /**< a local control: the ratio of a zoom, no word */
+    DEMO_SWITCH, /**< the first local control: on or off, no word */
+    DEMO_CHOICE, /**< a local control: one of DEMO_OPTIONS, shown as the icon of the option */
+    DEMO_ZOOM    /**< a local control: the ratio of a zoom */
 } demo_kind;
+
+/** The kinds from here on are local controls. */
+enum { DEMO_FIRST_LOCAL = DEMO_SWITCH };
+
+/** The number of words of the machine: the parameters before the first local control (the table lists the words first). */
+uint32_t demo_word_count(void);
 
 /* the rows of the table are the shared rows of sdk/stories/param_table.h; `row` is the stock row template of the word (DK_ROW_*), `skin` the glyph of the cell */
 typedef dk_table_option demo_option;

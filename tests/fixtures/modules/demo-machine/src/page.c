@@ -6,22 +6,30 @@
 static const demo_option shapes[DEMO_OPTIONS] = {
     {"wave/sine", "SINE"}, {"wave/saw", "SAW"}, {"wave/square", "SQR"}, {"wave/tri", "TRI"}};
 
-/* The order is the order of the words (`demo_params[i]` is word i; the zoom, the last, has none) and the order of the cells: six to a page, the last page holds the rest. */
+/* The order is the order of the words (`demo_params[i]` is word i for the first `demo_word_count()` rows; the local controls, the last rows, have none) and the order of the cells: six to a page, the last page holds the rest. */
 const demo_param demo_params[DEMO_PARAMS] = {
     {"Cutoff", "CUT", DEMO_KNOB, 0, 127, 100, "filter/cutoff", 0, DK_ROW_ENCODER},
     {"Decay", "DEC", DEMO_KNOB, 0, 127, 40, "env/decay", 0, DK_ROW_ENCODER},
     {"Pan", "PAN", DEMO_BIPOLAR, 0, 127, 64, "widget/knob-bipolar", 0, DK_ROW_PAN},
     {"Level", "LEV", DEMO_FADER, 0, 127, 100, "widget/fader", 0, DK_ROW_FADER},
-    {"Active", "ACT", DEMO_SWITCH, 0, 1, 1, "widget/switch", 0, DK_ROW_ONOFF},
     {"Tune", "TUNE", DEMO_TUNE, 4, 124, 64, "widget/tune", 0, DK_ROW_TUNE},
     {"Sample", "SMP", DEMO_SLOT, 0, 15, 3, "play/slot", 0, DK_ROW_SLOT},
+    {"Active", "ACT", DEMO_SWITCH, 0, 1, 1, "widget/switch", 0, DK_ROW_ONOFF},
     {"Shape", "SHP", DEMO_CHOICE, 0, DEMO_OPTIONS - 1, 1, 0, shapes, DK_ROW_ENCODER},
     {"Zoom", "ZOOM", DEMO_ZOOM, 0, 36, 4, "play/zoom", 0, DK_ROW_ENCODER},
 };
 
-const char *const demo_titles[DEMO_PAGES] = {"VOICE", "SAMPLE"};
+const char *const demo_titles[DEMO_PAGES] = {"VOICE", "LOCAL"};
 
 enum { ZOOM_UNIT = 64, TUNE_EIGHTHS = 8, CENTRE = 64 };
+
+uint32_t demo_word_count(void)
+{
+    uint32_t n = 0;
+    while (n < DEMO_PARAMS && demo_params[n].kind < DEMO_FIRST_LOCAL)
+        n++;
+    return n;
+}
 
 void demo_view_defaults(demo_view *view)
 {
@@ -32,7 +40,7 @@ void demo_view_defaults(demo_view *view)
 int32_t demo_view_observe(demo_view *view, const dk_page_state *state)
 {
     int32_t changed = 0;
-    for (uint32_t i = 0; i < DEMO_WORDS && i < state->word_count; i++) {
+    for (uint32_t i = 0; i < demo_word_count() && i < state->word_count; i++) {
         int32_t raw = state->word_values[i];
         int32_t unit = dk_table_clamp(raw <= 0 ? 0 : raw >> 8, &demo_params[i]);
         if (unit != view->value[i]) {

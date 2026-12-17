@@ -1,6 +1,6 @@
 /* test/demo-machine: a machine of the design system, declared from the parameter table of src/demo.h (one table, read here to register and in src/page.c to draw).
-   The knob page `DEMO` holds the eight words; two canvas pages show them in the stock 4 x 2 grid (six cells, then three, and placeholders), each bound to the encoders of its
-   first cells. The zoom of the last page is a local control. The voices do nothing (src/voice/peer.c, src/dsp/machine.s). */
+   The knob page `DEMO` holds the words (six: the most a device gives a machine); two canvas pages show the parameters in the stock 4 x 2 grid (six cells, then three, and placeholders),
+   each bound to the encoders of its first cells. The parameters after the words (the switch, the choice, the zoom) are local controls. The voices do nothing (src/voice/peer.c, src/dsp/machine.s). */
 #include <stdint.h>
 #include <dk/core/module.h>
 #include <dk/core/bytes.h>
@@ -11,7 +11,7 @@
 #include "demo.h"
 #include "module_ids.h"
 
-enum { TRACKS = 16, ZOOM = DEMO_PARAMS - 1 };
+enum { TRACKS = 16 };
 
 /* The glyphs the table names: a module links the glyphs its sources spell, so this list holds the glyphs of the ids of src/page.c; `init` checks that it covers every id of the table. */
 const dk_glyph *demo_glyph(const char *id)
@@ -54,7 +54,7 @@ static demo_view *view_of(const dk_page_state *state)
 {
     demo_view *view;
     if (state->version != 1 || state->size < sizeof(*state) || state->track >= TRACKS ||
-        state->word_count < DEMO_WORDS)
+        state->word_count < demo_word_count())
         return 0;
     view = &views[state->track];
     if (!seen[state->track]) {
@@ -136,17 +136,16 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
     return (int32_t)(REPORT_HEAD + n * 16);
 }
 
-/* the one local control, the zoom: one step for each count, within its range */
+/* a local control (the parameters after the words, in table order): one step for each count, within its range */
 static void page_input(void *arg, const dk_input_event *event, const dk_page_state *state)
 {
     demo_view *view = view_of(state);
-    int32_t zoom;
+    uint32_t index = demo_word_count() + event->control;
     (void)arg;
-    if (!view || event->kind != DK_INPUT_ENCODER)
+    if (!view || event->kind != DK_INPUT_ENCODER || index >= DEMO_PARAMS)
         return;
-    zoom = view->value[ZOOM] + event->delta;
-    view->value[ZOOM] = dk_table_clamp(zoom, &demo_params[ZOOM]);
-    view->selected = ZOOM;
+    view->value[index] = dk_table_clamp(view->value[index] + event->delta, &demo_params[index]);
+    view->selected = (int32_t)index;
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -156,8 +155,12 @@ static int32_t init(dk_module_ctx *ctx)
         return DK_E_FORMAT;
     m = dk_machine_add(ctx, DK_MACHINE_ID_DEMO, "DEMO", "DEM");
     dk_page *knobs = dk_machine_add_page(m, "DEMO", "DEM");
-    dk_param *words[DEMO_WORDS];
-    for (uint32_t i = 0; i < DEMO_WORDS; i++) {
+    dk_param *words[DEMO_PARAMS];
+    const uint32_t nwords = demo_word_count();
+    for (uint32_t i = 0; i < DEMO_PARAMS; i++)
+        if ((i < nwords) != (demo_params[i].kind < DEMO_FIRST_LOCAL))
+            return DK_E_FORMAT;
+    for (uint32_t i = 0; i < nwords; i++) {
         const demo_param *p = &demo_params[i];
         const dk_glyph *glyph = dk_table_glyph(demo_glyph, p->skin);
         words[i] = dk_machine_page_add_param(knobs, p->name, p->label, p->def);
@@ -171,10 +174,10 @@ static int32_t init(dk_module_ctx *ctx)
         dk_machine_page_set_canvas(canvas, 0, page_draw, page_input, (void *)(uintptr_t)page);
         for (uint32_t cell = 0; cell < demo_page_cells(page); cell++) {
             uint32_t i = page * DEMO_CELLS + cell;
-            if (i < DEMO_WORDS)
+            if (i < nwords)
                 dk_machine_page_bind(canvas, words[i], cell);
             else
-                dk_machine_page_bind_local(canvas, 0, cell);
+                dk_machine_page_bind_local(canvas, i - nwords, cell);
         }
     }
     return dk_host_register(REPORT, 1, command);
