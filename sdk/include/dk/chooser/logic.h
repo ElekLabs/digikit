@@ -21,6 +21,20 @@ int dk_chooser_row_before(const dk_chooser_row *a, const dk_chooser_row *b);
 int dk_chooser_row_insert(dk_chooser_row *rows, uint8_t *idx, int *n, int cap,
                           const dk_chooser_row *r);
 
+/* The folder and the file name of a root-relative path: "a/b/k.wav" gives dir "a/b", leaf "k.wav" (a file at the root gives dir ""). 0 when the path is empty or its folder does not
+   fit dir_cap (nothing is written then); a file name that does not fit leaf_cap gives leaf "" (the cursor then has no file to find). */
+int dk_chooser_split(const char *path, char *dir, uint32_t dir_cap, char *leaf, uint32_t leaf_cap);
+/* The sorted index of the file row called `name` (the bytes, no case folding), or -1. rows[idx[0..n-1]] is sorted. */
+int dk_chooser_row_find(const dk_chooser_row *rows, const uint8_t *idx, int n, const char *name);
+/* 1 when a finished listing says that its folder is gone: the code is DK_E_NOT_FOUND, or the listing succeeded (code 0) with no row at all, which is how a store that keeps no
+   empty folders answers for a folder that holds nothing. `rows` counts the rows and the hidden ones. */
+int dk_chooser_dir_gone(int code, int rows);
+
+/* 1 when YES on a pool slot of this status selects it: it holds a sample or is on its way to hold one (queued, loading, ready). An empty slot and an error have nothing to select. */
+int dk_sample_pool_selectable(int status);
+/* 1 when the side panel of a slot of this status offers REPLACE: the slot is in use (any status but unused, errors too). */
+int dk_sample_pool_replaceable(int status);
+
 /* The tail of a pool row for an error code (a DK_SAMPLE_E_*), 14 characters at most; out holds 20 bytes. */
 void dk_sample_pool_err_tail(char *out, int code);
 /* The INFO text for an error code; out holds 32 bytes. */

@@ -119,6 +119,15 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       await ui.tap('YES', tap);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 8000, message: 'SMP follows the picked slot (finding 178: dk_param_set on st)' });
       expect(await top(), 'the picker closed to the page').toBe(base.object);
+
+      // YES on a filled slot selects it: SMP goes back to 0 with a turn, then the click, slot 1 (filled by the pick), YES. Nothing loads, the page is back.
+      await session.client.inputTurn(encoder(smpEnc), -1);
+      await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of SMP goes back to slot 0' });
+      await ui.tap(smpPush, { holdMs: 40, until: opened });
+      await ui.tap('DOWN', tap);
+      await ui.tap('YES', { holdMs: 40, until: closed });
+      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'YES on the filled slot 1 selects it' });
+      expect(await top(), 'selecting closed the whole flow to the page').toBe(base.object);
     });
     for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
     await session.expectNoFault('SMP click on the Syntakt');
