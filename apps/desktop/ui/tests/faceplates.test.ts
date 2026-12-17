@@ -47,9 +47,9 @@ describe('faceplate keys follow the device key table', () => {
       ];
       const table = registry.get(id).panelKeys.keys.map((k) => k.code);
       expect(
-        [...drawn].sort((a, b) => a - b),
+        [...drawn].toSorted((a, b) => a - b),
         id,
-      ).toEqual([...table].sort((a, b) => a - b));
+      ).toEqual([...table].toSorted((a, b) => a - b));
     }
   });
 });

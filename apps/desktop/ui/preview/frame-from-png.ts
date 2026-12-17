@@ -2,11 +2,11 @@
 // NAME is a file of apps/web/public/images without the extension.
 import { OLED_FRAME_BYTES, OLED_HEIGHT, OLED_WIDTH, setOledPixel } from '@digi/workbench-core/oled-frame.ts';
 
-const images = import.meta.glob('../../../web/public/images/*.png', {
+const images = import.meta.glob<string>('../../../web/public/images/*.png', {
   query: '?url',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 /** The 1024-byte screen layout of the device OLED from an image: the centre of each 128 x 64 cell, lit above mid grey. */
 export async function framePixels(url: string): Promise<Uint8Array> {

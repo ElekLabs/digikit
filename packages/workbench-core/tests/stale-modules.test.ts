@@ -10,18 +10,17 @@ const load = (name: string, result: number): ModuleState => ({
   result,
   detail: [0, 0],
 });
-const row = (path: string, id: string | null, on_card: TransferRow['on_card'] = 'yes'): TransferRow =>
-  ({
-    id,
-    path,
-    on_card,
-    name: path,
-    group: 'Machines',
-    test: false,
-    version: null,
-    file_size: 1,
-    loaded: false,
-  }) as TransferRow;
+const row = (path: string, id: string | null, on_card: TransferRow['on_card'] = 'yes'): TransferRow => ({
+  id,
+  path,
+  on_card,
+  name: path,
+  group: 'Machines',
+  test: false,
+  version: null,
+  file_size: 1,
+  loaded: false,
+});
 
 describe('stale modules', () => {
   const rows = [row('modules/machine/a-pluck.dkm', 'a/pluck'), row('modules/fx/b-gone.dkm', null)];

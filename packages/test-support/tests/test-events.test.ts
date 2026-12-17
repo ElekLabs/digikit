@@ -135,7 +135,7 @@ describe('DSP attribution', () => {
   });
 
   test('a call lands on the running test only', () => {
-    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
     expect(meta[META_DSP]).toBeUndefined();
     noteDspUse('audio.capture');
     noteDspUse('load:mod');
@@ -143,7 +143,7 @@ describe('DSP attribution', () => {
   });
 
   test('the next test starts clean', () => {
-    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
     expect(meta[META_DSP]).toBeUndefined();
   });
 
@@ -182,12 +182,12 @@ describe('declaration', () => {
   test('a root hook gives every test of the file the declared device and mode', async () => {
     const { noteDeclared } = await import('../src/test-events/dsp-usage.ts');
     noteDeclared({ device: 'devx', dsp: 'sharc' });
-    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
     expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
   });
 
   test('the next test has it without a call of its own', () => {
-    const meta = TestRunner.getCurrentTest<RunnerTestCase>()!.meta as Record<string, unknown>;
+    const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
     expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
   });
 });
@@ -352,7 +352,7 @@ describe('pruning', () => {
       now,
     );
     prune('/o', now, io, ['/o/test-events/3.jsonl']);
-    expect([...files.keys()].sort()).toEqual([
+    expect([...files.keys()].toSorted()).toEqual([
       '/o/runs/nx/s1/other.txt',
       '/o/test-events/2.jsonl',
       '/o/test-events/3.jsonl',

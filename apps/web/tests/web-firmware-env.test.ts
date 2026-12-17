@@ -40,8 +40,8 @@ test('prepare starts one patch worker with the base URL, then asks it for the im
     seen.map((m) => m.type),
     ['init', 'prepare', 'prepare'],
   );
-  assert.equal(seen[0]!.base, '/site/');
-  assert.equal(seen[1]!.set, 'device');
+  assert.equal(seen[0].base, '/site/');
+  assert.equal(seen[1].set, 'device');
 });
 
 test('a worker that fails to start rejects the call, and the next call starts a new worker', async () => {

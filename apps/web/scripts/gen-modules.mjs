@@ -138,7 +138,7 @@ export function buildModuleData(root = repoRoot, offered, { firmwareOnly = false
   const roots = ['modules', 'runtime', 'services'];
   if (!firmwareOnly && !process.env.DIGI_SITE_NO_FIXTURES) roots.push('tests/fixtures/modules');
   const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) =>
-    walk(r, 'module.toml').sort(byParts),
+    walk(r, 'module.toml').toSorted(byParts),
   );
   const parsed = manifests
     .map((file) => {
@@ -170,7 +170,7 @@ export function buildModuleData(root = repoRoot, offered, { firmwareOnly = false
   // the device files with a [modules] section: the knob models the typed module sections are lowered with
   const devices = readdirSync(join(root, 'devices'))
     .filter((f) => f.endsWith('.toml'))
-    .sort()
+    .toSorted()
     .map((f) => readFileSync(join(root, 'devices', f), 'utf8'))
     .filter((t) => 'modules' in parse(t));
   return { bundle: { ports, modules, devices } };
@@ -185,10 +185,10 @@ function sourceFiles(dir) {
     ...readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isFile() && e.name.startsWith('LICENSE'))
       .map((e) => e.name)
-      .sort(),
+      .toSorted(),
   );
   const walkSrc = (d) => {
-    for (const e of readdirSync(join(dir, d), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    for (const e of readdirSync(join(dir, d), { withFileTypes: true }).toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
       const rel = `${d}/${e.name}`;
       if (e.isDirectory()) walkSrc(rel);
       else if (e.isFile()) out.push(rel);
@@ -234,7 +234,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   const scratch = join(root, 'out', 'cache', 'site-pack');
   for (const sub of [...loadDevices().runtimeIds, 'src']) rmSync(join(out, sub), { recursive: true, force: true });
   const modules = [];
-  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').sort(byParts));
+  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').toSorted(byParts));
   const shipped = [];
   const idsByDevice = {};
   for (const file of manifests) {
@@ -291,7 +291,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   // as it is, with the port file whose FW item equals the device's fw_id. The build fails when either is missing: a site without them installs no service.
   const services = {};
   const serviceManifests = walk(join(root, 'services'), 'module.toml')
-    .sort(byParts)
+    .toSorted(byParts)
     .map((file) => parse(readFileSync(file, 'utf8')))
     .filter((d) => d.module.role === 'service');
   for (const dev of deviceIds) {
@@ -317,7 +317,7 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   patchkit(['port', 'build', '--all', '--out', portsDir], { root });
   for (const name of readdirSync(portsDir)
     .filter((f) => f.endsWith('.dkport'))
-    .sort()) {
+    .toSorted()) {
     const dev = deviceIds.find((d) => name.startsWith(`${d}-`));
     if (!dev) continue;
     const bytes = readFileSync(join(portsDir, name));
@@ -351,7 +351,7 @@ const MODULE_FILES_TS = join(
  */
 export function moduleFilesSource(root = repoRoot) {
   const entries = [];
-  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').sort(byParts));
+  const manifests = SHIPPED_KINDS.flatMap((r) => walk(join(root, 'modules', r), 'module.toml').toSorted(byParts));
   for (const file of manifests) {
     const d = parse(readFileSync(file, 'utf8'));
     if (!d.files) continue;

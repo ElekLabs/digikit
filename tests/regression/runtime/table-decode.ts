@@ -97,11 +97,11 @@ export async function decodeTables(session: Session, plan: RuntimePlan): Promise
 export function diffTables(a: Tables, b: Tables): string[] {
   const out: string[] = [];
   for (const kind of ['machines', 'params'] as const)
-    for (const name of [...new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])].sort())
+    for (const name of [...new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])].toSorted())
       if (JSON.stringify(a[kind][name]) !== JSON.stringify(b[kind][name]))
         out.push(`${kind.slice(0, -1)} ${name}: ${JSON.stringify(a[kind][name])} != ${JSON.stringify(b[kind][name])}`);
   const key = (p: Tables['pages'][number]) => `${p.machine}\0${p.name}`;
-  const sorted = (t: Tables) => [...t.pages].sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
+  const sorted = (t: Tables) => [...t.pages].toSorted((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
   if (JSON.stringify(sorted(a)) !== JSON.stringify(sorted(b)))
     out.push(`pages: ${JSON.stringify(sorted(a))} != ${JSON.stringify(sorted(b))}`);
   return out;

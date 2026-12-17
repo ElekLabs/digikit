@@ -44,7 +44,7 @@ export function changedSince(stamp: PreludeStamp, now: PreludeStamp, committed: 
   const changed = new Set(committed);
   for (const file of new Set([...Object.keys(stamp.dirty), ...Object.keys(now.dirty)]))
     if ((stamp.dirty[file] ?? 'clean') !== (now.dirty[file] ?? 'clean')) changed.add(file);
-  return [...changed].sort();
+  return [...changed].toSorted();
 }
 
 /** The decision: run the Nx prelude, or skip it because nothing it builds can have changed since it last finished. */

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { stockFirmware, type Device, type Registry } from '@digi/devices';
+import { stockFirmware, type Registry } from '@digi/devices';
 import { registry } from '@digi/devices/node';
 
 /**
@@ -7,7 +7,7 @@ import { registry } from '@digi/devices/node';
  * so a device needs no entry here. Throws when the device is unknown or its file names no firmware file.
  */
 export function stockSyx(device: string, reg: Registry = registry()): string {
-  const name = reg.ids.includes(device as Device) ? stockFirmware(reg.get(device))?.filename : undefined;
+  const name = reg.ids.includes(device) ? stockFirmware(reg.get(device))?.filename : undefined;
   if (!name) throw new Error(`no stock firmware is named for the device ${JSON.stringify(device)}`);
   return name;
 }

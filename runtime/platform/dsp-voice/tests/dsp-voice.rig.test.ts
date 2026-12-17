@@ -462,7 +462,7 @@ const C3_VARIANTS: Record<string, string[]> = {
 };
 
 describe('core/dsp-voice build variants on the rig', () => {
-  for (const name of Object.keys(C3_VARIANTS).sort())
+  for (const name of Object.keys(C3_VARIANTS).toSorted())
     it(`the c3 variants keep the registered path working: ${name}`, async () => {
       // Rung C3 (finding 49 section 9, docs/PATCHING.md): each variant removes one suspect from the registered path and must still do
       // what the rung C build does: dispatch the routine on the even voice, copy on the odd voice, end at the epilogue breadcrumb, leave

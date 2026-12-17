@@ -39,7 +39,7 @@ export const changedSets = (base, head) => {
   if (canonical(profileOf(a)) !== canonical(profileOf(b))) return { wide: true };
   const was = a.patch_sets ?? {};
   const is = b.patch_sets ?? {};
-  const names = [...new Set([...Object.keys(was), ...Object.keys(is)])].sort();
+  const names = [...new Set([...Object.keys(was), ...Object.keys(is)])].toSorted();
   return { sets: names.filter((name) => canonical(was[name]) !== canonical(is[name])) };
 };
 

@@ -16,7 +16,7 @@ export const workspaceMembers = (workspaceRoot) => {
     if (/[?*[]/.test(dir)) throw new Error(`Unsupported Cargo workspace member glob ${member}`);
     const folder = join(workspaceRoot, dir);
     if (!existsSync(folder)) continue;
-    for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)))
+    for (const entry of readdirSync(folder, { withFileTypes: true }).toSorted((a, b) => (a.name < b.name ? -1 : 1)))
       if (entry.isDirectory() && existsSync(join(folder, entry.name, 'Cargo.toml'))) out.push(`${dir}/${entry.name}`);
   }
   return out;

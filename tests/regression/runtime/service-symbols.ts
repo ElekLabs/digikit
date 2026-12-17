@@ -74,7 +74,7 @@ export async function refusedCalls(
   opts: LookupOptions = {},
 ): Promise<number> {
   const at = await serviceSymbol(runtime, plan, service, 'DK_SVC_OWNER', opts);
-  const reply = (await runtime.session.client.call('mem.cf.peek', { addr: at })) as { value: number };
+  const reply = await runtime.session.client.call<{ value: number }>('mem.cf.peek', { addr: at });
   return reply.value >>> 0;
 }
 

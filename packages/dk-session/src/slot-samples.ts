@@ -39,7 +39,7 @@ function keyed(rows: readonly SlotRow[]): { key: string; row: SlotRow }[] {
       key: row.name && count.get(row.name) === 1 ? row.name : `${row.name || 'slot'} #${row.slot}`,
       row,
     }))
-    .sort((a, b) => a.row.slot - b.row.slot);
+    .toSorted((a, b) => a.row.slot - b.row.slot);
 }
 
 export class SlotSamples implements SamplesBackend {

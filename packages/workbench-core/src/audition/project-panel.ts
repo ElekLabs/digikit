@@ -381,11 +381,7 @@ export class ProjectPanel {
    * `accept`: it must be the overwrite confirm of a slot the policy lets SAVE AS replace, answered YES, then the view is waited for again, with no second answer).
    * A result popup is closed with NO and reported: with no view of `accept` it is WRITE PROTECTED or an error.
    */
-  private async expectView(
-    accept: readonly number[],
-    what: string,
-    { onConfirm = 'stop' as 'stop' | 'cancel' | 'accept' } = {},
-  ): Promise<number> {
+  private async expectView(accept: readonly number[], what: string, { onConfirm = 'stop' } = {}): Promise<number> {
     const { state, clock, views } = this.deps;
     try {
       const view = await poll(
@@ -570,7 +566,7 @@ export class ProjectPanel {
     await this.tap(keys.YES, SETTLE_MS);
     const loaded = await this.awaitEvent('PROJECT_LOADED', what, { policy });
     if (loaded && slotOf(loaded) !== -1)
-      throw new Error(`CREATE NEW loaded slot ${slotOf(loaded!) + 1}, not a new project.`);
+      throw new Error(`CREATE NEW loaded slot ${slotOf(loaded) + 1}, not a new project.`);
     await this.verifyCurrent(-1, 'CREATE NEW');
     await this.toMain(what, policy);
     return loaded;
@@ -600,7 +596,7 @@ export class ProjectPanel {
     await this.tap(keys.YES, SETTLE_MS);
     const saved = await this.awaitEvent('PROJECT_SAVED', what);
     if (saved && slotOf(saved) !== current)
-      throw new Error(`${what}: the device saved slot ${slotOf(saved!) + 1} instead of slot ${current + 1}.`);
+      throw new Error(`${what}: the device saved slot ${slotOf(saved) + 1} instead of slot ${current + 1}.`);
     const after = (await this.deps.state.occupied()).find((entry) => entry.slot === current);
     if (after?.name !== before.name)
       throw new Error(
@@ -658,7 +654,7 @@ export class ProjectPanel {
     await this.tap(keys.YES, SETTLE_MS);
     const loaded = await this.awaitEvent('PROJECT_LOADED', what, { policy: allowed });
     if (loaded && slotOf(loaded) !== target)
-      throw new Error(`LOAD PROJECT loaded slot ${slotOf(loaded!) + 1}, not slot ${target + 1}.`);
+      throw new Error(`LOAD PROJECT loaded slot ${slotOf(loaded) + 1}, not slot ${target + 1}.`);
     await this.verifyCurrent(target, `LOAD PROJECT slot ${target + 1}`);
     await this.toMain(what, allowed);
     return loaded;

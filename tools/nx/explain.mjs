@@ -106,7 +106,7 @@ export const objectGated = (files, feeds, differs) => {
   const kept = [];
   for (const file of files) {
     const f = feeds(file);
-    if (f && f.objects.length && !f.artifact && !f.objects.some((o) => differs.has(o)))
+    if (f?.objects.length && !f.artifact && !f.objects.some((o) => differs.has(o)))
       unchanged.push({ file, objects: f.objects });
     else kept.push(file);
   }

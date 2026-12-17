@@ -46,7 +46,7 @@ export function runSummary(run: RunResult): RunSummary {
     return { level: n === files.length ? 'info' : 'error', text, ...detail };
   }
   const sent = run.lines.filter((l) => /^Uploading .* bytes\)$/.test(l)).length;
-  const skipped = run.lines.filter((l) => /already on the card/.test(l)).length;
+  const skipped = run.lines.filter((l) => l.includes('already on the card')).length;
   const counts = [sent ? `sent ${sent}` : '', skipped ? `skipped ${skipped}` : ''].filter(Boolean).join(', ');
   const text = [`${PAST[run.what] ?? run.what.toLowerCase()} on ${run.target}`, counts, run.message ?? '']
     .filter(Boolean)

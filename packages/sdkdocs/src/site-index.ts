@@ -12,8 +12,8 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The headers grouped by folder: folders and pages in path order. */
 export function groupByFolder(headers: readonly HeaderDoc[]): Map<string, HeaderDoc[]> {
-  const sorted = [...headers].sort((a, b) => compare(a.path, b.path));
-  const folders = [...new Set(sorted.map(folderOf))].sort(compare);
+  const sorted = [...headers].toSorted((a, b) => compare(a.path, b.path));
+  const folders = [...new Set(sorted.map(folderOf))].toSorted(compare);
   return new Map(folders.map((f) => [f, sorted.filter((h) => folderOf(h) === f)]));
 }
 

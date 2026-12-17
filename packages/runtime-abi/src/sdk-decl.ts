@@ -34,10 +34,10 @@ function merge(into: Table, from: Table, where: string): void {
 
 /** The contract of the folder's files (or of one document's text). */
 export function readSdk(source: SdkSource): Table {
-  if (typeof source === 'string') return parse(source) as Table;
+  if (typeof source === 'string') return parse(source);
   const out: Table = {};
   const imports: Table[] = [];
-  for (const path of Object.keys(source).sort()) {
+  for (const path of Object.keys(source).toSorted()) {
     if (path === IMPORT_ORDER) continue;
     const doc = parse(source[path]!) as Table;
     imports.push(...tables(doc.import));
@@ -48,7 +48,7 @@ export function readSdk(source: SdkSource): Table {
   const at = new Map(order.map((name, i) => [name, i]));
   for (const i of imports)
     if (!at.has(String(i.name))) throw new Error(`${DECL}/${IMPORT_ORDER}: import ${String(i.name)} is not listed`);
-  out.import = imports.sort((a, b) => at.get(String(a.name))! - at.get(String(b.name))!);
+  out.import = imports.toSorted((a, b) => at.get(String(a.name))! - at.get(String(b.name))!);
   return out;
 }
 
@@ -88,7 +88,7 @@ export function importFiles(root: string): ImportFile[] {
   const dir = join(root, DECL, 'imports');
   return readdirSync(dir)
     .filter((n) => n.endsWith('.toml') && n !== 'order.toml')
-    .sort()
+    .toSorted()
     .map((n) => {
       const text = readFileSync(join(dir, n), 'utf8');
       return { file: `${DECL}/imports/${n}`, text, imports: tables((parse(text) as Table).import) };

@@ -15,14 +15,14 @@ describe('the Data API requests', () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).list();
     expect(fake.sent[0]!.type).toBe(0x53);
-    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c657300' + '00000000' + '00000000' + '00');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c657300000000000000000000');
   });
   test('read open, partial and close', async () => {
     const fake = new FakeDataApi();
     fake.load(3, image('a', [1, 2]));
     const d = new RpcData(fake);
     await d.readOpen(3);
-    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c65732f3300' + '00004000' + '00');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c65732f33000000400000');
     await d.readPartial(7, 2).catch(ignore);
     expect(hexOf(fake.sent[1]!.payload)).toBe('0000000700000002');
     await d.readClose(7).catch(ignore);
@@ -31,18 +31,18 @@ describe('the Data API requests', () => {
   test('write open puts the size before the path', async () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).writeOpen(3, 0x4b);
-    expect(hexOf(fake.sent[0]!.payload)).toBe('0000004b' + '2f73616d706c65732f3300');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('0000004b2f73616d706c65732f3300');
   });
   test('write partial carries job, seq, chunk CRC, length and the data', async () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).writePartial(7, 0, Uint8Array.of(1, 2, 3)).catch(ignore);
-    expect(hexOf(fake.sent[0]!.payload)).toBe('00000007' + '00000000' + '5502a6f0' + '00000003' + '010203');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('00000007000000005502a6f000000003010203');
   });
   test('write close and clear', async () => {
     const fake = new FakeDataApi();
     const d = new RpcData(fake);
     await d.writeClose(7).catch(ignore);
-    expect(hexOf(fake.sent[0]!.payload)).toBe('00000007' + '00000000');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('0000000700000000');
     await d.clear(5);
     expect(hexOf(fake.sent[1]!.payload)).toBe('2f73616d706c65732f3500');
   });

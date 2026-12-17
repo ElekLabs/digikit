@@ -226,7 +226,7 @@ describe('sample store', () => {
     const loaded = store.load(T0 + 6000).map((s) => s.at);
     expect(loaded[0]).toBeGreaterThanOrEqual(T0 + 6000);
     expect(loaded.at(-1)).toBe(T0 + 11_000);
-    expect(loaded).toEqual([...loaded].sort((a, b) => a - b));
+    expect(loaded).toEqual([...loaded].toSorted((a, b) => a - b));
     fs.rmSync(dir, { recursive: true });
   });
 });
@@ -281,7 +281,7 @@ describe('sampler', () => {
     expect(stored).toHaveLength(6);
     const h = sampler.history(30);
     expect(h.samples).toHaveLength(6);
-    expect(h.tasks.map((t) => t.id).sort()).toEqual(['p:t--done', 'p:test-device--x']);
+    expect(h.tasks.map((t) => t.id).toSorted()).toEqual(['p:t--done', 'p:test-device--x']);
     expect(h.lanes).toEqual([{ lane: A, name: 'alpha', sessions: [{ pid: 7, ageS: 100 }] }]);
     now = T0 + 61 * 60_000;
     await sampler.tick();

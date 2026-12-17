@@ -49,6 +49,6 @@ describe('sdkMenu', () => {
       e('b/t/x', { kind: 'header', area: 'b', tier: 't1', order: 6 }),
     ]);
     expect(menu.areas.map((a) => a.name)).toEqual(['b', 'a', 'z']);
-    expect(menu.areas[0]!.groups.map((g) => g.name)).toEqual(['t1', 't2']);
+    expect(menu.areas[0].groups.map((g) => g.name)).toEqual(['t1', 't2']);
   });
 });

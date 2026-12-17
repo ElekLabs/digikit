@@ -30,7 +30,7 @@ export function slotSectors(overlayFile: string): Map<number, Buffer> {
 
 /** The sectors `touched` of the card, with the optional `overlay` blob (a session's writes) laid over it. */
 export const slotImage = (card: string, touched: Iterable<number>, overlay?: Buffer) =>
-  new Map([...touched].sort((a, b) => a - b).map((s) => [s, readSectors(card, s, 1, overlay)] as const));
+  new Map([...touched].toSorted((a, b) => a - b).map((s) => [s, readSectors(card, s, 1, overlay)] as const));
 
 /** (byte offset of the record, machine type) for each sound record in the written sectors (runs of adjacent sectors are joined). */
 export function soundRecords(blob: Map<number, Buffer>, at: number): [number, number][] {
@@ -41,7 +41,7 @@ export function soundRecords(blob: Map<number, Buffer>, at: number): [number, nu
     for (let i = data.indexOf(SOUND_HEAD); i >= 0; i = data.indexOf(SOUND_HEAD, i + 1))
       if (i + at < data.length) out.push([run[0]! * SECTOR + i, data[i + at]!]);
   };
-  for (const s of [...blob.keys()].sort((a, b) => a - b)) {
+  for (const s of [...blob.keys()].toSorted((a, b) => a - b)) {
     if (run.length && s !== run.at(-1)! + 1) {
       flush();
       run = [];
@@ -70,7 +70,7 @@ export function diffSlot(
   const onlySecond = [...b.keys()].filter((s) => !a.has(s));
   const skip = new Set(ignore.flatMap(([off, n]) => Array.from({ length: n }, (_, i) => SLOT0 * SECTOR + off + i)));
   const regions: Record<string, number> = {};
-  for (const s of [...a.keys()].filter((k) => b.has(k)).sort((x, y) => x - y)) {
+  for (const s of [...a.keys()].filter((k) => b.has(k)).toSorted((x, y) => x - y)) {
     const x = a.get(s)!;
     const y = b.get(s)!;
     let n = 0;

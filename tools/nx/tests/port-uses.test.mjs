@@ -33,7 +33,7 @@ describe('entriesOf', () => {
   });
 
   it('credits every entry a token is a strict prefix of, for a name built by concatenation', () => {
-    expect(entriesOf('cf.a.fn.c', with_ref).sort()).toEqual(['cf.a.fn.c', 'cf.a.fn.c.ref.1', 'cf.a.fn.c.ref.2']);
+    expect(entriesOf('cf.a.fn.c', with_ref).toSorted()).toEqual(['cf.a.fn.c', 'cf.a.fn.c.ref.1', 'cf.a.fn.c.ref.2']);
   });
 });
 
@@ -43,7 +43,7 @@ describe('use index', () => {
       { file: 'svc/module.toml', token: 'cf.page.hook.draw' },
       { file: 'tests/t.ts', token: 'cf.page.site.draw' },
     ]);
-    expect([...got.get('cf.page.site.draw').users].sort()).toEqual(['svc', 'tests']);
+    expect([...got.get('cf.page.site.draw').users].toSorted()).toEqual(['svc', 'tests']);
     expect([...got.get('cf.page.site.draw').artifacts]).toEqual(['svc']);
     expect([...got.get('cf.page.site.draw_exit').users]).toEqual(['svc']);
   });
@@ -97,7 +97,7 @@ describe('use index', () => {
   it('unites two indexes', () => {
     const a = index([{ file: 'a/module.toml', token: 'cf.page.hook.draw' }]);
     const b = index([{ file: 'b/module.toml', token: 'cf.page.hook.draw' }]);
-    expect([...unionIndex(a, b).get('cf.page.hook.draw').users].sort()).toEqual(['a', 'b']);
+    expect([...unionIndex(a, b).get('cf.page.hook.draw').users].toSorted()).toEqual(['a', 'b']);
   });
 });
 
@@ -123,16 +123,16 @@ describe('a service reached through a port entry', () => {
     }).tests.map((t) => t.project);
 
   it('selects the records that load it and name it, not those that only name it', () => {
-    expect(select().sort()).toEqual(['core/services/m', 'loads']);
+    expect(select().toSorted()).toEqual(['core/services/m', 'loads']);
   });
 
   it('keeps a record whose load route cannot be told (no modules list)', () => {
     projects.push(proj('unknown', 'tests/c', ['core/services/m'], undefined));
-    expect(select().sort()).toEqual(['core/services/m', 'loads', 'unknown']);
+    expect(select().toSorted()).toEqual(['core/services/m', 'loads', 'unknown']);
   });
 
   it('selects every device run of every device for a deleted declaration file', () => {
     const got = ownershipSelection(projects, { changed: ['ports/fw/input.toml'], portWide: () => true });
-    expect(got.devices.sort()).toEqual([...DEVICES].sort());
+    expect(got.devices.toSorted()).toEqual([...DEVICES].toSorted());
   });
 });

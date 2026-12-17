@@ -79,7 +79,7 @@ export const repoFilesOfDepfile = (text, workspaceRoot) => {
     if (statSync(path).isDirectory()) continue;
     names.add(rel.split(sep).join('/'));
   }
-  return [...names].sort();
+  return [...names].toSorted();
 };
 
 const expand = (globs, workspaceRoot) => globs.flatMap((glob) => globSync(glob, { cwd: workspaceRoot }));
@@ -123,7 +123,7 @@ export const patchkitKeys = ({ depText, workspaceRoot = root, facts }) => {
         `# rustc ${facts.rustc.trim().replace(/\n/g, '; ')}`,
         `# profile ${facts.profileEnv}`,
         `# rustflags ${facts.rustflags}`,
-        ...[...names].sort().map((name) => `${sha256File(join(workspaceRoot, name))}  ${name}`),
+        ...[...names].toSorted().map((name) => `${sha256File(join(workspaceRoot, name))}  ${name}`),
       ].join('\n') + '\n',
     );
   }

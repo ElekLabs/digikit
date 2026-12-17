@@ -2,7 +2,7 @@
 // history, and the wall clock of running them on `slots` emulator slots. Read-only; a task with no history is listed as unknown. Pure.
 
 const median = (xs) => {
-  const s = [...xs].sort((a, b) => a - b);
+  const s = [...xs].toSorted((a, b) => a - b);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
@@ -16,7 +16,7 @@ export const medians = (runs) => {
 /** Wall clock in ms of `durations` started longest first on `slots` slots (a greedy schedule). */
 export const wallClock = (durations, slots) => {
   const free = Array.from({ length: Math.max(1, slots) }, () => 0);
-  for (const d of [...durations].sort((a, b) => b - a)) {
+  for (const d of [...durations].toSorted((a, b) => b - a)) {
     const i = free.indexOf(Math.min(...free));
     free[i] += d;
   }
@@ -37,7 +37,7 @@ const MIN_GATES = 3;
  * each other, on builds and on the other sessions. With fewer than 3 such runs the default share applies.
  */
 export const wallShare = (runs) => {
-  const rows = runs.filter((r) => r.status === 'success' && r.ms > 0).sort((a, b) => a.start - b.start);
+  const rows = runs.filter((r) => r.status === 'success' && r.ms > 0).toSorted((a, b) => a.start - b.start);
   const shares = [];
   const close = (chain, first, last) => {
     const sum = chain.reduce((a, r) => a + r.ms, 0);

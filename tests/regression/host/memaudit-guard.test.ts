@@ -14,7 +14,7 @@ describe('the memaudit guard protects the arena the runtime claimed in the firmw
 
     test(`${device}: the arena minus a module block is protected and labelled, the block is not`, () => {
       const { protect } = guardPlan(device, FIRMWARE[device], plan, [module], [lo, lo + SIZE]);
-      const arena = protect.filter((r) => r.label === 'arena').sort((a, b) => a.lo - b.lo);
+      const arena = protect.filter((r) => r.label === 'arena').toSorted((a, b) => a.lo - b.lo);
       expect(arena.map((r) => [r.lo, r.hi])).toEqual([
         [lo, module.cf_base],
         [module.cf_base + module.cf_size, lo + SIZE],

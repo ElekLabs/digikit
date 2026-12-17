@@ -11,8 +11,9 @@ const WATCH_MS = 2000;
  * fails with the reply channel closed, `controller/jobs.rs` `drop_job`) and the engine ends the job on its own instruction count.
  */
 export function countOf(status: EmuStatus): string {
-  const cf = status.cf as { icount?: unknown } | null | undefined;
-  return `${status.epoch}|${emulatedMsOf(status)}|${cf?.icount}`;
+  const cf = status.cf;
+  const icount = cf && 'icount' in cf ? cf.icount : undefined;
+  return `${status.epoch}|${emulatedMsOf(status)}|${icount}`;
 }
 
 /**

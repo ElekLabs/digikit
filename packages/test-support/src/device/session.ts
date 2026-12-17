@@ -13,8 +13,8 @@ import {
   type InitialButton,
   type LedsResult,
   type StatusResult,
+  supervisor,
 } from '@digi/control-client';
-import { supervisor } from '@digi/control-client';
 import { readSocket, spawnDaemon, type Daemon } from '@digi/control-client/daemon';
 import { framesOf, guardProgress, type EmuStatus } from '@digi/dk-session';
 import {
@@ -94,7 +94,7 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
         return result;
       };
     },
-  }) as Client;
+  });
 }
 
 export interface SessionOptions {
