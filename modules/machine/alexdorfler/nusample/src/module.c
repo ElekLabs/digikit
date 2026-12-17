@@ -156,7 +156,23 @@ static const preset presets[] = {
     {"SAMPLE REVERSE", {18, 64, 64, 0, 0, 64}},
     {"SAMPLE RADIO", {18, 64, 0, 0, 12, 60}},
     {"SAMPLE DECIMATE", {18, 64, 0, 0, 4, 60}},
-    {"SAMPLE PUNCH", {18, 64, 0, 0, 1, 90}}};
+    {"SAMPLE PUNCH", {18, 64, 0, 0, 1, 90}},
+    {"SQUARE BASS", {1, 52, 64, 0, 0, 64}},
+    {"TRI LEAD", {2, 76, 0, 20, 23, 50}},
+    {"UNI SINE PAD", {7, 64, 30, 0, 8, 40}},
+    {"SYNC BASS", {9, 52, 50, 10, 8, 60}},
+    {"SYNC TRI", {10, 64, 60, 0, 31, 50}},
+    {"SAW PHASER", {0, 64, 60, 0, 31, 60}},
+    {"SLICE SAW", {4, 64, 50, 0, 38, 60}},
+    {"TALK SAW", {0, 64, 50, 0, 17, 40}},
+    {"RING SINE", {3, 64, 0, 0, 6, 60}},
+    {"SAMPLE OCT DOWN", {18, 52, 0, 0, 0, 64}},
+    {"SAMPLE HALF", {18, 64, 32, 0, 0, 64}},
+    {"SAMPLE STUTTER", {18, 64, 0, 0, 37, 20}},
+    {"SAMPLE TALK", {18, 64, 0, 0, 17, 40}},
+    {"SAMPLE ECHO", {18, 64, 0, 0, 24, 60}},
+    {"SAMPLE DRIVE", {18, 64, 0, 0, 3, 60}},
+    {"SAMPLE RING", {18, 64, 0, 0, 6, 50}}};
 #define NU_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 static const char *preset_names[NU_PRESETS];
 static dk_ui *g_ui;

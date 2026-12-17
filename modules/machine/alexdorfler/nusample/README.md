@@ -24,7 +24,7 @@ Its knobs B C E F G H are the same controls.
 
 ## Presets
 
-Press knob B (OSC): a list of 16 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+Press knob B (OSC): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
 as on the display (-63 .. +63). The SAMPLE presets play the track's own sample (knob D) through an insert effect; SAMPLE REVERSE plays it backwards.
 
 | # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |
@@ -45,6 +45,22 @@ as on the display (-63 .. +63). The SAMPLE presets play the track's own sample (
 | 13 | SAMPLE RADIO | 18 | +0 | 0 | 0 | 12 | 60 |
 | 14 | SAMPLE DECIMATE | 18 | +0 | 0 | 0 | 4 | 60 |
 | 15 | SAMPLE PUNCH | 18 | +0 | 0 | 0 | 1 | 90 |
+| 16 | SQUARE BASS | 1 | -12 | 64 | 0 | 0 | 64 |
+| 17 | TRI LEAD | 2 | +12 | 0 | 20 | 23 | 50 |
+| 18 | UNI SINE PAD | 7 | +0 | 30 | 0 | 8 | 40 |
+| 19 | SYNC BASS | 9 | -12 | 50 | 10 | 8 | 60 |
+| 20 | SYNC TRI | 10 | +0 | 60 | 0 | 31 | 50 |
+| 21 | SAW PHASER | 0 | +0 | 60 | 0 | 31 | 60 |
+| 22 | SLICE SAW | 4 | +0 | 50 | 0 | 38 | 60 |
+| 23 | TALK SAW | 0 | +0 | 50 | 0 | 17 | 40 |
+| 24 | RING SINE | 3 | +0 | 0 | 0 | 6 | 60 |
+| 25 | SAMPLE OCT DOWN | 18 | -12 | 0 | 0 | 0 | 64 |
+| 26 | SAMPLE HALF | 18 | +0 | 32 | 0 | 0 | 64 |
+| 27 | SAMPLE STUTTER | 18 | +0 | 0 | 0 | 37 | 20 |
+| 28 | SAMPLE TALK | 18 | +0 | 0 | 0 | 17 | 40 |
+| 29 | SAMPLE ECHO | 18 | +0 | 0 | 0 | 24 | 60 |
+| 30 | SAMPLE DRIVE | 18 | +0 | 0 | 0 | 3 | 60 |
+| 31 | SAMPLE RING | 18 | +0 | 0 | 0 | 6 | 50 |
 
 ## Settings that live on the Digitakt II's own pages
 
