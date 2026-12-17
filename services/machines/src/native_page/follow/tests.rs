@@ -23,10 +23,14 @@ impl Voice for FakeVoice {
 
 #[derive(Default)]
 struct FakeScreen {
+    top: bool,
     shows: Option<u32>,
     redraws: u32,
 }
 impl Screen for FakeScreen {
+    fn on_top(&mut self, _: usize) -> bool {
+        self.top
+    }
     fn asking(&mut self, _: usize) -> Option<u32> {
         self.shows
     }
@@ -38,11 +42,12 @@ impl Screen for FakeScreen {
 fn asking(track: u32) -> (Follow, FakeVoice, FakeScreen) {
     let mut f = Follow::new();
     let mut v = FakeVoice::default();
-    f.drawn(7, Some(track), &mut v);
+    f.drawn(7, 9, Some(track), &mut v);
     (
         f,
         v,
         FakeScreen {
+            top: true,
             shows: Some(track),
             redraws: 0,
         },
@@ -52,18 +57,18 @@ fn asking(track: u32) -> (Follow, FakeVoice, FakeScreen) {
 #[test]
 fn a_page_that_asks_selects_its_track_once() {
     let (mut f, mut v, _) = asking(3);
-    f.drawn(7, Some(3), &mut v);
+    f.drawn(7, 9, Some(3), &mut v);
     assert_eq!((v.selected, v.selects), (Some(3), 1));
-    f.drawn(7, Some(4), &mut v);
+    f.drawn(7, 9, Some(4), &mut v);
     assert_eq!((v.selected, v.selects), (Some(4), 2));
 }
 
 #[test]
 fn a_page_that_does_not_ask_clears_and_costs_nothing() {
     let (mut f, mut v, mut s) = asking(3);
-    f.drawn(7, None, &mut v);
+    f.drawn(7, 9, None, &mut v);
     assert_eq!((v.selected, v.clears), (None, 1));
-    f.drawn(7, None, &mut v);
+    f.drawn(7, 9, None, &mut v);
     assert_eq!(v.clears, 1);
     v.sounding = true;
     for t in 1..1000 {
@@ -104,6 +109,15 @@ fn it_stops_when_the_page_left_the_screen() {
         s.redraws, 0,
         "not followed until the next draw selects again"
     );
+}
+
+#[test]
+fn it_stops_when_another_view_is_on_top() {
+    let (mut f, mut v, mut s) = asking(2);
+    v.sounding = true;
+    s.top = false;
+    f.tick(500, &mut v, &mut s);
+    assert_eq!((s.redraws, v.selected), (0, None));
 }
 
 #[test]

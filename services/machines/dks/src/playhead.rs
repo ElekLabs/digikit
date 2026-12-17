@@ -37,29 +37,29 @@ impl Voice for RuntimeVoice {
     }
 }
 
-struct FwScreen;
-impl FwScreen {
-    /// Is `view` the firmware's top view? A read that cannot say (no stack, data not ready) is a no: the follower stops and the next draw selects again.
-    fn on_top(_view: usize) -> bool {
-        #[cfg(target_arch = "m68k")]
-        {
-            let mut out = [0u32; 2];
-            // SAFETY: the UI task calls it; `out` holds the two words
-            unsafe { dk_debug_top_view(out.as_mut_ptr()) == 0 && out[0] as usize == _view }
+/// The firmware's top view (0 when the port has no view stack or the data is not ready): while the machine page is shown it is the screen that holds the page's own view.
+fn top_view() -> usize {
+    #[cfg(target_arch = "m68k")]
+    {
+        let mut out = [0u32; 2];
+        // SAFETY: the UI task calls it; `out` holds the two words
+        if unsafe { dk_debug_top_view(out.as_mut_ptr()) } == 0 {
+            return out[0] as usize;
         }
-        #[cfg(not(target_arch = "m68k"))]
-        false
     }
+    0
 }
+
+struct FwScreen;
 impl Screen for FwScreen {
+    fn on_top(&mut self, owner: usize) -> bool {
+        owner != 0 && top_view() == owner
+    }
     fn asking(&mut self, view: usize) -> Option<u32> {
-        if !Self::on_top(view) {
-            return None;
-        }
         crate::native::asked_track(view as *const u8)
     }
     fn invalidate(&mut self, view: usize) {
-        // SAFETY: the view was the top view of the stack a moment ago (`asking`)
+        // SAFETY: the view belongs to the screen that was the top view a moment ago (`on_top`) and lives as long as it
         unsafe { crate::native::invalidate(view as *const u8) }
     }
 }
@@ -73,7 +73,9 @@ fn follow() -> &'static mut Follow {
 
 /// The draw hook drew machine page `view`; `asks` is the track when the page asks for the position.
 pub fn drawn(view: usize, asks: Option<u32>) {
-    follow().drawn(view, asks, &mut RuntimeVoice);
+    // the top view is read only for a page that asks: a page that does not costs nothing
+    let owner = if asks.is_some() { top_view() } else { 0 };
+    follow().drawn(view, owner, asks, &mut RuntimeVoice);
 }
 
 /// One pass of the service tick at block clock `blocks`.

@@ -19,7 +19,9 @@ pub trait Voice {
 
 /// The firmware's screen.
 pub trait Screen {
-    /// The track the page of `view` shows when that view is the one on top and its page asks for the position; `None` otherwise.
+    /// Is `owner`, the firmware's top view when the page was drawn, still the top view? The machine page's own view is a part of it, so the top view is what tells the page is on screen.
+    fn on_top(&mut self, owner: usize) -> bool;
+    /// The track the page of `view` shows when its page asks for the position; `None` otherwise (the module went, another page is selected).
     fn asking(&mut self, view: usize) -> Option<u32>;
     fn invalidate(&mut self, view: usize);
 }
@@ -28,6 +30,7 @@ pub trait Screen {
 #[derive(Clone, Copy, Default)]
 pub struct Follow {
     view: usize,
+    owner: usize,
     track: Option<u32>,
     sounding: bool,
     last: Option<u32>,
@@ -37,17 +40,19 @@ impl Follow {
     pub const fn new() -> Self {
         Follow {
             view: 0,
+            owner: 0,
             track: None,
             sounding: false,
             last: None,
         }
     }
 
-    /// The draw hook drew `view`: `asks` is the track when the page drawn asks for the position, else `None`. Safe to repeat.
-    pub fn drawn(&mut self, view: usize, asks: Option<u32>, voice: &mut impl Voice) {
+    /// The draw hook drew `view` while `owner` was the top view: `asks` is the track when the page drawn asks for the position, else `None`. Safe to repeat.
+    pub fn drawn(&mut self, view: usize, owner: usize, asks: Option<u32>, voice: &mut impl Voice) {
         match asks {
             Some(track) => {
                 self.view = view;
+                self.owner = owner;
                 if self.track != Some(track) {
                     voice.select(track);
                     self.track = Some(track);
@@ -79,7 +84,7 @@ impl Follow {
             return;
         }
         self.last = Some(blocks);
-        if screen.asking(self.view) != Some(track) {
+        if !screen.on_top(self.owner) || screen.asking(self.view) != Some(track) {
             self.stop(voice);
             return;
         }

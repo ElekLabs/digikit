@@ -91,6 +91,8 @@ async function observePlayhead(
     message: 'the playhead line shows while the note sounds',
   });
   const x1 = changedColumns(first, quiet)[0]!;
+  fs.mkdirSync(frames, { recursive: true });
+  fs.writeFileSync(path.join(frames, `${name}-first.png`), await session.framePng());
   const later = await pollEmulated(session, read, (s) => (changedColumns(s, quiet)[0] ?? -1) > x1 + 2, {
     emulatedMs: 3000,
     intervalMs: 100,
