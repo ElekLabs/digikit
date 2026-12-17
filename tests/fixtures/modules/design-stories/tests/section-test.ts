@@ -1,4 +1,4 @@
-import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
+import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
@@ -60,9 +60,10 @@ export function designStoriesTest(section: string): void {
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const readMem = emulatorRead(session);
-    const depth = async () => (await readViewStack(readMem, facts, 32)).length;
-    const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
-    await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
+    // the firmware builds its view stack at start and pushes the help bubble last: only then is it at rest and takes a key (a key sent while the stack is still building is lost)
+    const idle = viewClassOf(device, 'help_bubble');
+    await pollEmulated(session, async () => (await readViewStack(readMem, facts, 32))[0]?.vptr, (top) => top === idle, { emulatedMs: 60_000, message: 'the stack is not at rest (the help bubble on top)', retry: true });
+    await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
     // the menu keeps its cursor and stops at its ends: UP to the first row, then DOWN to the last; each key waits for the cursor to land on its row
     const selected = async () => (await readTopMenu(readMem, facts)).selected;
     const step = async (key: 'UP' | 'DOWN', to: number) =>

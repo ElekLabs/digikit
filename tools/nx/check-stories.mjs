@@ -84,7 +84,7 @@ for (const f of contractFiles) {
     problems.push(`${f}: no public component ${name} in dk/ui/${f.split('/')[2]}`);
 }
 const viewerDir = 'tests/fixtures/modules/design-stories'; // the shared viewer source; each section is the module next to it, design-stories-<tier>
-const sections = [...new Set(contractFiles.map((f) => f.split('/')[2]))].sort();
+const sections = [...new Set(contractFiles.map((f) => f.split('/')[2]))].toSorted();
 const sectionGlyphs = (tier) => {
   const used = new Set();
   for (const f of contractFiles.filter((c) => c.split('/')[2] === tier))
