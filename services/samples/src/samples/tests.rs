@@ -353,8 +353,8 @@ fn bins_of(frames: u32, channels: u32) -> Vec<[i16; 2]> {
         .chunks_exact(2 * channels as usize)
         .enumerate()
     {
-        for v in frame.chunks_exact(2) {
-            crate::extrema::widen(&mut bins[f / width], i16::from_be_bytes([v[0], v[1]]));
+        for v in frame.as_chunks::<2>().0 {
+            crate::extrema::widen(&mut bins[f / width], i16::from_be_bytes(*v));
         }
     }
     bins

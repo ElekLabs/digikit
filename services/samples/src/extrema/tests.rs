@@ -32,8 +32,8 @@ pub(crate) fn brute(frames: u32, columns: u32, channels: usize, pcm: &[u8]) -> V
     let mut out = std::vec![[0i16; 2]; columns as usize];
     for (rel, frame) in pcm.chunks_exact(2 * channels).enumerate() {
         let col = (rel as u64 * columns as u64 / frames as u64) as usize;
-        for v in frame.chunks_exact(2) {
-            widen(&mut out[col], i16::from_be_bytes([v[0], v[1]]));
+        for v in frame.as_chunks::<2>().0 {
+            widen(&mut out[col], i16::from_be_bytes(*v));
         }
     }
     out
@@ -125,11 +125,8 @@ fn columns_of_a_width_hold_the_frames_an_overview_puts_in_a_bin() {
             }
             let mut want = std::vec![[0i16; 2]; columns];
             for (f, frame) in pcm.chunks_exact(2 * channels).enumerate() {
-                for v in frame.chunks_exact(2) {
-                    widen(
-                        &mut want[f / width as usize],
-                        i16::from_be_bytes([v[0], v[1]]),
-                    );
+                for v in frame.as_chunks::<2>().0 {
+                    widen(&mut want[f / width as usize], i16::from_be_bytes(*v));
                 }
             }
             assert_eq!(out, want, "{channels} {frames} {width}");

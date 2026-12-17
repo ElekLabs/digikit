@@ -338,8 +338,10 @@ fn columns_of_a_width_are_the_bins_of_an_overview() {
         want.feed(
             0,
             &native(total, channels)[64..64 + total as usize * 2 * channels as usize]
-                .chunks_exact(2)
-                .map(|b| i16::from_be_bytes([b[0], b[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_be_bytes(*b))
                 .collect::<Vec<_>>(),
             channels as usize,
         );

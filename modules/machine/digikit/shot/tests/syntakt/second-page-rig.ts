@@ -15,6 +15,7 @@ import { emulatorClock, pollUntil, waitClock } from '@digi/test-support';
 import { enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
+import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 
 // The set-up the second-page tests share: a Syntakt booted with SHOT on one or two tracks. SHOT's wave page is the second page of its SRC view (the module's second native page);
 // the page logic (count per track, codes per page) is a host test of `SourcePages`, and only the firmware shows that the page key, the knob codes of the view and the multi-track
@@ -118,7 +119,7 @@ export async function sourceView(rt: { session: Parameters<typeof word>[0] }, ma
   return { page: () => read(found[1]! + 0x90) };
 }
 
-type Rt = { session: Parameters<typeof grid>[0]; clock: Parameters<typeof pollUntil>[0]; ui: { tap: (key: string, opts: unknown) => Promise<unknown> } };
+type Rt = Pick<TestRuntime, 'session' | 'clock' | 'ui'>;
 
 /** Is SHOT's overlay on the first page drawn? */
 export const overlayOn = (s: boolean[][]) => overlayAt(s) !== undefined;

@@ -203,14 +203,11 @@ impl StorePool {
 
     /// A newer request for the entry a load is filling replaces the load: the entry is cleared and the request is taken next.
     fn supersede<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
-        match &self.job {
-            Some(Job::Load { c, k, .. }) => {
-                let (c, k) = (*c, *k);
-                if table.with(core, |t| t.has_request(c, k)) {
-                    self.job = Some(Job::Clear { c, k });
-                }
+        if let Some(Job::Load { c, k, .. }) = &self.job {
+            let (c, k) = (*c, *k);
+            if table.with(core, |t| t.has_request(c, k)) {
+                self.job = Some(Job::Clear { c, k });
             }
-            _ => {}
         }
     }
 

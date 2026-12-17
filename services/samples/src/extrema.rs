@@ -100,11 +100,8 @@ impl Fold {
                 return;
             }
             self.seek();
-            for value in frame.chunks_exact(2) {
-                widen(
-                    &mut out[self.col as usize],
-                    i16::from_be_bytes([value[0], value[1]]),
-                );
+            for value in frame.as_chunks::<2>().0 {
+                widen(&mut out[self.col as usize], i16::from_be_bytes(*value));
             }
             self.at += 1;
         }
