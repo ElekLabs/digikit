@@ -6,12 +6,12 @@ import { stripTypeScriptTypes } from 'node:module';
 const WORD = /[A-Za-z0-9_$)\]}]/;
 
 /** `code` without comments, whitespace runs collapsed to one space; strings, templates and regex literals are kept as written. Null when unreadable. */
-export const normalise = (code) => {
+export const normalise = (code: string): string | null => {
   let out = '';
   let i = 0;
   const n = code.length;
   let lastSignificant = '';
-  const quoted = (quote) => {
+  const quoted = (quote: string) => {
     const start = i++;
     while (i < n && code[i] !== quote) i += code[i] === '\\' ? 2 : 1;
     if (i >= n) return false;
@@ -23,7 +23,7 @@ export const normalise = (code) => {
     const start = i++;
     let depth = 0;
     while (i < n) {
-      const c = code[i];
+      const c = code[i] as string;
       if (c === '\\') i += 2;
       else if (depth === 0 && c === '`') {
         i++;
@@ -43,9 +43,9 @@ export const normalise = (code) => {
     return false;
   };
   while (i < n) {
-    const c = code[i];
+    const c = code[i] as string;
     if (/\s/.test(c)) {
-      while (i < n && /\s/.test(code[i])) i++;
+      while (i < n && /\s/.test(code[i] as string)) i++;
       if (out && !out.endsWith(' ')) out += ' ';
       continue;
     }
@@ -94,7 +94,7 @@ export const normalise = (code) => {
 };
 
 /** True when `before` and `after` (TypeScript sources) differ only in types, comments and whitespace. */
-export const typeOnlyChange = (before, after) => {
+export const typeOnlyChange = (before: string | undefined, after: string | undefined): boolean => {
   if (before === undefined || after === undefined) return false;
   try {
     const a = normalise(stripTypeScriptTypes(before, { mode: 'strip' }));
