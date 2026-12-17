@@ -236,6 +236,7 @@ export const rigTarget = (root, moduleInputs, moduleId) => {
       '{workspaceRoot}/sdk/dsp/**/*',
       ...NOT_DOCS_OR_CONFIG,
       '{workspaceRoot}/sdk/decl/**/*.toml',
+      '{workspaceRoot}/sdk/proto/**/*.proto',
       '{workspaceRoot}/sdk/include/**/*',
       ...sharcProfiles,
       '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
