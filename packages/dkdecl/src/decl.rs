@@ -35,49 +35,56 @@ pub struct Decl {
     protos: BTreeMap<String, String>,
 }
 
+/// The files below `dir` whose names end in one of `exts`, by path relative to `dir`, added to `out`; a folder that is missing is an error.
+fn walk(dir: &Path, rel: &str, exts: &[&str], out: &mut BTreeMap<String, String>) -> Result<()> {
+    let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let rel = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        let path = e.path();
+        if path.is_dir() {
+            walk(&path, &rel, exts, out)?;
+        } else if exts.iter().any(|e| name.ends_with(e)) {
+            let text =
+                std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
+            out.insert(rel, text);
+        }
+    }
+    Ok(())
+}
+
 impl Decl {
     /// The files below `root/sdk/decl` and `root/sdk/proto`.
     pub fn read(root: &Path) -> Result<Decl> {
         Decl::read_dir(&root.join(DIR), &root.join(PROTO_DIR))
     }
 
-    /// The folder of the schemas that goes with the declaration folder `decl_dir`: `sdk/decl` and `sdk/proto` are siblings (`DIR`, `PROTO_DIR`).
-    pub fn proto_dir_beside(decl_dir: &Path) -> std::path::PathBuf {
-        decl_dir.with_file_name("proto")
+    /// Only the TOML files below the declaration folder `dir`, for a reader of the tables other than the log kinds (services, imports, records).
+    /// The document of `text` has no `[[log.kind]]`: use `read` or `read_dir` when the kinds matter.
+    pub fn read_tables(dir: &Path) -> Result<Decl> {
+        let mut d = Decl::read_dir_files(dir)?;
+        d.protos.clear();
+        Ok(d)
     }
 
     /// The files below the declaration folder `dir` and the schema files below `proto_dir`; a folder that is missing is an error.
     pub fn read_dir(dir: &Path, proto_dir: &Path) -> Result<Decl> {
-        fn walk(
-            dir: &Path,
-            rel: &str,
-            exts: &[&str],
-            out: &mut BTreeMap<String, String>,
-        ) -> Result<()> {
-            let rd = std::fs::read_dir(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let rel = if rel.is_empty() {
-                    name.clone()
-                } else {
-                    format!("{rel}/{name}")
-                };
-                let path = e.path();
-                if path.is_dir() {
-                    walk(&path, &rel, exts, out)?;
-                } else if exts.iter().any(|e| name.ends_with(e)) {
-                    let text = std::fs::read_to_string(&path)
-                        .map_err(|e| err!("{}: {e}", path.display()))?;
-                    out.insert(rel, text);
-                }
-            }
-            Ok(())
-        }
+        let mut d = Decl::read_dir_files(dir)?;
+        walk(proto_dir, "", SCHEMA_EXTS, &mut d.protos)?;
+        Ok(d)
+    }
+
+    fn read_dir_files(dir: &Path) -> Result<Decl> {
         let mut files = BTreeMap::new();
         walk(dir, "", &[".toml"], &mut files)?;
-        let mut protos = BTreeMap::new();
-        walk(proto_dir, "", SCHEMA_EXTS, &mut protos)?;
-        Ok(Decl { files, protos })
+        Ok(Decl {
+            files,
+            protos: BTreeMap::new(),
+        })
     }
 
     /// The files this crate was built with.
