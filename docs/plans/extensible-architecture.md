@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 6 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. An independent review on the same day found 12 problems, and this version answers them. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
+Status: **adopted by Em, 2026-12-17. Nothing is built.** Decisions 1 to 9 in [section 10](#10-decisions-for-em) are agreed. The model stays provisional until the Phase 1 probes end. An independent review on the same day found 12 problems, and this version answers them. This replaces the service shape migration plan of 2026-12-16, and approvals given for that plan do not carry over.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
