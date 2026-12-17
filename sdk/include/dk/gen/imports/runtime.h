@@ -880,7 +880,7 @@ uint32_t dk_sample_viewport_frame(uint32_t frames, uint32_t word);
  * @param frame the frame, written on 0 and 1 (not on a negative status); may be null
  * @param slot the module's slot, written on 0 and 1 (not on a negative status); may be null
  * @return 1 sounding, 0 silent, a negative DK_PLAYHEAD_* status
- * @since runtime 0.18.4
+ * @since runtime 0.18.3
  * @note Context: ui.
  */
 int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
@@ -892,7 +892,7 @@ int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
  * See \<dk/platform/playhead.h\>.
  *
  * @param track the track, 0 to 15, or negative for none
- * @since runtime 0.18.4
+ * @since runtime 0.18.3
  * @note Context: ui.
  */
 void dk_playhead_select(int32_t track);
