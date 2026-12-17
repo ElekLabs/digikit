@@ -134,6 +134,8 @@ One agent per step with a self-contained brief: branch, files, exact checks, and
 
 Report contract, at most 200 words: Result (one line); Commits (hashes); Checks (target: pass/fail); Device runs (targets, minutes); Open items. Details belong in commit messages and the PR text. A reviewer reports ranked findings with `file:line` and a failure scenario, at most about 300 words.
 
+Before opening a PR, and at each milestone of multi-PR work, run a `reviewer` sub-agent on the whole diff: give it the code and the PR's claims, not your conclusions. Fix its findings or record each one you leave, with the reason, in the PR body. Always for changes to shared interfaces, test selection, cache keys or device data.
+
 Read failures, not logs: use the gate's failure summary or the failing task's error block; never print a whole Nx terminal output or run log.
 
 Wait on firmware events (`packages/dk-session/src/runtime-events.ts`) or emulated time. A flaky timing test is fixed to wait on an event, never given a longer timeout or a retry.
