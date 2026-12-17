@@ -12,6 +12,7 @@
 #include "poll.h"
 #include "settings_list.h"
 #include "tick_timers.h"
+#include "window_life.h"
 
 /* Called by the runtime (dkrt_unload_observer_add) with the owner id of a module or service file that is unloaded, after its fini and before its memory is freed: the
    record's views, menus (detached), SETTINGS rows and timers go. The owner key is the handle value (owner id + 1). */
@@ -21,6 +22,7 @@ static void ui_owner_gone(uint32_t owner)
     ui_settings_list_drop_owner(key);
     ui_dialog_windows_drop_owner(key);
     ui_module_views_drop_owner(key);
+    ui_window_drop_owner(key);
     if (ui_menu_unload_detach(key) != 0)
         ui_poll_start(); /* the retired menus are released from the poll */
     ui_tick_drop_owner(key);

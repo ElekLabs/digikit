@@ -27,6 +27,17 @@ describe('plans of the images a test ran on', () => {
     expect(found.get('c8ba27b5')).toBe(session);
   });
 
+  it('finds the plan of a session without a key (dist/session-cache/<device>-<n>)', () => {
+    const plain = put('dist/session-cache/st-2/runtime-st.plan.json', plan('0bace7fc99'));
+    expect(planFiles(root).get('0bace7fc')).toBe(plain);
+  });
+
+  it('takes the plan the recorder copied beside the raw files before any in the run directories', () => {
+    put('dist/session-cache/dt2-0/runtime-dt2.plan.json', plan('6f943c42aa'));
+    const copy = put('dist/coverage/x/dt2/ship-6f943c42.plan.json', plan('6f943c42aa'));
+    expect(planFiles(root, [path.dirname(copy)]).get('6f943c42')).toBe(copy);
+  });
+
   it('is empty when nothing was built', () => {
     expect(planFiles(root).size).toBe(0);
   });

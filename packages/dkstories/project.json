@@ -1,0 +1,32 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers the stories include, the renderer and the canvas code it links.",
+      "inputs": [
+        "hostTests",
+        "jsToolchain",
+        "{projectRoot}/{src,cli,preview}/**/*",
+        "{projectRoot}/{build.rs,Cargo.toml}",
+        "{workspaceRoot}/sdk/stories/**/*",
+        "{workspaceRoot}/sdk/include/**/*",
+        "{workspaceRoot}/sdk/design/**/*",
+        "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
+        "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/packages/devices/src/**/*",
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        "{workspaceRoot}/Cargo.lock"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "commands": ["node packages/dkstories/cli/stories.mjs check"],
+        "parallel": false,
+        "cwd": "."
+      }
+    }
+  }
+}

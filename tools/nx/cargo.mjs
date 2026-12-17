@@ -360,6 +360,7 @@ const NO_TESTS = new Set([
   'dk-service-declarations',
   'patchkit-src-id',
   'patchkit-wasm',
+  'dkstories', // its checks are the story goldens (test-host)
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a

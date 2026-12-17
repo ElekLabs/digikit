@@ -1,0 +1,41 @@
+# A showcase story (`static void <component>_showcase(...)` in sdk/stories) is built from the layout tier: its geometry comes from a box, a layout result, a metrics name (`DK_*`) or a style,
+# never from a number the story writes (docs/design/design-system.md "Composition"). The components and widgets take a box and no x or y, so a number can still place something only in a box
+# maker (`dk_canvas_sub`), a size of `dk_layout_place` or `dk_layout_place_at`, or a raw canvas call (`fill_rect`, `invert_rect`, `frame_rect`, `text`, `text_in`, `glyph`, `blit`). Inside a
+# `*_showcase` function, anywhere in the arguments of those calls (nested in an expression too, so `x + 3` and `-3` fail), a number literal fails, and so does a name in capitals that is not a
+# `DK_` metrics name (a story-local enum or constant). The other layout calls (`dk_layout_*`: counts, margins, gaps) may take literals, as may a style initialiser and the data a component draws.
+# What it still misses: a local variable or `static const` in lower case that holds a number, a number hidden in a helper function the showcase calls (name the helper `*_showcase` or keep geometry
+# out of it), a literal in a `dk_layout_*` margin or gap, a `DK_` constant that is not a measurement of the thing placed, and arithmetic on variables that yields a wrong box.
+# Edge-case stories are free to offset a box on purpose.
+id: stories-showcase-no-geometry
+language: c
+severity: error
+message: A showcase story takes its geometry from the layout tier (a box, a layout result, a DK_ metrics name or a style); no literal or local constant in a box, canvas or place call here.
+files:
+  - 'sdk/stories/**/*.c'
+rule:
+  all:
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has:
+          field: declarator
+          regex: '_showcase\('
+    - any:
+        - kind: number_literal
+        - all:
+            - kind: identifier
+            - regex: '^[A-Z][A-Z0-9_]*$'
+            - not:
+                regex: '^DK_'
+    - inside:
+        kind: argument_list
+        stopBy: end
+        inside:
+          kind: call_expression
+          has:
+            field: function
+            any:
+              - regex: '^(dk_canvas_sub|dk_layout_place|dk_layout_place_at)$'
+              - all:
+                  - kind: field_expression
+                  - regex: '->(fill_rect|invert_rect|frame_rect|text|text_in|glyph|blit)$'

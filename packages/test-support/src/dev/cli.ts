@@ -6,7 +6,7 @@ import type { Device } from '../index.ts';
 import { parseDevArgs, USAGE, type DevArgs } from './args.ts';
 import { realIo } from './io.ts';
 import { stopKept } from './kept.ts';
-import { MENU_PRESET, UI_DEMO_PRESET, modulePreset, resolveModuleId, type Preset } from './presets.ts';
+import { MENU_PRESET, modulePreset, resolveModuleId, type Preset } from './presets.ts';
 import { describe, type DeviceReport } from './report.ts';
 import { defaultShotRoot, type DevRequest } from './request.ts';
 import { runDevice, type DevIo } from './run.ts';
@@ -40,7 +40,6 @@ function requestsOf(args: DevArgs, deps: CliDeps): { requests: DevRequest[]; key
     if (!known.has(d)) throw new Error(`unknown device ${JSON.stringify(d)} (one of ${[...known].join(', ')})`);
   let preset: Preset | undefined;
   if (args.preset === 'menu') preset = MENU_PRESET;
-  else if (args.preset === 'ui-demo') preset = UI_DEMO_PRESET;
   else if (args.preset?.startsWith('module:')) {
     const name = args.preset.slice('module:'.length);
     if (!name) throw new Error('--module needs a module id or leaf alias');
@@ -95,7 +94,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       return 0;
     }
     await deps.prelude();
-    const steps = loadKeys(keys);
+    const steps = [...loadKeys(keys), ...(args.preset && args.keys ? loadKeys(args.keys) : [])];
     const out = args.out ? path.resolve(args.out) : defaultShotRoot();
     const reports: DeviceReport[] = [];
     const round = async () => {

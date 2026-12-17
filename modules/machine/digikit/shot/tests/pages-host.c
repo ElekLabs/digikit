@@ -1,7 +1,10 @@
-/* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom label. */
+/* Host test of the SHOT pages and the pool view: region draw, per-token peak failure cache, empty slot and zoom readout. */
 #include <assert.h>
 #include <stddef.h>
 #include <string.h>
+#include <dk_glyphs.h>
+#include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/knob_grid.h>
 #include "shot.h"
 
 sample_view shot_samples;
@@ -11,8 +14,14 @@ static int current_state = DK_SAMPLE_READY, available, center_lines, empty;
 static unsigned char bitmap[53][107];
 static int start_x = -1, end_x = -1, two_digit_x = -1, range_draw;
 static char zoom_label[8];
-static char tune_text[8];
-static int tune_text_y = -1;
+uint32_t dk_stub_columns[DK_STUB_TUNE_FRAMES * 17];
+static void dk_stub_columns_init(void)
+{
+    for (uint32_t i = 0; i < DK_STUB_TUNE_FRAMES; i++)
+        dk_stub_columns[i * 17] = (i + 1) << 20;
+}
+static uint32_t
+    tune_column; /* the first column of the last 17 wide blit: frame + 1 in bits 20 and up (the stub tune glyph) */
 
 int32_t dk_sample_pool_status(dk_sample_pool *p, uint32_t i)
 {
@@ -70,30 +79,62 @@ static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
     if (range_draw && y == 47) {
         if (!strcmp(s, "START"))
             assert(x == 5);
-        if (!strcmp(s, "ZOOM"))
-            assert(x == 58);
         if (!strcmp(s, "END"))
             assert(x == 87);
     }
     if (!strcmp(s, "EMPTY"))
         empty++;
-    if (x < 22 &&
-        (y == 3 ||
-         y ==
-             6)) { /* the tune box: a whole number at y 6, a number with a fraction at y 3 (tops of its 6-row text box) */
-        strcpy(tune_text, s);
-        tune_text_y = y;
-    }
     if (y == 41 && !strcmp(s, "0"))
         start_x = x;
     if (y == 41 && !strcmp(s, "127"))
         end_x = x;
     if (y == 41 && !strcmp(s, "10"))
         two_digit_x = x;
-    if (y == 41 && s[0] == 'x') {
+    if (y == 39 && s[0] == 'x') {
         assert(strlen(s) < sizeof(zoom_label));
         strcpy(zoom_label, s);
     }
+}
+static int32_t text_width(const dk_canvas *self, const char *s)
+{
+    (void)self;
+    return (int32_t)strlen(s) * 4;
+}
+static void glyph(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x, int32_t y)
+{
+    (void)self;
+    (void)g;
+    (void)frame;
+    (void)x;
+    (void)y;
+}
+/* a box (dk_canvas_sub) draws text through its parent's `text_in`, glyphs through `blit`, and measures with `text_width_in` and `text_height_in` */
+static void text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
+{
+    (void)font;
+    text(self, x, y, s);
+}
+static int32_t text_width_in(const dk_canvas *self, dk_font font, const char *s)
+{
+    (void)font;
+    return text_width(self, s);
+}
+static int32_t text_height_in(const dk_canvas *self, dk_font font)
+{
+    (void)self;
+    (void)font;
+    return 6;
+}
+static void blit(const dk_canvas *self, const uint32_t *columns, uint32_t w, uint32_t h, int32_t x,
+                 int32_t y)
+{
+    (void)self;
+    (void)h;
+    (void)x;
+    (void)y;
+    /* a sub canvas draws a glyph through `blit`; the tune glyph is the only one 17 wide */
+    if (w == 17)
+        tune_column = columns[0] >> 20;
 }
 static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
 {
@@ -108,10 +149,41 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
         center_lines++;
 }
 
+static void invert(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
+{
+    (void)self;
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            if (x >= 0 && x < 107 && y >= 0 && y < 53)
+                bitmap[y][x] = !bitmap[y][x];
+}
+static void frame(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d, int32_t color)
+{
+    rect(self, a, b, c, b, color);
+    rect(self, a, d, c, d, color);
+    rect(self, a, b, a, d, color);
+    rect(self, c, b, c, d, color);
+}
+
 int main(void)
 {
+    /* the stub glyphs of the slot and the zoom are read by pages.c only: name them here against the unused-variable warning */
+    (void)dk_glyph_play_slot;
+    (void)dk_glyph_play_zoom;
+    dk_stub_columns_init();
     static int pool_token;
-    dk_canvas canvas = {.width = 107, .height = 53, .text = text, .fill_rect = rect};
+    dk_canvas canvas = {.width = 107,
+                        .height = 53,
+                        .text = text,
+                        .fill_rect = rect,
+                        .invert_rect = invert,
+                        .frame_rect = frame,
+                        .text_width = text_width,
+                        .glyph = glyph,
+                        .blit = blit,
+                        .text_in = text_in,
+                        .text_width_in = text_width_in,
+                        .text_height_in = text_height_in};
     dk_page_state f = {.version = 1,
                        .size = sizeof(f),
                        .track = 0,
@@ -154,33 +226,38 @@ int main(void)
     /* The range-cell guard covers the range page only: the controls page draws outside it. */
     range_draw = 0;
     shot_controls_draw(&canvas, &f);
-    /* The pitch box draws (value - 64) * the step the service reports, in eighths of a semitone: one semitone on a stock TUNE slot (step 8) is a whole "1",
-       three units of the module's own knob (step 3) are 1 1/8. */
+    /* The page passes the tune widget (value - 64) * the step the service reports, in eighths of a semitone; the stub glyph has a frame for each eighth (frame = eighths + 192, column
+       frame + 1), so the column shows what the page passed, not the widget's frame mapping (the widget's own stories cover that). */
     f.word_values[SHOT_P_PITCH] = 65 << 8;
-    f.word_steps[SHOT_P_PITCH] = 8;
+    f.word_steps[SHOT_P_PITCH] = 8; /* a stock TUNE slot: one semitone is 8 eighths */
+    /* the dot's own pixel on the canvas: the tune knob box of the first cell of the grid the page lays out */
+    dk_sub_canvas grid = dk_layout_inset(&canvas, -1, 0, 0, 0);
+    dk_sub_canvas cells[4];
+    dk_layout_knob_grid(&grid.canvas, 0, 4, cells);
+    int dot_x = grid.x + cells[0].x + DK_PARAM_KNOB_X + SHOT_TUNE_DOT_X;
+    int dot_y = grid.y + cells[0].y + SHOT_TUNE_DOT_Y;
+    memset(bitmap, 0, sizeof(bitmap));
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 6);
-    f.word_values[SHOT_P_PITCH] = 67 << 8;
-    f.word_steps[SHOT_P_PITCH] = 3;
+    assert(tune_column == 8 + 192 + 1);
+    assert(bitmap[dot_y][dot_x] == 0); /* a whole semitone: no fraction dot */
+    f.word_steps[SHOT_P_PITCH] = 3;    /* the module's own knob: 3 eighths for each unit */
+    memset(bitmap, 0, sizeof(bitmap));
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "1") && tune_text_y == 3);
-    /* The ends of a stock TUNE slot (step 8, 24 semitones each way) and a fraction near the top of the module's own knob (step 3, 22 7/8). */
+    assert(tune_column == 3 + 192 + 1);
+    assert(bitmap[dot_y][dot_x] == 1); /* 3 eighths: between semitones */
     f.word_values[SHOT_P_PITCH] = 40 << 8;
     f.word_steps[SHOT_P_PITCH] = 8;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "-24") && tune_text_y == 6);
-    f.word_values[SHOT_P_PITCH] = 88 << 8;
-    shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "24") && tune_text_y == 6);
+    assert(tune_column == -24 * 8 + 192 + 1);
     f.word_values[SHOT_P_PITCH] = 125 << 8;
     f.word_steps[SHOT_P_PITCH] = 3;
     shot_controls_draw(&canvas, &f);
-    assert(!strcmp(tune_text, "22") && tune_text_y == 3);
+    assert(tune_column == 61 * 3 + 192 + 1);
     /* A service older than machines 0.12.1 sends a state without word_steps (size below sizeof): the page draws nothing, it never reads the missing words. */
-    tune_text[0] = 0;
+    tune_column = 0;
     f.size = offsetof(dk_page_state, word_steps);
     shot_controls_draw(&canvas, &f);
-    assert(tune_text[0] == 0);
+    assert(tune_column == 0);
     f.size = sizeof(f);
     f.word_values[SHOT_P_PITCH] = 0;
     f.word_steps[SHOT_P_PITCH] = 0;
@@ -192,7 +269,7 @@ int main(void)
     current_token = 4;
     shot_range_draw(&canvas, &f);
     assert(queries == 4);
-    /* Zoom is observed in the ZOOM label on the value row (y 41); "x1.0" is 14 wide, left 61. */
+    /* Zoom is observed in the readout beside the zoom icon (text at y 39). */
     dk_input_event event = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 1, .coarse = 0};
     /* One detent is one step of 2^(1/8); a delta clamps to 16 steps per event. */
     shot_range_input(&event, &f);
