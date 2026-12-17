@@ -1,3 +1,5 @@
+use core::ops::RangeInclusive;
+
 use crate::TurnCurve;
 
 /// The bucket a knob starts in and refills to, as the stock encoder state does.
@@ -68,7 +70,7 @@ impl KnobMotion {
         self.bucket
     }
 
-    /// The `value` (an `i32`, in the [unit](crate::ValueUnit) of `curve`) after a turn of `counts` signed counts by `curve`, saturated to `min ..= max` as the stock `ParameterSet::vfunc_8` does. A turn
+    /// The `value` (an `i32`, in the [unit](crate::ValueUnit) of `curve`) after a turn of `counts` signed counts by `curve`, saturated to `range` as the stock `ParameterSet::vfunc_8` does. A turn
     /// that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is. The step is added to the stored word as it is (a fraction a CC or LFO set stays).
     pub fn turn(
         &mut self,
@@ -77,9 +79,9 @@ impl KnobMotion {
         counts: i32,
         coarse: bool,
         value: i32,
-        min: i32,
-        max: i32,
+        range: RangeInclusive<i32>,
     ) -> i32 {
+        let (min, max) = (*range.start(), *range.end());
         self.settle_to(now);
         let word = value;
         if counts == 0 {

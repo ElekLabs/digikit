@@ -67,7 +67,7 @@ impl Rig {
     fn turn_by(&mut self, counts: i32, coarse: bool) -> i32 {
         let next = self
             .knob
-            .turn(0, &self.curve, counts, coarse, self.value, MIN, MAX);
+            .turn(0, &self.curve, counts, coarse, self.value, MIN..=MAX);
         let moved = next - self.value;
         self.value = next;
         moved
@@ -295,14 +295,14 @@ fn a_value_outside_the_range_comes_back_in_on_a_step() {
     let mut r = Rig::new(B).open(8);
     // the stock setter adds, then saturates to the row's range: the word 0x4000 against 0 ..= 15 units comes back to 15
     r.value = 0x4000;
-    let next = r.knob.turn(0, &B, 3, false, r.value, 0, 15 << 8);
+    let next = r.knob.turn(0, &B, 3, false, r.value, 0..=15 << 8);
     assert_eq!(next, 15 << 8);
 }
 
 #[test]
 fn no_counts_and_a_part_step_leave_the_word_as_it_is() {
     let mut k = KnobMotion::new();
-    assert_eq!(k.turn(0, &B, 0, false, 0x0180, 0, 15 << 8), 0x0180);
+    assert_eq!(k.turn(0, &B, 0, false, 0x0180, 0..=15 << 8), 0x0180);
     assert_eq!(k.stamp(), 0);
     // a fractional word steps by whole units from its raw value (a CC or LFO set 1.5)
     let mut r = Rig::new(B).open(8);
@@ -310,8 +310,8 @@ fn no_counts_and_a_part_step_leave_the_word_as_it_is() {
     assert_eq!(r.turn(3), 256);
     assert_eq!(r.value, 0x0280);
     // the value is a whole i32: it is not cut to a halfword
-    assert_eq!(k.turn(0, &B, 0, false, -0x0200, -5 << 8, 5 << 8), -0x0200);
-    assert_eq!(k.turn(0, &B, 0, false, 100_000, 0, 200_000), 100_000);
+    assert_eq!(k.turn(0, &B, 0, false, -0x0200, -5 << 8..=5 << 8), -0x0200);
+    assert_eq!(k.turn(0, &B, 0, false, 100_000, 0..=200_000), 100_000);
 }
 
 #[test]
@@ -348,9 +348,12 @@ fn the_placeholder_steps_a_unit_a_count_once_the_dead_zone_is_past() {
 #[test]
 fn a_digikit_feel_steps_from_rest_and_a_stock_feel_still_swallows() {
     let mut detent = KnobMotion::new();
-    assert_eq!(detent.turn(0, &TurnCurve::detent(), 1, false, 3, 0, 16), 4);
+    assert_eq!(detent.turn(0, &TurnCurve::detent(), 1, false, 3, 0..=16), 4);
     let mut stock = KnobMotion::new();
-    assert_eq!(stock.turn(0, &TurnCurve::placeholder(), 1, false, 3, 0, 4096), 3);
+    assert_eq!(
+        stock.turn(0, &TurnCurve::placeholder(), 1, false, 3, 0..=4096),
+        3
+    );
 }
 
 /// The stock timing is unchanged by moving the time into the knob: one timeline of events at block clock readings, with what each does as the old per-100 ms settle ticks
@@ -437,7 +440,7 @@ fn the_stock_timeline_gives_the_numbers_of_the_settle_tick_it_replaced() {
         let mut knob = KnobMotion::new();
         let mut value = 0;
         for ((now, counts), want) in EVENTS.into_iter().zip(expected) {
-            let next = knob.turn(now, &curve, counts, false, value, MIN, MAX);
+            let next = knob.turn(now, &curve, counts, false, value, MIN..=MAX);
             let got = (next - value, knob.velocity(), knob.bucket(), knob.residue());
             assert_eq!(got, want, "at {now} with {counts} counts");
             value = next;
@@ -453,7 +456,10 @@ fn a_long_pause_or_a_wrapped_reading_settles_a_knob_fully_and_restarts_its_perio
     // a reading far past the turn (or behind it, which a wrapping difference cannot tell): everything settled, the periods counted from this reading
     r.now = r.now.wrapping_add(u32::MAX / 2);
     r.knob.settle_to(r.now);
-    assert_eq!((r.knob.velocity(), r.knob.stamp(), r.knob.bucket()), (0, 0, 48));
+    assert_eq!(
+        (r.knob.velocity(), r.knob.stamp(), r.knob.bucket()),
+        (0, 0, 48)
+    );
     r.turn(1);
     r.ticks(40);
     assert_eq!(r.knob.stamp(), 0);

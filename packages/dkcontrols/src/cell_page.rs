@@ -1,6 +1,5 @@
 use crate::{
-    CellAction, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion, PagePeek,
-    PeekAction,
+    CellAction, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion, PagePeek, PeekAction,
 };
 
 /// Cells per page: the encoders A to D.
@@ -92,7 +91,9 @@ impl CellPage {
     /// The cell that shows its value instead of its label, if any, at the block clock reading `now` for `count` cells now (none when its cell is gone, or when its turning ended).
     pub fn peeked(&self, now: u32, count: usize) -> Option<usize> {
         match self.peek {
-            Some(cell) if cell < count && self.motions[cell % CELLS_PER_ENCODER_PAGE].turning(now) => {
+            Some(cell)
+                if cell < count && self.motions[cell % CELLS_PER_ENCODER_PAGE].turning(now) =>
+            {
                 Some(cell)
             }
             _ => None,
@@ -141,8 +142,7 @@ impl CellPage {
             event.delta(),
             event.coarse() || event.pushed(),
             state.value,
-            min,
-            max,
+            min..=max,
         );
         if event.delta() != 0 {
             self.peek = Some(cell);

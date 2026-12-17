@@ -1,6 +1,6 @@
 use crate::{
-    CellPage, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent,
-    FocusError, RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
+    CellPage, Cells, Chord, ChordSink, Component, ComponentId, ControlEvent, FocusError,
+    RouteResult, TextField, TextSlot, FOCUS_TEXT, KEY_SLOTS,
 };
 
 /// The default places of one view's focus chain: a typical view has one or two components.
@@ -103,7 +103,11 @@ impl<const N: usize, const T: usize> Focus<N, T> {
             return Err(FocusError::Full);
         }
         if let Component::Text(slot) = component {
-            if self.texts.get(usize::from(slot.0)).is_none_or(Option::is_none) {
+            if self
+                .texts
+                .get(usize::from(slot.0))
+                .is_none_or(Option::is_none)
+            {
                 return Err(FocusError::NoComponent);
             }
             if self.components[..self.len]

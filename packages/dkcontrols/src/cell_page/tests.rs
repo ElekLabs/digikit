@@ -152,7 +152,10 @@ fn the_cell_turned_last_shows_its_value_until_the_turning_ended() {
     awake(&mut page, &cells, 1);
     page.handle(0, &turn(1, 1), &cells);
     assert_eq!(page.peeked(0, cells.count()), Some(1));
-    assert_eq!(page.peeked(blocks(VALUE_PEEK_MS - 100), cells.count()), Some(1));
+    assert_eq!(
+        page.peeked(blocks(VALUE_PEEK_MS - 100), cells.count()),
+        Some(1)
+    );
     assert_eq!(page.peeked(blocks(VALUE_PEEK_MS), cells.count()), None);
 }
 
@@ -167,8 +170,14 @@ fn a_turn_of_another_cell_moves_the_peek_and_the_time_carries() {
     page.handle(later, &turn(1, 1), &cells);
     assert_eq!(page.peeked(later, cells.count()), Some(1));
     // the peek of the new cell runs 4 s from its own turn
-    assert_eq!(page.peeked(later + blocks(VALUE_PEEK_MS - 100), cells.count()), Some(1));
-    assert_eq!(page.peeked(later + blocks(VALUE_PEEK_MS), cells.count()), None);
+    assert_eq!(
+        page.peeked(later + blocks(VALUE_PEEK_MS - 100), cells.count()),
+        Some(1)
+    );
+    assert_eq!(
+        page.peeked(later + blocks(VALUE_PEEK_MS), cells.count()),
+        None
+    );
 }
 
 fn eleven() -> Fake {

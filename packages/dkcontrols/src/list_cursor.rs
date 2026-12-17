@@ -107,9 +107,14 @@ impl ListCursor {
             return ListAction::Consumed;
         }
         let max = self.count as i32 - 1;
-        let row = self
-            .motion
-            .turn(now, &self.curve, counts, coarse, self.selected as i32, 0, max);
+        let row = self.motion.turn(
+            now,
+            &self.curve,
+            counts,
+            coarse,
+            self.selected as i32,
+            0..=max,
+        );
         self.finish(row as usize)
     }
 

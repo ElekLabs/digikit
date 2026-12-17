@@ -261,7 +261,10 @@ fn a_knob_left_alone_comes_back_to_rest_and_swallows_its_first_counts_again() {
     assert_eq!(c.handle(0, &level(6, false)), ListAction::Consumed);
     assert_eq!(c.handle(0, &level(6, false)), ListAction::Consumed);
     // four seconds later the bucket has refilled to 48: the knob is at rest and swallows again
-    assert_eq!(c.handle(blocks(4000), &level(6, false)), ListAction::Consumed);
+    assert_eq!(
+        c.handle(blocks(4000), &level(6, false)),
+        ListAction::Consumed
+    );
     assert_eq!(c.selected(), 0);
 }
 

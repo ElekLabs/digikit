@@ -1,8 +1,6 @@
 use super::*;
+use crate::chord_walk::{assert_a_release_without_tap_is_no_tap, assert_chords, ROLES};
 use crate::EventFlags;
-use crate::chord_walk::{
-    assert_a_release_without_tap_is_no_tap, assert_chords, ROLES,
-};
 
 const DOWN: u8 = EventFlags::DOWN;
 
@@ -60,7 +58,10 @@ fn up_and_down_change_the_page_and_clamp_at_the_ends() {
         ToggleAction::Consumed
     );
     assert_eq!(t.page(), 1);
-    assert_eq!(t.handle(&press(Control::Up, DOWN)), ToggleAction::PageChanged);
+    assert_eq!(
+        t.handle(&press(Control::Up, DOWN)),
+        ToggleAction::PageChanged
+    );
     assert_eq!(t.page(), 0);
 }
 
@@ -68,7 +69,10 @@ fn up_and_down_change_the_page_and_clamp_at_the_ends() {
 fn a_screen_of_no_pages_has_one() {
     let mut t = TrackToggle::new(0);
     assert_eq!(t.pages(), 1);
-    assert_eq!(t.handle(&press(Control::Down, DOWN)), ToggleAction::Consumed);
+    assert_eq!(
+        t.handle(&press(Control::Down, DOWN)),
+        ToggleAction::Consumed
+    );
 }
 
 #[test]

@@ -72,8 +72,7 @@ impl Steps {
                 counts,
                 coarse,
                 value as i16 as i32,
-                min,
-                max,
+                min..=max,
             ), // a stock row holds a signed halfword
         )
     }

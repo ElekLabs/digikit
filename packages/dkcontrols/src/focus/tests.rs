@@ -248,9 +248,7 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
     }
     let mut sink = Sink::default();
     let mut focus = Focus::<4, 1>::new(&mut sink);
-    let page = focus
-        .add_cells(CellPage::new(), &One, &mut sink)
-        .unwrap();
+    let page = focus.add_cells(CellPage::new(), &One, &mut sink).unwrap();
     focus.add(list(), &mut sink).unwrap();
     focus.route(
         1000,
@@ -258,9 +256,7 @@ fn time_reaches_the_cell_page_even_when_it_has_no_focus() {
         0,
         &One,
     );
-    assert!(
-        matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(2000, 1) == Some(0))
-    );
+    assert!(matches!(focus.get(page), Some(Component::Cells(c)) if c.peeked(2000, 1) == Some(0)));
     focus.focus_next(&mut sink).unwrap();
     // 4 s of the block clock (1500 blocks a second) after the turn: the page lost the focus, its peek still ends on its own
     assert!(
@@ -375,7 +371,8 @@ fn a_release_whose_press_nobody_took_is_unhandled_whoever_has_the_focus() {
 }
 
 #[test]
-fn a_release_the_behaviour_does_not_act_on_is_consumed_by_its_component_and_the_key_is_free_after() {
+fn a_release_the_behaviour_does_not_act_on_is_consumed_by_its_component_and_the_key_is_free_after()
+{
     let (mut focus, _, a, _) = held_by_the_first();
     // synthesized: no TAP
     assert_eq!(
