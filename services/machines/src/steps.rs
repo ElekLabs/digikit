@@ -16,9 +16,16 @@
 //!   sample slot (a stock row of whole slots), so a slot step is one slot and tune's fine step stays 1/256. The step
 //!   is added to the stored word as it is (a fraction a CC or LFO set stays), a turn of no counts changes nothing, and the result saturates at the declared range.
 //!
-//! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in) and the knob's motion state.
+//! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in; `Steps::set_legacy` the named legacy path) and the knob's motion state.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
+
+/// A device or a role the feel table does not have: the row it was asked for cannot be stepped.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FeelMissing {
+    pub device: u32,
+    pub row: u32,
+}
 
 /// The declared range, the curve and the motion of each parameter row (raw): set when a module's rows are applied, read by the turn. A row without an owner is never asked (the
 /// owner's table says whose it is), so a row of a vacated owner is not cleared.
@@ -38,12 +45,31 @@ impl Steps {
     }
 
     /// The range of parameter row `k` (counted from the first run-time row) and its role `row` (the `DK_ROW_*` value the module chose; the tune slot is `DK_ROW_TUNE`) on
-    /// `device`: the row's curve is resolved here, once, from the device data (`feel`; the placeholder for a device without feel data, which `patchkit gen` refuses for a real
-    /// device) and its motion starts at rest.
-    pub fn set(&mut self, k: usize, min: i32, max: i32, device: u32, row: u32) {
+    /// `device`: the row's curve is resolved here, once, from the device data (`feel`) and its motion starts at rest. A device without feel data or a role past its table is
+    /// `Err(FeelMissing)` and the row stays as it was (`patchkit gen` refuses such a device, so it is a fault, not a case to step on).
+    pub fn set(
+        &mut self,
+        k: usize,
+        min: i32,
+        max: i32,
+        device: u32,
+        row: u32,
+    ) -> Result<(), FeelMissing> {
+        let curve = crate::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
+        self.set_curve(k, min, max, curve);
+        Ok(())
+    }
+
+    /// The range of row `k` stepped by the legacy curve (`TurnCurve::placeholder`: one unit for each count, no lockout), the one a row had before the device feel data existed. It is
+    /// the named path of the host test that has no device (`Machines::set_range_for_test`); a loaded module's row never takes it.
+    pub fn set_legacy(&mut self, k: usize, min: i32, max: i32) {
+        self.set_curve(k, min, max, TurnCurve::placeholder());
+    }
+
+    fn set_curve(&mut self, k: usize, min: i32, max: i32, curve: TurnCurve) {
         if let Some(r) = self.ranges.get_mut(k) {
             *r = (min, max);
-            self.curves[k] = crate::feel::curve(device, row).unwrap_or(TurnCurve::placeholder());
+            self.curves[k] = curve;
             self.motions[k] = KnobMotion::new();
         }
     }
