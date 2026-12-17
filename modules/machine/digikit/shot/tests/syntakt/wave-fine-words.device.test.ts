@@ -68,7 +68,9 @@ describeOn('st', 'SHOT fine START and END words on the Syntakt', () => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'the trig press keeps the first page'));
       const stepKey = rt.session.key(`TRIG ${SHOT_TRACK}`);
       await rt.session.client.inputButton(stepKey, true);
-      await turns.burst(startEnc, 1, STEP);
+      // the lock exists only if the turn came through: on this device the held-key turn also writes the live word (finding 202), so the stored word leaves the fine base
+      const locked = (await turns.turnUntilMoved(startEnc, stored, STEP)).value;
+      expect(locked, 'the turn under the held step key moved START, so the step has a lock').toBeGreaterThan(FINE_START);
       await rt.session.client.inputButton(stepKey, false);
       await tapMode(rt, 'RECORD');
       await tapMode(rt, 'PLAY');
@@ -84,7 +86,8 @@ describeOn('st', 'SHOT fine START and END words on the Syntakt', () => {
         { emulatedMs: 8000, intervalMs: 20, message: () => `the voice never gets a p-locked START with low byte 12; last reads ${seen.slice(-8).join(' ')}` },
       );
       await tapMode(rt, 'PLAY');
-      expect(await stored(), 'the base word stays under a p-lock turn').toBe(FINE_START);
+      // the sequencer restores the base word once the locked step is past (finding 202)
+      await pollEmulated(rt.session, stored, (w) => w === FINE_START, { emulatedMs: 3000, intervalMs: 50, message: 'the base word is back after the locked step' });
     });
   });
 });

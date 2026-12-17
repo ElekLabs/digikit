@@ -85,13 +85,14 @@ export async function expectPlayhead(
   }
 }
 
-/** The plot at rest: it shows the zero line or the waveform and three readings in a row agree (the peaks load in the first moments). */
+/** The plot at rest: it shows the waveform and three readings in a row agree. */
 async function restingPlot(session: Session): Promise<boolean[][]> {
   const read = () => grid(session);
   const same = (a: boolean[][], b: boolean[][]) => changedColumns(a, b).length === 0;
   let previous: boolean[][] | undefined;
   let agreeing = 0;
-  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).some((row) => row[PLOT.x + 40]);
+  // the waveform, not the zero line that the page draws until its peaks have arrived (the Syntakt's arrive about a second after the page: the overview is counted on the I/O task)
+  const drawn = (s: boolean[][]) => s.slice(PLOT.y, PLOT.y + PLOT.h).filter((row) => row[PLOT.x + 40]).length >= 5;
   return pollEmulated(session, read, (s) => {
     agreeing = previous !== undefined && drawn(s) && same(s, previous) ? agreeing + 1 : 0;
     previous = s;

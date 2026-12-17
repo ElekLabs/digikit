@@ -110,6 +110,8 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const view = await sourceView(rt, base.object);
       await pageTo(rt, view, 1);
       await settled(rt, (s) => overlayAt(s) === undefined, 'the wave page is drawn');
+      // the plot is the zero line until the overview has landed (about a second): the readout is compared against the finished page
+      await settled(rt, (s) => { const c = plotColumns(s); return c.above >= 10 && c.below >= 10; }, 'the plot has peaks above and below the centre line');
       const before = await grid(rt.session);
       const turns = scheduledTurns(rt.session, rt.clock);
       // the readout sits under the plot at the right: it is the part of the screen below the centre line's plot rows, right of the labels
