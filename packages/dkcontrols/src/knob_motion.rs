@@ -20,11 +20,11 @@ const SETTLE_CAP: u32 = 64;
 
 /// The turning state of one knob, the stock encoder filter (finding 201): what the next turn needs of the ones before it. The owner of every per-knob field, and of its time: a
 /// turn takes the block clock reading `now` (`dk_time_blocks`, wrapping) and first runs the 100 ms settle periods that passed since the reading it last saw, so no caller ticks it.
-/// The first reading only starts the clock.
+/// A knob at rest has nothing to settle, so its periods start again at the next reading (the first one only starts the clock).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnobMotion {
-    /// The reading the settle periods are counted from, a whole number of periods behind the last one seen.
-    at: Option<u32>,
+    /// The reading the settle periods are counted from, a whole number of periods behind the last one seen. Plain words only: the layout is the same on every 32-bit target.
+    at: u32,
     stamp: u32,
     touch: u32,
     velocity: i32,
@@ -36,7 +36,7 @@ impl KnobMotion {
     /// A knob at rest, in the bucket the stock state starts in (48).
     pub const fn new() -> KnobMotion {
         KnobMotion {
-            at: None,
+            at: 0,
             stamp: 0,
             touch: 0,
             velocity: 0,
@@ -146,26 +146,25 @@ impl KnobMotion {
 
     /// Whether the turning-ended countdown of the last turn still runs at the reading `now`, without settling: the value peek of a cell shows for as long.
     pub fn turning(&self, now: u32) -> bool {
-        let periods = self.at.map_or(0, |at| now.wrapping_sub(at) / SETTLE_BLOCKS);
-        self.stamp > periods
+        self.stamp > now.wrapping_sub(self.at) / SETTLE_BLOCKS
     }
 
     /// Run the settle periods between the last reading and `now`: the velocity decays by 2/3 (truncating), the bucket refills by 1 up to 48 and the turning-ended countdown runs
-    /// down, once per whole 100 ms. The first reading only starts the clock.
+    /// down, once per whole 100 ms. A knob at rest (nothing decays, refills or counts down) only takes the reading: its periods are counted from it.
     fn settle_to(&mut self, now: u32) {
-        let Some(at) = self.at else {
-            self.at = Some(now);
+        if self.stamp == 0 && self.velocity == 0 && self.bucket == BUCKET_REST {
+            self.at = now;
             return;
-        };
-        let periods = now.wrapping_sub(at) / SETTLE_BLOCKS;
+        }
+        let periods = now.wrapping_sub(self.at) / SETTLE_BLOCKS;
         for _ in 0..periods.min(SETTLE_CAP) {
             self.settle();
         }
-        self.at = Some(if periods > SETTLE_CAP {
+        self.at = if periods > SETTLE_CAP {
             now
         } else {
-            at.wrapping_add(periods * SETTLE_BLOCKS)
-        });
+            self.at.wrapping_add(periods * SETTLE_BLOCKS)
+        };
     }
 
     fn settle(&mut self) {

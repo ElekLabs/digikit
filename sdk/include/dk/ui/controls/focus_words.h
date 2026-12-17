@@ -2,5 +2,5 @@
 #ifndef DK_UI_CONTROLS_FOCUS_WORDS_H
 #define DK_UI_CONTROLS_FOCUS_WORDS_H
 /* The 32-bit words of the Rust `Focus` (capacity 4, one text field) on a 32-bit target. */
-#define DK_FOCUS_WORDS 149
+#define DK_FOCUS_WORDS 133
 #endif

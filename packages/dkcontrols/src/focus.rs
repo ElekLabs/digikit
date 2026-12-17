@@ -12,7 +12,7 @@ pub const FOCUS_TEXTS: usize = 1;
 /// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on a 32-bit target, where the module's state lives (a 64-bit host
 /// has wider fields). This is the one place the number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and
 /// builds this crate for wasm32 (CI has the target), where the assert below checks it against the real layout.
-pub const FOCUS_WORDS: usize = 149;
+pub const FOCUS_WORDS: usize = 133;
 
 // A change to the size of `Focus` stops the 32-bit build until this number follows it (and the generated header with it).
 #[cfg(target_pointer_width = "32")]
