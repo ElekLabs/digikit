@@ -21,7 +21,7 @@ const git = (root, ...args) => {
 
 /** The files changed since `base` as `nx affected --base` sees them (test-subset.mjs `changedFiles`, here for the launcher), and the commit they are read at. */
 const changed = (root, base, head) => {
-  const [mergeBase] = git(root, 'merge-base', base, head ?? 'HEAD');
+  const mergeBase = git(root, 'merge-base', base, head ?? 'HEAD').at(0);
   const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
   const loose = head ? [] : git(root, 'ls-files', '--others', '--exclude-standard');
   return { files: [...new Set([...tracked, ...loose])], from: mergeBase ?? base };
@@ -45,7 +45,7 @@ export const touchedCrates = (texts, members) => {
   const after = side(texts.after);
   const nameOf = (text) => {
     try {
-      return parse(text).package?.name;
+      return /** @type {any} */ (parse(text)).package?.name;
     } catch {
       return undefined;
     }

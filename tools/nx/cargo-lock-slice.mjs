@@ -17,6 +17,8 @@ import { parse } from 'smol-toml';
 import { workspaceMembers } from './cargo-members.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** A parsed TOML text; the lock and the manifests are read field by field, so they are untyped here. */
+const toml = (text) => /** @type {any} */ (parse(text));
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 /** Stable text of a parsed TOML value: object keys sorted. */
@@ -58,14 +60,14 @@ const inherited = (manifest) => {
 export const sliceOf = ({ lock, root, members }, packages) => {
   const whole = () => `whole:${sha(`${lock}\n--\n${root}`)}`;
   try {
-    const parsedLock = parse(lock);
-    const rootManifest = parse(root);
+    const parsedLock = toml(lock);
+    const rootManifest = toml(root);
     const entries = parsedLock.package ?? [];
     const byName = new Map();
     for (const p of entries) byName.set(p.name, [...(byName.get(p.name) ?? []), p]);
     const manifestOf = new Map(); // workspace package name -> its manifest
     for (const text of Object.values(members)) {
-      const manifest = parse(text);
+      const manifest = toml(text);
       if (manifest.package?.name) manifestOf.set(manifest.package.name, manifest);
     }
     const seen = new Set();
