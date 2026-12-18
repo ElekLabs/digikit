@@ -41,6 +41,16 @@ mark = "V"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.page.fn.view_page"
+cpu = "cf"
+kind = "code"
+addr = 0x40020172
+len = 4
+sha256 = "945e33bb4b14d28a5813755f8106ac0c2dbec82302f81140d3b1bf6fc964d321"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.fn.view_track"
 cpu = "cf"
 kind = "code"

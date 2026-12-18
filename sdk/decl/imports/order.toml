@@ -163,4 +163,6 @@ order = [
     "dk_ui_progress_open",
     "dk_ui_progress_set",
     "dk_ui_progress_close",
+    "dk_sequencer_page",
+    "dk_sequencer_position",
 ]

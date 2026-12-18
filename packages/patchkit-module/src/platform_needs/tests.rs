@@ -19,7 +19,12 @@ fn known() -> KnownModules {
     let lib = Library {
         modules: vec![
             module(&manifest("core/ui", "core", ADAPTER, &[])),
-            module(&manifest("core/runtime", "core", "role = \"runtime\"\n", &[])),
+            module(&manifest(
+                "core/runtime",
+                "core",
+                "role = \"runtime\"\n",
+                &[],
+            )),
         ],
     };
     KnownModules::new(&lib, &[]).unwrap()
@@ -38,7 +43,12 @@ fn a_platform_module_is_a_need_and_a_module_that_orders_the_build_is_not() {
 
 #[test]
 fn an_unknown_id_is_refused_naming_the_module_and_the_id() {
-    let m = module(&manifest("test/m", "test", "", &["core/ui", "core/nowhere"]));
+    let m = module(&manifest(
+        "test/m",
+        "test",
+        "",
+        &["core/ui", "core/nowhere"],
+    ));
     let e = known().platform_needs(&m).unwrap_err().0;
     assert!(e.contains("test/m") && e.contains("core/nowhere"), "{e}");
 }

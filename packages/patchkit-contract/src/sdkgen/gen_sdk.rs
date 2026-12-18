@@ -178,11 +178,17 @@ fn rows(sdk: &Sdk) -> String {
         let Some(name) = c.name.strip_prefix("DK_ROW_") else {
             continue;
         };
-        assert_eq!(c.value, count, "the DK_ROW_* values are 0, 1, 2 ... in order");
+        assert_eq!(
+            c.value, count,
+            "the DK_ROW_* values are 0, 1, 2 ... in order"
+        );
         let _ = writeln!(s, "pub const ROW_{name}: u32 = {};", c.value);
         count += 1;
     }
-    let _ = writeln!(s, "/// The number of row templates: roles are `0 .. ROW_COUNT`.");
+    let _ = writeln!(
+        s,
+        "/// The number of row templates: roles are `0 .. ROW_COUNT`."
+    );
     let _ = writeln!(s, "pub const ROW_COUNT: usize = {count};");
     s
 }

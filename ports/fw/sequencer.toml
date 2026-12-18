@@ -220,6 +220,7 @@ codegen = false
 rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x1c0, len = 4 }
 rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x1c0, len = 4 }
 rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x508, len = 4 }
+users = ["core/services/sequencer"]
 mark = "D"
 doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0, DN2 1.12 0x42c5b964, Syntakt 1.42 0x43bd83fc: the absolute literal in the firmware (RAM variable, found through the literal operand; on Syntakt the one the vector 121 handler hands the builder, `lea (ABS).l,A6`). Finding 194 sections 2 and 14."
 
