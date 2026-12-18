@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <dk_glyphs.h>
+#include <dk/ui/controls/sample_viewport.h>
 #include <dk/platform/playhead.h>
 #include <dk/ui/metrics/font_metrics.h>
 #include <dk/ui/layout/inset.h>
