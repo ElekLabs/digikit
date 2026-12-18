@@ -37,6 +37,9 @@ pub struct ViewDesc {
     tick_ms: u32,
 }
 
+#[cfg(test)]
+mod tests;
+
 impl ViewDesc {
     /// The field offsets in the order of the C struct, for the layout test.
     pub const OFFSETS: [usize; 9] = [
@@ -54,8 +57,8 @@ impl ViewDesc {
     /// The size of the desc of version 1, the one this runtime knows: a module sets `size` to it.
     pub const SIZE: usize = size_of::<ViewDesc>();
 
-    /// The smallest `size` a desc may have: every field of version 1.
-    const SIZE_MIN: usize = Self::SIZE;
+    /// The smallest `size` a desc may have: the end of the last field of version 1 (`tick_ms`). It is not `SIZE`: a field appended later grows `SIZE` but must not make this runtime refuse the modules built before it, so this stays at the version 1 end.
+    const SIZE_V1: usize = offset_of!(ViewDesc, tick_ms) + size_of::<u32>();
 
     /// No flags, no callback.
     pub const EMPTY: ViewDesc = ViewDesc {
@@ -70,7 +73,7 @@ impl ViewDesc {
         tick_ms: 0,
     };
 
-    /// The desc a module's pointer names, read as far as its `size` says and no further. A null pointer, a `size` below the version 1 desc or above the one this runtime knows is refused.
+    /// The desc a module's pointer names, read as far as its `size` says and no further. A null pointer, a `size` below the version 1 desc or above the one this runtime knows is refused; a field that `size` does not cover reads as absent.
     ///
     /// # Safety
     /// `ptr` is null or readable for the `size` bytes that its first word names.
@@ -80,13 +83,17 @@ impl ViewDesc {
         }
         // SAFETY: `size` is the first word of every version of the desc, and `ptr` is readable for it.
         let size = unsafe { ptr.cast::<u32>().read() } as usize;
-        if !(Self::SIZE_MIN..=Self::SIZE).contains(&size) {
+        if !(Self::SIZE_V1..=Self::SIZE).contains(&size) {
             return Err(OpenError::Desc);
         }
         let mut desc = Self::EMPTY;
         // SAFETY: `size` bytes are readable at `ptr` and fit the struct, whose every field accepts any bit pattern; what is not copied stays as EMPTY (a field of a later version, which this one does not read).
         unsafe {
-            core::ptr::copy_nonoverlapping(ptr.cast::<u8>(), core::ptr::addr_of_mut!(desc).cast::<u8>(), size);
+            core::ptr::copy_nonoverlapping(
+                ptr.cast::<u8>(),
+                core::ptr::addr_of_mut!(desc).cast::<u8>(),
+                size,
+            );
         }
         Ok(desc)
     }

@@ -28,6 +28,7 @@
 static dk_ui *ui;
 static track_names *names;
 static dk_settings *settings;
+static dk_ui_view *view; /* the open page, or 0 */
 static grid_cursor cursor;
 static uint32_t editing; /* the track the naming screen is open for */
 
@@ -127,12 +128,19 @@ static int32_t input(void *arg, const dk_input_event *e)
     return used;
 }
 
+static void closed(void *arg)
+{
+    (void)arg;
+    view = 0;
+}
+
 void manager_screen_init(dk_ui *ui_handle, track_names *track_names_state,
                          dk_settings *settings_handle)
 {
     ui = ui_handle;
     names = track_names_state;
     settings = settings_handle;
+    view = 0;
     grid_cursor_init(&cursor, names->count);
 }
 
@@ -141,9 +149,11 @@ void manager_screen_open(void *arg)
     (void)arg;
     if (!ui)
         return;
+    if (view)
+        return;
     grid_cursor_init(&cursor, names->count);
     grid_cursor_jump(&cursor, active_track_or_first());
     const dk_ui_view_desc desc = {
-        .size = sizeof desc, .id = "manager", .draw = draw, .input = input};
-    dk_ui_view_open(ui, &desc);
+        .size = sizeof desc, .id = "manager", .draw = draw, .input = input, .closed = closed};
+    view = dk_ui_view_open(ui, &desc);
 }

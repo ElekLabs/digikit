@@ -28,7 +28,7 @@ extern "C" {
     fn vw_status() -> i32;
     fn vw_open_no_id() -> usize;
     fn vw_open_tick(owner: usize, tag: c_int, ms: u32) -> usize;
-    fn vw_open_size(delta: c_int) -> usize;
+    fn vw_open_size(from_struct: c_int, delta: c_int) -> usize;
     fn vw_ticks(tag: c_int) -> c_int;
     fn vw_is_overlay(slot: u32) -> c_int;
     fn vw_tick_source(tag: c_int) -> u32;
@@ -1733,16 +1733,16 @@ fn a_tick_with_no_period_is_refused() {
 #[test]
 fn a_size_other_than_the_one_the_runtime_knows_is_refused() {
     let _g = fresh();
-    assert_eq!(unsafe { vw_open_size(-4) }, 0, "smaller than version 1");
+    assert_eq!(unsafe { vw_open_size(0, -1) }, 0, "smaller than version 1");
     assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
     assert_eq!(
-        unsafe { vw_open_size(8) },
+        unsafe { vw_open_size(1, 4) },
         0,
         "larger than this runtime knows"
     );
     assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
     assert_eq!(unsafe { vw_used() }, 0);
-    assert_ne!(unsafe { vw_open_size(0) }, 0, "the size of the desc");
+    assert_ne!(unsafe { vw_open_size(0, 0) }, 0, "the size of version 1");
 }
 
 #[test]

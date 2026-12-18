@@ -2,7 +2,7 @@
  *
  * init:  opens core/ui, adds two SETTINGS rows (dk_ui_settings_row) and registers the report command.
  * row 1: opens a full-screen view: a frame, a line of text and a glyph (dk_canvas `glyph`, at x 100, y 4), drawn on every frame. It takes its keys AND encoder turns through one
- *        `input` callback (the input contract on the device): YES opens the stock text input (title NAME, start text AB, 8 characters); NO closes the view;
+ *        `input` callback of its desc (a `dk_input_event` each): YES opens the stock text input (title NAME, start text AB, 8 characters); NO closes the view;
  *        LEFT is used and does nothing (its press, repeats and release come to the view); any other key is not used. The callback keeps the last encoder turn and the last key event it was given, and the
  *        last 8 key events as (control, flags) words.
  * row 2: opens an overlay (a filled box with text). An overlay gets no keys: the command 0x0f with a body byte asks `tick` (the UI task) to close it.

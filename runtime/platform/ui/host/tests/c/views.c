@@ -433,10 +433,13 @@ uintptr_t vw_open_tick(uintptr_t owner, int tag, uint32_t ms)
     return pool_open(owner, &d);
 }
 /* A view whose desc says `size` (the size of the desc, plus `delta`) */
-uintptr_t vw_open_size(int delta)
+/* Opens with `size` = `delta` from the end of the last field of version 1 (`tick_ms`), or from sizeof the desc when `from_struct` is set. */
+uintptr_t vw_open_size(int from_struct, int delta)
 {
     dk_ui_view_desc d = mk(0, 0, 1, 1);
-    d.size = (uint32_t)((int)sizeof d + delta);
+    int base =
+        from_struct ? (int)sizeof d : (int)(offsetof(dk_ui_view_desc, tick_ms) + sizeof d.tick_ms);
+    d.size = (uint32_t)(base + delta);
     return pool_open(1, &d);
 }
 /* The ticks that view `tag` has had, and the running source of the last one. */
