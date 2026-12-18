@@ -1148,7 +1148,7 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
-    /// The runtime version that first accepts a content module with exports.
+    /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
@@ -1221,7 +1221,7 @@ pub fn processor_part_runtime() -> u32 {
         .expect("sdk/decl [runtime] processor_part")
 }
 
-/// Minimum runtime for a content module that has exports.
+/// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
         .expect("sdk/decl [runtime] module_exports")
