@@ -100,11 +100,7 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
 function daemonDspArgs(options: SessionOptions, inp: ReturnType<typeof resolveInputs>): string[] {
   const dsp = options.dsp!;
   if (dsp === 'cold') return [];
-  if (hasPeerAudio(options.device)) {
-    if (dsp === 'sharc')
-      throw new Error(`${options.device} has no SHARC: its real DSP is the peer program, dsp: 'cold'`);
-    return ['--dsp', dsp];
-  }
+  if (hasPeerAudio(options.device)) return ['--dsp', dsp];
   if (DSP_MODE_FACTS[dsp].spawnsWithoutFirmware) return ['--dsp', dsp];
   if (dsp === 'zero') return [...(options.runtime ? [inp.syx] : []), '--dsp', 'zero', '--cf-snapshot', inp.cfSnapshot];
   return [
@@ -304,8 +300,10 @@ export class Session {
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     noteDeclared({ device: options.device, dsp: options.dsp! });
-    if (options.startEmpty && (!acksCodeChannel(options.dsp!) || !options.runtime?.reuse))
-      throw new Error("empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link')");
+    if (options.startEmpty && (!acksCodeChannel(options.dsp!, hasPeerAudio(options.device)) || !options.runtime?.reuse))
+      throw new Error(
+        "empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link' on a device with a SHARC)",
+      );
     if (options.runtime?.reuse && options.mirror) throw new Error('reusable runtime sessions cannot mirror cards');
     if (options.card && options.cardImage) throw new Error('`card` and `cardImage` both name the card: set one');
     const inp = resolveInputs(options.device, options.firmware);

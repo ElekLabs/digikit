@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
-import { cardCacheRoot } from '../session-policy.ts';
+import { cardCacheRoot, dspOnDevice } from '../session-policy.ts';
 import { hasDsp, hasPeerAudio, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '../firmware-inputs.ts';
 import { snapshotKey, guestKeyOf, snapshotFormat } from './snapshot-key.ts';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
@@ -170,24 +170,13 @@ export interface RigPlan {
 /** A patch set name of the device's `patchSets` (devices/*.toml): `emulator` is the default, `device` the set for a real unit. */
 export type PatchSet = 'emulator' | 'device' | (string & {});
 
-/**
- * The DSP mode a device runs for the one a test asked (`undefined`: the default of `resolveDsp`). A SHARC device runs what was asked. A device whose DSP is a
- * peer CPU (`[capabilities] dsp = "peer"`) has no SHARC and no ready snapshot: `link` (the default) and `zero` are its responder with the audio frame clock, and
- * `cold` and `sharc` both mean the real peer program. A device without a DSP boots cold.
- */
-const dspOf = (device: Device, asked: RigPlan['dsp']): RigPlan['dsp'] => {
-  if (hasDsp(device)) return asked;
-  if (!hasPeerAudio(device)) return 'cold';
-  return asked === 'sharc' ? 'cold' : asked;
-};
-
-/** The image source, patch set and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and a device without a SHARC DSP has no ready snapshot (`dspOf`). */
+/** The image source, patch set and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and a device without a SHARC DSP has no ready snapshot (`dspOnDevice`). */
 export const rigPlan = (device: Device, requested: { dsp?: RigPlan['dsp']; patchSet?: PatchSet } = {}): RigPlan => {
   if (requested.dsp === 'link' && !hasDsp(device) && !hasPeerAudio(device))
     throw new Error(`dsp: 'link' needs a device with a DSP; ${device} has no DSP and runs cold`);
   return {
     image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
-    dsp: dspOf(device, requested.dsp),
+    dsp: dspOnDevice(device, requested.dsp),
     patchSet: patchSetOf(requested.patchSet),
   };
 };
