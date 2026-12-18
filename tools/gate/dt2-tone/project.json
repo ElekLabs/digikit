@@ -47,6 +47,7 @@
         "{workspaceRoot}/tests/scenarios/dn2.json",
         "sampleCardProfiles",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/Cargo.toml",
         "{workspaceRoot}/Cargo.lock",
         "{workspaceRoot}/tools/emulator/dt2_sample_check.py",
