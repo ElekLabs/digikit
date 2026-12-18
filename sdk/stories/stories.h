@@ -21,7 +21,7 @@ void dk_story_value_bars(const dk_canvas *c, const uint32_t values[DK_STORY_VALU
 void dk_story_choice_family(const char *const ids[DK_STORY_CHOICE_OPTIONS],
                             const dk_glyph *out[DK_STORY_CHOICE_OPTIONS]);
 
-/* The waveform stories' shared box (95 x 31 centred on the page) and test audio: the overview is a burst, `loud` is full scale in every bin. */
+/* The waveform stories' shared box (95 x 31 centred on the page) and test audio: the overview is a burst, `loud` is full scale in every bin (waveform_fixture.c). */
 enum { DK_STORY_WAVE_BINS = 512 };
 dk_sub_canvas dk_story_waveform_box(const dk_canvas *c);
 void dk_story_waveform_peaks(dk_sample_peak out[DK_STORY_WAVE_BINS], int loud);

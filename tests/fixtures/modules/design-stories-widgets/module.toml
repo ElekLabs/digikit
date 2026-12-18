@@ -24,6 +24,7 @@ sources = [
   "section.c",
   "../../../../sdk/stories/run.c",
   "../../../../sdk/stories/gather.c",
+  "../../../../sdk/stories/waveform_fixture.c",
   "../../../../sdk/stories/widgets/contracts.c",
   "../../../../sdk/stories/widgets/choice_icon.contract.c",
   "../../../../sdk/stories/widgets/dotted_frame.contract.c",

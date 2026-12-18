@@ -1,24 +1,7 @@
-/* The contract story of the waveform (<dk/ui/components/waveform.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file with the
-   helpers its other stories use (stories.h). */
+/* The contract story of the waveform (<dk/ui/components/waveform.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file; the box and test overview
+   its stories share are in sdk/stories/waveform_fixture.c. */
 #include <dk/ui/ui.h>
 #include "../stories.h"
-
-/* the plot box of every waveform story: 95 x 31, the size of the SHOT page's plot, centred on the page */
-dk_sub_canvas dk_story_waveform_box(const dk_canvas *c)
-{
-    return dk_layout_inset(c, 2, 11, 2, 11);
-}
-
-/* a deterministic overview: a rising and falling burst; `loud` is full scale in every bin */
-void dk_story_waveform_peaks(dk_sample_peak out[DK_STORY_WAVE_BINS], int loud)
-{
-    for (unsigned i = 0; i < DK_STORY_WAVE_BINS; i++) {
-        unsigned t = i % 128, tri = t < 64 ? t : 128 - t;
-        int32_t amp = loud ? 32767 : 4000 + (int32_t)tri * 400;
-        out[i].min = (int16_t)-amp;
-        out[i].max = (int16_t)(loud ? amp : amp * 7 / 8);
-    }
-}
 
 /* the whole sample: START at a tenth, END at nine tenths, START active */
 static void waveform_contract(const dk_canvas *c)
