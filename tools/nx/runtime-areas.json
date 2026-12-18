@@ -53,6 +53,7 @@
         "runtime/core/src/rs/src/package/records/**",
         "runtime/core/src/rs/src/package/{admission,capacity,collect,files,image,imports,invariants,link,registry,scan,fake_checked_images}.rs",
         "runtime/core/src/rs/src/package/collect/**",
+        "runtime/core/src/rs/src/package/scan/**",
         "runtime/core/link/**",
         "runtime/core/fit/**",
         "runtime/core/abi/src/{module,image,link,package,registry}.rs",
