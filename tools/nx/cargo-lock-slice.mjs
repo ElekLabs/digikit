@@ -137,13 +137,20 @@ const alternatives = (glob) => {
     .flatMap((option) => alternatives(glob.slice(0, group.index) + option + glob.slice(group.index + group[0].length)));
 };
 
-/** The input strings of a project.json: the inputs of every target and the named inputs. */
-const inputStrings = (project) => {
-  const lists = [
-    ...Object.values(project.namedInputs ?? {}),
-    ...Object.values(project.targets ?? {}).map((t) => t.inputs ?? []),
-  ];
-  return lists.flat().filter((entry) => typeof entry === 'string');
+/**
+ * The input strings of a project.json: the inputs of every target and the named inputs, with the names it uses (`source`, `production`, ...) replaced by
+ * their entries, from the project and from nx.json.
+ */
+const inputStrings = (project, shared) => {
+  const named = { ...shared, ...project.namedInputs };
+  const expand = (entry, seen) =>
+    typeof entry === 'string' && !entry.startsWith('^') && Object.hasOwn(named, entry) && !seen.has(entry)
+      ? named[entry].flatMap((inner) => expand(inner, new Set([...seen, entry])))
+      : [entry];
+  const lists = [...Object.values(named), ...Object.values(project.targets ?? {}).map((t) => t.inputs ?? [])];
+  return lists
+    .flatMap((list) => list.flatMap((entry) => expand(entry, new Set())))
+    .filter((e) => typeof e === 'string');
 };
 
 /**
@@ -151,8 +158,8 @@ const inputStrings = (project) => {
  * is a folder of the crate, or inside it). A superset of what the project's tasks build; `[]` when the project has no project.json.
  * @param {string[]} members the member folders
  */
-export const foldersOfProject = (members, projectDir, projectJson) => {
-  const prefixes = inputStrings(projectJson)
+export const foldersOfProject = (members, projectDir, projectJson, shared = {}) => {
+  const prefixes = inputStrings(projectJson, shared)
     .filter((entry) => !entry.startsWith('!'))
     .flatMap((entry) => {
       const rooted = entry.replace('{workspaceRoot}/', '').replace('{projectRoot}', projectDir);
@@ -208,7 +215,8 @@ export const sliceOfProject = (projectDir, root = ROOT) => {
   try {
     const members = memberTexts(root);
     const json = JSON.parse(readFileSync(join(root, projectDir, 'project.json'), 'utf8'));
-    return sliceOfDirs(foldersOfProject(Object.keys(members), projectDir, json), root);
+    const shared = JSON.parse(readFileSync(join(root, 'nx.json'), 'utf8')).namedInputs ?? {};
+    return sliceOfDirs(foldersOfProject(Object.keys(members), projectDir, json, shared), root);
   } catch {
     return wholeOf(root);
   }

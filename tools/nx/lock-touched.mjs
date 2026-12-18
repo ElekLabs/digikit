@@ -3,13 +3,17 @@
 // would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs `baseArgs`, test-subset.mjs `explainOf`).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { sliceOf } from './cargo-lock-slice.mjs';
+import { packageSlice } from './package-slice.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
 
 const ROOT_FILES = ['Cargo.lock', 'Cargo.toml'];
+// The lint and format targets read the root package.json through its slice (package-slice.mjs), no file input; this file is one they list.
+const LINT_CONFIG = '.oxlintrc.json';
 
 const git = (root, ...args) => {
   const done = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -69,12 +73,19 @@ export const diffArgs = (base, head, root) => {
   } catch {
     return plain; // Nx reports a bad base itself
   }
-  if (!diff.files.some((f) => ROOT_FILES.includes(f))) return plain;
-  const members = workspaceMembers(root);
+  const cargo = diff.files.some((f) => ROOT_FILES.includes(f));
+  const manifest = diff.files.includes('package.json');
+  if (!cargo && !manifest) return plain;
+  const before = (file) => fileAtRef(root, diff.from, file);
   const after = head
     ? (file) => fileAtRef(root, head, file)
     : (file) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : undefined);
-  const dirs = touchedCrates({ before: (file) => fileAtRef(root, diff.from, file), after }, members);
+  const moved = manifest && packageSlice(before('package.json') ?? '') !== packageSlice(after('package.json') ?? '');
+  if (!cargo && !moved) return plain;
+  const dirs = cargo ? touchedCrates({ before, after }, workspaceMembers(root)) : [];
   const crateFiles = dirs.length ? git(root, 'ls-files', '--', ...dirs) : [];
-  return ['--files', ...new Set([...diff.files, ...crateFiles])];
+  return ['--files', ...new Set([...diff.files, ...crateFiles, ...(moved ? [LINT_CONFIG] : [])])];
 };
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  console.log(diffArgs(process.argv[2], process.argv[3], process.cwd()).join('\n'));
