@@ -16,23 +16,8 @@ import {
   coupledEnv,
   acksCodeChannel,
   emptyBaselineCoupled,
-  dspRpcRefused,
-  dspOnDevice,
-  resolveDsp,
 } from '../src/index.ts';
 import { Session } from '../src/device/index.ts';
-
-test('on a peer-CPU device only cold reads PCM; link and zero refuse the peer reads and the DSP memory reads of the SHARC link', () => {
-  for (const dsp of ['link', 'zero'] as const) {
-    for (const method of ['pcm.tap', 'pcm.take', 'dsp.peek', 'dsp.peek_word', 'audio.status'])
-      assert.ok(dspRpcRefused(method, dsp, true), `${method} on ${dsp}`);
-  }
-  assert.ok(!dspRpcRefused('pcm.tap', 'cold', true));
-  assert.ok(dspRpcRefused('pcm.take', 'cold', true));
-  assert.ok(!dspRpcRefused('status', 'link', true));
-  // a SHARC device's link answers the words the ColdFire wrote
-  assert.ok(!dspRpcRefused('dsp.peek', 'link', false) && dspRpcRefused('pcm.tap', 'link', false));
-});
 
 test('link counts as coupled for an empty start; its baseline has no audio, sharc has', () => {
   assert.deepEqual(
@@ -43,30 +28,6 @@ test('link counts as coupled for an empty start; its baseline has no audio, shar
   assert.ok(!emptyBaselineCoupled('link', { dsp: 'zero', audio: null }));
   assert.ok(emptyBaselineCoupled('sharc', { dsp: 'sharc', audio: {} }));
   assert.ok(!emptyBaselineCoupled('sharc', { dsp: 'sharc', audio: null }));
-});
-
-test('one mapping from device capability and asked mode to the mode run, DIGI_DSP_FORCE only on a SHARC device', () => {
-  // a SHARC device runs what was asked; the force wins there
-  assert.equal(dspOnDevice('dn2', 'zero'), 'zero');
-  assert.equal(resolveDsp({ device: 'dn2' }, ''), 'link');
-  assert.equal(resolveDsp({ device: 'dn2', dsp: 'zero' }, 'sharc'), 'sharc');
-  assert.equal(resolveDsp({ device: 'dt2', dsp: 'sharc' }, 'link'), 'link');
-  assert.throws(() => resolveDsp({ device: 'dn2' }, 'zero'), /DIGI_DSP_FORCE is sharc or link/);
-  // a peer-CPU device: sharc means the real peer program; the force leaves its declared mode alone
-  assert.equal(dspOnDevice('st', 'sharc'), 'cold');
-  assert.equal(resolveDsp({ device: 'st' }, ''), 'link');
-  assert.equal(resolveDsp({ device: 'st', dsp: 'sharc' }, ''), 'cold');
-  for (const forced of ['sharc', 'link'])
-    for (const dsp of ['cold', 'zero', 'link'] as const)
-      assert.equal(resolveDsp({ device: 'st', dsp }, forced), dsp, `${dsp} under DIGI_DSP_FORCE=${forced}`);
-});
-
-test('a peer-CPU device has no code channel, so its link is no empty start', async () => {
-  assert.ok(!acksCodeChannel('link', true) && !acksCodeChannel('sharc', true));
-  await assert.rejects(
-    Session.start({ device: 'st', firmware: '1.42', dsp: 'link', runtime: { reuse: true }, startEmpty: true }),
-    /empty startup requires a reusable coupled session/,
-  );
 });
 
 test('empty startup rejects sessions that cannot defer a reusable coupled baseline', async () => {

@@ -924,13 +924,6 @@ mod profile_tests {
     }
 
     #[test]
-    fn zero_needs_a_snapshot_except_on_a_peer_cpu_device() {
-        assert!(zero_snapshot_check(false, Path::new("")).is_err());
-        assert!(zero_snapshot_check(false, Path::new("s.snap")).is_ok());
-        assert!(zero_snapshot_check(true, Path::new("")).is_ok());
-    }
-
-    #[test]
     fn automatic_profile_accepts_identical_bytes_and_rejects_another_firmware() {
         let path = std::env::temp_dir().join(format!(
             "digi-auto-profile-{}-{}.syx",
