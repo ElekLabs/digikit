@@ -55,7 +55,7 @@ function trackedFiles(root) {
     }
   };
   walk(root);
-  return out.sort();
+  return out.toSorted();
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -92,7 +92,7 @@ function jsonValueEnd(text, start) {
 function hits(root, mods) {
   const users = mods.map((m) => [m, rel(root, m.dir)]).filter(([m, r]) => r.startsWith('modules/') && !m.mod.host);
   const pats = users.map(([m, d]) => {
-    const names = [...new Set([m.id, d.slice('modules/'.length)])].sort();
+    const names = [...new Set([m.id, d.slice('modules/'.length)])].toSorted();
     return [m, d, new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${names.map(escapeRe).join('|')})(?![\\p{L}\\p{N}_-])`, 'u')];
   });
   const out = [];

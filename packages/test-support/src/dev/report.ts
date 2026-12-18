@@ -9,6 +9,8 @@ import type { ObservedStep } from './steps.ts';
 export interface DeviceReport {
   device: string;
   dsp: DspMode;
+  /** The reason given for `--dsp sharc`. */
+  why?: string;
   target: string;
   runDir: string;
   /** How the screen the key script started from was reached. */
@@ -58,7 +60,12 @@ function pathDetail(r: DeviceReport): string {
 export function describe(r: DeviceReport): string {
   const t = r.seconds;
   const lines = [
-    `${r.device}: DSP ${r.dsp} (auto); ${r.path}${pathDetail(r)}`,
+    `${r.device}: DSP ${r.dsp}${r.why ? ` (${r.why})` : ''}; ${r.path}${pathDetail(r)}`,
+    ...(r.dsp === 'link'
+      ? [
+          '    link mode: no DSP code runs, so a DSP crash, sound and DSP timing are not checked (--dsp sharc --why TEXT when they matter)',
+        ]
+      : []),
     `    rebuilt ${r.rebuilt.join(', ') || 'nothing'}; daemon ${r.startedDaemon ? 'started' : 'kept'}; build ${s1(t.build)} s, card ${s1(t.card)} s, start ${s1(t.start)} s, reload ${s1(t.reload)} s, steps ${s1(t.steps)} s, total ${s1(t.total)} s`,
   ];
   if (r.arena) lines.push(`    arena ${r.arena.free} of ${r.arena.total} bytes free, largest block ${r.arena.largest}`);

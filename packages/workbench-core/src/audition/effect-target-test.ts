@@ -11,7 +11,7 @@ import {
   type ParameterKey,
 } from '@digi/dk-session';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
-import type { CheckTakes } from '../host/target-fixture.ts';
+import type { CheckTakes, TargetRunPublisher } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target.ts';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
@@ -28,7 +28,6 @@ import {
   type TestProjectPlan,
   type TestProjectReport,
 } from './test-project.ts';
-import type { TargetRunPublisher } from '../host/target-fixture.ts';
 import { shapeTargetReport } from './fixture-report.ts';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
 import { errorText } from '@digi/error-text';

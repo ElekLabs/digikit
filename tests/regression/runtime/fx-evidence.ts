@@ -1,12 +1,12 @@
 import path from 'node:path';
-import { readSettingsRecordIfPresent, settingsValue, type DkModule } from '@digi/dk-session';
+import { readSettingsRecordIfPresent, settingsValue, type DkModule, needPool, poolOf } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
 import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 import { record } from './artifacts.ts';
 import { dspBytes, FREE_PC, rows } from './dsp-state.ts';
 import { claimedUnits, type FxExpectations } from './dkm-parse.ts';
-import { drainInputs } from './fx-session.ts';
+import { drainInputs } from './input-drain.ts';
 import { bootInfo } from './guest-mailbox.ts';
 import { rpc } from './guest-access.ts';
 import { word } from '@digi/test-support';
@@ -17,7 +17,6 @@ import { moduleResultsNote } from './runtime-menu.ts';
 import { planSymbol, validateRuntimePlan, type RuntimePlan } from './runtime-plan.ts';
 import { serviceSymbol } from './service-symbols.ts';
 import { pollEmulated } from './waits.ts';
-import { needPool, poolOf } from '@digi/dk-session';
 
 /** The words the ColdFire writes into the gain row. */
 export function expectGainFields(row: number[], oracle: FxExpectations): void {

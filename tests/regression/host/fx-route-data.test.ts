@@ -239,7 +239,7 @@ describe('lockCheck refusals', () => {
     const all = { base: overlay, none: overlay, send: overlay, amount: overlay };
     expect(() => lockCheck(selectDevices()[0]!, card, all)).toThrow();
     expect(fs.readFileSync(card, 'latin1')).toBe('original');
-    expect(fs.readdirSync(dir).sort()).toEqual(['card.img', 'torn.bin']);
+    expect(fs.readdirSync(dir).toSorted()).toEqual(['card.img', 'torn.bin']);
   });
 
   test('a good check leaves the card bytes as they were', () => {
@@ -253,7 +253,7 @@ describe('lockCheck refusals', () => {
     fs.writeFileSync(overlay, encodeOverlay(new Map([[SLOT0 + 1, data]])));
     lockCheck(selectDevices()[0]!, card, { base: overlay, none: overlay, send: overlay, amount: overlay });
     expect(fs.readFileSync(card).equals(bytes)).toBe(true);
-    expect(fs.readdirSync(dir).sort()).toEqual(['card.img', 'o.bin']);
+    expect(fs.readdirSync(dir).toSorted()).toEqual(['card.img', 'o.bin']);
   });
 });
 

@@ -1,4 +1,4 @@
-use crate::{Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
+use crate::{Chord, Control, ControlEvent, EventFlags, KnobMotion, ListAction, TurnCurve};
 
 /// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
@@ -18,6 +18,20 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
+    /// YES and the level push act only on a list with rows.
+    pub const CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Up, EventFlags::DOWN, 0),
+        Chord::new(Control::Down, EventFlags::DOWN, 0),
+        Chord::new(Control::Left, EventFlags::DOWN, 0),
+        Chord::new(Control::Right, EventFlags::DOWN, 0),
+        Chord::new(Control::Yes, EventFlags::TAP, 0),
+        Chord::new(Control::LevelPush, EventFlags::TAP, 0),
+        Chord::new(Control::No, EventFlags::TAP, 0),
+        Chord::new(Control::EncoderClick(0), 0, 0),
+        Chord::new(Control::Level, 0, 0),
+    ];
+
     /// A cursor on row 0 of `count` rows with `visible` rows on screen. `sens` is the item sensitivity (16 in stock): FUNC + LEFT/RIGHT adjusts by half of it.
     pub fn new(count: usize, visible: usize, sens: i32, curve: TurnCurve) -> ListCursor {
         ListCursor {

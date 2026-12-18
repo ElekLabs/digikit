@@ -5,7 +5,9 @@
 #include <string.h>
 #include <dk/ui/components/param_row.h>
 #include <dk/ui/layout/align.h>
+#include <dk/ui/layout/browser_window.h>
 #include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/grid.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/layout/list_area.h>
 #include <dk/ui/layout/list_rows.h>
@@ -186,30 +188,56 @@ static void inset_and_place(void)
     is(&p, 40, 30, 0, 0);
 }
 
+/* the one grid rule over a shape that is not the knob page's: 13 x 13 cells at a pitch of 15 across and 16 down, 8 columns (the track toggle grid) */
+static void grid_cells(void)
+{
+    const dk_grid g = {8, 13, 13, 15, 16}, line = {0, 13, 13, 15, 16};
+    dk_sub_canvas c[17];
+    init_root();
+    dk_layout_grid(&root, &g, 17, c);
+    is(&c[0], 0, 0, 13, 13);
+    is(&c[7], 7 * 15, 0, 13, 13);
+    is(&c[8], 0, 16, 13, 13);
+    is(&c[10], 2 * 15, 16, 13, 13);
+    is(&c[16], 0, 2 * 16, 13, 13);
+    dk_layout_grid(&root, &line, 9, c);
+    is(&c[8], 8 * 15, 0, 13, 13); /* no columns: one row */
+    c[0] = dk_layout_grid_cell(&root, &g, 9);
+    is(&c[0], 15, 16, 13, 13);
+    sentinel(c, 1);
+    dk_layout_grid(&root, &g, 0, c);
+    untouched(&c[0]);
+    dk_layout_grid(NULL, &g, 3, c);
+    dk_layout_grid(&root, NULL, 3, c);
+    untouched(&c[0]);
+}
+
 static void stock_layouts(void)
 {
     dk_sub_canvas c[8], list, bar, title, body, hint;
     init_root();
-    dk_layout_knob_cells(&root, 3, c);
+    const dk_grid row = dk_knob_grid(0), page = dk_knob_grid(4);
+    dk_layout_grid(&root, &row, 3, c);
     is(&c[0], 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H);
     is(&c[1], DK_PARAM_CELL_PITCH, 0, 25, 25);
     is(&c[2], 2 * DK_PARAM_CELL_PITCH, 0, 25,
        25); /* partly outside the box: kept, cut when drawn */
-    dk_layout_knob_grid(&root, 4, 6, c);
+    dk_layout_grid(&root, &page, 6, c);
     is(&c[3], 3 * DK_PARAM_CELL_PITCH, 0, 25, 25);
     is(&c[4], 0, DK_PARAM_ROW_PITCH, 25, 25);
     is(&c[5], DK_PARAM_CELL_PITCH, DK_PARAM_ROW_PITCH, 25, 25);
     sentinel(c, 1);
-    dk_layout_knob_grid(&root, 4, 0, c);
+    dk_layout_grid(&root, &page, 0, c);
     untouched(&c[0]);
     /* cells far past the box are clamped like dk_sub_coord, not wrapped */
     {
         enum { N = 45000 };
         dk_sub_canvas *big = malloc(N * sizeof *big);
         assert(big);
-        dk_layout_knob_grid(&root, 1, N, big);
+        const dk_grid column = {1, 25, 25, 26, 27}, wide = {N, 25, 25, 26, 27};
+        dk_layout_grid(&root, &column, N, big);
         assert(big[N - 1].y == DK_SUB_COORD_LIMIT && big[N - 1].x == 0);
-        dk_layout_knob_grid(&root, N, N, big);
+        dk_layout_grid(&root, &wide, N, big);
         assert(big[N - 1].x == DK_SUB_COORD_LIMIT && big[N - 1].y == 0);
         free(big);
     }
@@ -272,7 +300,8 @@ static void drawing_clips(void)
     lit_is(33, 16, 4, 4);
     /* a knob cell partly off the box is cut by the box */
     init_root();
-    dk_layout_knob_cells(&root, 3, o);
+    const dk_grid row = dk_knob_grid(0);
+    dk_layout_grid(&root, &row, 3, o);
     o[1].canvas.fill_rect(&o[1].canvas, 0, 0, 24, 24, 1);
     o[2].canvas.fill_rect(&o[2].canvas, 0, 0, 24, 24, 1);
     for (int j = 0; j < H; j++)
@@ -302,13 +331,39 @@ static void counting(void)
     assert(cut.pixels == 19 && cut.chars == 0);
 }
 
+/* the browser window: the block never moves, so a side with no item is blank, and the stock box holds 2 rows above the block (the third is under the title) and 4 below */
+static void browser_window(void)
+{
+    dk_browser_window w;
+    assert(dk_layout_browser_above_fit(6, 6, 6) == 2 &&
+           dk_layout_browser_below_fit(35, 6, 56) == 4);
+    assert(dk_layout_browser_above_fit(6, 0, 6) == 0 &&
+           dk_layout_browser_below_fit(35, 0, 56) == 0);
+    w = dk_layout_browser_window(12, 4, 2, 4);
+    assert(w.cursor == 4 && w.above == 2 && w.below == 4);
+    w = dk_layout_browser_window(12, 0, 2, 4);
+    assert(w.cursor == 0 && w.above == 0 && w.below == 4);
+    w = dk_layout_browser_window(12, 11, 2, 4);
+    assert(w.cursor == 11 && w.above == 2 && w.below == 0);
+    w = dk_layout_browser_window(12, 99, 2, 4);
+    assert(w.cursor == 11 && w.below == 0);
+    w = dk_layout_browser_window(1, 0, 2, 4);
+    assert(w.cursor == 0 && w.above == 0 && w.below == 0);
+    w = dk_layout_browser_window(0, 3, 2, 4);
+    assert(w.above == 0 && w.below == 0);
+    w = dk_layout_browser_window(3, 1, 2, 4);
+    assert(w.above == 1 && w.below == 1);
+}
+
 int main(void)
 {
+    browser_window();
     counting();
     equal_split();
     empty_and_oversized();
     sized_split();
     inset_and_place();
+    grid_cells();
     stock_layouts();
     drawing_clips();
     return 0;

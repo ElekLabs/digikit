@@ -25,7 +25,7 @@ red lit only in the current image) appear beside it when the story differs from 
 
 ### Sections
 
-The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, empty until the demo fixtures give it flows). Nothing is listed by hand; `cli/components.mjs` derives them from the tree
+The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
 (and `tools/nx/check-stories.mjs` reads the same discovery):
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
@@ -44,6 +44,11 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
 `stories:check` is the `test-host` target of `@digi/dkstories`, so `mise run test:changed` and the gate run it when a story, an SDK header, the
 renderer, the design root or the machines canvas changes.
+
+## Manifest
+
+`mise run stories` and the checks read the renderer's own list; the SDK docs read the stories' facts as data: `node packages/dkstories/cli/stories.mjs manifest` (the `manifest` Nx target) writes `dist/stories/manifest.json` (`STORIES_MANIFEST` in
+`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices, and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
 
 ## Reference canvas
 
@@ -68,11 +73,11 @@ is a value or a text, never geometry (docs/design/design-system.md "Composition"
 - `<component>-showcase`: exactly one per component (each header of `widgets`, `components` and `layout`): the clean story, typical use, centred through the layout tier, nothing clipped. A layout showcase draws the boxes
   the functions produce as outlines with short labels (`sdk/stories/outline.h`), so the Layout section documents the tier. Every other story of the component is an edge case; it may offset a box explicitly to clip on
   purpose, and its caption says so.
-- The contract story is the one the device viewer draws: marked with the component's name as the third field (`"tune"`), exactly one per widget and component (a showcase may be the contract story, as `tune-showcase`). It stands in its own file, `sdk/stories/<tier>/<component>.contract.c` (list function `dk_stories_<tier>_<component>_contract`, added to `contracts.c`), and no other file holds a marked story: the ast-grep rules `stories-contract-in-contract-file` and `stories-contract-file-only-contracts` (`tools/lint/rules`, run by `lint`) fail a mark outside such a file and an unmarked story (`0`) inside one. A helper that the component's other stories share with its contract story is declared in `stories.h` and defined in the contract file (compiled once; the viewer has no other story file).
+- The contract story is the one the device viewer draws: marked with the component's name as the third field (`"tune"`), exactly one per widget and component (a showcase may be the contract story, as `tune-showcase`). It stands in its own file, `sdk/stories/<tier>/<component>.contract.c` (list function `dk_stories_<tier>_<component>_contract`, added to the tier's `contracts.c`), and no other file holds a marked story: the ast-grep rules `stories-contract-in-contract-file` and `stories-contract-file-only-contracts` (`tools/lint/rules`, run by `lint`) fail a mark outside such a file and an unmarked story (`0`) inside one. A helper that the component's other stories share with its contract story is declared in `stories.h` and defined in the contract file (compiled once; the viewer has no other story file).
 - Names are the header's base name with hyphens, then the state (letters, digits, '-').
 
 Then `mise run stories:update` and look at the new PNGs. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a
-glyph a story draws needs a row in the table of `dk_story_glyph` in `tests/fixtures/modules/design-stories/src/design_stories.c`, and a new contract file is listed in its `module.toml` (the viewer compiles the contract files, `run.c` and `contracts.c` only) and in `contracts.c`, any other new story file in `index.c`; `tools/nx/check-stories.mjs`
+glyph a story draws needs a row in the table of `dk_story_glyph_list` in the `section.c` of its section, and a new contract file is listed in the `module.toml` of its section (`tests/fixtures/modules/design-stories-<tier>`: the section compiles the tier's contract files, its `contracts.c`, `run.c` and `gather.c` only), its glyphs in that section's `section.c`, and in the tier's `contracts.c`, any other new story file in `index.c`; `tools/nx/check-stories.mjs`
 fails (the cross-file rules: one contract file and one contract story per component, the viewer's sources and the lists equal to the files, a glyph row that is missing or that no contract story draws) a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
 
 ### Guards
@@ -86,5 +91,5 @@ fails (the cross-file rules: one contract file and one contract story per compon
 
 ## On the device
 
-`tests/fixtures/modules/design-stories` (module `test/design-stories`) draws the same C sources on the real `dk_canvas` of a full-screen view, and its device test compares the screen with the goldens: exact outside
+`tests/fixtures/modules/design-stories-<section>` (modules `test/design-stories-widgets` and `test/design-stories-components`, one viewer source) draw the same C sources on the real `dk_canvas` of a full-screen view, and its device test compares the screen with the goldens: exact outside
 the text boxes, which differ in letter shapes (the device draws the firmware font). See its README. It is the on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12).

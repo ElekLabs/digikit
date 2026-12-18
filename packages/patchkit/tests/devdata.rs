@@ -388,7 +388,9 @@ fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
             .find(|p| {
                 p.extension().is_some_and(|x| x == "toml")
                     && std::fs::read_to_string(p).is_ok_and(|t| t.contains("dsp = \"peer\""))
-                    && !p.to_string_lossy().contains("leds")
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().contains("leds"))
             })
             .unwrap(),
     )

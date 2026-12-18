@@ -51,7 +51,7 @@ export class LogCursor {
   private async bootStart(): Promise<DkLogEvent | null> {
     const [, , events] = await this.page(0);
     const head = events[0];
-    return head !== undefined && head.seq === 1 && head.kind === LOG_KIND.BOOT_START ? head : null;
+    return head?.seq === 1 && head.kind === LOG_KIND.BOOT_START ? head : null;
   }
 
   /** Start after the newest event: older events are never returned. */

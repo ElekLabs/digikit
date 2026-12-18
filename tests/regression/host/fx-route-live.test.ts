@@ -80,8 +80,9 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     const artifacts = path.join(directory, 'artifacts');
     fs.mkdirSync(artifacts);
     const mktemp = fs.mkdtempSync.bind(fs);
-    vi.spyOn(fs, 'mkdtempSync').mockImplementation(((prefix: string) =>
-      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
+    vi.spyOn(fs, 'mkdtempSync').mockImplementation((prefix: string) =>
+      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix),
+    );
     const exists = fs.existsSync.bind(fs);
     vi.spyOn(fs, 'existsSync').mockImplementation((file) => String(file).endsWith('/plusdrive') || exists(file));
     const count = image === 'routes' ? 5 : plain ? 1 : 4;

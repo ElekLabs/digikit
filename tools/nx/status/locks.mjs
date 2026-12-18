@@ -16,7 +16,7 @@ export const readLocks = ({ io, dir, procs, now }) => {
         return [];
       }
     })
-    .sort((a, b) => b.ageS - a.ageS);
+    .toSorted((a, b) => b.ageS - a.ageS);
   const held = new Set(holders.flatMap((h) => subtree(procs, h.pid).map((p) => p.pid)));
   const waiting = procs
     .filter((p) => /tools\.devtools\.benchlock\b/.test(p.command) && !held.has(p.pid) && !/\bstatus\b/.test(p.command))

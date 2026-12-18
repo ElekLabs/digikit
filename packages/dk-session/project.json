@@ -9,6 +9,7 @@
         "hostTests",
         "{workspaceRoot}/vitest.host/dk-session.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/tests/fixtures/ping-vectors.json"
       ],
       "outputs": [],

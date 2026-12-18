@@ -24,14 +24,14 @@ test('the exit event is awaited: no backstop passes while the process runs, and 
 
 test('terminate sends TERM first and a process that exits on it is not killed', async () => {
   const child = node(`process.on('SIGTERM', () => process.exit(7)); console.log('up'); setInterval(() => {}, 1000)`);
-  await quick.waitLine(child, child.stdout!, /^up$/, 'the child');
+  await quick.waitLine(child, child.stdout, /^up$/, 'the child');
   const info = await quick.terminate(child);
   expect(info.code).toBe(7);
 });
 
 test('terminate escalates to KILL after the grace for a process that ignores TERM', async () => {
   const child = node(`process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)`);
-  await quick.waitLine(child, child.stdout!, /^up$/, 'the child');
+  await quick.waitLine(child, child.stdout, /^up$/, 'the child');
   const started = Date.now();
   let killed = false;
   const info = await quick.terminate(child, { onKill: () => (killed = true) });
@@ -42,7 +42,7 @@ test('terminate escalates to KILL after the grace for a process that ignores TER
 
 test('a polite request that is answered gets the grace to exit, then the KILL', async () => {
   const child = node(`process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)`);
-  await quick.waitLine(child, child.stdout!, /^up$/, 'the child');
+  await quick.waitLine(child, child.stdout, /^up$/, 'the child');
   const info = await quick.terminate(child, { request: async () => 'bye' });
   expect(info.signal).toBe('SIGKILL');
 });
@@ -59,9 +59,9 @@ test('waitFor ends on the probe, on the exit of the process, or on its kind of b
 
 test('waitLine resolves with the ready line and fails when the process exits first', async () => {
   const ready = node(`console.log('starting'); console.log('listening on 5173'); setInterval(() => {}, 1000)`);
-  expect(await quick.waitLine(ready, ready.stdout!, /listening/, 'vite')).toBe('listening on 5173');
+  expect(await quick.waitLine(ready, ready.stdout, /listening/, 'vite')).toBe('listening on 5173');
   const early = node(`console.log('boom')`);
-  await expect(quick.waitLine(early, early.stdout!, /listening/, 'vite')).rejects.toThrow(/before its ready line/);
+  await expect(quick.waitLine(early, early.stdout, /listening/, 'vite')).rejects.toThrow(/before its ready line/);
 });
 
 test('step names the work that hangs when the backstop passes', async () => {
@@ -70,7 +70,7 @@ test('step names the work that hangs when the backstop passes', async () => {
 
 test('a polite request that throws at once still arms the grace and the KILL, and leaves no timer behind', async () => {
   const child = node(`process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)`);
-  await quick.waitLine(child, child.stdout!, /^up$/, 'the child');
+  await quick.waitLine(child, child.stdout, /^up$/, 'the child');
   const info = await quick.terminate(child, {
     request: () => {
       throw new Error('socket already closed');

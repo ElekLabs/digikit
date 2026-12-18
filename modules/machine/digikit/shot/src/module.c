@@ -124,9 +124,9 @@ static void smp_pick(void *arg, int32_t index)
 }
 
 /* Click on SMP at D (release without a turn on the custom SHOT page): the runtime's page hook calls this in the UI task with the track of the page.
-   It opens the slot list over the page (sdk/src/sample/picker.c) with the current SMP value marked and the cursor on it. YES on a slot opens
-   the file browser for it; YES on a file loads it into that slot, sets SMP to the slot and returns to the page in one step
-   (docs/design/ui-rules.md); NO goes back one level. */
+   It opens the slot list over the page (sdk/src/sample/picker.c) with the current SMP value marked and the cursor on it. YES on a slot that
+   holds a sample selects it; YES on an empty slot opens the file browser for it and YES on a file loads it into that slot; either sets SMP to the slot and
+   returns to the page in one step (docs/design/ui-rules.md); RIGHT, REPLACE opens the browser for a slot in use; NO goes back one level. */
 static void shot_smp_click(void *arg, uint32_t track)
 {
     int32_t raw;

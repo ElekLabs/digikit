@@ -41,7 +41,7 @@ export const minutesByRule = (entries) => {
       by.set(rule, at);
     }
   }
-  return [...by.values()].sort((a, b) => b.taskMin - a.taskMin);
+  return [...by.values()].toSorted((a, b) => b.taskMin - a.taskMin);
 };
 
 /**
@@ -66,7 +66,7 @@ export const headline = (executed, replays, top = 10) => {
     hitRate: hits + device.length ? hits / (hits + device.length) : 0,
     failers: [...failed]
       .map(([id, n]) => ({ id, n }))
-      .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id))
+      .toSorted((a, b) => b.n - a.n || a.id.localeCompare(b.id))
       .slice(0, top),
   };
 };
@@ -98,7 +98,7 @@ export const gateRunDirs = (worktrees, since, fs = { readdirSync, realpathSync }
       if (at >= since) out.push({ dir: join(gate, name), at });
     }
   }
-  return out.sort((a, b) => a.at - b.at);
+  return out.toSorted((a, b) => a.at - b.at);
 };
 
 /** The selection record and task rows of a gate run dir; `record` is null for an older run, `rows` empty without an Nx profile. */

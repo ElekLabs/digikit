@@ -28,7 +28,7 @@ The cheapest next observation is on a good restart: does the bootstrap logo appe
 
 ## What this branch added
 
-- **Restart note** (f8758f4231): before every restart the core puts a `dk/restart` key (reason, boot record sequence, runtime version) into the record that the restart writes anyway; the next boot reads RCM.RSR and logs `RESTART_SETTLED` (kind 80): warn when the boot began with a power-on reset only, info after a software reset, info with outcome unknown otherwise. The emulator models RSR (0x08 cold start, 0x20 after a guest reset; db7590be95 also in the DSP-less path). Next time the log says whether the restart took effect, which splits cause 4 from the rest.
+- **Restart note** (f8758f4231): before every restart the core puts a `dk/restart` key (reason, boot record sequence, runtime version) into the record that the restart writes anyway; the next boot reads RCM.RSR and logs `RESTART_SETTLED` (kind 79): warn when the boot began with a power-on reset only, info after a software reset, info with outcome unknown otherwise. The emulator models RSR (0x08 cold start, 0x20 after a guest reset; db7590be95 also in the DSP-less path). Next time the log says whether the restart took effect, which splits cause 4 from the rest.
 - **A bounded card settle before the reset** (c9c34cc304): after the last write, tasks running and before the interrupt mask, up to 500 ms in 1 ms polls until the card is idle (no transfer in flight, DAT0 high in the eSDHC present-state register); it ends at once on an idle card and never fails. No CMD13 (it would race the firmware's driver). This answers cause 3 only.
 - `boot-restart.device.test.ts` now also runs on the Syntakt.
 

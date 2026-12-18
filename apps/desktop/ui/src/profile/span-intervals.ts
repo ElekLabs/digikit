@@ -32,7 +32,7 @@ interface Baseline {
 }
 
 function ownerLayout(snap: Snapshot, modules: ModuleRef[]): string {
-  const records = [...modules].sort((a, b) => a.index - b.index).map((m) => [m.index, m.name, m.kind]);
+  const records = [...modules].toSorted((a, b) => a.index - b.index).map((m) => [m.index, m.name, m.kind]);
   // A symbol becoming available changes the label, while the function address and owner identify the poll.
   const polls = snap.polls?.flatMap((p, i) => (p ? [[i, p.owner, p.fn]] : [])) ?? [];
   return JSON.stringify([snap.hz, records, polls]);

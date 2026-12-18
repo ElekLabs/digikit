@@ -35,7 +35,7 @@ test('stop ends every kept daemon of the target, whatever its key, and leaves th
     const quit: string[] = [];
     const io: KeptIo = { answers: async () => true, quit: async (d) => void quit.push(path.basename(d)) };
     const stopped = await stopKept(req, io, dir);
-    assert.deepEqual(quit.sort(), [
+    assert.deepEqual(quit.toSorted(), [
       'run-devreload-dn2-test_ui-demo-sharc-b11111111',
       'run-devreload-dn2-test_ui-demo-zero-b33333333',
     ]);

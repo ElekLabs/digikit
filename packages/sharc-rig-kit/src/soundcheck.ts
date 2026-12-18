@@ -630,7 +630,7 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       // the tone at `freq` keeps its level and phase over `windows` windows of `window_blocks` blocks spread over the run
       const n = num(c, 'windows', 8);
       const len = num(c, 'window_blocks', 400);
-      const y = signal(t, { ...c, blocks: undefined } as Check);
+      const y = signal(t, { ...c, blocks: undefined });
       const total = y.length / 32;
       const amps: number[] = [];
       const phases: number[] = [];
@@ -900,7 +900,7 @@ export async function runRigFile(module: string, file: string, o: RunOptions = {
           expected: { passed: true },
         });
         if (!isFx && c.poison !== false) {
-          const other = await runMachine(module, device as Device, c, dir, o, FILL_SEED);
+          const other = await runMachine(module, device, c, dir, o, FILL_SEED);
           const observed: Toml = {};
           if (o.onCase) detail.seededFillCounts = counts(other);
           add('initial state', stateDependence(t, other, o.onCase ? observed : undefined), {

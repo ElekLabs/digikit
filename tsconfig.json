@@ -22,6 +22,7 @@
     { "path": "./packages/wire" },
     { "path": "./packages/workbench-core" },
     { "path": "./sdk/tests/dsp" },
+    { "path": "./tsconfig.tools.json" },
     { "path": "./tests/module-pages" },
     { "path": "./tests/regression" }
   ]

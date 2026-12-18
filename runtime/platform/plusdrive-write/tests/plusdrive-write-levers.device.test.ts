@@ -46,7 +46,7 @@ pdwSuite('+Drive writes through core/plusdrive-write: the write levers (finding 
     expect(slow.extents.count, 'the same layout through the firmware close').toBe(fast.extents.count);
     expect(fast.extents.list, 'the same extents').toEqual(slow.extents.list);
     expect(fast.table, 'the RAM hash table after the rebuild').toEqual(slow.table);
-    expect([...fast.writes.keys()].sort((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].sort((x, y) => x - y));
+    expect([...fast.writes.keys()].toSorted((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].toSorted((x, y) => x - y));
     for (const [sector, data] of fast.writes) expect(data, `sector 0x${sector.toString(16)}`).toBe(slow.writes.get(sector));
     await rig.session.expectNoFault('fragmented close hash');
   }, 3_600_000);
@@ -99,7 +99,7 @@ pdwSuite('+Drive writes through core/plusdrive-write: the write levers (finding 
     const fast = await uploadShapes(0, 'pdl-fast');
     const slow = await uploadShapes(0x80, 'pdl-slow');
     expect(fast.table, 'the RAM hash table after the rebuild').toEqual(slow.table);
-    expect([...fast.writes.keys()].sort((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].sort((x, y) => x - y));
+    expect([...fast.writes.keys()].toSorted((x, y) => x - y), 'the same sectors were written').toEqual([...slow.writes.keys()].toSorted((x, y) => x - y));
     for (const [sector, data] of fast.writes) expect(data, `sector 0x${sector.toString(16)}`).toBe(slow.writes.get(sector));
     expect(staged(fast.files), 'nothing is left in the staging folder').toEqual([]);
     await rig.session.expectNoFault('write levers');

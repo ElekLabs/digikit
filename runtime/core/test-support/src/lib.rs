@@ -173,6 +173,8 @@ pub struct FakeCore {
     pub running: Cell<u8>,
     /// The selection index of the module being loaded (`CoreApi::boot_index`).
     pub boot_index: Cell<u32>,
+    /// The range `[first, end)` that reads (`rd`, `rd8`, `rd16`) are allowed in, set with `forbid_reads_outside`; a read of a byte outside it panics. `None` (the default): any read.
+    read_range: Cell<Option<(u32, u32)>>,
     /// What `CoreApi::live_op` answers (0: no reload runs).
     pub live_op: Cell<u32>,
     /// The `KEYS` items `CoreApi::header_items` hands out: (selection index, service, kind, keys), one group each. Set with `set_keys`; no entry: none.
@@ -239,6 +241,37 @@ pub struct FakeCore {
 const ROWS_INFO_WORDS: usize = 256;
 
 impl FakeCore {
+    /// From now on a read of a byte outside `[first, first + len)` fails the test: a service that is given a damaged module must refuse it without reading past the module's image.
+    pub fn forbid_reads_outside(&self, first: u32, len: u32) {
+        self.read_range
+            .set(Some((first, first.saturating_add(len))));
+    }
+
+    /// The word at the even address `a` in the memory map, unchecked.
+    fn word_at(&self, a: u32) -> u32 {
+        let mem = self.mem.borrow();
+        if let Some(w) = mem.get(&a) {
+            return *w;
+        }
+        if a & 3 == 2 {
+            // a word that is only 2-byte aligned (the ColdFire target allows it): the low half of one aligned word and the high half of the next
+            let hi = mem.get(&(a - 2)).copied().unwrap_or(0);
+            let lo = mem.get(&(a + 2)).copied().unwrap_or(0);
+            return (hi << 16) | (lo >> 16);
+        }
+        0
+    }
+
+    /// Panics when a read of `len` bytes at `a` leaves the range `forbid_reads_outside` set.
+    fn check_read(&self, a: u32, len: u32) {
+        if let Some((first, end)) = self.read_range.get() {
+            assert!(
+                a >= first && u64::from(a) + u64::from(len) <= u64::from(end),
+                "a read of {len} byte(s) at {a:#x} is outside the allowed range {first:#x}..{end:#x}"
+            );
+        }
+    }
+
     /// A file with the name `id` is loaded into record `owner - 1`, as the loader does: the record's load generation changes, so a callback captured from an earlier file is stale.
     pub fn load_module(&self, owner: u8, id: &[u8]) {
         let at = usize::from(owner) - 1;
@@ -367,6 +400,7 @@ impl FakeCore {
             source: Cell::new(0),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
+            read_range: Cell::new(None),
             live_op: Cell::new(0),
             keys: RefCell::new(Vec::new()),
             header_items: RefCell::new(Vec::new()),
@@ -531,7 +565,10 @@ impl FakeCore {
 
 impl dkrt_abi::mem::FwMem for FakeCore {
     unsafe fn rd(&self, a: u32) -> u32 {
-        self.mem.borrow().get(&a).copied().unwrap_or(0)
+        // the target reads a word at an even address only; an odd one is a bug of the caller, not a zero
+        assert!(a & 1 == 0, "a word read at the odd address {a:#x}");
+        self.check_read(a, 4);
+        self.word_at(a)
     }
     unsafe fn wr(&self, a: u32, v: u32) {
         self.mem.borrow_mut().insert(a, v);
@@ -539,13 +576,15 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
     /// The memory is a map of big-endian words by aligned address: a byte is part of the word at `a & !3`.
     unsafe fn rd8(&self, a: u32) -> u32 {
-        (self.rd(a & !3) >> (8 * (3 - (a & 3)))) & 0xff
+        self.check_read(a, 1);
+        (self.word_at(a & !3) >> (8 * (3 - (a & 3)))) & 0xff
     }
     unsafe fn wr8(&self, a: u32, v: u32) {
         self.put_byte(a, v);
         self.rec(ServiceCall::Wr8(a, v as u8));
     }
     unsafe fn rd16(&self, a: u32) -> i32 {
+        self.check_read(a, 2);
         ((((self.rd8(a) << 8) | self.rd8(a + 1)) as u16) as i16) as i32
     }
     unsafe fn wr16(&self, a: u32, v: i32) {

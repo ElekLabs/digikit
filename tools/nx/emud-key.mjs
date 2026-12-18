@@ -14,7 +14,7 @@
 // `guest-key` is the key of a device test that does not run patchkit: the files of digi-engine only, without the files of the other devices, plus the RPC
 // SCHEMA_VERSION and the SNAPSHOT_FORMAT, with everything of the build except the PGO profile, its flags (`withoutPgo`) and the scripts that only make profiles; `verify_build daemons` writes it to dist/bytes/daemon-test-<device>.key and daemon-guest-<device>.key.
 // `audit` reads the dependency file cargo wrote (`digi-emud.d`) and reports what the key does not cover. Files under the cargo target directory (build-script
-// OUT_DIR files, the binary) are build outputs and allowed. Registry crates are not listed by cargo; Cargo.lock (in SOURCE_GLOBS) covers them. With --daemon it
+// OUT_DIR files, the binary) are build outputs and allowed. Registry crates are not listed by cargo; the Cargo.lock slice (`LOCK_SLICE`) covers them. With --daemon it
 // also reports the files of the control crate that the engine build read, and the workspace crates of the daemon's closure that SOURCE_GLOBS does not name
 // (or names without the daemon linking them): the list is fixed here, because a derivation from `cargo metadata` would hash other files than it always has.
 //
@@ -25,6 +25,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFil
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
+import { sliceOfPackages } from './cargo-lock-slice.mjs';
 import { isTestSource } from './test-source.mjs';
 import { TOOLCHAIN, TRIPLE } from './rust-env.mjs';
 import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
@@ -32,6 +33,9 @@ import { pythonJson, sha256Text } from '../devtools/pgo/python-json.mjs';
 import { useFlags } from '../devtools/pgo/profile-flags.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** The flag that holds the slice of Cargo.lock and of the root manifest: of the daemon (`digi-control`) in a build key, of the engine in a guest key. */
+const LOCK_SLICE = 'cargo-lock-slice';
 
 // The concept crates of packages/patchkit that the daemon links (through digi-engine). The generator, wasm and CLI crates are not in the list:
 // an edit of them selects no device test and moves no daemon key.
@@ -47,9 +51,8 @@ const PATCHKIT_DAEMON_CRATES = [
 const PATCHKIT_CRATES = [...PATCHKIT_DAEMON_CRATES, 'patchkit-gen', 'patchkit-wasm', 'patchkit'];
 
 // git pathspecs (glob magic) of the repository files cargo reads for digi-emud with sharc,play.
+// Cargo.toml and Cargo.lock are not in the list: the key holds their slice for the crates it builds (`LOCK_SLICE`, tools/nx/cargo-lock-slice.mjs).
 export const SOURCE_GLOBS = [
-  'Cargo.toml',
-  'Cargo.lock',
   'rust-toolchain',
   'rust-toolchain.toml',
   '.cargo/**',
@@ -130,6 +133,8 @@ const NODSP_FEATURES = 'cf-profile';
 const BIN = 'digi-emud';
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
+/** The Cargo package of the daemon, from its manifest. */
+const controlPackage = (root) => parse(readFileSync(join(root, MANIFEST), 'utf8')).package.name;
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
 const TEST_KEY_EXCLUDED = [...PATCHKIT_CRATES.map((c) => `packages/${c}/`), 'out/'];
 // `keep` value: leave no device's files out (the no-DSP daemon serves devices without a cell).
@@ -161,7 +166,7 @@ export const repoFiles = (root = ROOT, globs = [...SOURCE_GLOBS, ...RECIPE_FILES
   if (done.status !== 0) throw new Error(`git ls-files failed: ${done.stderr}`);
   return [...new Set(done.stdout.split('\0'))]
     .filter((n) => n && !isNotBuildInput(n) && isFile(join(root, n)))
-    .sort(cmp);
+    .toSorted(cmp);
 };
 
 const isFile = (path) => {
@@ -191,7 +196,7 @@ export const treeFiles = (folder) => {
 };
 
 export const hashed = (entries) =>
-  entries.map(([name, path]) => [name, sha256File(path)]).sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
+  entries.map(([name, path]) => [name, sha256File(path)]).toSorted((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
 export const genRecord = (gen) =>
   Object.fromEntries(Object.entries(gen).map(([label, folder]) => [label, hashed(Object.entries(treeFiles(folder)))]));
 
@@ -282,7 +287,7 @@ const crateDirs = ({ packages }, nodes, root) => {
       const rel = relative(base, dir);
       return rel && !rel.startsWith('..') ? [`${rel.split(sep).join('/')}/`] : [];
     })
-    .sort(cmp);
+    .toSorted(cmp);
 };
 
 /** The workspace crates reached only through the patchkit crates (reachable from the daemon crate with them, not without them). */
@@ -360,7 +365,7 @@ export const cargoClosure = (root = ROOT, features = FEATURES) =>
         .filter(Boolean),
     ),
   ]
-    .sort(cmp)
+    .toSorted(cmp)
     .join('\n');
 
 /** Repository file prefixes of the device files of devices without an acceptance cell: the daemon embeds them (device-profile build.rs) but no test of a
@@ -368,7 +373,7 @@ export const cargoClosure = (root = ROOT, features = FEATURES) =>
 export const nonCellDevicePrefixes = (root = ROOT, keep = null) =>
   (existsSync(join(root, 'devices')) ? readdirSync(join(root, 'devices')) : [])
     .filter((f) => f.endsWith('.toml'))
-    .sort(cmp)
+    .toSorted(cmp)
     .flatMap((file) => {
       const t = parse(readFileSync(join(root, 'devices', file), 'utf8'));
       const short = t.device?.short;
@@ -392,13 +397,15 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
       files: names
         .filter((n) => !excluded.some((p) => n.startsWith(p)) && !isTestSource(n))
         .map((n) => [n, sha256File(join(root, n))])
-        .sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
+        .toSorted((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1])),
       closure,
       gen: genRecord(inputs.gen),
       // Everything the build had except the PGO profile and its flags (`withoutPgo`), and except the scripts that only make profiles.
       recipe: hashed(repoFiles(root, GUEST_RECIPE_FILES).map((n) => [n, join(root, n)])),
       rustc: bare.rustc,
-      flags: bare.flags,
+      // the guest is the engine: the lock slice of the build key (the daemon's) narrows to the engine's closure
+      flags:
+        LOCK_SLICE in bare.flags ? { ...bare.flags, [LOCK_SLICE]: sliceOfPackages([ENGINE_CRATE], root) } : bare.flags,
       ...extra,
     }),
   );
@@ -504,7 +511,7 @@ export const repoFilesOfDepfile = (depfileText, root, targetDir) => {
         .filter((p) => !below(p, out) && below(p, base) && p !== base && isFile(p))
         .map((p) => relative(base, p).split(sep).join('/')),
     ),
-  ].sort(cmp);
+  ].toSorted(cmp);
 };
 
 /** The depfile entries that the key does not cover and that are no build output (empty: complete). */
@@ -530,7 +537,7 @@ export const audit = (inputs, depfileText, targetDir, root = ROOT) => {
     if (below(path, out) || leftOut(path)) continue;
     if (isDir(path)) {
       // A build script's rerun-if-changed on a directory: every file below it is an input.
-      for (const n of readdirSync(path, { recursive: true }).sort(cmp)) {
+      for (const n of readdirSync(path, { recursive: true }).toSorted(cmp)) {
         const f = join(path, n);
         if (isFile(f) && !covered.has(resolved(f)) && !leftOut(resolved(f))) missing.push(f);
       }
@@ -555,7 +562,7 @@ export const engineDepfile = (targetDir) => {
         .filter((n) => /^digi_engine-.*\.d$/.test(n))
         .map((n) => join(f, n)),
     )
-    .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
+    .toSorted((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs);
   if (!found.length) throw new Error(`no digi_engine dependency file below ${targetDir}`);
   return found.at(-1);
 };
@@ -580,7 +587,7 @@ export const nodspFlags = () => ({
 
 export const nodspKey = (depfile, targetDir, root = ROOT) => {
   const names = repoFilesOfDepfile(readFileSync(depfile, 'utf8'), root, targetDir);
-  const flags = nodspFlags();
+  const flags = { ...nodspFlags(), [LOCK_SLICE]: sliceOfPackages([controlPackage(root)], root) };
   const base = { gen: {}, profdata: null, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
   const bad = engineAudit(repoFilesOfDepfile(readFileSync(engineDepfile(targetDir), 'utf8'), root, targetDir));
   if (bad.length)
@@ -610,6 +617,7 @@ export const daemonSpec = (device, { env = process.env, pgo = PgoWorkspace.forHo
     locked: '1',
     bin: BIN,
     toolchain: TOOLCHAIN,
+    [LOCK_SLICE]: sliceOfPackages([controlPackage(root)], root),
     SHARC_REGIONBENCH_SOL: env.SHARC_REGIONBENCH_SOL ?? '',
   };
   const files = env.SHARC_REGIONBENCH_SOL ? { 'env:SHARC_REGIONBENCH_SOL': env.SHARC_REGIONBENCH_SOL } : {};

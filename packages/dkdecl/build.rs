@@ -4,7 +4,7 @@
 use std::fmt::Write;
 use std::path::PathBuf;
 
-fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
+fn walk(dir: &std::path::Path, rel: &str, exts: &[&str], out: &mut Vec<(String, PathBuf)>) {
     println!("cargo:rerun-if-changed={}", dir.display());
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -15,8 +15,8 @@ fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
         };
         let p = e.path();
         if p.is_dir() {
-            walk(&p, &rel, out);
-        } else if name.ends_with(".toml") {
+            walk(&p, &rel, exts, out);
+        } else if exts.iter().any(|e| name.ends_with(e)) {
             println!("cargo:rerun-if-changed={}", p.display());
             out.push((rel, p));
         }
@@ -24,19 +24,25 @@ fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../sdk/decl");
-    let mut files = vec![];
-    walk(&dir, "", &mut files);
-    files.sort();
-    let mut s = String::from("const EMBEDDED: &[(&str, &str)] = &[\n");
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../sdk");
+    let mut s = String::new();
     // The text itself goes into the generated source: an include path, absolute or built from
     // CARGO_MANIFEST_DIR, would make the crate's cache key differ per worktree.
-    for (rel, p) in &files {
-        let text =
-            std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-        let _ = writeln!(s, "    ({rel:?}, {text:?}),");
+    for (name, dir, exts) in [
+        ("EMBEDDED", "decl", &[".toml"][..]),
+        ("EMBEDDED_PROTO", "proto", &[".proto", ".baseline"][..]),
+    ] {
+        let mut files = vec![];
+        walk(&root.join(dir), "", exts, &mut files);
+        files.sort();
+        let _ = writeln!(s, "const {name}: &[(&str, &str)] = &[");
+        for (rel, p) in &files {
+            let text =
+                std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+            let _ = writeln!(s, "    ({rel:?}, {text:?}),");
+        }
+        s.push_str("];\n");
     }
-    s.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("sdk_decl_files.rs");
     std::fs::write(out, s).unwrap();
 }

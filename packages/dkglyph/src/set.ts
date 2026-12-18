@@ -46,7 +46,7 @@ const SUFFIX = '.glyph.mjs';
 
 export function glyphFiles(source: FileSource, dir: string, rel = ''): string[] {
   const out: string[] = [];
-  for (const e of (source.entries(join(dir, rel)) ?? []).sort((a, b) =>
+  for (const e of (source.entries(join(dir, rel)) ?? []).toSorted((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   )) {
     const r = rel ? `${rel}/${e.name}` : e.name;

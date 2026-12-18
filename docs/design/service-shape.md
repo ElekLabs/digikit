@@ -256,7 +256,7 @@ What it leaves open: `PassCounters::pass` returns 0 when the port lacks the valu
 - "The device cannot do this" is a capability in device data (`[capabilities]`), not an absent function. `devdata.rs` `validate` cross-checks capabilities with tables already (`dsp = "peer"` needs `[container] cf2`).
 - The facet returns a typed `Unsupported` for it: `Err(Unsupported::Feature(Cap))` in Rust, one documented SDK status at the C boundary (R4). Never a neutral value, never an `Option` that means nothing.
 - A module that needs a capability is checked per (module, device) at build. One checker takes the module's declared needs (capabilities and imports) and each device's profile and port, and refuses the pair with a message naming both. It generalises `needs_device`, `needed_when`, a service's `[targets]`, and "a module id in a patch set that the library lacks is an error". A `[[fx]]` content module on st fails only at load today; under this rule the packer refuses it.
-- If an unsupported path is reached at run time anyway (an old module on a new image), it logs an error-level event naming the facet and capability (a `sdk/decl/log.toml` record) and shows a visible indication. It never succeeds silently.
+- If an unsupported path is reached at run time anyway (an old module on a new image), it logs an error-level event naming the facet and capability (a `sdk/proto/dk/log` kind) and shows a visible indication. It never succeeds silently.
 - **`call_if_bound` goes.** An anchor a facet or seam needs is required for that device's build: a port that lacks it fails `patchkit gen` or the service bind, naming anchor and device. Optional anchors stay only for features that are themselves optional and declared in the module, as `cf.lfo.hook.wave_name3` is (`services/lfo/dks/src/lib.rs:13-24`).
 - Unknown device ids: the profile lookup returns a `Result` and the caller fails at start.
 
@@ -723,7 +723,7 @@ What exists [today]:
 - Three ways to declare content:
   - **Builder calls** in `init`: `dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param` (`sdk/templates/machine/src/module.c:9-11`). A refused call returns a placeholder and the first error is kept (`services/rows/src/builder.rs:51,59-78`).
   - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/gen/records.h:35-38`).
-  - **Const tables** read from the header: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
+  - **Const tables** read through the module's exports: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
 - One callback shape: `void (*)(void *arg, uint32_t index)` (`runtime/core/abi/src/core_api.rs:19`), fired by the core only.
 - Imports carry a context (`context="init"`) and a `since` version (`sdk/decl/imports/sequencer.toml`).
 - Templates per kind: `sdk/templates/{machine,fx,lfo-shape,tool}`.

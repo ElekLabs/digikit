@@ -37,6 +37,14 @@ it('draws the waveform and its marks inside the box', () => {
   runHostC('sdk/tests/ui/waveform.c');
 }, 40_000);
 
+it('scrolls a long text one character a step, pauses and turns at each end, and draws from its offset', () => {
+  runHostC('sdk/tests/ui/scroll_text.c');
+}, 40_000);
+
+it('splits a row into fixed and flex columns and draws their texts aligned, the flex one cut', () => {
+  runHostC('sdk/tests/ui/column_row.c');
+}, 40_000);
+
 it('reads and writes big-endian 32-bit fields', () => {
   runHostC('sdk/tests/core/bytes.c');
 }, 40_000);

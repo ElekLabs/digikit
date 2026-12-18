@@ -95,7 +95,7 @@ async function usbFastFailure(s: Pick<DkSession, 'info' | 'loadFailures'>): Prom
   }
 }
 
-const NOT_LOADED = /did not take the nonce/;
+const NOT_LOADED = 'did not take the nonce';
 
 async function close(choice: BulkChoice | undefined) {
   try {
@@ -243,7 +243,9 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
         checkGeneration(cache.generation);
       }
       cache.reason =
-        choiceNote && !NOT_LOADED.test(choiceNote) ? choiceNote.replace(/^USB bulk link not used: /, '') : undefined;
+        choiceNote && !choiceNote.includes(NOT_LOADED)
+          ? choiceNote.replace(/^USB bulk link not used: /, '')
+          : undefined;
       cache.needsAccess = !!env?.requestAccess && !cache.bulk && listed === 0 && !choiceNote;
       cache.wrongMode =
         !cache.bulk && binding.target.kind === 'midi' ? await checked(() => s.usbFastWrongMode()) : false;

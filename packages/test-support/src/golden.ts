@@ -12,7 +12,7 @@ export function golden(file: string, name: string, value: unknown): void {
   }
   if (process.env.UPDATE_GOLDENS === '1') {
     doc[name] = value;
-    const sorted = Object.fromEntries(Object.entries(doc).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const sorted = Object.fromEntries(Object.entries(doc).toSorted(([a], [b]) => (a < b ? -1 : 1)));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${JSON.stringify(sorted, null, 2)}\n`);
     return;

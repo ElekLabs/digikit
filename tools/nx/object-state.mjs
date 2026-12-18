@@ -28,7 +28,7 @@ export const objectState = (root) => {
 
 /** The files whose state differs between two states (changed, new or removed), sorted. */
 export const changedObjects = (before, after) =>
-  [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f)).sort();
+  [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f)).toSorted();
 
 /** The failure text for changed objects, or '' when none changed. */
 export const objectChangeMessage = (changed) =>

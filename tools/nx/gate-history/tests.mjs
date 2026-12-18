@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
-const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const median = (values) => [...values].toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
 // A record of one test; the other types are per-file records (DSP use outside a test, hook failures).
 const isTest = (r) => r.type !== 'unattributed' && r.type !== 'suite-error';
 const keyOf = (r) => `${r.file}\0${r.name}`;
@@ -49,7 +49,7 @@ export const slowestTests = (records, top = 10) =>
       medianMs: median(rs.map((r) => r.durationMs)),
       runs: new Set(rs.map((r) => r.run)).size,
     }))
-    .sort((a, b) => b.medianMs - a.medianMs)
+    .toSorted((a, b) => b.medianMs - a.medianMs)
     .slice(0, top);
 
 // Tests that both passed and failed on the same commit and the same tree (clean, or the same dirty-tree hash), in
@@ -71,7 +71,7 @@ export const flakyTests = (records) =>
       failed: rs.filter((r) => r.state === 'failed').length,
     }))
     .filter((t) => t.passed > 0 && t.failed > 0)
-    .sort((a, b) => b.failed - a.failed);
+    .toSorted((a, b) => b.failed - a.failed);
 
 // Files whose last `lastRuns` runs all declared sharc and recorded no DSP call in any test: [{ file, runs, tests }].
 // These are candidates to read, not proof: the reporter sees only DSP calls, so a test that observes the DSP through
@@ -108,7 +108,7 @@ export const unusedDsp = (records, lastRuns = 3) => {
     if (all.some((r) => r.type === 'unattributed' && r.dsp?.used && runs.includes(r.run))) continue;
     if (recent.every((r) => !r.dsp?.used)) out.push({ file, runs: runs.length, tests: recent.length });
   }
-  return out.sort((a, b) => b.tests - a.tests);
+  return out.toSorted((a, b) => b.tests - a.tests);
 };
 
 // Files that declared sharc, show no DSP use in any test of the last `lastRuns` runs, but did use it outside a test:

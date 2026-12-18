@@ -1,7 +1,8 @@
-import { encoder, renderShots, readTopMenuItems, viewClassOf, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorSetHas, encoder, hasPeerAudio, renderShots, readTopMenuItems, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { withViewObserver } from '@digi/dk-session';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
@@ -25,15 +26,17 @@ runtimeTests(
   'SDK UI without DSP',
   async (rt) => {
     const { session, dk } = rt;
-    const device = session.options.device as Device;
+    const device = session.options.device;
     const artifacts = liveArtifacts(session, 'sdk-ui-zero');
     await installModules(
       dk,
       [DEBUG_MODULE, 'test/ui-demo'].map((id) => ({ id, artifact: moduleArtifact(device, id) })),
       { device, session },
     );
-    expect((await session.status()).dsp).toBe('zero');
-    expect((await session.status()).audio).toBeNull();
+    // the peer-audio device runs its peer CPU (and its audio engine) in every session; no DSP code is loaded either way
+    const peer = hasPeerAudio(device);
+    expect((await session.status()).dsp).toBe(peer ? 'peer' : 'zero');
+    if (!peer) expect((await session.status()).audio).toBeNull();
     const state = async (): Promise<Demo> => {
       const reply = await dk.request(REPORT);
       expect(reply.status, 'the module registered its command in init').toBe(0);
@@ -200,9 +203,9 @@ runtimeTests(
       });
     });
     await session.expectNoFault('SDK row/list/dialog/toast interactions without DSP');
-    expect((await session.status()).audio).toBeNull();
+    if (!peer) expect((await session.status()).audio).toBeNull();
     // the frames as PNG for a look (copied to DIGIKIT_SHOTS when set)
     renderShots(artifacts);
   },
-  { dsp: 'zero' },
+  { dsp: 'zero', devices: devicesOf((device) => emulatorSetHas(device, 'core/ui')) },
 );

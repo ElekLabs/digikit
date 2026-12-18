@@ -1,12 +1,11 @@
 // Compile on install: the library lists source modules (an imported package or a repository folder) from their manifests; the ones the user ticked are
 // compiled for the connected device when they are installed, and only those. A module that does not compile is told in the Log (`compile-failed`, with the
 // compiler's log) and left out; the others go on.
-import { libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
+import { libraryModule, type LibraryModule, type TransferEvent } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { CompileError } from '../library/module-compiler.ts';
 import type { LibraryFile } from './env.ts';
-import type { TransferEvent } from '../modules/dktransfer.ts';
 
 export interface CompiledSelection {
   /** The library with each ticked source module replaced by its `.dkm` (one that failed stays as its uncompiled row). */

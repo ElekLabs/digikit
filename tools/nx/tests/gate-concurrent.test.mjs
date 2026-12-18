@@ -26,7 +26,7 @@ describe('spawnTagged', () => {
       ),
     );
     expect(status).toBe(0);
-    expect(out.split('\n').filter(Boolean).sort()).toEqual(['[device] a', '[device] b', '[device] c']);
+    expect(out.split('\n').filter(Boolean).toSorted()).toEqual(['[device] a', '[device] b', '[device] c']);
   });
   it('gives the exit status of a failing command', async () => {
     const { status } = await capture(() => spawnTagged('node', ['-e', 'process.exit(3)'], process.env, 'host'));

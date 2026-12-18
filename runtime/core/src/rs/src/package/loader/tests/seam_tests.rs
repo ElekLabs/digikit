@@ -583,7 +583,11 @@ impl<const T: u32, C: dkrt_abi::core_api::CoreApi> Provider<C> for Tag<T> {
         slot.write(Tag);
         Ok(())
     }
-    fn attach(&mut self, c: &C, _: &Consumer<'_>) -> Result<(), i32> {
+    fn attach(&mut self, c: &C, consumer: &Consumer<'_>) -> Result<(), i32> {
+        IMAGE_SEEN
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(consumer.image());
         WALKED
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -620,6 +624,8 @@ impl<const T: u32, C: dkrt_abi::core_api::CoreApi> Records<C> for Tag<T> {
 }
 /// The selection index a `Tag` row read in each of its `attach` and `detach` calls.
 static BOOT_SEEN: std::sync::Mutex<Vec<(&str, u32)>> = std::sync::Mutex::new(Vec::new());
+/// The image range each `Tag` row's `attach` was given.
+static IMAGE_SEEN: std::sync::Mutex<Vec<core::ops::Range<u32>>> = std::sync::Mutex::new(Vec::new());
 static WALKED: std::sync::Mutex<Vec<(u32, u32)>> = std::sync::Mutex::new(Vec::new());
 fn odd() -> crate::package::provider_rows::RowSource<'static> {
     Fixture::of::<Tag<1>>("odd")
@@ -658,10 +664,20 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
         );
         let block = registry_block(&[4, 3]);
         set_reg(3, block.as_ptr(), block.len() as u32);
+        // the module's extent: 32 bytes of image and 16 of bss (`Module::size`, `load.rs`)
+        let m = records::test_module(3);
+        m.base = 0x4000_0000;
+        m.size = 48;
         let idx = || crate::package::boot_idx::get();
         crate::package::boot_idx::set(u32::MAX);
         BOOT_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
         host.attach(id(3), &[id(odd), id(even)]).unwrap();
+        assert_eq!(
+            *IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
+            [0x4000_0000..0x4000_0030, 0x4000_0000..0x4000_0030],
+            "attach gives each service the extent of the module's image and bss"
+        );
         assert_eq!(
             *BOOT_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
             [("apply", 3), ("apply", 3)],
@@ -675,6 +691,16 @@ fn the_rows_read_the_consumers_record_as_the_boot_index_in_apply_and_remove_duri
             "remove reads the consumer's record"
         );
         assert_eq!(idx(), u32::MAX, "the index is as it was");
+        // a module without records gives the services the same extent
+        set_reg(3, core::ptr::null(), 0);
+        IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        host.attach(id(3), &[id(odd), id(even)]).unwrap();
+        assert_eq!(
+            *IMAGE_SEEN.lock().unwrap_or_else(|e| e.into_inner()),
+            [0x4000_0000..0x4000_0030, 0x4000_0000..0x4000_0030],
+            "a module without records gives each service the extent of its image and bss"
+        );
+        host.detach(id(3), &[id(odd), id(even)]);
         crate::package::provider_rows::remove(odd);
         crate::package::provider_rows::remove(even);
         crate::package::provider_rows::add(
@@ -713,7 +739,14 @@ fn attach_walks_every_apply_then_the_records_in_file_order_across_the_services_a
         // the walk over the whole table of services (the rows loaded from the files)
         let table = crate::package::handlers::services();
         assert_eq!(
-            crate::package::registry::apply_with(table, 4, block.as_ptr(), block.len() as u32, 0),
+            crate::package::registry::apply_with(
+                table,
+                4,
+                block.as_ptr(),
+                block.len() as u32,
+                0,
+                0
+            ),
             OK
         );
         let all = walked();

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { freeClock, pollUntil, readViewStack, viewStackFacts, waitClock, type Device } from '@digi/test-support';
+import { freeClock, pollUntil, readViewStack, viewStackFacts, waitClock } from '@digi/test-support';
 import { emulatorRead, type Session } from '@digi/test-support/device';
 import { withSession } from '../device/session-handle.ts';
 
@@ -134,7 +134,7 @@ describe.each([
   // firmware; the end of the save is the firmware's own view change (its dialog closes), as no runtime is loaded to log PROJECT_SAVED.
   test('the gate does not sleep while a project save runs, and sleeps after it', async () => {
     const { session } = h;
-    const facts = viewStackFacts(device as Device);
+    const facts = viewStackFacts(device);
     const read = emulatorRead(session);
     const stack = async () =>
       (facts ? await readViewStack(read, facts) : []).map((v) => `${v.view}:${v.vptr}`).join(',');

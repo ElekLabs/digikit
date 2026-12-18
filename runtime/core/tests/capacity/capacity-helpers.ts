@@ -44,7 +44,7 @@ function rangesOk(ranges: [number, number][], lo: number, hi: number): boolean {
   const rs = ranges
     .filter(([, len]) => len)
     .map(([off, len]) => [off, off + len] as const)
-    .sort((a, b) => a[0] - b[0]);
+    .toSorted((a, b) => a[0] - b[0]);
   return rs.every(([a, b]) => lo <= a && b <= hi) && rs.every((r, i) => i === rs.length - 1 || r[1] <= rs[i + 1]![0]);
 }
 

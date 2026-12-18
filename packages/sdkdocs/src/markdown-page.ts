@@ -9,6 +9,8 @@ import { printMarkdown } from './markdown-text.ts';
 import { sectionsOf, titleOf } from './page-layout.ts';
 import { folderOf, folderLabel } from './page-folder.ts';
 import { pagePath } from './page-path.ts';
+import type { StoryEntry } from './story-manifest.ts';
+import type { StoryImages } from './story-images.ts';
 import type { SymbolIndex } from './symbol-index.ts';
 
 export { pagePath };
@@ -24,6 +26,31 @@ const item = (children: PhrasingContent[]): ListItem => ({
 const list = (items: ListItem[]): RootContent => ({ type: 'list', ordered: false, spread: false, children: items });
 const oneLine = (s: string) => s.replace(/\n/g, ' ');
 
+/** How the story images appear: `embed` as Markdown images (the pages), `text` as their captions (llms-full.txt, which holds no images). */
+export interface Shots {
+  stories: StoryImages;
+  mode: 'embed' | 'text';
+}
+
+/** One story: its image(s) side by side, then a line with its name and caption (the device ids when the images differ per device). */
+function figure(story: StoryEntry, shots: Shots, from: string, caption = story.caption): RootContent[] {
+  const label: PhrasingContent[] = [code(story.name), text(`: ${caption}`)];
+  if (shots.mode === 'text') return [para([text('Screenshot '), ...label])];
+  const images = shots.stories.images(story);
+  if (images.length === 0) return [];
+  const alt = (devices: string[]) => (images.length > 1 ? `${caption} (${devices.join(', ')})` : caption);
+  const row = images.flatMap((im, i): PhrasingContent[] => [
+    ...(i > 0 ? [text(' ')] : []),
+    { type: 'image', url: relativeLink(from, im.asset), alt: alt(im.devices) },
+  ]);
+  const devices = images.length > 1 ? [text(` (${images.flatMap((im) => im.devices).join(', ')})`)] : [];
+  return [para(row), para([...label, ...devices])];
+}
+
+function explicitImages(doc: DocComment | undefined, shots: Shots | undefined, from: string): RootContent[] {
+  return doc && shots ? doc.images.flatMap((i) => figure(shots.stories.story(i.story), shots, from, i.caption)) : [];
+}
+
 function description(doc: DocComment | undefined, l: Linker, selves: string[]): RootContent[] {
   return doc && doc.description !== '' ? l.blocks(doc.description, selves) : [];
 }
@@ -38,7 +65,7 @@ function callableNodes(
   if (doc && doc.params.length > 0) {
     out.push(para([{ type: 'strong', children: [text('Parameters')] }]));
     out.push(list(doc.params.map((p) => item([code(p.name), text(': '), ...l.inline(oneLine(p.text), selves)]))));
-  } else if (callable && callable.params.some((p) => p.name !== undefined)) {
+  } else if (callable?.params.some((p) => p.name !== undefined)) {
     out.push(para([{ type: 'strong', children: [text('Parameters')] }]));
     out.push(list(callable.params.map((p) => item([code(p.name ?? p.type), text(': '), ...l.code(p.type, selves)]))));
   }
@@ -56,7 +83,7 @@ function tagNodes(doc: DocComment | undefined, l: Linker, selves: string[]): Roo
     ...doc.notes.map((n): RootContent => ({ type: 'blockquote', children: l.blocks(n, selves) as never })),
     ...(doc.see.length > 0
       ? [
-          para([{ type: 'strong', children: [text('See also')] } as PhrasingContent]),
+          para([{ type: 'strong', children: [text('See also')] }]),
           list(doc.see.map((s) => item(l.inline(oneLine(s), selves, true)))),
         ]
       : []),
@@ -71,7 +98,7 @@ function typesLine(signature: string, l: Linker, selves: string[]): RootContent[
   return [para([text('Types: '), ...links.flatMap((k, i) => (i === 0 ? [k] : [text(', '), k]))])];
 }
 
-function symbolNodes(s: DocSymbol, l: Linker): RootContent[] {
+function symbolNodes(s: DocSymbol, l: Linker, shots: Shots | undefined, from: string): RootContent[] {
   const out: RootContent[] = [{ type: 'heading', depth: 3, children: [code(s.name)] }];
   switch (s.kind) {
     case 'function':
@@ -115,29 +142,47 @@ function symbolNodes(s: DocSymbol, l: Linker): RootContent[] {
       }
       break;
   }
-  out.push(...tagNodes(s.doc, l, [s.name]));
+  out.push(...explicitImages(s.doc, shots, from), ...tagNodes(s.doc, l, [s.name]));
   return out;
 }
 
-function bodyNodes(header: HeaderDoc, l: Linker): RootContent[] {
+function bodyNodes(header: HeaderDoc, l: Linker, shots?: Shots): RootContent[] {
   const { functions, types } = sectionsOf(header);
+  const from = pagePath(header);
+  const found = shots?.stories.forHeader(header.path);
+  const placed = new Set(
+    [header.doc, ...header.symbols.map((s) => s.doc)].flatMap((d) => d?.images.map((i) => i.story) ?? []),
+  );
+  const gallery = (found?.gallery ?? []).filter((g) => !placed.has(g.name));
   const out: RootContent[] = [
     { type: 'heading', depth: 1, children: [code(titleOf(header))] },
+    ...(shots && found?.contract && !placed.has(found.contract.name) ? figure(found.contract, shots, from) : []),
     ...(header.doc && header.doc.description !== '' ? l.blocks(header.doc.description, []) : []),
+    ...explicitImages(header.doc, shots, from),
   ];
+  if (shots && gallery.length > 0)
+    out.push(
+      { type: 'heading', depth: 2, children: [text('Gallery')] },
+      ...gallery.flatMap((g) => figure(g, shots, from)),
+    );
   if (functions.length > 0)
     out.push(
       { type: 'heading', depth: 2, children: [text('Functions')] },
-      ...functions.flatMap((s) => symbolNodes(s, l)),
+      ...functions.flatMap((s) => symbolNodes(s, l, shots, from)),
     );
   if (types.length > 0)
-    out.push({ type: 'heading', depth: 2, children: [text('Types')] }, ...types.flatMap((s) => symbolNodes(s, l)));
+    out.push(
+      { type: 'heading', depth: 2, children: [text('Types')] },
+      ...types.flatMap((s) => symbolNodes(s, l, shots, from)),
+    );
   return out;
 }
 
 /** The page body with no links and no breadcrumb (`llms-full.txt` joins pages into one file, where relative links would not resolve): names stay plain. */
-export function renderBody(header: HeaderDoc): string {
-  return printMarkdown(bodyNodes(header, new Linker(undefined, pagePath(header))));
+export function renderBody(header: HeaderDoc, stories?: StoryImages): string {
+  return printMarkdown(
+    bodyNodes(header, new Linker(undefined, pagePath(header)), stories && { stories, mode: 'text' }),
+  );
 }
 
 /** The line above the title: the root index, the folder index, the page. */
@@ -164,7 +209,7 @@ export interface RenderedPage {
 }
 
 /** The Markdown page of one header: front matter, breadcrumb, then the body with every known SDK name linked through `index`. */
-export function renderPageWith(header: HeaderDoc, index: SymbolIndex, order = 1): RenderedPage {
+export function renderPageWith(header: HeaderDoc, index: SymbolIndex, order = 1, stories?: StoryImages): RenderedPage {
   const l = new Linker(index, pagePath(header));
   const front = frontMatter({
     title: header.path,
@@ -174,6 +219,6 @@ export function renderPageWith(header: HeaderDoc, index: SymbolIndex, order = 1)
     order,
     kind: 'header',
   });
-  const body = printMarkdown([breadcrumb(header), ...bodyNodes(header, l)]);
+  const body = printMarkdown([breadcrumb(header), ...bodyNodes(header, l, stories && { stories, mode: 'embed' })]);
   return { markdown: `${front}${body}`, links: l.made };
 }

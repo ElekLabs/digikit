@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { bootWindowFacts } from '@digi/test-support';
+import { bootWindowFacts, deviceFile } from '@digi/test-support';
 import { deviceProfile, portAnchorAddress } from '../runtime/device-data.ts';
 import { FIRMWARE, selectDevices } from '../runtime/devices.ts';
 
@@ -32,5 +32,26 @@ describe.each(selectDevices())('%s device facts against the port', (device) => {
       fs_checked_ptr: anchor('cf.storage.value.fs_checked'),
     });
     expect(facts.brainPtr).toBe(anchor('cf.view.value.brain'));
+  });
+});
+
+// A key that a shared test helper reads from `[ui]` or `[ui.views]` must exist in every device file, or the helper fails on a device run
+// (the save helper read `current_slot_byte` that the Syntakt file lacked). The three files keep one key set; each exception names why.
+describe('the [ui] key set of the device files', () => {
+  const EXCEPT_VIEWS: Record<string, string> = {
+    sound_menu: 'the Syntakt SOUND menu; the other devices have no such menu',
+    machine_list: 'the Syntakt gives it in [ui.machine_list] (vptr), not in [ui.views]',
+  };
+  const keysOf = (device: 'dt2' | 'dn2' | 'st') => {
+    const ui = deviceFile(device).file.ui ?? {};
+    const scalars = Object.keys(ui).filter((k) => typeof ui[k] !== 'object');
+    const views = Object.keys(ui.views ?? {}).filter((k) => !(k in EXCEPT_VIEWS));
+    return { scalars: scalars.toSorted(), views: views.toSorted() };
+  };
+
+  test('current_slot_byte and the named views are the same on DT2, DN2 and Syntakt', () => {
+    const dt2 = keysOf('dt2');
+    expect(keysOf('dn2')).toEqual(dt2);
+    expect(keysOf('st')).toEqual(dt2);
   });
 });

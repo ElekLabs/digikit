@@ -106,13 +106,13 @@ test('waitClock and poll fail with a clear message when the clock never moves', 
   const slowFrozen: Clock = { now: async () => 7, pause: (ms) => new Promise((r) => setTimeout(r, ms)) };
   const waited = await settle(waitClock(slowFrozen, 1000, { stalledPolls: 5 }));
   assert.ok(
-    waited instanceof Error && /wait of 1000 ms: emulated clock stuck at 7 ms/.test(waited.message),
+    waited instanceof Error && waited.message.includes('wait of 1000 ms: emulated clock stuck at 7 ms'),
     String(waited),
   );
   const polled = await settle(
     poll(slowFrozen, async () => 0, Boolean, { withinMs: 10_000, message: 'ready', stalledPolls: 5, intervalMs: 100 }),
   );
-  assert.ok(polled instanceof Error && /ready: emulated clock stuck at 7 ms/.test(polled.message), String(polled));
+  assert.ok(polled instanceof Error && polled.message.includes('ready: emulated clock stuck at 7 ms'), String(polled));
 });
 
 test('a changed progress token is movement', async () => {

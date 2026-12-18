@@ -12,7 +12,7 @@ export const createDependencies = (_opts, ctx) => {
   const owner = (path) =>
     mods
       .filter((p) => path === p.root || path.startsWith(p.root + '/'))
-      .sort((a, b) => b.root.length - a.root.length)[0]?.name;
+      .toSorted((a, b) => b.root.length - a.root.length)[0]?.name;
   // Release modules need the runtime and the adapters of their type.
   const implicit = (p, type) =>
     !p.tags?.includes('release-module')

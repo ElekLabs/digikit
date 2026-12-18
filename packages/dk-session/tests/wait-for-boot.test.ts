@@ -261,7 +261,7 @@ test('a refused restart in the log still ends the wait with refused', async () =
         ...be32(0),
         ...be32(0),
       ];
-      this.queue.push(reply(msg[5]!, msg[6]!, 0, [...be32(1), ...be32(1), 1, ...ev]));
+      this.queue.push(reply(msg[5], msg[6]!, 0, [...be32(1), ...be32(1), 1, ...ev]));
     }
   }
   const dev = new RefusedDevice();
@@ -445,7 +445,7 @@ test('waitForRestart: a lost MODULES reply costs the probe bound plus one retry,
         if (this.drop) return void (this.drop = false);
         return void this.queue.push(
           reply(
-            msg[5]!,
+            msg[5],
             msg[6]!,
             0,
             Array.from({ length: 18 }, () => 0),

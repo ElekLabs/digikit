@@ -153,7 +153,7 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     stageBytes: lim.stage_bytes!,
     arenaBytes: lim.arena_bytes!,
     modules: lim.modules!,
-    machineRows: lim.machine_rows!,
+    machineRows: lim.machine_rows,
     typeRows: lim.machine_type_rows!,
     paramRows: lim.param_rows!,
     pageRows: lim.page_rows!,

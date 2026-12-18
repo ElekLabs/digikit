@@ -51,6 +51,7 @@ import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 import { runShadow } from './tia/shadow.mjs';
+import { diffArgs } from './lock-touched.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -104,7 +105,7 @@ export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
   }
   const top = [...per]
     .map(([file, selects]) => ({ file, selects }))
-    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+    .toSorted((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
   return { count: tests.length, limit, top: top.slice(0, shown) };
 };
 
@@ -282,8 +283,7 @@ export const explainOf = (base) => {
     [
       'tools/nx/nx.mjs',
       'affected',
-      `--base=${base}`,
-      ...(process.env.DIGI_GATE_HEAD ? [`--head=${process.env.DIGI_GATE_HEAD}`] : []),
+      ...diffArgs(base, process.env.DIGI_GATE_HEAD, root),
       '-t',
       DEVICE_AFFECTED_TARGETS,
       `--explain=${file}`,
@@ -873,7 +873,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           .map(([kind, h]) => [h, kind === 'hit']),
       );
       // A server that did not answer at all leaves the remote empty; one that answered in part leaves the rest unknown.
-      const remoteDown = /not answering/.test(probe.stderr ?? '') || probe.status !== 0;
+      const remoteDown = (probe.stderr ?? '').includes('not answering') || probe.status !== 0;
       if (probe.stderr?.trim()) console.log(probe.stderr.trim());
       if (!dir)
         console.log('test:subset: local cache directory not resolved (nx.json unreadable); local status unknown');

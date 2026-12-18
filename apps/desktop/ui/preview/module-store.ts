@@ -287,7 +287,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
             size: bytes.length,
             hash: path.endsWith('/') ? '0'.repeat(64) : fileHashHex(bytes),
           }))
-          .sort((a, b) => a.path.localeCompare(b.path));
+          .toSorted((a, b) => a.path.localeCompare(b.path));
       },
       read,
       async header(path) {

@@ -829,7 +829,7 @@ pub mod project {
     }
 
     unsafe extern "C" {
-        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147.
+        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass).
         #[link_name = "cf.project.fn.transport_state"]
         pub fn transport_state() -> u32;
     }

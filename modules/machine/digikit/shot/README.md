@@ -27,8 +27,10 @@ ready sample box shows its local slot index; the waveform page keeps its upper a
 The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slots do not constrain these custom bindings.
 
 - Pool: click SMP at D (release without a turn) to open entries 00 to 15 with name and state. The current entry is marked with `>` and selected.
-  YES on an empty or filled slot opens its file browser; YES on a file loads that slot, sets SMP and returns to the control page. Slots retain
-  their indexes when cleared. RIGHT on an entry gives CLEAR and INFO; NO goes back one level. The pick writes SMP of the clicked track with
+  YES on a slot that holds a sample (or is queued or loading one) selects it: SMP is set and the page is back, nothing is loaded. YES on an empty slot, or on a
+  slot whose load failed, opens its file browser; YES on a file loads that slot, sets SMP and returns to the control page. A browser for a slot that has a file
+  opens in the file's folder with the cursor on it (a folder that is gone gives the nearest one above). Slots retain their indexes when cleared. RIGHT on a slot
+  in use gives REPLACE (the browser for that slot), CLEAR and INFO; on an empty slot CLEAR and INFO; NO goes back one level. The pick writes SMP of the clicked track with
   `param_set` (API 1.6); while TRIG or FUNC is held it writes nothing and the page shows `RELEASE TRIG TO SET SMP`. The chooser is described in
   `docs/design/ui-rules.md`. `dk_machine_param_on_click(smp, shot_smp_click, 0)` follows the custom D binding; the test route `test/track-select` fills the
   pool in tests.

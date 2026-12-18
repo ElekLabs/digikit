@@ -3,14 +3,11 @@
 // reply without `elapsed` falls back to the DSP frame counter (1500 frames a second). The ColdFire runs whenever the daemon runs, so the clock
 // still rises after a deliberate DSP stop and a wait ends by emulated time instead of hanging.
 import type { EmulatedProbe } from './dkupload-core.ts';
+import { emulatedMsOf, INSNS_PER_MS } from './emulated-ms.ts';
 import { guardProgress, type GuardOptions } from './progress-guard.ts';
 import { StallCounter, unansweredLimit } from './stall-counter.ts';
 import { DEFAULT_STALLED_POLLS, EMULATED_POLL_MS, forwardMeter, type Clock } from './waits.ts';
 
-/** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
-export const INSNS_PER_MS = 132_000;
-/** DSP frames per emulated ms (1500 a second): the fallback of a status reply without `elapsed`. */
-export const FRAMES_PER_MS = 1.5;
 /** Emulated ms one probe may take. A probe lost while the device restarts ends after this much emulated time (a slow host slows the clock too). */
 export const PROBE_EMULATED_MS = 2000;
 /** The longest wait of one receive of a probe (the largest timer delay): the probe's own end is its emulated bound or a stalled clock, never this. */
@@ -46,7 +43,7 @@ export function isLoading(status: ProgressStatus | undefined): boolean {
 }
 
 function icount(counts: object | null | undefined): unknown {
-  return (counts as { icount?: unknown } | null | undefined)?.icount;
+  return counts && 'icount' in counts ? counts.icount : undefined;
 }
 
 /**
@@ -85,12 +82,6 @@ export function bootProgress(read: () => Promise<EmuStatus>): () => Promise<bool
     wasLoading = isLoading(status);
     return advanced && booting;
   };
-}
-
-/** Emulated milliseconds of a status reply. */
-export function emulatedMsOf(status: { audio?: unknown; elapsed?: unknown }): number {
-  if (status.elapsed !== undefined && status.elapsed !== null) return Number(status.elapsed) / INSNS_PER_MS;
-  return Number((status.audio as { frames?: number } | null | undefined)?.frames ?? 0) / FRAMES_PER_MS;
 }
 
 /** What the emulator reports (mode, CPU state, phase, error, PC), for the message of a stuck clock. */

@@ -26,7 +26,7 @@ if (args[0] === '--diff') {
   };
   const [fa, fb] = [flat(a.details), flat(b.details)];
   console.log(`hash ${a.hash} vs ${b.hash}`);
-  for (const k of [...new Set([...Object.keys(fa), ...Object.keys(fb)])].sort())
+  for (const k of [...new Set([...Object.keys(fa), ...Object.keys(fb)])].toSorted())
     if (fa[k] !== fb[k]) console.log(`${fa[k] === undefined ? '+' : fb[k] === undefined ? '-' : '~'} ${k}`);
   process.exit(0);
 }

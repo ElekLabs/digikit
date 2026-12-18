@@ -168,7 +168,7 @@ export function rpcMethodsOf(body) {
   const names = new Set();
   for (const arm of body.matchAll(/^\s*((?:"[^"\n]+"\s*\|\s*)*"[^"\n]+")\s*(?:if\b[^\n]*)?=>/gm))
     for (const lit of arm[1].matchAll(/"([^"]+)"/g)) names.add(lit[1]);
-  return [...names].sort();
+  return [...names].toSorted();
 }
 
 /** The type definitions of proto.rs as normalised text: names, fields, types, variants and attributes. */
@@ -189,7 +189,7 @@ function protoTypes() {
     items.push(squash(text.slice(m.index, end)));
   }
   if (items.length < 3) throw new Error(`${PROTO}: found no types; update contract-pins.mjs`);
-  return items.sort();
+  return items.toSorted();
 }
 
 function constant(file, name) {

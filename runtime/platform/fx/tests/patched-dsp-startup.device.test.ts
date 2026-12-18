@@ -140,7 +140,7 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
       fs.writeFileSync(path.join(runDir, 'patch.log'), patched.stdout + patched.stderr);
       const plan = JSON.parse(fs.readFileSync(planFile, 'utf8')) as RuntimePlan;
       expect(plan.base).toMatchObject({ device: 'dt2', version: '1.17', syx_sha256: stockSha });
-      expect(plan.modules.map((id) => id.split('@')[0]).sort()).toEqual(['core/dsp-link', 'core/expansion', 'core/fx']);
+      expect(plan.modules.map((id) => id.split('@')[0]).toSorted()).toEqual(['core/dsp-link', 'core/expansion', 'core/fx']);
       const outputSha = hash(output);
       expect(plan.output?.syx_sha256).toBe(outputSha);
       evidence.patchIdentity = { planFile, output, sha256: outputSha, plan };

@@ -265,7 +265,7 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
       }
     };
     for (const file of files) visit(resolve(workspaceRoot, file), null);
-    const sorted = [...reached.keys()].map((file) => `{workspaceRoot}/${relative(workspaceRoot, file)}`).sort();
+    const sorted = [...reached.keys()].map((file) => `{workspaceRoot}/${relative(workspaceRoot, file)}`).toSorted();
     closures.set(key, sorted);
     return [...sorted];
   };

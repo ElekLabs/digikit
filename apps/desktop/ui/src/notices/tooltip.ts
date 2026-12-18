@@ -14,7 +14,7 @@ export function installTooltips(): void {
   let owner: HTMLElement | null = null;
 
   const find = (n: EventTarget | null) =>
-    n instanceof Element ? (n.closest('[title], [data-title]') as HTMLElement | null) : null;
+    n instanceof Element ? n.closest<HTMLElement>('[title], [data-title]') : null;
 
   const show = (el: HTMLElement) => {
     const text = el.getAttribute('title') ?? el.getAttribute('data-title');
@@ -63,7 +63,7 @@ export function installTooltips(): void {
     timer = window.setTimeout(() => show(el), DELAY_MS);
   });
   document.addEventListener('pointerout', (e) => {
-    const to = (e as PointerEvent).relatedTarget;
+    const to = e.relatedTarget;
     const from = find(e.target) ?? owner;
     if (from && to instanceof Node && from.contains(to)) return;
     hide();

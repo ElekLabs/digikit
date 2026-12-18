@@ -31,7 +31,7 @@ import { cloneFile } from '../../packages/test-support/src/clone.ts';
 import { cancelJob, MS } from '../../packages/test-support/src/session-policy.ts';
 import { Session, stepWithProgress } from '../../packages/test-support/src/device/session.ts';
 
-const FIRMWARE: Record<Device, string> = { dt2: '1.17', dn2: '1.12' };
+const FIRMWARE: Record<Exclude<Device, 'st'>, string> = { dt2: '1.17', dn2: '1.12' };
 
 function sha256File(file: string): string {
   const hash = createHash('sha256');
@@ -80,7 +80,7 @@ if (values.device !== 'dn2' && values.device !== 'dt2') {
 if (values.state !== 'first-boot' && values.state !== 'reset') {
   throw new Error(`--state must be first-boot or reset, got ${values.state}`);
 }
-const device: Device = values.device;
+const device: Exclude<Device, 'st'> = values.device;
 const state: 'first-boot' | 'reset' = values.state;
 if (state === 'reset' && device === 'dt2') {
   console.error(
@@ -136,9 +136,9 @@ try {
     const stepSeconds = (s: number) => stepWithProgress(session!.client, s * 1000 * MS);
     const dk = new DkSession(new EmuUsbTransport(call, { stepInstructions: 20_000_000 }), {
       clock: steppedClock(
-        () => session!.watchStatus() as never,
+        () => session!.watchStatus(),
         (instructions) => session!.client.step(instructions),
-        { cancel: cancelJob(session!.client) },
+        { cancel: cancelJob(session.client) },
       ),
     });
     await stepSeconds(15);
@@ -150,7 +150,7 @@ try {
       .readdirSync(patchedRoot)
       .map((name) => path.join(patchedRoot, name))
       .filter((dir) => fs.existsSync(path.join(dir, 'digi-audio-m5.snap.dsp')))
-      .sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
+      .toSorted((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs);
     snapDir = dirs.at(-1) ?? '';
     if (!snapDir || snapDir === cacheDir)
       throw new Error('the soft reset left no new ready snapshot in the daemon cache');

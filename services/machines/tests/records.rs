@@ -184,7 +184,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
 fn consumer(reg: &[u8]) -> Consumer<'_> {
-    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE) }
+    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE, 0) }
 }
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.

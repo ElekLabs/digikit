@@ -79,7 +79,10 @@ describe.skipIf(!enabled)('DT2 1.17 private UI-task file catalogue', () => {
       fs.writeFileSync(path.join(runDir, 'patch.log'), patched.stdout + patched.stderr);
       const plan = JSON.parse(fs.readFileSync(planFile, 'utf8')) as RuntimePlan;
       expect(plan.base).toMatchObject({ device: 'dt2', version: '1.17', syx_sha256: stockSha });
-      expect(plan.modules.map((id) => id.split('@')[0]).sort()).toEqual(['core/expansion', 'core/file-catalog-proof']);
+      expect(plan.modules.map((id) => id.split('@')[0]).toSorted()).toEqual([
+        'core/expansion',
+        'core/file-catalog-proof',
+      ]);
       save('inputs.json', {
         input,
         binary,
@@ -247,8 +250,8 @@ describe.skipIf(!enabled)('DT2 1.17 private UI-task file catalogue', () => {
           entries
             .filter((item) => !['.', '..'].includes(item.name))
             .map((item) => item.name)
-            .sort(),
-        ).toEqual(stock.map((item) => item.name).sort());
+            .toSorted(),
+        ).toEqual(stock.map((item) => item.name).toSorted());
       };
       expect(await request(2)).toMatchObject({ rc: -1, error: 3, calls: 0 });
       await enumerate('/');

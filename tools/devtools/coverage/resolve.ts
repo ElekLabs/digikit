@@ -111,7 +111,7 @@ export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): M
           .filter(isFunction)
           .map((e) => e.name),
       ),
-    ].sort();
+    ].toSorted();
   found.set(RUNTIME_MODULE, names(shipMap));
   for (const [id, file] of moduleMaps) if (fs.existsSync(file)) found.set(id, names(file));
   return found;
@@ -173,8 +173,8 @@ export function resolveCase({ file, raw }: RawFile, tools: Tools): Resolution {
       device: raw.device,
       file: raw.file,
       test: raw.test,
-      hit: new Map([...hit].map(([m, names]) => [m, names.sort()])),
-      insns: new Map([...offsets].map(([m, set]) => [m, [...set].sort((a, b) => a - b)])),
+      hit: new Map([...hit].map(([m, names]) => [m, names.toSorted()])),
+      insns: new Map([...offsets].map(([m, set]) => [m, [...set].toSorted((a, b) => a - b)])),
       cold: raw.start_used === 'cold',
       startUsed: raw.start_used,
       lostGenerations,

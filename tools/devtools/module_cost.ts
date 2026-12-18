@@ -58,14 +58,16 @@ function arg(name: string): string | undefined {
   return i < 0 ? undefined : process.argv[i + 1];
 }
 
-const moduleId = process.argv[2];
+const requestedModule = process.argv[2];
 // the devices are those of devices/*.toml, as in wb.mjs; the default is the first that runs the digikit runtime
 const devices = loadWorkbenchDevices(path.join(repo, 'devices'));
 const device = (arg('--device') ?? devices.runtimeIds[0]) as Device;
-if (!moduleId || moduleId.startsWith('--') || !devices.runtimeIds.includes(device)) {
+if (!requestedModule || requestedModule.startsWith('--') || !devices.runtimeIds.includes(device)) {
   console.error(`${USAGE}\ndevices: ${devices.runtimeIds.join(', ')}`);
   process.exit(2);
 }
+// the narrowed value, for the function declarations below (a declaration is hoisted: narrowing does not reach it)
+const moduleId: string = requestedModule;
 const runDir = arg('--run-dir');
 const ownDaemon = process.argv.includes('--emu');
 if (ownDaemon && runDir) {
@@ -133,6 +135,10 @@ function startOwnDaemon(): OwnDaemon {
     profileFile ? `digikit/debug,digikit/remote,${moduleId}` : `digikit/debug,${moduleId}`,
     '--device',
     device,
+    '--dsp',
+    'sharc',
+    '--why',
+    'module:cost measures the SHARC cost of the module',
   ];
   note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
   const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -234,14 +240,18 @@ function emulator(dir: string, wanted?: string): Emu {
   const cal = calibrate(dir, profileFile ? undefined : caseId);
   const index = readJson<{ captures: { case: string; file?: string }[] }>(path.join(cal, 'run.json')).captures;
   const of = (id: string) =>
-    index
-      .filter((c) => c.case === id && c.file)
-      .map((c) => ({
-        profile: readJson<CalProfileDoc>(path.join(cal, c.file!)),
-        window: readJson<EmuWindow & { loads?: LoadTableJson; loads_unavailable?: string }>(
-          path.join(cal, c.file!.replace(/\.profile\.json$/, '.emu.window.json')),
-        ),
-      }));
+    index.flatMap(({ case: name, file }) =>
+      name === id && file
+        ? [
+            {
+              profile: readJson<CalProfileDoc>(path.join(cal, file)),
+              window: readJson<EmuWindow & { loads?: LoadTableJson; loads_unavailable?: string }>(
+                path.join(cal, file.replace(/\.profile\.json$/, '.emu.window.json')),
+              ),
+            },
+          ]
+        : [],
+    );
   const mine = of(caseId);
   if (!mine.length) throw new Error(`the run has no capture of the case ${caseId}`);
 
@@ -267,7 +277,8 @@ function emulator(dir: string, wanted?: string): Emu {
     return { credit: moduleCredit(report, moduleId, TOP), window, host: hostRates(sharc.metrics) };
   });
   const per_block = mean(credits.map((c) => c.credit.per_block));
-  const first = credits[0]!;
+  const first = credits[0];
+  if (!first) throw new Error(`the run has no capture of the case ${caseId}`);
   const rows = moduleRows(
     mine.map((m) => m.profile),
     moduleId,
@@ -347,7 +358,7 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
     for (const m of t.metrics) l.push(`  fast tier: not available (${m.na_reason})`);
     return l;
   }
-  const rows = (series: string): Row[] => t.annotations.filter((a) => a.series === series) as unknown as Row[];
+  const rows = (series: string): Row[] => t.annotations.filter((a) => a.series === series);
   const roots = rows('emu.sharc.tier');
   const declines = rows('emu.sharc.tier.decline');
   const exits = rows('emu.sharc.tier.exit');
@@ -360,13 +371,13 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
   const byReason = new Map<string, number[]>();
   for (const r of roots.filter((x) => x.fields.tier === 'refused'))
     byReason.set(String(r.fields.reason), [...(byReason.get(String(r.fields.reason)) ?? []), r.addr]);
-  for (const [reason, pcs] of [...byReason].sort((a, b) => b[1].length - a[1].length).slice(0, TOP))
+  for (const [reason, pcs] of [...byReason].toSorted((a, b) => b[1].length - a[1].length).slice(0, TOP))
     l.push(
       `    ${pcs.length} refused: ${reason} (${pcs.slice(0, 3).map(hex).join(', ')}${pcs.length > 3 ? ', ...' : ''})`,
     );
   const busy = roots
     .filter((r) => r.fields.tier === 'built' && Number(r.fields.calls) > 0)
-    .sort((a, b) => Number(b.fields.insns) - Number(a.fields.insns))
+    .toSorted((a, b) => Number(b.fields.insns) - Number(a.fields.insns))
     .slice(0, TOP);
   for (const r of busy) {
     const declined = Object.entries(r.fields)
@@ -380,7 +391,7 @@ function tierLines(t: ReturnType<typeof tierSeries>): string[] {
       l.push(`      declined (${f(Number(d.fields.count), 0)}x): ${d.fields.reason}`);
     const mine = exits
       .filter((x) => x.fields.root === r.addr)
-      .sort((a, b) => Number(b.fields.count) - Number(a.fields.count))
+      .toSorted((a, b) => Number(b.fields.count) - Number(a.fields.count))
       .slice(0, 3);
     for (const x of mine)
       l.push(

@@ -604,7 +604,7 @@ The peer CPU of a two-CPU device (the Syntakt) runs its own audio program, and i
 - **Gating.** As the other opt-in streams: the drain reads the window only while a log sink listens (`dlog::log_on`); with none it is called with `listening` 0 and costs one test, plus the one write that clears `enable` when a sink goes away. The peer writes ring records only while `enable` is set (set by the drain when a sink listens, cleared when it goes), tested when a record would be written, so with it clear the receiver pays one load there and nothing else; there are no per-frame counters in it. The **boot steps are not gated**: they are a few words written once for each boot, nothing reads or logs them unless the sink is on, and a boot that fails does so before debug can be enabled, so a later sink still finds where the last boot stopped. The guard's own counters (`PeerAudioStats`) are health data and always on; only their report is gated.
 - **Reading them.** `mise run dk:log -- --emu follow` or `dklog` shows `PEER_STAGE` and `PEER_EVENT` with their fields; `events.until('PEER_STAGE')` waits for one in a test.
 
-## `RESTART_SETTLED`: a restart that never came back (kind 80)
+## `RESTART_SETTLED`: a restart that never came back (kind 79)
 
 A software restart (`dkrt_restart`: the menu's APPLY & RESTART, a module, the host's RESTART command, the mailbox) leaves a note in the settings record before it resets (`restart_note.rs`; docs/design/digikit-store.md "The restart note"). The next boot settles the note, so a restart that never came back is reported by the first boot that works: the log and the crash record live in RAM and are gone after a power-off.
 

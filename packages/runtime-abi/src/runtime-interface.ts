@@ -40,7 +40,7 @@ const itemOf = (t: Table): string =>
   JSON.stringify(
     Object.keys(t)
       .filter((k) => !PROSE.has(k))
-      .sort()
+      .toSorted()
       .map((k) => [k, k === 'fields' || k === 'fns' ? lines(t[k]) : t[k]]),
   );
 
@@ -75,7 +75,7 @@ function embedsOf(structs: Table[]): Record<string, string[]> {
       const word = decl.replace(/^const\s+/, '').split(/\s+/)[0] ?? '';
       if (!decl.includes('*') && names.has(word)) found.add(`struct:${word}`);
     }
-    out[`struct:${String(t.name)}`] = [...found].sort();
+    out[`struct:${String(t.name)}`] = [...found].toSorted();
   }
   return out;
 }

@@ -5,10 +5,10 @@ import { shortcutTable } from '../../src/commands/shortcuts';
 test('every keyed command is listed once, in its group, with the keys of the platform', () => {
   for (const platform of ['macos', 'windows', 'linux'] as const) {
     const rows = shortcutGroups(platform).flatMap((g) => g.rows);
-    expect(rows.map((r) => r.id).sort()).toEqual(
+    expect(rows.map((r) => r.id).toSorted()).toEqual(
       shortcutTable(platform)
         .map((s) => s.id)
-        .sort(),
+        .toSorted(),
     );
   }
   const names = (platform: 'macos' | 'linux') =>
