@@ -63,3 +63,25 @@ function forcedDsp(): EmulatorDsp | undefined {
 type StepClient = Pick<Client, 'cancelJob'>;
 /** `cancel` for a stepped clock: ends the daemon job a stalled step left running. */
 export const cancelJob = (client: StepClient) => () => client.cancelJob();
+
+/** RPC methods that read audio, PCM or DSP state: without a DSP they would answer zeros or nothing. */
+const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
+
+/** The DSP memory reads the link responder answers: the words the ColdFire wrote through the code channel (`periph::dsp_shadow`); any other byte is unknown and fails the read. */
+const LINK_MEMORY_RPC = /^dsp\.peek(_word)?$/;
+
+export const isDspOnlyRpc = (method: string): boolean => DSP_ONLY_RPC.test(method);
+
+/** A SHARC device's `link` answers the words the ColdFire wrote through the code channel; a peer-CPU device has no code channel (its link answers the mailbox only). */
+export const isLinkMemoryRpc = (method: string, dsp: DspMode, peerAudio: boolean): boolean =>
+  dsp === 'link' && !peerAudio && LINK_MEMORY_RPC.test(method);
+
+/**
+ * Whether a session refuses an RPC: the DSP-only ones without the SHARC, so a wrongly classified test fails loudly. A peer-CPU device's `cold` session runs the real peer
+ * program and may tap its PCM; its `link` and `zero` read neither PCM nor peer words.
+ */
+export function dspRpcRefused(method: string, dsp: DspMode, peerAudio: boolean): boolean {
+  if (!DSP_ONLY_RPC.test(method) || dsp === 'sharc') return false;
+  const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
+  return !peerCapture && !isLinkMemoryRpc(method, dsp, peerAudio);
+}

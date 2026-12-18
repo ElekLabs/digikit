@@ -16,8 +16,21 @@ import {
   coupledEnv,
   acksCodeChannel,
   emptyBaselineCoupled,
+  dspRpcRefused,
 } from '../src/index.ts';
 import { Session } from '../src/device/index.ts';
+
+test('on a peer-CPU device only cold reads PCM; link and zero refuse the peer reads and the DSP memory reads of the SHARC link', () => {
+  for (const dsp of ['link', 'zero'] as const) {
+    for (const method of ['pcm.tap', 'pcm.take', 'dsp.peek', 'dsp.peek_word', 'audio.status'])
+      assert.ok(dspRpcRefused(method, dsp, true), `${method} on ${dsp}`);
+  }
+  assert.ok(!dspRpcRefused('pcm.tap', 'cold', true));
+  assert.ok(dspRpcRefused('pcm.take', 'cold', true));
+  assert.ok(!dspRpcRefused('status', 'link', true));
+  // a SHARC device's link answers the words the ColdFire wrote
+  assert.ok(!dspRpcRefused('dsp.peek', 'link', false) && dspRpcRefused('pcm.tap', 'link', false));
+});
 
 test('link counts as coupled for an empty start; its baseline has no audio, sharc has', () => {
   assert.deepEqual((['cold', 'zero', 'link', 'sharc'] as const).map(acksCodeChannel), [false, false, true, true]);
