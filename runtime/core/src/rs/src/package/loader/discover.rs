@@ -9,6 +9,7 @@
 //! so the search links no code of its own for the card. Nothing is allocated: the candidates, the search list and the result are fixed arrays. A provider is
 //! checked in this order, and the first failure skips the file (the planner then reports the need as missing): the file's header and role word, the header
 //! table range, the table walk and its parse.
+use super::card_listing::CardListing;
 use super::role::role_ok;
 use super::TABLE_MAX;
 use super::{Images, Staged};
@@ -349,21 +350,10 @@ unsafe fn find_port<C: Cards>(cards: &mut C, fw: Option<[u8; 8]>, out: &mut Foun
         }
         j += 1;
     }
-    let found = cards.list(
-        b"ports/\0".as_ptr(),
-        out.cands.as_mut_ptr(),
-        (CAND_MAX + 1) as u32,
-    );
-    if found <= 0 {
-        out.busy |= found == dkrt_sdk::E_BUSY;
-        return;
-    }
-    let nc = if found as usize > CAND_MAX {
-        out.truncated |= TRUNC_FILES;
-        CAND_MAX
-    } else {
-        found as usize
-    };
+    let listing = CardListing::read(cards, b"ports/\0".as_ptr(), &mut out.cands);
+    out.busy |= listing.busy();
+    out.truncated |= if listing.truncated() { TRUNC_FILES } else { 0 };
+    let nc = listing.count();
     let mut c = 0;
     while c < nc {
         if is_port_path(path_of(&out.cands[c])) && read_provider(cards, c, out, 2, fw) {
@@ -406,20 +396,10 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
     }
     // the folder is listed once: the `.dks` files are remembered
     out.c_used = [false; CAND_MAX];
-    let found = cards.list(
-        b"services/\0".as_ptr(),
-        out.cands.as_mut_ptr(),
-        (CAND_MAX + 1) as u32,
-    );
-    out.busy |= found == dkrt_sdk::E_BUSY;
-    let nc = if found <= 0 {
-        0
-    } else if found as usize > CAND_MAX {
-        out.truncated |= TRUNC_FILES;
-        CAND_MAX
-    } else {
-        found as usize
-    };
+    let listing = CardListing::read(cards, b"services/\0".as_ptr(), &mut out.cands);
+    out.busy |= listing.busy();
+    out.truncated |= if listing.truncated() { TRUNC_FILES } else { 0 };
+    let nc = listing.count();
     // the files of the providers already found are taken
     let mut c = 0;
     while c < nc {

@@ -2,8 +2,11 @@
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
 //! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
+use card_providers::CardProviders;
+mod card_providers;
 use crate::package::lifecycle::PlatformSet;
-use crate::package::loader::discover::{provided_names, CAND_MAX};
+use crate::package::loader::discover::CAND_MAX;
+use crate::package::loader::RealImages;
 use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
@@ -184,13 +187,10 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     init_once();
     let list = addr_of_mut!(LIST) as *mut DkrtStoreEntry;
     // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
-    let mut names = [0u32; CAND_MAX];
-    let svc = store::list(b"services/\0".as_ptr(), list, CAND_MAX as u32);
-    if svc < 0 {
-        return svc;
-    }
-    let found = provided_names(core::slice::from_raw_parts(list, svc as usize), &mut names);
-    let providers = &names[..found];
+    let buf = (&mut *addr_of_mut!(LIST))
+        .first_chunk_mut::<{ CAND_MAX + 1 }>()
+        .unwrap();
+    let providers = CardProviders::read(&mut RealImages, buf);
     let core = PlatformSet::read(&PLATFORM);
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
     if n < 0 {
@@ -221,7 +221,7 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
             };
             if let Ok(listing) = listing_of(&mut f) {
                 fit::set_scan_listing(o, &listing);
-                if needs_unmet(&listing.hard_needs, providers, core.apis()) {
+                if providers.leaves_unmet(&listing.hard_needs, core.apis()) {
                     o.flags |= SCAN_NEED_UNMET;
                 }
             }
@@ -325,6 +325,8 @@ pub unsafe extern "C" fn dkrt_fit(
     OK
 }
 
+#[cfg(test)]
+mod card_providers_tests;
 #[cfg(test)]
 mod find_tests;
 #[cfg(test)]
