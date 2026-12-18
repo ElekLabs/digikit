@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { DEBUG_MODULE, LogCheck, mergeReports, reportLines, type LogMemory, type LogReport } from '@digi/dk-session';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
-import type { Device } from '../firmware-inputs.ts';
-import { dspModeOf } from '../emulator/dsp-mode.ts';
+import { hasDsp, type Device } from '../firmware-inputs.ts';
+import { DEFAULT_DSP, type EmulatorDsp } from '../emulator/dsp-mode.ts';
 import { rigPlan } from '../emulator/devices.ts';
 import { emptyBaselineCoupled, type DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
@@ -53,6 +53,10 @@ export interface RunOptions {
   requireFresh?: boolean;
   /** `--expect-log`: the log kinds whose errors do not fail the call (packages/dk-session/src/log-check.ts). */
   expect?: ReadonlySet<string>;
+  /** `--dsp`: the DSP mode; absent is `DEFAULT_DSP` on a device with a DSP (a device without one boots cold whatever is asked). */
+  dsp?: EmulatorDsp;
+  /** `--why`: the reason given for `--dsp sharc`, kept in the report. */
+  why?: string;
   /** The key script (steps of `--keys`). */
   steps: StepDef[];
   /** Where `shot` steps write `<out>/<device>/NAME.png`. */
@@ -91,10 +95,11 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
   const cardModules = withDebugModule(resolved.cardModules, store);
-  // the rig's rule: a device without a SHARC DSP boots cold whatever the modules ask
-  const asked = dspModeOf({ patchSet: resolved.patchSet, modules: cardModules, store }, io.manifest);
-  const dsp = rigPlan(request.device, { dsp: asked }).dsp ?? asked;
-  io.log(`${request.device}: auto DSP ${dsp}`);
+  if (options.dsp && !hasDsp(request.device))
+    throw new Error(`--dsp ${options.dsp}: ${request.device} has no DSP mode to choose yet; it boots cold`);
+  // the mode asked for, else the default; the rig's rule makes a device without a DSP boot cold
+  const dsp = rigPlan(request.device, { dsp: options.dsp }).dsp ?? DEFAULT_DSP;
+  io.log(`${request.device}: DSP ${dsp}${options.why ? ` (${options.why})` : ''}`);
   const runDir = io.runDirFor(request, dsp);
   if (options.requireFresh && (await io.answers(runDir)))
     throw new Error(`a daemon already answers in ${runDir}; it is not this call's, so --require-fresh stops here`);
@@ -180,6 +185,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     return {
       device: request.device,
       dsp,
+      ...(options.why ? { why: options.why } : {}),
       target: request.target,
       runDir,
       path: outcome!.path,

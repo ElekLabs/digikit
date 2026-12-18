@@ -43,7 +43,17 @@ test('the options of dk:dev: a target and its flags, or one preset', () => {
   assert.equal(parseDevArgs(['--module', 'pluck', '--device', 'dt2']).preset, 'module:pluck');
   assert.equal(parseDevArgs(['--menu']).panel, true);
   assert.equal(parseDevArgs(['--menu', '--no-panel']).panel, false);
+  assert.equal(parseDevArgs(['x']).dsp, undefined);
+  assert.deepEqual(
+    [parseDevArgs(['x', '--dsp', 'zero']).dsp, parseDevArgs(['x', '--dsp', 'sharc', '--why', ' audio ']).why],
+    ['zero', 'audio'],
+  );
   for (const bad of [
+    ['x', '--dsp', 'sharc'], // the SHARC needs its reason, before anything is built
+    ['x', '--dsp', 'sharc', '--why', ' '],
+    ['x', '--why', 'because'],
+    ['x', '--dsp', 'fast'],
+    ['--test', 'tests/regression/a.test.ts', '--dsp', 'link'],
     [],
     ['a', 'b'],
     ['--menu', '--module', 'x'],
@@ -144,7 +154,7 @@ function deps(): {
     m('example/voice', 'machine', ['core/base']),
     m('digikit/debug', 'tool'),
   );
-  const emu = fakeEmu({ dsp: 'sharc' });
+  const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
     patchSets: () => sets,
@@ -190,11 +200,11 @@ test('a call prints the report, as text or as JSON per device', async () => {
   const t = deps();
   const shots = path.join(os.tmpdir(), 'digi-cli-shots');
   assert.equal(await main(['example/voice', '--device', 'dn2', '--out', shots, '--keys', 'wait:5'], t.d), 0);
-  assert.match(t.out[0]!, /^dn2: DSP sharc \(auto\); boot \(no kept daemon\)/);
+  assert.match(t.out[0]!, /^dn2: DSP link; boot \(no kept daemon\)/);
   const j = deps();
   assert.equal(await main(['example/voice', '--json', '--keys', 'wait:5', '--out', shots], j.d), 0);
   const report = JSON.parse(j.out[0]!);
-  assert.deepEqual([report.device, report.path, report.dsp, report.steps[0].step], ['dn2', 'boot', 'sharc', 'wait:5']);
+  assert.deepEqual([report.device, report.path, report.dsp, report.steps[0].step], ['dn2', 'boot', 'link', 'wait:5']);
 });
 
 test('--stop ends the kept daemons of the target and names those it stopped', async () => {

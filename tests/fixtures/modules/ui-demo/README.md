@@ -10,7 +10,7 @@ From the repository root after [setup](../../../../docs/DEVELOPMENT.md#setup), w
 mise run dk:ui-demo
 ```
 
-This starts or reloads the kept DN2 emulator with zero DSP (no audio) and the module on its card, navigates to the demo and opens a local browser faceplate. The command prints the exact panel URL. Keep it running while using the panel; Ctrl-C stops the browser server and leaves the emulator alive. Stop the emulator with `mise run dk:dev -- emulator --store 'test/ui-demo*' --stop`. For the real menu, use `mise run dk:menu`; see [visible previews and module iteration](../../../../docs/DEVELOPMENT.md#visible-preview).
+This starts or reloads the kept DN2 emulator on DSP mode `link` (no DSP code, no audio) and the module on its card, navigates to the demo and opens a local browser faceplate. The command prints the exact panel URL. Keep it running while using the panel; Ctrl-C stops the browser server and leaves the emulator alive. Stop the emulator with `mise run dk:dev -- emulator --store 'test/ui-demo*' --stop`. For the real menu, use `mise run dk:menu`; see [visible previews and module iteration](../../../../docs/DEVELOPMENT.md#visible-preview).
 
 For screenshots without opening a browser, or to check DT2 (the demo row is the tenth of SETTINGS, after DIGIKIT):
 

@@ -54,6 +54,11 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
             settings(sdk),
         ),
+        file(
+            "shortcuts",
+            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.",
+            shortcuts(sdk),
+        ),
         file("proto", "", proto_consts(sdk, "", "i32")),
         file("load", "", load(sdk)),
         file("optional", "", optional::source(sdk)?),
@@ -62,7 +67,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     out.push((
         format!("{DIR}.rs"),
         format!(
-            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
+            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\npub mod shortcuts;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
         ),
     ));
     Ok(out)
@@ -186,6 +191,28 @@ fn settings(sdk: &Sdk) -> String {
         let _ = writeln!(s, "    ({:?}, {:?}),", k.prefix, k.value);
     }
     s.push_str("];\n");
+    s
+}
+
+/// The shortcut tables' layout and limits (`[limits.module_shortcuts]`): `u32` byte offsets and counts, the label size and the action kinds.
+fn shortcuts(sdk: &Sdk) -> String {
+    let m = &sdk.limits.module_shortcuts;
+    let mut s = String::new();
+    for (n, v) in shortcut_limits(sdk)
+        .into_iter()
+        .filter(|(n, _)| *n != "ACTION_LABEL_BYTES" && !n.starts_with("ACTION_KIND_"))
+    {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    let _ = writeln!(
+        s,
+        "/// Bytes of an action's label field: 1 to 23 characters and the NUL."
+    );
+    let _ = writeln!(s, "pub const ACTION_LABEL_BYTES: usize = {};", m.action_label_bytes);
+    s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
+    let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
+    let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);
+    s.push_str("}\n");
     s
 }
 

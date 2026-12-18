@@ -343,14 +343,14 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
     }
 }
 
-/// A table with the keys of one machine, `actions` actions and `bindings` key bindings: what a content module that declares shortcuts has.
-fn table_with_shortcuts(actions: usize, bindings: usize) -> Vec<u8> {
-    use dkheader::{write_table, ActionItem, KeyBindingItem, Table};
-    let acts: Vec<ActionItem> = (0..actions)
-        .map(|i| ActionItem::new(0x100 + i as u32, 0x40 * i as u32, "act", 1, 0, 0).unwrap())
-        .collect();
-    let binds: Vec<KeyBindingItem> = (0..bindings)
-        .map(|i| KeyBindingItem::new(0x100 + i as u32, 0x20 * i as u32, 5, 9))
+/// A table with the keys of one machine and `exports` exports: what a content module that declares shortcut tables has.
+fn table_with_exports(exports: usize) -> Vec<u8> {
+    use dkheader::{write_table, Pair, Table};
+    let items: Vec<Pair> = (0..exports)
+        .map(|i| Pair {
+            a: 0x100 + i as u32,
+            b: 0x40 * i as u32,
+        })
         .collect();
     let t = Table {
         groups: &[dkheader::Group::of_kind(
@@ -358,8 +358,7 @@ fn table_with_shortcuts(actions: usize, bindings: usize) -> Vec<u8> {
             dkheader::KIND_MACHINE,
             &[0x100],
         )],
-        actions: &acts,
-        key_bindings: &binds,
+        exports: &items,
         ..Default::default()
     };
     let mut bytes = vec![0u8; dkheader::table_size(&t)];
@@ -370,26 +369,21 @@ fn table_with_shortcuts(actions: usize, bindings: usize) -> Vec<u8> {
 #[test]
 fn header_items_copies_the_items_of_a_tag_of_an_accepted_module() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    // the most a module may declare (`[limits.format] module_actions` and `module_key_bindings`) stays in the kept table
-    let table = table_with_shortcuts(16, 8);
+    // a module with a good many exports (the shortcut tables take four) keeps them all in the kept table
+    let table = table_with_exports(24);
     unsafe {
         let mut l = loader(Init::Ok);
         l.reset_plan();
         l.tables.keep(0, &table);
         l.tables.set_accepted(0, true);
-        let mut actions = [0u8; 16 * dkheader::ACTION_BYTES];
+        let mut exports = [0u8; 24 * 8];
         assert_eq!(
-            l.header_items(0, dkheader::tag::ACTIONS, &mut actions),
-            Ok(16)
+            l.header_items(0, dkheader::tag::EXPORTS, &mut exports),
+            Ok(24)
         );
         let parsed = dkheader::PackageHeader::parse(&table).unwrap();
-        assert_eq!(parsed.items(dkheader::tag::ACTIONS).unwrap().1, &actions);
-        let mut bindings = [0u8; 8 * dkheader::KEY_BINDING_BYTES];
-        assert_eq!(
-            l.header_items(0, dkheader::tag::KEY_BINDINGS, &mut bindings),
-            Ok(8)
-        );
-        assert_eq!(&bindings[..4], &0x100u32.to_be_bytes());
+        assert_eq!(parsed.items(dkheader::tag::EXPORTS).unwrap().1, &exports);
+        assert_eq!(&exports[..4], &0x100u32.to_be_bytes());
     }
 }
 
@@ -397,33 +391,30 @@ fn header_items_copies_the_items_of_a_tag_of_an_accepted_module() {
 fn header_items_gives_nothing_for_an_absent_tag_or_a_refused_index_and_an_error_for_a_small_buffer()
 {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    let table = table_with_shortcuts(2, 0);
+    let table = table_with_exports(2);
     unsafe {
         let mut l = loader(Init::Ok);
         l.reset_plan();
         l.tables.keep(0, &table);
         l.tables.keep(1, &table);
         l.tables.set_accepted(0, true);
-        let mut out = [0xEEu8; 2 * dkheader::ACTION_BYTES];
-        // a tag the table does not carry (the table lists no key bindings), a module the plan refused, a row with no table, an index past the selection
+        let mut out = [0xEEu8; 2 * 8];
+        // a tag the table does not carry (the table lists no hooks), a module the plan refused, a row with no table, an index past the selection
+        assert_eq!(l.header_items(0, dkheader::tag::HOOKS, &mut out), Ok(0));
+        assert_eq!(l.header_items(1, dkheader::tag::EXPORTS, &mut out), Ok(0));
+        assert_eq!(l.header_items(2, dkheader::tag::EXPORTS, &mut out), Ok(0));
         assert_eq!(
-            l.header_items(0, dkheader::tag::KEY_BINDINGS, &mut out),
-            Ok(0)
-        );
-        assert_eq!(l.header_items(1, dkheader::tag::ACTIONS, &mut out), Ok(0));
-        assert_eq!(l.header_items(2, dkheader::tag::ACTIONS, &mut out), Ok(0));
-        assert_eq!(
-            l.header_items(BOOT_ROWS as u32, dkheader::tag::ACTIONS, &mut out),
+            l.header_items(BOOT_ROWS as u32, dkheader::tag::EXPORTS, &mut out),
             Ok(0)
         );
         // one byte short: no partial item is written
-        let mut short = [0xEEu8; 2 * dkheader::ACTION_BYTES - 1];
+        let mut short = [0xEEu8; 2 * 8 - 1];
         assert_eq!(
-            l.header_items(0, dkheader::tag::ACTIONS, &mut short),
+            l.header_items(0, dkheader::tag::EXPORTS, &mut short),
             Err(ItemsTooSmall)
         );
         assert!(short.iter().all(|b| *b == 0xEE));
         assert!(out.iter().all(|b| *b == 0xEE));
-        assert_eq!(l.header_items(0, dkheader::tag::ACTIONS, &mut out), Ok(2));
+        assert_eq!(l.header_items(0, dkheader::tag::EXPORTS, &mut out), Ok(2));
     }
 }

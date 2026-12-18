@@ -99,12 +99,13 @@ pub struct CheckCtx {
     pub image_size: u32,
 }
 
-/// What the registry walker gives `apply`: the (checked) section of module record `owner - 1`, loaded at `base`.
+/// What the registry walker gives `apply`: the (checked) section of module record `owner - 1`, loaded at `base`; `size` is the bytes of its image and its bss from `base`.
 #[repr(C)]
 pub struct ApplyCtx {
     pub owner: u8,
     pub reg: *const u8,
     pub base: u32,
+    pub size: u32,
 }
 
 /// What `dsp::reserve` gives `dsp_claim`: the module's range is placed at `base` (byte address), and the states of its voices and
