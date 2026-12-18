@@ -297,10 +297,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let reg = f.add(reg_off as usize);
         // the table is the keys table; the records come from the builder calls of `init` (complete)
-        c.keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
-            reg,
-            reg_size as usize,
-        )) {
+        c.keys = match crate::package::collect::KeysCopy::from_bytes(
+            core::slice::from_raw_parts(reg, reg_size as usize),
+            role,
+        ) {
             Ok(k) => k,
             Err(e) => return e,
         };

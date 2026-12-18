@@ -23,7 +23,7 @@ typedef struct dk_key_binding_def {
     uint16_t press;     /* a logical key or a key group */
 } dk_key_binding_def;
 
-/* The layout patchkit reads the table by (`[limits.format]` of sdk/decl, generated into <dk/shared/limits.h> and into dkheader); see <dk/platform/actions.h>. */
+/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`); see <dk/platform/actions.h>. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_key_binding_def) == DK_KEY_BINDING_DEF_BYTES, "dk_key_binding_def size");
 _Static_assert(offsetof(dk_key_binding_def, size) == 0, "dk_key_binding_def.size");

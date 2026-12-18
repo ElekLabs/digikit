@@ -402,7 +402,7 @@ fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
     for f in [
         "sdk/include/dk/ui/gen/imports.h",
         "sdk/include/dk/ui/gen/old.h",
-        "sdk/include/dk/gen/keys.h",
+        "sdk/include/dk/shared/keys.h",
         "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
     ] {
         let p = dir.path().join(f);
@@ -414,7 +414,7 @@ fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
         sdkgen::orphans(dir.path(), &emitted),
         [
             "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
-            "sdk/include/dk/gen/keys.h",
+            "sdk/include/dk/shared/keys.h",
             "sdk/include/dk/ui/gen/old.h"
         ]
     );

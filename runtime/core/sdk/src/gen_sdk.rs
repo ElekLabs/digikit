@@ -24,6 +24,8 @@ mod runtime_version;
 pub mod sample_pool;
 #[path = "gen_sdk/settings/settings.rs"]
 pub mod settings;
+#[path = "gen_sdk/shortcuts/shortcuts.rs"]
+pub mod shortcuts;
 
 pub use optional::OPTIONAL_COUNT;
 pub use runtime_version::RUNTIME_VERSION;

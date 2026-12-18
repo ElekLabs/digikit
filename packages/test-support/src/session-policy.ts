@@ -42,8 +42,7 @@ export const spawnsWithoutFirmware = (dsp: DspMode): boolean =>
  * The one place that decides the DSP mode. An explicit `dsp` wins; otherwise `DEFAULT_DSP` (`link`): the DSP-part services load and the heartbeat runs,
  * with no DSP code, so the cost is that of a ColdFire-only run. A test that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path
  * passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`, each with its reason beside it. The session refuses audio and DSP RPCs
- * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly. `dspModeOf`
- * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
+ * without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`), so a wrongly classified test fails loudly.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
   return forcedDsp() ?? options.dsp ?? DEFAULT_DSP;

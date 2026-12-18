@@ -57,6 +57,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             sample_pool(sdk),
         ),
         file(
+            "shortcuts",
+            "shortcuts",
+            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.",
+            shortcuts(sdk),
+        ),
+        file(
             "settings",
             "settings",
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
@@ -87,6 +93,7 @@ fn barrel() -> String {
         ("", "runtime_version", SHARED, "runtime_version"),
         ("pub ", "sample_pool", "sample", "sample_pool"),
         ("pub ", "settings", "settings", "settings"),
+        ("pub ", "shortcuts", "shortcuts", "shortcuts"),
     ] {
         let _ = writeln!(s, "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};");
     }
@@ -224,5 +231,27 @@ fn load(sdk: &Sdk) -> String {
     for (n, st) in by_value(&states_of(sdk)) {
         let _ = writeln!(s, "pub const STATE_{n}: u8 = {st};");
     }
+    s
+}
+
+/// The shortcut tables' layout and limits (`[limits.module_shortcuts]`): `u32` byte offsets and counts, the label size and the action kinds.
+fn shortcuts(sdk: &Sdk) -> String {
+    let m = &sdk.limits.module_shortcuts;
+    let mut s = String::new();
+    for (n, v) in shortcut_limits(sdk)
+        .into_iter()
+        .filter(|(n, _)| *n != "ACTION_LABEL_BYTES" && !n.starts_with("ACTION_KIND_"))
+    {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    let _ = writeln!(
+        s,
+        "/// Bytes of an action's label field: 1 to 23 characters and the NUL."
+    );
+    let _ = writeln!(s, "pub const ACTION_LABEL_BYTES: usize = {};", m.action_label_bytes);
+    s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
+    let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
+    let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);
+    s.push_str("}\n");
     s
 }

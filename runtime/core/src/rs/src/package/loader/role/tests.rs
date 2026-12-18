@@ -23,8 +23,6 @@ const KEEP: Table<'static> = Table {
     service_imports: &[],
     payloads: &[],
     labels: &[],
-    actions: &[],
-    key_bindings: &[],
 };
 
 fn bytes(t: &Table) -> Vec<u8> {
@@ -303,40 +301,4 @@ fn the_port_file_has_names_or_sites_one_provides_and_one_fw_and_no_item_of_a_ser
         ),
         Err(E_FORMAT)
     );
-}
-
-#[test]
-fn only_a_module_carries_actions_and_key_bindings() {
-    use dkheader::{action_kind, ActionItem, KeyBindingItem};
-    let actions = [ActionItem::new(1, 0x40, "Open", action_kind::TRIGGER, 0, 0).unwrap()];
-    let bindings = [KeyBindingItem::new(1, 0x80, 12, 16)];
-    for t in [
-        Table {
-            actions: &actions,
-            ..KEEP
-        },
-        Table {
-            key_bindings: &bindings,
-            ..KEEP
-        },
-    ] {
-        assert_eq!(check(0, &t), Ok(()), "a content module may");
-        assert_eq!(
-            check(1, &Table { provides: ONE, ..t }),
-            Err(E_FORMAT),
-            "a service may not"
-        );
-        assert_eq!(
-            check(
-                2,
-                &Table {
-                    provides: ONE,
-                    fw: &[[7; 8]],
-                    ..t
-                }
-            ),
-            Err(E_FORMAT),
-            "the port file may not"
-        );
-    }
 }

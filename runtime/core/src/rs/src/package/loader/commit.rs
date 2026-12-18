@@ -205,7 +205,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 None => E_NOT_FOUND,
             }
         } else {
-            crate::package::registry::apply(rec as u8 + 1, b.ptr, size as u32, base)
+            crate::package::registry::apply(
+                rec as u8 + 1,
+                b.ptr,
+                size as u32,
+                base,
+                records::module(rec).size,
+            )
         };
         if r != OK {
             free(self);

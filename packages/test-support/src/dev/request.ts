@@ -45,7 +45,7 @@ export function runDirName(request: DevRequest, dsp: DspMode, key: string): stri
 /** Whether the directory name `name` held a kept daemon of this request, whatever its mode and binary key (also the older names without a mode or a key). */
 export function isKeptNameOf(name: string, request: DevRequest): boolean {
   const base = `run-devreload-${request.device}-${slugOf(request)}`;
-  return [base, `${base}-zero`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
+  return [base, `${base}-zero`, `${base}-link`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
 }
 
 /** Every run directory of this checkout that holds (or held) a daemon of the request, whatever its binary key and mode. Nothing outside `root` is looked at. */
