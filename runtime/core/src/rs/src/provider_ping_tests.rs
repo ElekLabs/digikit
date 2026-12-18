@@ -21,7 +21,7 @@ impl Recipe for PingRecipe {
     fn change_state(p: &mut LocalPing) -> bool {
         // a consumer attaches: the count is the state the part carries
         // SAFETY: a null section is a module with no records
-        let consumer = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0) };
+        let consumer = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0, 0) };
         <LocalPing as Provider<FakeCore>>::attach(p, &FakeCore::new(), &consumer).is_ok()
     }
 }
@@ -116,6 +116,7 @@ fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_
             owner: 2,
             reg: section.as_ptr(),
             base: 0x4000,
+            size: 0x100,
         };
         assert_eq!(d.apply(&core, &c), dkrt_sdk::OK);
         assert_eq!(counters(&core, &d), (2, 0, 0));
@@ -258,6 +259,7 @@ mod table {
             owner,
             reg: core::ptr::null(),
             base: 0,
+            size: 0,
         };
         unsafe { d.apply(core, &c) }
     }

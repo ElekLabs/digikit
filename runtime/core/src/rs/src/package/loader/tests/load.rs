@@ -879,7 +879,7 @@ fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is
         assert_provider_undone(&l, 0);
         assert!(
             !l.m.log.iter().any(|e| matches!(e, Ev::Init(..))),
-            "place runs before init"
+            "the check refuses the file before anything is placed"
         );
 
         // the arena has room for the image but not for the copy of the table

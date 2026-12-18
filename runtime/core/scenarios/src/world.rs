@@ -89,6 +89,7 @@ impl World {
             owner,
             reg: core::ptr::null(),
             base: 0,
+            size: 0,
         };
         let r = unsafe { self.service.as_ref().unwrap().apply(&self.core, &c) };
         if r != 0 {

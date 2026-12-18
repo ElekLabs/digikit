@@ -907,6 +907,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 owner,
                 reg: buf.as_ptr(),
                 base: BASE,
+                size: 0x4000,
             };
             self.at.set("apply");
             self.applied.set(0);

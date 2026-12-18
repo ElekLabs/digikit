@@ -68,6 +68,7 @@ fn a_refused_attach_detaches_only_the_providers_that_attached() {
         owner: 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     };
     ATTACHED.store(0, Ordering::SeqCst);
     DETACHED.store(0, Ordering::SeqCst);

@@ -12,7 +12,7 @@ pub const LIFECYCLE_NEWEST: u16 = 1;
 /// `C` the table was built for).
 #[repr(C)]
 pub struct LifecycleV1 {
-    /// Every provider a module needs hears the consumer: `ApplyCtx` is its `register` section (null: no records) and the address its image is loaded at.
+    /// Every provider a module needs hears the consumer: `ApplyCtx` is its `register` section (null: no records), the address its image is loaded at and the bytes of its image and bss from there.
     pub attach: unsafe extern "C" fn(*mut c_void, *const c_void, *const ApplyCtx) -> i32,
     /// The consumer goes down; the argument is its owner id (module record + 1).
     pub detach: unsafe extern "C" fn(*mut c_void, *const c_void, u8),
@@ -48,7 +48,7 @@ unsafe extern "C" fn attach<C: CoreApi, P: Provider<C>, G: Enter<P>>(
     c: *const ApplyCtx,
 ) -> i32 {
     let c = &*c;
-    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base);
+    let consumer = Consumer::of_section(ConsumerId::new(c.owner), c.reg, c.base, c.size);
     G::enter(inst, E_BUSY, |p: &mut P| {
         code(p.attach(&*(core as *const C), &consumer))
     })
