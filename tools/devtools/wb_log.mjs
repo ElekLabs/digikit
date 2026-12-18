@@ -17,7 +17,8 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
 
 /**
  * Put the log check on LINK: it begins now and ends when `link.close()` runs; `setStatus(1)` is called when the log has an unexpected error.
- * A failure of the check itself is a line on stderr and never changes the command's result.
+ * The one rule of the check (packages/dk-session/src/log-check.ts): a failure to READ the log is a note line, never a failed command. `begin` and `end` do not
+ * throw for it; the guards below are for the files this tool writes.
  */
 export async function checkLog({ link, root, opts, words, setStatus }) {
   let expect;
@@ -35,36 +36,29 @@ export async function checkLog({ link, root, opts, words, setStatus }) {
     clock: opts.emu ? link.session.clock : wallClock,
     expect,
   });
-  let begun = false;
-  try {
-    await check.begin();
-    begun = true;
-  } catch (e) {
-    console.error(`wb: log: could not take the position of the log: ${errorText(e)}`);
-  }
+  await check.begin();
   const close = link.close.bind(link);
   link.close = async () => {
     link.close = close;
-    if (begun)
-      try {
-        const report = await check.end();
-        const file = saveFullLog(report, path.join(dir, `${stamp()}-${words.slice(0, 2).join('-')}.log`));
-        const lines = reportLines(report);
-        for (const line of lines) console.error(line);
-        if (lines.length && file) console.error(`log ${file}`);
-        if (opts.format === 'json') {
-          const { full: _full, ...facts } = report;
-          console.log(JSON.stringify({ event: 'log', ...facts, ...(file ? { file } : {}) }));
-        }
-        if (failed(report)) {
-          console.error(
-            `wb: the runtime's log has ${report.failing.length} unexpected error(s); --expect-log KIND names an expected one`,
-          );
-          setStatus(1);
-        }
-      } catch (e) {
-        console.error(`wb: log: could not read the log: ${errorText(e)}`);
+    try {
+      const report = await check.end();
+      const file = saveFullLog(report, path.join(dir, `${stamp()}-${words.slice(0, 2).join('-')}.log`));
+      const lines = reportLines(report);
+      for (const line of lines) console.error(line);
+      if (lines.length && file) console.error(`log ${file}`);
+      if (opts.format === 'json') {
+        const { full: _full, ...facts } = report;
+        console.log(JSON.stringify({ event: 'log', ...facts, ...(file ? { file } : {}) }));
       }
+      if (failed(report)) {
+        console.error(
+          `wb: the runtime's log has ${report.failing.length} unexpected error(s); --expect-log KIND names an expected one`,
+        );
+        setStatus(1);
+      }
+    } catch (e) {
+      console.error(`wb: log: could not report the log: ${errorText(e)}`);
+    }
     await close();
   };
 }

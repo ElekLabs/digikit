@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { DEBUG_MODULE, LogCheck, reportLines, type LogMemory, type LogReport } from '@digi/dk-session';
+import { DEBUG_MODULE, LogCheck, mergeReports, reportLines, type LogMemory, type LogReport } from '@digi/dk-session';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Device } from '../firmware-inputs.ts';
 import { dspModeOf } from '../emulator/dsp-mode.ts';
@@ -72,7 +72,7 @@ export function assertDspMode(status: { dsp?: string; audio?: unknown }, dsp: Ds
  * target or a `--store` entry already names it.
  */
 export function withDebugModule(cardModules: readonly string[], store: readonly string[]): string[] {
-  const named = [...cardModules, ...store.map((s) => s.replace(/\*+$/, ''))];
+  const named = [...cardModules, ...store.map(parseStoreEntry).flatMap((e) => (e.kind === 'module' ? [e.id] : []))];
   return named.includes(DEBUG_MODULE) ? [...cardModules] : [...cardModules, DEBUG_MODULE];
 }
 
@@ -104,8 +104,16 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const unlock = await io.lock(runDir, () => io.log(`Waiting for another dk:dev call in ${path.basename(runDir)}...`));
   let emu: DevEmu | undefined;
   let check: LogCheck | undefined;
+  // the report of a check that ended before the call did (a kept daemon stopped for a boot): its errors count for the call
+  let earlier: LogReport | undefined;
   const checkOf = (e: DevEmu) =>
-    new LogCheck({ source: e.log, memory: io.logMemory(runDir), clock: e.clock, expect: options.expect });
+    new LogCheck({
+      source: e.log,
+      memory: io.logMemory(runDir),
+      clock: e.clock,
+      expect: options.expect,
+      required: true,
+    });
   try {
     const work = io.workDir(runDir);
     const plan = await packCard(
@@ -132,6 +140,9 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
         // Ownership rule: a daemon is stopped here only when it is the kept daemon of this very request (the run directory name carries its target, device,
         // mode and binary key). Another daemon is never reached from here; a caller that must own its daemon passes requireFresh and is refused above.
         fellBack = outcome.needBoot;
+        // what the old daemon's log said (the crash that made the reload fall back) is read before it goes
+        earlier = await check.end();
+        for (const line of reportLines(earlier)) io.log(line);
         await emu.stop();
         emu = undefined;
         check = undefined;
@@ -162,7 +173,8 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     const out = path.join(options.out, request.device);
     const steps = await runSteps(emu, options.steps, out);
     const tSteps = io.now();
-    const log = await check!.end();
+    const final = await check!.end();
+    const log = earlier ? mergeReports(earlier, final) : final;
     const logFile = io.saveLog(log, path.join(out, 'log.txt'));
     const s = (a: number, b: number) => Math.round((b - a) / 10) / 100;
     return {
@@ -193,13 +205,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     };
   } catch (error) {
     // what the log says is the best lead to a failure: print it before the failure itself
-    if (check) {
-      try {
-        for (const line of reportLines(await check.end())) io.log(line);
-      } catch {
-        // the runtime is gone: the failure below says so
-      }
-    }
+    if (check) for (const line of reportLines(await check.end())) io.log(line);
     throw error;
   } finally {
     try {

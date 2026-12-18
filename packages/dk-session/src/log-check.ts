@@ -11,6 +11,9 @@
 //   warning  an event at the warn level, a restart or lost events since the last command
 // A command fails (`failed`) when the log of the command has an error that the caller did not expect. The caller names an expected error by its log kind
 // (`parseExpect`), never by a blanket switch. Events since the last command are reported and never fail a command that did not cause them.
+// A command whose start could not anchor the log (INFO failed, no log sink yet) cannot tell its own events from older ones: what the log holds is reported as
+// since the last command, with one note, and never fails it. A failure to READ the log (an INFO or a page that throws, a memory that cannot save) is a note of
+// the report (`notes`) and never a failed command: `begin` and `end` do not throw, and every tool relies on that one rule.
 import { LOG_KIND, LOG_LEVELS, LOAD_STATUS } from './gen_proto.ts';
 import { describeSafeBoot } from './boot-report.ts';
 import type { DkInfoFull, DkLogEvent, Quick } from './dkupload-core.ts';
@@ -24,6 +27,8 @@ import {
 } from './runtime-log.ts';
 import { LogCursor, type LogPageSource, type LogPosition } from './runtime-events.ts';
 import type { Clock } from './waits.ts';
+
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export type Severity = 'warning' | 'error';
 
@@ -176,6 +181,8 @@ export interface LogReport {
   during: LogSpan;
   /** The errors of this command that the caller did not expect: the reason for a non-zero exit. */
   failing: LogFinding[];
+  /** Lines about the check itself (the log could not be read, or could not be anchored): shown, never an error. */
+  notes: string[];
   /** The decoded text lines of the events read in this command, for the file beside the command's other output. */
   full: string[];
 }
@@ -195,9 +202,11 @@ export function reportLines(report: LogReport): string[] {
         `${f.line}${f.expected ? '  (expected)' : ''}${label === 'since the last command' ? '  [since the last command]' : ''}`,
       );
   };
+  for (const n of report.notes) out.push(`log: ${n}`);
   gap('since the last command', report.since);
   gap('during the command', report.during);
-  if (!report.debugModule.loaded)
+  // the missing debug module that is an error has its own line already
+  if (!report.debugModule.loaded && !report.during.findings.some((f) => f.kind === DEBUG_MODULE_KIND))
     out.push(`log: the debug module (digikit/debug) is not loaded: ${report.debugModule.reason}; the log was not read`);
   return out;
 }
@@ -214,6 +223,27 @@ export interface LogCheckOptions {
   probe?: <T>(run: (quick: Quick) => Promise<T>) => Promise<T>;
   /** Milliseconds the end of a command waits for the debug module that was loaded at its start (a restart in between), default 8000. */
   settleMs?: number;
+  /** The caller put the debug module on the card (dk:dev): its absence is an error (`DEBUG_MODULE`, expectable). Otherwise it is a note. */
+  required?: boolean;
+}
+
+const emptySpan = (): LogSpan => ({ restarted: false, lost: 0, events: 0, findings: [] });
+
+/** The report of two checks of one command (a kept daemon that was stopped for a boot, then the new one): the spans add, the failures of both count. */
+export function mergeReports(earlier: LogReport, later: LogReport): LogReport {
+  return {
+    debugModule: later.debugModule,
+    since: earlier.since ?? later.since,
+    during: {
+      restarted: earlier.during.restarted || later.during.restarted,
+      lost: earlier.during.lost + later.during.lost,
+      events: earlier.during.events + later.during.events,
+      findings: [...earlier.during.findings, ...later.during.findings],
+    },
+    failing: [...earlier.failing, ...later.failing],
+    notes: [...earlier.notes, ...later.notes],
+    full: [...earlier.full, ...later.full],
+  };
 }
 
 /**
@@ -228,6 +258,9 @@ export class LogCheck {
   private sinceEvents: DkLogEvent[] = [];
   private startedLoaded = false;
   private started = false;
+  /** The start knew where the log was: a kept position (the span since), the newest event, or the start of a boot. Without it `end` reports what it reads as since. */
+  private anchored = false;
+  private notes: string[] = [];
 
   constructor(options: LogCheckOptions) {
     this.o = options;
@@ -254,23 +287,30 @@ export class LogCheck {
   }
 
   async begin({ fromBoot = false }: { fromBoot?: boolean } = {}): Promise<void> {
-    const info = await this.info();
     this.started = true;
-    if (fromBoot) {
-      this.cursor.fromBoot();
-      return;
+    try {
+      const info = await this.info();
+      if (fromBoot) {
+        this.cursor.fromBoot();
+        this.anchored = true;
+        return;
+      }
+      this.startedLoaded = info?.log_sink === true;
+      if (!info?.log_sink) return;
+      const saved = await this.o.memory.load();
+      if (!saved) {
+        await this.cursor.fromNewest();
+        this.anchored = true;
+        return;
+      }
+      this.cursor.resume(saved);
+      const r = await this.cursor.read();
+      this.anchored = true;
+      this.sinceEvents = r.events;
+      this.since = await this.span(r.events, r.newBoot, r.lost);
+    } catch (e) {
+      this.notes.push(`could not take the position of the log: ${errorMessage(e)}`);
     }
-    this.startedLoaded = info?.log_sink === true;
-    if (!info?.log_sink) return;
-    const saved = await this.o.memory.load();
-    if (!saved) {
-      await this.cursor.fromNewest();
-      return;
-    }
-    this.cursor.resume(saved);
-    const r = await this.cursor.read();
-    this.sinceEvents = r.events;
-    this.since = await this.span(r.events, r.newBoot, r.lost);
   }
 
   async end(): Promise<LogReport> {
@@ -287,33 +327,51 @@ export class LogCheck {
     const debugModule: DebugModuleState = info
       ? debugModuleState(info)
       : { loaded: false, reason: 'INFO did not answer (no digikit runtime on the device, or it is not reachable)' };
-    let during: LogSpan = { restarted: false, lost: 0, events: 0, findings: [] };
+    let during = emptySpan();
+    let since = this.since;
+    let sinceEvents = this.sinceEvents;
     let events: DkLogEvent[] = [];
+    const notes = [...this.notes];
     if (debugModule.loaded) {
-      const r = await this.cursor.read();
-      events = r.events;
-      during = await this.span(events, r.newBoot, r.lost);
-      await this.o.memory.save(this.cursor.position());
+      try {
+        const r = await this.cursor.read();
+        if (this.anchored) {
+          events = r.events;
+          during = await this.span(events, r.newBoot, r.lost);
+        } else {
+          // the start could not anchor: these events may be older than the command
+          sinceEvents = r.events;
+          since = await this.span(r.events, r.newBoot, r.lost);
+          if (r.events.length || r.lost)
+            notes.push(
+              'the log could not be read when the command started: what it holds is reported as since the last command',
+            );
+        }
+        await this.o.memory.save(this.cursor.position());
+      } catch (e) {
+        notes.push(`could not read the log: ${errorMessage(e)}`);
+      }
     }
     const extra: LogFinding[] = [];
     const safe = info ? safeFinding(info, this.expect) : null;
     if (safe && !during.findings.some((f) => f.kind === 'SAFE')) extra.push(safe);
-    if (!debugModule.loaded && this.startedLoaded)
+    if (!debugModule.loaded && (this.startedLoaded || this.o.required))
       extra.push({
         severity: 'error',
         kind: DEBUG_MODULE_KIND,
         seq: null,
-        line: `error   the debug module was loaded when the command started and is not now: ${debugModule.reason}`,
+        line: `error   the debug module (${DEBUG_MODULE}) ${this.startedLoaded ? 'was loaded when the command started and is not now' : 'is not loaded, and the command put it on the card'}: ${debugModule.reason}`,
         expected: this.expect.has(DEBUG_MODULE_KIND),
       });
     during = { ...during, findings: [...during.findings, ...extra] };
     return {
       debugModule,
-      since: this.since,
+      since,
       during,
       failing: during.findings.filter((f) => f.severity === 'error' && !f.expected),
+      notes,
       full: [
-        ...this.fullLines(this.sinceEvents, '# since the last command'),
+        ...this.fullLines(sinceEvents, '# since the last command'),
         ...this.fullLines(events, '# during the command'),
       ],
     };

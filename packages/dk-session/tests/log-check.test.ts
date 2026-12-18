@@ -36,17 +36,22 @@ class FakeRuntime {
     });
     while (this.events.length > this.ring) this.events.shift();
   }
+  boots = 0;
   restart(): void {
     this.events = [];
     this.next = 1;
-    this.add('BOOT_START', [1, 2, 3, this.next, 9 + Math.floor(Math.random() * 1e6)]);
+    this.add('BOOT_START', [1, 2, 3, this.next, 9 + ++this.boots * 1000]);
   }
   async logPage(from: number): Promise<[number, number, DkLogEvent[]]> {
+    if (this.failPages) throw new Error('link closed');
     const oldest = this.events[0]?.seq ?? 0;
     const newest = this.events.at(-1)?.seq ?? 0;
     return [oldest, newest, this.events.filter((e) => e.seq >= from).slice(0, 5)];
   }
+  failInfo = false;
+  failPages = false;
   async info(): Promise<DkInfoFull> {
+    if (this.failInfo) throw new Error('INFO timed out');
     return { log_sink: this.sink, safe_mode: false, boot: this.boot } as unknown as DkInfoFull;
   }
 }
@@ -61,11 +66,11 @@ class Memory implements LogMemory {
   }
 }
 
-const check = (rt: FakeRuntime, memory: Memory, expect = new Set<string>()) =>
-  new LogCheck({ source: rt, memory, clock: new FakeClock(), expect, settleMs: 500 });
+const check = (rt: FakeRuntime, memory: Memory, expect = new Set<string>(), required = false) =>
+  new LogCheck({ source: rt, memory, clock: new FakeClock(), expect, settleMs: 500, required });
 
-const run = async (rt: FakeRuntime, memory: Memory, work: () => void, expect?: Set<string>) => {
-  const c = check(rt, memory, expect);
+const run = async (rt: FakeRuntime, memory: Memory, work: () => void, expect?: Set<string>, required = false) => {
+  const c = check(rt, memory, expect, required);
   await c.begin();
   work();
   return c.end();
@@ -181,4 +186,52 @@ test('a debug module that was loaded at the start and is gone at the end fails t
 
 test('the reason without a refused module', () => {
   assert.match(debugModuleState({ log_sink: false, safe_mode: false }).reason!, /not on the card/);
+});
+
+test('a start that could not anchor reports what the log holds as since the last command, never as the command, and does not fail', async () => {
+  const rt = new FakeRuntime();
+  rt.restart();
+  rt.add('UPLOAD', [0x10, 0xfffffff9], ERROR);
+  const c = check(rt, new Memory());
+  rt.failInfo = true;
+  await c.begin();
+  rt.failInfo = false;
+  rt.add('UI_FIRST');
+  const report = await c.end();
+  assert.equal(report.during.events, 0);
+  assert.deepEqual(
+    report.since?.findings.map((f) => f.kind),
+    ['UPLOAD'],
+  );
+  assert.equal(failed(report), false);
+  assert.match(reportLines(report).join('\n'), /could not be read when the command started/);
+});
+
+test('a log that cannot be read is a note and never a failed command', async () => {
+  const rt = new FakeRuntime();
+  rt.restart();
+  const c = check(rt, new Memory());
+  await c.begin();
+  rt.failPages = true;
+  const report = await c.end();
+  assert.equal(failed(report), false);
+  assert.match(reportLines(report).join('\n'), /could not read the log: link closed/);
+  rt.failInfo = true;
+  const again = check(rt, new Memory());
+  await again.begin();
+  assert.equal(failed(await again.end()), false);
+});
+
+test('a required debug module that is not loaded is an error, expectable by DEBUG_MODULE; otherwise a note', async () => {
+  const rt = new FakeRuntime();
+  rt.sink = false;
+  const report = await run(rt, new Memory(), () => undefined, undefined, true);
+  assert.deepEqual(
+    report.failing.map((f) => f.kind),
+    ['DEBUG_MODULE'],
+  );
+  assert.equal(reportLines(report).length, 1);
+  const expected = await run(rt, new Memory(), () => undefined, parseExpect('DEBUG_MODULE'), true);
+  assert.equal(failed(expected), false);
+  assert.match(reportLines(expected).join('\n'), /\(expected\)/);
 });

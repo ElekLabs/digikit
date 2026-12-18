@@ -210,6 +210,54 @@ test('a refused reload stops the kept daemon and boots, and the report says why'
   assert.equal(w.boots.length, 2);
 });
 
+test('the crash that made a reload fall back to a boot is reported before the daemon is stopped and fails the call', async () => {
+  const w = world();
+  await runDevice(request(), options(), w.io);
+  const first = w.running!;
+  first.moduleResult = { reloaded: [], refused: [{ path: 'modules/tool/test-ui-demo.dkm', result: -87 }] };
+  // the crash is logged while the reload runs
+  const crash = { seq: 5, time: 40, kind: 12, flags: 1, args: [0x1000, 4, 0, 0, 0] };
+  Object.assign(first, {
+    log: {
+      info: async () => ({ log_sink: true, safe_mode: false }) as never,
+      logPage: async (from: number) =>
+        (first.calls.includes('dev.reload') ? [5, 5, [crash].filter((e) => e.seq >= from)] : [0, 0, []]) as never,
+    },
+  });
+  w.setPacked('two');
+  const lines: string[] = [];
+  w.io.log = (l) => void lines.push(l);
+  const report = await runDevice(request(), options(), w.io);
+  assert.equal(report.path, 'boot');
+  assert.ok(
+    lines.some((l) => /error .*CRASH_FOUND/.test(l)),
+    lines.join('\n'),
+  );
+  assert.deepEqual(
+    report.log.failing.map((f) => f.kind),
+    ['CRASH_FOUND'],
+  );
+});
+
+test('a card without the debug module log is an error of the call, expectable by DEBUG_MODULE', async () => {
+  const w = world();
+  w.io.boot = async (args) =>
+    (w.running = Object.assign(fakeEmu({ dsp: args.dsp }), {
+      log: {
+        info: async () => ({ log_sink: false, safe_mode: false }) as never,
+        logPage: async () => [0, 0, []] as never,
+      },
+    }));
+  const report = await runDevice(request(), options(), w.io);
+  assert.deepEqual(
+    report.log.failing.map((f) => f.kind),
+    ['DEBUG_MODULE'],
+  );
+  w.running = undefined;
+  const expected = await runDevice(request(), { ...options(), expect: new Set(['DEBUG_MODULE']) }, w.io);
+  assert.deepEqual(expected.log.failing, []);
+});
+
 test('--boot ends the kept daemon and boots clean, without asking it to reload', async () => {
   const w = world();
   await runDevice(request(), options(), w.io);
