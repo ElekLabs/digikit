@@ -1,6 +1,6 @@
 [module]
 id = "core/runtime"
-version = "0.19.0"
+# no `version`: the runtime is the SDK release, `[runtime] version` of sdk/decl/version.toml (patchkit fills it in)
 name = "digikit runtime"
 category = "core"
 role = "runtime"

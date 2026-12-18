@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ntype = \"machine\"\nauthor = \"em\"\n";
+const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ncategory = \"test\"\nstatus = \"experimental\"\nsummary = \"s\"\ntype = \"machine\"\nauthor = \"em\"\n";
 
 fn patchkit(root: &Path, modules: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_patchkit"))

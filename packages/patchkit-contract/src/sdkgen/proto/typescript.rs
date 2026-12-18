@@ -44,6 +44,12 @@ fn ts_family(sdk: &Sdk, family: &str) -> String {
     match family {
         "limits" => {
             let _ = writeln!(s, "export const PROTO_VERSION = {};", p.version);
+            let rv = runtime_parts(sdk).expect("parse checked the runtime version");
+            let _ = writeln!(
+                s,
+                "/** The runtime release (`[runtime] version`). */\nexport const RUNTIME_VERSION = '{}.{}.{}';",
+                rv.0, rv.1, rv.2
+            );
             for (n, v) in p.limits.all() {
                 let _ = writeln!(s, "export const {n} = {v};");
             }

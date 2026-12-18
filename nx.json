@@ -32,8 +32,7 @@
           "manifestRootsToUpdate": ["sdk/decl"],
           "versionActionsOptions": {
             "manifestFilename": "version.toml",
-            "versionTable": "runtime",
-            "mirrorProjectManifest": true
+            "versionTable": "runtime"
           }
         }
       }
