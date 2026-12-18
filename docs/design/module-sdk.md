@@ -161,7 +161,7 @@ Rules in words, then the header.
 (`machine_rig.py:11-13`), so a violation shows as a non-finite sample. Pluck's delay line fits this: the line is filled at note-on before the loop reads it.
 
 ```c
-/* sdk/include/dk/gen/machine.h  --  contract version DK_MACHINE_V1.  Assembly and C implement it; tools generate dk_machine.inc and dk_machine.rs from it. */
+/* sdk/include/dk/machines/gen/machine.h  --  contract version DK_MACHINE_V1.  Assembly and C implement it; tools generate dk_machine.inc and dk_machine.rs from it. */
 #include <stdint.h>
 
 #define DK_MACHINE_V1      1

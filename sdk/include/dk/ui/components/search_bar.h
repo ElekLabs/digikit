@@ -181,16 +181,14 @@ static inline void dk_search_bar_draw_scrolling(const dk_canvas *c, const char *
 }
 
 /**
- * Spends `elapsed_ms` on the scroll of the value, in the value's room. A quoted style does not scroll, so nothing changes.
+ * Advances the scroll of the value, in the value's room, by the block clock time since the last call. A quoted style does not scroll, so nothing changes.
  * @param c the bar's box
  * @param value the filter value
  * @param scroll the state; NULL does nothing
  * @param style the measurements; NULL for the stock search style
- * @param elapsed_ms the milliseconds since the last call
  */
 static inline void dk_search_bar_advance(const dk_canvas *c, const char *value,
-                                         dk_scroll_text *scroll, const dk_search_bar_style *style,
-                                         int32_t elapsed_ms)
+                                         dk_scroll_text *scroll, const dk_search_bar_style *style)
 {
     dk_search_bar_style stock;
     dk_sub_canvas box;
@@ -203,6 +201,6 @@ static inline void dk_search_bar_advance(const dk_canvas *c, const char *value,
     if (style->quoted)
         return;
     box = dk_search_bar_value_box(c, style);
-    dk_scroll_text_advance(&box.canvas, value, scroll, elapsed_ms, 0);
+    dk_scroll_text_advance(&box.canvas, value, scroll, 0);
 }
 #endif

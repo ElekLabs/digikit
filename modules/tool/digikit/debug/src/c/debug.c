@@ -34,7 +34,7 @@
 #include <dk/core/log.h>
 #include <dk/core/sink.h>
 #include <dk/core/text.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
 #include <dk/core/time.h>
 #include <dk/platform/debug.h>
 #include <dk/platform/files.h>
@@ -42,7 +42,7 @@
 #include <dk/platform/io.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/ui.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 #include "heap-monitor.h"
 #include "view-observer.h"
 #include "parameter-observer.h"
@@ -89,7 +89,7 @@ typedef uint8_t u8;
 
 #if !defined(DK_REC_CEIL)
 #error                                                                                             \
-    "DK_REC_CEIL (module records) is not in <dk/gen/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
+    "DK_REC_CEIL (module records) is not in <dk/shared/limits.h>: generate it from [limits.max] modules in sdk/sdk.toml"
 #endif
 #define SPAN_MODULES ((u32)DK_REC_CEIL)
 #define SPAN_PHASES 3u /* owner 0x100 | p: the service phases */

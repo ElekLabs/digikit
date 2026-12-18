@@ -187,7 +187,7 @@ SELECT writes the selection record and loads nothing; RESTART applies it at the 
 
 - `mise run check:layers` runs `tools/nx/layercheck.mjs`. Rules: roles fit folders; content modules and apps include only their own
   files and the SDK (C `#include`, assembly `.include`, Rust `dkfw::`, Cargo path deps); built objects of apps and content modules import
-  only SDK symbols, never anchors; apps have no `[[op]]` or `[[claim]]`; `<dk/ui.h>` functions are SDK imports; no tracked file names a
+  only SDK symbols, never anchors; apps have no `[[op]]` or `[[claim]]`; `<dk/ui/ui.h>` functions are SDK imports; no tracked file names a
   user module (self-contained).
 - layercheck does not check the core layers against each other, or the `requires` graph.
 - Nx 22.7 runs the TypeScript host tests with a local cache and `affected` (`docs/plans/nx-pilot.md`). 8 projects, no tags, no boundary
@@ -746,7 +746,7 @@ None of them changes D1 to D24. They decide how much of the adapter layer can lo
 - **A boundary check** reads `nx graph --file` and the rules table, and reports each edge that breaks a rule, with file and line.
 - **TypeScript packages** get tags and the Oxlint boundary rule.
 - **layercheck keeps** the rules a graph cannot express: undefined symbols of built objects, apps without `[[op]]` and `[[claim]]`, the
-  self-contained rule, `<dk/ui.h>` imports.
+  self-contained rule, `<dk/ui/ui.h>` imports.
 - **layercheck adds:** the absolute-address check on content objects (7.2); no device-named include in a source (rule 7); capability
   folders do not use core internals (rule 3); `requires` as code dependencies (rule 6).
 - **The gap:** a number typed into a source instead of taken from TOML cannot be found reliably. Review and the AGENTS.md rule cover it;

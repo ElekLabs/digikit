@@ -1,6 +1,6 @@
 /* The per-pass poll of core/ui (poll.h). */
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "defer_queue.h"
 #include "dialog_windows.h"
 #include "dkrt.h"

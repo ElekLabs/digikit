@@ -3,7 +3,7 @@
    Tab GAN. GAIN is p0, 0 to 1.27: the shown value 0 .. 127 is the gain in percent, so the default 50 is 0.5.
    The MIX knob starts at 127 (wet). */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/core/trace.h>
 #include "module_ids.h"
 

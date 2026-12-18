@@ -1,5 +1,5 @@
 /* The contract story of the value bar (<dk/ui/components/value_bar.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the bar fills its box: `values` of 127 in four boxes of the stock height one under the other, centred across the screen */

@@ -590,7 +590,7 @@ In-flight interactions:
 
 1. Declarations go in `sdk/decl/` (concept files, imports per provider, protocol per family); `sdk/sdk.toml` goes away.
 2. Ports become a folder per firmware version, `ports/<dev>-<ver>/<concern>.toml` plus `port.toml`; `.dkport` stays one packed file.
-3. `dk/gen/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
+3. `dk/shared/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
 4. The per-module contract test is a device run in the surface's contract suite, parameterized by module, besides the module's rig
    conformance (answered "yes" to the first option).
 5. B steps 1 to 3 land before 5b; only step 4 waits for it (Em, 2026-12-10). The fixture suites assert the full lifecycle (load,

@@ -16,7 +16,7 @@ So a module hands everything about its machine (description, controls, voice cod
 
 ## Facts this design rests on
 
-- The SDK machine contract is plain C: `dk_machine_desc`, `dk_voice_in`, `note_on(state, in, params)`, `render(state, in, params)` (`sdk/include/dk/gen/machine.h:12-47`). Only the calling convention is SHARC-specific.
+- The SDK machine contract is plain C: `dk_machine_desc`, `dk_voice_in`, `note_on(state, in, params)`, `render(state, in, params)` (`sdk/include/dk/machines/gen/machine.h:12-47`). Only the calling convention is SHARC-specific.
 - On DT2/DN2, `core/dsp-voice` clears voice state, calls `note_on` and `render` with the voice input and the 8 parameter words, applies the guard and handles stereo (`runtime/platform/dsp-voice/README.md`).
 - The voice reads samples through `dk_sample_pool_entry` (`sdk/include/dk/sample/pool.h:43-53`), addresses in the backend's address space.
 - On Syntakt today, `core/peer-audio`'s `peer/frame.c` owns machine work: note detection, cursor, gain, one selected track. The module's "renderer" is `render(pcm, out, n, gain)` and SHOT's version equals the resident fallback.
