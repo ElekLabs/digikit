@@ -69,7 +69,7 @@ const NO_NPM = { externalDependencies: [] };
 const RUST_ENV_NPM = { externalDependencies: ['smol-toml'] };
 // The slice of Cargo.lock and of the root manifest that the packages see (tools/nx/cargo-lock-slice.mjs): a lock or manifest change that reaches no crate of
 // their closure selects nothing. Replaces the whole Cargo.toml and Cargo.lock as inputs.
-export const lockSlice = (...packages) => ({ runtime: `node tools/nx/cargo-lock-slice.mjs ${packages.join(' ')}` });
+export const lockSlice = (...dirs) => ({ runtime: `node tools/nx/cargo-lock-slice.mjs --dir ${dirs.join(' ')}` });
 const BUILT_KINDS = ['dependencies', 'build-dependencies'];
 const builtInputs = (workspaceRoot, crateRoot, inputs) => [
   ...(inputs ?? [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED]).map((i) =>
@@ -108,7 +108,7 @@ const CRATE_TARGETS = {
       inputs: [
         'source',
         '^production',
-        lockSlice('sharc-rig'),
+        lockSlice('packages/sharc-rig'),
         '{workspaceRoot}/tools/nx/sharc-rig-bin.mjs',
         '{workspaceRoot}/tools/nx/rust-env.mjs',
         '{workspaceRoot}/out/native/shared-core/gen/CORE_FINGERPRINT',
@@ -195,7 +195,7 @@ const CRATE_TARGETS = {
 // together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
 // `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
-  lockSlice('digi-control'),
+  lockSlice('packages/emulator/control'),
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/packages/emulator/**/*',
@@ -611,11 +611,11 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   };
 };
 
-const rustInputs = (workspaceRoot, packages, upstream = true) => {
+const rustInputs = (workspaceRoot, dirs, upstream = true) => {
   const inputs = [
     'source',
     ...(upstream ? ['^production'] : []),
-    ...(packages.length ? [lockSlice(...packages)] : []), // a standalone crate is its own workspace: its Cargo.lock is a project file
+    ...(dirs.length ? [lockSlice(...dirs)] : []), // a standalone crate is its own workspace: its Cargo.lock is a project file
     RUST_ENV_NPM,
   ];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
@@ -664,7 +664,7 @@ export const createNodesV2 = [
   'Cargo.toml',
   (files, _opts, ctx) =>
     files.map((f) => {
-      const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [name]);
+      const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
       const rootOf = new Map(
         workspaceMembers(ctx.workspaceRoot).map((r) => [
           read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name,
@@ -676,7 +676,7 @@ export const createNodesV2 = [
       const hermeticInputs = (name) => [
         'source',
         '^production',
-        lockSlice(name),
+        lockSlice(rootOf.get(name)),
         NO_NPM,
         ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
         ...rustEnvInputs(rust),
@@ -795,7 +795,7 @@ export const createNodesV2 = [
                   ...(CLI[name].cache
                     ? [
                         ...(COMPILE_SOURCE[name] ?? []),
-                        lockSlice(name),
+                        lockSlice(root),
                         '{workspaceRoot}/.cargo/**/*',
                         '{workspaceRoot}/rust-toolchain*',
                         ...rustEnvInputs(read(ctx.workspaceRoot, 'mise.toml').tools.rust),

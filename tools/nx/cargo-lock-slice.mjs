@@ -2,7 +2,11 @@
 // manifest fields that reach it. A lock or manifest change that touches no crate of the closure leaves the hash alone, so it selects no task of the
 // package (docs/TESTING.md "Nx cache").
 //
-//   node tools/nx/cargo-lock-slice.mjs PACKAGE...      prints the hash of the union of the closures (a Nx `runtime` input; run from the workspace root)
+//   node tools/nx/cargo-lock-slice.mjs --dir DIR...     the closures of the workspace crates in those folders
+//   node tools/nx/cargo-lock-slice.mjs --project DIR    the closures of the workspace crates the project at DIR reads (its folder, and the folders its input globs reach)
+//   node tools/nx/cargo-lock-slice.mjs --whole          the whole of Cargo.lock and Cargo.toml
+// A Nx `runtime` input; run from the workspace root. No list of crates is kept by hand: the roots come from the folder, the project's own globs or the
+// files a build read, and the closure from Cargo.lock.
 //
 // The closure is read from Cargo.lock itself: its `dependencies` lists every normal, build and dev dependency of a package on every platform, so the
 // closure is a superset of what any one build links, never smaller. The workspace crates in the closure are read from their manifests for the fields they
@@ -116,21 +120,110 @@ export const sliceOf = ({ lock, root, members }, packages) => {
   }
 };
 
-/** The slice of `packages` in the workspace at `root` (default: this one). A member manifest that cannot be read counts as a failure: the whole files. */
-export const sliceInWorkspace = (packages, root = ROOT) => {
-  const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
-  const rootText = readFileSync(join(root, 'Cargo.toml'), 'utf8');
+const memberTexts = (root) => {
+  const members = {};
+  for (const dir of workspaceMembers(root)) members[dir] = readFileSync(join(root, dir, 'Cargo.toml'), 'utf8');
+  return members;
+};
+const wholeOf = (root) =>
+  `whole:${sha(`${readFileSync(join(root, 'Cargo.lock'), 'utf8')}\n--\n${readFileSync(join(root, 'Cargo.toml'), 'utf8')}`)}`;
+
+/** Every alternative of a glob with `{a,b}` groups. */
+const alternatives = (glob) => {
+  const group = /\{([^{}]*)\}/.exec(glob);
+  if (!group) return [glob];
+  return group[1]
+    .split(',')
+    .flatMap((option) => alternatives(glob.slice(0, group.index) + option + glob.slice(group.index + group[0].length)));
+};
+
+/** The input strings of a project.json: the inputs of every target and the named inputs. */
+const inputStrings = (project) => {
+  const lists = [
+    ...Object.values(project.namedInputs ?? {}),
+    ...Object.values(project.targets ?? {}).map((t) => t.inputs ?? []),
+  ];
+  return lists.flat().filter((entry) => typeof entry === 'string');
+};
+
+/**
+ * The workspace folders a project reads: those inside its own folder, and those that one of its input globs can reach (the glob's literal prefix
+ * is a folder of the crate, or inside it). A superset of what the project's tasks build; `[]` when the project has no project.json.
+ * @param {string[]} members the member folders
+ */
+export const foldersOfProject = (members, projectDir, projectJson) => {
+  const prefixes = inputStrings(projectJson)
+    .filter((entry) => !entry.startsWith('!'))
+    .flatMap((entry) => {
+      const rooted = entry.replace('{workspaceRoot}/', '').replace('{projectRoot}', projectDir);
+      return alternatives(rooted).map((alt) => alt.slice(0, alt.search(/[*?[]|$/)));
+    });
+  return members.filter(
+    (dir) =>
+      dir === projectDir ||
+      dir.startsWith(`${projectDir}/`) ||
+      prefixes.some((prefix) => `${dir}/`.startsWith(prefix) || prefix.startsWith(`${dir}/`)),
+  );
+};
+
+/** The package names of the workspace crates in `dirs`; undefined when one has none. */
+const namesOfDirs = (members, dirs) => {
+  const names = dirs.map((dir) => (members[dir] === undefined ? undefined : toml(members[dir]).package?.name));
+  return names.length && names.every((n) => typeof n === 'string') ? names : undefined;
+};
+
+/** The slice of the workspace crates called `packages`; an unknown name: the whole files. */
+export const sliceOfPackages = (packages, root = ROOT) => {
   try {
-    const members = {};
-    for (const dir of workspaceMembers(root)) members[dir] = readFileSync(join(root, dir, 'Cargo.toml'), 'utf8');
-    return sliceOf({ lock, root: rootText, members }, packages);
+    const members = memberTexts(root);
+    const lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
+    return sliceOf({ lock, root: readFileSync(join(root, 'Cargo.toml'), 'utf8'), members }, packages);
   } catch {
-    return `whole:${sha(`${lock}\n--\n${rootText}`)}`;
+    return wholeOf(root);
   }
 };
 
+/** The slice of the workspace crates in `dirs` (relative folders). Unknown folders: the whole files. */
+export const sliceOfDirs = (dirs, root = ROOT) => {
+  try {
+    const members = memberTexts(root);
+    const names = namesOfDirs(members, dirs);
+    return names
+      ? sliceOf(
+          {
+            lock: readFileSync(join(root, 'Cargo.lock'), 'utf8'),
+            root: readFileSync(join(root, 'Cargo.toml'), 'utf8'),
+            members,
+          },
+          names,
+        )
+      : wholeOf(root);
+  } catch {
+    return wholeOf(root);
+  }
+};
+
+/** The slice of the crates the project at `projectDir` reads; the whole files when it reads none or cannot be read. */
+export const sliceOfProject = (projectDir, root = ROOT) => {
+  try {
+    const members = memberTexts(root);
+    const json = JSON.parse(readFileSync(join(root, projectDir, 'project.json'), 'utf8'));
+    return sliceOfDirs(foldersOfProject(Object.keys(members), projectDir, json), root);
+  } catch {
+    return wholeOf(root);
+  }
+};
+
+/** The slice of the crates that own the repository files `files` (the files a build read). */
+export const sliceOfFiles = (files, root = ROOT) => {
+  const dirs = [...new Set(workspaceMembers(root).filter((dir) => files.some((f) => f.startsWith(`${dir}/`))))];
+  return sliceOfDirs(dirs, root);
+};
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const packages = process.argv.slice(2);
-  if (!packages.length) throw new Error('usage: cargo-lock-slice.mjs PACKAGE...');
-  console.log(sliceInWorkspace(packages));
+  const [mode, ...rest] = process.argv.slice(2);
+  if (mode === '--dir' && rest.length) console.log(sliceOfDirs(rest));
+  else if (mode === '--project' && rest.length === 1) console.log(sliceOfProject(rest[0]));
+  else if (mode === '--whole') console.log(wholeOf(ROOT));
+  else throw new Error('usage: cargo-lock-slice.mjs --dir DIR... | --project DIR | --whole');
 }

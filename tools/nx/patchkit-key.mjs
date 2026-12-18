@@ -22,7 +22,7 @@ import { sha256File } from './digest.mjs';
 import { walkFiles } from './tree.mjs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sliceInWorkspace } from './cargo-lock-slice.mjs';
+import { sliceOfFiles } from './cargo-lock-slice.mjs';
 import { releaseProfileEnv } from './cargo-profile-env.mjs';
 import { isTestSource } from './test-source.mjs';
 import { deviceShorts, filesOf, otherFiles } from './device-files.mjs';
@@ -111,7 +111,7 @@ export const patchkitKeys = ({ depText, workspaceRoot = root, facts }) => {
   // The cfg(test) guard of tools/nx/test-source.mjs (a host test) proves that the exclusion is honest.
   const sources = read.filter((name) => !isTestSource(name));
   const keys = new Map();
-  const slice = sliceInWorkspace(['patchkit'], workspaceRoot); // the lock entries and root manifest fields that patchkit's closure sees
+  const slice = sliceOfFiles(sources, workspaceRoot); // the lock entries and root manifest fields that the crates the build read see
   for (const device of deviceShorts(workspaceRoot)) {
     const others = new Set(expand(otherFiles(device, workspaceRoot), workspaceRoot));
     const names = new Set([

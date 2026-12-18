@@ -11,7 +11,7 @@
       "inputs": [
         "source",
         "^production",
-        { "runtime": "node tools/nx/cargo-lock-slice.mjs digiemu-desktop" },
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project apps/desktop/src-tauri" },
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
         { "externalDependencies": ["smol-toml"] }

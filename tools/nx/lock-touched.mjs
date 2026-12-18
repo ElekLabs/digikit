@@ -1,8 +1,6 @@
 // What a change of Cargo.lock or of the root Cargo.toml touches, for `nx affected`. No target lists these two files as an input any more (each hashes
 // the slice of them its packages see, tools/nx/cargo-lock-slice.mjs), and `affected` maps changed files to projects by file inputs only, so a lock edit
-// would select nothing. `lockAwareArgs` (the one place; tools/nx/nx.mjs applies it to every `affected` run) turns a diff that changes one of the two
-// files into an explicit `--files` list: the changed files plus the Cargo.toml of every workspace crate whose slice differs between the base and the head.
-// That file is an input of the crate's project and, through `^production`, of the projects that depend on it.
+// would select nothing. `diffArgs` is the one place that turns such a diff into an explicit `--files` list (gate.mjs `baseArgs`, test-subset.mjs `explainOf`).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +26,7 @@ const changed = (root, base, head) => {
 };
 
 /**
- * The member manifests (`dir/Cargo.toml`) of the crates whose slice of the lock and the root manifest differs between `texts.before` and `texts.after`.
+ * The member folders of the crates whose slice of the lock and the root manifest differs between `texts.before` and `texts.after`.
  * @param {{ before: (file: string) => string | undefined, after: (file: string) => string | undefined }} texts a file's text on each side
  * @param {string[]} members the member folders (of the head)
  */
@@ -52,38 +50,31 @@ export const touchedCrates = (texts, members) => {
   };
   return members.flatMap((dir) => {
     const name = nameOf(after.members[dir] ?? '');
-    if (name === undefined) return [`${dir}/Cargo.toml`]; // unreadable: touched
-    return sliceOf(before, [name]) === sliceOf(after, [name]) ? [] : [`${dir}/Cargo.toml`];
+    if (name === undefined) return [dir]; // unreadable: touched
+    return sliceOf(before, [name]) === sliceOf(after, [name]) ? [] : [dir];
   });
 };
 
-/** `affected` arguments with a Cargo.lock or root Cargo.toml change spelled out as touched crates; the arguments as they were when the diff holds neither. */
-export const lockAwareArgs = (args, root) => {
-  if (args[0] !== 'affected' || args.includes('--files')) return args;
-  const value = (name) => {
-    const at = args.findIndex((a) => a === name || a.startsWith(`${name}=`));
-    if (at < 0) return undefined;
-    return args[at].includes('=') ? args[at].slice(name.length + 1) : args[at + 1];
-  };
-  const base = value('--base');
-  if (!base) return args;
-  const head = value('--head');
+/**
+ * The `nx affected` arguments for a diff of `base` to `head` (the working tree when `head` is unset). Nx maps changed files to projects by the file
+ * inputs of their targets; a diff that holds Cargo.lock or the root Cargo.toml reaches no project that way, so it becomes an explicit `--files` list: the
+ * changed files and every tracked file of each crate whose slice moved. A file of a crate is an input of exactly the projects that read that crate, which
+ * is the set the project's slice (`cargo-lock-slice.mjs --project`) covers. Any other diff keeps `--base` and `--head`.
+ */
+export const diffArgs = (base, head, root) => {
+  const plain = ['--base', base, ...(head ? ['--head', head] : [])];
   let diff;
   try {
     diff = changed(root, base, head);
   } catch {
-    return args; // Nx reports a bad base itself
+    return plain; // Nx reports a bad base itself
   }
-  if (!diff.files.some((f) => ROOT_FILES.includes(f))) return args;
+  if (!diff.files.some((f) => ROOT_FILES.includes(f))) return plain;
   const members = workspaceMembers(root);
   const after = head
     ? (file) => fileAtRef(root, head, file)
     : (file) => (existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : undefined);
-  const touched = touchedCrates({ before: (file) => fileAtRef(root, diff.from, file), after }, members);
-  const rest = [];
-  for (let i = 0; i < args.length; i++) {
-    if (['--base', '--head'].includes(args[i])) i++;
-    else if (!/^--(base|head)=/.test(args[i])) rest.push(args[i]);
-  }
-  return [...rest, '--files', ...new Set([...diff.files, ...touched])];
+  const dirs = touchedCrates({ before: (file) => fileAtRef(root, diff.from, file), after }, members);
+  const crateFiles = dirs.length ? git(root, 'ls-files', '--', ...dirs) : [];
+  return ['--files', ...new Set([...diff.files, ...crateFiles])];
 };

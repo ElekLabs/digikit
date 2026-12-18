@@ -25,7 +25,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFil
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { sliceInWorkspace } from './cargo-lock-slice.mjs';
+import { sliceOfPackages } from './cargo-lock-slice.mjs';
 import { isTestSource } from './test-source.mjs';
 import { TOOLCHAIN, TRIPLE } from './rust-env.mjs';
 import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
@@ -133,7 +133,8 @@ const NODSP_FEATURES = 'cf-profile';
 const BIN = 'digi-emud';
 const CONTROL = 'packages/emulator/control/';
 const ENGINE_CRATE = 'digi-engine';
-const CONTROL_PACKAGE = 'digi-control';
+/** The Cargo package of the daemon, from its manifest. */
+const controlPackage = (root) => parse(readFileSync(join(root, MANIFEST), 'utf8')).package.name;
 // The test key leaves out the patchkit sources: a test result follows the patched image bytes (dist/bytes/images.sha256).
 const TEST_KEY_EXCLUDED = [...PATCHKIT_CRATES.map((c) => `packages/${c}/`), 'out/'];
 // `keep` value: leave no device's files out (the no-DSP daemon serves devices without a cell).
@@ -404,7 +405,7 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
       rustc: bare.rustc,
       // the guest is the engine: the lock slice of the build key (the daemon's) narrows to the engine's closure
       flags:
-        LOCK_SLICE in bare.flags ? { ...bare.flags, [LOCK_SLICE]: sliceInWorkspace([ENGINE_CRATE], root) } : bare.flags,
+        LOCK_SLICE in bare.flags ? { ...bare.flags, [LOCK_SLICE]: sliceOfPackages([ENGINE_CRATE], root) } : bare.flags,
       ...extra,
     }),
   );
@@ -586,7 +587,7 @@ export const nodspFlags = () => ({
 
 export const nodspKey = (depfile, targetDir, root = ROOT) => {
   const names = repoFilesOfDepfile(readFileSync(depfile, 'utf8'), root, targetDir);
-  const flags = { ...nodspFlags(), [LOCK_SLICE]: sliceInWorkspace([CONTROL_PACKAGE], root) };
+  const flags = { ...nodspFlags(), [LOCK_SLICE]: sliceOfPackages([controlPackage(root)], root) };
   const base = { gen: {}, profdata: null, rustc: run(['rustup', 'run', TOOLCHAIN, 'rustc', '-vV'], root), flags };
   const bad = engineAudit(repoFilesOfDepfile(readFileSync(engineDepfile(targetDir), 'utf8'), root, targetDir));
   if (bad.length)
@@ -616,7 +617,7 @@ export const daemonSpec = (device, { env = process.env, pgo = PgoWorkspace.forHo
     locked: '1',
     bin: BIN,
     toolchain: TOOLCHAIN,
-    [LOCK_SLICE]: sliceInWorkspace([CONTROL_PACKAGE], root),
+    [LOCK_SLICE]: sliceOfPackages([controlPackage(root)], root),
     SHARC_REGIONBENCH_SOL: env.SHARC_REGIONBENCH_SOL ?? '',
   };
   const files = env.SHARC_REGIONBENCH_SOL ? { 'env:SHARC_REGIONBENCH_SOL': env.SHARC_REGIONBENCH_SOL } : {};

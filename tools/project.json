@@ -17,7 +17,7 @@
       "{workspaceRoot}/{devices,ports}/**/*",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
-      { "runtime": "node tools/nx/cargo-lock-slice.mjs patchkit digi-control plusdrive-format dkheader" }
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools" }
     ]
   },
   "targets": {

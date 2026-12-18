@@ -39,7 +39,7 @@
       "{workspaceRoot}/devices/digitone-ii*.toml",
       "{workspaceRoot}/sdk/decl/**/*.toml",
       "{workspaceRoot}/sdk/proto/**/*.proto",
-      { "runtime": "node tools/nx/cargo-lock-slice.mjs digi-control digi-coupled" },
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools/gate/fx-dn2" },
       "{workspaceRoot}/tests/regression/scenarios/fx-support.ts",
       "{workspaceRoot}/tests/regression/vitest.config.ts",
       { "runtime": "node tools/nx/include-list.mjs fxDn2" },
