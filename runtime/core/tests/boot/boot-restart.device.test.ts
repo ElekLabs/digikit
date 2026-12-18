@@ -3,6 +3,7 @@ import { bootInfo, bootInfoLoaded, CMD as MAILBOX, pokeWord, setSelection } from
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { pollUntil } from '@digi/test-support';
@@ -43,14 +44,8 @@ const L_WARN = 1;
 /** Failure bound, in emulated ms, of the wait for the new boot's first UI-loop pass (the wait ends when `ui_reached` is 1; the stable period of 300 DSP blocks is about 0.9 s). */
 const UI_WITHIN_MS = 10_000;
 
-cardRigs(
-  'boot restart',
-  {
-    dsp: 'link',
-    roots: RT,
-    symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info', ...RING_SYMBOLS],
-  },
-  (h) => {
+/** The cases, once for each rig below (the one-device `cardRigs` calls at the end of the file). */
+const cases = (h: CardRig) => {
     test(
       'select through the mailbox, restart: the next boot loads it; select nothing, restart: it is gone',
       async () => {
@@ -103,6 +98,7 @@ cardRigs(
 
         // the protocol read needs a paused emulator; the run goes on afterwards
         const voiceRowsUsed = async () => {
+          if (h.device === 'st') return 0; // the Syntakt loads no machines service: no rows to count
           await rpc(session, 'run.mode', { mode: 'paused' });
           try {
             return needPool(await h.usb(rt, (dk) => dk.capacity()), 'machines.voice_rows').used;
@@ -125,9 +121,11 @@ cardRigs(
         // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
         expect(await voiceRowsUsed(), 'its voice rows are claimed').toBe(VOICES[h.device]);
         // the type word of a row is a registry word the ColdFire writes, so the DSP memory shadow holds it (the DSP writes words 10 to 13 only)
-        const rows = await voiceRows(session, h.plan, VOICES[h.device]);
+        const rows = VOICES[h.device] > 0 ? await voiceRows(session, h.plan, VOICES[h.device]) : [];
         const assigned =
-          h.device === 'dt2'
+          h.device === 'st'
+            ? []
+            : h.device === 'dt2'
             ? [await dynType(session, h.plan, 'test/sine', 'sine')]
             : [
                 await dynType(session, h.plan, 'test/dyn-dn2', 'dyn_pluck'),
@@ -171,5 +169,12 @@ cardRigs(
       expect((settled[0]!.flags >> 1) & 7, 'at warn level').toBe(L_WARN);
       expect(await settingsMailbox(rt2.session, h.plan).get('dk/restart'), 'and the note is settled').toEqual([-68, Buffer.alloc(0)]);
     });
-  },
+};
+
+cardRigs(
+  'boot restart',
+  { dsp: 'link', devices: ['dt2', 'dn2'], roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info', ...RING_SYMBOLS] },
+  cases,
 );
+// The Syntakt boots cold (no DSP, no machines service): the restart, the note and its settle are the same code path; the voice rows are not there to read.
+cardRigs('boot restart', { dsp: 'cold', devices: ['st'], roots: RT, symbols: [...CARD_SYMBOLS, ...RING_SYMBOLS] }, cases);

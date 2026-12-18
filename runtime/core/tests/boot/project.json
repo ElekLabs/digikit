@@ -52,6 +52,11 @@
         "files": [
           "boot-restart.device.test.ts"
         ],
+        "devices": [
+          "dt2",
+          "dn2",
+          "st"
+        ],
         "dsp": "link",
         "modules": [
           "test/dyn-dn2",

@@ -2,7 +2,9 @@
 //!
 //! Order: the card-busy check first (a busy card refuses before anything is written), then the restart note (`restart_note::leave`, into the RAM settings record), the settings write (the
 //! note and any pending change go to the card in the one write that `settings::flush_if_dirty` makes), the log event, the working state, then interrupts masked and the busy check again
-//! (no other task can start a transfer now), and last the reset. A failed note or settings write never stops the restart; the write is bounded as before (the store's own bound). The busy
+//! (no other task can start a transfer now), and last the reset. Between the working state and the mask the card settles (`settle_card`): the note, the settings and the working state are card writes right
+//! before `RCR`, and a restart right after card writes froze a Syntakt once (cause open). Stock waits a fixed 3 s after an OS upgrade; here the wait is bounded and short, with tasks running (so the
+//! card's own transfers finish), and ends at once when the card is idle (no transfer in flight and DAT0, the card's busy line, high). A failed note or settings write never stops the restart; the write is bounded as before (the store's own bound). The busy
 //! check stays the last thing before the reset.
 
 use crate::platform::PLATFORM;
@@ -17,10 +19,24 @@ pub(crate) trait Steps {
     unsafe fn leave_note(&self, reason: u32);
     /// Write the settings record when it holds a change the card does not.
     unsafe fn flush_settings(&self);
+    /// Is the card idle: no transfer in flight and its busy line (DAT0) released?
+    unsafe fn card_idle(&self) -> bool;
     /// Log the menu's restart event.
     unsafe fn log(&self);
     /// Save the working state (project into the arena, the arena into the boot record).
     unsafe fn save_working_state(&self);
+}
+
+/// The longest wait for an idle card before the reset, in milliseconds (one poll each, tasks running).
+pub(crate) const SETTLE_MS: u32 = 500;
+
+/// Wait up to `SETTLE_MS` for the card to be idle; return at once when it is. Never fails: a card that stays busy is left to the busy check that follows with the mask on.
+unsafe fn settle_card<P: Platform, S: Steps>(p: &P, steps: &S) {
+    let mut waited = 0;
+    while waited < SETTLE_MS && !steps.card_idle() {
+        p.sleep_us(1000);
+        waited += 1;
+    }
 }
 
 /// `dkrt_restart` over `steps` and the platform `p`: `E_CARD_BUSY` when a transfer is in flight, else it does not return.
@@ -32,6 +48,7 @@ pub(crate) unsafe fn run<P: Platform, S: Steps>(p: &P, steps: &S, reason: u32) -
     steps.flush_settings();
     steps.log();
     steps.save_working_state();
+    settle_card(p, steps);
     let sr = p.irq_mask();
     if steps.card_busy() {
         p.irq_restore(sr);
@@ -45,6 +62,9 @@ struct Device;
 impl Steps for Device {
     unsafe fn card_busy(&self) -> bool {
         crate::api::card_busy()
+    }
+    unsafe fn card_idle(&self) -> bool {
+        crate::api::card_idle()
     }
     unsafe fn leave_note(&self, reason: u32) {
         crate::restart_note::leave(reason);
