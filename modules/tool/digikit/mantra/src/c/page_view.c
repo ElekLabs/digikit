@@ -100,7 +100,6 @@ void page_view_draw(const dk_canvas *canvas, const page_model *model, const uint
 {
     const dk_sub_canvas strip =
         dk_canvas_sub(canvas, 0, 0, (int32_t)canvas->width, DK_STRIP_TITLE_H);
-    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
     dk_title_bar_draw(&strip.canvas, model->title, NULL);
     draw_knobs(canvas, model, selected, knob, toggle);
     draw_dots(canvas, model);

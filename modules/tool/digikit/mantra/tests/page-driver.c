@@ -62,7 +62,7 @@ const dk_glyph dk_glyph_widget_switch = {.w = 17, .h = 17, .frame_count = 1, .fr
 /* ---- the fake view pool: the callbacks of the open view, which the driver calls as the pool does ---- */
 static int selected_track;
 static dk_ui_view_desc view_desc;
-static dk_ui_view_input_fn *view_input;
+static fake_input_fn *view_input;
 static int view_is_open;
 static uint32_t view_opens, view_closes;
 static int view_token;
@@ -70,23 +70,28 @@ static int view_token;
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc)
 {
     (void)ui;
+    assert(desc->size == sizeof *desc && desc->id && desc->draw);
     view_desc = *desc;
-    view_input = 0;
+    view_input = desc->input;
     view_is_open = 1;
     ++view_opens;
     return (dk_ui_view *)&view_token;
-}
-void dk_ui_view_set_input(dk_ui_view *view, dk_ui_view_input_fn *input)
-{
-    assert(view == (dk_ui_view *)&view_token);
-    view_input = input;
 }
 void dk_ui_view_close(dk_ui_view *view)
 {
     assert(view == (dk_ui_view *)&view_token);
     ++view_closes;
     view_is_open = 0;
-    view_desc.closed(view_desc.arg);
+    if (view_desc.closed)
+        view_desc.closed(view_desc.arg);
+}
+dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *desc)
+{
+    if (view_is_open) {
+        dk_ui_view_close((dk_ui_view *)&view_token);
+        return 0;
+    }
+    return dk_ui_view_open(ui, desc);
 }
 int32_t dk_selected_track(void)
 {
@@ -130,7 +135,14 @@ static void frame(void)
 
 static int32_t key(uint32_t code, uint32_t pressed)
 {
-    return fake_input_key(view_input, view_desc.arg, code, pressed);
+    const int32_t used = fake_input_key(view_input, view_desc.arg, code, pressed);
+    /* The pool's default for NO (a key the view does not use): it closes the view on the press and takes the press and the release. */
+    if (!used && code == DK_KEY_NO) {
+        if (pressed)
+            dk_ui_view_close((dk_ui_view *)&view_token);
+        return 1;
+    }
+    return used;
 }
 
 static void turn(uint32_t encoder, int32_t delta, uint32_t coarse)
