@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { localResolution, main } from '../core-key.mjs';
 
@@ -13,7 +12,7 @@ const write = (path, text) => {
   writeFileSync(path, text);
 };
 
-/** A git repository with one file per kind of core input. */
+/** A tree with one file per kind of core input. */
 const repo = () => {
   const root = mkdtempSync(join(tmpdir(), 'core-key-'));
   const files = {
@@ -27,7 +26,6 @@ const repo = () => {
     'tools/devtools/core_store.py': 'recipe 1',
   };
   for (const [name, text] of Object.entries(files)) write(join(root, name), text);
-  execFileSync('git', ['init', '-q', root]);
   return root;
 };
 
@@ -61,6 +59,12 @@ const metadata = (root, { external = false } = {}) => {
   };
 };
 
+/** What git lists, without git: every file below the root that matches a glob. */
+const list = (root, globs) =>
+  readdirSync(root, { recursive: true })
+    .map((n) => n.split(sep).join('/'))
+    .filter((n) => globs.some((g) => matchesGlob(n, g)));
+
 const gen = () => {
   const dir = mkdtempSync(join(tmpdir(), 'core-gen-'));
   write(join(dir, 'blocks_00.rs'), 'fn a() {}');
@@ -79,7 +83,7 @@ const planOf = (root, genDir, more = {}) => ({
   ...more,
 });
 
-const ask = (plan, meta) => JSON.parse(main(['key'], { read: () => JSON.stringify(plan), metadata: () => meta }));
+const ask = (plan, meta) => JSON.parse(main(['key'], { read: () => JSON.stringify(plan), metadata: () => meta, list }));
 const keyOf = (plan, meta) => ask(plan, meta).key;
 
 describe('core library key', () => {
@@ -174,6 +178,7 @@ describe('core library key', () => {
     expect(() =>
       main(['key'], {
         read: () => JSON.stringify(planOf(root, gen())),
+        list,
         metadata: () => {
           throw new Error('cargo metadata failed');
         },

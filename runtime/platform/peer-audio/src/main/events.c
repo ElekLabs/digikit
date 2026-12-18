@@ -1,7 +1,7 @@
 #include "events.h"
 #include "peer_link.h"
 #include "transport.h"
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 
 extern volatile PeerAudioEvents *const peer_audio_events;
 

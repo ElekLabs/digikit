@@ -1,5 +1,5 @@
 /* The contract story of the search bar (<dk/ui/components/search_bar.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the stock search bar at the bottom of the screen, and the filter bar above it */

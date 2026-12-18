@@ -4,7 +4,7 @@
    with SORT, FILTER and SEARCH, a RIGHT panel with the actions, and digikit's filter bar (the stock has no filter indicator). Em's answers (2026-12-17): only modules are rows (a service is a
    dependency, and a module with unmet service needs is hidden), the size is on the INFO page only, the filter is a multi-select list, the filter bar stays at the bottom. Each caption names the
    audit question the story answers (digikit-menu-audit.md section 8). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
 
@@ -92,15 +92,15 @@ static void proposed_list(const dk_canvas *c, const proposed_module *m, uint32_t
     const dk_side_panel_view left = {DK_PANEL_SIDE_LEFT, 0, 0, 0, 0, 0, 0};
     const dk_side_panel_view right = {DK_PANEL_SIDE_RIGHT, 0, 0, 0, 0, 0, 0};
     dk_browser_item item[PROPOSED_ALL];
-    dk_scroll_text scroll;
+    dk_scroll_text scroll = dk_scroll_text_make();
     dk_browser_view view = {item, count, cursor, "NO MODULES OF THIS TYPE", &scroll};
     dk_sub_canvas title, body, list;
     menu_screen_split(c, &title, &body);
     list = dk_layout_inset(&body.canvas, DK_PANEL_MAIN_X_WITH_LEFT, 0, DK_PANEL_MAIN_X_WITH_LEFT,
                            bar_h);
     proposed_items(m, count, item);
-    dk_scroll_text_reset(&scroll);
-    dk_browser_list_advance(&list.canvas, &view, &scroll, steps * DK_SCROLL_TEXT_STEP_MS, &style);
+    dk_scroll_text_wind(&scroll, steps * DK_SCROLL_TEXT_STEP_MS);
+    dk_browser_list_advance(&list.canvas, &view, &scroll, &style);
     dk_title_bar_draw(&title.canvas, "MODULES", 0);
     dk_browser_list_draw(&list.canvas, &view, &style);
     dk_side_panel_draw(c, &left, 0);
@@ -113,9 +113,8 @@ static void proposed_filter_bar(const dk_canvas *c, const char *value)
     const dk_search_bar_style filter = dk_search_bar_style_filter();
     dk_sub_canvas bar =
         dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
-    dk_scroll_text scroll;
-    dk_scroll_text_reset(&scroll);
-    dk_search_bar_advance(&bar.canvas, value, &scroll, &filter, 0);
+    dk_scroll_text scroll = dk_scroll_text_make();
+    dk_search_bar_advance(&bar.canvas, value, &scroll, &filter);
     dk_search_bar_draw_scrolling(&bar.canvas, value, &scroll, &filter);
 }
 

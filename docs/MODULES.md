@@ -94,7 +94,7 @@ Some services are provided by a patched-in module, not by the runtime: `core/ui`
 - `dk_<service>_open` returns `DK_E_MISSING`. The module decides what to do. A module that can run without the service records nothing.
 - If `init` returns `DK_E_MISSING`, the load fails with `E_IMPORT`. The runtime keeps the provider of the last stub that answered `DK_E_MISSING`, and DIGIKIT shows it as the module's need.
 
-An `[[import]]` in `sdk/decl/imports/<service>.toml` may also carry words for the public header, which `patchkit gen` writes as a Doxygen comment above the prototype in `sdk/include/dk/gen/imports/<service>.h` (`mise run gen:modules`):
+An `[[import]]` in `sdk/decl/imports/<service>.toml` may also carry words for the public header, which `patchkit gen` writes as a Doxygen comment above the prototype in `sdk/include/dk/<surface>/gen/imports.h` (`mise run gen:modules`):
 
 ```toml
 doc = "Fill and show a menu on top of the current view."          # the brief: what it does, not what it returns

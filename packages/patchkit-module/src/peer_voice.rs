@@ -1,4 +1,4 @@
-//! Pack the voice of one peer machine (the SDK machine contract, `<dk/gen/machine.h>`) into the
+//! Pack the voice of one peer machine (the SDK machine contract, `<dk/machines/gen/machine.h>`) into the
 //! device-bound processor section. The peer voice host (runtime/platform/peer-audio) reads it.
 //!
 //! The object is C compiled for the ColdFire: one text section of position-independent code with no

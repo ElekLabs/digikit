@@ -5,7 +5,13 @@
 #include <dk/ui/components/search_bar.h>
 #include <dk/ui/components/scroll_text.h>
 
-enum { CHAR_W = 5, STEP = 100, PAUSE = 8 };
+enum { CHAR_W = 5, STEP = 100, PAUSE = 8, STEP_BLOCKS = STEP * 3 / 2 };
+/* the block clock the component reads (1500 a second): the test moves it */
+static uint32_t blocks;
+uint32_t dk_time_blocks(void)
+{
+    return blocks;
+}
 static char last_text[40];
 static unsigned text_calls;
 
@@ -62,21 +68,30 @@ static void init_root(void)
 }
 static const dk_scroll_text_style style = {STEP, PAUSE};
 
-/* `n` whole steps of the text, one call each, in a box of `px` pixels */
+/* `n` whole steps of the text, one call each, in a box of `px` pixels; a call that lets no time pass comes first, which starts the clock of a state at rest */
 static void steps(dk_scroll_text *s, const char *t, int32_t px, int n)
 {
     dk_sub_canvas box = dk_canvas_sub(&root, 0, 0, px, 10);
-    while (n--)
-        dk_scroll_text_advance(&box.canvas, t, s, STEP, &style);
+    dk_scroll_text_advance(&box.canvas, t, s, &style);
+    while (n--) {
+        blocks += STEP_BLOCKS;
+        dk_scroll_text_advance(&box.canvas, t, s, &style);
+    }
+}
+
+/* the state as if `t` had been scrolled to `offset` */
+static void put(dk_scroll_text *s, const char *t, int32_t offset)
+{
+    dk_scroll_text_follow(s, t);
+    s->offset = offset;
 }
 
 int main(void)
 {
     /* 20 characters in a box of 10 (50 pixels): the text moves 10 characters */
     const char *t = "ABCDEFGHIJKLMNOPQRST";
-    dk_scroll_text s;
+    dk_scroll_text s = dk_scroll_text_make();
     init_root();
-    dk_scroll_text_reset(&s);
 
     /* the text waits at its start for 9 steps (the step of arrival and 8 of pause), then moves one character a step */
     steps(&s, t, 50, 9);
@@ -101,7 +116,7 @@ int main(void)
     /* a reset puts the text back and the wait starts again; resetting twice is the same */
     dk_scroll_text_reset(&s);
     dk_scroll_text_reset(&s);
-    assert(s.offset == 0 && s.pause == 0 && !s.forward && s.carry_ms == 0);
+    assert(s.offset == 0 && s.pause == 0 && !s.forward && s.carry == 0 && !s.started);
     steps(&s, t, 50, 9);
     assert(s.offset == 0);
 
@@ -109,19 +124,23 @@ int main(void)
     dk_scroll_text_reset(&s);
     {
         dk_sub_canvas box = dk_canvas_sub(&root, 0, 0, 50, 10);
-        dk_scroll_text_advance(&box.canvas, t, &s, STEP * 5 / 2, &style);
-        assert(s.pause == 2 && s.carry_ms == STEP / 2);
-        dk_scroll_text_advance(&box.canvas, t, &s, STEP / 2, &style);
-        assert(s.pause == 3 && s.carry_ms == 0);
-        dk_scroll_text_advance(&box.canvas, t, &s, 0, &style);
-        dk_scroll_text_advance(&box.canvas, t, &s, -50, &style);
-        assert(s.pause == 3 && s.carry_ms == 0);
+        dk_scroll_text_advance(&box.canvas, t, &s, &style); /* the first call starts the clock */
+        assert(s.pause == 0 && s.carry == 0);
+        blocks += STEP_BLOCKS * 5 / 2;
+        dk_scroll_text_advance(&box.canvas, t, &s, &style);
+        assert(s.pause == 2 && s.carry == STEP_BLOCKS / 2);
+        blocks += STEP_BLOCKS / 2;
+        dk_scroll_text_advance(&box.canvas, t, &s, &style);
+        assert(s.pause == 3 && s.carry == 0);
+        dk_scroll_text_advance(&box.canvas, t, &s, &style); /* no time passed: nothing happens */
+        dk_scroll_text_advance(&box.canvas, t, &s, &style);
+        assert(s.pause == 3 && s.carry == 0);
     }
 
     /* a text that fits never moves and the state is not touched */
     dk_scroll_text_reset(&s);
     steps(&s, "SHORT", 50, 100);
-    assert(s.offset == 0 && s.pause == 0 && s.carry_ms == 0);
+    assert(s.offset == 0 && s.pause == 0 && s.carry == 0);
     steps(&s, "ABCDEFGHIJ", 50, 100); /* exactly the room */
     assert(s.offset == 0 && s.pause == 0);
     steps(&s, "", 50, 100);
@@ -138,10 +157,11 @@ int main(void)
         dk_scroll_text_style none = {0, PAUSE};
         dk_sub_canvas box = dk_canvas_sub(&root, 0, 0, 50, 10);
         dk_scroll_text_reset(&s);
-        dk_scroll_text_advance(&box.canvas, t, &s, 1000, &none);
-        assert(s.offset == 0 && s.pause == 0 && s.carry_ms == 0);
-        dk_scroll_text_advance(&box.canvas, t, 0, 1000, &style);
-        dk_scroll_text_advance(0, t, &s, 1000, &style);
+        blocks += 1000;
+        dk_scroll_text_advance(&box.canvas, t, &s, &none);
+        assert(s.offset == 0 && s.pause == 0 && s.carry == 0 && !s.started);
+        dk_scroll_text_advance(&box.canvas, t, 0, &style);
+        dk_scroll_text_advance(0, t, &s, &style);
         dk_scroll_text_reset(0);
         dk_scroll_text_step(0, 20, 10, PAUSE);
     }
@@ -153,13 +173,13 @@ int main(void)
         text_calls = 0;
         dk_scroll_text_draw(&box.canvas, t, &s);
         assert(text_calls == 1 && !strcmp(last_text, "ABCDEFGHIJ"));
-        s.offset = 4;
+        put(&s, t, 4);
         dk_scroll_text_draw(&box.canvas, t, &s);
         assert(!strcmp(last_text, "EFGHIJKLMN"));
-        s.offset = 10;
+        put(&s, t, 10);
         dk_scroll_text_draw(&box.canvas, t, &s);
         assert(!strcmp(last_text, "KLMNOPQRST"));
-        s.offset = 19;
+        put(&s, t, 19);
         dk_scroll_text_draw(&box.canvas, t, &s);
         assert(!strcmp(last_text, "T"));
         dk_scroll_text_draw(&box.canvas, t, 0); /* no state: from the start */
@@ -181,8 +201,11 @@ int main(void)
         dk_search_bar_draw_scrolling(&root, filter, &s, &bar);
         assert(!strcmp(last_text,
                        "MACHINE+FX+T")); /* the value, cut by the room; the label drew before it */
-        for (int i = 0; i < 9 + 7; i++)
-            dk_search_bar_advance(&root, filter, &s, &bar, STEP);
+        dk_search_bar_advance(&root, filter, &s, &bar); /* starts the clock */
+        for (int i = 0; i < 9 + 7; i++) {
+            blocks += STEP_BLOCKS;
+            dk_search_bar_advance(&root, filter, &s, &bar);
+        }
         assert(s.offset == 7); /* 19 - 12 characters: the end */
         dk_search_bar_draw_scrolling(&root, filter, &s, &bar);
         assert(!strcmp(last_text, "+FX+TOOL+LFO"));
@@ -198,8 +221,65 @@ int main(void)
         dk_search_bar_draw_scrolling(&root, "ABC", &s, &bar);
         assert(!strcmp(last_text, "FN+NO: CLEAR"));
         dk_scroll_text_reset(&s);
-        dk_search_bar_advance(&root, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", &s, &bar, 10 * STEP);
-        assert(s.offset == 0 && s.pause == 0 && s.carry_ms == 0); /* it does not scroll either */
+        dk_search_bar_advance(&root, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", &s, &bar);
+        blocks += 10 * STEP_BLOCKS;
+        dk_search_bar_advance(&root, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", &s, &bar);
+        assert(s.offset == 0 && s.pause == 0 && s.carry == 0); /* it does not scroll either */
+    }
+
+    /* a new text starts at its own start: the state remembers what it scrolls, so a cursor move needs no reset */
+    {
+        const char *other = "ZYXWVUTSRQPONMLKJIHG";
+        dk_sub_canvas box = dk_canvas_sub(&root, 0, 0, 50, 10);
+        dk_scroll_text_reset(&s);
+        steps(&s, t, 50, 12);
+        assert(s.offset == 3);
+        steps(&s, other, 50, 1);
+        assert(s.offset == 0 && s.pause == 1);
+        steps(&s, t, 50, 12);
+        dk_scroll_text_draw(&box.canvas, other,
+                            &s); /* drawn before it was advanced: from its start */
+        assert(!strcmp(last_text, "ZYXWVUTSRQ"));
+        /* the same text in another buffer is the same text; one character changed is another */
+        {
+            char copy[32], changed[32];
+            strcpy(copy, t);
+            strcpy(changed, t);
+            changed[19] = 'U';
+            dk_scroll_text_reset(&s);
+            steps(&s, t, 50, 12);
+            steps(&s, copy, 50, 1);
+            assert(s.offset == 4);
+            steps(&s, changed, 50, 1);
+            assert(s.offset == 0);
+        }
+    }
+
+    /* a name over 32 characters reaches its end (the box shows 10 of 40) */
+    {
+        const char *name = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd";
+        dk_scroll_text_reset(&s);
+        steps(&s, name, 50, 9 + 30);
+        assert(s.offset == 30 && s.pause == 1);
+    }
+
+    /* the clock: the first advance only starts it, the difference of two readings is the time (also across the wrap), and a long pause is one long pause */
+    {
+        dk_sub_canvas box = dk_canvas_sub(&root, 0, 0, 50, 10);
+        dk_scroll_text w = dk_scroll_text_make();
+        blocks = 0xFFFFFFFFu - 74;
+        dk_scroll_text_advance(&box.canvas, t, &w, &style);
+        blocks += STEP_BLOCKS;
+        dk_scroll_text_advance(&box.canvas, t, &w, &style);
+        assert(w.pause == 1);
+        blocks += 0x7FFFFFFFu; /* a pause of weeks: bounded, not a billion steps */
+        dk_scroll_text_advance(&box.canvas, t, &w, &style);
+        assert(w.offset >= 0 && w.offset <= 10);
+        /* wound time is spent at the next advance, as if it had passed */
+        w = dk_scroll_text_make();
+        dk_scroll_text_wind(&w, 9 * STEP + 2 * STEP);
+        dk_scroll_text_advance(&box.canvas, t, &w, &style);
+        assert(w.offset == 2);
     }
     return 0;
 }

@@ -138,7 +138,7 @@ absent = "-1"
 # module's `init`. `ui`: the UI task, which includes init, fini, tick, menu and the callbacks that run there. `io-step`: only inside an I/O step.
 # `any`: any task, never an interrupt. `isr`: also from an interrupt handler. A handle type (`dk_module_ctx`, `dk_settings`, ...) is opaque: the runtime or
 # the provider module gives it out in `init`. The prototypes of the imports that have `service` and no `kind` are written into
-# sdk/include/dk/gen/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
+# sdk/include/dk/shared/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
 # the stub return DK_E_MISSING.
 
 [[import]]

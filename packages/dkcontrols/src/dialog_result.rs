@@ -71,6 +71,17 @@ impl DialogResult {
         }
     }
 
+    /// The chords of this window, by its kind.
+    pub const fn chords(&self) -> &'static [Chord] {
+        match self.kind {
+            Kind::Confirm { .. } => Self::CONFIRM_CHORDS,
+            Kind::Choice { vertical: true, .. } => Self::VERTICAL_CHOICE_CHORDS,
+            Kind::Choice {
+                vertical: false, ..
+            } => Self::HORIZONTAL_CHOICE_CHORDS,
+        }
+    }
+
     /// The highlighted entry of a choice.
     pub const fn index(&self) -> usize {
         self.index
