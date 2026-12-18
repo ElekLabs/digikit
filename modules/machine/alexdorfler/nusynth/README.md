@@ -23,7 +23,7 @@ Its knobs B C E F G H are the same controls.
 
 ## Presets
 
-Press knob B (OSC): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+Press knob B (OSC): a list of the 48 presets opens, in two pages (the firmware's list takes at most 32 rows): the last row, MORE PRESETS, turns to presets 31 to 47, and FIRST PRESETS turns back. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
 as on the display (-63 .. +63).
 
 | # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |
@@ -60,6 +60,22 @@ as on the display (-63 .. +63).
 | 29 | SLICE SAW | 13 | +0 | 50 | 0 | 38 | 60 |
 | 30 | HPF HATS | 51 | +0 | 40 | 0 | 13 | 80 |
 | 31 | STUTTER CHIP | 23 | +0 | 50 | 0 | 37 | 20 |
+| 32 | SAW BASS | 0 | -12 | 0 | 0 | 14 | 40 |
+| 33 | PULSE LEAD | 2 | +0 | 40 | 10 | 15 | 10 |
+| 34 | DUAL FLANGE | 5 | +0 | 40 | 0 | 28 | 20 |
+| 35 | DUAL TRI ECHO | 7 | +12 | 30 | 0 | 21 | 50 |
+| 36 | OCT SINE | 12 | +0 | 40 | 0 | 9 | 70 |
+| 37 | UNI SINE PHASE | 16 | +0 | 40 | 0 | 31 | 50 |
+| 38 | DUAL SQU LEAD | 6 | +12 | 40 | 10 | 2 | 50 |
+| 39 | SYNC TRI PHASE | 19 | +12 | 50 | 0 | 33 | 60 |
+| 40 | CHIP HAT | 24 | +12 | 80 | 0 | 15 | 90 |
+| 41 | RING TREM | 26 | +0 | 60 | 0 | 34 | 50 |
+| 42 | X-SQUARE BASS | 32 | -12 | 50 | 0 | 7 | 40 |
+| 43 | X-TRI RADIO | 33 | +0 | 60 | 0 | 12 | 60 |
+| 44 | X-SINE DRONE | 36 | +0 | 70 | 0 | 24 | 40 |
+| 45 | VPM RING | 39 | +0 | 50 | 0 | 6 | 30 |
+| 46 | ADD OFFBEAT | 49 | +0 | 40 | 0 | 35 | 60 |
+| 47 | NOISE SWEEP | 52 | +0 | 50 | 0 | 26 | 50 |
 
 The cross (X-) oscillators and VPM-SINE 1 carry DC at most EDIT settings; X-SAW GROWL takes it out with the HPF insert at its lowest cutoff.
 
