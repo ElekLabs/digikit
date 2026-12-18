@@ -139,6 +139,7 @@
         "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
         "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
         { "externalDependencies": [] }

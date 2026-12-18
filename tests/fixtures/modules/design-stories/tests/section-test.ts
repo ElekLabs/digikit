@@ -1,15 +1,16 @@
-import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
+import { emulatorSetHas, readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
 import { expect } from 'vitest';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * The on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12): the fixture `test/design-stories` draws each contract story of `sdk/stories` (the stories marked as the contract of a public component; only those run on the device) on the real
+ * The on-device half of the canvas contract tests (docs/design/design-system.md sections 8 and 12): the fixture `test/design-stories-<section>` draws each contract story of its section of `sdk/stories` (the stories marked as the contract of a public component; only those run on the device) on the real
  * `dk_canvas` of a full-screen view, and this test compares the screen with the host golden of the story (`sdk/stories/golden/<device>/<story>.png`, drawn on the host reference canvas).
  * Only the firmware shows whether the reference canvas lays out as the firmware does, so this is a device test.
  *
@@ -24,12 +25,15 @@ const PAGE = { x: 25, y: 11, w: 99, h: 53 };
 
 type Report = { index: number; count: number; draws: number; open: number; boxes: number; name: string; screen: boolean; box: { x: number; y: number; w: number; h: number }[] };
 
-runtimeTests(
-  'design stories on the real canvas',
+/** The device test of one section of the viewer: the module `test/design-stories-<section>` (the contract stories of `sdk/stories/<section>`). Each section's test file is `<section>.device.test.ts` and calls this. */
+export function designStoriesTest(section: string): void {
+  runtimeTests(
+  `design stories on the real canvas: ${section}`,
   async (rt) => {
     const { session, dk } = rt;
+    const module = `test/design-stories-${section}`;
     const device = session.options.device;
-    await installModule(dk, 'test/design-stories', moduleArtifact(device, 'test/design-stories'), { device, session });
+    await installModule(dk, module, moduleArtifact(device, module), { device, session });
     const report = async (): Promise<Report> => {
       const reply = await dk.request(REPORT);
       expect(reply.status, 'the module registered its command in init').toBe(0);
@@ -57,9 +61,10 @@ runtimeTests(
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const readMem = emulatorRead(session);
-    const depth = async () => (await readViewStack(readMem, facts, 32)).length;
-    const main = await pollEmulated(session, depth, (n) => n > 0, { emulatedMs: 30_000, message: 'the main screen is not on the view stack', retry: true });
-    await rt.ui.tap('SETTINGS', { until: { state: depth, done: (n: number) => n > main, withinMs: 10_000, what: 'SETTINGS on the view stack' } });
+    // the firmware builds its view stack at start and pushes the help bubble last: only then is it at rest and takes a key (a key sent while the stack is still building is lost)
+    const idle = viewClassOf(device, 'help_bubble');
+    await pollEmulated(session, async () => (await readViewStack(readMem, facts, 32))[0]?.vptr, (top) => top === idle, { emulatedMs: 60_000, message: 'the stack is not at rest (the help bubble on top)', retry: true });
+    await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
     // the menu keeps its cursor and stops at its ends: UP to the first row, then DOWN to the last; each key waits for the cursor to land on its row
     const selected = async () => (await readTopMenu(readMem, facts)).selected;
     const step = async (key: 'UP' | 'DOWN', to: number) =>
@@ -71,7 +76,7 @@ runtimeTests(
     const opened = await report();
     expect(opened.count, 'the fixture lists the contract stories of sdk/stories').toBeGreaterThan(0);
 
-    const goldenDir = new URL(`../../../../../../sdk/stories/golden/${device}/`, import.meta.url);
+    const goldenDir = new URL(`../../../../../sdk/stories/golden/${device}/`, import.meta.url);
     const mismatches: string[] = [];
     for (let n = 0; n < opened.count; n++) {
       // select the story, then wait for a frame of it with its boxes recorded: the draw counter moves and the story shown is the one asked for
@@ -106,5 +111,6 @@ runtimeTests(
     await rt.ui.tap('NO', { until: { state: report, done: (r: Report) => r.open === 0, what: 'NO closing the view' } });
     await session.expectNoFault('the stories on the real canvas');
   },
-  { dsp: 'zero' },
-);
+  { dsp: 'zero', devices: devicesOf((device) => emulatorSetHas(device, 'core/ui')) },
+  );
+}
