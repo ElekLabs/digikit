@@ -1,6 +1,6 @@
 // Check (the `focus-words` target of the workspace project, which `lint` depends on): the size of the C `dk_focus` state is one fact, `FOCUS_WORDS` in
 // packages/dkcontrols/src/focus.rs.
-//  - `sdk/include/dk/ui/controls/focus_words.h` is generated from it (`--write` writes it; without the flag a header that differs fails), so the C side holds no second copy.
+//  - `sdk/include/dk/ui/gen/focus_words.h` is generated from it (`--write` writes it; without the flag a header that differs fails), so the C side holds no second copy.
 //  - The crate is built for wasm32 (a 32-bit target CI has), where the `const _` assert of focus.rs compares `FOCUS_WORDS` with the real size of `Focus`: a 64-bit host build
 //    cannot see it. A change of `Focus` that moves its size fails here until `FOCUS_WORDS` follows, and the header with it.
 import { execFileSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SOURCE = 'packages/dkcontrols/src/focus.rs';
-const HEADER = 'sdk/include/dk/ui/controls/focus_words.h';
+const HEADER = 'sdk/include/dk/ui/gen/focus_words.h';
 
 const words = Number(/^pub const FOCUS_WORDS: usize = (\d+);$/m.exec(readFileSync(join(root, SOURCE), 'utf8'))?.[1]);
 if (!Number.isInteger(words) || words <= 0) {

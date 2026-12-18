@@ -32,7 +32,7 @@
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
 #include <dk/ui/components/page_dots.h>
-#include <dk/ui/controls/focus_words.h>
+#include <dk/ui/gen/focus_words.h>
 #include <stdint.h>
 
 /** Limits of the focus chain, fixed by the Rust owner. */
@@ -52,7 +52,7 @@ enum {
 enum { DK_FOCUS_NONE = -1 };
 
 /** The state of one view's focus chain. Caller-owned, opaque: initialise with `dk_focus_init`, then only through the verbs. It is the Rust `Focus` (`DK_FOCUS_WORDS` words, the one
-    size, generated into <dk/ui/controls/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`)
+    size, generated into <dk/ui/gen/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`)
     and the view it pushes chords to: 4 + 4 + 532 = 540 bytes reserved on ColdFire (the Rust state there is 522). */
 typedef struct dk_focus {
     uint16_t size;                  /**< bytes of this struct, written by `dk_focus_init` */

@@ -11,7 +11,7 @@ pub const FOCUS_TEXTS: usize = 1;
 
 /// The 32-bit words of the state the C `dk_focus` reserves for the Rust [`Focus`]: the size of the default `Focus` on wasm32, the larger of the two 32-bit layouts (a 64-bit host has
 /// wider fields; ColdFire aligns a word to 2 bytes where wasm32 aligns it to 4, so its `Focus` is a few bytes smaller, which the reserve holds with room to spare). This is the one place the
-/// number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/controls/focus_words.h>` from it, and builds this crate for wasm32 (CI has the target), where
+/// number is written: `tools/nx/check-focus-words.mjs` generates `DK_FOCUS_WORDS` in `<dk/ui/gen/focus_words.h>` from it, and builds this crate for wasm32 (CI has the target), where
 /// the first assert below pins it to the real layout; the second keeps it a reserve every 32-bit build (the services build for ColdFire) fits in.
 pub const FOCUS_WORDS: usize = 133;
 
