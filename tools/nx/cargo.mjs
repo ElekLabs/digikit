@@ -484,6 +484,12 @@ export const ARTIFACT_TESTS = {
   'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
 
+// The packed module an artifact test reads (the producing project and its file): the test depends on the pack and holds the file as an input, so
+// it runs after the pack and a new pack selects it.
+const ARTIFACT_PACKS = {
+  'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
+};
+
 // Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
 // with `#![cfg(feature = ...)]`). Without the feature that code is never compiled, so it can break unseen. `tools/nx/feature-gated-tests.mjs`
 // (the `feature-gated-tests` lint check) fails for a gate no target builds. A feature of a crate in `HERMETIC` keeps the target cached; one of
@@ -742,7 +748,15 @@ export const createNodesV2 = [
       const artifactTests = (name) => ({
         executor: 'nx:run-commands',
         cache: false,
-        inputs: [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...HERMETIC[name]],
+        ...(ARTIFACT_PACKS[name] && { dependsOn: [{ projects: [ARTIFACT_PACKS[name].project], target: 'pack' }] }),
+        inputs: [
+          ...inputsOf(name),
+          '{workspaceRoot}/tools/nx/rust-env.mjs',
+          ...HERMETIC[name],
+          ...(ARTIFACT_PACKS[name]
+            ? [{ dependentTasksOutputFiles: ARTIFACT_PACKS[name].file, transitive: false }]
+            : []),
+        ],
         options: {
           command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
           cwd: '.',
