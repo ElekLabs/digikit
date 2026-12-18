@@ -1,6 +1,7 @@
 // Default modules (packages/workbench-core/src/firmware/default-modules-core.ts): the unticked choices and the install run over a fake device.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { supportsIn } from '../src/library/manifest.ts';
 import { DkError, SEL_CEIL } from '@digi/dk-session';
 import {
   DefaultModuleError,
@@ -228,4 +229,12 @@ test('waitForRuntime asks again until a runtime answers, and gives up with the l
     ),
     DkError,
   );
+});
+
+test('supportsIn: a module runs on the devices of its ports, on any with no ports, and an unknown module is left to the install', () => {
+  const texts = ['[module]\nid = "x/one"\nports = ["dt2-1.17", "dn2-1.12"]\n', '[module]\nid = "x/any"\n'];
+  assert.equal(supportsIn(texts, 'x/one', 'dn2'), true);
+  assert.equal(supportsIn(texts, 'x/one', 'st'), false);
+  assert.equal(supportsIn(texts, 'x/any', 'st'), true);
+  assert.equal(supportsIn(texts, 'x/none', 'st'), true);
 });

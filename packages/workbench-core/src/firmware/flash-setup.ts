@@ -4,6 +4,8 @@
 // module asked for (`digikit/debug` among them) is loaded. The system package is the flash's: the command line flash writes and activates it before it returns
 // (packages/patchkit/src/flash_cli/system_package.rs), so no package step is planned here.
 // A step that fails ends the run with its reason; nothing is retried, and the runtime and the card stay as that step left them (a module that did not upload is not selected).
+// A service refresh that fails does not stop the defaults: the workbench logs it and installs them anyway (provisioner.ts), and so does this run; the result then
+// is `ok: false` at step 'services' and says that the defaults were installed and the device restarted despite it.
 import type { DkSession, DkInfoFull } from '@digi/dk-session';
 import { errorText } from '@digi/error-text';
 import { installDefaults } from './default-modules-core.ts';
@@ -47,12 +49,9 @@ export type FlashSetupResult =
 export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetupResult> {
   const { session, device, ids, modules, deps, reader, limits, signal } = input;
   const emit = input.emit ?? (() => {});
-  const errors: string[] = [];
+  let servicesError: string | undefined;
   const replacedServices: string[] = [];
-  const log = (entry: FirmwareRun) => {
-    if (entry.level === 'error') errors.push(entry.text);
-    input.log?.(entry);
-  };
+  const log = (entry: FirmwareRun) => input.log?.(entry);
   const installer = createModuleInstaller({
     ticked: () => ids,
     log,
@@ -87,10 +86,15 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
         progress: (_fraction, text) => input.progress?.(text),
         session: async () => session,
         refreshServices: async (stop) => {
-          const replaced = await refreshServices(session, reader, deps, modules, emit);
-          stop?.throwIfAborted();
-          replacedServices.push(...replaced);
-          return replaced;
+          try {
+            const replaced = await refreshServices(session, reader, deps, modules, emit);
+            stop?.throwIfAborted();
+            replacedServices.push(...replaced);
+            return replaced;
+          } catch (e) {
+            servicesError = errorText(e);
+            throw e;
+          }
         },
         log,
       },
@@ -98,13 +102,18 @@ export async function setupAfterFlash(input: FlashSetupInput): Promise<FlashSetu
       { device, where: 'device', defaults: true, install: { signal, page: false } },
     );
     if (defaults.kind === 'failed') return { ok: false, step: 'defaults', message: defaults.message };
-    if (errors.length) return { ok: false, step: 'services', message: errors.join('\n') };
     const info = await session.info();
     const loaded = (await session.modules()).map((m) => m.name);
     const missing = ids.filter((id) => !loaded.includes(id));
     if (missing.length)
       return { ok: false, step: 'confirm', message: `not loaded after the restart: ${missing.join(', ')}` };
     const confirmed = [...ids].toSorted((a, b) => Number(b === 'digikit/debug') - Number(a === 'digikit/debug'));
+    if (servicesError !== undefined)
+      return {
+        ok: false,
+        step: 'services',
+        message: `the services on the card were not replaced (${servicesError}); the default modules were installed and the device restarted anyway`,
+      };
     return { ok: true, info, defaults, replacedServices, loaded, confirmed };
   } catch (e) {
     return { ok: false, step: 'setup', message: errorText(e) };

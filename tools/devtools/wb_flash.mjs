@@ -13,11 +13,12 @@
 //
 // A hook for the shared log check (PR 1304): print the device's log through it here when it is on main (`logCheck(session)`), not a copy of its code.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
 import { resolveEdition } from '../../packages/workbench-core/src/edition/host-edition.ts';
 import { setupAfterFlash } from '../../packages/workbench-core/src/firmware/flash-setup.ts';
+import { supportsIn } from '../../packages/workbench-core/src/library/manifest.ts';
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 
@@ -48,6 +49,7 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
   const patchkit = path.join(root, 'dist/patchkit/patchkit');
   if (!existsSync(patchkit)) fail(`no ${patchkit} (build it: pnpm nx:pilot run patchkit:cli)`, 1);
   const dry = !!opts['dry-run'];
+  if (!dry && !opts.emu && !opts.port) fail('flash needs --port SUB or --emu');
   const target = dry
     ? []
     : opts.emu
@@ -66,8 +68,12 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
     // the runtime names its device (INFO's port id, as `transfer install` reads it): no Ping, which a stock identification needs
     const device = (await session.info()).port;
     const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
-    // the library may not know which modules run on a device (the node host has no manifests): the install says so for one it has no build of
-    const { edition } = await resolveEdition(host, () => true);
+    // the defaults a device gets are the edition's list cut by the manifests' devices: the desktop's rule (`supportsIn`), over the repository's module.toml files;
+    // `--modules` ids are not cut, so a wrong id stays loud
+    const texts = globSync('modules/*/*/*/module.toml', { cwd: root }).map((f) =>
+      readFileSync(path.join(root, f), 'utf8'),
+    );
+    const { edition } = await resolveEdition(host, (id, dev) => supportsIn(texts, id, dev));
     const ids = [
       ...new Set([...edition.defaultModules(device), ...(opts.modules ? opts.modules.split(',').filter(Boolean) : [])]),
     ];
@@ -90,6 +96,9 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
       console.error(
         'wb: the flash is done and the device is usable; fix the cause and run: wb transfer install ID... --restart',
       );
+      // the link of this run is the bridge opened after the flash: restartDevice (restart-device.ts) restarts and waits over that same session and does not look the port up
+      // again, and dkmidi opens its port once (packages/dkmidi/src/main.rs), so a port that came back under another name is not found by this run
+      if (!opts.emu) console.error('wb: if the device re-enumerated during the setup, reconnect and run: wb info');
       return 1;
     }
     const { info, loaded, confirmed, replacedServices } = result;

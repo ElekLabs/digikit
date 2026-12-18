@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { createEdition } from '@digi/workbench-core/edition/edition.ts';
-import { entries, summaryOf, supportsDevice, supportsIn } from '../../src/modules/default-modules-data.ts';
+import { entries, summaryOf, supportsDevice } from '../../src/modules/default-modules-data.ts';
 
 test('the developer edition lists digikit/debug then digikit/remote, each with the summary of its module.toml; the user edition lists none', () => {
   const developer = createEdition('developer', supportsDevice);
@@ -18,14 +18,6 @@ test('the developer edition lists digikit/debug then digikit/remote, each with t
     assert.deepEqual(entries(createEdition('user', supportsDevice), device), []);
   }
   assert.deepEqual(entries(developer, 'st1'), [], 'a device no module names gets none');
-});
-
-test('supportsIn: a module runs on the devices of its ports, on any with no ports, and an unknown module is left to the install', () => {
-  const texts = ['[module]\nid = "x/one"\nports = ["dt2-1.17", "dn2-1.12"]\n', '[module]\nid = "x/any"\n'];
-  assert.equal(supportsIn(texts, 'x/one', 'dn2'), true);
-  assert.equal(supportsIn(texts, 'x/one', 'st'), false);
-  assert.equal(supportsIn(texts, 'x/any', 'st'), true);
-  assert.equal(supportsIn(texts, 'x/none', 'st'), true);
 });
 
 test('summaryOf finds a module by id and says nothing for an unknown one', () => {
