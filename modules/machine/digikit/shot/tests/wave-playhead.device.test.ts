@@ -121,10 +121,11 @@ for (const device of DEVICES)
       await toWave();
       // the lock the line is judged against: while the step plays, the SMP word that a voice slot of the DSP transmit frame receives changes from the base word (entry 0); without that the lock
       // was never made and a missing line would say nothing. Other slots hold their own words, so the proof is a slot whose word changes.
-      const { fx } = profile as unknown as { fx: { lfo_frame: number; lfo_frame_stride: number } };
+      const { fx } = profile as unknown as { fx: { lfo_frame: number; lfo_frame_stride: number; lfo_slots: number } };
       const smpIndex = knobIndex(device, smpPosition);
       const sentSmp = (slot: number) => halfword(session, fx.lfo_frame + fx.lfo_frame_stride * slot + 2 * (smpIndex - 25));
-      const slots = device === 'dn2' ? Array.from({ length: 16 }, (_, s) => s) : [0];
+      // a DN2 note takes the next voice slot; a DT2 track has its own (track 3 is slot 2): every slot is read on both
+      const slots = Array.from({ length: fx.lfo_slots }, (_, s) => s);
       const lockPlays = async () => {
         const first: number[] = [];
         const seen: string[] = [];

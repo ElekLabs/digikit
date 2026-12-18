@@ -193,7 +193,7 @@ for (const device of DEVICES)
       expect(await stored(START), 'the base word stays under a p-lock turn').toBe(FINE_START);
     });
 
-    test('lfo: an LFO on START moves the word the voice reads and leaves the stored word', async () => {
+    test('lfo: an LFO on START moves the word the voice reads and leaves the stored word', async (ctx) => {
       await prepare();
       const { session } = rt();
       await poke(START, FINE_START);
@@ -203,14 +203,9 @@ for (const device of DEVICES)
         () => true,
         () => false,
       );
-      if (!accepted) {
-        // The Digitakt II's DEST controller clamps the index of START (and of END, PLAY and SMP) to 25: the stock knobs at those places are no LFO destinations there (measured: CC 105
-        // of 26 to 31 leaves 25). The tick reads the destination from the audio side's mirror of the sound (finding 149: `lfo_live` is the smoothed copy of that mirror, 0x2810 on), so the
-        // destination and the base word are written there to ask the only question left: does the voice's word follow an LFO that is set on START whatever way it got there.
-        const mirror = fx.lfo_live - 0x2810;
-        await pokeHalfword(session, mirror + 2 * LFO_DEST, START << 8);
-        await pokeHalfword(session, mirror + 2 * START, FINE_START);
-      }
+      // The Digitakt II's DEST controller clamps the index of START (and of END, PLAY and SMP) to 25 (measured: CC 105 of 26 to 31 leaves 25): there the stock firmware has no LFO on START to
+      // show, and the audio side's mirror that the tick reads is internal SRAM, which the daemon's poke does not reach (SDRAM only). The case asks what the firmware does, so it stops there.
+      if (!accepted) return ctx.skip(`the ${device} firmware takes no LFO destination on START (the DEST controller clamps it)`);
       // the smoother glides the word to its base and the LFO swings it: read the frame until its swing is wide (the full swing at this depth is about 0x4000)
       const reads: number[] = [];
       try {
