@@ -1,6 +1,6 @@
 /* <dk/platform/ui.h>: menus, lists and dialogs on the device screen. Hand-written.
    The calls are device-agnostic. core/ui implements them for each device with the firmware's own views. The prototypes of the generated calls are in
-   <dk/gen/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
+   <dk/shared/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
 
    `dk_ui_open(ctx, &ui)` in `init` gives the UI handle, or DK_E_MISSING when core/ui is not in the image: the module then loads and decides whether
    it can run without menus. The calls that make an object or a dialog take the handle first: dk_ui_menu_new, dk_ui_confirm, dk_ui_choice,
@@ -47,10 +47,10 @@
 #ifndef DK_PLATFORM_UI_H
 #define DK_PLATFORM_UI_H
 #include <stdint.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <dk/platform/canvas.h>
 #include <dk/platform/input_event.h>
-#include <dk/gen/keys.h>
+#include <dk/shared/keys.h>
 
 /* Label limits include the terminator. Plain text rows in a list scroll when selected. */
 #define DK_UI_ROW 24
@@ -96,7 +96,7 @@ int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int
 int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                         int32_t start, dk_ui_choice_fn *done, void *arg);
 
-/* The other dialogs are in <dk/gen/imports.h>:
+/* The other dialogs are in <dk/shared/imports.h>:
      int32_t dk_ui_confirm(ui, title, text, done, arg)   YES or NO; done(arg, yes) gets 1 for YES, 0 for NO. title and text: up to 80 characters each.
      int32_t dk_ui_message(ui, line1, line2)             the stock Message window: two centred lines (cut to about 25 characters) that the user dismisses with
                                                          YES or NO; no answer. Waits for an open dialog and opens after it (one waits at most).
@@ -129,7 +129,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    - `dk_ui_view_close` with the handle closes the view. Closing a handle twice, or after `closed`, does nothing. A view is closed for you when its module unloads
      (without a `closed` call, as the module is gone), so a module with views stays unloadable.
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
-   `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
+   `key(arg, key, flags)` gets the logical key (<dk/shared/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
    are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
    `dk_ui_view_set_input(view, input)` (runtime 0.18.1) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
    (<dk/platform/input_event.h>): DK_INPUT_KEY with the same logical key and press or release as `key`, or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H),

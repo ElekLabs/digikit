@@ -257,6 +257,7 @@ impl Controller {
             "framebuffer.get" => self.rpc_framebuffer(&p).map(Some),
             "leds.get" => self.rpc_leds().map(Some),
             "mem.cf.peek" => self.rpc_mem_peek(&p).map(Some),
+            "mem.cf.sample" => self.rpc_mem_sample(&p, &reply),
             "mem.cf.poke" => self.rpc_mem_poke(&p).map(Some),
             "mem.peer.peek" => self.rpc_mem_peer_peek(&p).map(Some),
             "mem.peer.write" => self.rpc_mem_peer_write(&p).map(Some),

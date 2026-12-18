@@ -4,7 +4,7 @@
  * project, a track another module owns, a generator this build lacks, the row of 16 steps (its page, its length, the playhead, stopped and paused), and the keys the page does not use. Aborts on the first failure. */
 #include "fake-settings.h"
 
-#include <dk/gen/keys.h>
+#include <dk/shared/keys.h>
 
 #include "../src/c/generators.h"
 #include "../src/c/mantra.h"

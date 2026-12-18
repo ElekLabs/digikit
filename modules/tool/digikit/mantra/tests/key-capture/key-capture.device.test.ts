@@ -54,7 +54,6 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     const read = emulatorRead(rt.session);
     const stack = async () => (await readViewStack(read, facts)).map((v) => v.view);
     const same = (want: number[]) => (got: number[]) => got.length === want.length && got.every((v, i) => v === want[i]);
-    const until = (done: (s: number[]) => boolean, message: string) => pollUntil(rt.clock, stack, done, { ...WITHIN, message });
 
     const word = async (at: number) => Buffer.from(await read(at, 4)).readUInt32BE(0);
     const info = planSymbol(h.plan, INFO);
@@ -63,18 +62,25 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     const before = await stack();
     expect(before.length, 'the main screen is on the stack').toBeGreaterThan(0);
 
-    await rt.ui.hold('TRK', true, DRAINED);
-    const held = await until((s) => s.length > before.length, 'TRK did not push a view on the stack');
-    await rt.ui.tap('PAGE', { until: DRAINED });
+    await rt.ui.hold('TRK', true, { stack: (now) => now.length > before.length, withinMs: 10_000, what: 'TRK pushed a view on the stack' });
+    const held = await stack();
+    await rt.ui.tap('PAGE', {
+      until: { stack: (now) => now.length === held.length + 1 && now[0]!.view !== held[0], withinMs: 10_000, what: 'the mantra page opened on the TRK + PAGE chord' },
+    });
     // the page opens above the held TRK's view: a new view on top, on every device (the shortcut is declared for hold TRK, press PAGE)
-    const open = await until((s) => s.length === held.length + 1 && s[0] !== held[0], 'the mantra page did not open on the TRK + PAGE chord');
-    await rt.ui.hold('TRK', false, DRAINED);
+    const open = await stack();
+    await rt.ui.hold('TRK', false, { stack: (now) => now.length === before.length + 1, withinMs: 10_000, what: 'the TRK release reached the stock view that took its press' });
     // the TRK release reaches the stock view that took the press: it leaves, whatever is on top; the page stays
-    const released = await until((s) => s.length === before.length + 1, 'the TRK release did not reach the stock view that took its press');
+    const released = await stack();
     expect(released[0], 'the page is still the top view').toBe(open[0]);
     expect(released.slice(1), 'under the page the stack is as before the script').toEqual(before);
-    await rt.ui.tap('NO', { until: DRAINED });
-    await until(same(before), 'NO did not close the page');
+    // NO acts once the module has seen every key up: the capture table (the words the module keeps for held keys) is empty
+    const keysDown = async () => {
+      const table = Buffer.from(await read(await word(info + 4 * W_CAPTURE), 4 * (await word(info + 4 * W_CAPTURE_LEN))));
+      return Array.from({ length: table.length / 4 }, (_, i) => table.readUInt32BE(i * 4)).filter((w) => w !== 0).length;
+    };
+    await rt.ui.wait({ state: keysDown, done: (n: number) => n === 0, what: 'every key is up in the capture table', withinMs: 10_000 });
+    await rt.ui.tap('NO', { until: { stack: (now) => same(before)(now.map((v) => v.view)), withinMs: 10_000, what: 'NO closed the page' } });
     await rt.ui.tap('PLAY', { until: DRAINED });
     expect(await stack(), 'PLAY opened no dialog: no key is held for the firmware').toEqual(before);
 

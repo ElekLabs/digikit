@@ -1,5 +1,5 @@
 /* Stories of the title bar component (<dk/ui/components/title_bar.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the title strip of a screen with the title centred, as the stock title is */

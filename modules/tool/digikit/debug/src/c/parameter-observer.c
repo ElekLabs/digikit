@@ -2,7 +2,7 @@
 
 #include <dk/core/bytes.h>
 #include <dk/core/log.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 #include <dk/platform/debug.h>
 
 #define PARAM_PROBE 6u

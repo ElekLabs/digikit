@@ -1,7 +1,7 @@
 /* The effect of __ID__, declared by builder calls in init: one effect with one GAIN knob and the framework's MIX knob. Saved kits keep the effect by
    module id + effect id: never rename either. */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include "module_ids.h"
 /* Trace marks for C code: see sdk/README.md, "Tracing" (`<dk/core/trace.h>`, `DK_TRACE_LOG`). The DSP side uses `DK_STEP` of dk_trace.inc. */
 

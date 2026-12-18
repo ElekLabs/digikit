@@ -7,7 +7,7 @@
  * one an outline, and the step playing now has a bar under its box, which keeps both kinds apart. */
 #include "page_view.h"
 
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 
 enum {
     KNOBS_X = 21,

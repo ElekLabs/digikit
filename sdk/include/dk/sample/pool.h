@@ -4,7 +4,7 @@
 #ifndef DK_SAMPLE_POOL_H
 #define DK_SAMPLE_POOL_H
 #include <dk/core/status.h>
-#include <dk/gen/sample.h>
+#include <dk/sample/gen/sample.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -53,7 +53,7 @@ typedef struct dk_sample_pool_entry {
         base_l; /* DSP normal-word address of plane L; DDR PCM uses the NW32 alias 0x10000000 + (phys - 0x80000000) / 4 (finding 99) */
     uint32_t base_r; /* plane R, same form; == base_l when channels == 1 */
 } dk_sample_pool_entry;
-/* The word offsets DK_SAMPLE_POOL_W_* and DK_SAMPLE_POOL_ENTRY_WORDS come from sdk.toml [sample] (<dk/gen/sample.h>); the assembly
+/* The word offsets DK_SAMPLE_POOL_W_* and DK_SAMPLE_POOL_ENTRY_WORDS come from sdk.toml [sample] (<dk/sample/gen/sample.h>); the assembly
    include dsp/contract/dk_sample_pool.inc has the same numbers. These checks tie the struct to them. */
 _Static_assert(sizeof(dk_sample_pool_entry) == DK_SAMPLE_POOL_ENTRY_WORDS * 4u,
                "dk_sample_pool_entry layout");
@@ -76,7 +76,7 @@ _Static_assert(offsetof(dk_sample_pool_entry, base_r) == DK_SAMPLE_POOL_W_BASE_R
 #define DK_SAMPLE_POOL_FMT_PCM16 1u /* packed PCM16 (finding 87); float is not offered */
 
 /* The per-entry control set the runtime and the bank macros of sdk/dsp/sample/bank.inc
-   share: DK_SAMPLE_POOL_CTL_WORDS words per entry (sdk.toml [sample], <dk/gen/sample.h>). Offsets in words. */
+   share: DK_SAMPLE_POOL_CTL_WORDS words per entry (sdk.toml [sample], <dk/sample/gen/sample.h>). Offsets in words. */
 
 /* Result of dk_sample_pool_info, 16 bytes, READY entries only. */
 typedef struct dk_sample_info {
@@ -102,7 +102,7 @@ typedef struct dk_sample_peak {
    negative error. A call with other arguments replaces a pending window; one window is kept per module. columns is 1..DK_SAMPLE_WINDOW_MAX
    and capacity is at least columns * 4 bytes. UI task only. */
 
-/* The imports (<dk/platform/samples.h>, <dk/gen/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
+/* The imports (<dk/platform/samples.h>, <dk/shared/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
    up to DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
      int32_t dk_sample_pool_add(p, const char *path);            the pool index 0..15, or a negative error
      int32_t dk_sample_pool_set(p, index, const char *path);     0 or error: load into that index, replacing what was there

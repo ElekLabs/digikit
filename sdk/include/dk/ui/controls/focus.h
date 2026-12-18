@@ -27,8 +27,8 @@
    `dk_focus_action` code with its payload in `arg0` and `arg1`. `Unhandled` is `handled == 0`, not a code. */
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
-#include <dk/gen/keys.h>
-#include <dk/gen/page_consts.h>
+#include <dk/shared/keys.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
 #include <dk/ui/components/page_dots.h>
@@ -74,7 +74,7 @@ typedef enum dk_component_kind {
     DK_COMPONENT_CELLS = 6,
 } dk_component_kind;
 
-/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
+/** The feel of a cell's encoder, beside the stock `DK_ROW_*` roles (<dk/page/gen/page_consts.h>): three digikit defaults that have no stock role yet (design-system.md section 16, item 3).
     The units of a cell follow its feel (one rule, no separate declaration, so the two cannot be mixed): a `DK_ROW_*` role keeps `min`, `max` and `value` in module words (the knob
     unit times 256, as the stock rows do); a `DK_FEEL_*` keeps them in plain integers. The three digikit feels have no dead zone at rest: the first detent of a resting knob steps. */
 enum {

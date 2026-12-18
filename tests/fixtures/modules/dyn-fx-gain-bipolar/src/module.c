@@ -2,7 +2,7 @@
    Tab GBP. BIAS is p0, -64 .. +63, default 0: the routine scales the block by 1 + p0 / 64.
    The MIX knob starts at 127 (wet). The effect starts as a send and can be switched to the master (the route path of a module that defaults to SEND, as the frequency shifter does). */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include "module_ids.h"
 
 static int32_t init(dk_module_ctx *ctx)

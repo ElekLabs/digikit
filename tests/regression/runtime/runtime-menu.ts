@@ -12,8 +12,11 @@ import { LOAD_STATUS, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import type { PatchedSession } from '@digi/test-support/device/test-runtime';
+import type { Ui } from '@digi/test-support/rig/ui';
 import { record } from './artifacts.ts';
 import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
+
+type Key = Parameters<Ui['tap']>[0];
 
 /** fill_about publishes incrementally: the runtime row alone precedes BOOT and the final RAM row. */
 export const aboutIsComplete = (rows: string[]): boolean =>
@@ -131,6 +134,30 @@ export async function ringWatch(
   const find = async (kind: keyof typeof LOG_KIND, match: (e: DkLogEvent) => boolean) =>
     (await readSmallRing(session, plan)).find((e) => e.seq > after && e.kind === LOG_KIND[kind] && match(e));
   return {
+    /**
+     * A key whose result is a log event: the key ends when the ring holds the next `kind` event that `match` accepts (not before the one the key causes), and the event is returned and passed.
+     * The key's own end is the event, not the delivery of the input.
+     */
+    async tap(
+      ui: Pick<Ui, 'tap'>,
+      key: Key,
+      kind: keyof typeof LOG_KIND,
+      match: (e: DkLogEvent) => boolean = () => true,
+      { held, withinMs = 10_000 }: { held?: Key; withinMs?: number } = {},
+    ): Promise<DkLogEvent> {
+      await ui.tap(key, {
+        held,
+        until: {
+          state: () => find(kind, match),
+          done: (e?: DkLogEvent) => e !== undefined,
+          withinMs,
+          what: `the log event ${kind}`,
+        },
+      });
+      const e = (await find(kind, match))!;
+      after = e.seq;
+      return e;
+    },
     async next(
       kind: keyof typeof LOG_KIND,
       match: (e: DkLogEvent) => boolean = () => true,
