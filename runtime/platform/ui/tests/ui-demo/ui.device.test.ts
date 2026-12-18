@@ -202,7 +202,7 @@ runtimeTests(
       });
     });
     await session.expectNoFault('SDK row/list/dialog/toast interactions without DSP');
-    if (!peer) expect((await session.status()).audio).toBeNull();
+    if (!hasPeerAudio(device)) expect((await session.status()).audio).toBeNull();
     // the frames as PNG for a look (copied to DIGIKIT_SHOTS when set)
     renderShots(artifacts);
   },
