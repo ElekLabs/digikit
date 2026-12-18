@@ -65,7 +65,7 @@ fn fresh() -> (PeerWireModel, Fake) {
 
 /// A packed voice of two halfwords of code with a two-entry pool: the header of peer/payload.h.
 fn voice(pool_entries: u32) -> Vec<u16> {
-    let mut words = vec![0u32; 22];
+    let mut words = [0u32; 22];
     words[0] = 0x444b_5056;
     words[1] = 3;
     words[4] = 0;
