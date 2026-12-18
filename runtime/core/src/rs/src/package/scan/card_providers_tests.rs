@@ -1,8 +1,8 @@
-//! What the scan makes of the `services/` listing of the card: a long folder or a busy store leaves the module list whole and never flags a need that a
-//! service on the card may meet.
+//! What `CardProviders` makes of the `services/` listing of the card: a long folder, a busy store or any other listing error never flags a need that a
+//! service on the card may meet; a whole listing flags the need that no file meets.
 use super::card_providers::CardProviders;
+use crate::package::loader::card_listing::CAND_MAX;
 use crate::package::loader::discover::fake::{cards, FakeCards};
-use crate::package::loader::discover::CAND_MAX;
 use dkheader::{name_hash, HardNeeds, Need};
 use dkrt_sdk::DkrtStoreEntry;
 
@@ -57,4 +57,20 @@ fn a_busy_store_lists_the_modules_and_flags_no_need() {
 fn a_card_without_the_folder_is_a_complete_empty_listing() {
     let p = read(&mut cards(std::vec![]));
     assert!(p.leaves_unmet(&hard_needs("fx"), &[]));
+}
+
+#[test]
+fn a_listing_error_other_than_busy_flags_no_need() {
+    let mut card = card_of(&["a".into()]);
+    card.list_error = Some(dkrt_sdk::E_READ);
+    let p = read(&mut card);
+    assert!(!p.leaves_unmet(&hard_needs("fx"), &[]));
+}
+
+#[test]
+fn exactly_the_listing_limit_is_a_complete_listing() {
+    let names: std::vec::Vec<_> = (0..CAND_MAX).map(|k| std::format!("s{k:02}")).collect();
+    let p = read(&mut card_of(&names));
+    assert!(p.leaves_unmet(&hard_needs("fx"), &[]));
+    assert!(!p.leaves_unmet(&hard_needs(&names[CAND_MAX - 1]), &[]));
 }

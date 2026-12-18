@@ -1,6 +1,6 @@
 //! The scan's `SCAN_NEED_UNMET` over the planner's own check: a module is flagged when a hard need names a service that the runtime does not provide and no
 //! service file of the card carries the name. A service that is loaded, or on the card but not selected, counts as available.
-use super::needs_unmet;
+use super::card_providers::needs_unmet;
 use dkheader::{name_hash, HardNeeds, Need};
 use dkrt_lifecycle::Api;
 

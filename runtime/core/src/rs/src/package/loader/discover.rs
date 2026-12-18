@@ -9,7 +9,8 @@
 //! so the search links no code of its own for the card. Nothing is allocated: the candidates, the search list and the result are fixed arrays. A provider is
 //! checked in this order, and the first failure skips the file (the planner then reports the need as missing): the file's header and role word, the header
 //! table range, the table walk and its parse.
-use super::card_listing::CardListing;
+use super::card_listing::{CardListing, CAND_MAX};
+use super::cards::Cards;
 use super::role::role_ok;
 use super::TABLE_MAX;
 use super::{Images, Staged};
@@ -42,9 +43,6 @@ const PORT_EXT: &[u8] = b".dkport";
 /// Longest file stem the search considers (50: `services/<stem>.dks` and its NUL fit the 64 bytes of a selection path), and the longest path it builds.
 const STEM_MAX: usize = 50;
 pub const PATH_CAP: usize = DIR.len() + STEM_MAX + EXT.len();
-/// Most `.dks` files of the folder the search remembers. A folder with more `.dks` files sets `Found::truncated`; the files past the limit are not looked at. `truncated` is also
-/// set when every provider slot (`PROVIDER_MAX`) is taken and a need is left unsearched, or the port file has no slot: `find_providers` logs it (`E_PLAN_FIT`).
-pub(crate) const CAND_MAX: usize = 32;
 /// Most service hashes the search keeps. Distinct non-runtime needs beyond the provider slots can never all be met; 4 times `PROVIDER_MAX` leaves room for
 /// needs of refused or unmatched services. A need past the limit sets `Found::truncated`.
 const WANT_MAX: usize = 4 * PROVIDER_MAX;
@@ -54,22 +52,6 @@ const WANT_MAX: usize = 4 * PROVIDER_MAX;
 pub const TRUNC_TABLE: u8 = 1;
 pub const TRUNC_FILES: u8 = 2;
 pub const TRUNC_NEEDS: u8 = 4;
-
-/// What the search needs of the card: the runtime's store listing (`prefix` NUL-terminated, files only, in path order) and the read of one whole file into
-/// the staging buffer. Every `Images` is one (the real one lists and reads the store; the fakes of the host tests list and read a map).
-pub trait Cards {
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32;
-    unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32>;
-}
-
-impl<M: Images> Cards for M {
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32 {
-        Images::list(self, prefix, out, max)
-    }
-    unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32> {
-        Images::stage(self, path)
-    }
-}
 
 /// The providers found: for provider `k`, its store path and its header table (the bytes the planner parses).
 pub struct Found {
@@ -480,6 +462,8 @@ pub(crate) mod fake {
     pub struct FakeCards {
         pub files: Vec<(Vec<u8>, Vec<u8>)>,
         pub busy: bool,
+        /// A listing error other than busy that every listing answers with.
+        pub list_error: Option<i32>,
         staged: Vec<u8>,
     }
 
@@ -487,6 +471,9 @@ pub(crate) mod fake {
         unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32 {
             if self.busy {
                 return dkrt_sdk::E_BUSY;
+            }
+            if let Some(e) = self.list_error {
+                return e;
             }
             let n = dkrt_abi::mem::cstr_len(prefix, 64);
             let prefix = core::slice::from_raw_parts(prefix, n);
@@ -526,6 +513,7 @@ pub(crate) mod fake {
                 .map(|(n, b)| (n.into_bytes(), b))
                 .collect(),
             busy: false,
+            list_error: None,
             staged: Vec::new(),
         }
     }
