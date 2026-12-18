@@ -6,6 +6,17 @@ The overlay page and the wave page (phase 2) are both built on PR #1220 (branch 
 
 Goal: the shot's extra pages work on the Syntakt as on DT2 and DN2: the "controls" overlay (`DK_PAGE_STOCK_OVERLAY`) and the "SHOT WAVE" page (`DK_PAGE_WIDE_CANVAS`). Today neither shows on the Syntakt: `page_rows = 0`, and the machines service keeps native pages only where the device supports them.
 
+## State on 2026-12-18 (PR #1220, branch `feat/st-second-page`)
+
+Done on the branch: the overlay and the wave page on the Syntakt, DT2 and DN2 (one shared wave page, finding [212](../findings/212-syntakt-second-source-page.md)); the playhead on all three devices; the fine START and END words; the versioned sample viewport state with loud faults; loop play modes that behave like stock; the lock proofs reading every voice slot on DT2; the LFO case skipping where the DEST controller takes no START ([217](../findings/217-dt2-lfo-dest-start.md)); the Syntakt restart test; the restart note (`RESTART_SETTLED`) and the bounded card settle before the reset ([216](../findings/216-syntakt-restart-freeze-18-dec.md)). Start and restart of the Syntakt CPUs are in [214](../findings/214-syntakt-start-and-restart.md).
+
+Open after the PR:
+
+- **The real-device freeze of 18 December** [O]: a Syntakt did not come back from a restart after about 250 KB of card writes. Four emulator scenarios do not freeze. The branch added a note and a settle, not a fix; the next restart that fails will say, through `RESTART_SETTLED`, whether the reset took effect. The cheapest next observation is whether the bootstrap logo shows on a good restart ([216](../findings/216-syntakt-restart-freeze-18-dec.md)).
+- **Parked loop optimisation** (branch `parked/loop-end-amp-fade`, wip commit 3086cf33b6): the voice host ends a looping voice once the stock amp has released and faded below -96 dB, which saves the render cost of a silent loop (records per device: [215](../findings/215-stock-amp-envelope-records.md)). It still needs: AHD and the Syntakt's default amp mode checked; legato, retrig and envelope resets; the release phase and rate on the Syntakt; a measured saving; a rebase after #1220 (the branch touches `devices/*.toml`, `ports/` and the peer-audio and dsp-voice cores). Stock keeps rendering every voice, so this is our rule on top of stock.
+- **Background sample loading** is the next PR ([sample-loading](sample-loading.md)), with its two open questions for Em (one policy per device; what DT2 shows when the pool is full).
+- Tools that now exist for the proof work: `wb flash` (#1313: flash, then the edition's defaults and a check of the boot) and the log check (#1304: the command line tools report the runtime log and fail on errors), documented in docs/PATCHING.md and the dev tools docs of those PRs.
+
 ## Decisions
 
 - Milestone 1 (overlay) needs no page-vector change: it draws over the stock SRC view. Done.
