@@ -148,7 +148,7 @@ What narrowed selection [D]:
 | #1296 selection per device-file table | 105 runs for a device-data edit | 17 |
 | #1309 lockfile slices | 19 + 240 for an app-only crate | 0 |
 | `fx-live.ts` removed from the card cache key (`mise run test:fanout`) | 170 runs | 2 |
-| `setMachine` instead of `pickSine` as test setup (#1306) | panel keys in setup | state set directly |
+| `setMachine` instead of `pickSine` as test setup (pending #1306) | panel keys in setup | state set directly |
 | SDK surfaces | layout byte-identical; the selection mapping is next | not yet measured |
 
 What did not [D]: the helper split (step 1) and the device-file split (step 2) changed no selection: 170 runs before and after, median 13
