@@ -1,5 +1,8 @@
+import { trackSetup } from '@digi/dk-session';
+import { expect } from 'vitest';
 import { machineChooserFacts, pollUntil, word } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { dynamicRange } from './synth.ts';
 
 /** What the panel helpers need of a runtime: the session, the wait API's `ui` and its clock. */
 export type Rt = Pick<TestRuntime, 'session' | 'ui' | 'clock'>;
@@ -73,4 +76,28 @@ export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<voi
   // the first YES takes the row (the confirm bar) and the second closes the list; the keys are one queue, so the first is handled before the second: its end is the delivery, the second's is the list leaving the stack
   await rt.ui.tap('YES', { until: { drained: true } });
   await rt.ui.tap('YES', { until: { state: closed, done: Boolean, what: 'the chooser closes', withinMs: 5000 } });
+}
+
+/**
+ * Put the machine of module `module` (its first machine type, from the module list) on track `track` (1 based) through the firmware's own kit commit, awaited on SETUP_DONE. State is set
+ * directly here; a test that drives the machine chooser itself (the UI is its subject) uses `pickSine` of panel-waits.ts. Needs the debug module on the card and a daemon that answers
+ * protocol calls (not a paused card rig).
+ */
+export async function setTrackMachine(
+  rt: Pick<TestRuntime, 'dk' | 'clock' | 'listen' | 'session'>,
+  track: number,
+  module = 'test/sine',
+): Promise<number> {
+  const { dk, clock, session } = rt;
+  const found = (await dk.modules()).find((m) => m.name === module);
+  expect(found, `${module} is loaded`).toBeDefined();
+  const type = found!.types[0];
+  expect(type, `${module} has a machine type`).toBeDefined();
+  const events = await rt.listen();
+  const setup = trackSetup(dk, events, {
+    ready: { clock, withinMs: 30_000 },
+    runTime: { first: dynamicRange(session.options.device)[0], modules: () => dk.modules() },
+  });
+  await setup.setMachine(track - 1, type!);
+  return type!;
 }

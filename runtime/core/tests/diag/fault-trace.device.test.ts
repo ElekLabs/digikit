@@ -6,7 +6,7 @@ import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { setTrackMachine } from '@digi/regression/runtime/track-machine.ts';
+import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
