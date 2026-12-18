@@ -11,7 +11,7 @@ use emmc_card::Card;
 use serde_json::{Value, json};
 use std::{
     ops::{Deref, DerefMut},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 /// Largest number of ColdFire instructions a host runs per `step_chunk`.
@@ -410,6 +410,7 @@ impl CoupledRuntime {
         }
         if options.dsp == DspMode::Zero {
             // The default DSPI2 peer answers zeros; no audio session.
+            zero_snapshot_check(self.emulator.has_peer_cpu(), &options.snapshot)?;
             let snapshot =
                 std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
             self.enable_zero_dsp_timing()?;
@@ -864,6 +865,14 @@ mod gate_tests {
         crate::gates::coupled_ready_exactness();
     }
 }
+/// `--dsp zero` restores a ColdFire ready snapshot on a device with a SHARC; a device whose DSP is a peer CPU boots every image cold and has none.
+fn zero_snapshot_check(peer_cpu: bool, snapshot: &Path) -> Result<(), String> {
+    if !peer_cpu && snapshot.as_os_str().is_empty() {
+        return Err("--dsp zero requires --cf-snapshot".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod profile_tests {
     use super::*;
@@ -912,6 +921,13 @@ mod profile_tests {
         let snap = runtime.step_chunk(STEP_CHUNK);
         assert!(snap.status.error.is_none());
         assert!(snap.status.icount > before);
+    }
+
+    #[test]
+    fn zero_needs_a_snapshot_except_on_a_peer_cpu_device() {
+        assert!(zero_snapshot_check(false, Path::new("")).is_err());
+        assert!(zero_snapshot_check(false, Path::new("s.snap")).is_ok());
+        assert!(zero_snapshot_check(true, Path::new("")).is_ok());
     }
 
     #[test]

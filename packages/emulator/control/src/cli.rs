@@ -197,7 +197,8 @@ pub fn parse_values(
                     .into(),
             );
         }
-        // the snapshot is the ready state of a stock load; a device without a SHARC (a peer CPU) boots every image cold and has none
+        // the snapshot is the ready state of a stock load; a device without a SHARC (a peer CPU) boots every image cold and has none,
+        // so the device (not known here) refuses a missing one when the load needs it (`CoupledRuntime::attach`)
         Some(LaunchAudio::zero(snapshot.take().unwrap_or_default()))
     } else if coupled {
         if syx.is_none() && (!automatic || audio_profile_syx.is_none()) {
@@ -323,7 +324,11 @@ mod tests {
         let audio = a.audio.unwrap();
         assert_eq!(audio.dsp, DspMode::Zero);
         assert_eq!(audio.snapshot, PathBuf::from("s.snap"));
-        assert!(parse(&["--dsp", "zero"]).is_err());
+        // the snapshot is required of a device with a SHARC when the load restores it (coupled `attach`), not here: the profile is not known
+        assert_eq!(
+            parse(&["--dsp", "zero"]).unwrap().audio.unwrap().dsp,
+            DspMode::Zero
+        );
         assert!(parse(&["--dsp", "zero", "--cf-snapshot", "s", "--dsp-image", "i"]).is_err());
         assert!(parse(&["--dsp", "other"]).is_err());
         assert!(parse(&["--dsp", "sharc"]).unwrap().audio.is_none());
