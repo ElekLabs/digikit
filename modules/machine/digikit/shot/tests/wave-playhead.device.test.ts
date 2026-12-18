@@ -110,8 +110,12 @@ for (const device of DEVICES)
       await ui.tap(`TRIG ${SHOT_TRACK}`, { holdMs: 40, until: { state: () => grid(session), done: overlay, what: 'the trig press leaves the overlay page', withinMs: 5000 } });
       const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
       await session.client.inputButton(stepKey, true);
-      // a short burst of events gets a turn through the stock encoder filter under the held key (wave-fine-words.device.test.ts)
-      await turns.burst(smpEnc, 8, STEP);
+      // events one at a time get a turn through the stock encoder filter under the held key; each is read back, so the held key has taken the press before the next (a turn it has not taken yet would
+      // move the base word, which stays at entry 0 under a lock; wave-fine-words.device.test.ts)
+      for (let i = 0; i < 8; i++) {
+        await turns.burst(smpEnc, 1, STEP);
+        expect(await smpOf(), `event ${i} of the lock turn leaves the base SMP`).toBe(0);
+      }
       await session.client.inputButton(stepKey, false);
       await tapMode(rt, 'RECORD');
       await toWave();

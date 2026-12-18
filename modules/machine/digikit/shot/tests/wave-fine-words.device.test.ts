@@ -13,10 +13,10 @@ import { halfword, pokeHalfword } from '@digi/regression/runtime/fx-track-ui.ts'
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { MS, encoder, pollUntil, resolveInputs, scheduledTurns, word } from '@digi/test-support';
+import { MS, pollUntil, resolveInputs, scheduledTurns, word } from '@digi/test-support';
 import { afterAll, describe, expect, test } from 'vitest';
 import { storeSampleCard } from './store-sample-card.ts';
-import { NOTE_SECONDS, markerColumn, toneWav } from './wave-playhead.ts';
+import { NOTE_SECONDS, markerColumn, tapMode, toneWav } from './wave-playhead.ts';
 import { seedStockPool } from './shot-support.ts';
 
 // A fine word of START and END (a raw word whose low byte is not zero, a word is unit * 256) must come through everything the firmware does with a stored word, because the turn
@@ -153,24 +153,30 @@ for (const device of DEVICES)
 
     test('p-lock: the playback of a p-lock recorded from a fine base reaches the voice with its low byte', async () => {
       await prepare();
-      const { session } = rt();
-      await poke(START, FINE_START);
-      await onPage(async () => {
+      const { session, ui } = rt();
+      await onPage(async (turn) => {
+        // the stock encoder filter (finding 201) swallows the first counts after rest: turn START once, and the lock turn below comes through; then the fine base word is set
+        await turn(START_ENC, START);
+        await poke(START, FINE_START);
         const keys = (name: string) => session.key(name);
-        // The whole gesture is placed on the input clock at once, so nothing waits on a key being taken: GRID RECORDING, a trig on step 1, a turn of START under the held step key
-        // (the stock page records the lock), RECORDING off, PLAY. The result is the one wait below: the frame the voice reads.
-        const now = Number((await session.status()).elapsed);
-        const at = (ms: number) => now + ms * MS;
-        const HOLD = 40 * MS;
         const { client } = session;
-        await client.inputTap(keys('RECORD'), HOLD, at(100));
-        await client.inputTap(keys(`TRIG ${TRACK}`), HOLD, at(300));
-        await client.inputButton(keys(`TRIG ${TRACK}`), true, at(500));
-        // the stock encoder filter (finding 201) swallows the first counts after rest: a short burst of events, as `scheduledTurns.burst` sends them, gets one through
-        for (let i = 0; i < 8; i++) await client.inputTurn(encoder(START_ENC), 4, at(600 + 8 * i));
-        await client.inputButton(keys(`TRIG ${TRACK}`), false, at(800));
-        await client.inputTap(keys('RECORD'), HOLD, at(1000));
-        await client.inputTap(keys('PLAY'), HOLD, at(1200));
+        const turns = scheduledTurns(session, rt().clock);
+        // GRID RECORDING, a trig on step 1 (the press leaves the overlay page for the step page: wait for it), turns of START under the held step key (the stock page records the
+        // lock), RECORDING off, PLAY. The result is the one wait below: the frame the voice reads.
+        const before = JSON.stringify(await grid(session));
+        await tapMode(rt(), 'RECORD');
+        await ui.tap(`TRIG ${TRACK}`, { holdMs: 40, until: { state: () => grid(session), done: (s) => JSON.stringify(s) !== before, what: 'the trig press changes the screen', withinMs: 5000 } });
+        const stepKey = keys(`TRIG ${TRACK}`);
+        await client.inputButton(stepKey, true);
+        // one event at a time, each read back: the base word is read after each (a turn that the held key has not taken yet would move it), which also gives the firmware its key before the next event
+        for (let i = 0; i < 8; i++) {
+          await turns.burst(START_ENC, 1, STEP);
+          expect(await stored(START), `event ${i} of the lock turn leaves the base word`).toBe(FINE_START);
+        }
+        await client.inputButton(stepKey, false);
+        await tapMode(rt(), 'RECORD');
+        await tapMode(rt(), 'PLAY');
+        const HOLD = 40 * MS;
         const seen: string[] = [];
         await pollEmulated(
           session,
