@@ -10,11 +10,10 @@ import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-
 import { storeSampleCard } from './store-sample-card.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { repoRoot } from '@digi/test-support';
+import { repoRoot, scheduledTurns } from '@digi/test-support';
 import { grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from './wave-playhead.ts';
-import { scheduledTurns } from '@digi/test-support';
 import { knobIndex, storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
