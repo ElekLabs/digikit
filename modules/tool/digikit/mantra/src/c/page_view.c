@@ -38,14 +38,13 @@ static const char *capitals(char out[DK_PARAM_TEXT_MAX + 1], const char *from)
 static void cell_of(dk_param_cell *to, const page_cell *from, uint32_t selected,
                     const dk_glyph *toggle, char text[DK_PARAM_TEXT_MAX + 1])
 {
-    *to = (dk_param_cell){.state = from->used ? DK_CELL_NORMAL : DK_CELL_EMPTY};
-    if (!from->used)
+    if (!from->used) {
+        *to = dk_param_cell_make(NULL, NULL, 0, 0, 0);
+        to->state = DK_CELL_EMPTY;
         return;
-    to->label = from->label;
+    }
+    *to = dk_param_cell_make(from->label, NULL, from->value, from->min, from->max);
     to->value_text = capitals(text, from->text);
-    to->value = from->value;
-    to->min = from->min;
-    to->max = from->max;
     to->selected = selected;
     if (!from->toggle)
         return;
