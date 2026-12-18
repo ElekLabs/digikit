@@ -36,26 +36,28 @@ static void fxdemo_draw_params(const dk_canvas *canvas, const fxdemo_view *view)
 {
     char text[FXDEMO_PARAMS][FXDEMO_TEXT];
     dk_table_choice choice[FXDEMO_PARAMS];
-    dk_param_cell cells[FXDEMO_PARAMS];
+    dk_table_cell cells[FXDEMO_PARAMS];
     for (uint32_t i = 0; i < FXDEMO_PARAMS; i++) {
         const fxdemo_param *p = &fxdemo_params[i];
         int32_t v = dk_table_clamp(view->value[i], p);
         fxdemo_value_text(text[i], i, v);
-        cells[i] = (dk_param_cell){.label = p->label,
-                                   .value_text = text[i],
-                                   .value = v,
-                                   .min = p->min,
-                                   .max = p->max,
-                                   .selected = (int32_t)i == view->selected};
+        cells[i].picture = 0;
+        cells[i].picture_arg = 0;
+        cells[i].cell = (dk_param_cell){.label = p->label,
+                                        .value_text = text[i],
+                                        .value = v,
+                                        .min = p->min,
+                                        .max = p->max,
+                                        .selected = (int32_t)i == view->selected};
         if (p->kind == FXDEMO_CHOICE) {
             dk_table_choice_set(&choice[i], fxdemo_glyph, p, v);
             cells[i].picture = dk_table_choice_picture;
             cells[i].picture_arg = &choice[i];
         } else {
-            cells[i].glyph = dk_table_glyph(fxdemo_glyph, p->skin);
+            cells[i].cell.glyph = dk_table_glyph(fxdemo_glyph, p->skin);
         }
     }
-    dk_param_page_draw(canvas, cells, FXDEMO_PARAMS, 0, 0, 0);
+    dk_table_page_draw(canvas, cells, FXDEMO_PARAMS);
 }
 
 void fxdemo_page_draw(const dk_canvas *canvas, uint32_t page, const fxdemo_view *view)

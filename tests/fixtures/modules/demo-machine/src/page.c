@@ -134,12 +134,14 @@ static void draw_picture(const dk_canvas *box, const void *arg)
 }
 
 /* the cell of parameter `index`; `text` holds its value text and `pic` its picture's data for as long as the cell is used */
-static dk_param_cell make_cell(uint32_t index, const demo_view *view, char text[DEMO_TEXT],
+static dk_table_cell make_cell(uint32_t index, const demo_view *view, char text[DEMO_TEXT],
                                picture_of *pic)
 {
     const demo_param *p = &demo_params[index];
     int32_t v = dk_table_clamp(view->value[index], p);
-    dk_param_cell cell = {
+    dk_table_cell out = {0};
+    dk_param_cell *cell = &out.cell;
+    *cell = (dk_param_cell){
         .label = p->label, .value_text = text, .selected = (int32_t)index == view->selected};
     demo_value_text(text, index, v);
     if (p->kind == DEMO_SLOT || p->kind == DEMO_ZOOM || p->kind == DEMO_CHOICE) {
@@ -147,15 +149,15 @@ static dk_param_cell make_cell(uint32_t index, const demo_view *view, char text[
         pic->value = v;
         if (p->kind == DEMO_CHOICE)
             dk_table_choice_set(&pic->choice, demo_glyph, p, v);
-        cell.picture = draw_picture;
-        cell.picture_arg = pic;
+        out.picture = draw_picture;
+        out.picture_arg = pic;
     } else {
-        cell.glyph = dk_table_glyph(demo_glyph, p->skin);
-        cell.value = p->kind == DEMO_TUNE ? (v - CENTRE) * TUNE_EIGHTHS : v;
-        cell.min = p->kind == DEMO_TUNE ? -192 : p->min;
-        cell.max = p->kind == DEMO_TUNE ? 192 : p->max;
+        cell->glyph = dk_table_glyph(demo_glyph, p->skin);
+        cell->value = p->kind == DEMO_TUNE ? (v - CENTRE) * TUNE_EIGHTHS : v;
+        cell->min = p->kind == DEMO_TUNE ? -192 : p->min;
+        cell->max = p->kind == DEMO_TUNE ? 192 : p->max;
     }
-    return cell;
+    return out;
 }
 
 uint32_t demo_page_cells(uint32_t page)
@@ -168,12 +170,12 @@ uint32_t demo_page_cells(uint32_t page)
 
 void demo_page_draw(const dk_canvas *canvas, uint32_t page, const demo_view *view)
 {
-    dk_param_cell cells[DEMO_CELLS];
+    dk_table_cell cells[DEMO_CELLS];
     char text[DEMO_CELLS][DEMO_TEXT];
     picture_of pics[DEMO_CELLS];
     uint32_t n = demo_page_cells(page);
     for (uint32_t k = 0; k < n; k++)
         cells[k] = make_cell(page * DEMO_CELLS + k, view, text[k], &pics[k]);
     if (n)
-        dk_param_page_draw(canvas, cells, n, 0, 0, 0);
+        dk_table_page_draw(canvas, cells, n);
 }
