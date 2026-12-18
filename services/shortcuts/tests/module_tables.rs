@@ -1,16 +1,21 @@
-//! `ModuleTables`: the actions and default key bindings of the module that is attaching, read from its header items (`CoreApi::header_items`) and the entries in its image.
+//! `ModuleTables`: the actions and default key bindings of the module that is attaching, read from the loaded module: its tables are found through its exports
+//! (`CoreApi::header_items`), the entries and strings are read from its image.
 use dkrt_abi::provider::{Consumer, ConsumerId};
 use dkrt_svc_shortcuts::tables::ModuleTables;
 use dkrt_test_support::FakeCore;
 
 mod support;
-use support::declared::{binding, entry, header, id, trigger, value, BASE};
+use support::declared::{
+    binding, entry, header, header_in, id, put32, trigger, value, Image, BASE, SIZE,
+};
 
-/// A consumer whose image is at `BASE`, the module at selection index `sel` loading (`boot_index`).
+/// A consumer whose image is at `BASE` and `SIZE` bytes long, the module at selection index `sel` loading (`boot_index`).
 fn attaching(core: &FakeCore, sel: u32, owner: u8) -> Consumer<'static> {
     core.boot_index.set(sel);
+    // a damaged module is refused without a read outside its image
+    core.forbid_reads_outside(BASE, SIZE);
     // SAFETY: no section: a module with no records
-    unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE) }
+    unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) }
 }
 
 #[test]
@@ -75,20 +80,88 @@ fn an_entry_larger_than_this_reader_knows_is_read_by_the_fields_it_knows() {
 }
 
 #[test]
-fn an_entry_smaller_than_this_reader_knows_has_no_field_past_its_size() {
+fn an_entry_smaller_than_version_1_is_refused_as_damaged_and_none_of_its_module_is_delivered() {
     let core = FakeCore::new();
-    header(&core, 0, &[trigger("go", 0x80)], &[]);
-    // an older SDK: the entry ends after `on` (size 28), and the words after it are other data
-    entry(&core, 0x80, 28, 0x7100, 0x7110, 0x66);
+    // an entry of 28 bytes (it ends after `on`) is no entry any SDK made: the packer refuses it too
+    let image = Image {
+        action_stride: 28,
+        ..Image::at(BASE)
+    };
+    header_in(&core, &image, 0, &[trigger("go", 0x80)], &[]);
     let c = attaching(&core, 0, 1);
-    let mut got = vec![];
-    ModuleTables::of(&core, &c)
-        .actions(|a| got.push(a))
+    assert_eq!(
+        ModuleTables::of(&core, &c).actions(|_| unreachable!()),
+        Err(dkrt_sdk::E_FORMAT)
+    );
+    let image = Image {
+        binding_stride: 8,
+        ..Image::at(BASE)
+    };
+    header_in(&core, &image, 0, &[], &[binding("go", 0x90, 1, 5)]);
+    assert_eq!(
+        ModuleTables::of(&core, &c).key_bindings(|_| unreachable!()),
+        Err(dkrt_sdk::E_FORMAT)
+    );
+}
+
+#[test]
+fn a_count_at_a_two_byte_aligned_address_is_read_whole() {
+    let core = FakeCore::new();
+    let image = Image {
+        count_skew: 2,
+        ..Image::at(BASE)
+    };
+    header_in(
+        &core,
+        &image,
+        0,
+        &[trigger("one", 0x100), trigger("two", 0x100)],
+        &[
+            binding("one", 0x300, 1, 5),
+            binding("two", 0x300, 1, 6),
+            binding("two", 0x300, 2, 7),
+        ],
+    );
+    let c = attaching(&core, 0, 1);
+    let t = ModuleTables::of(&core, &c);
+    let (mut a, mut b) = (0, 0);
+    t.actions(|_| a += 1).unwrap();
+    t.key_bindings(|_| b += 1).unwrap();
+    assert_eq!((a, b), (2, 3));
+}
+
+#[test]
+fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
+    let core = FakeCore::new();
+    // a later SDK appended 8 bytes to the entry: the second entry is 48 bytes after the first
+    let image = Image {
+        action_stride: 48,
+        binding_stride: 20,
+        ..Image::at(BASE)
+    };
+    header_in(
+        &core,
+        &image,
+        0,
+        &[trigger("a", 0x100), trigger("b", 0x100)],
+        &[binding("a", 0x300, 1, 5), binding("b", 0x300, 2, 6)],
+    );
+    entry(&core, 0x100, 48, 0x7000, 0x7010, 0x11);
+    entry(&core, 0x100 + 48, 48, 0x7100, 0x7110, 0x22);
+    put32(&core, BASE + 0x100 + 40, 0xdead);
+    let c = attaching(&core, 0, 1);
+    let t = ModuleTables::of(&core, &c);
+    let mut actions = vec![];
+    t.actions(|a| actions.push(a)).unwrap();
+    assert_eq!(actions.len(), 2);
+    assert_eq!(actions[0].id(), id("a"));
+    assert_eq!(actions[1].id(), id("b"));
+    assert_eq!(actions[1].on().unwrap().address(), 0x7100);
+    assert_eq!(actions[1].on().unwrap().arg() as usize, 0x22);
+    let mut bindings = vec![];
+    t.key_bindings(|b| bindings.push((b.action(), b.hold(), b.press())))
         .unwrap();
-    let a = &got[0];
-    assert_eq!(a.on().unwrap().address(), 0x7100);
-    assert!(a.off().is_none());
-    assert_eq!(a.on().unwrap().arg() as usize, 0, "no `arg` field: null");
+    assert_eq!(bindings, [(id("a"), 1, 5), (id("b"), 2, 6)]);
 }
 
 #[test]
@@ -117,14 +190,10 @@ fn a_module_without_tables_and_another_modules_tables_give_nothing() {
 #[test]
 fn a_table_over_the_module_limit_is_refused_not_read_as_empty() {
     let core = FakeCore::new();
-    // one action more than a module may declare: the planner would not have accepted such a table, so the copy has no room and the answer is an error, not "no actions"
-    let n = dkheader::MODULE_ACTIONS as usize + 1;
-    core.set_header_items(
-        0,
-        dkheader::tag::ACTIONS,
-        n,
-        &vec![0u8; n * dkheader::ACTION_BYTES],
-    );
+    // one action more than a module may declare: the planner would not have accepted such a table, so the answer is an error, not "no actions"
+    let n = dkrt_sdk::shortcuts::MODULE_ACTIONS as usize + 1;
+    let items: Vec<_> = (0..n).map(|i| trigger(&format!("a{i}"), 0x100)).collect();
+    header(&core, 0, &items, &[]);
     let c = attaching(&core, 0, 1);
     assert_eq!(
         ModuleTables::of(&core, &c).actions(|_| unreachable!()),

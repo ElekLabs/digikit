@@ -1,14 +1,14 @@
-//! `Action`: one action of a loaded module, as the module declares it in `dk_module_actions` (`sdk/include/dk/platform/actions.h`): its id, label and kind from the header table, and
-//! the callbacks the module's own entry holds.
-use dkheader::{action_kind, ActionItem, ACTION_LABEL_BYTES};
+//! `Action`: one action of a loaded module, as the module declares it in `dk_module_actions` (`sdk/include/dk/platform/actions.h`): its id, label, kind and range, and
+//! the callbacks, all read from the module's own entry.
 use dkrt_abi::module_callback::ModuleCallback;
+use dkrt_sdk::shortcuts::{action_kind, ACTION_LABEL_BYTES};
 
 /// One action of module `owner`. A trigger has `on` and may have `off`; a value has a range and no callback a service can run yet (its `set` takes a value, and a
 /// `ModuleCallback` passes the index only). `owner` 0 is a free entry; all-zero bytes are one.
 #[derive(Clone, Copy)]
 pub struct Action {
     owner: u8,
-    kind: u16,
+    kind: u32,
     id: u32,
     min: i32,
     max: i32,
@@ -33,22 +33,26 @@ impl Action {
         }
     }
 
-    /// The action of `item` that module `owner` declares, with the callbacks its entry holds.
+    /// The action module `owner` declares, as it read the fields from the module's entry: the hash of the id, the label (at most `ACTION_LABEL_BYTES - 1` bytes), the kind, the
+    /// range (`min`, `max`) and the callbacks its entry holds.
     pub fn of(
         owner: u8,
-        item: &ActionItem,
+        id: u32,
+        label: &[u8],
+        kind: u32,
+        range: (i32, i32),
         on: Option<ModuleCallback>,
         off: Option<ModuleCallback>,
     ) -> Action {
-        let mut label = [0u8; ACTION_LABEL_BYTES];
-        label[..item.label().len()].copy_from_slice(item.label().as_bytes());
+        let mut text = [0u8; ACTION_LABEL_BYTES];
+        text[..label.len()].copy_from_slice(label);
         Action {
             owner,
-            kind: item.kind(),
-            id: item.id(),
-            min: item.min(),
-            max: item.max(),
-            label,
+            kind,
+            id,
+            min: range.0,
+            max: range.1,
+            label: text,
             on,
             off,
         }
@@ -71,7 +75,7 @@ impl Action {
 
     /// Does the action fire (`on`, `off`) rather than take a value?
     pub fn is_trigger(&self) -> bool {
-        self.kind == action_kind::TRIGGER
+        self.kind == u32::from(action_kind::TRIGGER)
     }
 
     /// The least and greatest value of a value action.

@@ -9,7 +9,10 @@ use std::vec::Vec;
 
 /// The lifecycle functions of a hand-built table: each adds a distinct bit to `CALLS` and the instance's first byte says which instance was used.
 static CALLS: AtomicU32 = AtomicU32::new(0);
+/// The `size` of the context the last `attach` was given.
+static SIZE_SEEN: AtomicU32 = AtomicU32::new(0);
 unsafe extern "C" fn attach(i: *mut c_void, _: *const c_void, c: *const ApplyCtx) -> i32 {
+    SIZE_SEEN.store((*c).size, Ordering::SeqCst);
     CALLS.fetch_or(
         1 | (*(i as *mut u8) as u32) << 8 | ((*c).owner as u32) << 16,
         Ordering::SeqCst,
@@ -140,6 +143,7 @@ fn no_records() -> ApplyCtx {
         owner: 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     }
 }
 
@@ -195,12 +199,19 @@ fn the_lifecycle_functions_get_the_instance_and_the_consumer() {
         owner: 9,
         reg: core::ptr::null(),
         base: 0x4000,
+        size: 0x1234,
     };
     CALLS.store(0, Ordering::SeqCst);
+    SIZE_SEEN.store(0, Ordering::SeqCst);
     unsafe {
         assert_eq!(h.attach(core::ptr::null(), &ctx), 7);
         assert_eq!(h.can_stop(core::ptr::null()), -3);
     }
+    assert_eq!(
+        SIZE_SEEN.load(Ordering::SeqCst),
+        0x1234,
+        "the extent of the image reaches the attach function"
+    );
     assert_eq!(CALLS.load(Ordering::SeqCst), 1 | 5 << 8 | 9 << 16);
     unsafe { h.detach(core::ptr::null(), 4) };
     assert_eq!(CALLS.load(Ordering::SeqCst) & 2, 2);
@@ -220,6 +231,7 @@ fn a_record_of_a_kind_the_service_owns_gets_its_body_length_and_another_kind_is_
         owner: 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     };
     unsafe {
         assert_eq!(h.kinds(), &KINDS[..]);

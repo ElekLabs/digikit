@@ -406,7 +406,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let (reg, size) = records::index()
             .get(rec)
             .map_or((core::ptr::null(), 0), |record| record.reg());
-        let base = records::module(rec).base;
+        // `Module::size` is the image and its bss (`load.rs`); the module record behind them is not in it
+        let (base, image) = {
+            let m = records::module(rec);
+            (m.base, m.size)
+        };
         let table = ServiceTable {
             rows: crate::package::provider_rows::walk_rows(services),
             ..crate::package::handlers::services()
@@ -417,6 +421,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 owner: rec as u8 + 1,
                 reg: core::ptr::null(),
                 base,
+                size: image,
             };
             // a refusal has undone the providers that attached: nothing else to give back
             let r = table.attach_providers(&c);
@@ -431,7 +436,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if unowned {
             return Err(E_MISSING);
         }
-        let r = crate::package::registry::apply_with(table, rec as u8 + 1, reg, size, base);
+        let r = crate::package::registry::apply_with(table, rec as u8 + 1, reg, size, base, image);
         if r == OK {
             Ok(())
         } else {
