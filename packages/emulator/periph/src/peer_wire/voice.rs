@@ -1,7 +1,7 @@
 //! The voice commands of `peer/host_body.h`: which types are installed, with what machine type and pool geometry. No code is kept.
 
 // The header layout below is written by hand from `runtime/platform/peer-audio/src/peer/payload.h` (`PEER_VOICE_*`) and the machine constants from
-// `sdk/include/dk/gen/machine_consts.h` and `gen/sample.h`; the wire's own numbers are generated (`wire_numbers.rs`). A change of the payload header moves both.
+// `sdk/include/dk/machines/gen/machine_consts.h` and `gen/sample.h`; the wire's own numbers are generated (`wire_numbers.rs`). A change of the payload header moves both.
 use super::layout::*;
 use super::model::PeerWireModel;
 
@@ -26,7 +26,7 @@ pub(super) const NO_DEFAULT: u32 = 0xffff_ffff;
 /// `PEER_VOICE_WORDS`: the header words the install checks; `count` below twice this is not a voice.
 pub(super) const HEADER_WORDS: u32 = 22;
 pub(super) const DEFAULTS: usize = 8;
-/// `DK_MACHINE_V1`, `DK_MACHINE_STEREO`, `DK_MACHINE_GATE` (sdk/include/dk/gen/machine_consts.h) and `sizeof(dk_sample_pool_entry)`.
+/// `DK_MACHINE_V1`, `DK_MACHINE_STEREO`, `DK_MACHINE_GATE` (sdk/include/dk/machines/gen/machine_consts.h) and `sizeof(dk_sample_pool_entry)`.
 pub(super) const MACHINE_V1: u32 = 1;
 pub(super) const MACHINE_STEREO: u32 = 256;
 pub(super) const MACHINE_GATE: u32 = 512;
