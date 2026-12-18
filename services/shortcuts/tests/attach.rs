@@ -1,5 +1,5 @@
 //! The service over the tables of a module: `attach` registers its actions and binds its default keys, `detach` drops both, a reload leaves nothing of the old file, a
-//! binding fires its callback with its argument and index, and a clash disables the later binding. A `FakeCore` with the module's header items and image words, as every device
+//! binding fires its callback with its argument and index, and a clash disables the later binding. A `FakeCore` with the module's exports and image words, as every device
 //! profile with the keys has them.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
@@ -43,6 +43,8 @@ fn core(p: &DeviceProfile) -> FakeCore {
 /// The module `owner`, whose header table is the one of selection index `sel`, attaches.
 fn attach(s: &mut Shortcuts, core: &FakeCore, sel: u32, owner: u8) -> Result<(), i32> {
     core.boot_index.set(sel);
+    // a damaged module is refused without a read outside its image
+    core.forbid_reads_outside(BASE, SIZE);
     // SAFETY: no records
     let c = unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) };
     let r = Provider::attach(s, core, &c);
@@ -489,4 +491,75 @@ fn a_module_with_more_actions_than_the_registry_has_room_for_is_refused() {
     }
     // the refused module left none of its 16 actions
     assert_eq!(s.actions().len(), 32);
+}
+
+/// The exports of selection index 0 without the one named `name`: the module does not export it.
+fn without_export(core: &FakeCore, name: &str) {
+    let hash = dkheader::name_hash(name);
+    let (_, _, _, bytes) = core
+        .header_items
+        .borrow()
+        .iter()
+        .find(|(at, t, _, _)| *at == 0 && *t == dkheader::tag::EXPORTS)
+        .cloned()
+        .unwrap();
+    let kept: Vec<u8> = bytes
+        .chunks(8)
+        .filter(|c| u32::from_be_bytes(c[..4].try_into().unwrap()) != hash)
+        .flatten()
+        .copied()
+        .collect();
+    core.set_header_items(0, dkheader::tag::EXPORTS, kept.len() / 8, &kept);
+}
+
+#[test]
+fn a_key_binding_table_over_the_module_limit_refuses_the_module_and_nothing_of_it_stays() {
+    let (actions, _) = good();
+    // the action table is good and registered when the key binding table is found over the limit
+    let n = dkrt_sdk::shortcuts::MODULE_KEY_BINDINGS as usize;
+    let at_limit: Vec<_> = (0..n)
+        .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
+        .collect();
+    let over: Vec<_> = (0..=n)
+        .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
+        .collect();
+    let image = Image::at(BASE);
+    assert_eq!(attach_layout(&image, &actions, &at_limit).0, Ok(()));
+    assert_eq!(
+        attach_layout(&image, &actions, &over),
+        (Err(E_TABLE_FULL), 0, 0)
+    );
+}
+
+#[test]
+fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its_table_is_no_table()
+{
+    let (actions, keys) = good();
+    let image = Image::at(BASE);
+    // a table without its count word cannot be read: the module is damaged, and the action table before it is dropped
+    refused("actions without a count", &image, &actions, &keys, |core| {
+        without_export(core, "dk_module_actions_count")
+    });
+    refused(
+        "key bindings without a count",
+        &image,
+        &actions,
+        &keys,
+        |core| without_export(core, "dk_module_key_bindings_count"),
+    );
+    // a count word without its table: the module declares no such table, so it has none of it
+    assert_eq!(
+        attach_patched(&image, &actions, &keys, |core| {
+            without_export(core, "dk_module_actions")
+        }),
+        (Ok(()), 0, 0),
+        "no action table: the binding names no action"
+    );
+    assert_eq!(
+        attach_patched(&image, &actions, &keys, |core| {
+            without_export(core, "dk_module_key_bindings")
+        }),
+        (Ok(()), 1, 0),
+        "no key binding table"
+    );
 }

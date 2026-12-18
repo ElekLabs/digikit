@@ -12,6 +12,8 @@ use support::declared::{
 /// A consumer whose image is at `BASE` and `SIZE` bytes long, the module at selection index `sel` loading (`boot_index`).
 fn attaching(core: &FakeCore, sel: u32, owner: u8) -> Consumer<'static> {
     core.boot_index.set(sel);
+    // a damaged module is refused without a read outside its image
+    core.forbid_reads_outside(BASE, SIZE);
     // SAFETY: no section: a module with no records
     unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) }
 }

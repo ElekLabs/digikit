@@ -155,3 +155,43 @@ fn table_keys(b: &[u8], service: u32, kind: u32, out: &mut [u32; 8]) -> usize {
         .unwrap();
     keys_in(payload, n, service, kind, out)
 }
+
+fn exports_table() -> Vec<u8> {
+    bytes(&Table {
+        exports: &[dkheader::Pair {
+            a: name_hash("dk_keys_export"),
+            b: 8,
+        }],
+        ..Table::default()
+    })
+}
+
+#[test]
+fn the_exports_of_a_content_module_are_not_declared_by_init_and_those_of_a_service_are() {
+    let b = exports_table();
+    let exports_of = |role| {
+        let d = KeysCopy::from_bytes(&b, role).unwrap().decl;
+        d.items[..d.n]
+            .iter()
+            .filter(|i| i.tag == dkheader::tag::EXPORTS)
+            .count()
+    };
+    assert_eq!(exports_of(0), 0, "role 0 leaves them out");
+    assert_eq!(exports_of(1), 1, "role 1 keeps them");
+}
+
+#[test]
+fn a_table_with_a_retired_shortcut_tag_is_a_damaged_table_for_both_roles() {
+    for retired in [19u16, 20] {
+        let mut b = exports_table();
+        // the first entry follows the 8-byte table head
+        b[8..10].copy_from_slice(&retired.to_be_bytes());
+        for role in [0, 1] {
+            assert_eq!(
+                KeysCopy::from_bytes(&b, role).err(),
+                Some(E_FORMAT),
+                "tag {retired}, role {role}"
+            );
+        }
+    }
+}

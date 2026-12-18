@@ -6,6 +6,11 @@ const SHARED: &str = "dk_modexp_shared";
 
 /// A module file named `name` whose header table holds only `exports`, with `bss` bytes of bss after its 32-byte image.
 fn module_with_exports(name: u8, exports: &[Pair], bss: u32) -> Vec<u8> {
+    module_with_exports_tagged(name, exports, bss, None)
+}
+
+/// Like `module_with_exports`, with the tag of the first table entry replaced by `retag`: the table of an old packer, which the writer of today cannot produce.
+fn module_with_exports_tagged(name: u8, exports: &[Pair], bss: u32, retag: Option<u16>) -> Vec<u8> {
     let table = Table {
         exports,
         ..Default::default()
@@ -15,6 +20,10 @@ fn module_with_exports(name: u8, exports: &[Pair], bss: u32) -> Vec<u8> {
     let at = v.len();
     v.resize(at + dkheader::table_size(&table), 0);
     dkheader::write_table(&table, &mut v[at..]).unwrap();
+    if let Some(t) = retag {
+        // the first entry follows the 8-byte table head
+        v[at + 8..at + 10].copy_from_slice(&t.to_be_bytes());
+    }
     let n = (v.len() - at) as u32;
     put(&mut v, dkheader::H_REG_SIZE, n);
     put(&mut v, dkheader::H_BSS, bss);
@@ -207,8 +216,9 @@ fn a_content_module_export_outside_its_image_and_bss_is_refused_and_leaves_the_l
     }
 }
 
+/// The flag bits of a service's export are above any image offset, so a flagged value is out of range and the range check refuses it: this is that check, bits 31 and 30 included.
 #[test]
-fn a_content_module_export_with_a_service_flag_is_refused() {
+fn a_content_module_export_value_with_bit_31_or_30_is_out_of_range_and_refused() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         for (flag, what) in [
@@ -220,6 +230,44 @@ fn a_content_module_export_with_a_service_flag_is_refused() {
                 b: 8 | flag,
             }];
             assert_refused_and_clean(module_with_exports(b'a', &flagged, 0), E_FORMAT, what);
+        }
+    }
+}
+
+#[test]
+fn a_content_module_with_more_than_exports_max_exports_is_refused_and_leaves_the_loader_as_it_was()
+{
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let many: Vec<Pair> = (0..=crate::package::loader::exports::EXPORTS_MAX)
+            .map(|i| Pair {
+                a: name_hash(&format!("dk_modexp_{i}")),
+                b: 8,
+            })
+            .collect();
+        assert_refused_and_clean(
+            module_with_exports(b'a', &many, 0),
+            E_FORMAT,
+            "EXPORTS_MAX + 1",
+        );
+    }
+}
+
+#[test]
+fn a_content_module_with_a_retired_shortcut_tag_is_refused_at_boot_and_leaves_the_loader_as_it_was()
+{
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        for retired in [19u16, 20] {
+            let item = [Pair {
+                a: name_hash(SHARED),
+                b: 8,
+            }];
+            assert_refused_and_clean(
+                module_with_exports_tagged(b'a', &item, 0, Some(retired)),
+                E_FORMAT,
+                &format!("tag {retired}"),
+            );
         }
     }
 }
