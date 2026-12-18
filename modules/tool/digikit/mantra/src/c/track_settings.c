@@ -119,23 +119,20 @@ static int32_t write(uint32_t track, const uint8_t *out, uint32_t n, uint32_t se
     return r;
 }
 
-int32_t track_settings_set(uint32_t track, uint32_t on, const dk_generator_info *g,
-                           const int32_t *values, uint32_t given, uint32_t seen_revision,
-                           track_set_result *result)
+/* The one set: `values[i]` is written for each bit i of `given`, the others stay as stored for `g` on this track, else read as defaults. */
+static int32_t set_stored(uint32_t track, uint32_t on, const dk_generator_info *g,
+                          const int32_t *values, uint32_t given, uint32_t seen_revision,
+                          track_set_result *result)
 {
-    if (track >= track_count)
-        return DK_E_RANGE;
-    if (!g)
-        return DK_E_NOT_FOUND;
-    if (given > g->param_count)
-        return DK_E_RANGE;
     uint8_t old[TRACK_VALUE_MAX];
     const uint32_t old_len = load(track, old);
     int32_t want[GENERATOR_MAX_PARAMS] = {0, 0, 0, 0};
     uint32_t stored;
     values_of(old, old_len, g, want, &stored);
     const uint32_t before = stored;
-    for (uint32_t i = 0; i < given; ++i) {
+    for (uint32_t i = 0; i < g->param_count; ++i) {
+        if (!((given >> i) & 1u))
+            continue;
         want[i] = generators_param_clamp(g, i, values[i]);
         stored |= 1u << i;
     }
@@ -153,6 +150,34 @@ int32_t track_settings_set(uint32_t track, uint32_t on, const dk_generator_info 
     uint8_t out[TRACK_VALUE_MAX];
     uint32_t n = track_value_build(old, old_len, on, g, want, stored, out);
     return write(track, out, n, seen_revision, result);
+}
+
+int32_t track_settings_set(uint32_t track, uint32_t on, const dk_generator_info *g,
+                           const int32_t *values, uint32_t given, uint32_t seen_revision,
+                           track_set_result *result)
+{
+    if (track >= track_count)
+        return DK_E_RANGE;
+    if (!g)
+        return DK_E_NOT_FOUND;
+    if (given > g->param_count)
+        return DK_E_RANGE;
+    return set_stored(track, on, g, values, (1u << given) - 1u, seen_revision, result);
+}
+
+int32_t track_settings_set_param(uint32_t track, uint32_t on, const dk_generator_info *g,
+                                 uint32_t param, int32_t value, uint32_t seen_revision,
+                                 track_set_result *result)
+{
+    int32_t values[GENERATOR_MAX_PARAMS] = {0, 0, 0, 0};
+    if (track >= track_count)
+        return DK_E_RANGE;
+    if (!g)
+        return DK_E_NOT_FOUND;
+    if (param >= g->param_count)
+        return DK_E_RANGE;
+    values[param] = value;
+    return set_stored(track, on, g, values, 1u << param, seen_revision, result);
 }
 
 int32_t track_settings_set_on(uint32_t track, uint32_t on, uint32_t seen_revision,

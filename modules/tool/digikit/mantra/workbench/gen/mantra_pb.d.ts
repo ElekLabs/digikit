@@ -371,7 +371,10 @@ export declare type Driven = Message<"mantra.Driven"> & {
   track: number;
 
   /**
-   * The pass last heard. heard is false before the first pass after the claim (the mask is all steps then).
+   * The pass in force, as `driven_track_now` decides it: the pass last heard while the transport plays or is
+   * paused, pass 0 (the first pass the next start plays) while it is stopped. heard is false when no mask is
+   * known then (the mask is all steps): before the first pass after a claim made while the transport plays, or
+   * stopped with no first mask published yet.
    *
    * @generated from field: bool heard = 2;
    */
@@ -579,7 +582,7 @@ export declare const Mantra: GenService<{
   },
   /**
    * The small state to ask a few times a second: the revision of all the settings; for each track mantra
-   * drives, the pass last heard, the step mask in force and the length the sequencer gives it now; and the
+   * drives, the pass in force (see Driven), the step mask in force and the length the sequencer gives it now; and the
    * tracks that are on but another module owns.
    *
    * @generated from rpc mantra.Mantra.GetState

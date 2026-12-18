@@ -358,3 +358,45 @@ fn a_published_mask_takes_the_step_list_count_of_its_track_at_that_moment() {
     assert!(!StepMasks::admits(&core, 0, 40, 5));
     Provider::<FakeCore>::stop(&mut s, &core);
 }
+
+#[test]
+fn the_page_is_the_firmware_one_value_and_no_project_is_busy() {
+    use crate::view_page::fake::FakeViewPage;
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DN2.id);
+    let s = started(&core);
+    FakeViewPage::set(2);
+    assert_eq!(s.page::<FakeViewPage>(), Ok(2));
+    FakeViewPage::clear();
+    assert_eq!(s.page::<FakeViewPage>(), Err(dkrt_sdk::E_BUSY));
+    FakeViewPage::absent(true);
+    assert_eq!(s.page::<FakeViewPage>(), Err(dkrt_sdk::E_NOT_FOUND));
+    FakeViewPage::absent(false);
+}
+
+#[test]
+fn position_refuses_a_track_the_device_lacks_and_answers_the_step_the_track_plays() {
+    use crate::current_steps::fake::FakeSteps;
+    use crate::pattern_fields::fake::FakePattern;
+    use crate::transport::fake::FakeTransport;
+    use dkrt_sdk::E_RANGE;
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(ST.id);
+    let s = started_as::<StTracks>(&core);
+    FakeTransport::set(false);
+    FakePattern::set(0, 16);
+    FakeSteps::set(2, 7);
+    assert_eq!(
+        s.position::<FakePattern, FakeSteps, FakeTransport>(2),
+        Ok(7)
+    );
+    assert_eq!(
+        s.position::<FakePattern, FakeSteps, FakeTransport>(ST.tracks),
+        Err(E_RANGE)
+    );
+    FakeTransport::set(true);
+    assert_eq!(
+        s.position::<FakePattern, FakeSteps, FakeTransport>(2),
+        Err(dkrt_sdk::proto::E_STATE)
+    );
+}

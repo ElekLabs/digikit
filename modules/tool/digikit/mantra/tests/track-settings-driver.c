@@ -114,6 +114,31 @@ static void a_value_given_in_part_changes_only_the_parameters_it_names(void)
     assert(s.values[0] == 12 && s.values[1] == 5);
 }
 
+static void one_value_alone_is_stored_and_the_earlier_ones_stay_unstored(void)
+{
+    begin();
+    uint32_t seen = track_settings_track_revision(0);
+    track_set_result r;
+    assert(track_settings_set_param(0, 1, spiral, 1, 33, seen, &r) == DK_OK &&
+           r == TRACK_SET_WRITTEN);
+    uint8_t v[TRACK_VALUE_MAX];
+    const int32_t n = dk_settings_get(&fake_settings, "t0", v, sizeof v);
+    int32_t got;
+    assert(n > 0 &&
+           !track_value_param(v, (uint32_t)n, name_hash(spiral->name),
+                              generators_param_hash(spiral, 0), &got) &&
+           "the first value was not given: it is not stored");
+    assert(track_value_param(v, (uint32_t)n, name_hash(spiral->name),
+                             generators_param_hash(spiral, 1), &got) &&
+           got == generators_param_clamp(spiral, 1, 33));
+    seen = track_settings_track_revision(0);
+    assert(track_settings_set_param(0, 1, spiral, 1, 33, seen, &r) == DK_OK &&
+           r == TRACK_SET_SAME && "a repeat");
+    assert(track_settings_set_param(0, 1, spiral, 2, 1, seen, &r) == DK_E_RANGE &&
+           "a parameter the generator lacks");
+    assert(track_settings_set_param(0, 1, 0, 0, 1, seen, &r) == DK_E_NOT_FOUND);
+}
+
 static void
 a_generator_and_a_parameter_that_the_module_lacks_are_kept_when_the_value_is_written_again(void)
 {
@@ -434,6 +459,7 @@ int main(void)
     nothing_stored_reads_as_off_with_the_first_generator_and_its_defaults();
     a_set_value_reads_back_and_every_value_written_is_stored_whether_or_not_it_is_the_default();
     a_value_given_in_part_changes_only_the_parameters_it_names();
+    one_value_alone_is_stored_and_the_earlier_ones_stay_unstored();
     a_generator_and_a_parameter_that_the_module_lacks_are_kept_when_the_value_is_written_again();
     a_value_that_is_missing_short_newer_or_corrupt_reads_as_off();
     a_write_over_an_unreadable_value_replaces_it();

@@ -121,9 +121,15 @@ int driven_track_needs_republish(const driven_track *t, const track_setting *s)
     return t->state == DRIVEN_HEARD && made_from_other_settings(&t->next, s);
 }
 
-int driven_track_now(const driven_track *t, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES])
+int driven_track_now(const driven_track *t, int stopped, uint32_t *pass,
+                     uint8_t mask[GENERATOR_MASK_BYTES])
 {
-    if (t->state != DRIVEN_HEARD) {
+    if (stopped && t->first.generator) {
+        *pass = 0;
+        generators_copy_mask(mask, t->first.steps);
+        return 1;
+    }
+    if (stopped || t->state != DRIVEN_HEARD) {
         generators_all_steps(mask);
         return 0;
     }
@@ -132,23 +138,18 @@ int driven_track_now(const driven_track *t, uint32_t *pass, uint8_t mask[GENERAT
     return 1;
 }
 
-void driven_track_mask(const driven_track *t, uint8_t out[GENERATOR_MASK_BYTES])
+uint32_t driven_track_first_pass(const driven_track *t, int stopped)
 {
-    uint32_t pass;
-    (void)driven_track_now(t, &pass, out);
+    return !stopped && t->state == DRIVEN_HEARD ? t->pass : 0;
 }
 
-uint32_t driven_track_first_pass(const driven_track *t)
+void driven_track_preview_mask(const driven_track *t, const track_setting *s, int stopped,
+                               uint32_t i, uint32_t length, uint8_t out[GENERATOR_MASK_BYTES])
 {
-    return t->state == DRIVEN_HEARD ? t->pass : 0;
-}
-
-void driven_track_preview_mask(const driven_track *t, const track_setting *s, uint32_t i,
-                               uint32_t length, uint8_t out[GENERATOR_MASK_BYTES])
-{
-    const uint32_t first = driven_track_first_pass(t);
+    const uint32_t first = driven_track_first_pass(t, stopped);
     if (i == 0) {
-        driven_track_mask(t, out);
+        uint32_t pass;
+        (void)driven_track_now(t, stopped, &pass, out);
         return;
     }
     if (i == 1 && t->next.waiting && t->next.pass == first + 1u) {
