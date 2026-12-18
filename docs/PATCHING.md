@@ -876,16 +876,15 @@ next boot runs without it. The workbench installs the default modules after a fl
 (the Provisioner, `packages/workbench-core/src/firmware/flash-setup.ts`):
 
 ```sh
-pnpm nx:pilot run patchkit:cli; mise run wasm:patchkit; mise run dkmidi:build   # once
-nx run digikit/debug:pack                                                      # the modules built from this checkout (dist/modules/<device>/)
-node tools/devtools/wb.mjs --port Digitakt flash firmware/Digitakt_II_OS1.17.syx --set device --library dist/modules --yes
+pnpm nx:pilot run patchkit:cli; mise run wasm:patchkit                         # once
+mise run flash -- firmware/Digitakt_II_OS1.17.syx --port Digitakt --set device --yes   # packs the services and the default modules first (the way to call it)
 node tools/devtools/wb.mjs flash firmware/Digitakt_II_OS1.17.syx --dry-run     # preflight and checks only: writes nothing, needs no device
 node tools/devtools/wb.mjs --emu --run-dir DIR flash FIRMWARE --yes            # the same on a running emulator (mise run emu:serve)
 ```
 
 Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go to `patchkit flash` unchanged; `--modules ID,...` adds modules to the edition's defaults
 (`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
-`out/modules/<device>/`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
+`dist/modules/<device>/`, what `mise run flash` just packed from this checkout, so a flash never installs an older build; ids named with `--modules` need their own `nx run ID:pack`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
 
 The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
 checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`

@@ -7,7 +7,7 @@
 // system package written and activated after the restart). When it succeeds, the setup after the flash is the workbench's Provisioner over this device's session
 // (packages/workbench-core/src/firmware/flash-setup.ts): the services on the card replaced by this checkout's build, the edition's default modules (digikit/debug
 // among them) and `--modules` uploaded and verified, one restart, and then INFO and MODULES confirm the new boot and that the modules are loaded. The modules are
-// the built ones of the library (`out/modules/<device>/`, or `--library DIR`: `nx run digikit/debug:pack` writes `dist/modules`). A restore (`--restore`) and a
+// the ones packed from this checkout (`dist/modules/<device>/`: `mise run flash` packs them first; `--library DIR` overrides). A restore (`--restore`) and a
 // dry run stop after the flash: a stock image has no runtime to set up.
 // A step that is refused or fails ends the command (exit 1) with its reason; nothing is retried. The flash itself stays done and the device stays usable.
 //

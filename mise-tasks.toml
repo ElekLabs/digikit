@@ -645,6 +645,16 @@ depends = ["dkmidi:build", "services:pack"]
 run = "node tools/devtools/wb.mjs transfer"
 description = "Install, restart and delete run-time modules on a target, through the workbench's own code (wb transfer): mise run transfer -- install ID... [--restart] [--library DIR] | restart | delete PATH... (the target is --port NAME, default Digitakt, or --emu [--run-dir DIR]; the services a module needs go on the card as built, with the port file of the device's firmware)"
 
+["flash:inputs"]
+hide = true
+run = "pnpm nx:pilot run-many -t pack -p digikit/debug,digikit/remote --output-style=stream"
+description = "Pack the default modules from this checkout (dist/modules/<device>/*.dkm); wb flash installs them, never an older build"
+
+[flash]
+depends = ["dkmidi:build", "services:pack", "flash:inputs"]
+run = "node tools/devtools/wb.mjs flash"
+description = "Flash a device or the emulator and set it up like the workbench (wb flash): mise run flash -- FIRMWARE (--port NAME | --emu [--run-dir DIR]) [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]; packs the services and the default modules from this checkout first, then flashes, installs them, restarts once and confirms they load. Modules named with --modules need their own pack (nx run ID:pack)"
+
 ["dk:store"]
 run = "uv run --with python-rtmidi python -m tools.device.dkupload"
 description = "The module store on the card: mise run dk:store -- --port Digitakt info | ls | modules | put FILE.dkm modules/NAME.dkm | rm PATH | clear (or --emu; the target is --emu or --port NAME)"

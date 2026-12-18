@@ -244,7 +244,12 @@ const host = createNodeHost({
   root,
   dkmidiBin: opts.bin,
   dkbulkBin: opts['bulk-bin'],
-  libraryDir: opts.library ? path.resolve(opts.library) : undefined,
+  // a flash reads the modules packed from this checkout (`mise run flash`: dist/modules), not the older out/modules
+  libraryDir: opts.library
+    ? path.resolve(opts.library)
+    : words[0] === 'flash'
+      ? path.resolve(root, 'dist/modules')
+      : undefined,
   // the native fixture core of `module fixture-test` and the native checks of `module target-test`: built and started at its first use
   dspFixture:
     words[0] === 'module' && (words[1] === 'fixture-test' || words[1] === 'target-test')
@@ -393,7 +398,10 @@ const prepTasks = REFERENCE_INPUTS
           ? []
           : ['dkmidi:build', 'dkaudio:build']
         : deviceCommand
-          ? ['wb:device-inputs']
+          ? // a flash installs modules built from this checkout, never an older library: `--library DIR` is the caller's own choice
+            words[0] === 'flash' && !opts.library
+            ? ['wb:device-inputs', 'flash:inputs']
+            : ['wb:device-inputs']
           : [];
 for (const prepTask of process.env.DIGI_WB_MISE === '1' ? prepTasks : []) {
   // Do not start device builds for an offline report. Keep tool output off JSON stdout.
