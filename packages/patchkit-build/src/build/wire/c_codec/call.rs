@@ -1,4 +1,4 @@
-//! The call function of each method and the query table (`dk_workbench_queries`, <dk/query.h>).
+//! The call function of each method and the query table (`dk_workbench_queries`, <dk/runtime/query.h>).
 //!
 //! The call function decodes the request, calls the handler the author writes, and encodes the reply into the caller's buffer, bounded
 //! by `*out_len`. A request that does not decode is `DK_E_FORMAT`; a reply that does not fit (or breaks its own bounds) is

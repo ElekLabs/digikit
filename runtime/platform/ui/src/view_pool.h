@@ -12,8 +12,8 @@
 #define DK_UI_VIEW_POOL_H
 #include <stdint.h>
 #include <dk/platform/ui.h>
-#include <dk/gen/keys.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/keys.h>
+#include <dk/shared/log_kinds.h>
 #include "key_defer.h"
 #include "view_cookie.h"
 
@@ -30,7 +30,7 @@ typedef struct ui_view_fw {
     void (*close)(void *fw, uint32_t view);
     /* Ask for a redraw of the view. */
     void (*invalidate)(void *fw, uint32_t view);
-    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/gen/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
+    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/shared/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
     void (*emit)(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a, uint32_t b);
     /* The key capture of core/input (docs/plans/shortcuts.md 8.5), which routes every key event to the receiver of its press. `key_new_down`: is the event being walked, `code`/`flags`, a press that
        nobody has taken? A view uses only those. `key_claim`: the view with `cookie` took the new down `code` (valid during that walk only). `key_unwind`: the view of `cookie` lost its keys: with

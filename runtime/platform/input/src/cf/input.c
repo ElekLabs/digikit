@@ -21,7 +21,7 @@
 
 #include <stdint.h>
 
-/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/gen/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
+/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/shared/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
 typedef struct dk_module_ctx dk_module_ctx;
 typedef struct dk_input dk_input;
 
@@ -160,7 +160,7 @@ static int encoder_turn(u32 encoder, int delta)
     return IN_NO_BACKEND;
 }
 
-/* ---- the service imports of <dk/gen/imports.h> (docs/plans/sdk.md section 5.1) ---- */
+/* ---- the service imports of <dk/shared/imports.h> (docs/plans/sdk.md section 5.1) ---- */
 
 static int input_token; /* the dk_input handle: only a token */
 

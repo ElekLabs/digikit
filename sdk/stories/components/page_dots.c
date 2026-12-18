@@ -1,5 +1,5 @@
 /* Stories of the page dots component (<dk/ui/components/page_dots.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* three columns of dots in three equal boxes: the first of four pages, the third of five, and the last of three */

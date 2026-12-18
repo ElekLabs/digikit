@@ -1,0 +1,62 @@
+//! The surface folders of the generated SDK files (docs/plans/sdk-surface-selection.md section 2). A surface is a folder, and a path names it:
+//! `sdk/include/dk/<surface>/gen/` holds the generated C headers of one surface, `runtime/core/sdk/src/gen_sdk/<surface>/` its generated Rust
+//! files, and what serves no single surface is in `shared` (the version, the key order, the limits, the record kinds, the log kinds, the
+//! handle types, the imports aggregate, the table of import names). No file lists its surface.
+
+use std::path::Path;
+
+/// The folder of what serves no single surface.
+pub(super) const SHARED: &str = "shared";
+
+/// The C folder of the generated headers of `surface`; `shared` has them directly, since it holds nothing hand-written.
+pub(super) fn c_dir(surface: &str) -> String {
+    if surface == SHARED {
+        format!("sdk/include/dk/{SHARED}")
+    } else {
+        format!("sdk/include/dk/{surface}/gen")
+    }
+}
+
+/// The Rust folder of the generated files of `surface`, relative to the repository root.
+pub(super) fn rust_dir(surface: &str) -> String {
+    format!("runtime/core/sdk/src/gen_sdk/{surface}")
+}
+
+/// The surface of the imports of the service `svc`: the folder has the service's name, except `samples`, whose imports sit with the `sample` pool.
+pub(super) fn of_service(svc: &str) -> &str {
+    if svc == "samples" { "sample" } else { svc }
+}
+
+/// The surface of the contract `name` (`machine`, `fx`): the machines surface holds the machine contract.
+pub(super) fn of_contract(name: &str) -> &str {
+    if name == "machine" { "machines" } else { name }
+}
+
+/// The folders below `root` that hold only generated files, as they are on disk (a dropped surface leaves its folder, whose files are then orphans):
+/// `dk/shared`, each `dk/<surface>/gen`, the folder `gen_sdk` and each folder below it.
+pub(super) fn owned_dirs(root: &Path) -> Vec<String> {
+    let mut v = vec![c_dir(SHARED)];
+    let subdirs = |dir: &str| -> Vec<String> {
+        let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
+            return vec![];
+        };
+        let mut names: Vec<String> = rd
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    for s in subdirs("sdk/include/dk") {
+        if root.join(c_dir(&s)).is_dir() {
+            v.push(c_dir(&s));
+        }
+    }
+    let gen_sdk = "runtime/core/sdk/src/gen_sdk";
+    v.push(gen_sdk.to_string());
+    for s in subdirs(gen_sdk) {
+        v.push(format!("{gen_sdk}/{s}"));
+    }
+    v
+}

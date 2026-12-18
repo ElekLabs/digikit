@@ -113,7 +113,7 @@ doc = "Machine and voice rows the runtime's tables have: the most run-time machi
 name = "DEV_KEYS"
 type = "usize"
 value = 64
-doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
+doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
 
 [[const]]
 name = "DEV_MAGIC"

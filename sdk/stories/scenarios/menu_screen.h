@@ -3,7 +3,7 @@
    when the list is longer, side panels over the list. Fixture data only: nothing is read from a device. */
 #ifndef DK_STORIES_MENU_SCREEN_H
 #define DK_STORIES_MENU_SCREEN_H
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include <dk/ui/metrics/browser_list.h>
 #include "../story.h"
 

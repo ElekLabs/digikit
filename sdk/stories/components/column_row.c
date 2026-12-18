@@ -1,5 +1,5 @@
 /* Stories of the column row component (<dk/ui/components/column_row.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { COLUMN_GAP = 6, COLUMN_ROWS = 4 };

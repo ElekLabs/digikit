@@ -1,7 +1,7 @@
 /* outline.h: draws a layout box as an outline with a short label, for the stories of the layout tier (sdk/stories/layout): the boxes `dk_layout_*` produce, made visible. */
 #ifndef DK_STORY_OUTLINE_H
 #define DK_STORY_OUTLINE_H
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 
 /* The outline of `box` (one pixel inside its edge) in the canvas it is a box of, and `label` in its top-left corner (cut by the box). */
 static inline void dk_story_outline(const dk_sub_canvas *box, const char *label)

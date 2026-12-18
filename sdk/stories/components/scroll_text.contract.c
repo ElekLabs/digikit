@@ -1,5 +1,5 @@
 /* The contract story of the scrolling text (<dk/ui/components/scroll_text.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a long name in a selected row at the start of its bounce and at its end */

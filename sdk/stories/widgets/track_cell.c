@@ -1,5 +1,5 @@
 /* Stories of the track cell widget (<dk/ui/widgets/track_cell.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a row of cells laid out as the stock grid lays them: 15 pixels apart, 13 x 13 each */

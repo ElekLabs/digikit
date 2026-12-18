@@ -1,5 +1,5 @@
 /* The contract story of the selection row (<dk/ui/components/selection_row.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { CONTRACT_ROWS = 4 };

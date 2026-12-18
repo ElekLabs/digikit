@@ -1,5 +1,5 @@
 /* The contract story of the column row (<dk/ui/components/column_row.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* an unselected and a selected row with a flex name and a fixed tag, the selected name wider than its room */

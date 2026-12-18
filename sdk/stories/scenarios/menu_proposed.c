@@ -4,7 +4,7 @@
    with SORT, FILTER and SEARCH, a RIGHT panel with the actions, and digikit's filter bar (the stock has no filter indicator). Em's answers (2026-12-17): only modules are rows (a service is a
    dependency, and a module with unmet service needs is hidden), the size is on the INFO page only, the filter is a multi-select list, the filter bar stays at the bottom. Each caption names the
    audit question the story answers (digikit-menu-audit.md section 8). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
 

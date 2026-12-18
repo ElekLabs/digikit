@@ -1,6 +1,6 @@
 /* Stories of the dotted frame widget (<dk/ui/widgets/dotted_frame.h>). */
 #include <string.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the empty place of a knob cell (17 x 17) and of a track cell (13 x 13) side by side: the same dots, the corners clear */

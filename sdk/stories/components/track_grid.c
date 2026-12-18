@@ -1,5 +1,5 @@
 /* Stories of the track grid component (<dk/ui/components/track_grid.h>): the stock screens it models (finding 211) are drawn on the whole screen. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* 16 cells from a mask of the cells that are on; `gone` marks the unavailable ones */

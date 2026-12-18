@@ -1,71 +1,97 @@
-//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/decl` that the runtime's SDK crate holds.
-//! The barrel holds the `mod` lines and the exports only.
+//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/decl` that the runtime's SDK crate holds, in the folder of
+//! its surface (`surface.rs`): `gen_sdk/shared/` for what serves none, `gen_sdk/<surface>/` for the imports of a provider, the sample pool and the settings.
+//! The barrel holds the `mod` lines (each with the `path` of its file, so a module keeps its name `gen_sdk::<concept>`) and the exports only.
 
 mod api;
 mod optional;
 
+use super::surface::{self, SHARED};
 use super::*;
 
-/// The folder of the generated modules, relative to the repository root.
-const DIR: &str = "runtime/core/sdk/src/gen_sdk";
+/// The barrel, relative to the repository root.
+const BARREL: &str = "runtime/core/sdk/src/gen_sdk.rs";
 
-/// One generated file of the folder: the header comment, the module doc (`//!`, when there is one) and the body.
-fn file(name: &str, doc: &str, body: String) -> (String, String) {
+/// One generated file of the folder of `surface`: the header comment, the module doc (`//!`, when there is one) and the body.
+fn file(surface: &str, name: &str, doc: &str, body: String) -> (String, String) {
     let mut s = format!("// {HEADER}\n\n");
     if !doc.is_empty() {
         let _ = writeln!(s, "//! {doc}\n");
     }
     s.push_str(&body);
-    (format!("{DIR}/{name}.rs"), s)
+    (format!("{}/{name}.rs", surface::rust_dir(surface)), s)
 }
 
 /// The generated Rust files of the SDK crate: the barrel `gen_sdk.rs` and one file for each concept (path relative to the repository root, text).
 pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let mut out = vec![
-        file("runtime_version", "", runtime_version(sdk)),
-        file("logk", "", logk(sdk)),
+        file(SHARED, "runtime_version", "", runtime_version(sdk)),
+        file(SHARED, "logk", "", logk(sdk)),
         file(
+            SHARED,
             "limits",
             "Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.",
             limits(sdk),
         ),
         file(
+            SHARED,
             "rows",
             "The row templates of a module parameter (`DK_ROW_*` of `[page] consts`): the role of a parameter, and the number of roles.",
             rows(sdk),
         ),
         file(
+            SHARED,
             "records",
             "The record kinds of the `register` section and the resources of `uses` (`[records]`).",
             records_consts(sdk, ""),
         ),
         file(
+            SHARED,
             "keys",
-            "The logical keys (`[keys] order`), numbered as `dk_key` of <dk/gen/keys.h> is: `NONE` is 0, the names follow from 1.",
+            "The logical keys (`[keys] order`), numbered as `dk_key` of <dk/shared/keys.h> is: `NONE` is 0, the names follow from 1.",
             keys(sdk),
         ),
         file(
+            "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
             sample_pool(sdk),
         ),
         file(
             "settings",
+            "settings",
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
             settings(sdk),
         ),
-        file("proto", "", proto_consts(sdk, "", "i32")),
-        file("load", "", load(sdk)),
-        file("optional", "", optional::source(sdk)?),
+        file(SHARED, "proto", "", proto_consts(sdk, "", "i32")),
+        file(SHARED, "load", "", load(sdk)),
+        file(SHARED, "optional", "", optional::source(sdk)?),
     ];
     out.extend(api::files(sdk)?);
-    out.push((
-        format!("{DIR}.rs"),
-        format!(
-            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
-        ),
-    ));
+    out.push((BARREL.to_string(), barrel()));
     Ok(out)
+}
+
+/// The barrel: a module for each file, named as the concept (`gen_sdk::keys`), loaded from the folder of its surface.
+fn barrel() -> String {
+    let mut s = format!("// {HEADER}\n\n");
+    for (vis, name, surface, file) in [
+        ("pub ", "api", SHARED, "api"),
+        ("pub ", "keys", SHARED, "keys"),
+        ("pub ", "limits", SHARED, "limits"),
+        ("pub ", "load", SHARED, "load"),
+        ("pub ", "logk", SHARED, "logk"),
+        ("", "optional", SHARED, "optional"),
+        ("pub ", "proto", SHARED, "proto"),
+        ("pub ", "records", SHARED, "records"),
+        ("pub ", "rows", SHARED, "rows"),
+        ("", "runtime_version", SHARED, "runtime_version"),
+        ("pub ", "sample_pool", "sample", "sample_pool"),
+        ("pub ", "settings", "settings", "settings"),
+    ] {
+        let _ = writeln!(s, "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};");
+    }
+    s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
+    s
 }
 
 /// The version of the runtime's contract (`[runtime] version`).

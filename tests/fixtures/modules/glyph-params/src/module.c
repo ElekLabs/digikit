@@ -1,7 +1,7 @@
 /* test/glyph-params: a machine with two params. LEVEL draws the default set's filter/cutoff glyph in its cell in place of the stock knob; PLAIN keeps the stock knob. The voices do
    nothing (the SHARC symbols are _gmach_render, _gmach_note_on and _gmach_desc; the peer voice's are the same without the underscore). */
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk_glyphs.h>
 #include "module_ids.h"
 
