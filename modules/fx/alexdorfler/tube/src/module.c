@@ -22,7 +22,15 @@ static const preset presets[] = {
     {"FULL VALVE", 127, 80, 127},
     {"HOT VALVE", 127, 100, 127},
     {"PARALLEL HEAT", 127, 90, 64},
-    {"SEND WARMTH", 90, 100, 127}};
+    {"SEND WARMTH", 90, 100, 127},
+    {"BREATH", 10, 100, 127},
+    {"SOFT GLOW", 35, 100, 127},
+    {"TAPE FEEL", 55, 95, 127},
+    {"DRUM PUNCH", 75, 95, 127},
+    {"DRIVE BLEND", 100, 100, 50},
+    {"MAX GLUE", 110, 85, 127},
+    {"WARM BLEND", 90, 100, 80},
+    {"SEND HEAT", 127, 95, 127}};
 #define TUBE_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 #define TUBE_WORD_MIX 7
 static const char *preset_names[TUBE_PRESETS];
