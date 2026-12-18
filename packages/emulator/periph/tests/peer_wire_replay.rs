@@ -24,7 +24,7 @@ fn root() -> PathBuf {
 fn geometry() -> Geometry {
     let text = std::fs::read_to_string(root().join("devices/syntakt.toml")).unwrap();
     let section = text
-        .split("[adapter.peer_audio]")
+        .split("\n[adapter.peer_audio]\n")
         .nth(1)
         .unwrap()
         .split("\n[")
