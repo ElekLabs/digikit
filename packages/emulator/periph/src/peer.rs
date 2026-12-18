@@ -100,6 +100,48 @@ impl FrameParser {
     }
 }
 
+/// The version of the peer section of a snapshot, from its tag (the board reads the tag, `snap_load` the body).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeerSection {
+    /// `PEER`: no frame deadline, no frame counters.
+    Peer,
+    /// `PEE2`: the frame deadline, no frame counters.
+    Pee2,
+    /// `PEE3`: the frame counters.
+    Pee3,
+    /// `PEE4`: `PEE3` and the link model's state.
+    Pee4,
+}
+
+impl PeerSection {
+    /// The section at the reader's place, or an error when none of the four is there.
+    pub fn read(r: &mut Reader) -> SnapResult<PeerSection> {
+        for (tag, section) in [
+            ("PEE4", PeerSection::Pee4),
+            ("PEE3", PeerSection::Pee3),
+            ("PEE2", PeerSection::Pee2),
+        ] {
+            if r.tag_if(tag) {
+                return Ok(section);
+            }
+        }
+        r.tag("PEER")?;
+        Ok(PeerSection::Peer)
+    }
+
+    fn has_frame(self) -> bool {
+        self != PeerSection::Peer
+    }
+
+    fn has_counters(self) -> bool {
+        matches!(self, PeerSection::Pee3 | PeerSection::Pee4)
+    }
+
+    fn has_wire(self) -> bool {
+        self == PeerSection::Pee4
+    }
+}
+
 #[derive(Default)]
 pub struct MailboxPeer {
     parser: FrameParser,
@@ -397,6 +439,11 @@ impl MailboxPeer {
         !self.queue.is_empty() || self.frame_pending
     }
 
+    /// The section tag the board writes before `snap_save`: `PEE4` with the link model's state, `PEE3` without (the peer program, a bare responder).
+    pub fn snap_tag(&self) -> &'static str {
+        if self.wire.is_some() { "PEE4" } else { "PEE3" }
+    }
+
     /// Run state for a snapshot (section `PEER2`): the counters, the pin, the frame deadline, the queue and the image lengths (not the images).
     pub fn snap_save(&self, w: &mut Writer) {
         w.u64(self.stream_bytes);
@@ -424,20 +471,25 @@ impl MailboxPeer {
         w.u64(self.frames_merged);
         w.u64(self.frames_dropped + u64::from(self.frame_pending));
         w.u64(self.frame_resyncs);
+        // the model's state follows only under the `PEE4` tag (`snap_tag`)
         if let Some((model, _)) = &self.wire {
             model.snap_save(w);
         }
     }
 
-    /// Loads the run state. `with_frame` is false for a snapshot of the older `PEER` section, which has no `next_frame`: the deadline
-    /// restarts at 0 and the first `frame_source` call resyncs it. `with_counters` is false for a `PEE2` section, which has no frame
-    /// counters: they restart at 0.
-    pub fn snap_load(
-        &mut self,
-        r: &mut Reader,
-        with_frame: bool,
-        with_counters: bool,
-    ) -> SnapResult<()> {
+    /// Loads the run state of the section `section` names. The older `PEER` section has no `next_frame`: the deadline restarts at 0 and the
+    /// first `frame_source` call resyncs it; a `PEE2` section has no frame counters: they restart at 0. Only `PEE4` holds the link model's state:
+    /// it restores into a peer with a model, and a peer with a model refuses every other section (its mailbox would restart unsynced), so a
+    /// snapshot of another mode fails here and is never misread.
+    pub fn snap_load(&mut self, r: &mut Reader, section: PeerSection) -> SnapResult<()> {
+        if section.has_wire() != self.wire.is_some() {
+            return Err(if self.wire.is_some() {
+                "the snapshot has no peer link model state (it was saved in another DSP mode); restore it in that mode".into()
+            } else {
+                "the snapshot holds the peer link model state (it was saved in dsp link); restore it in link mode".into()
+            });
+        }
+        let (with_frame, with_counters) = (section.has_frame(), section.has_counters());
         self.stream_bytes = r.u64()?;
         self.doorbell_edges = r.u64()?;
         self.irq4_delivered = r.u64()?;
@@ -662,7 +714,8 @@ mod tests {
         let mut w = Writer::new();
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
-        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         assert_eq!(q.doorbell_edges, 1);
         assert_eq!(q.due(5 + REPLY_DELAY), Some(PeerIrq::Eport4));
         assert_eq!(q.frames_due, 0);
@@ -680,7 +733,8 @@ mod tests {
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
         q.cpu_mode = true;
-        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         let now = 1_000_000 * FRAME_TICKS;
         let mut taken = 0;
         for i in 0..100 {
@@ -702,7 +756,8 @@ mod tests {
         p.snap_save(&mut w);
         let mut c = MailboxPeer::new();
         c.cpu_mode = true;
-        c.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        c.snap_load(&mut Reader::new(&w.buf), PeerSection::Pee3)
+            .unwrap();
         assert_eq!(
             c.frames_due,
             c.frames_delivered + c.frames_merged + c.frames_dropped + u64::from(c.frame_pending)
@@ -711,7 +766,7 @@ mod tests {
         // a snapshot of the older section has no deadline: same result
         let mut old = MailboxPeer::new();
         old.cpu_mode = true;
-        old.snap_load(&mut Reader::new(&legacy(&p)), false, false)
+        old.snap_load(&mut Reader::new(&legacy(&p)), PeerSection::Peer)
             .unwrap();
         old.frame_source(now);
         old.delivered(PeerIrq::Frame);

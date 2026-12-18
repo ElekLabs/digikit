@@ -879,7 +879,7 @@ impl Board {
         }
         w.bytes(&self.uart_tx);
         if let Some(peer) = &self.peer {
-            w.tag("PEE3");
+            w.tag(peer.snap_tag());
             peer.snap_save(w);
         }
         Ok(())
@@ -930,13 +930,9 @@ impl Board {
         }
         self.uart_tx = r.bytes()?.to_vec();
         if let Some(peer) = self.peer.as_mut() {
-            // "PEE2" is the older section without the frame counters, "PEER" the one without the frame deadline.
-            let with_counters = r.tag_if("PEE3");
-            let with_frame = with_counters || r.tag_if("PEE2");
-            if !with_frame {
-                r.tag("PEER")?;
-            }
-            peer.snap_load(r, with_frame, with_counters)?;
+            // "PEE4" adds the link model's state to "PEE3"; "PEE2" is the older section without the frame counters, "PEER" the one without the frame deadline.
+            let section = periph::peer::PeerSection::read(r)?;
+            peer.snap_load(r, section)?;
         }
         Ok(())
     }
@@ -2732,6 +2728,43 @@ mod tests {
         };
         b.use_peer_wire_model(PeerWireModel::new(geometry), 0x600);
         b
+    }
+
+    fn with_zero_stand_in() -> Board {
+        let mut b = board(CompletionPolicy::Oracle);
+        b.enable_peer(true).unwrap();
+        b.use_peer_responder_with_frames();
+        b
+    }
+
+    /// The snapshot sections of the peer by mode: link holds `PEE4` and its model's state, which restores into a link board and into
+    /// no other; a snapshot of the older `PEE3` (no model) restores into no link board. A refused restore says why and reads nothing.
+    #[test]
+    fn a_link_snapshot_round_trips_and_a_restore_into_another_mode_is_refused() {
+        let mut link = link_board();
+        link.run_peer_wire_model().unwrap();
+        let saved = snapshot_of(&link);
+        assert!(saved.windows(4).any(|w| w == b"PEE4"));
+        let mut again = link_board();
+        again
+            .snap_load(&mut periph::snap::Reader::new(&saved))
+            .unwrap();
+        assert_eq!(snapshot_of(&again), saved, "link: load then save");
+
+        let zero = snapshot_of(&with_zero_stand_in());
+        assert!(zero.windows(4).any(|w| w == b"PEE3") && !zero.windows(4).any(|w| w == b"PEE4"));
+        with_zero_stand_in()
+            .snap_load(&mut periph::snap::Reader::new(&zero))
+            .unwrap();
+
+        let error = with_zero_stand_in()
+            .snap_load(&mut periph::snap::Reader::new(&saved))
+            .unwrap_err();
+        assert!(error.contains("saved in dsp link"), "{error}");
+        let error = link_board()
+            .snap_load(&mut periph::snap::Reader::new(&zero))
+            .unwrap_err();
+        assert!(error.contains("no peer link model state"), "{error}");
     }
 
     #[test]
