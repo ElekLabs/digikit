@@ -472,9 +472,13 @@ impl Tasking for RealPlatform {
     unsafe fn sem_post(&self, sem: *mut u32) {
         dkfw::rtos::sem_post(sem)
     }
+    #[cfg(not(test))]
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
+    /// A host build has no firmware task to sleep (`cf.rtos.fn.sleep_us` is not linked): `restart::run` over this platform settles the card without waiting.
+    #[cfg(test)]
+    unsafe fn sleep_us(&self, _us: u32) {}
     unsafe fn task_create(
         &self,
         tcb: u32,
