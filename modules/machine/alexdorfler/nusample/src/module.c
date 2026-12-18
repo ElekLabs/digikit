@@ -10,6 +10,7 @@
 #include <dk/page/page.h>
 #include <dk/platform/param.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include "nusample.h"
 #include "module_ids.h"
 
@@ -174,27 +175,26 @@ static const preset presets[] = {
     {"SAMPLE DRIVE", {18, 64, 0, 0, 3, 60}},
     {"SAMPLE RING", {18, 64, 0, 0, 6, 50}}};
 #define NU_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-static const char *preset_names[NU_PRESETS];
-static dk_ui *g_ui;
 static uint32_t click_track;
-static int32_t last_preset;
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    (void)arg;
-    if (index < 0 || index >= NU_PRESETS)
-        return;
-    last_preset = index;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     for (uint32_t w = 0; w < NU_P_COUNT; w++)
         dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
-    dk_ui_toast(g_ui, presets[index].name);
 }
+
+static dk_preset_list preset_list = DK_PRESET_LIST("NUSAMPLE PRESET", NU_PRESETS, preset_name, preset_pick);
 
 static void osc_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    dk_ui_choice_at(g_ui, "NUSAMPLE PRESET", preset_names, NU_PRESETS, last_preset, preset_pick, 0);
+    dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -232,18 +232,15 @@ static int32_t init(dk_module_ctx *ctx)
 
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
-    for (int32_t i = 0; i < NU_PRESETS; i++)
-        preset_names[i] = presets[i].name;
     /* without core/ui a click on OSC does nothing: the machine plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-    g_ui = 0;
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

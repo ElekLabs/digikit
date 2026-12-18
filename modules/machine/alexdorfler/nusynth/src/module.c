@@ -8,6 +8,7 @@
 #include <dk/gen/page_consts.h>
 #include <dk/platform/param.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include <dk/page/page.h>
 #include <dk/page/widgets.h>
 #include "nusynth.h"
@@ -170,12 +171,6 @@ static void no_event(void *arg, const dk_page_event *event)
     (void)event;
 }
 
-/* NU_PRESET_LIST 0: a click on OSC does nothing. The list crashed the Digitakt II on the turn to its second page (2026-12-18: a firmware heap free
-   of a bad pointer, CPU CRASH at 0x4011EB80, the same fault as Freewave's list; the cause is open), so it stays off until that is found. The
-   presets stay in the source. */
-#define NU_PRESET_LIST 0
-
-#if NU_PRESET_LIST
 /* The presets: a click on OSC lists them, YES sets the six controls (units, in the order of NU_P_*). None uses AUDIO IN or SAMPLE. The
    track's FLTR, AMP and LFO pages stay as they are. */
 typedef struct preset {
@@ -232,48 +227,28 @@ static const preset presets[] = {
     {"ADD OFFBEAT", {49, 64, 40, 0, 35, 60}},
     {"NOISE SWEEP", {52, 64, 50, 0, 26, 50}}};
 #define NU_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-/* The firmware's choice window takes at most 32 rows (MAX_CHOICE of core/ui), so the list comes in pages of 31 presets: the last row of a page
-   turns to the next (MORE PRESETS) or back to the first (FIRST PRESETS). */
-#define NU_PAGE 31
-#define NU_PAGES ((NU_PRESETS + NU_PAGE - 1) / NU_PAGE)
-static const char *page_names[NU_PAGES][NU_PAGE + 1];
-static int32_t page_count[NU_PAGES];
-static dk_ui *g_ui;
 static uint32_t click_track;
-static int32_t last_preset;
 
-static void open_page(int32_t page, int32_t start);
-
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    int32_t page = (int32_t)(uintptr_t)arg, preset;
-    if (page < 0 || page >= NU_PAGES || index < 0 || index >= page_count[page])
-        return;
-    if (NU_PAGES > 1 && index == page_count[page] - 1) {
-        open_page((page + 1) % NU_PAGES, 0);
-        return;
-    }
-    preset = page * NU_PAGE + index;
-    last_preset = preset;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     for (uint32_t w = 0; w < NU_P_COUNT; w++)
-        dk_machine_param_set(click_track, w, (int32_t)presets[preset].value[w] << 8);
-    dk_ui_toast(g_ui, presets[preset].name);
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
 }
 
-static void open_page(int32_t page, int32_t start)
-{
-    dk_ui_choice_at(g_ui, NU_PAGES > 1 && page > 0 ? "NUSYNTH PRESET 2" : "NUSYNTH PRESET", page_names[page], page_count[page], start,
-                    preset_pick, (void *)(uintptr_t)page);
-}
+static dk_preset_list preset_list = DK_PRESET_LIST("NUSYNTH PRESET", NU_PRESETS, preset_name, preset_pick);
 
 static void osc_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    open_page(last_preset / NU_PAGE, last_preset % NU_PAGE);
+    dk_preset_list_open(&preset_list);
 }
 
-#endif
 
 static int32_t init(dk_module_ctx *ctx)
 {
@@ -284,9 +259,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *osc = dk_machine_page_add_param(p, "Oscillator", "OSC", NU_D_OSC);
     dk_machine_param_set_row(osc, DK_ROW_FADER);
     dk_machine_param_set_range(osc, 0, NU_OSCS - 1);
-#if NU_PRESET_LIST
     dk_machine_param_on_click(osc, osc_click, 0); /* a click lists the presets */
-#endif
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", NU_D_PITCH);
     dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
@@ -311,28 +284,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, iedit, 7);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
-#if NU_PRESET_LIST
-    for (int32_t page = 0; page < NU_PAGES; page++) {
-        int32_t n = 0;
-        for (int32_t i = page * NU_PAGE; i < NU_PRESETS && n < NU_PAGE; i++)
-            page_names[page][n++] = presets[i].name;
-        if (NU_PAGES > 1)
-            page_names[page][n++] = page + 1 < NU_PAGES ? "MORE PRESETS" : "FIRST PRESETS";
-        page_count[page] = n;
-    }
     /* without core/ui a click on OSC does nothing: the machine plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
-#endif
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-#if NU_PRESET_LIST
-    g_ui = 0;
-#endif
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

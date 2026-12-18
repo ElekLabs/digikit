@@ -42,5 +42,5 @@ place = "dsp.l2"
 [uses.dt2]
 "machines.param_rows" = 6
 "machines.page_rows" = 0
-"core.arena" = 748
+"core.arena" = 764
 "machines.voice_cost" = 10655

@@ -4,6 +4,7 @@
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include <dk_glyphs.h>
 #include "module_ids.h"
 
@@ -48,29 +49,28 @@ static const preset presets[] = {
     {"XY FLANGER", 62, 64, 70, 60}};
 #define FFX_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 #define FFX_WORD_MIX 7
-static const char *preset_names[FFX_PRESETS];
-static dk_ui *g_ui;
-static int32_t last_preset;
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    (void)arg;
-    if (index < 0 || index >= FFX_PRESETS)
-        return;
-    last_preset = index;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     const preset *q = &presets[index];
     dk_fx_param_set(0, (int32_t)q->type << 8);
     dk_fx_param_set(1, (int32_t)q->edit1 << 8);
     dk_fx_param_set(2, (int32_t)q->edit2 << 8);
     dk_fx_param_set(FFX_WORD_MIX, (int32_t)q->mix << 8);
-    dk_ui_toast(g_ui, q->name);
 }
+
+static dk_preset_list preset_list = DK_PRESET_LIST("FREEFX PRESET", FFX_PRESETS, preset_name, preset_pick);
 
 static void type_click(void *arg, uint32_t track)
 {
     (void)arg;
     (void)track;
-    dk_ui_choice_at(g_ui, "FREEFX PRESET", preset_names, FFX_PRESETS, last_preset, preset_pick, 0);
+    dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -85,18 +85,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_fx_page_add_param(p, "Edit 2", "EDIT2", DK_PERCENT, 0.0f, 1.0f, 0.0f);
     dk_fx_set_routes(fx, DK_ROUTE_MASTER | DK_ROUTE_SEND, DK_ROUTE_MASTER);
     dk_fx_set_mix(fx, 127);
-    for (int32_t i = 0; i < FFX_PRESETS; i++)
-        preset_names[i] = presets[i].name;
     /* without core/ui a click on TYPE does nothing: the effect plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-    g_ui = 0;
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

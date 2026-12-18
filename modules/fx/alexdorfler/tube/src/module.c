@@ -3,6 +3,7 @@
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include "module_ids.h"
 
 /* The presets: a click on GAIN lists them, YES sets GAIN, LEV and MIX (knob units; the words 0, 1 and 7 of the effect). LEV 100 is 1.00. */
@@ -33,28 +34,27 @@ static const preset presets[] = {
     {"SEND HEAT", 127, 95, 127}};
 #define TUBE_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 #define TUBE_WORD_MIX 7
-static const char *preset_names[TUBE_PRESETS];
-static dk_ui *g_ui;
-static int32_t last_preset;
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    (void)arg;
-    if (index < 0 || index >= TUBE_PRESETS)
-        return;
-    last_preset = index;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     const preset *q = &presets[index];
     dk_fx_param_set(0, (int32_t)q->gain << 8);
     dk_fx_param_set(1, (int32_t)q->level << 8);
     dk_fx_param_set(TUBE_WORD_MIX, (int32_t)q->mix << 8);
-    dk_ui_toast(g_ui, q->name);
 }
+
+static dk_preset_list preset_list = DK_PRESET_LIST("TUBE PRESET", TUBE_PRESETS, preset_name, preset_pick);
 
 static void gain_click(void *arg, uint32_t track)
 {
     (void)arg;
     (void)track;
-    dk_ui_choice_at(g_ui, "TUBE PRESET", preset_names, TUBE_PRESETS, last_preset, preset_pick, 0);
+    dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -66,18 +66,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_fx_page_add_param(p, "Level", "LEV", DK_PERCENT, 0.0f, 1.27f, 1.0f);
     dk_fx_set_routes(fx, DK_ROUTE_MASTER | DK_ROUTE_SEND, DK_ROUTE_MASTER);
     dk_fx_set_mix(fx, 127);
-    for (int32_t i = 0; i < TUBE_PRESETS; i++)
-        preset_names[i] = presets[i].name;
     /* without core/ui a click on GAIN does nothing: the effect plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-    g_ui = 0;
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

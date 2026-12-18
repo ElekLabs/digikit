@@ -10,6 +10,7 @@
 #include <dk/gen/machine.h>
 #include <dk/platform/param.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/picker.h>
 #include <dk/page/page.h>
@@ -266,44 +267,25 @@ static const preset presets[] = {
     {"COMB PLUCK", {11, 4, 100, 40, 0, 100}},
     {"NOISE HAT", {12, 0, 0, 120, 0, 90}}};
 #define FS_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-/* The firmware's choice window takes at most 32 rows (MAX_CHOICE of runtime/platform/ui), so the presets come in pages of FS_PAGE with one more
-   row that turns to the other page. */
-#define FS_PAGE 31
-#define FS_PAGES ((FS_PRESETS + FS_PAGE - 1) / FS_PAGE)
-static const char *page_names[FS_PAGES][FS_PAGE + 1];
-static int32_t page_count[FS_PAGES];
-static int32_t last_preset;
-static void open_page(int32_t page, int32_t start);
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    int32_t page = (int32_t)(uintptr_t)arg, preset;
-    if (index < 0 || index >= page_count[page])
-        return;
-    if (index == page_count[page] - 1 && FS_PAGES > 1) {
-        /* the last row turns the page; the window has closed itself before this call, so the next one may open */
-        int32_t next = (page + 1) % FS_PAGES;
-        open_page(next, 0);
-        return;
-    }
-    preset = page * FS_PAGE + index;
-    last_preset = preset;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     for (uint32_t w = 0; w < 6; w++)
-        dk_machine_param_set(click_track, w, (int32_t)presets[preset].value[w] << 8);
-    dk_ui_toast(g_ui, presets[preset].name);
+        dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
 }
 
-static void open_page(int32_t page, int32_t start)
-{
-    dk_ui_choice_at(g_ui, FS_PAGES > 1 && page > 0 ? "FREESYNTH PRESET 2" : "FREESYNTH PRESET", page_names[page], page_count[page], start,
-                    preset_pick, (void *)(uintptr_t)page);
-}
+static dk_preset_list preset_list = DK_PRESET_LIST("FREESYNTH PRESET", FS_PRESETS, preset_name, preset_pick);
 
 static void type_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    open_page(last_preset / FS_PAGE, last_preset % FS_PAGE);
+    dk_preset_list_open(&preset_list);
 }
 
 static void wave_click(void *arg, uint32_t track)
@@ -357,14 +339,6 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, glide, 6);
     dk_machine_page_bind(view, level, 7);
 
-    for (int32_t page = 0; page < FS_PAGES; page++) {
-        int32_t n = 0;
-        for (int32_t i = page * FS_PAGE; i < FS_PRESETS && n < FS_PAGE; i++)
-            page_names[page][n++] = presets[i].name;
-        if (FS_PAGES > 1)
-            page_names[page][n++] = page + 1 < FS_PAGES ? "MORE PRESETS" : "FIRST PRESETS";
-        page_count[page] = n;
-    }
     r = dk_sample_pool_open(ctx, &pool);
     if (r != DK_OK)
         return r;
@@ -372,6 +346,7 @@ static int32_t init(dk_module_ctx *ctx)
     /* the picker is optional: when it cannot start, a click on WAVE does nothing. Without settings it does not keep the pool list. */
     if (dk_settings_open(ctx, &settings) != DK_OK)
         settings = 0;
+    dk_preset_list_init(ctx, &preset_list);
     if (dk_files_open(ctx, &files) == DK_OK && dk_ui_open(ctx, &g_ui) == DK_OK)
         dk_sample_picker_init(pool, files, g_ui, settings);
     return DK_OK;
@@ -381,6 +356,7 @@ static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
     dk_sample_picker_fini();
+    dk_preset_list_fini(&preset_list);
     g_ui = 0;
     g_pool = 0;
     peak_slot = DK_SAMPLE_POOL_ENTRIES;

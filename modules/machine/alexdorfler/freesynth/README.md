@@ -82,7 +82,7 @@ The original's PCM list is not copied: these two types play a sample of the modu
 
 ## Presets
 
-Press knob B (TYPE): a list of the presets opens, in two pages (the firmware's list takes at most 32 rows): the last row, MORE PRESETS, turns to presets 31 to 47, and FIRST PRESETS turns back. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
+Press knob B (TYPE): a list of the presets opens and scrolls. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. None uses PCM+COMB or PCM+WS,
 so all sound without a loaded sample. FORMANT carries some DC on high notes, so FORMANT VOX is meant for low and middle notes.
 
 | # | Preset | TYPE | WAVE | ED1 | ED2 | GLID | LEV |

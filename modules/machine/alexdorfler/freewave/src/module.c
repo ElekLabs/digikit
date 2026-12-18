@@ -7,6 +7,7 @@
 #include <dk/gen/machine.h>
 #include <dk/platform/param.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include <dk/page/page.h>
 #include <dk_glyphs.h>
 #include "freewave.h"
@@ -18,15 +19,10 @@ static const char *const warp_names[FW_WARPS] = {"SYNC", "BEND+", "BEND-", "PWM"
 /* OSCB 64 .. 127 in eights: the intervals of _fw_intervals in the DSP, in semitones */
 static const char *const intervals[8] = {"-24", "-12", "+5", "+7", "+12", "+19", "+24", "+36"};
 
-/* FW_PRESET_LIST 0: a click on TABL does nothing. A click opened the list and crashed the Digitakt II (2026-12-18: a firmware heap free of a bad
-   pointer, CPU CRASH at 0x4011EB72; the cause is open), so the list stays off until it is found. The presets stay in the source. */
-#define FW_PRESET_LIST 0
-
-#if FW_PRESET_LIST
 /* The presets: a click on TABL lists them, YES sets the six controls (units, in the order of FW_P_*). The track's FLTR, AMP and LFO pages stay
    as they are. */
 typedef struct preset {
-    const char *name;
+    char name[13]; /* in place: a pointer and its relocation cost more, and the file is close to the 128 KiB a module may have */
     uint8_t value[FW_P_COUNT];
 } preset;
 static const preset presets[] = {
@@ -63,29 +59,27 @@ static const preset presets[] = {
     {"BENT SAW", {0, 51, 120, 2, 0, 64}},
     {"WIND NOISE", {0, 0, 0, 0, 0, 0}}};
 #define FW_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-static const char *preset_names[FW_PRESETS];
-static dk_ui *g_ui;
 static uint32_t click_track;
-static int32_t last_preset;
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    (void)arg;
-    if (index < 0 || index >= FW_PRESETS)
-        return;
-    last_preset = index;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     for (uint32_t w = 0; w < FW_P_COUNT; w++)
         dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
-    dk_ui_toast(g_ui, presets[index].name);
 }
+
+static dk_preset_list preset_list = DK_PRESET_LIST("FREEWAVE PRESET", FW_PRESETS, preset_name, preset_pick);
 
 static void table_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    dk_ui_choice_at(g_ui, "FREEWAVE PRESET", preset_names, FW_PRESETS, last_preset, preset_pick, 0);
+    dk_preset_list_open(&preset_list);
 }
-#endif
 
 static unsigned at_most(unsigned v, unsigned last)
 {
@@ -172,9 +166,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(table, DK_ROW_FADER);
     dk_machine_param_set_range(table, 0, FW_TABLES * FW_TABLES - 1);
     dk_machine_param_set_glyph(table, &dk_glyph_osc_table_name); /* the names in place of the knob */
-#if FW_PRESET_LIST
     dk_machine_param_on_click(table, table_click, 0);             /* a click lists the presets */
-#endif
     dk_param *pos = dk_machine_page_add_param(p, "Position", "POS", FW_D_POS);
     dk_machine_param_set_row(pos, DK_ROW_FADER);
     dk_param *warp = dk_machine_page_add_param(p, "Warp", "WARP", FW_D_WARP);
@@ -198,22 +190,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, oscb, 6);
     dk_machine_page_bind(view, mix, 7);
 
-#if FW_PRESET_LIST
-    for (int32_t i = 0; i < FW_PRESETS; i++)
-        preset_names[i] = presets[i].name;
     /* without core/ui a click on TABL does nothing: the machine plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
-#endif
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-#if FW_PRESET_LIST
-    g_ui = 0;
-#endif
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

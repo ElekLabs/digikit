@@ -9,6 +9,7 @@
 #include <dk/gen/page_consts.h>
 #include <dk/platform/param.h>
 #include <dk/platform/ui.h>
+#include <dk/page/preset_list.h>
 #include <dk/page/page.h>
 #include <dk/sample/view.h>
 #include <dk_glyphs.h>
@@ -218,27 +219,26 @@ static const preset presets[] = {
     {"SLIDE HIGH", {103, 0, 0, 40}},
     {"SUB SLIDE", {1, 0, 0, 30}}};
 #define FSMP_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
-static const char *preset_names[FSMP_PRESETS];
-static dk_ui *g_ui;
 static uint32_t click_track;
-static int32_t last_preset;
 
-static void preset_pick(void *arg, int32_t index)
+static const char *preset_name(int32_t i)
 {
-    (void)arg;
-    if (index < 0 || index >= FSMP_PRESETS)
-        return;
-    last_preset = index;
+    return presets[i].name;
+}
+
+static void preset_pick(int32_t index)
+{
     for (uint32_t w = 0; w < FSMP_P_COUNT; w++)
         dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
-    dk_ui_toast(g_ui, presets[index].name);
 }
+
+static dk_preset_list preset_list = DK_PRESET_LIST("FREESAMPLE PRESET", FSMP_PRESETS, preset_name, preset_pick);
 
 static void pitch_click(void *arg, uint32_t track)
 {
     (void)arg;
     click_track = track;
-    dk_ui_choice_at(g_ui, "FREESAMPLE PRESET", preset_names, FSMP_PRESETS, last_preset, preset_pick, 0);
+    dk_preset_list_open(&preset_list);
 }
 
 static int32_t init(dk_module_ctx *ctx)
@@ -271,18 +271,15 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, glide, 6);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
-    for (int32_t i = 0; i < FSMP_PRESETS; i++)
-        preset_names[i] = presets[i].name;
     /* without core/ui a click on PTCH does nothing: the machine plays as before */
-    if (dk_ui_open(ctx, &g_ui) != DK_OK)
-        g_ui = 0;
+    dk_preset_list_init(ctx, &preset_list);
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
-    g_ui = 0;
+    dk_preset_list_fini(&preset_list);
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
