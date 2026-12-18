@@ -17,6 +17,7 @@ mod record;
 mod renderer;
 mod snap;
 mod voice;
+mod wire_numbers;
 
 pub use layout::{
     Command, Geometry, PeerWireError, REPLY_IN_USE, REPLY_INVALID, REPLY_NO_SPACE, REPLY_OK,

@@ -1,5 +1,7 @@
 //! The voice commands of `peer/host_body.h`: which types are installed, with what machine type and pool geometry. No code is kept.
 
+// The header layout below is written by hand from `runtime/platform/peer-audio/src/peer/payload.h` (`PEER_VOICE_*`) and the machine constants from
+// `sdk/include/dk/gen/machine_consts.h` and `gen/sample.h`; the wire's own numbers are generated (`wire_numbers.rs`). A change of the payload header moves both.
 use super::layout::*;
 use super::model::PeerWireModel;
 

@@ -5,7 +5,7 @@ use crate::snap::{Reader, Result, Writer};
 
 /// `PEER_AUDIO_RENDERER_WORDS`: `PA_RENDERER_SLOT_BYTES / 2` of the generated layout.
 pub const RENDERER_WORDS: u32 = 512;
-/// `DK_PCM_RENDER_ABI` (sdk/include/dk/sample/pcm_render.h): the `offset` of ACTIVATE_RENDERER.
+/// `DK_PCM_RENDER_ABI` (sdk/include/dk/sample/pcm_render.h, written by hand there and here): the `offset` of ACTIVATE_RENDERER.
 pub const RENDER_ABI: u32 = 1;
 
 /// `PeerRenderer`.
