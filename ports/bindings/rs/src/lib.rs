@@ -668,6 +668,12 @@ pub mod page {
         );
     }
 
+    unsafe extern "C" {
+        /// The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes.
+        #[link_name = "cf.page.fn.shown_value"]
+        pub fn shown_value(view: *const u8, code: u32, out_set: *mut u8) -> i32;
+    }
+
     // cf.page.fn.source_code: no sig yet
 
     // cf.page.fn.source_draw: no sig yet

@@ -61,6 +61,14 @@ mod fwcall {
             || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
         )
     }
+    /// The value the stock page shows for `code`: a held trig's lock, else the track's value. `None` when the firmware has no such function or gives no value.
+    pub unsafe fn shown_value(view: *const u8, code: u32) -> Option<i32> {
+        let mut set = 0u8;
+        let v = call_if_bound(dkfw::page::shown_value as usize, None, || {
+            Some(dkfw::page::shown_value(view, code, &mut set))
+        })?;
+        (set == 0 || v != -1).then_some(v)
+    }
     pub unsafe fn invalidate(view: *const u8) {
         call_if_bound(dkfw::view::invalidate as usize, (), || {
             dkfw::view::invalidate(view as *mut u8)
@@ -99,6 +107,9 @@ mod fwcall {
     }
     pub unsafe fn track_sound(_: *const u8, _: u32) -> *const u8 {
         core::ptr::null()
+    }
+    pub unsafe fn shown_value(_: *const u8, _: u32) -> Option<i32> {
+        None
     }
     pub unsafe fn invalidate(_: *const u8) {}
     pub unsafe fn fill_rect(_: *mut u8, _: i32, _: i32, _: i32, _: i32, _: i32) {}
@@ -140,7 +151,8 @@ impl View for FwView {
         unsafe { self.1.view_track(word(self.0, VIEW_TRACK_REF) as usize) }
     }
     fn value(&self, code: u32) -> i32 {
-        self.1.page_value(self.0 as usize, code)
+        unsafe { fwcall::shown_value(self.0, code) }
+            .unwrap_or_else(|| self.1.page_value(self.0 as usize, code))
     }
     fn invalidate(&self) {
         unsafe { fwcall::invalidate(self.0) }

@@ -15,6 +15,8 @@ uint8_t * dk_fw_page_native_track_sound(uint8_t *sounds, uint32_t track) __asm__
 /* cf.page.fn.page_desc: no sig yet */
 /* `ParameterSet::vfunc_24` (slot 24, +0x60), the knob graphic of a parameter cell (DT2 0x4003a768, DN2 0x40036560, ST 0x40011e74): the one stock function that every `ParameterSet` class holds in its slot. Stack: this, code, value, fd, value2, bitmap, x, y+7. A service's own knob method calls it for every code it does not draw. */
 void dk_fw_page_param_set_knob(uint8_t *this, uint32_t code, int32_t value, uint32_t fd, int32_t value2, uint8_t *bitmap, int32_t x, int32_t y) __asm__("cf.page.fn.param_set_knob");
+/* The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes. */
+int32_t dk_fw_page_shown_value(const uint8_t *view, uint32_t code, uint8_t *out_set) __asm__("cf.page.fn.shown_value");
 /* cf.page.fn.source_code: no sig yet */
 /* cf.page.fn.source_draw: no sig yet */
 /* cf.page.fn.source_key: no sig yet */

@@ -64,6 +64,16 @@ mark = "D"
 users = ["core/runtime", "core/services/machines"]
 doc = "The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe)."
 
+[[fn]]
+name = "cf.page.fn.shown_value"
+cpu = "cf"
+sig = "i32 (const u8 *view, u32 code, u8 *out_set)"
+devices = ["dt2", "dn2"]
+rule = { kind = "cf_words", as = "code", words = ["*", 0xffd870ff, 0x2f400010, 0x48d70c04, 0x4200266f, 0x0034246f, 0x002c4213, 0x1f40000e, 0x70ff2f40], offset = 2, len = 4 }
+mark = "D"
+users = ["core/services/machines"]
+doc = "The value a parameter page shows for a code: with a trig held it asks the trig keys (view+0x6c) for the step and reads the step's lock through view slot 21 (+0x54) with the step number, else slot 21 with -1 (the track's value). `out_set` is cleared first and set to 1 when slot 36 (+0x90) of the view gave the value. Called by the stock page paint. UI task. DT2 0x4006aa32, DN2 0x4006538e, the same first 34 bytes."
+
 [[site]]
 name = "cf.page.site.filter_graph_test"
 was = ["cf.fxpages.graph", "cf.page.site.graph"]
