@@ -34,8 +34,12 @@ static void mv_draw(uint8_t *view, uint8_t *bitmap)
     ui_canvas_fw fw;
     ui_canvas c;
     ui_canvas_fw_for(&fw, bitmap);
+    uint32_t slot = read_u32(view + VIEW_SLOT_AT);
     ui_canvas_bind(&c, &fw);
-    ui_views_draw(ui_views_pool(), read_u32(view + VIEW_SLOT_AT), &c.canvas);
+    /* a full-screen page starts from a clear canvas; an overlay draws over the stock screen */
+    if (!ui_views_is_overlay(ui_views_pool(), slot))
+        ui_canvas_clear(&c);
+    ui_views_draw(ui_views_pool(), slot, &c.canvas);
 }
 
 /* Slot 2 of the view vtable: key(this, KeyEvent *): code at +0xc, flags at +0x10. Returns nonzero when the key is used. */
@@ -163,23 +167,36 @@ static const ui_view_fw g_view_fw = {
     fwv_emit,  key_input_new_down, key_input_claim, key_input_unwind, key_input_down,
     fwv_enter, fwv_leave};
 
-dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
+/* The pool, started by the first open or toggle of any module. */
+static ui_views *ready_pool(void)
 {
     if (!ui_views_ready(ui_views_pool())) {
         ui_views_init(ui_views_pool(), &g_view_fw, ui_defer_queue_get());
         key_input_start(mv_route);
     }
-    dk_ui_view *v = (dk_ui_view *)ui_views_open(ui_views_pool(), owner_of(ui), d);
-    if (!v) /* no slot is free: busy; a wrong desc, a poll that cannot start or a view the firmware could not make: no reason is told */
-        ui_open_refused(owner_of(ui), UI_OPEN_VIEW,
-                        ui_views_used(ui_views_pool()) >= DK_UI_VIEWS ? DK_E_BUSY : 0);
-    return v;
+    return ui_views_pool();
 }
 
-void dk_ui_view_set_input(dk_ui_view *v, dk_ui_view_input_fn *input)
+/* A refusal is told once per module with the status the pool gave (DK_E_BUSY for a full pool, DK_E_CONTRACT for a wrong desc). */
+static dk_ui_view *told(dk_ui *ui, int32_t status, uintptr_t handle)
 {
-    if (ui_views_ready(ui_views_pool()))
-        ui_views_set_input(ui_views_pool(), (uintptr_t)v, input);
+    if (status)
+        ui_open_refused(owner_of(ui), UI_OPEN_VIEW, status);
+    return (dk_ui_view *)handle;
+}
+
+dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
+{
+    uintptr_t handle;
+    int32_t status = ui_views_open(ready_pool(), owner_of(ui), d, &handle);
+    return told(ui, status, handle);
+}
+
+dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *d)
+{
+    uintptr_t handle;
+    int32_t status = ui_views_toggle(ready_pool(), owner_of(ui), d, &handle);
+    return told(ui, status, handle);
 }
 
 void dk_ui_view_close(dk_ui_view *v)
@@ -188,10 +205,10 @@ void dk_ui_view_close(dk_ui_view *v)
         ui_views_close(ui_views_pool(), (uintptr_t)v);
 }
 
-void ui_module_views_poll(void)
+void ui_module_views_poll(uint32_t now, uint32_t per_s)
 {
     if (ui_views_ready(ui_views_pool()))
-        ui_views_poll(ui_views_pool());
+        ui_views_poll(ui_views_pool(), now, per_s);
 }
 
 uint32_t ui_module_views_used(void)

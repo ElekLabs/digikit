@@ -16,8 +16,6 @@
 static dk_ui *ui;
 static const track_names *names;
 static dk_ui_view *view;
-static uintptr_t
-    serial; /* which opening `view` is: `closed` of an older view must not clear a newer handle */
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
@@ -34,12 +32,6 @@ static void draw(void *arg, const dk_canvas *canvas)
                    x1 - x0 + 1 - 2 * TEXT_PAD, track_names_name_of(names, track));
 }
 
-static void closed(void *arg)
-{
-    if ((uintptr_t)arg == serial)
-        view = 0;
-}
-
 void hint_overlay_init(dk_ui *ui_handle, const track_names *track_names_state)
 {
     ui = ui_handle;
@@ -51,11 +43,10 @@ void hint_overlay_show(void *arg, uint32_t index)
 {
     (void)arg;
     (void)index;
-    if (view || !ui || active_track() < 0)
+    if (!ui || active_track() < 0)
         return; /* no project: there is no track to show */
-    serial++;
     const dk_ui_view_desc desc = {
-        .flags = DK_UI_VIEW_OVERLAY, .draw = draw, .closed = closed, .arg = (void *)serial};
+        .size = sizeof desc, .id = "hint", .flags = DK_UI_VIEW_OVERLAY, .draw = draw};
     view = dk_ui_view_open(ui, &desc);
 }
 
@@ -63,7 +54,6 @@ void hint_overlay_hide(void *arg, uint32_t index)
 {
     (void)index;
     (void)arg;
-    if (view)
-        dk_ui_view_close(view);
+    dk_ui_view_close(view); /* a handle that is closed already does nothing */
     view = 0;
 }

@@ -15,7 +15,6 @@
 #define SHOWN_STEPS 16u
 
 static dk_ui *ui;
-static dk_ui_view *view;
 
 static void put_number(char *out, uint32_t value)
 {
@@ -56,7 +55,6 @@ static void describe(char out[24], uint32_t track, const track_setting *s)
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
     int32_t y = 0;
     uint32_t shown = 0;
     for (uint32_t track = 0; track < mantra_track_count(); ++track) {
@@ -86,24 +84,9 @@ static void draw(void *arg, const dk_canvas *canvas)
         canvas->text(canvas, MARGIN, 0, "NO TRACK IS DRIVEN");
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
-{
-    (void)arg;
-    if ((flags & DK_UI_KEY_DOWN) && k == DK_KEY_NO)
-        dk_ui_view_close(view);
-    return k == DK_KEY_NO; /* the other keys go to the pool's key default */
-}
-
-static void closed(void *arg)
-{
-    (void)arg;
-    view = 0;
-}
-
 void mantra_page_init(dk_ui *ui_handle)
 {
     ui = ui_handle;
-    view = 0;
 }
 
 void mantra_page_open(void *arg, uint32_t index)
@@ -112,10 +95,7 @@ void mantra_page_open(void *arg, uint32_t index)
     (void)index;
     if (!ui)
         return;
-    if (view) {
-        dk_ui_view_close(view);
-        return;
-    }
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
-    view = dk_ui_view_open(ui, &desc);
+    /* the pool's defaults do the rest: NO leaves the page, PAGE and the transport go on to the stock screens, YES and the arrows are stopped */
+    const dk_ui_view_desc desc = {.size = sizeof desc, .id = "mantra", .draw = draw};
+    dk_ui_view_toggle(ui, &desc);
 }

@@ -2,7 +2,9 @@
 
 use core::ffi::c_void;
 use dkrt_input_keys::KeyFlags;
-use dkrt_ui_views::{InputFn, KeyDefer, SlotCookie, ViewDesc, ViewFirmware, ViewHandle, ViewPool};
+use dkrt_ui_views::{
+    KeyDefer, OpenError, SlotCookie, ViewDesc, ViewFirmware, ViewHandle, ViewPool,
+};
 
 /// The pool behind the pointer a C caller holds.
 ///
@@ -36,21 +38,51 @@ pub unsafe extern "C" fn ui_views_ready(p: *const ViewPool) -> i32 {
     i32::from(pool(p).is_some_and(ViewPool::is_ready))
 }
 
-/// The handle of the new view (never 0), or 0.
+/// Opens the view of `desc` (or finds the open one of its `id`): 0 and the handle (never 0) in `*handle`, or the status that refused it, with `*handle` 0.
 ///
 /// # Safety
-/// As [`pool`]; `desc` is null or a readable `dk_ui_view_desc`.
+/// As [`pool`]; `desc` is null or readable for the `size` that its first word names, and `handle` is writable.
 #[no_mangle]
 pub unsafe extern "C" fn ui_views_open(
     p: *const ViewPool,
     owner: usize,
     desc: *const ViewDesc,
-) -> usize {
-    match pool(p) {
-        Some(p) => p
-            .open(owner, desc.as_ref().copied())
-            .map_or(0, ViewHandle::raw),
-        None => 0,
+    handle: *mut usize,
+) -> i32 {
+    *handle = 0;
+    let Some(p) = pool(p) else {
+        return OpenError::Context.status();
+    };
+    match ViewDesc::read(desc).and_then(|desc| p.open(owner, desc)) {
+        Ok(view) => {
+            *handle = view.raw();
+            0
+        }
+        Err(refused) => refused.status(),
+    }
+}
+
+/// Closes the view of `owner` with the `id` of `desc` (`*handle` 0), or opens it as `ui_views_open` does: 0, or the status that refused it.
+///
+/// # Safety
+/// As [`ui_views_open`].
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_toggle(
+    p: *const ViewPool,
+    owner: usize,
+    desc: *const ViewDesc,
+    handle: *mut usize,
+) -> i32 {
+    *handle = 0;
+    let Some(p) = pool(p) else {
+        return OpenError::Context.status();
+    };
+    match ViewDesc::read(desc).and_then(|desc| p.toggle(owner, desc)) {
+        Ok(view) => {
+            *handle = view.map_or(0, ViewHandle::raw);
+            0
+        }
+        Err(refused) => refused.status(),
     }
 }
 
@@ -70,19 +102,6 @@ pub unsafe extern "C" fn ui_views_close(p: *const ViewPool, handle: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn ui_views_close_owner(p: *const ViewPool, owner: usize) -> u32 {
     pool(p).map_or(0, |p| p.close_owner(owner))
-}
-
-/// # Safety
-/// As [`pool`].
-#[no_mangle]
-pub unsafe extern "C" fn ui_views_set_input(
-    p: *const ViewPool,
-    handle: usize,
-    input: Option<InputFn>,
-) {
-    if let Some(p) = pool(p) {
-        p.set_input(ViewHandle::from_raw(handle), input);
-    }
 }
 
 /// # Safety
@@ -147,10 +166,19 @@ pub unsafe extern "C" fn ui_views_gone(p: *const ViewPool, slot: u32) {
 /// # Safety
 /// As [`pool`].
 #[no_mangle]
-pub unsafe extern "C" fn ui_views_poll(p: *const ViewPool) {
+pub unsafe extern "C" fn ui_views_poll(p: *const ViewPool, now: u32, per_s: u32) {
     if let Some(p) = pool(p) {
-        p.poll();
+        p.poll(now, per_s);
     }
+}
+
+/// 1 when the view of `slot` is an overlay.
+///
+/// # Safety
+/// As [`pool`].
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_is_overlay(p: *const ViewPool, slot: u32) -> i32 {
+    pool(p).map_or(0, |p| i32::from(p.is_overlay(slot)))
 }
 
 /// How many views are not free.

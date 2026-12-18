@@ -1,54 +1,126 @@
 //! `dk_ui_view_desc` of `<dk/platform/ui.h>`. Every call of a module callback goes through `ViewFirmware::run_as`: it runs as the owner of the view.
 
 use crate::input_event::InputEvent;
+use crate::open_error::OpenError;
 use crate::view_firmware::ViewFirmware;
 use core::ffi::c_void;
+use core::mem::{offset_of, size_of};
 
 /// `draw(arg, canvas)`: `canvas` is a `dk_canvas`, which the pool only passes on.
 pub type DrawFn = unsafe extern "C" fn(*mut c_void, *const c_void);
-/// `key(arg, key, flags)`: 1 when the key is used.
-pub type KeyFn = unsafe extern "C" fn(*mut c_void, u32, u32) -> i32;
 /// `closed(arg)`.
 pub type ClosedFn = unsafe extern "C" fn(*mut c_void);
-/// `dk_ui_view_input_fn`: `input(arg, event)`.
+/// `tick(arg)`: the page's own timer.
+pub type TickFn = unsafe extern "C" fn(*mut c_void);
+/// `dk_ui_view_input_fn`: `input(arg, event)`: 1 when a key is used.
 pub type InputFn = unsafe extern "C" fn(*mut c_void, *const InputEvent) -> i32;
 
 /// The `DK_UI_VIEW_OVERLAY` flag: the view is drawn over the stock screen and every key goes on.
 const OVERLAY: u32 = dkrt_sdk::input::UI_VIEW_OVERLAY;
+/// The longest period of `tick_ms`, as of `dk_ui_tick`: a longer one is cut.
+const TICK_MAX_MS: u32 = 1_000_000;
+/// The fastest clock `tick_units` counts: `TICK_MAX_MS` of it still fits 32 bits.
+const PER_S_MAX: u32 = 4_000;
 
-/// The desc of a module's view, a copy: the same layout as the C struct. A copy of it is safe to hold over a call (it is plain data); the callbacks are the module's, valid for the life of its view.
+/// The desc of a module's view, a copy: the same layout as the C struct. A copy of it is safe to hold over a call (it is plain data); the callbacks, `id` and `arg` are the module's, valid for the life of its view.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ViewDesc {
+    size: u32,
+    id: *const u8,
     flags: u32,
     draw: Option<DrawFn>,
-    key: Option<KeyFn>,
+    input: Option<InputFn>,
     closed: Option<ClosedFn>,
     arg: *mut c_void,
+    tick: Option<TickFn>,
+    tick_ms: u32,
 }
 
 impl ViewDesc {
     /// The field offsets in the order of the C struct, for the layout test.
-    pub const OFFSETS: [usize; 5] = [
-        core::mem::offset_of!(ViewDesc, flags),
-        core::mem::offset_of!(ViewDesc, draw),
-        core::mem::offset_of!(ViewDesc, key),
-        core::mem::offset_of!(ViewDesc, closed),
-        core::mem::offset_of!(ViewDesc, arg),
+    pub const OFFSETS: [usize; 9] = [
+        offset_of!(ViewDesc, size),
+        offset_of!(ViewDesc, id),
+        offset_of!(ViewDesc, flags),
+        offset_of!(ViewDesc, draw),
+        offset_of!(ViewDesc, input),
+        offset_of!(ViewDesc, closed),
+        offset_of!(ViewDesc, arg),
+        offset_of!(ViewDesc, tick),
+        offset_of!(ViewDesc, tick_ms),
     ];
+
+    /// The size of the desc of version 1, the one this runtime knows: a module sets `size` to it.
+    pub const SIZE: usize = size_of::<ViewDesc>();
+
+    /// The smallest `size` a desc may have: every field of version 1.
+    const SIZE_MIN: usize = Self::SIZE;
 
     /// No flags, no callback.
     pub const EMPTY: ViewDesc = ViewDesc {
+        size: 0,
+        id: core::ptr::null(),
         flags: 0,
         draw: None,
-        key: None,
+        input: None,
         closed: None,
         arg: core::ptr::null_mut(),
+        tick: None,
+        tick_ms: 0,
     };
 
-    /// Whether the desc is acceptable to open: it has `draw` and no flag but the overlay.
-    pub(crate) const fn is_valid(&self) -> bool {
-        self.draw.is_some() && self.flags & !OVERLAY == 0
+    /// The desc a module's pointer names, read as far as its `size` says and no further. A null pointer, a `size` below the version 1 desc or above the one this runtime knows is refused.
+    ///
+    /// # Safety
+    /// `ptr` is null or readable for the `size` bytes that its first word names.
+    pub unsafe fn read(ptr: *const ViewDesc) -> Result<ViewDesc, OpenError> {
+        if ptr.is_null() {
+            return Err(OpenError::Desc);
+        }
+        // SAFETY: `size` is the first word of every version of the desc, and `ptr` is readable for it.
+        let size = unsafe { ptr.cast::<u32>().read() } as usize;
+        if !(Self::SIZE_MIN..=Self::SIZE).contains(&size) {
+            return Err(OpenError::Desc);
+        }
+        let mut desc = Self::EMPTY;
+        // SAFETY: `size` bytes are readable at `ptr` and fit the struct, whose every field accepts any bit pattern; what is not copied stays as EMPTY (a field of a later version, which this one does not read).
+        unsafe {
+            core::ptr::copy_nonoverlapping(ptr.cast::<u8>(), core::ptr::addr_of_mut!(desc).cast::<u8>(), size);
+        }
+        Ok(desc)
+    }
+
+    /// Whether the desc is acceptable to open: it has an `id` and `draw`, no flag but the overlay, and a period when it has a `tick`.
+    pub(crate) fn check(&self) -> Result<(), OpenError> {
+        let ok = !self.id.is_null()
+            && self.draw.is_some()
+            && self.flags & !OVERLAY == 0
+            && (self.tick.is_none() || self.tick_ms > 0);
+        if ok {
+            Ok(())
+        } else {
+            Err(OpenError::Desc)
+        }
+    }
+
+    /// Whether both descs name the same view: the same `id` text (both are checked, so neither is null).
+    pub(crate) fn same_id(&self, other: &ViewDesc) -> bool {
+        if self.id.is_null() || other.id.is_null() {
+            return false;
+        }
+        let mut at = 0;
+        loop {
+            // SAFETY: the `id` of a desc is a NUL-terminated string in module memory, valid for the life of its view (`<dk/platform/ui.h>`); both are read up to the first byte that differs or NUL.
+            let (a, b) = unsafe { (self.id.add(at).read(), other.id.add(at).read()) };
+            if a != b {
+                return false;
+            }
+            if a == 0 {
+                return true;
+            }
+            at += 1;
+        }
     }
 
     pub const fn is_overlay(&self) -> bool {
@@ -59,15 +131,27 @@ impl ViewDesc {
         self.flags
     }
 
-    pub(crate) const fn has_draw(&self) -> bool {
-        self.draw.is_some()
+    pub(crate) const fn has_input(&self) -> bool {
+        self.input.is_some()
     }
 
-    pub(crate) const fn has_key(&self) -> bool {
-        self.key.is_some()
+    pub(crate) const fn has_tick(&self) -> bool {
+        self.tick.is_some()
     }
 
-    /// The desc without its callbacks and argument; the flags stay, as they say how the firmware view treats keys until it is gone.
+    /// The period of `tick` in clock units, when `per_s` units make a second: rounded up to whole units and at least one (as `dk_ui_tick`).
+    pub(crate) fn tick_units(&self, per_s: u32) -> u32 {
+        // 32-bit only: the ColdFire has no 64-bit multiply, which an overflow check (`saturating_mul`) would need. 1,000,000 ms of a clock of at most 4,000 units a second fit, so a faster clock is counted as that one. A plain division: `div_ceil` also asks for the remainder, in a form that the ColdFire lacks.
+        (self
+            .tick_ms
+            .min(TICK_MAX_MS)
+            .wrapping_mul(per_s.min(PER_S_MAX))
+            .wrapping_add(999)
+            / 1000)
+            .max(1)
+    }
+
+    /// The desc without its callbacks, `id` and argument; the flags stay, as they say how the firmware view treats keys until it is gone.
     pub(crate) const fn without_callbacks(self) -> Self {
         Self {
             flags: self.flags,
@@ -86,15 +170,6 @@ impl ViewDesc {
         }
     }
 
-    /// The module's `key`, or 0 when it has none.
-    pub(crate) fn call_key(&self, fw: &ViewFirmware, owner: usize, key: u32, flags: u32) -> i32 {
-        match self.key {
-            // SAFETY: as `call_draw`.
-            Some(f) => fw.run_as(owner, || unsafe { f(self.arg, key, flags) }),
-            None => 0,
-        }
-    }
-
     pub(crate) fn call_closed(&self, fw: &ViewFirmware, owner: usize) {
         if let Some(closed) = self.closed {
             // SAFETY: as `call_draw`.
@@ -102,9 +177,19 @@ impl ViewDesc {
         }
     }
 
-    /// The module's `input` of this desc's argument.
-    pub(crate) fn call_input(&self, fw: &ViewFirmware, owner: usize, input: InputFn, event: &InputEvent) -> i32 {
-        // SAFETY: `input` was given by the module for its view (`ui_views_set_input`), with the argument of its desc.
-        fw.run_as(owner, || unsafe { input(self.arg, event) })
+    pub(crate) fn call_tick(&self, fw: &ViewFirmware, owner: usize) {
+        if let Some(tick) = self.tick {
+            // SAFETY: as `call_draw`.
+            fw.run_as(owner, || unsafe { tick(self.arg) });
+        }
+    }
+
+    /// The module's `input` with `event`, or 0 (not used) when it has none.
+    pub(crate) fn call_input(&self, fw: &ViewFirmware, owner: usize, event: &InputEvent) -> i32 {
+        match self.input {
+            // SAFETY: as `call_draw`; `event` is valid for the call.
+            Some(input) => fw.run_as(owner, || unsafe { input(self.arg, event) }),
+            None => 0,
+        }
     }
 }

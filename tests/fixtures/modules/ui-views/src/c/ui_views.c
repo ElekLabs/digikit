@@ -2,7 +2,7 @@
  *
  * init:  opens core/ui, adds two SETTINGS rows (dk_ui_settings_row) and registers the report command.
  * row 1: opens a full-screen view: a frame, a line of text and a glyph (dk_canvas `glyph`, at x 100, y 4), drawn on every frame. It takes its keys AND encoder turns through one
- *        `input` callback (dk_ui_view_set_input, the input contract on the device): YES opens the stock text input (title NAME, start text AB, 8 characters); NO closes the view;
+ *        `input` callback (the input contract on the device): YES opens the stock text input (title NAME, start text AB, 8 characters); NO closes the view;
  *        LEFT is used and does nothing (its press, repeats and release come to the view); any other key is not used. The callback keeps the last encoder turn and the last key event it was given, and the
  *        last 8 key events as (control, flags) words.
  * row 2: opens an overlay (a filled box with text). An overlay gets no keys: the command 0x0f with a body byte asks `tick` (the UI task) to close it.
@@ -47,7 +47,6 @@ static void draw_full(void *arg, const dk_canvas *c)
 {
     (void)arg;
     draws_full++;
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     c->frame_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 1);
     c->text(c, 4, 4, "UI VIEW");
     c->glyph(c, &box, 0, 100, 4);
@@ -133,21 +132,21 @@ static void closed_overlay_fn(void *arg)
     closed_overlay++;
 }
 
-static const dk_ui_view_desc full_desc = {
-    .flags = 0, .draw = draw_full, .key = 0, .closed = closed_full_fn, .arg = 0};
-static const dk_ui_view_desc overlay_desc = {.flags = DK_UI_VIEW_OVERLAY,
+static const dk_ui_view_desc full_desc = {.size = sizeof(dk_ui_view_desc),
+                                          .id = "full",
+                                          .draw = draw_full,
+                                          .input = input_full,
+                                          .closed = closed_full_fn};
+static const dk_ui_view_desc overlay_desc = {.size = sizeof(dk_ui_view_desc),
+                                             .id = "overlay",
+                                             .flags = DK_UI_VIEW_OVERLAY,
                                              .draw = draw_overlay,
-                                             .key = 0,
-                                             .closed = closed_overlay_fn,
-                                             .arg = 0};
+                                             .closed = closed_overlay_fn};
 
 static void open_full(void *arg)
 {
     (void)arg;
-    if (!full)
-        full = dk_ui_view_open(ui, &full_desc);
-    if (full)
-        dk_ui_view_set_input(full, input_full);
+    full = dk_ui_view_open(ui, &full_desc);
 }
 
 static void open_overlay(void *arg)

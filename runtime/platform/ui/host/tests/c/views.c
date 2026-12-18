@@ -1,6 +1,7 @@
 /* Host test of the view pool of core/ui (src/view_pool.h, the Rust crate dkrt-ui-views that core/ui links) over a fake of the firmware side (`ui_view_fw`). */
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include "../../../src/owner_call.h"
 #include "../../../src/view_pool.h"
@@ -53,11 +54,46 @@ static void tr(uint32_t kind, uint32_t arg)
         trace[trace_n++] = kind << 8 | (arg & 0xff);
 }
 
+/* The identity of a view (`id` of the desc): a module string. Every open of the harness gets its own, unless a test names one (vw_open_id). */
+#define IDS 96
+static char id_text[IDS][8];
+static int ids_next;
+static const char *id_named(int n)
+{
+    snprintf(id_text[n], sizeof id_text[n], "id%d", n);
+    return id_text[n];
+}
+static const char *id_fresh(void)
+{
+    return id_named(32 + ids_next++ % (IDS - 32));
+}
+static void d_draw(void *arg, const dk_canvas *c);
+static int32_t d_input(void *arg, const dk_input_event *e);
+static void d_closed(void *arg);
+static void d_tick(void *arg);
+static int ticks[TAGS];
+static uint32_t tick_source[TAGS];
+/* a desc of the harness: the view `tag` with its own id, and the callbacks asked for */
+static dk_ui_view_desc mk(uint32_t flags, int tag, int with_input, int with_closed)
+{
+    dk_ui_view_desc d = {0};
+    d.size = sizeof d;
+    d.id = id_fresh();
+    d.flags = flags;
+    d.draw = d_draw;
+    d.input = with_input ? d_input : 0;
+    d.closed = with_closed ? d_closed : 0;
+    d.arg = (void *)(intptr_t)tag;
+    return d;
+}
+
 /* The last handle that each slot was given: the count of a cookie is taken from it (a handle is count << 8 | slot + 1). Every open of the harness goes through pool_open. */
 static uintptr_t slot_handle[DK_UI_VIEWS];
+static int32_t last_status;
 static uintptr_t pool_open(uintptr_t owner, const dk_ui_view_desc *d)
 {
-    uintptr_t h = ui_views_open(pool, owner, d);
+    uintptr_t h = 0;
+    last_status = ui_views_open(pool, owner, d, &h);
     if (h)
         slot_handle[(h & 0xff) - 1] = h;
     return h;
@@ -205,24 +241,39 @@ static void d_draw(void *arg, const dk_canvas *c)
     tr(T_DRAW, (uint32_t)(intptr_t)arg);
     sc_run(SC_DRAW, (int)(intptr_t)arg);
 }
-static void d_closed(void *arg);
-static void d_draw(void *arg, const dk_canvas *c);
-static int32_t d_key(void *arg, dk_key key, uint32_t flags)
+static void d_tick(void *arg)
 {
     int t = (int)(intptr_t)arg;
+    ticks[t]++;
+    tick_source[t] = rt_source();
+}
+
+/* The one input callback of a view of the harness. A key event is what the old `key` callback saw (counted in `keys`, answered with `key_result`, and it may open or close a view by `key_mode`); an encoder
+   turn is counted in `inputs` only. Every event is kept in `last_input`. */
+static int32_t d_input(void *arg, const dk_input_event *e)
+{
+    int t = (int)(intptr_t)arg;
+    inputs[t]++;
+    last_input[t] = *e;
+    if (e->kind != DK_INPUT_KEY) {
+        seen[1][t] = rt_source();
+        tr(T_INPUT, (uint32_t)t);
+        sc_run(SC_INPUT, t);
+        return input_result;
+    }
     keys[t]++;
     seen[0][t] = rt_source();
-    last_key[t] = key;
-    last_flags[t] = flags;
+    last_key[t] = e->control;
+    last_flags[t] = e->flags;
     tr(T_KEY, (uint32_t)t);
     if (key_mode == 3) {
-        dk_ui_view_desc nd = {0, d_draw, 0, d_closed, (void *)(intptr_t)5};
+        dk_ui_view_desc nd = mk(0, 5, 0, 1);
         opened_handle = pool_open(1, &nd);
         ui_views_close(pool, self_handle);
     }
-    if (flags & DK_UI_KEY_DOWN) {
+    if (e->flags & DK_INPUT_FLAG_DOWN) {
         if (key_mode == 1) {
-            dk_ui_view_desc nd = {0, d_draw, 0, d_closed, (void *)(intptr_t)5};
+            dk_ui_view_desc nd = mk(0, 5, 0, 1);
             opened_handle = pool_open(1, &nd);
         } else if (key_mode == 2) {
             ui_views_close(pool, self_handle);
@@ -230,16 +281,6 @@ static int32_t d_key(void *arg, dk_key key, uint32_t flags)
     }
     sc_run(SC_KEY, t);
     return key_result;
-}
-static int32_t d_input(void *arg, const dk_input_event *e)
-{
-    int t = (int)(intptr_t)arg;
-    inputs[t]++;
-    seen[1][t] = rt_source();
-    last_input[t] = *e;
-    tr(T_INPUT, (uint32_t)t);
-    sc_run(SC_INPUT, t);
-    return input_result;
 }
 static dk_ui_view_desc reopen_desc;
 static void d_closed(void *arg)
@@ -267,7 +308,7 @@ static void sc_run(int kind, int tag)
             break;
         switch (s->op) {
         case OP_OPEN: {
-            dk_ui_view_desc nd = {s->flags, d_draw, d_key, d_closed, (void *)(intptr_t)s->tag};
+            dk_ui_view_desc nd = mk(s->flags, s->tag, 1, 1);
             sc_result(pool_open(s->a, &nd));
             break;
         }
@@ -305,6 +346,10 @@ void vw_reset(void)
     key_result = 0;
     input_result = 0;
     memset(inputs, 0, sizeof inputs);
+    memset(ticks, 0, sizeof ticks);
+    memset(tick_source, 0, sizeof tick_source);
+    ids_next = 0;
+    last_status = 0;
     memset(last_input, 0, sizeof last_input);
     pushes = closes = invalidates = push_fails = poll_fails = poll_starts = 0;
     pushed_overlay = 0;
@@ -340,15 +385,70 @@ void vw_reset(void)
 /* with_key: the desc has a key function; with_closed: a closed function. tag identifies the view in the counters. */
 uintptr_t vw_open(uintptr_t owner, uint32_t flags, int tag, int with_key, int with_closed)
 {
-    dk_ui_view_desc d = {flags, d_draw, with_key ? d_key : 0, with_closed ? d_closed : 0,
-                         (void *)(intptr_t)tag};
+    dk_ui_view_desc d = mk(flags, tag, with_key, with_closed);
     return pool_open(owner, &d);
 }
 uintptr_t vw_open_no_draw(void)
 {
-    dk_ui_view_desc d = {0, 0, 0, 0, 0};
+    dk_ui_view_desc d = mk(0, 0, 0, 0);
+    d.draw = 0;
     return pool_open(1, &d);
 }
+/* The view `tag` with the named identity `id_n` (the same number is the same `id`), of any owner. */
+uintptr_t vw_open_id(uintptr_t owner, uint32_t flags, int tag, int id_n)
+{
+    dk_ui_view_desc d = mk(flags, tag, 1, 1);
+    d.id = id_named(id_n);
+    return pool_open(owner, &d);
+}
+/* As vw_open_id, but a toggle: the handle of the view it opened, 0 when it closed one or was refused. */
+uintptr_t vw_toggle(uintptr_t owner, int tag, int id_n)
+{
+    dk_ui_view_desc d = mk(0, tag, 1, 1);
+    uintptr_t h = 0;
+    d.id = id_named(id_n);
+    last_status = ui_views_toggle(pool, owner, &d, &h);
+    if (h)
+        slot_handle[(h & 0xff) - 1] = h;
+    return h;
+}
+/* The status that the last open or toggle gave (0 when it was accepted). */
+int32_t vw_status(void)
+{
+    return last_status;
+}
+/* A view with no id. */
+uintptr_t vw_open_no_id(void)
+{
+    dk_ui_view_desc d = mk(0, 0, 1, 1);
+    d.id = 0;
+    return pool_open(1, &d);
+}
+/* A view of the tag `tag` with a `tick` every `ms` milliseconds (0: refused). */
+uintptr_t vw_open_tick(uintptr_t owner, int tag, uint32_t ms)
+{
+    dk_ui_view_desc d = mk(0, tag, 1, 1);
+    d.tick = d_tick;
+    d.tick_ms = ms;
+    return pool_open(owner, &d);
+}
+/* A view whose desc says `size` (the size of the desc, plus `delta`) */
+uintptr_t vw_open_size(int delta)
+{
+    dk_ui_view_desc d = mk(0, 0, 1, 1);
+    d.size = (uint32_t)((int)sizeof d + delta);
+    return pool_open(1, &d);
+}
+/* The ticks that view `tag` has had, and the running source of the last one. */
+int vw_ticks(int tag)
+{
+    return ticks[tag];
+}
+uint32_t vw_tick_source(int tag)
+{
+    return tick_source[tag];
+}
+
 uintptr_t vw_open_null(void)
 {
     return pool_open(1, 0);
@@ -356,11 +456,15 @@ uintptr_t vw_open_null(void)
 void vw_set_closed_reopens(int tag, int reopen_with_tag)
 {
     reopen_tag = tag;
-    reopen_desc = (dk_ui_view_desc){0, d_draw, 0, d_closed, (void *)(intptr_t)reopen_with_tag};
+    reopen_desc = mk(0, reopen_with_tag, 0, 1);
 }
 uintptr_t vw_reopened(void)
 {
     return reopened;
+}
+int vw_is_overlay(uint32_t slot)
+{
+    return ui_views_is_overlay(pool, slot);
 }
 void vw_close(uintptr_t h)
 {
@@ -382,12 +486,6 @@ void vw_draw(uint32_t slot)
 int vw_key(uint32_t slot, uint32_t code, uint32_t flags)
 {
     return ui_views_key(pool, slot, code, flags);
-}
-/* the input callback of the view (0 takes it away) and what it answers for a key */
-void vw_set_input(uintptr_t h, int on, int result)
-{
-    input_result = result;
-    ui_views_set_input(pool, h, on ? d_input : 0);
 }
 int vw_encoder(uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse)
 {
@@ -425,9 +523,10 @@ uint32_t vw_receiver(uint32_t code)
 {
     return hk_receiver(code);
 }
-void vw_poll(void)
+/* One UI pass at the reading `now` of a clock of `per_s` units a second. */
+void vw_poll(uint32_t now, uint32_t per_s)
 {
-    ui_views_poll(pool);
+    ui_views_poll(pool, now, per_s);
 }
 void vw_set_key_result(int r)
 {
@@ -636,7 +735,7 @@ void vw_ho_event(uint32_t code, uint32_t flags)
     /* the UI pass: the shortcut's `on` opens the page; the deferred close runs; the firmware sweeps a view that was asked to close */
     if (ho_want_page) {
         ho_want_page = 0;
-        dk_ui_view_desc d = {0, d_draw, d_key, d_closed, (void *)(intptr_t)0};
+        dk_ui_view_desc d = mk(0, 0, 1, 1);
         ho_page = pool_open(1, &d);
         ho_page_open = ho_page != 0;
         self_handle = ho_page; /* the page closes itself on a press */

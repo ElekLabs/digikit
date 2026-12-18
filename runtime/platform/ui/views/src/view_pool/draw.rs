@@ -19,4 +19,12 @@ impl ViewPool {
             view.desc().call_draw(fw, view.owner(), canvas);
         }
     }
+
+    /// Whether the view of `slot` is an overlay, which core/ui does not clear before `draw`. False for a slot that is not in use.
+    pub fn is_overlay(&self, slot: u32) -> bool {
+        SlotIndex::from_number(slot).is_some_and(|slot| {
+            let view = self.slot(slot);
+            !view.is_free() && view.is_overlay()
+        })
+    }
 }

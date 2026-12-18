@@ -22,8 +22,16 @@ extern "C" {
     fn vw_ho_end();
     fn vw_ho_event(code: u32, flags: u32);
     fn vw_ho_state(what: c_int) -> c_int;
-    fn vw_poll();
-    fn vw_set_input(h: usize, on: c_int, result: c_int);
+    fn vw_poll(now: u32, per_s: u32);
+    fn vw_open_id(owner: usize, flags: u32, tag: c_int, id_n: c_int) -> usize;
+    fn vw_toggle(owner: usize, tag: c_int, id_n: c_int) -> usize;
+    fn vw_status() -> i32;
+    fn vw_open_no_id() -> usize;
+    fn vw_open_tick(owner: usize, tag: c_int, ms: u32) -> usize;
+    fn vw_open_size(delta: c_int) -> usize;
+    fn vw_ticks(tag: c_int) -> c_int;
+    fn vw_is_overlay(slot: u32) -> c_int;
+    fn vw_tick_source(tag: c_int) -> u32;
     fn vw_encoder(slot: u32, encoder: u32, delta: i32, coarse: u32) -> c_int;
     fn vw_input(tag: c_int, field: c_int) -> i32;
     fn vw_set_key_result(r: c_int);
@@ -104,6 +112,10 @@ const KEY_PLAY: i32 = 20; // the logical key of NAMED
 const UNNAMED: u32 = 7;
 const FIRMWARE: u32 = 1 << 24; // the receiver `FIRMWARE` of core/input's capture table
 
+/// What the `input` of every view of the harness answers for a key press.
+fn answers(result: c_int) {
+    unsafe { vw_set_key_result(result) };
+}
 fn slot(h: usize) -> u32 {
     ((h & 0xff) - 1) as u32
 }
@@ -353,10 +365,10 @@ const KIND_KEY: i32 = dkrt_sdk::input::INPUT_KEY as i32;
 const KIND_ENCODER: i32 = dkrt_sdk::input::INPUT_ENCODER as i32;
 
 #[test]
-fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
+fn the_input_callback_gets_the_keys_as_events() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 1) };
+    answers(1);
     assert_eq!(
         unsafe { vw_walk(slot(h), NAMED, 1) },
         1,
@@ -371,18 +383,14 @@ fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
         ),
         (1, KIND_KEY, KEY_PLAY, 1)
     );
-    assert_eq!(count(KEYS, 0), 0, "key is not called");
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     assert_eq!(
         unsafe { vw_walk(slot(h), NAMED, 0) },
         1,
         "the release of a taken key goes to its view and is consumed, whatever the callback answers"
     );
     assert_eq!(unsafe { vw_input(0, FLAGS) }, 0, "a release with no bit");
-    // taking the callback away gives the keys back to key
-    unsafe { vw_set_input(h, 0, 0) };
-    unsafe { vw_walk(slot(h), NAMED, 1) };
-    assert_eq!((count(KEYS, 0), unsafe { vw_input(0, CALLS) }), (1, 2));
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 2);
 }
 
 /// The key events of the firmware, the flags of `dk_input_event` and of the module's `input`: a press taken by the view, then each event as the firmware stamps it.
@@ -395,7 +403,7 @@ fn the_firmware_bits_of_a_key_event_reach_input_unchanged() {
     };
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 1) };
+    answers(1);
     let seen = |flags: u32| {
         unsafe { vw_walk(slot(h), NAMED, flags) };
         unsafe { vw_input(0, FLAGS) as u32 }
@@ -430,7 +438,7 @@ fn the_release_made_up_when_the_view_closes_has_no_flag_bit_and_no_tap() {
     let _g = fresh();
     unsafe { vw_set_closed_reopens(0, 1) };
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 1) };
+    answers(1);
     unsafe { vw_walk(slot(h), NAMED, 1) };
     assert_eq!(unsafe { vw_input(0, FLAGS) }, 1);
     unsafe { vw_close(h) };
@@ -447,7 +455,7 @@ fn the_release_made_up_when_the_view_closes_has_no_flag_bit_and_no_tap() {
 fn an_encoder_turn_has_the_func_bit_while_the_func_key_is_down() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     let func = code_of(keys::FUNC);
     let turn = || {
         unsafe { vw_encoder(slot(h), 0, 1, 0) };
@@ -468,7 +476,7 @@ fn an_encoder_turn_has_the_func_bit_while_the_func_key_is_down() {
 fn an_encoder_turn_has_no_flag_bit_without_func_and_an_overlay_gets_no_input() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     unsafe { vw_encoder(slot(h), 8, 1, 0) };
     assert_eq!(
         (
@@ -480,32 +488,17 @@ fn an_encoder_turn_has_no_flag_bit_without_func_and_an_overlay_gets_no_input() {
         "the level encoder is control 8"
     );
     let o = open(1, OVERLAY, 1);
-    unsafe { vw_set_input(o, 1, 1) };
+    answers(1);
     assert_eq!(unsafe { vw_walk(slot(o), NAMED, 0x03) }, 0);
     assert_eq!(unsafe { vw_encoder(slot(o), 0, 1, 0) }, 0);
     assert_eq!(unsafe { vw_input(1, CALLS) }, 0, "an overlay gets nothing");
 }
 
 #[test]
-fn a_view_with_only_input_passes_a_key_it_cannot_name_and_a_view_without_key_uses_input() {
-    let _g = fresh();
-    let h = unsafe { vw_open(1, 0, 0, 0, 0) };
-    unsafe { vw_set_input(h, 1, 0) };
-    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 0);
-    assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
-    assert_eq!(
-        unsafe { vw_walk(slot(h), NAMED, 1) },
-        0,
-        "named: the callback answered 0"
-    );
-    assert_eq!(unsafe { vw_input(0, CALLS) }, 1);
-}
-
-#[test]
 fn an_encoder_turn_reaches_the_input_callback_and_is_used() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     assert_eq!(
         unsafe { vw_encoder(slot(h), 3, -2, 1) },
         1,
@@ -533,7 +526,7 @@ fn a_turn_is_taken_without_an_input_callback_and_passes_for_an_overlay() {
         "no callback: a full-screen view takes every turn"
     );
     let o = open(1, OVERLAY, 1);
-    unsafe { vw_set_input(o, 1, 1) };
+    answers(1);
     assert_eq!(unsafe { vw_encoder(slot(o), 0, 1, 0) }, 0);
     assert_eq!(
         unsafe { vw_input(1, CALLS) },
@@ -545,30 +538,19 @@ fn a_turn_is_taken_without_an_input_callback_and_passes_for_an_overlay() {
 }
 
 #[test]
-fn a_closing_view_takes_a_turn_without_a_call_and_a_stale_handle_sets_nothing() {
+fn a_closing_view_takes_a_turn_without_a_call() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
     unsafe { vw_close(h) };
     assert_eq!(unsafe { vw_encoder(slot(h), 0, 1, 0) }, 1);
     assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
-    unsafe { vw_gone(slot(h)) };
-    let g = open(1, 0, 2);
-    // `h` names the earlier use of the slot: it must not reach the view that has the slot now
-    unsafe { vw_set_input(h, 1, 0) };
-    assert_eq!(
-        unsafe { vw_encoder(slot(g), 0, 1, 0) },
-        1,
-        "g takes the turn with no callback of its own"
-    );
-    assert_eq!(unsafe { vw_input(2, CALLS) }, 0);
 }
 
 #[test]
 fn the_owner_unloading_takes_the_input_callback_with_it() {
     let _g = fresh();
     let h = open(7, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     unsafe { vw_close_owner(7) };
     assert_eq!(
         unsafe { vw_encoder(slot(h), 0, 1, 0) },
@@ -583,10 +565,10 @@ fn poll_asks_for_a_redraw_of_each_open_view_only() {
     let _g = fresh();
     let a = open(1, 0, 0);
     open(1, OVERLAY, 1);
-    unsafe { vw_poll() };
+    unsafe { vw_poll(0, 1500) };
     assert_eq!(count(INVALIDATES, 0), 2);
     unsafe { vw_close(a) };
-    unsafe { vw_poll() };
+    unsafe { vw_poll(0, 1500) };
     assert_eq!(count(INVALIDATES, 0), 3);
 }
 
@@ -668,7 +650,7 @@ fn a_view_that_waits_for_its_push_is_not_drawn_or_polled_and_takes_no_key() {
     unsafe { vw_draw(slot(b)) };
     assert_eq!(count(DRAWS, 5), 0);
     assert_eq!(unsafe { vw_walk(slot(b), NAMED + 1, PRESS) }, 0);
-    unsafe { vw_poll() };
+    unsafe { vw_poll(0, 1500) };
     assert_eq!(count(INVALIDATES, 0), 1, "only the open view is redrawn");
     assert_eq!(unsafe { vw_used() }, 2, "but its slot is taken");
 }
@@ -687,7 +669,7 @@ fn a_view_waiting_for_its_push_takes_neither_a_key_nor_a_turn() {
         "the press queued the push: taken"
     );
     let b = unsafe { vw_opened() };
-    unsafe { vw_set_input(b, 1, 1) };
+    answers(1);
     assert_eq!(unsafe { vw_walk(slot(b), NAMED + 1, PRESS) }, 0, "key");
     assert_eq!(unsafe { vw_encoder(slot(b), 0, 1, 0) }, 0, "turn");
     assert_eq!(unsafe { vw_input(1, CALLS) }, 0, "no callback ran");
@@ -844,7 +826,6 @@ fn the_pool_logs_when_a_view_is_pushed_and_when_it_leaves_the_stack() {
 }
 
 // ---- the key capture seams (docs/plans/shortcuts.md 8.5, 8.5a, 8.10 tests 2 and 5) ----
-const SYNTHETIC: u32 = dkrt_sdk::input::UI_KEY_SYNTHETIC;
 const KC_ORPHAN: c_int = 2; // the order of `Counters` (core/input keys/src/counters.rs)
 const ROUTED: u32 = 3 << 24;
 const ORPHAN: u32 = 4 << 24;
@@ -911,7 +892,11 @@ fn a_closing_view_gets_the_synthetic_up_before_its_slot_is_free_and_closed_after
     // the firmware removes the view with the key still down
     unsafe { vw_gone(slot(h)) };
     assert_eq!(count(KEYS, 0), 2, "the press and the synthetic release");
-    assert_eq!(unsafe { vw_last_flags(0) }, SYNTHETIC);
+    assert_eq!(
+        unsafe { vw_last_flags(0) },
+        0,
+        "a made-up release has no bit: it is not a tap"
+    );
     assert_eq!(count(LAST_KEY, 0), KEY_PLAY);
     assert_eq!(count(CLOSED, 0), 1);
     assert_eq!(unsafe { vw_receiver(NAMED) }, ORPHAN);
@@ -1066,7 +1051,7 @@ fn a_page_opened_over_a_held_key_hands_the_keys_release_back_to_the_stock_view()
 fn an_input_callback_hears_a_press_it_did_not_use_but_never_its_release() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 0) };
+    answers(0);
     assert_eq!(unsafe { vw_walk(slot(h), NAMED, PRESS) }, 0);
     assert_eq!(
         unsafe { vw_walk(slot(h), NAMED, FLAG_UP) },
@@ -1210,7 +1195,11 @@ fn an_owner_that_unloads_in_the_synthetic_up_of_its_closing_view_still_gets_clos
         "the view was closing already: nothing to close"
     );
     assert_eq!(count(KEYS, 0), 2, "the press and the synthetic up");
-    assert_eq!(unsafe { vw_last_flags(0) }, SYNTHETIC);
+    assert_eq!(
+        unsafe { vw_last_flags(0) },
+        0,
+        "a made-up release has no bit: it is not a tap"
+    );
     assert_eq!(count(CLOSES, 0), 1);
     assert_eq!(
         count(CLOSED, 0),
@@ -1276,7 +1265,7 @@ fn an_owner_that_unloads_in_its_draw_is_drawn_no_more() {
     assert_eq!(trace(), [(T_DRAW, 0), (T_CLOSE, slot(a))]);
     unsafe { vw_draw(slot(a)) };
     assert_eq!(count(DRAWS, 0), 1, "closing: not drawn");
-    unsafe { vw_poll() };
+    unsafe { vw_poll(0, 1500) };
     assert_eq!(count(INVALIDATES, 0), 1, "only b is asked to redraw");
     unsafe { vw_gone(slot(a)) };
     assert_eq!((count(CLOSED, 0), unsafe { vw_used() }), (0, 1));
@@ -1348,7 +1337,7 @@ fn closed_that_closes_another_view_and_its_own_old_handle() {
 fn an_input_callback_that_closes_its_view_and_opens_another_on_a_turn_does_it_at_once() {
     let _g = fresh();
     let a = open(1, 0, 0);
-    unsafe { vw_set_input(a, 1, 0) };
+    answers(0);
     script(SC_INPUT, 0, &[close_step(a), open_step(1, 3)]);
     clear_trace();
     assert_eq!(unsafe { vw_encoder(slot(a), 2, 1, 0) }, 1);
@@ -1515,8 +1504,8 @@ fn a_slot_that_is_gone_while_its_push_runs_ends_up_open_without_callbacks() {
 #[test]
 fn a_slot_number_at_the_edge_of_the_pool_or_beyond_it_is_ignored() {
     let _g = fresh();
-    let h = open(1, 0, 0);
-    unsafe { vw_set_input(h, 1, 1) };
+    open(1, 0, 0);
+    answers(1);
     for s in [VIEWS as u32, u32::MAX] {
         unsafe {
             vw_draw(s);
@@ -1585,16 +1574,191 @@ fn the_count_of_a_slot_wraps_from_0xffff_to_1_and_never_gives_0() {
     assert_eq!(unsafe { vw_used() }, 1);
 }
 
+/// A view is its owner's `id`: the same owner opening the same `id` again gets the open view, and nothing else is pushed.
+#[test]
+fn opening_the_id_of_an_open_view_gives_that_view() {
+    let _g = fresh();
+    let h = unsafe { vw_open_id(1, 0, 0, 1) };
+    assert_ne!(h, 0);
+    assert_eq!(unsafe { vw_open_id(1, 0, 0, 1) }, h);
+    assert_eq!(unsafe { vw_status() }, 0);
+    assert_eq!(count(PUSHES, 0), 1, "the second open pushed nothing");
+    assert_eq!(unsafe { vw_used() }, 1);
+    // and it stays one view when the first push was waiting for a key release (a press that opened it)
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    assert_ne!(
+        unsafe { vw_open_id(1, 0, 0, 1) },
+        0,
+        "the id is free again after the close"
+    );
+}
+
+#[test]
+fn another_owner_or_another_id_gets_its_own_view() {
+    let _g = fresh();
+    let a = unsafe { vw_open_id(1, 0, 0, 1) };
+    let other_owner = unsafe { vw_open_id(2, 0, 1, 1) };
+    let other_id = unsafe { vw_open_id(1, 0, 2, 2) };
+    assert!(a != other_owner && a != other_id && other_owner != other_id);
+    assert_eq!(unsafe { vw_used() }, 3);
+}
+
+#[test]
+fn a_closing_view_does_not_count_as_the_open_one() {
+    let _g = fresh();
+    let h = unsafe { vw_open_id(1, 0, 0, 1) };
+    unsafe { vw_close(h) };
+    let again = unsafe { vw_open_id(1, 0, 1, 1) };
+    assert!(
+        again != 0 && again != h,
+        "a new view while the old one is still on the stack"
+    );
+    assert_eq!(unsafe { vw_used() }, 2);
+}
+
+#[test]
+fn a_view_with_no_id_is_refused_and_a_full_pool_says_busy() {
+    let _g = fresh();
+    assert_eq!(unsafe { vw_open_no_id() }, 0);
+    assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
+    assert_eq!(unsafe { vw_used() }, 0);
+    for id in 0..VIEWS as c_int {
+        assert_ne!(unsafe { vw_open_id(1, 0, 0, id) }, 0);
+    }
+    assert_eq!(unsafe { vw_open_id(1, 0, 0, 20) }, 0);
+    assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_BUSY);
+}
+
+#[test]
+fn a_toggle_closes_the_open_view_and_opens_a_closed_one() {
+    let _g = fresh();
+    let h = unsafe { vw_toggle(1, 0, 1) };
+    assert_ne!(h, 0, "it opened");
+    assert_eq!(unsafe { vw_toggle(1, 0, 1) }, 0, "it closed");
+    assert_eq!((count(CLOSES, 0), unsafe { vw_status() }), (1, 0));
+    unsafe { vw_gone(slot(h)) };
+    assert_ne!(
+        unsafe { vw_toggle(1, 0, 1) },
+        0,
+        "it opens again once the firmware removed the view"
+    );
+    assert_ne!(
+        unsafe { vw_toggle(2, 0, 1) },
+        0,
+        "another owner's view of that id is its own"
+    );
+    assert_eq!(unsafe { vw_used() }, 2);
+}
+
+/// The page's own timer: it runs while the view is open, as its owner, one period apart, on the pass clock (which may wrap).
+#[test]
+fn a_page_timer_runs_while_the_view_is_open_as_its_owner() {
+    let _g = fresh();
+    let h = unsafe { vw_open_tick(3, 0, 100) };
+    assert_ne!(h, 0);
+    unsafe { rt_set_source(9) };
+    unsafe { vw_poll(5000, 1000) }; // the first pass starts the period
+    unsafe { vw_poll(5099, 1000) };
+    assert_eq!(unsafe { vw_ticks(0) }, 0, "a period is not over");
+    unsafe { vw_poll(5100, 1000) };
+    assert_eq!(unsafe { vw_ticks(0) }, 1);
+    assert_eq!(unsafe { vw_tick_source(0) }, 3, "as the owner");
+    assert_eq!(unsafe { rt_source() }, 9, "and the earlier source is back");
+    unsafe { vw_poll(5150, 1000) };
+    unsafe { vw_poll(5200, 1000) };
+    assert_eq!(unsafe { vw_ticks(0) }, 2);
+    // a period of 100 ms on a clock of 1500 a second is 150 units
+    unsafe { vw_poll(5200 + 149, 1500) };
+    assert_eq!(unsafe { vw_ticks(0) }, 2);
+    unsafe { vw_poll(5200 + 150, 1500) };
+    assert_eq!(unsafe { vw_ticks(0) }, 3);
+}
+
+#[test]
+fn a_page_timer_follows_a_clock_that_wraps() {
+    let _g = fresh();
+    unsafe { vw_open_tick(1, 0, 100) };
+    unsafe { vw_poll(u32::MAX - 49, 1000) };
+    unsafe { vw_poll(49, 1000) }; // 99 units later
+    assert_eq!(unsafe { vw_ticks(0) }, 0);
+    unsafe { vw_poll(50, 1000) };
+    assert_eq!(unsafe { vw_ticks(0) }, 1);
+}
+
+#[test]
+fn a_page_timer_stops_when_the_view_closes_or_its_owner_unloads() {
+    let _g = fresh();
+    let closing = unsafe { vw_open_tick(1, 0, 10) };
+    let unloaded = unsafe { vw_open_tick(2, 1, 10) };
+    unsafe { vw_poll(0, 1000) };
+    unsafe { vw_poll(10, 1000) };
+    assert_eq!((unsafe { vw_ticks(0) }, unsafe { vw_ticks(1) }), (1, 1));
+    unsafe { vw_close(closing) };
+    unsafe { vw_close_owner(2) };
+    unsafe { vw_poll(20, 1000) };
+    unsafe { vw_poll(30, 1000) };
+    assert_eq!(
+        (unsafe { vw_ticks(0) }, unsafe { vw_ticks(1) }),
+        (1, 1),
+        "neither a closing view nor a view of an unloaded module is ticked"
+    );
+    unsafe { vw_gone(slot(closing)) };
+    unsafe { vw_gone(slot(unloaded)) };
+    unsafe { vw_poll(40, 1000) };
+    assert_eq!((unsafe { vw_ticks(0) }, unsafe { vw_ticks(1) }), (1, 1));
+}
+
+/// core/ui clears the canvas of a full-screen page before `draw` and leaves an overlay's alone: the pool says which a slot is.
+#[test]
+fn only_a_full_screen_view_is_cleared_before_draw() {
+    let _g = fresh();
+    let full = open(1, 0, 0);
+    let overlay = open(1, OVERLAY, 1);
+    assert_eq!(
+        unsafe { (vw_is_overlay(slot(full)), vw_is_overlay(slot(overlay))) },
+        (0, 1)
+    );
+    assert_eq!(unsafe { vw_is_overlay(3) }, 0, "a slot that is not in use");
+}
+
+#[test]
+fn a_tick_with_no_period_is_refused() {
+    let _g = fresh();
+    assert_eq!(unsafe { vw_open_tick(1, 0, 0) }, 0);
+    assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
+    assert_eq!(unsafe { vw_used() }, 0);
+}
+
+#[test]
+fn a_size_other_than_the_one_the_runtime_knows_is_refused() {
+    let _g = fresh();
+    assert_eq!(unsafe { vw_open_size(-4) }, 0, "smaller than version 1");
+    assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
+    assert_eq!(
+        unsafe { vw_open_size(8) },
+        0,
+        "larger than this runtime knows"
+    );
+    assert_eq!(unsafe { vw_status() }, dkrt_sdk::E_CONTRACT);
+    assert_eq!(unsafe { vw_used() }, 0);
+    assert_ne!(unsafe { vw_open_size(0) }, 0, "the size of the desc");
+}
+
 #[test]
 fn a_pool_before_init_is_not_ready_and_every_verb_does_nothing() {
-    use dkrt_ui_views::{InputFn, ViewDesc, ViewPool};
+    use dkrt_ui_views::{ViewDesc, ViewPool};
     use std::ffi::c_void;
     extern "C" {
         fn ui_views_ready(p: *const c_void) -> i32;
-        fn ui_views_open(p: *const c_void, owner: usize, desc: *const ViewDesc) -> usize;
+        fn ui_views_open(
+            p: *const c_void,
+            owner: usize,
+            desc: *const ViewDesc,
+            handle: *mut usize,
+        ) -> i32;
         fn ui_views_close(p: *const c_void, handle: usize);
         fn ui_views_close_owner(p: *const c_void, owner: usize) -> u32;
-        fn ui_views_set_input(p: *const c_void, handle: usize, input: Option<InputFn>);
         fn ui_views_draw(p: *const c_void, slot: u32, canvas: *const c_void);
         fn ui_views_key(p: *const c_void, slot: u32, code: u32, flags: u32) -> i32;
         fn ui_views_route(p: *const c_void, cookie: u32, code: u32, flags: u32) -> i32;
@@ -1606,23 +1770,24 @@ fn a_pool_before_init_is_not_ready_and_every_verb_does_nothing() {
             coarse: u32,
         ) -> i32;
         fn ui_views_gone(p: *const c_void, slot: u32);
-        fn ui_views_poll(p: *const c_void);
+        fn ui_views_poll(p: *const c_void, now: u32, per_s: u32);
         fn ui_views_used(p: *const c_void) -> u32;
     }
     let pool = ViewPool::new();
     let p: *const c_void = std::ptr::from_ref(&pool).cast();
     unsafe {
         assert_eq!(ui_views_ready(p), 0);
-        assert_eq!(ui_views_open(p, 1, &ViewDesc::EMPTY), 0);
+        let mut handle = 7;
+        assert_ne!(ui_views_open(p, 1, &ViewDesc::EMPTY, &mut handle), 0);
+        assert_eq!(handle, 0);
         ui_views_close(p, 1);
         assert_eq!(ui_views_close_owner(p, 1), 0);
-        ui_views_set_input(p, 1, None);
         ui_views_draw(p, 0, std::ptr::null());
         assert_eq!(ui_views_key(p, 0, NAMED, PRESS), 0);
         assert_eq!(ui_views_route(p, 0, NAMED, FLAG_UP), 1);
         assert_eq!(ui_views_encoder(p, 0, 0, 1, 0), 0);
         ui_views_gone(p, 0);
-        ui_views_poll(p);
+        ui_views_poll(p, 0, 1500);
         assert_eq!(ui_views_used(p), 0);
     }
 }
@@ -2134,13 +2299,10 @@ fn every_callback_of_a_view_runs_as_its_owner_and_the_earlier_source_is_back() {
     assert_eq!(unsafe { vw_seen(DRAW, 0) }, 3, "draw");
     assert_eq!(unsafe { rt_source() }, 9);
     unsafe { vw_walk(slot(h), NAMED, 1) };
-    assert_eq!(unsafe { vw_seen(KEY, 0) }, 3, "key");
-    assert_eq!(unsafe { rt_source() }, 9);
-    unsafe { vw_set_input(h, 1, 0) };
-    unsafe { vw_walk(slot(h), NAMED, 1) };
-    assert_eq!(unsafe { vw_seen(INPUT, 0) }, 3, "input, of a key");
+    assert_eq!(unsafe { vw_seen(KEY, 0) }, 3, "input, of a key");
     assert_eq!(unsafe { rt_source() }, 9);
     unsafe { vw_encoder(slot(h), 0, 1, 0) };
+    assert_eq!(unsafe { vw_seen(INPUT, 0) }, 3, "input, of a turn");
     assert_eq!(
         unsafe { vw_input(0, KIND) },
         KIND_ENCODER,

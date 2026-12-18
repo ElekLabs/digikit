@@ -7,7 +7,7 @@
  * text boxes of the story, because the device draws text with the firmware font and the golden with ours: the device test compares the pixels outside those boxes.
  *
  * Keys: RIGHT and DOWN go to the next story, LEFT and UP to the previous one (they wrap), NO closes the view. An encoder turn steps the stories too
- * (clockwise forward), through `dk_ui_view_set_input`. SETTINGS has the row STORIES that opens it.
+ * (clockwise forward), through the `input` of its desc. SETTINGS has the row STORIES that opens it.
  *
  *   0x0f  no body: report; reply, big-endian words: 0 index of the story shown, 4 story count, 8 draws of the view, 12 1 while the view is open,
  *         16 the box count of the story shown, or 0xffffffff while its boxes are not recorded yet; 20 the name of the story (32 bytes, NUL padded);
@@ -96,7 +96,6 @@ static void draw(void *arg, const dk_canvas *c)
     dk_sub_canvas page = screen ? dk_canvas_sub(c, 0, 0, (int32_t)c->width, (int32_t)c->height)
                                 : dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
     dk_recorder rec = dk_recorder_make(&page.canvas, note, 0);
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     recording = index;
     if (boxes_for != index)
         box_count = 0;
@@ -137,8 +136,6 @@ static int32_t key(dk_key k, uint32_t pressed)
         step(1);
     else if (k == DK_KEY_LEFT || k == DK_KEY_UP)
         step(-1);
-    else if (k == DK_KEY_NO)
-        dk_ui_view_close(view);
     else
         return 0;
     return 1;
@@ -162,16 +159,16 @@ static void closed(void *arg)
     view = 0;
 }
 
-static const dk_ui_view_desc desc = {
-    .flags = 0, .draw = draw, .key = 0, .closed = closed, .arg = 0};
+static const dk_ui_view_desc desc = {.size = sizeof(dk_ui_view_desc),
+                                     .id = "stories",
+                                     .draw = draw,
+                                     .input = input,
+                                     .closed = closed};
 
 static void open_view(void *arg)
 {
     (void)arg;
-    if (!view)
-        view = dk_ui_view_open(ui, &desc);
-    if (view)
-        dk_ui_view_set_input(view, input);
+    view = dk_ui_view_open(ui, &desc);
 }
 
 static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t len, void *reply)

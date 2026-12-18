@@ -25,7 +25,7 @@ import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
  * - the full-screen view is a new top view of the stack (its vptr is not the one below), draws on every frame and gets the keys; YES opens the stock NameView (another top view);
  *   YES on it calls `done` with the text, NO calls nothing; NO closes the view and `closed` runs;
  * - the overlay is a new top view and goes away on the module's request;
- * - the view takes keys AND encoder turns through one `input` callback (`dk_ui_view_set_input`): the firmware's key and encoder offers reach it as `dk_input_event`s (the contract of
+ * - the view takes keys AND encoder turns through one `input` callback of the desc: the firmware's key and encoder offers reach it as `dk_input_event`s (the contract of
  *   `runtime/platform/ui/src/module_views.c`: the copied EncoderHandler vtable at View + 4 and the EncoderEvent offsets; `docs/findings/71-ui-components-1-17.md` "Encoder input of a module view");
  * - an unload with the view open takes it off the stack (the stack is what it was before the view) and removes the rows (the item count is what it was before the module), without a fault;
  * - the stock list is built again after a row is added or removed after its first build, without a project change: after the unload the open SETTINGS list and a list opened later have the stock rows only,

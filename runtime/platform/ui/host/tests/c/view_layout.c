@@ -10,15 +10,23 @@ size_t lay_desc(int field)
     case 0:
         return sizeof(dk_ui_view_desc);
     case 1:
-        return offsetof(dk_ui_view_desc, flags);
+        return offsetof(dk_ui_view_desc, size);
     case 2:
-        return offsetof(dk_ui_view_desc, draw);
+        return offsetof(dk_ui_view_desc, id);
     case 3:
-        return offsetof(dk_ui_view_desc, key);
+        return offsetof(dk_ui_view_desc, flags);
     case 4:
+        return offsetof(dk_ui_view_desc, draw);
+    case 5:
+        return offsetof(dk_ui_view_desc, input);
+    case 6:
         return offsetof(dk_ui_view_desc, closed);
-    default:
+    case 7:
         return offsetof(dk_ui_view_desc, arg);
+    case 8:
+        return offsetof(dk_ui_view_desc, tick);
+    default:
+        return offsetof(dk_ui_view_desc, tick_ms);
     }
 }
 

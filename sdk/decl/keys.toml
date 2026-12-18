@@ -34,8 +34,8 @@ consts = [
     { name = "DK_INPUT_FLAG_HOLD", value = 32, doc = "Key flags, bit 5: set on the 6th repeat (533 ms after the press)." },
     { name = "DK_INPUT_FLAG_LONG_HOLD", value = 64, doc = "Key flags, bit 6: set on the 22nd repeat (1.6 s after the press); replaces HOLD, never both." },
     { name = "DK_INPUT_ENCODER_LEVEL", value = 8, doc = "The `control` of a turn of the level encoder: the firmware's encoder 9 counted from 1, passed as its id minus 1 (A to H are 0 to 7)." },
-    { name = "DK_UI_KEY_DOWN", value = 1, doc = "The press bit of the `flags` of the `key` callback of a view (<dk/platform/ui.h>): the firmware's own bit 0, set for a press, clear for a release." },
-    { name = "DK_UI_KEY_SYNTHETIC", value = 2147483648, doc = "The reserved bit of the `flags` of the `key` callback: a release the system made up because the view closed with the key down." },
+    { name = "DK_UI_KEY_DOWN", value = 1, doc = "The press bit of the key flags inside core/ui (the module's `input` gets DK_INPUT_FLAG_DOWN): the firmware's own bit 0, set for a press, clear for a release." },
+    { name = "DK_UI_KEY_SYNTHETIC", value = 2147483648, doc = "The reserved bit of the key flags inside core/ui: a release the system made up because the view closed with the key down (the module's `input` gets it with no flag bit)." },
     { name = "DK_UI_VIEW_OVERLAY", value = 1, doc = "Flag of `dk_ui_view_desc.flags`: the view is drawn over the stock screen and every key goes on to the stock views." },
     { name = "DK_UI_VIEWS", value = 4, doc = "The views the pool of core/ui holds in the image, shared by all modules." },
 ]

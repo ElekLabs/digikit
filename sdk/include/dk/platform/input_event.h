@@ -1,4 +1,4 @@
-/* <dk/platform/input_event.h>: the one input event of a module screen. A tool view (`dk_ui_view_set_input`, <dk/platform/ui.h>) and a machine
+/* <dk/platform/input_event.h>: the one input event of a module screen. A tool view (the `input` of its `dk_ui_view_desc`, <dk/platform/ui.h>) and a machine
    canvas page (`dk_machine_page_set_canvas`, <dk/page/page.h>) both receive a `dk_input_event`; the type has nothing of either in it. Hand-written
    (sdk/decl declares calls and handles, not structs).
 
@@ -10,8 +10,7 @@
      number of encoder counts (the count the firmware event carries; the encoders are endless, so a count is the unit of finding 201, and the digikit feels take one count as one detent step) and `coarse` is 1 while the encoder is pushed in (the firmware's coarse turn). `flags` is DK_INPUT_FLAG_FUNC while FUNC is held and no other bit, on every
      page: the firmware's encoder event (id, count and the pushed byte) has no flags, so the pool and the machines service ask core/input's key capture.
    `flags` of a key are the bits the firmware puts in its key event (finding 202 section 1), the same on every device, passed on as they are: nothing is
-   timed here. Every other bit is cleared. A release that the system makes up because the view closed with the key down (DK_UI_KEY_SYNTHETIC of the
-   `key` callback) has no bit at all: it is not a tap.
+   timed here. Every other bit is cleared. A release that the system makes up because the view closed with the key down (core/input's synthetic up) has no bit at all: it is not a tap.
    The owner's own state (the track, the parameter values of a page) is not in the event: it comes next to it (`dk_page_state`).
    There is no version or size field: the owner of a surface adds a field only with a new floor of the call that hands the event out. The event is
    valid only during the callback. Callbacks run in the UI task. */
@@ -20,8 +19,7 @@
 #include <stdint.h>
 
 /* The kinds (DK_INPUT_KEY, DK_INPUT_ENCODER), the flag bits of `dk_input_event.flags` of a key (DK_INPUT_FLAG_*) and the control of the level encoder
-   (DK_INPUT_ENCODER_LEVEL) are declared in sdk/decl and generated into <dk/input/gen/input_consts.h>. The flag bits are also the `flags` of the `key(arg, key, flags)`
-   callback of <dk/platform/ui.h> (which may carry other bits and DK_UI_KEY_SYNTHETIC: test only these). */
+   (DK_INPUT_ENCODER_LEVEL) are declared in sdk/decl and generated into <dk/input/gen/input_consts.h>. */
 #include <dk/input/gen/input_consts.h>
 
 typedef struct dk_input_event dk_input_event; /* also declared by <dk/shared/imports.h> */

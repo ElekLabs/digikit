@@ -17,7 +17,7 @@
 static ui_ticks g_ticks;
 static uint32_t g_passes;
 
-static uint32_t tick_clock(uint32_t *per_s)
+uint32_t ui_tick_clock(uint32_t *per_s)
 {
     uint32_t now = dkrt_blocks();
     if (now) {
@@ -30,7 +30,7 @@ static uint32_t tick_clock(uint32_t *per_s)
 
 int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
 {
-    uint32_t per_s, now = tick_clock(&per_s);
+    uint32_t per_s, now = ui_tick_clock(&per_s);
     int r = ui_ticks_set(&g_ticks, owner_of(ui), fn, arg, period_ms, now);
     if (r == 0 && ui_ticks_active(&g_ticks) && ui_poll_start() != 0) {
         ui_ticks_set(&g_ticks, 0, fn, arg, 0, now);
@@ -41,9 +41,8 @@ int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
     return r;
 }
 
-uint32_t ui_tick_run(void)
+uint32_t ui_tick_run(uint32_t now, uint32_t per_s)
 {
-    uint32_t per_s, now = tick_clock(&per_s);
     return ui_ticks_run(&g_ticks, now, per_s);
 }
 

@@ -75,6 +75,10 @@ void cv_fill(int x0, int y0, int x1, int y1, int c)
 {
     canvas.canvas.fill_rect(&canvas.canvas, x0, y0, x1, y1, c);
 }
+void cv_clear(void)
+{
+    ui_canvas_clear(&canvas);
+}
 void cv_invert(int x0, int y0, int x1, int y1)
 {
     canvas.canvas.invert_rect(&canvas.canvas, x0, y0, x1, y1);

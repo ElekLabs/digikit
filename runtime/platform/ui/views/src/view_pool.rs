@@ -13,7 +13,7 @@ mod key;
 mod open;
 mod poll;
 mod route;
-mod set_input;
+mod toggle;
 
 use crate::key_defer::KeyDefer;
 use crate::slot_index::SlotIndex;

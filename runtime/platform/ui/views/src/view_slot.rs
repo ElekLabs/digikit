@@ -1,6 +1,6 @@
 //! One slot of the pool: the state of one module view.
 
-use crate::view_desc::{InputFn, ViewDesc};
+use crate::view_desc::ViewDesc;
 use core::cell::Cell;
 
 /// The life of a slot: FREE, then OPENING (a key callback opened it: the push waits for the key release), OPEN (the firmware view is on the stack), CLOSING (a close was asked, the firmware has not removed the view yet), then FREE.
@@ -23,8 +23,8 @@ pub(crate) struct ViewSlot {
     fw_view: Cell<u32>,
     /// A copy of the module's desc.
     desc: Cell<ViewDesc>,
-    /// The input callback of `dk_ui_view_set_input`: keys and encoder turns; none until set.
-    input: Cell<Option<InputFn>>,
+    /// The clock reading of the last run of the page's `tick`, or of the first poll after the view opened; none before that.
+    tick_last: Cell<Option<u32>>,
 }
 
 impl ViewSlot {
@@ -35,7 +35,7 @@ impl ViewSlot {
             owner: Cell::new(0),
             fw_view: Cell::new(0),
             desc: Cell::new(ViewDesc::EMPTY),
-            input: Cell::new(None),
+            tick_last: Cell::new(None),
         }
     }
 
@@ -81,27 +81,27 @@ impl ViewSlot {
         self.desc.get().flags()
     }
 
-    pub(crate) fn has_draw(&self) -> bool {
-        self.desc.get().has_draw()
-    }
-
-    /// Whether a key can reach the module: an input callback or a `key` of the desc.
+    /// Whether a key can reach the module: the desc has an `input`.
     pub(crate) fn is_callable(&self) -> bool {
-        self.input.get().is_some() || self.desc.get().has_key()
+        self.desc.get().has_input()
     }
 
-    pub(crate) fn input(&self) -> Option<InputFn> {
-        self.input.get()
+    pub(crate) fn tick_last(&self) -> Option<u32> {
+        self.tick_last.get()
     }
 
-    /// The slot is taken for `owner` with a copy of `desc`: OPENING, a new count (1 after the count wraps), no input callback.
+    pub(crate) fn set_tick_last(&self, now: u32) {
+        self.tick_last.set(Some(now));
+    }
+
+    /// The slot is taken for `owner` with a copy of `desc`: OPENING, a new count (1 after the count wraps), the timer not started.
     pub(crate) fn take(&self, owner: usize, desc: ViewDesc) {
         self.state.set(SlotState::Opening);
         let next = self.count.get().wrapping_add(1);
         self.count.set(if next == 0 { 1 } else { next });
         self.owner.set(owner);
         self.desc.set(desc);
-        self.input.set(None);
+        self.tick_last.set(None);
     }
 
     pub(crate) fn set_state(&self, state: SlotState) {
@@ -112,14 +112,9 @@ impl ViewSlot {
         self.fw_view.set(view);
     }
 
-    pub(crate) fn set_input(&self, input: Option<InputFn>) {
-        self.input.set(input);
-    }
-
     /// Nothing of the desc is called any more; the flags stay.
     pub(crate) fn drop_callbacks(&self) {
         self.desc.set(self.desc.get().without_callbacks());
-        self.input.set(None);
     }
 
     /// The slot is free again after a push that did not happen or did not succeed: the owner stays as it was.
@@ -145,7 +140,7 @@ impl ViewSlot {
 
     fn clear_desc(&self) {
         self.desc.set(ViewDesc::EMPTY);
-        self.input.set(None);
+        self.tick_last.set(None);
     }
 }
 
