@@ -8,6 +8,8 @@ import type { Device } from '../firmware-inputs.ts';
 import { Session } from '../device/session.ts';
 import { patchkit } from '../rig/patchkit-exec.ts';
 import { fileLogMemory, saveFullLog } from '@digi/workbench-core/node/log-check-files.ts';
+import { DEBUG_MODULE } from '@digi/dk-session';
+import { moduleArtifact } from '../rig/module-artifact.ts';
 import { buildDevCard } from './card.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { safeBootAction } from './safe-boot.ts';
@@ -40,6 +42,10 @@ export async function attachDevEmu(runDir: string, device: Device, dsp: DspMode)
 export function realIo(): DevIo {
   return {
     manifest: (id) => readManifest(id),
+    prebuilt(id, device) {
+      if (id !== DEBUG_MODULE) return undefined;
+      return moduleArtifact(device, id);
+    },
     // dk:dev reads the sets directly: no Nx task declares them here, so the guard of rig/declared-patch-sets.ts does not apply
     patchSets: (device) => registry().get(device).patchSets,
     closure: (roots) => closureOf(roots),
