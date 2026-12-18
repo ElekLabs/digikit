@@ -409,7 +409,7 @@ export const HERMETIC = {
   dkports: [],
   dkprof: [],
   dkheader: [],
-  dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml'],
+  dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml', '{workspaceRoot}/sdk/proto/**/*.proto'], // build.rs embeds both
   dkchain: ['{workspaceRoot}/devices/*.toml'],
   dksharc: [],
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
