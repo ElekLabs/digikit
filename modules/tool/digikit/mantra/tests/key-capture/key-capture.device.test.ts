@@ -56,6 +56,12 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     const released = await stack();
     expect(released[0], 'the page is still the top view').toBe(open[0]);
     expect(released.slice(1), 'under the page the stack is as before the script').toEqual(before);
+    // NO acts once the module has seen every key up: the capture table (the words the module keeps for held keys) is empty
+    const keysDown = async () => {
+      const table = Buffer.from(await read(await word(info + 4 * W_CAPTURE), 4 * (await word(info + 4 * W_CAPTURE_LEN))));
+      return Array.from({ length: table.length / 4 }, (_, i) => table.readUInt32BE(i * 4)).filter((w) => w !== 0).length;
+    };
+    await rt.ui.wait({ state: keysDown, done: (n: number) => n === 0, what: 'every key is up in the capture table', withinMs: 10_000 });
     await rt.ui.tap('NO', { until: { stack: (now) => same(before)(now.map((v) => v.view)), withinMs: 10_000, what: 'NO closed the page' } });
     await rt.ui.tap('PLAY', { until: DRAINED });
     expect(await stack(), 'PLAY opened no dialog: no key is held for the firmware').toEqual(before);

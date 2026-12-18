@@ -44,8 +44,7 @@ export async function waitPagePopupClosed(rt: Rt, keyAt: number): Promise<void> 
  * Choose the original device list hint or a numeric override without asserting selected-track identity.
  * The BASIC chain uses selectSine for DT2 type readback; gain/deselect retains its audible-input contract.
  *
- * The SRC key with FUNC opens the machine chooser (the `machine_list` view); each cursor key ends when the chooser's cursor row (`[ui.machine_chooser]`) has moved the way the key goes, the first YES
- * when the chooser shows its confirm bar (or has closed), the second YES when the chooser is no longer the top view. `ups` above 0 first moves the cursor to the top of the list, so the
+ * The SRC key with FUNC opens the machine chooser (the `machine_list` view); each cursor key ends when the chooser's cursor row (`[ui.machine_chooser]`) has moved the way the key goes, the first YES on its delivery (the keys are one queue), the second YES when the chooser is no longer the top view. `ups` above 0 first moves the cursor to the top of the list, so the
  * `hint` presses of DOWN start there; with none they start where the chooser opened.
  */
 export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<void> {
@@ -57,7 +56,6 @@ export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<voi
   await rt.ui.tap('SRC', { until: { view: 'machine_list' }, held: 'FUNC' });
   const view = (await rt.ui.stack())[0]!.view;
   const cursor = () => word(rt.session, view + chooser.cursorOff);
-  const confirming = async () => (await word(rt.session, view + chooser.confirmOff)) !== 0;
   const closed = async () => (await rt.ui.stack())[0]?.view !== view;
   const press = async (key: 'UP' | 'DOWN') => {
     const was = await cursor();
@@ -72,14 +70,7 @@ export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<voi
   };
   if (ups > 0) while ((await cursor()) > 0) await press('UP');
   for (let i = 0; i < hint; i++) await press('DOWN');
-  await rt.ui.tap('YES', {
-    until: {
-      state: async () => (await closed()) || (await confirming()),
-      done: Boolean,
-      what: 'the chooser shows its confirm bar',
-      withinMs: 5000,
-    },
-  });
-  if (!(await closed()))
-    await rt.ui.tap('YES', { until: { state: closed, done: Boolean, what: 'the chooser closes', withinMs: 5000 } });
+  // the first YES takes the row (the confirm bar) and the second closes the list; the keys are one queue, so the first is handled before the second: its end is the delivery, the second's is the list leaving the stack
+  await rt.ui.tap('YES', { until: { drained: true } });
+  await rt.ui.tap('YES', { until: { state: closed, done: Boolean, what: 'the chooser closes', withinMs: 5000 } });
 }

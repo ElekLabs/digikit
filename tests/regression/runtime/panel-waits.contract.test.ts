@@ -55,21 +55,20 @@ test('a loaded host that moved the emulator less than 100 ms between two equal r
   expect(reads).toEqual([0, 30, 60, 90, 120, 150]);
 });
 
-/** A machine chooser the keys move: the view object at `VIEW`, its cursor and confirm words where the device file says, a list that opens on row `open` and skips no row. */
+/** A machine chooser the keys move: the view object at `VIEW`, its cursor word where the device file says, a list that opens on row `open` and skips no row. */
 const VIEW = 0x1000;
 const MAIN = 0x2000;
 const panel = (device: Device, open = 0) => {
   const facts = machineChooserFacts(device)!;
   const events: string[] = [];
   let cursor = open;
-  let confirm = 0;
   let shown = true;
+  let armed = false;
   const rt = {
     session: {
       options: { device },
       client: {
-        memPeek: async (at: number) =>
-          at === VIEW + facts.cursorOff ? cursor : at === VIEW + facts.confirmOff ? confirm : 0,
+        memPeek: async (at: number) => (at === VIEW + facts.cursorOff ? cursor : 0),
       },
     },
     ui: {
@@ -79,7 +78,7 @@ const panel = (device: Device, open = 0) => {
         if (key === 'DOWN') cursor++;
         else if (key === 'UP') cursor = Math.max(0, cursor - 1);
         else if (key === 'YES') {
-          if (cursor !== open && confirm === 0) confirm = 1;
+          if (!armed) armed = true;
           else shown = false;
         }
       },

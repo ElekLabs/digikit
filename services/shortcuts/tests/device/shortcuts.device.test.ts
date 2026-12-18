@@ -68,7 +68,8 @@ cardRigs('shortcuts: the key hook', { dsp: 'zero', symbols: CARD_SYMBOLS, initia
     expect(await top(), 'YES did not reach SETTINGS: no submenu opened').toEqual(settings);
 
     // YES alone is not bound: it reaches SETTINGS, which opens a submenu (another top view), and the service calls nothing
-    await rt.ui.tap('YES', { until: { stack: (now) => now[0]?.view !== settings!.view, what: 'YES alone opened the submenu' } });
+    // the first row of SETTINGS is PROJECT: YES alone opens its menu (the class the next NO acts on)
+    await rt.ui.tap('YES', { until: { view: 'project_menu' } });
     await none('YES alone calls nothing');
     await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view === settings!.view, what: 'NO closed the submenu' } });
     await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view === main?.view, what: 'NO left SETTINGS' } });
