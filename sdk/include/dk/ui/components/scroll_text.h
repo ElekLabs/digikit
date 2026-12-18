@@ -4,7 +4,7 @@
    selected row. The state remembers its text (its length and a hash of all of it) and starts again from the start by itself when the text it is given is another: a cursor move needs
    no reset call. It reads the block clock (`dk_time_blocks`, <dk/core/time.h>) itself and keeps the last reading, so a module passes and sees no time; the first advance only starts
    the clock. `dk_scroll_text_draw` is the pure draw: the part of the text that starts at the offset and fits the box (from the start for a text the state was not advanced on). A text that
-   fits the box never moves, and a text of any length reaches its end (the cap of a canvas call is its own: the box shows the characters that fit, at most `DK_SUB_TEXT_MAX`).
+   fits the box never moves, and a text of any length reaches its end. The cap of `DK_SUB_TEXT_MAX` (32) characters is on the visible window (what `dk_scroll_text_draw` and `dk_scroll_text_fit` copy and measure), not on the text.
    The box is the canvas the component is given, at the text's origin; the box's width is the room. Stateless apart from the value the caller holds: no allocation, no static
    state, no macro. A host test or a story shows a text at a chosen moment with `dk_scroll_text_wind`, which gives the next advance time that did not pass. */
 #ifndef DK_UI_COMPONENTS_SCROLL_TEXT_H

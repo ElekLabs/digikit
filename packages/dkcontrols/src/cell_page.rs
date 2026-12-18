@@ -10,6 +10,8 @@ pub const PAGE_KEYS: u8 = 6;
 /// A digikit default: the stock peek display time is **[O]**.
 pub const VALUE_PEEK_MS: u32 = 4000;
 
+/// The motions are per encoder, not per cell: the speed ratchet and the lockout carry across a page change, like the physical encoder they model.
+///
 /// The behaviour of a parameter page of cells (the first user is mantra's knob page). Owns the page of cells shown, one [`KnobMotion`] per encoder and which cell shows
 /// its value. The values, the kinds and the count of the cells are the caller's, read per event from [`Cells`].
 ///

@@ -23,7 +23,7 @@ const SETTLE_CAP: u32 = 64;
 /// A knob at rest has nothing to settle, so its periods start again at the next reading (the first one only starts the clock).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnobMotion {
-    /// The reading the settle periods are counted from, a whole number of periods behind the last one seen. Plain words only: the layout is the same on every 32-bit target.
+    /// The last reading seen, whose grid cell the settle periods are counted from. Plain words only: the layout is the same on every 32-bit target.
     at: u32,
     stamp: u32,
     touch: u32,
@@ -146,25 +146,35 @@ impl KnobMotion {
 
     /// Whether the turning-ended countdown of the last turn still runs at the reading `now`, without settling: the value peek of a cell shows for as long.
     pub fn turning(&self, now: u32) -> bool {
-        self.stamp > now.wrapping_sub(self.at) / SETTLE_BLOCKS
+        self.stamp > Self::boundaries(self.at, now)
     }
 
     /// Run the settle periods between the last reading and `now`: the velocity decays by 2/3 (truncating), the bucket refills by 1 up to 48 and the turning-ended countdown runs
-    /// down, once per whole 100 ms. A knob at rest (nothing decays, refills or counts down) only takes the reading: its periods are counted from it.
+    /// down, once per boundary of the absolute 100 ms grid (a multiple of `SETTLE_BLOCKS`) crossed since the last reading: the one grid of the old shared tick, the same phase for every
+    /// knob, so the count between two readings is what a global tick gave. A knob at rest (nothing decays, refills or counts down) only takes the reading: its periods are counted from it.
     fn settle_to(&mut self, now: u32) {
         if self.stamp == 0 && self.velocity == 0 && self.bucket == BUCKET_REST {
             self.at = now;
             return;
         }
-        let periods = now.wrapping_sub(self.at) / SETTLE_BLOCKS;
-        for _ in 0..periods.min(SETTLE_CAP) {
+        for _ in 0..Self::boundaries(self.at, now).min(SETTLE_CAP) {
             self.settle();
         }
-        self.at = if periods > SETTLE_CAP {
-            now
-        } else {
-            self.at.wrapping_add(periods * SETTLE_BLOCKS)
-        };
+        self.at = now;
+    }
+
+    /// The grid boundaries between the readings `from` and `now`.
+    const fn boundaries(from: u32, now: u32) -> u32 {
+        (now / SETTLE_BLOCKS).wrapping_sub(from / SETTLE_BLOCKS)
+    }
+
+    /// The filter without the clock, for the test that compares with the old shared tick.
+    #[cfg(test)]
+    fn filter_for_test(&mut self, curve: &TurnCurve, counts: i32, coarse: bool) -> i32 {
+        if counts == 0 {
+            return 0;
+        }
+        self.filter(curve, counts, coarse)
     }
 
     fn settle(&mut self) {

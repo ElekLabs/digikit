@@ -464,3 +464,38 @@ fn a_long_pause_or_a_wrapped_reading_settles_a_knob_fully_and_restarts_its_perio
     r.ticks(40);
     assert_eq!(r.knob.stamp(), 0);
 }
+
+/// The old model: one shared clock ticks every knob once per boundary of the 100 ms grid (a multiple of 150 blocks) crossed between two calls, then the event runs without settling.
+/// The new one settles each knob from the readings it is given. The same timeline gives the same state after every event, for turns at any distance from the grid (190 blocks
+/// apart is one boundary or two, whichever the grid says).
+#[test]
+fn the_per_knob_settle_equals_the_old_shared_tick_on_the_same_timeline() {
+    for curve in [B, D, X3, A] {
+        for offset in [0u32, 1, 74, 149, 150, 151] {
+            let (mut new, mut old) = (KnobMotion::new(), KnobMotion::new());
+            let (mut new_value, mut old_value) = (0i32, 0i32);
+            let mut last = offset;
+            let mut now = offset;
+            let mut seed = 12345u32;
+            for _ in 0..300 {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                now += (seed >> 8) % 700;
+                let counts = ((seed >> 4) % 25) as i32 - 12;
+                let coarse = seed & 1 == 0;
+                for _ in 0..(now / SETTLE_BLOCKS - last / SETTLE_BLOCKS).min(64) {
+                    old.settle();
+                }
+                last = now;
+                let word = old.filter_for_test(&curve, counts, coarse);
+                old_value = (old_value + word).clamp(MIN, MAX);
+                new_value = new.turn(now, &curve, counts, coarse, new_value, MIN..=MAX);
+                assert_eq!(new_value, old_value, "value at {now}");
+                assert_eq!(
+                    (new.velocity(), new.bucket(), new.stamp(), new.residue()),
+                    (old.velocity(), old.bucket(), old.stamp(), old.residue()),
+                    "state at {now}, offset {offset}"
+                );
+            }
+        }
+    }
+}
