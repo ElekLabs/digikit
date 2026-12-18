@@ -4,8 +4,8 @@ Incident record, with the analysis of the first reader and the second ([214](214
 
 ## What happened (as reported, real Syntakt, OS 1.42 with the digikit runtime)
 
-1. The runtime restarted the device (a software restart) after about 250 KB of card writes (restart note, settings flush and working state).
-2. The sequencer picture stayed on the display, the keys were dead, and no USB device appeared for about 3 minutes. Noise came from the output.
+1. A firmware flash had just installed the new runtime (its first boot refused the two old modules, so no module or service was live). `mise run transfer` then wrote the new services and modules (about 250 KB, each verified) and sent a software restart through the runtime (no restart note existed yet; the restart flushed settings and the working state).
+2. Nothing answered over USB for at least 3 minutes after the restart. The user had been pressing keys around then (the timing against the restart is not known): the sequencer picture stayed on the display, the keys did nothing, and noise came from the output.
 3. A short power-off with USB still connected gave a black screen and noise again.
 4. Unplugged for 30 s, the device started normally.
 
