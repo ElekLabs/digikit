@@ -1,5 +1,5 @@
 /* Stories of the value bar component (<dk/ui/components/value_bar.h>). The value bar is digikit's own (the stock UI draws its bars in their own screens): its style is a digikit choice. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the bar empty, at its first step, half and full */

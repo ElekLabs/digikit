@@ -3,7 +3,7 @@
 #include "../src/main/sample_store.h"
 #include "../src/main/voice_host.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h> /* DK_OK, DK_MACHINE_V1 */
+#include <dk/machines/gen/machine.h> /* DK_OK, DK_MACHINE_V1 */
 #include <assert.h>
 #include <string.h>
 

@@ -61,7 +61,7 @@ record_align = 2    # the ColdFire alignment of both: where the record and the p
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 
 [limits.module_shortcuts]  # the module's const tables of actions and default key bindings (sdk/include/dk/platform/actions.h and key_bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
-                           # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/gen/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
+                           # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/shared/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
                            # them from the loaded module, and they are no header items. `patchkit pack` reads them from the image by these offsets and the headers `_Static_assert`
                            # the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
 action_def_bytes = 40   # `sizeof(dk_action_def)`: the entry of `dk_module_actions` and its stride

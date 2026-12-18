@@ -57,7 +57,7 @@ After the header, in this order, each table where its offset says: imports, relo
 the DSP section (16-byte aligned), padding to 16, then the image, then the payload bodies (each at a multiple of 4).
 
 - **Imports**: `import_count` entries of 32 bytes, a NUL-padded name. Every undefined symbol of the object that a relocation
-  names. The names the runtime provides: the `dk_*` imports of `sdk/decl` (`<dk/gen/imports.h>`), and `memcpy`, `memset`, `memcmp`, `__muldi3`, `__udivdi3`, `__umoddi3` for the compiler. A name the runtime does not have makes the load fail with `E_IMPORT` before anything is written.
+  names. The names the runtime provides: the `dk_*` imports of `sdk/decl` (`<dk/shared/imports.h>`), and `memcpy`, `memset`, `memcmp`, `__muldi3`, `__udivdi3`, `__umoddi3` for the compiler. A name the runtime does not have makes the load fail with `E_IMPORT` before anything is written.
 - **Relocations**: entries of 8 bytes: `u32 offset` (into the loaded memory; the image only, never bss; any byte alignment, since
   m68k code holds 32-bit operands at even addresses) and `u32 kind << 24 | index`. Kind 0: the 32-bit word at the offset is a
   module-relative address; the loader adds the module's load address. Kind 1: the word is an addend; the loader adds the address

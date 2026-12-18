@@ -1,5 +1,5 @@
 /* Stories of the browser list component (<dk/ui/components/browser_list.h>): the stock preset browser's layout (finding 210) with neutral demo data. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { DEMO_COUNT = 12 };

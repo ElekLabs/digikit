@@ -430,7 +430,7 @@ pub mod category {
     ];
 }
 
-/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/gen/fx_consts.h>).
+/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).
 pub mod fx {
     pub const DK_FX_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;
@@ -464,7 +464,7 @@ pub mod fx {
     pub const DK_FX_DESC_WORDS: u32 = 6;
 }
 
-/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/gen/machine_consts.h>).
+/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/machines/gen/machine_consts.h>).
 pub mod machine {
     pub const DK_MACHINE_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;

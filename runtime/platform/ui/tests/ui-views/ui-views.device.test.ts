@@ -34,7 +34,7 @@ const REPORT = 0x0f;
 /** The elements of a menu's item vector are `shared_ptr<MenuItem>`: two words (core/ui `rows_of`). */
 
 const MAX_STACK = 32;
-/** `DK_KEY_UP` of `sdk/include/dk/gen/keys.h`: the logical key the input event carries, the same on every device. */
+/** `DK_KEY_UP` of `sdk/include/dk/shared/keys.h`: the logical key the input event carries, the same on every device. */
 const DK_KEY_UP = 11;
 
 type Report = {

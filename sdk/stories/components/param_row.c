@@ -1,5 +1,5 @@
 /* Stories of the param row component (<dk/ui/components/param_row.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the row of cells centred in the screen: the box of `n` cells at the knob grid's pitch */

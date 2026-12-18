@@ -2,7 +2,7 @@
 #include "../src/main/pump.h"
 #include "../src/main/transport.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/machines/gen/machine.h> /* DK_OK */
 #include <assert.h>
 #include <string.h>
 

@@ -1,5 +1,5 @@
 /* Stories of the indicator widget (<dk/ui/widgets/indicator.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the status glyphs in three rows: the busy spinner at four steps, the progress at four values, and the states glyphs (load, health, LED) */

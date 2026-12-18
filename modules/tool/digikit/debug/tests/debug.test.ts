@@ -101,7 +101,7 @@ describe('commands', () => {
 
 describe('profile', () => {
   // the module records of the generated header the module is built with (`DK_REC_CEIL`, `[limits.max] modules`), the service phases and the polls
-  const REC_CEIL = Number(/#define DK_REC_CEIL (\d+)/.exec(fs.readFileSync('sdk/include/dk/gen/limits.h', 'utf8'))![1]);
+  const REC_CEIL = Number(/#define DK_REC_CEIL (\d+)/.exec(fs.readFileSync('sdk/include/dk/shared/limits.h', 'utf8'))![1]);
   const ROWS = REC_CEIL + 3 + 4;
   const PER_PAGE = 54; // rows in one reply: (REPLY_MAX - 3) / 16 of debug.c
   const PHASE = 0x100;

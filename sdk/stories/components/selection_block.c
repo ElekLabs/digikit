@@ -1,5 +1,5 @@
 /* Stories of the selection block (<dk/ui/components/selection_block.h>): the tall selected item of the preset browser (finding 210) with neutral demo data. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { BLOCK_W = 90 };

@@ -19,7 +19,7 @@
 #include <dk/platform/ui.h>
 #include <dk_ui_core.h>
 #include <dk/platform/ui_text.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
 #include "dkrt.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
