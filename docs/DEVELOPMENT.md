@@ -427,6 +427,7 @@ Usage of the register liveness of stock code at a patch site (`tools/coldfire/li
 Usage of the size gate (`patchkit size`: stored container per device, drop-one per module, runtime object by module, baseline compare): [PATCHING.md](PATCHING.md#size-gate).
 Usage of the port file (`patchkit port build|check`, `patchkit:ports`): [PATCHING.md](PATCHING.md#port-file).
 Services and the port file (no binding step; `patchkit port build|check|stock`): [PATCHING.md](PATCHING.md#services-and-the-port-file). Which services a module needs (`patchkit services`): [PATCHING.md](PATCHING.md#which-services-a-module-needs).
+The log check of `dk:dev` and `wb` commands (every warning and error of the runtime's log, since the last command, the exit code, `--expect-log`): [TESTING.md](TESTING.md#the-log-check-of-a-command).
 Usage of Transfer install, restart and delete with services (`mise run transfer`, `wb transfer install --restart`, `wb transfer delete`): [MODULES.md](MODULES.md#install-with-services-from-the-command-line).
 
 Core library store (`verify_build cores`, `tools/devtools/store.py`, shared with the daemon store): [README](../packages/emulator/README.md#core-library-store).
