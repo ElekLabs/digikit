@@ -18,6 +18,7 @@ import {
 import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
+import { lockAwareArgs } from './lock-touched.mjs';
 
 export function runsTasks(args) {
   const first = args[0];
@@ -210,8 +211,8 @@ export function outLinkProblem(root) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
   const cwd = process.cwd();
+  const args = lockAwareArgs(process.argv.slice(2), cwd);
   const outProblem = outLinkProblem(cwd);
   if (outProblem) {
     console.error(`nx: ${outProblem}`);
