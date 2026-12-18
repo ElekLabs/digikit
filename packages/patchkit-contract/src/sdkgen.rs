@@ -16,24 +16,20 @@ mod proto;
 pub mod split;
 use proto::proto_consts;
 
-/// The folders that hold only generated files of `render`: a file there that `render` no longer emits is an orphan.
-const OWNED_DIRS: [&str; 3] = [
-    "runtime/core/sdk/src/gen_sdk",
-    "runtime/core/sdk/src/gen_sdk/api",
-    "sdk/include/dk/gen/imports",
-];
+mod surface;
 
 /// The files in the owned folders below `root` that are not in `emitted` (paths relative to `root`), sorted: a dropped provider or concept leaves one.
 pub fn orphans(root: &std::path::Path, emitted: &[String]) -> Vec<String> {
     let mut v = vec![];
-    for dir in OWNED_DIRS {
+    for dir in surface::owned_dirs(root) {
+        let dir = dir.as_str();
         let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
             continue;
         };
         for e in rd.flatten() {
             if e.path().is_file() {
                 let rel = format!("{dir}/{}", e.file_name().to_string_lossy());
-                if !emitted.contains(&rel) {
+                if !emitted.contains(&rel) && !surface::OTHER_GENERATORS.contains(&rel.as_str()) {
                     v.push(rel);
                 }
             }
@@ -54,31 +50,31 @@ pub const INC_OUT: &str = "sdk/dsp/contract/dk_machine.inc";
 /// The generated SHARC+ include of the FX contract, relative to the repository root.
 pub const FX_INC_OUT: &str = "sdk/dsp/contract/dk_fx.inc";
 /// The generated C header of the machine contract's numbers, relative to the repository root.
-pub const C_MACHINE_OUT: &str = "sdk/include/dk/gen/machine_consts.h";
+pub const C_MACHINE_OUT: &str = "sdk/include/dk/machines/gen/machine_consts.h";
 /// The generated C header of the FX contract's numbers, relative to the repository root.
-pub const C_FX_OUT: &str = "sdk/include/dk/gen/fx_consts.h";
+pub const C_FX_OUT: &str = "sdk/include/dk/fx/gen/fx_consts.h";
 /// The generated C header of the machine contract's structs and entry points, relative to the repository root.
-pub const C_MACHINE_VIEW_OUT: &str = "sdk/include/dk/gen/machine.h";
+pub const C_MACHINE_VIEW_OUT: &str = "sdk/include/dk/machines/gen/machine.h";
 /// The generated C header of the FX contract's structs and entry point, relative to the repository root.
-pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/gen/fx.h";
+pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 /// The generated C header of the service imports (`[[import]]` with `service`): it includes the header of each service (`imports/`), relative to the repository root.
-pub const C_IMPORTS_OUT: &str = "sdk/include/dk/gen/imports.h";
+pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 /// The constants of `[input] consts`: the public header.
-pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/gen/input_consts.h";
+pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[page] consts`: the public header.
-pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/gen/page_consts.h";
+pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
-pub const C_LIMITS_OUT: &str = "sdk/include/dk/gen/limits.h";
+pub const C_LIMITS_OUT: &str = "sdk/include/dk/shared/limits.h";
 /// The generated C header of the status codes (`DK_E_*`), relative to the repository root.
 pub const C_STATUS_OUT: &str = "sdk/include/dk/core/status.h";
 /// The generated C header of the record kinds, relative to the repository root.
-pub const C_RECORDS_OUT: &str = "sdk/include/dk/gen/records.h";
+pub const C_RECORDS_OUT: &str = "sdk/include/dk/shared/records.h";
 /// The runtime log kinds (`[[log.kind]]`) as C `#define`s, for code that logs through `dk_log_event`.
-pub const C_LOG_KINDS_OUT: &str = "sdk/include/dk/gen/log_kinds.h";
+pub const C_LOG_KINDS_OUT: &str = "sdk/include/dk/shared/log_kinds.h";
 /// The logical key names of the device files (`[input.keys]`), written by `devgen::keys_h`.
-pub const C_KEYS_OUT: &str = "sdk/include/dk/gen/keys.h";
+pub const C_KEYS_OUT: &str = "sdk/include/dk/shared/keys.h";
 /// The generated C header of the sample pool numbers, relative to the repository root.
-pub const C_SAMPLE_OUT: &str = "sdk/include/dk/gen/sample.h";
+pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 /// The generated SHARC+ include of the sample pool record layout, relative to the repository root.
 pub const SAMPLE_INC_OUT: &str = "sdk/dsp/contract/dk_sample_pool.inc";
 /// The generated slot offsets of the hook stubs (`[dsp.slots]`).
@@ -242,7 +238,7 @@ struct Import {
     example: Option<String>,
     /// The module whose presence the import needs (it is 0 without it).
     requires: Option<String>,
-    /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/gen/imports.h>).
+    /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/shared/imports.h>).
     kind: Option<String>,
     /// With `requires`: the runtime hands out a stub when that module is absent. The stub returns this value (`"0"`, `"-1"`), the status
     /// `DK_E_MISSING` (`"missing"`, for an `i32` result) or nothing (`"void"`).
@@ -458,7 +454,7 @@ struct LimitsSection {
     format: FormatLimits,
     module_shortcuts: ShortcutLimits,
 }
-/// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/gen/limits.h>`).
+/// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/shared/limits.h>`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ShortcutLimits {
@@ -880,7 +876,8 @@ fn contract_mod(
     desc: &[String],
 ) -> String {
     let mut s = format!(
-        "/// The `[{name}]` contract of sdk/sdk.toml (the numbers of <dk/gen/{name}_consts.h>).\npub mod {name} {{\n"
+        "/// The `[{name}]` contract of sdk/sdk.toml (the numbers of <dk/{}/gen/{name}_consts.h>).\npub mod {name} {{\n",
+        surface::of_contract(name)
     );
     for c in consts {
         let _ = writeln!(s, "    pub const {}: u32 = {};", c.name, c.value);
@@ -987,7 +984,7 @@ pub fn key_order() -> Vec<String> {
     sdk_embedded().keys.order
 }
 
-/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a key number is below it.
+/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a key number is below it.
 pub const KEY_GROUP_BASE: u32 = 0x100;
 
 /// The key group names in the order of their numbers: group `i` is `KEY_GROUP_BASE + i + 1`.
@@ -1062,7 +1059,7 @@ pub struct Machine {
     pub voice_in: Vec<String>,
     /// Field names of `struct dk_machine_desc` in order (each field is 4 bytes).
     pub desc: Vec<String>,
-    /// The typed view that `sdk/include/dk/gen/machine.h` is written from.
+    /// The typed view that `sdk/include/dk/machines/gen/machine.h` is written from.
     pub c: CView,
 }
 #[derive(Deserialize)]
@@ -1084,7 +1081,7 @@ pub struct Fx {
     pub fx_in: Vec<String>,
     /// Field names of `struct dk_fx_desc` in order (each field is 4 bytes).
     pub desc: Vec<String>,
-    /// The typed view that `sdk/include/dk/gen/fx.h` is written from.
+    /// The typed view that `sdk/include/dk/fx/gen/fx.h` is written from.
     pub c: CView,
 }
 
@@ -1679,7 +1676,7 @@ fn python(sdk: &Sdk) -> Result<String> {
 fn machine_inc(sdk: &Sdk) -> String {
     let m = &sdk.machine;
     let mut s = format!(
-        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/gen/machine.h.\n"
+        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/machines/gen/machine.h.\n"
     );
     for c in &m.consts {
         let _ = writeln!(s, "#define {} {}", c.name, c.value);
@@ -1701,7 +1698,7 @@ fn machine_inc(sdk: &Sdk) -> String {
 fn fx_inc(sdk: &Sdk) -> String {
     let m = &sdk.fx;
     let mut s = format!(
-        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/gen/fx.h. Do not include it together with dk_machine.inc (DK_BLOCK is in both).\n"
+        "// {HEADER}\n// Decimal values: the assembler upper-cases macro text, which breaks `0x` literals after `+`.\n// The C view is sdk/include/dk/fx/gen/fx.h. Do not include it together with dk_machine.inc (DK_BLOCK is in both).\n"
     );
     for c in &m.consts {
         let _ = writeln!(s, "#define {} {}", c.name, c.value);
@@ -1773,7 +1770,7 @@ fn c_consts(
     s
 }
 
-/// `sdk/include/dk/gen/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).
+/// `sdk/include/dk/shared/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).
 fn limits_h(sdk: &Sdk) -> String {
     let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
     for (n, v) in format_limits(sdk) {
@@ -1863,7 +1860,7 @@ fn sample_checked(sdk: &Sdk) -> Result<&SampleToml> {
     Ok(m)
 }
 
-/// `sdk/include/dk/gen/sample.h`: the sample pool numbers as C `#define`s.
+/// `sdk/include/dk/sample/gen/sample.h`: the sample pool numbers as C `#define`s.
 fn sample_h(sdk: &Sdk) -> Result<String> {
     let m = sample_checked(sdk)?;
     let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n");
@@ -1890,7 +1887,7 @@ fn sample_h(sdk: &Sdk) -> Result<String> {
 fn sample_inc(sdk: &Sdk) -> Result<String> {
     let m = sample_checked(sdk)?;
     let mut s = format!(
-        "// {HEADER}\n// The C view is sdk/include/dk/gen/sample.h.\n#ifndef DK_SAMPLE_POOL_LAYOUT_INC\n#define DK_SAMPLE_POOL_LAYOUT_INC\n"
+        "// {HEADER}\n// The C view is sdk/include/dk/sample/gen/sample.h.\n#ifndef DK_SAMPLE_POOL_LAYOUT_INC\n#define DK_SAMPLE_POOL_LAYOUT_INC\n"
     );
     for (i, f) in m.pool_entry.iter().enumerate() {
         let _ = writeln!(s, "#define DK_SAMPLE_POOL_W_{} {i}", f.to_uppercase());
@@ -1932,7 +1929,7 @@ fn stub_inc(sdk: &Sdk) -> Result<String> {
     Ok(s)
 }
 
-/// `sdk/include/dk/gen/machine_consts.h`: the numbers of `sdk/include/dk/gen/machine.h`.
+/// `sdk/include/dk/machines/gen/machine_consts.h`: the numbers of `sdk/include/dk/machines/gen/machine.h`.
 fn machine_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.machine;
     c_consts(
@@ -1947,7 +1944,7 @@ fn machine_consts_h(sdk: &Sdk) -> String {
     )
 }
 
-/// `sdk/include/dk/gen/fx_consts.h`: the numbers of `sdk/include/dk/gen/fx.h`.
+/// `sdk/include/dk/fx/gen/fx_consts.h`: the numbers of `sdk/include/dk/fx/gen/fx.h`.
 fn fx_consts_h(sdk: &Sdk) -> String {
     let m = &sdk.fx;
     c_consts(
@@ -2613,13 +2610,13 @@ fn view_h(
     c: &CView,
     regs: &str,
 ) -> String {
-    let mut s = format!("/* {HEADER} */\n/* sdk/include/dk/gen/{file} -- {purpose} */\n");
+    let mut s = format!("/* {HEADER} */\n/* sdk/include/{file} -- {purpose} */\n");
     if let Some(t) = &c.intro {
         let _ = writeln!(s, "/* {} */", t.trim());
     }
     let _ = write!(
         s,
-        "#ifndef {guard}\n#define {guard}\n\n#include <stdint.h>\n#include <dk/gen/{consts_h}>\n\n"
+        "#ifndef {guard}\n#define {guard}\n\n#include <stdint.h>\n#include <{consts_h}>\n\n"
     );
     for (i, (name, comment, fields)) in structs.into_iter().enumerate() {
         let comment = match (&c.desc_doc, i) {
@@ -2645,14 +2642,14 @@ fn view_h(
     s
 }
 
-/// `sdk/include/dk/gen/machine.h`: the structs and the entry points of the machine contract.
+/// `sdk/include/dk/machines/gen/machine.h`: the structs and the entry points of the machine contract.
 fn machine_h(sdk: &Sdk) -> Result<String> {
     let v = machine_view(sdk)?;
     Ok(view_h(
         "DK_GEN_MACHINE_H",
-        "machine.h",
+        "dk/machines/gen/machine.h",
         "the machine contract, version DK_MACHINE_V1 (docs/design/module-sdk.md 4.1): structs and SHARC+ entry points.",
-        "machine_consts.h",
+        "dk/machines/gen/machine_consts.h",
         [
             ("dk_voice_in", "per call, built by the adapter", &v.input),
             (
@@ -2667,14 +2664,14 @@ fn machine_h(sdk: &Sdk) -> Result<String> {
     ))
 }
 
-/// `sdk/include/dk/gen/fx.h`: the structs and the entry point of the FX contract.
+/// `sdk/include/dk/fx/gen/fx.h`: the structs and the entry point of the FX contract.
 fn fx_h(sdk: &Sdk) -> Result<String> {
     let v = fx_view(sdk)?;
     Ok(view_h(
         "DK_GEN_FX_H",
-        "fx.h",
+        "dk/fx/gen/fx.h",
         "the FX contract, version DK_FX_V1 (docs/design/module-sdk.md 4.2): structs and the SHARC+ entry point.",
-        "fx_consts.h",
+        "dk/fx/gen/fx_consts.h",
         [
             ("dk_fx_in", "per call, built by the adapter", &v.input),
             ("dk_fx_desc", "one per module in read-only data", &v.desc),
@@ -2814,7 +2811,7 @@ fn registers_md(sdk: &Sdk) -> String {
     let mut s = format!(
         "<!-- {HEADER} -->\n\n# DSP register contract\n\n\
          The one register contract for module DSP code, on both devices. The table is `[dsp.registers]` in `sdk/sdk.toml`.\n\
-         `patchkit gen` writes this file, the rule comments of `sdk/include/dk/gen/machine.h` and `fx.h`, and `packages/dksharc/src/rules_table.rs`.\n\
+         `patchkit gen` writes this file, the rule comments of `sdk/include/dk/machines/gen/machine.h` and `fx.h`, and `packages/dksharc/src/rules_table.rs`.\n\
          The check in `dksharc::rules` runs in `patchkit build` for module code. It only warns for now.\n\n\
          | Class | Registers | Rule |\n| --- | --- | --- |\n"
     );
@@ -2833,10 +2830,10 @@ fn registers_md(sdk: &Sdk) -> String {
     s
 }
 
-/// `sdk/include/dk/gen/log_kinds.h`: the log kinds as `DK_LOG_<NAME>` numbers for `dk_log_event`.
+/// `sdk/include/dk/shared/log_kinds.h`: the log kinds as `DK_LOG_<NAME>` numbers for `dk_log_event`.
 fn log_kinds_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/log_kinds.h -- the kinds of the runtime's log events (`[[log.kind]]`), for dk_log_event(kind, flags, args). */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/shared/log_kinds.h -- the kinds of the runtime's log events (`[[log.kind]]`), for dk_log_event(kind, flags, args). */\n#ifndef DK_GEN_LOG_KINDS_H\n#define DK_GEN_LOG_KINDS_H\n\n"
     );
     let _ = writeln!(
         s,
@@ -2881,10 +2878,10 @@ fn record_defines(s: &mut String, n: &str, k: &RecKind) {
     );
 }
 
-/// `sdk/include/dk/gen/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
+/// `sdk/include/dk/shared/records.h`: the record kinds (`[[service.record]]`) for `dk_record_add`.
 fn records_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/gen/imports.h>\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/shared/records.h -- the record kinds of the `register` section; a module passes the service and the kind of a generic one to dk_record_add; the typed call `dk_<kind>_add` of a generic kind passes them. */\n#ifndef DK_GEN_RECORDS_H\n#define DK_GEN_RECORDS_H\n\n#include <stdint.h>\n#include <dk/shared/imports.h>\n\n"
     );
     // the public header lists the kinds of the services of the SDK; the kinds of a test service are not in it (a test module gets the constants of its records in its own `build/gen/module_ids.h`)
     let mut kinds: Vec<_> = sdk
@@ -2910,10 +2907,10 @@ fn records_h(sdk: &Sdk) -> String {
     s
 }
 
-/// `sdk/include/dk/gen/page_consts.h`: the constants of `[page] consts`.
+/// `sdk/include/dk/page/gen/page_consts.h`: the constants of `[page] consts`.
 fn page_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/page_consts.h -- the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/page/gen/page_consts.h -- the row templates (DK_ROW_*), the display of an effect parameter and the routes of an effect (dk_machine_param_set_row, dk_fx_page_add_param, dk_fx_set_routes). */\n#ifndef DK_GEN_PAGE_CONSTS_H\n#define DK_GEN_PAGE_CONSTS_H\n\n"
     );
     for c in &sdk.page.consts {
         if let Some(d) = &c.doc {
@@ -2925,10 +2922,10 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
-/// `sdk/include/dk/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
+/// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
-        "/* {HEADER} */\n/* sdk/include/dk/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
+        "/* {HEADER} */\n/* sdk/include/dk/input/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
     );
     for c in &sdk.input.consts {
         if let Some(d) = &c.doc {

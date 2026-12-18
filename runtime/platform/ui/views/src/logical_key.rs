@@ -5,7 +5,7 @@ extern "C" {
     fn ui_key_of_code(code: u32) -> u32;
 }
 
-/// A logical key (`dk_key` of `<dk/gen/keys.h>`) that has a name.
+/// A logical key (`dk_key` of `<dk/shared/keys.h>`) that has a name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LogicalKey(u32);
 

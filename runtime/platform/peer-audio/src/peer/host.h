@@ -2,14 +2,14 @@
 #define DK_PEER_AUDIO_HOST_H
 
 /* The voice host of the peer: plays digikit machine voices (the SDK contract of
- * <dk/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
+ * <dk/machines/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
  * after the stock machine stage (before the stock filter and amp), reads the machine type of each track (the high byte of its word 0), the
  * notes, masks and knob words from the stock frame (`PeerFrame`, ports/fw/peer.toml) and writes the
  * lane of a track that plays an installed type; a track whose type has no voice any more is silent. The code is copied to peer DDR
  * with the rest of the receiver: no absolute references, no tables, no library calls, and every
  * function in the receiver section (PEER_TEXT).*/
 
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk_fw_peer.h>
 #include "../wire.h"
 #include "payload.h"

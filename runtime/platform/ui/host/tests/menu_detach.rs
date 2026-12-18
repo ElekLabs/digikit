@@ -48,7 +48,7 @@ extern "C" {
 
 const ROW_SUBMENU: c_int = 3;
 const KEY_NO: c_int = 2;
-/// DK_LOG_MENU (sdk/include/dk/gen/log_kinds.h) and its action "the owner of a menu unloaded".
+/// DK_LOG_MENU (sdk/include/dk/shared/log_kinds.h) and its action "the owner of a menu unloaded".
 const DK_LOG_MENU: u32 = 8;
 const MENU_RETIRED: u32 = 2;
 const MENU_RELEASED: u32 = 4;

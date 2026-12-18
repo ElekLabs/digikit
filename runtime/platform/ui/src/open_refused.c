@@ -1,6 +1,6 @@
 /* Refusals that are told once (open_refused.h). */
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "open_refused.h"
 #include "refusals.h"
 

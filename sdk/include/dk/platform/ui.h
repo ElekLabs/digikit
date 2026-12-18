@@ -1,6 +1,6 @@
 /* <dk/platform/ui.h>: menus, lists and dialogs on the device screen. Hand-written.
    The calls are device-agnostic. core/ui implements them for each device with the firmware's own views. The prototypes of the generated calls are in
-   <dk/gen/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
+   <dk/shared/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
 
    `dk_ui_open(ctx, &ui)` in `init` gives the UI handle, or DK_E_MISSING when core/ui is not in the image: the module then loads and decides whether
    it can run without menus. The calls that make an object or a dialog take the handle first: dk_ui_menu_new, dk_ui_confirm, dk_ui_choice,
@@ -47,10 +47,10 @@
 #ifndef DK_PLATFORM_UI_H
 #define DK_PLATFORM_UI_H
 #include <stdint.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <dk/platform/canvas.h>
 #include <dk/platform/input_event.h>
-#include <dk/gen/keys.h>
+#include <dk/shared/keys.h>
 
 /* Label limits include the terminator. Plain text rows in a list scroll when selected. */
 #define DK_UI_ROW 24
@@ -96,7 +96,7 @@ int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int
 int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                         int32_t start, dk_ui_choice_fn *done, void *arg);
 
-/* The other dialogs are in <dk/gen/imports.h>:
+/* The other dialogs are in <dk/shared/imports.h>:
      int32_t dk_ui_confirm(ui, title, text, done, arg)   YES or NO; done(arg, yes) gets 1 for YES, 0 for NO. title and text: up to 80 characters each.
                                                          While another dialog is open the question is not shown (it could appear long after its moment): it is logged
                                                          (`UI_OPEN_REFUSED`, once) and `done(arg, 0)` is called on the next UI pass, as the module, so a module that waits
@@ -135,7 +135,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    - `dk_ui_view_close` with the handle closes the view. Closing a handle twice, or after `closed`, does nothing. A view is closed for you when its module unloads
      (without a `closed` call, as the module is gone), so a module with views stays unloadable.
    - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
-   `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release, and the bits 1 to 6 are the
+   `key(arg, key, flags)` gets the logical key (<dk/shared/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release, and the bits 1 to 6 are the
    firmware's own, the same as `dk_input_event.flags` (DK_INPUT_FLAG_FUNC, DOUBLE, REPEAT, TAP, HOLD, LONG_HOLD in <dk/platform/input_event.h>: a repeat is a press with REPEAT, a release that ends a
    tap has TAP); `flags` may carry other bits too, so test only those, and a release made up at close has only DK_UI_KEY_SYNTHETIC. A key the device gives no name is not passed to the view; it goes on to the stock views below, as stock does.
    A key the view does not use (`key` or `input` returned 0 for the press, or the view has no `key`): the pool applies one default by logical key. A press whose callback queued an action (an open or a close, which wait for the release) counts as used.
@@ -156,7 +156,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
    closes with a key it took still down, `key` gets that key's release first, marked DK_UI_KEY_SYNTHETIC, while the view is still valid (it opens no view then); the real release that follows is not
    delivered. A view's `key` (or its `input`) returning 1 for a press takes the key. A view with `input` gets the repeats
    and releases as DK_INPUT_KEY events; the event has no synthetic mark: a release made up at close has `flags` 0. */
-/* DK_UI_KEY_DOWN, DK_UI_KEY_SYNTHETIC, DK_UI_VIEW_OVERLAY and DK_UI_VIEWS are declared in sdk/decl and generated into <dk/gen/input_consts.h> (included by <dk/platform/input_event.h>). */
+/* DK_UI_KEY_DOWN, DK_UI_KEY_SYNTHETIC, DK_UI_VIEW_OVERLAY and DK_UI_VIEWS are declared in sdk/decl and generated into <dk/input/gen/input_consts.h> (included by <dk/platform/input_event.h>). */
 
 typedef struct dk_ui_view_desc {
     uint32_t flags; /* DK_UI_VIEW_* */

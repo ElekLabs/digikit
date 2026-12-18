@@ -35,11 +35,11 @@ const REPORT = 0x0f;
 /** The elements of a menu's item vector are `shared_ptr<MenuItem>`: two words (core/ui `rows_of`). */
 
 const MAX_STACK = 32;
-/** `DK_KEY_UP` of `sdk/include/dk/gen/keys.h`: the logical key the input event carries, the same on every device. */
+/** `DK_KEY_UP` of `sdk/include/dk/shared/keys.h`: the logical key the input event carries, the same on every device. */
 const DK_KEY_UP = 11;
 /** `DK_KEY_LEFT`: the key the fixture uses and does nothing with, so that its repeats and release come to the view. */
 const DK_KEY_LEFT = 13;
-/** `DK_KEY_FUNC` of `sdk/include/dk/gen/keys.h`. */
+/** `DK_KEY_FUNC` of `sdk/include/dk/shared/keys.h`. */
 const DK_KEY_FUNC = 17;
 /** `DK_INPUT_FLAG_*` of `sdk/include/dk/platform/input_event.h`: the firmware's own bits of a key event. */
 const FLAG = { down: 1, func: 2, double: 4, repeat: 8, tap: 16, hold: 32 } as const;

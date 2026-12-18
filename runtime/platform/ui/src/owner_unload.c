@@ -1,6 +1,6 @@
 /* The dk_ui handle of a module, and what happens to its state when it unloads (owner_unload.h). */
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include "dk_ui_core.h"
 #include "defer_queue.h"
 #include "dkrt.h"

@@ -1,5 +1,5 @@
 /* The contract story of the choice icon (<dk/ui/widgets/choice_icon.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a family of options as the glyphs `ids`: the glyph of the module's set for each id */

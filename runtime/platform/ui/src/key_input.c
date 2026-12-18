@@ -2,7 +2,7 @@
 #include "key_input.h"
 #include "view_pool.h"
 #include "screen_event.h"
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 
 #ifdef __m68k__
 #pragma GCC optimize("no-jump-tables")

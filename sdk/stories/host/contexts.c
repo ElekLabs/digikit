@@ -8,7 +8,7 @@
    Host only; the guard of the runner (counted boxes) fails a page that cuts anything. */
 #include <stdio.h>
 #include <string.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "contexts.h"
 
 enum {

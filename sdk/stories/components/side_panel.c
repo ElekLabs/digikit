@@ -1,5 +1,5 @@
 /* Stories of the side panel component (<dk/ui/components/side_panel.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { PANEL_LIST_ROWS = 8 };

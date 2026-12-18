@@ -1,7 +1,7 @@
 /* The menus of an unloading owner (menu_unload.h). The table and its rules are in menu_owners.c (host-tested); these are the calls it makes on the menu objects. */
 #include <stddef.h>
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "dk_fw_mem.h"
 #include "dk_fw_string.h"
 #include "fw_block.h"

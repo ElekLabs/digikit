@@ -12,8 +12,8 @@
 #define DK_UI_VIEW_POOL_H
 #include <stdint.h>
 #include <dk/platform/ui.h>
-#include <dk/gen/keys.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/keys.h>
+#include <dk/shared/log_kinds.h>
 #include "key_defer.h"
 
 /* What the pool asks of the firmware. `fw` is passed back to each call. */
@@ -29,7 +29,7 @@ typedef struct ui_view_fw {
     void (*close)(void *fw, uint32_t view);
     /* Ask for a redraw of the view. */
     void (*invalidate)(void *fw, uint32_t view);
-    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/gen/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
+    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/shared/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
     void (*emit)(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a, uint32_t b);
     /* The key capture of core/input (docs/plans/shortcuts.md 8.5), which routes every key event to the receiver of its press. `key_new_down`: is the event being walked, `code`/`flags`, a press that
        nobody has taken? A view uses only those. `key_claim`: the view with `cookie` took the new down `code` (valid during that walk only). `key_unwind`: the view of `cookie` lost its keys: with
@@ -37,7 +37,7 @@ typedef struct ui_view_fw {
     int32_t (*key_new_down)(void *fw, uint32_t code, uint32_t flags);
     void (*key_claim)(void *fw, uint32_t code, uint32_t cookie);
     void (*key_unwind)(void *fw, uint32_t cookie, int call);
-    /* Is the logical key `key` (<dk/gen/keys.h>) physically down now? A question to core/input's capture table, which sees every key event; the pool asks it for FUNC when an encoder turn
+    /* Is the logical key `key` (<dk/shared/keys.h>) physically down now? A question to core/input's capture table, which sees every key event; the pool asks it for FUNC when an encoder turn
        comes, because the firmware's encoder event has no FUNC bit. 0 for a key the device has not, or when core/input has no table (logged once, `KEY_CAPTURE_ABSENT`). */
     int32_t (*key_down)(void *fw, uint32_t key);
     /* Run the callbacks of a module as that module (owner_call.h): `enter` before each call of a view's draw, key, input or closed, with the owner key of the view; it gives a token that `leave` takes after the

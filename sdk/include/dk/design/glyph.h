@@ -22,7 +22,7 @@ typedef enum dk_glyph_range {
     DK_GLYPH_RANGE_BIPOLAR = 2   /* v in [-1, 1] */
 } dk_glyph_range;
 
-typedef struct dk_glyph dk_glyph; /* also declared by <dk/gen/imports.h> */
+typedef struct dk_glyph dk_glyph; /* also declared by <dk/shared/imports.h> */
 struct dk_glyph {
     uint8_t w;     /* columns */
     uint8_t h;     /* rows, 1 to 32 */

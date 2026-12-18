@@ -1,7 +1,7 @@
 #include "../src/main/events.h"
 #include "../src/main/peer_link.h"
 #include "../src/main/transport.h"
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/log_kinds.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <string.h>

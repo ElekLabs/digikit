@@ -104,6 +104,14 @@ static const dk_glyph g3 = {.w = 3,
                             .frames = frames};
 /* frame 1 column 2 holds bit 29: row 2. frames[3..5] is frame 1: column 2 is frames[5]. */
 
+static uint32_t picture_w;
+static const void *picture_arg;
+static void picture(const dk_canvas *box, const void *arg)
+{
+    picture_w = box->width;
+    picture_arg = arg;
+}
+
 static dk_sub_canvas the_box;
 /* the box (x, y, w, h) of `parent`, valid until the next call */
 static const dk_canvas *at(const dk_canvas *parent, int32_t x, int32_t y, int32_t w, int32_t h)
@@ -125,7 +133,7 @@ int main(void)
                    .text_in = text_in,
                    .text_width_in = text_width_in,
                    .text_height_in = text_height_in};
-    dk_param_cell cell = {.label = "AB", .glyph = &g3, .value = 0, .min = 0, .max = 127};
+    dk_param_cell cell = dk_param_cell_make("AB", &g3, 0, 0, 127);
 
     /* Unselected, value at the minimum: frame 0, 3 x 3 centred in the 25 x 17 box: x (25 - 3) / 2 = 11, y (17 - 3) / 2 = 7. Label of 12 wide at
        x (25 - 12) / 2 = 6 from the cell, y 19. A cell at (2, 1) shifts both. */
@@ -263,5 +271,41 @@ int main(void)
     dk_param_cell_draw(0, &cell, 0, 0);
     dk_param_cell_draw(&c, 0, 0, 0);
     dk_param_row_draw(&c, &cell, 0, 0, 0);
+
+    /* a picture of the caller's own draws the knob box in place of the glyph; the plain draw has none */
+    {
+        int token = 0;
+        dk_param_cell m = dk_param_cell_make("AB", &g3, 0, 0, 127);
+        clear();
+        dk_param_cell_draw_picture(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &m, picture,
+                                   &token, 0, 0);
+        assert(picture_w == DK_PARAM_CELL_W && picture_arg == &token);
+        picture_w = 0;
+        dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &m, 0, 0);
+        assert(picture_w == 0);
+    }
+
+    /* the constructor zeroes what it is not given */
+    {
+        dk_param_cell m = dk_param_cell_make("AB", &g3, 5, 1, 9);
+        assert(m.value_text == 0 && m.selected == 0 && m.state == DK_CELL_NORMAL);
+        assert(m.label && m.glyph == &g3 && m.value == 5 && m.min == 1 && m.max == 9);
+    }
+
+    /* a cell filled field by field on the stack (the stack held 0xA5 bytes): the value struct holds no function pointer, so the fields not set cannot be called */
+    {
+        dk_param_cell p;
+        memset(&p, 0xA5, sizeof p);
+        p.label = "AB";
+        p.value_text = 0;
+        p.glyph = 0;
+        p.value = 0;
+        p.min = 0;
+        p.max = 127;
+        p.selected = 0;
+        p.state = DK_CELL_NORMAL;
+        clear();
+        dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H), &p, 0, 0);
+    }
     return 0;
 }

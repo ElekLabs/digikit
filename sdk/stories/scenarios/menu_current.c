@@ -1,6 +1,6 @@
 /* Scenarios: the DIGIKIT menu as it is today, drawn with design-system components (menu redesign draft, step 3). Screen stories on the whole screen; the data is fixture data. The text
    pages and the module list are the stock compact look; the root menu is the stock settings list. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
 

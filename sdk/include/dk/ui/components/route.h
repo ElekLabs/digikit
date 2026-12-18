@@ -1,11 +1,11 @@
 /* <dk/ui/components/route.h>: the route of an effect, drawn as tags. The stock has the words only (SETTINGS > FX ROUTING says `MASTER` or `SEND`, finding 65); the tags are digikit's own,
    their style a digikit choice. It fills the box it is given: one tag for each route the effect allows, `MASTER` first, then `SEND`, centred across and down; the active route's tag is
    inverted (a lit bar), the other allowed route's is a one pixel outline, a route the effect does not allow has no tag. An effect that allows one route shows one tag (an insert that cannot
-   move, a send only effect); one that allows both shows both. The route values are the SDK's own, `DK_ROUTE_MASTER` and `DK_ROUTE_SEND` (<dk/gen/page_consts.h>, declared in
+   move, a send only effect); one that allows both shows both. The route values are the SDK's own, `DK_ROUTE_MASTER` and `DK_ROUTE_SEND` (<dk/page/gen/page_consts.h>, declared in
    sdk/decl/page.toml), the ones `dk_fx_set_routes` takes. A tag wider than the box is cut at its edge. */
 #ifndef DK_UI_COMPONENTS_ROUTE_H
 #define DK_UI_COMPONENTS_ROUTE_H
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/route.h>
 
