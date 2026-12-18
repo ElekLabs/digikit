@@ -723,7 +723,7 @@ What exists [today]:
 - Three ways to declare content:
   - **Builder calls** in `init`: `dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param` (`sdk/templates/machine/src/module.c:9-11`). A refused call returns a placeholder and the first error is kept (`services/rows/src/builder.rs:51,59-78`).
   - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/gen/records.h:35-38`).
-  - **Const tables** read from the header: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
+  - **Const tables** read through the module's exports: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
 - One callback shape: `void (*)(void *arg, uint32_t index)` (`runtime/core/abi/src/core_api.rs:19`), fired by the core only.
 - Imports carry a context (`context="init"`) and a `since` version (`sdk/decl/imports/sequencer.toml`).
 - Templates per kind: `sdk/templates/{machine,fx,lfo-shape,tool}`.

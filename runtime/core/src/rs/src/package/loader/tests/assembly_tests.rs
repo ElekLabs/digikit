@@ -751,7 +751,8 @@ impl Images for Card {
             return OK;
         }
         let table = table_of(f);
-        let keys = crate::package::collect::KeysCopy::from_bytes(&table).unwrap();
+        let keys =
+            crate::package::collect::KeysCopy::from_bytes(&table, be(f, dkheader::H_ROLE)).unwrap();
         let base = init - be(f, dkheader::H_INIT);
         let at = |off: u32| (base + off) as usize as *const u8;
         let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
@@ -3468,7 +3469,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
         for (s, declare) in services.iter().filter(|(s, _)| dev.packs(s.nx)) {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
-            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))
+            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file), 1)
                 .unwrap()
                 .decl;
             let pf = port_file(*dev);
@@ -4081,7 +4082,7 @@ fn a_module_whose_scratch_does_not_fit_is_refused_with_e_nomem_before_init_and_l
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
             let f = without_dsp(*dev, &SINE);
-            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f)).unwrap();
+            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f), 0).unwrap();
             // the machines service's share of the block, in the 16-byte units the services share it in
             let scratch = crate::package::handlers::test_seams::CollectionSize::of(&keys)
                 .bytes()

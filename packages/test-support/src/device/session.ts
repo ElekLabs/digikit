@@ -70,7 +70,9 @@ const DSP_ONLY_RPC = /^(pcm|dsp|audio|sharc)\./;
 const LINK_MEMORY_RPC = /^dsp\.peek(_word)?$/;
 
 function needsDsp(what: string, dsp: DspMode): Error {
-  return new Error(`${what} needs the DSP, but this session runs with dsp:'${dsp}'; pass dsp:'sharc' to this test`);
+  return new Error(
+    `${what} needs the DSP, but this session runs with dsp:'${dsp}'. Is the test about audio or a word the DSP writes? Then declare dsp:'sharc' with the reason beside it; if not, assert on ColdFire state instead`,
+  );
 }
 
 /**
