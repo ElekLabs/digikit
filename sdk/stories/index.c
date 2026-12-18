@@ -1,7 +1,7 @@
 /* The stories of the host runner in one list (story.h): the contract stories of each section (<tier>/contracts.c), then every other story file's list, which is added here. */
 #include "stories.h"
 
-enum { DK_STORY_MAX = 256 };
+enum { DK_STORY_MAX = 512 };
 
 const dk_story *dk_story_list(unsigned *count)
 {
