@@ -5,8 +5,7 @@
       "inputs": [
         "default",
         "^production",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project runtime/platform/ui/host" },
         "{workspaceRoot}/runtime/platform/ui/src/settings_rows.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/dialog_slot.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/view_pool.{c,h}",
