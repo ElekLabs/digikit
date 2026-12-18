@@ -18,6 +18,11 @@ static const char *const warp_names[FW_WARPS] = {"SYNC", "BEND+", "BEND-", "PWM"
 /* OSCB 64 .. 127 in eights: the intervals of _fw_intervals in the DSP, in semitones */
 static const char *const intervals[8] = {"-24", "-12", "+5", "+7", "+12", "+19", "+24", "+36"};
 
+/* FW_PRESET_LIST 0: a click on TABL does nothing. A click opened the list and crashed the Digitakt II (2026-12-18: a firmware heap free of a bad
+   pointer, CPU CRASH at 0x4011EB72; the cause is open), so the list stays off until it is found. The presets stay in the source. */
+#define FW_PRESET_LIST 0
+
+#if FW_PRESET_LIST
 /* The presets: a click on TABL lists them, YES sets the six controls (units, in the order of FW_P_*). The track's FLTR, AMP and LFO pages stay
    as they are. */
 typedef struct preset {
@@ -80,6 +85,7 @@ static void table_click(void *arg, uint32_t track)
     click_track = track;
     dk_ui_choice_at(g_ui, "FREEWAVE PRESET", preset_names, FW_PRESETS, last_preset, preset_pick, 0);
 }
+#endif
 
 static unsigned at_most(unsigned v, unsigned last)
 {
@@ -166,7 +172,9 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_param_set_row(table, DK_ROW_FADER);
     dk_machine_param_set_range(table, 0, FW_TABLES * FW_TABLES - 1);
     dk_machine_param_set_glyph(table, &dk_glyph_osc_table_name); /* the names in place of the knob */
+#if FW_PRESET_LIST
     dk_machine_param_on_click(table, table_click, 0);             /* a click lists the presets */
+#endif
     dk_param *pos = dk_machine_page_add_param(p, "Position", "POS", FW_D_POS);
     dk_machine_param_set_row(pos, DK_ROW_FADER);
     dk_param *warp = dk_machine_page_add_param(p, "Warp", "WARP", FW_D_WARP);
@@ -190,18 +198,22 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, oscb, 6);
     dk_machine_page_bind(view, mix, 7);
 
+#if FW_PRESET_LIST
     for (int32_t i = 0; i < FW_PRESETS; i++)
         preset_names[i] = presets[i].name;
     /* without core/ui a click on TABL does nothing: the machine plays as before */
     if (dk_ui_open(ctx, &g_ui) != DK_OK)
         g_ui = 0;
+#endif
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+#if FW_PRESET_LIST
     g_ui = 0;
+#endif
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};

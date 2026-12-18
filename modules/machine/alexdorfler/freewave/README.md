@@ -20,7 +20,7 @@ All six are LFO destinations and take parameter locks.
 
 ## Presets
 
-Press knob B (TABL): a list of 32 presets opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
+The preset list is off for now: a press on knob B (TABL) does nothing. Opening it crashed the Digitakt II (a firmware heap free of a bad pointer, cause open), so `FW_PRESET_LIST` in `src/module.c` is 0 until it is found. The 32 presets below stay as recipes to set by hand.
 
 | # | Preset | TABL | POS | WARP | MODE | OSCB | N/S |
 | --- | --- | --- | --- | --- | --- | --- | --- |
