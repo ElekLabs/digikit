@@ -1025,7 +1025,6 @@ if (SPANS) {
     opts,
     fail,
     connectReady,
-    infoAndKind,
     emuSocket: async () => {
       const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
       const sock = readSocket(path.resolve(root, opts['run-dir'] ?? 'out/native/run'));

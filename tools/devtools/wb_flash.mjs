@@ -42,7 +42,7 @@ export function flashArgs(firmware, opts, target) {
   return args;
 }
 
-export async function flashCommand({ host, root, firmware, opts, fail, connectReady, infoAndKind, emuSocket }) {
+export async function flashCommand({ host, root, firmware, opts, fail, connectReady, emuSocket }) {
   if (!firmware)
     fail('usage: wb flash FIRMWARE [--set NAME] [--restore] [--dry-run] [--yes] [--modules ID,...] [--library DIR]');
   const patchkit = path.join(root, 'dist/patchkit/patchkit');
@@ -63,8 +63,8 @@ export async function flashCommand({ host, root, firmware, opts, fail, connectRe
   const link = await connectReady(opts.emu ? 120_000 : 240_000);
   try {
     const session = link.session;
-    const found = await infoAndKind(session);
-    const device = found.id;
+    // the runtime names its device (INFO's port id, as `transfer install` reads it): no Ping, which a stock identification needs
+    const device = (await session.info()).port;
     const needs = await DkNeeds.create(new Uint8Array(await host.firmware.patchkitWasm()));
     // the library may not know which modules run on a device (the node host has no manifests): the install says so for one it has no build of
     const { edition } = await resolveEdition(host, () => true);
