@@ -35,7 +35,8 @@ pub(super) fn of_contract(name: &str) -> &str {
 /// The folders below `root` that hold only generated files, as they are on disk (a dropped surface leaves its folder, whose files are then orphans):
 /// `dk/shared`, each `dk/<surface>/gen`, the folder `gen_sdk` and each folder below it.
 pub(super) fn owned_dirs(root: &Path) -> Vec<String> {
-    let mut v = vec![c_dir(SHARED)];
+    // `dk/gen` is the folder before the move: a branch that was rewritten keeps its old generated headers there, and `patchkit gen` removes them
+    let mut v = vec![c_dir(SHARED), "sdk/include/dk/gen".to_string(), "sdk/include/dk/gen/imports".to_string()];
     let subdirs = |dir: &str| -> Vec<String> {
         let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
             return vec![];
@@ -49,7 +50,7 @@ pub(super) fn owned_dirs(root: &Path) -> Vec<String> {
         names
     };
     for s in subdirs("sdk/include/dk") {
-        if root.join(c_dir(&s)).is_dir() {
+        if s != SHARED && s != "gen" && root.join(c_dir(&s)).is_dir() {
             v.push(c_dir(&s));
         }
     }

@@ -13,6 +13,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Never rewritten: this file; platform.rs, which is part of the SVC_ABI hash (a reworded comment changes the ABI word of every service file, so it is
+// reworded together with the next change of that hash); and the example route strings of the docs site, which are no header paths.
+const SKIP = new Set([
+  'tools/devtools/sdk-surface-rewrite.mjs',
+  'runtime/core/abi/src/platform.rs',
+  'apps/web/src/docs/sdk-route.mjs',
+  'apps/web/tests/sdk-docs.test.ts',
+]);
 
 /** The surface folder of a provider's imports (`samples` is the `sample` surface); `handles` is shared. */
 const PROVIDERS = {
@@ -69,7 +77,7 @@ function main() {
   const paths = args.filter((a) => !a.startsWith('--'));
   const tracked = execFileSync('git', ['ls-files', '-z', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
-    .filter((f) => f && TEXT.test(f));
+    .filter((f) => f && TEXT.test(f) && !SKIP.has(f));
   const changed = [];
   for (const f of tracked) {
     const path = join(ROOT, f);
@@ -86,6 +94,13 @@ function main() {
     process.exit(changed.length ? 1 : 0);
   }
   console.log(`${changed.length} files rewritten`);
+  // What a file-name rewrite cannot map: globs and folder names (`dk/gen/**`, `dk/gen/imports/`). Fix those by hand.
+  const left = tracked.filter((f) => {
+    const text = existsSync(join(ROOT, f)) ? readFileSync(join(ROOT, f), 'utf8') : '';
+    return /(?<![A-Za-z0-9_])dk\/gen\b/.test(text) && !generated(text);
+  });
+  if (left.length)
+    console.log(`still name the old folder dk/gen (globs, folders), fix by hand:\n  ${left.join('\n  ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
