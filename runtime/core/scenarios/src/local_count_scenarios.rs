@@ -61,6 +61,7 @@ fn up(
         owner: rec + 1,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     };
     for k in keys {
         let status = unsafe {
@@ -93,6 +94,7 @@ fn the_kind_pair_of_the_service_carries_the_generic_flag_and_the_record_length_w
         owner: 3,
         reg: core::ptr::null(),
         base: 0,
+        size: 0,
     };
     let status = unsafe {
         service.apply_record(

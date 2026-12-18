@@ -17,9 +17,10 @@ const dk_key_binding_def dk_module_key_bindings[] = {
 const uint32_t dk_module_key_bindings_count = 1;
 ```
 
-`patchkit pack` reads both tables from the built module and lists them in the file's header table (`ACTIONS`, `KEY_BINDINGS`); a non-empty key binding table gives the module a hard need on this
-service. The core knows nothing of them: when the module attaches, the service reads the header items through `CoreApi::header_items` (the core copies bytes and parses nothing; the format is
-`packages/dkheader`) and the callbacks from the module's own entries in its loaded image. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
+`patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
+`dk_module_key_bindings`, `dk_module_key_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
+service. The core knows nothing of them: when the module attaches, the service finds the tables through the module's `EXPORTS` items (`CoreApi::header_items`: the core copies bytes and parses
+nothing; the format is `packages/dkheader`) and reads the entries, their strings and the callbacks from the module's loaded image. A damaged table (a null or unended string, an entry under the version 1 size) refuses the module. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
 group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by
 the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
 
@@ -28,7 +29,8 @@ This crate is the template for the other services: one owner object, its parts b
 ```text
 src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` (`Q_LIST`: every binding with its module); `attach` registers
                   a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
-src/tables/       `ModuleTables`: a view over the tables of the module that attaches (the header items through `header_items`, the callbacks at `base + offset` with the SDK's layout); no state
+src/tables/       `ModuleTables`: a view over the tables of the module that attaches (found through `ModuleExports`, the exports of its header table; entries, strings and callbacks read from
+                  the loaded image with the SDK's layout); `ModuleKeyBinding`; no state
 src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (`register`, `remove`, `find`)
 src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
                   `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
@@ -69,7 +71,7 @@ What goes where (copy this split):
 - A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit service-check` accepts it when the manifest gives it no kind and `service!` uses
   `parts = [...]`): its parts (`Dsp`, `Tick`, ...) sit beside the owner, and `service!` takes `&[]` for the kinds. A provider with kinds keeps `records.rs`, `pub mod records` and
   `&KINDS_<NAME>`. A provider with no `provided` imports leaves out `exports`: `service!(Owner, "name", &[], parts = [...], hooks = [...], fills = [...])`.
-- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's header items and image words; the shared
+- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's exports and image bytes; the shared
   suite in `contract.rs` through `provider_contract` (its fixture functions reach the started owner with `dkrt_test_support::subject`).
 
 - A failed start leaves nothing to drop: write the state fully before returning `Ok`, or return `Err` without partial state (the cell stays empty and `stop` never runs on it).
