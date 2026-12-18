@@ -1,7 +1,7 @@
 // Default modules (packages/workbench-core/src/firmware/default-modules-core.ts): the unticked choices and the install run over a fake device.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { SEL_CEIL } from '@digi/dk-session';
+import { DkError, SEL_CEIL } from '@digi/dk-session';
 import {
   DefaultModuleError,
   installDefaults,
@@ -11,6 +11,7 @@ import {
   withTick,
   type DefaultOps,
 } from '../src/firmware/default-modules-core.ts';
+import { waitForRuntime } from '../src/firmware/default-modules-session.ts';
 
 const entries = [
   { id: 'digikit/remote', summary: 'Remote control over USB' },
@@ -184,4 +185,47 @@ test('a selection over the saved selection ceiling is refused without a change o
 test('the Custom boot screen toggle picks the patch set that adds core/introblank', () => {
   assert.equal(patchSetFor(false), 'device');
   assert.equal(patchSetFor(true), 'device-introblank');
+});
+
+test('waitForRuntime asks again until a runtime answers, and gives up with the last reason', async () => {
+  let t = 0;
+  const now = () => t;
+  const sleep = async (ms: number) => void (t += ms);
+  const answers: (() => { runtime: number })[] = [
+    () => {
+      throw new Error('no reply from the device');
+    },
+    () => ({ runtime: 0 }),
+    () => ({ runtime: 5 }),
+  ];
+  let i = 0;
+  await waitForRuntime({ info: async () => answers[i++]!() as never }, { ms: 10_000, everyMs: 1000 }, sleep, now);
+  assert.equal(i, 3);
+  assert.equal(t, 2000);
+  await assert.rejects(
+    waitForRuntime(
+      {
+        info: async () => {
+          throw new Error('no reply from the device');
+        },
+      },
+      { ms: 3000, everyMs: 1000 },
+      sleep,
+      now,
+    ),
+    /does not answer INFO within 3 s \(no reply from the device\)/,
+  );
+  await assert.rejects(
+    waitForRuntime(
+      {
+        info: async () => {
+          throw new DkError({ error: 'cancelled', kind: 'cancelled' });
+        },
+      },
+      { ms: 3000, everyMs: 1000 },
+      sleep,
+      now,
+    ),
+    DkError,
+  );
 });

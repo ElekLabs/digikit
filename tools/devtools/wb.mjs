@@ -15,6 +15,7 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] store rm REMOTE
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer restart
+//     node tools/devtools/wb.mjs [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]   (docs/PATCHING.md "Flash from the command line"; tools/devtools/wb_flash.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer delete PATH...
 //     node tools/devtools/wb.mjs --port SUB [--bin PATH] heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]   (docs/HEAVY-LOAD.md; wb_heavy.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] log card [on|off|get [--out DIR]]
@@ -97,7 +98,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -181,6 +182,10 @@ for (let i = 0; i < args.length; i++) {
       '--every',
       '--count',
       '--scale',
+      '--set',
+      '--route',
+      '--chunk',
+      '--modules',
     ].includes(a)
   ) {
     if (i + 1 >= args.length) fail(`${a} needs a value`);
@@ -196,6 +201,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--replace-selection' || a === '--prepared')
     opts[a.slice(2)] = true;
   else if (a === '--force-upload') opts['force-upload'] = true;
+  else if (a === '--dry-run' || a === '--yes' || a === '--restore') opts[a.slice(2)] = true;
   else if (a === '--discard-current') opts['discard-current'] = true;
   else if (a === '--since-boot') opts['since-boot'] = true;
   else if (a === '--with-preview') opts['with-preview'] = true;
@@ -363,6 +369,7 @@ if (TARGET_TEST) {
 }
 const deviceCommand =
   words.length > 0 &&
+  !(words[0] === 'flash' && opts['dry-run']) && // a dry run reads the file and writes nothing: no device, no bridge
   (!OFFLINE.includes(words[0]) ||
     SPANS ||
     CALIBRATE ||
@@ -1008,6 +1015,24 @@ if (SPANS) {
     else if (what === 'get') await cardLogGet(session);
     else if (what === undefined) console.log(cardLogText(await session.cardLog()));
     else fail(usage);
+  });
+} else if (cmd === 'flash') {
+  const { flashCommand } = await import('./wb_flash.mjs');
+  status = await flashCommand({
+    host,
+    root,
+    firmware: sub,
+    opts,
+    fail,
+    connectReady,
+    infoAndKind,
+    emuSocket: async () => {
+      const { readSocket } = await import('../../packages/control-client/src/daemon/index.ts');
+      const sock = readSocket(path.resolve(root, opts['run-dir'] ?? 'out/native/run'));
+      if (!sock)
+        fail(`no emulator socket in ${opts['run-dir'] ?? 'out/native/run'} (start one: mise run emu:serve)`, 1);
+      return sock;
+    },
   });
 } else if (cmd === 'transfer') {
   await withSession(async (session) => {

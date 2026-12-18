@@ -869,6 +869,29 @@ identity, then verifies and activates the package. If the flash completes but pa
 [package-only repair](#repair-module-support-from-the-command-line) on the core-only target. A stock restore skips
 package setup. The package activation flow still needs physical hardware validation.
 
+#### Flash and set up from the command line (`wb flash`)
+
+`patchkit flash` alone leaves the card as it was. A flash changes the runtime version, so the old `digikit/debug` on the card is refused (E_CONTRACT, -48) and the
+next boot runs without it. The workbench installs the default modules after a flash; `wb flash` does the same from the command line, through the same TypeScript
+(the Provisioner, `packages/workbench-core/src/firmware/flash-setup.ts`):
+
+```sh
+pnpm nx:pilot run patchkit:cli; mise run wasm:patchkit; mise run dkmidi:build   # once
+nx run digikit/debug:pack                                                      # the modules built from this checkout (dist/modules/<device>/)
+node tools/devtools/wb.mjs --port Digitakt flash firmware/Digitakt_II_OS1.17.syx --set device --library dist/modules --yes
+node tools/devtools/wb.mjs flash firmware/Digitakt_II_OS1.17.syx --dry-run     # preflight and checks only: writes nothing, needs no device
+node tools/devtools/wb.mjs --emu --run-dir DIR flash FIRMWARE --yes            # the same on a running emulator (mise run emu:serve)
+```
+
+Options: `--set`, `--route`, `--chunk`, `--restore`, `--yes` and `--dry-run` go to `patchkit flash` unchanged; `--modules ID,...` adds modules to the edition's defaults
+(`digikit/debug` and `digikit/remote` in the developer edition); `--library DIR` reads the built `.dkm`, `.dks` and `.dkport` files from `DIR/<device>/` (default
+`out/modules/<device>/`); `--format text` prints the Transfer lines. `--port` is a part of the port name, as for every `wb` command.
+
+The steps: (1) `patchkit flash`, which sends the image, writes and activates the system package and confirms the new boot; (2) the services on the card are replaced by this
+checkout's build; (3) each default module is uploaded and verified; (4) one restart; (5) INFO and MODULES confirm the boot and that every module asked for, `digikit/debug`
+included, is loaded. A refused or failed step ends the command with exit 1 and its reason; nothing is retried. The flash stays done and the device usable, and
+`wb transfer install ID... --restart` repeats the setup. A restore and a dry run stop after step 1.
+
 `--chunk N` sets the stream bytes per chunk (the largest size a real device takes is not known). It prints the checks and the steps for the device (power
 adapter, the cable stays in), asks once, and sends. With `--route menu` it prints the old steps (SETTINGS > SYSTEM > OS UPGRADE until WAITING FOR SYSEX),
 waits for the word `flash`, and sends the plain stream one message every 2 ms (no reply exists on that route). The OS UPGRADE screen asks no YES on either
