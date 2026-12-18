@@ -503,3 +503,38 @@ fn a_snapshot_restores_the_answers() {
         REPLY_OK
     );
 }
+
+#[test]
+fn the_recorder_pairs_a_pending_request_with_its_answer_and_a_line_parses_back() {
+    let (mut m, mut w) = fresh();
+    let mut recorder = Recorder::default();
+    install(&mut m, &mut w, 1, 0x30, 2);
+    // a request MAIN posted, seen before the receiver's frame, and its answer after
+    for (c, bank, generation, count) in [
+        (Command::PoolReserve as u32, 1 << 16, 44_100, 500),
+        (Command::PoolFree as u32, 0, 0, 0),
+    ] {
+        for (i, v) in [
+            (word::COMMAND, c),
+            (word::BANK, bank),
+            (word::GENERATION, generation),
+            (word::COUNT, count),
+        ] {
+            w.set_word(i, v);
+        }
+        w.set_word(word::REQUEST, w.word(word::RESPONSE).wrapping_add(1));
+        recorder.before(&w);
+        m.frame(&mut w).unwrap();
+        let e = recorder.after(&w).expect("answered");
+        assert_eq!(
+            (e.command, e.bank, e.generation, e.count, e.result),
+            (c, bank, generation, count, 0)
+        );
+        assert_eq!(e.generation_out, w.word(word::GENERATION));
+        assert_eq!(Exchange::parse(&e.to_line()).unwrap(), e);
+    }
+    // nothing pending: nothing recorded
+    recorder.before(&w);
+    m.frame(&mut w).unwrap();
+    assert!(recorder.after(&w).is_none());
+}

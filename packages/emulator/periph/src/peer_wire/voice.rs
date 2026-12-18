@@ -5,7 +5,7 @@ use super::model::PeerWireModel;
 
 /// `PEER_VOICE_HEADER_BYTES` (peer/payload.h): the packed voice's header, the only part of a staged payload an install reads.
 pub(super) const HEADER_BYTES: u32 = 88;
-const HEADER_HALVES: usize = HEADER_BYTES as usize / 2;
+pub(super) const HEADER_HALVES: usize = HEADER_BYTES as usize / 2;
 pub(super) const MAGIC: u32 = 0x444b_5056;
 pub(super) const ABI: u32 = 3;
 pub(super) const W_ABI: usize = 1;

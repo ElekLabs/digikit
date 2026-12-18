@@ -115,7 +115,7 @@ pub trait WireWindow {
     /// The `i`-th `int16` of `pcm` (big endian: the first halfword is the high half of its word).
     fn pcm(&self, i: usize) -> u16 {
         let w = self.word(word::PCM + i / 2);
-        if i % 2 == 0 {
+        if i.is_multiple_of(2) {
             (w >> 16) as u16
         } else {
             w as u16

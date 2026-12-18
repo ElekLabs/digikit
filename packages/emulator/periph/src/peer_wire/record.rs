@@ -5,6 +5,7 @@
 //! answer with the recorded one.
 
 use super::layout::*;
+use super::voice::HEADER_HALVES;
 
 /// A command as MAIN posted it, and what the receiver answered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -14,7 +15,7 @@ pub struct Exchange {
     pub generation: u32,
     pub offset: u32,
     pub count: u32,
-    /// The `pcm` words MAIN sent (trailing zero words dropped).
+    /// The `pcm` words the answer depends on (`Recorder::kept_pcm`; trailing zero words dropped).
     pub pcm_in: Vec<u32>,
     pub result: i32,
     /// `generation` after the answer (the token of a reserve, the free run of POOL_FREE).
@@ -100,6 +101,21 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    /// The `pcm` words a command's answer depends on: the header of a staged voice (its code and a pool write's samples are not kept: the
+    /// receiver keeps no more of them than the model) and the range words of an install.
+    fn kept_pcm(w: &dyn WireWindow) -> Vec<u32> {
+        let mut words = pcm_words(w);
+        let (command, offset) = (w.word(word::COMMAND), w.word(word::OFFSET) as usize);
+        if command == Command::VoiceInstall as u32 {
+            words.truncate(VOICE_RANGES);
+        } else if command == Command::VoiceWrite as u32 && offset < HEADER_HALVES {
+            words.truncate((HEADER_HALVES - offset).div_ceil(2));
+        } else {
+            words.clear();
+        }
+        words
+    }
+
     /// Before the peer runs: the request MAIN has posted and the peer has not answered, if any.
     pub fn before(&mut self, w: &dyn WireWindow) {
         self.pending = (w.word(word::REQUEST) != w.word(word::RESPONSE)).then(|| Exchange {
@@ -108,7 +124,7 @@ impl Recorder {
             generation: w.word(word::GENERATION),
             offset: w.word(word::OFFSET),
             count: w.word(word::COUNT),
-            pcm_in: pcm_words(w),
+            pcm_in: Self::kept_pcm(w),
             ..Exchange::default()
         });
         self.request = w.word(word::REQUEST);
