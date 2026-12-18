@@ -37,6 +37,9 @@ typedef struct ui_view_fw {
     int32_t (*key_new_down)(void *fw, uint32_t code, uint32_t flags);
     void (*key_claim)(void *fw, uint32_t code, uint32_t cookie);
     void (*key_unwind)(void *fw, uint32_t cookie, int call);
+    /* Is the logical key `key` (<dk/gen/keys.h>) physically down now? A question to core/input's capture table, which sees every key event; the pool asks it for FUNC when an encoder turn
+       comes, because the firmware's encoder event has no FUNC bit. 0 for a key the device has not, or when core/input has no table (logged once, `KEY_CAPTURE_ABSENT`). */
+    int32_t (*key_down)(void *fw, uint32_t key);
 } ui_view_fw;
 
 /* The pool's state is private to its owner, the Rust crate `dkrt-ui-views` (runtime/platform/ui/views), whose functions these are: a caller holds a `ui_views` and passes it to the calls below. A pool that was never
@@ -70,17 +73,18 @@ void ui_views_draw(ui_views *p, uint32_t slot, const dk_canvas *c);
 
 /* Firmware to pool: the stock walker offers the key event of the view. Only a new down (a press without the repeat flag, `key_new_down`) is taken or passed here: the ups and the repeats of a key go
    to the receiver of its press (core/input), so every other event gives 0. Returns 1 when the new down is used and must not go on to the views below, 0 when it passes on. An overlay
-   passes every key on. A full-screen view takes every new down that it does not pass on itself: a key without a logical name, or a view without `key`, or one that is closing, is taken without a call,
-   so no key acts on the stock screen that the view covers. A taken key is claimed for the view (`key_claim`): its up and repeats come back through ui_views_route. */
+   passes every key on. A closing full-screen view takes every new down without a call. An open one gives a key with a name to the module (`key` or `input`); a key the module uses, or whose callback queued an
+   action, is taken. Any other key follows the key default (views/src/key_default.rs): TRIG1 to TRIG16, the arrows, YES, the encoder pushes and LEVEL_PUSH are taken, NO closes the view at once and is taken, a parameter page key and SETTINGS
+   close the view at once and pass on, every other key and a key without a name pass on. A key the module used is claimed for the view (`key_claim`): its up and repeats come back through ui_views_route. A key that is only stopped, or taken by a closing view, is claimed for nobody (a cookie that names no slot): its up and repeats are consumed with no call. A key that passes on
+   is not claimed, so the stock views get its press and its release. */
 int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags);
 
 /* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (views/src/view_pool/route.rs). A cookie of a slot that is free or was reused is stale: the event is dropped with no
-   call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. */
+   call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. A cookie that names no slot (a stopped key) is consumed with no call. The module's `input` gets `flags` as the firmware's bits of the event (bits 0 to 6 of `flags`, KeyFlags::event_bits), `key` the word as it is. */
 int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags);
 
-/* Firmware to pool: an encoder turn (`encoder` 0 to 7, `delta` detents, `coarse` the coarse flag). Returns 1 when the turn is used and must not go on to the views
-   below: a full-screen view that has an input callback takes every turn (it calls it), and one that is closing takes it without a call; 0 for an overlay and for
-   an open view without a callback, so those turns pass on as they did before the callback existed. */
+/* Firmware to pool: an encoder turn (`encoder` 0 to 7; 8 is the level encoder, the firmware's encoder 9; the event it gives has no flag bit, `delta` detents, `coarse` the coarse flag). Returns 1 when the turn is used and must not go on to the views
+   below: a full-screen view takes every turn (it calls the input callback when it has one, and a closing view takes it without a call); 0 for an overlay and for a view that waits for its push. */
 int ui_views_encoder(ui_views *p, uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse);
 
 /* Firmware to pool: the view left the stack (views/src/view_pool/gone.rs). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
@@ -95,5 +99,8 @@ uint32_t ui_views_used(const ui_views *p);
 
 /* The logical key for a panel code, or DK_KEY_NONE for a code that has no name. Defined in panel_keys.c (the host test has its own); the pool calls it. */
 dk_key ui_key_of_code(uint32_t code);
+
+/* The panel code of a logical key on this device (the key map itself, not its reverse), 0 when the device has no such key. */
+uint32_t ui_code_of_key(dk_key key);
 
 #endif

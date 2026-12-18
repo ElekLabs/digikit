@@ -45,6 +45,11 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             keys(sdk),
         ),
         file(
+            "input",
+            "The input events a module gets (`[input]`): kinds, flag bits, the level encoder's control and the numbers of the view pool; the names of <dk/gen/input_consts.h> without `DK_`.",
+            input(sdk),
+        ),
+        file(
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
             sample_pool(sdk),
@@ -62,7 +67,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     out.push((
         format!("{DIR}.rs"),
         format!(
-            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
+            "// {HEADER}\n\npub mod api;\npub mod input;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\npub mod rows;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
         ),
     ));
     Ok(out)
@@ -152,6 +157,22 @@ fn keys(sdk: &Sdk) -> String {
     let mut s = String::from("pub const NONE: u32 = 0;\n");
     for (i, n) in sdk.keys.order.iter().enumerate() {
         let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
+    }
+    s
+}
+
+/// The input event constants (`[input] consts`), named as in the C header without the `DK_` prefix.
+fn input(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for c in &sdk.input.consts {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("an [input] name starts with DK_");
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/// {d}");
+        }
+        let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
     }
     s
 }

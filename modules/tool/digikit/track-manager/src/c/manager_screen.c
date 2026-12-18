@@ -105,8 +105,11 @@ static void draw(void *arg, const dk_canvas *canvas)
 static int32_t key(void *arg, dk_key k, uint32_t flags)
 {
     (void)arg;
+    int32_t used = (k >= DK_KEY_TRIG1 && k < DK_KEY_TRIG1 + cursor.count) || k == DK_KEY_LEFT ||
+                   k == DK_KEY_RIGHT || k == DK_KEY_UP || k == DK_KEY_DOWN || k == DK_KEY_YES ||
+                   k == DK_KEY_NO;
     if (!(flags & DK_UI_KEY_DOWN))
-        return 1;
+        return used; /* the release and repeat of a key it uses are its own too */
     if (k >= DK_KEY_TRIG1 && k < DK_KEY_TRIG1 + cursor.count)
         grid_cursor_jump(&cursor, k - DK_KEY_TRIG1);
     else if (k == DK_KEY_LEFT)
@@ -121,7 +124,7 @@ static int32_t key(void *arg, dk_key k, uint32_t flags)
         open_naming();
     else if (k == DK_KEY_NO)
         dk_ui_view_close(view);
-    return 1;
+    return used; /* the other keys go to the pool's key default */
 }
 
 static void closed(void *arg)

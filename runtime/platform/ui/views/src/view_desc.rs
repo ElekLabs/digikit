@@ -13,7 +13,7 @@ pub type ClosedFn = unsafe extern "C" fn(*mut c_void);
 pub type InputFn = unsafe extern "C" fn(*mut c_void, *const InputEvent) -> i32;
 
 /// The `DK_UI_VIEW_OVERLAY` flag: the view is drawn over the stock screen and every key goes on.
-const OVERLAY: u32 = 1;
+const OVERLAY: u32 = dkrt_sdk::input::UI_VIEW_OVERLAY;
 
 /// The desc of a module's view, a copy: the same layout as the C struct. A copy of it is safe to hold over a call (it is plain data); the callbacks are the module's, valid for the life of its view.
 #[repr(C)]

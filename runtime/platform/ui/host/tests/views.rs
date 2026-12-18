@@ -88,7 +88,7 @@ const VIEW_OPENED: u32 = 54;
 const VIEW_CLOSED: u32 = 55;
 
 const OVERLAY: u32 = 1;
-const VIEWS: usize = 4;
+const VIEWS: usize = dkrt_sdk::input::UI_VIEWS as usize;
 const DRAWS: c_int = 0;
 const KEYS: c_int = 1;
 const CLOSED: c_int = 2;
@@ -96,7 +96,8 @@ const PUSHES: c_int = 3;
 const CLOSES: c_int = 4;
 const INVALIDATES: c_int = 5;
 const LAST_KEY: c_int = 6;
-const NAMED: u32 = 10; // a panel code with a logical key (see tests/c/views.c)
+const NAMED: u32 = 29; // the panel code of PLAY (key 20), a key with no default role (see tests/c/views.c: code = key + 9)
+const KEY_PLAY: i32 = 20; // the logical key of NAMED
 const UNNAMED: u32 = 7;
 const FIRMWARE: u32 = 1 << 24; // the receiver `FIRMWARE` of core/input's capture table
 
@@ -267,7 +268,7 @@ fn a_full_screen_view_gets_the_named_key_and_decides_if_it_is_used() {
         (count(KEYS, 0), count(LAST_KEY, 0), unsafe {
             vw_last_flags(0)
         }),
-        (1, 1, 0x11)
+        (1, KEY_PLAY, 0x11)
     );
     unsafe { vw_set_key_result(0) };
     assert_eq!(
@@ -283,12 +284,19 @@ fn a_full_screen_view_gets_the_named_key_and_decides_if_it_is_used() {
 }
 
 #[test]
-fn a_full_screen_view_takes_a_key_without_a_name_and_does_not_call_key() {
+fn a_full_screen_view_passes_a_key_without_a_name_and_does_not_call_key() {
     let _g = fresh();
     let h = open(1, 0, 0);
-    unsafe { vw_set_key_result(0) };
-    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 1);
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 0);
     assert_eq!(count(KEYS, 0), 0);
+    assert_eq!(
+        unsafe { vw_receiver(UNNAMED) },
+        FIRMWARE,
+        "the stock firmware gets the press and so the release"
+    );
+    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, FLAG_UP) }, 0);
+    assert_eq!(unsafe { vw_receiver(UNNAMED) }, 0);
 }
 
 #[test]
@@ -308,29 +316,38 @@ fn an_overlay_passes_every_key_on_and_never_calls_key() {
 }
 
 #[test]
-fn a_full_screen_view_without_key_or_a_closing_one_takes_every_key() {
+fn a_full_screen_view_without_key_follows_the_key_default_and_a_closing_one_follows_it_too() {
     let _g = fresh();
     let h = unsafe { vw_open(1, 0, 0, 0, 0) };
-    assert_eq!(unsafe { vw_walk(slot(h), NAMED, 1) }, 1);
+    assert_eq!(
+        unsafe { vw_walk(slot(h), NAMED, 1) },
+        0,
+        "PLAY passes by the key default"
+    );
     let g = open(1, 0, 1);
     unsafe { vw_close(g) };
     assert_eq!(
         unsafe { vw_walk(slot(g), NAMED, 1) },
+        0,
+        "a closing view passes PLAY on by the key default: the transport is the firmware's"
+    );
+    assert_eq!(
+        unsafe { vw_walk(slot(g), code_of(keys::TRIG1), 1) },
         1,
-        "a key for a closing view must not reach the stock screen"
+        "and still stops a TRIG, which must not change a hidden step"
     );
     assert_eq!(count(KEYS, 1), 0);
 }
 
-// the fields of `vw_input`: the number of calls, then the kind, control, pressed, delta and coarse of the last event
+// the fields of `vw_input`: the number of calls, then the kind, control, flags, delta and coarse of the last event
 const CALLS: c_int = 0;
 const KIND: c_int = 1;
 const CONTROL: c_int = 2;
-const PRESSED: c_int = 3;
+const FLAGS: c_int = 3;
 const DELTA: c_int = 4;
 const COARSE: c_int = 5;
-const KIND_KEY: i32 = 1;
-const KIND_ENCODER: i32 = 2;
+const KIND_KEY: i32 = dkrt_sdk::input::INPUT_KEY as i32;
+const KIND_ENCODER: i32 = dkrt_sdk::input::INPUT_ENCODER as i32;
 
 #[test]
 fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
@@ -347,9 +364,9 @@ fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
             unsafe { vw_input(0, CALLS) },
             unsafe { vw_input(0, KIND) },
             unsafe { vw_input(0, CONTROL) },
-            unsafe { vw_input(0, PRESSED) }
+            unsafe { vw_input(0, FLAGS) }
         ),
-        (1, KIND_KEY, 1, 1)
+        (1, KIND_KEY, KEY_PLAY, 1)
     );
     assert_eq!(count(KEYS, 0), 0, "key is not called");
     unsafe { vw_set_input(h, 1, 0) };
@@ -358,19 +375,120 @@ fn an_input_callback_gets_the_keys_instead_of_key_as_events() {
         1,
         "the release of a taken key goes to its view and is consumed, whatever the callback answers"
     );
-    assert_eq!(unsafe { vw_input(0, PRESSED) }, 0, "a release");
+    assert_eq!(unsafe { vw_input(0, FLAGS) }, 0, "a release with no bit");
     // taking the callback away gives the keys back to key
     unsafe { vw_set_input(h, 0, 0) };
     unsafe { vw_walk(slot(h), NAMED, 1) };
     assert_eq!((count(KEYS, 0), unsafe { vw_input(0, CALLS) }), (1, 2));
 }
 
+/// The key events of the firmware, the flags of `dk_input_event` and of the module's `input`: a press taken by the view, then each event as the firmware stamps it.
 #[test]
-fn a_view_with_only_input_takes_a_key_it_cannot_name_and_a_view_without_key_uses_input() {
+fn the_firmware_bits_of_a_key_event_reach_input_unchanged() {
+    use dkrt_sdk::input::{
+        INPUT_FLAG_DOUBLE as DOUBLE, INPUT_FLAG_DOWN as DOWN, INPUT_FLAG_FUNC as FUNC,
+        INPUT_FLAG_HOLD as HOLD, INPUT_FLAG_LONG_HOLD as LONG_HOLD, INPUT_FLAG_REPEAT as REPEAT,
+        INPUT_FLAG_TAP as TAP,
+    };
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 1) };
+    let seen = |flags: u32| {
+        unsafe { vw_walk(slot(h), NAMED, flags) };
+        unsafe { vw_input(0, FLAGS) as u32 }
+    };
+    assert_eq!(seen(DOWN), DOWN, "a press");
+    assert_eq!(seen(DOWN | REPEAT), DOWN | REPEAT, "a repeat of it");
+    assert_eq!(seen(DOWN | REPEAT | HOLD), DOWN | REPEAT | HOLD, "the hold");
+    assert_eq!(
+        seen(DOWN | REPEAT | LONG_HOLD),
+        DOWN | REPEAT | LONG_HOLD,
+        "the long hold"
+    );
+    assert_eq!(seen(TAP), TAP, "the tap release of a held key");
+    assert_eq!(seen(FUNC | DOWN), FUNC | DOWN, "FUNC and a press");
+    assert_eq!(
+        seen(FUNC),
+        FUNC,
+        "the release of it, no tap: another key went down"
+    );
+    assert_eq!(seen(DOUBLE | DOWN), DOUBLE | DOWN, "a double press");
+    assert_eq!(
+        seen(DOUBLE | FUNC | TAP),
+        DOUBLE | FUNC | TAP,
+        "the release of a double with FUNC"
+    );
+    // every other bit of the firmware's word is cleared
+    assert_eq!(seen(0x0f00_0000 | 0x180 | DOWN | TAP), DOWN | TAP);
+}
+
+#[test]
+fn the_release_made_up_when_the_view_closes_has_no_flag_bit_and_no_tap() {
+    let _g = fresh();
+    unsafe { vw_set_closed_reopens(0, 1) };
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 1) };
+    unsafe { vw_walk(slot(h), NAMED, 1) };
+    assert_eq!(unsafe { vw_input(0, FLAGS) }, 1);
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(unsafe { vw_input(0, CALLS) }, 2, "the made-up release");
+    assert_eq!(
+        (unsafe { vw_input(0, KIND) }, unsafe { vw_input(0, FLAGS) }),
+        (KIND_KEY, 0),
+        "a key release with no bit: not even tap"
+    );
+}
+
+#[test]
+fn an_encoder_turn_has_the_func_bit_while_the_func_key_is_down() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    let func = code_of(keys::FUNC);
+    let turn = || {
+        unsafe { vw_encoder(slot(h), 0, 1, 0) };
+        unsafe { vw_input(0, FLAGS) }
+    };
+    assert_eq!(turn(), 0, "FUNC is up");
+    unsafe { vw_walk(slot(h), func, PRESS) };
+    assert_eq!(
+        turn(),
+        dkrt_sdk::input::INPUT_FLAG_FUNC as i32,
+        "FUNC is down: the FUNC bit and no other"
+    );
+    unsafe { vw_walk(slot(h), func, FLAG_UP) };
+    assert_eq!(turn(), 0, "FUNC is up again");
+}
+
+#[test]
+fn an_encoder_turn_has_no_flag_bit_without_func_and_an_overlay_gets_no_input() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_input(h, 1, 0) };
+    unsafe { vw_encoder(slot(h), 8, 1, 0) };
+    assert_eq!(
+        (
+            unsafe { vw_input(0, KIND) },
+            unsafe { vw_input(0, CONTROL) },
+            unsafe { vw_input(0, FLAGS) }
+        ),
+        (KIND_ENCODER, 8, 0),
+        "the level encoder is control 8"
+    );
+    let o = open(1, OVERLAY, 1);
+    unsafe { vw_set_input(o, 1, 1) };
+    assert_eq!(unsafe { vw_walk(slot(o), NAMED, 0x03) }, 0);
+    assert_eq!(unsafe { vw_encoder(slot(o), 0, 1, 0) }, 0);
+    assert_eq!(unsafe { vw_input(1, CALLS) }, 0, "an overlay gets nothing");
+}
+
+#[test]
+fn a_view_with_only_input_passes_a_key_it_cannot_name_and_a_view_without_key_uses_input() {
     let _g = fresh();
     let h = unsafe { vw_open(1, 0, 0, 0, 0) };
     unsafe { vw_set_input(h, 1, 0) };
-    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 1);
+    assert_eq!(unsafe { vw_walk(slot(h), UNNAMED, 1) }, 0);
     assert_eq!(unsafe { vw_input(0, CALLS) }, 0);
     assert_eq!(
         unsafe { vw_walk(slot(h), NAMED, 1) },
@@ -403,13 +521,13 @@ fn an_encoder_turn_reaches_the_input_callback_and_is_used() {
 }
 
 #[test]
-fn a_turn_passes_on_without_an_input_callback_and_for_an_overlay() {
+fn a_turn_is_taken_without_an_input_callback_and_passes_for_an_overlay() {
     let _g = fresh();
     let h = open(1, 0, 0);
     assert_eq!(
         unsafe { vw_encoder(slot(h), 0, 1, 0) },
-        0,
-        "no callback: as before"
+        1,
+        "no callback: a full-screen view takes every turn"
     );
     let o = open(1, OVERLAY, 1);
     unsafe { vw_set_input(o, 1, 1) };
@@ -435,7 +553,11 @@ fn a_closing_view_takes_a_turn_without_a_call_and_a_stale_handle_sets_nothing() 
     let g = open(1, 0, 2);
     // `h` names the earlier use of the slot: it must not reach the view that has the slot now
     unsafe { vw_set_input(h, 1, 0) };
-    assert_eq!(unsafe { vw_encoder(slot(g), 0, 1, 0) }, 0);
+    assert_eq!(
+        unsafe { vw_encoder(slot(g), 0, 1, 0) },
+        1,
+        "g takes the turn with no callback of its own"
+    );
     assert_eq!(unsafe { vw_input(2, CALLS) }, 0);
 }
 
@@ -492,7 +614,7 @@ fn a_view_whose_poll_cannot_start_is_not_opened_and_its_closed_never_runs() {
     assert_eq!(unsafe { vw_poll_starts() } as usize, 1 + VIEWS);
 }
 
-const PRESS: u32 = 1; // DK_UI_KEY_DOWN
+const PRESS: u32 = dkrt_sdk::input::UI_KEY_DOWN;
 const RELEASE: u32 = 0x10; // a release event: bit 0 clear
 
 #[test]
@@ -503,8 +625,13 @@ fn a_view_opened_in_a_key_press_is_pushed_after_the_release_which_the_old_view_t
     unsafe { vw_set_key_down(1) };
     assert_eq!(
         unsafe { vw_walk(slot(a), NAMED, PRESS) },
-        0,
-        "the module did not use the key"
+        1,
+        "the module returned 0, but the press queued the push: taken, not passed on"
+    );
+    assert_ne!(
+        unsafe { vw_receiver(NAMED) },
+        FIRMWARE,
+        "claimed for the view"
     );
     let b = unsafe { vw_opened() };
     assert_ne!(b, 0, "the handle is given at once");
@@ -551,7 +678,11 @@ fn a_view_waiting_for_its_push_takes_neither_a_key_nor_a_turn() {
     let a = open(1, 0, 0);
     unsafe { vw_set_key_mode(1) };
     unsafe { vw_set_key_down(1) };
-    assert_eq!(unsafe { vw_walk(slot(a), NAMED, PRESS) }, 0);
+    assert_eq!(
+        unsafe { vw_walk(slot(a), NAMED, PRESS) },
+        1,
+        "the press queued the push: taken"
+    );
     let b = unsafe { vw_opened() };
     unsafe { vw_set_input(b, 1, 1) };
     assert_eq!(unsafe { vw_walk(slot(b), NAMED + 1, PRESS) }, 0, "key");
@@ -575,7 +706,11 @@ fn closing_a_view_in_a_key_press_waits_for_the_release_too() {
     unsafe { vw_set_self(a) };
     unsafe { vw_set_key_mode(2) };
     unsafe { vw_set_key_down(1) };
-    assert_eq!(unsafe { vw_walk(slot(a), NAMED, PRESS) }, 0);
+    assert_eq!(
+        unsafe { vw_walk(slot(a), NAMED, PRESS) },
+        1,
+        "the press queued the close: taken"
+    );
     assert_eq!(count(CLOSES, 0), 0, "the view stays on the stack");
     unsafe { vw_set_key_mode(0) };
     unsafe { vw_defer_poll() };
@@ -706,10 +841,11 @@ fn the_pool_logs_when_a_view_is_pushed_and_when_it_leaves_the_stack() {
 }
 
 // ---- the key capture seams (docs/plans/shortcuts.md 8.5, 8.5a, 8.10 tests 2 and 5) ----
-const SYNTHETIC: u32 = 0x8000_0000; // DK_UI_KEY_SYNTHETIC
+const SYNTHETIC: u32 = dkrt_sdk::input::UI_KEY_SYNTHETIC;
 const KC_ORPHAN: c_int = 2; // the order of `Counters` (core/input keys/src/counters.rs)
 const ROUTED: u32 = 3 << 24;
 const ORPHAN: u32 = 4 << 24;
+const NOBODY: u32 = ROUTED | 0xff; // a cookie that names no slot (`SlotCookie::nobody`)
 const FLAG_UP: u32 = 0x10;
 
 fn routed(h: usize) -> u32 {
@@ -773,7 +909,7 @@ fn a_closing_view_gets_the_synthetic_up_before_its_slot_is_free_and_closed_after
     unsafe { vw_gone(slot(h)) };
     assert_eq!(count(KEYS, 0), 2, "the press and the synthetic release");
     assert_eq!(unsafe { vw_last_flags(0) }, SYNTHETIC);
-    assert_eq!(count(LAST_KEY, 0), 1);
+    assert_eq!(count(LAST_KEY, 0), KEY_PLAY);
     assert_eq!(count(CLOSED, 0), 1);
     assert_eq!(unsafe { vw_receiver(NAMED) }, ORPHAN);
     // the real release is the owner's: consumed once, the module is not called again
@@ -889,10 +1025,10 @@ fn an_owner_that_unloads_with_a_key_down_leaves_orphans_and_no_module_call() {
 fn a_page_opened_over_a_held_key_hands_the_keys_release_back_to_the_stock_view() {
     let _g = fresh();
     unsafe { vw_ho_start() };
-    const TRK: u32 = 20;
-    const PAGE: u32 = 21;
-    const NO: u32 = 11;
-    const PLAY: u32 = 22;
+    const TRK: u32 = 60;
+    const PAGE: u32 = 61;
+    const NO: u32 = 21;
+    const PLAY: u32 = 62;
     unsafe {
         vw_ho_event(TRK, PRESS);
         assert_eq!(vw_ho_state(0), 1, "the stock view enters on the TRK press");
@@ -935,9 +1071,7 @@ fn an_input_callback_hears_a_press_it_did_not_use_but_never_its_release() {
         "the release goes to the stock walker"
     );
     assert_eq!(
-        (unsafe { vw_input(0, CALLS) }, unsafe {
-            vw_input(0, PRESSED)
-        }),
+        (unsafe { vw_input(0, CALLS) }, unsafe { vw_input(0, FLAGS) }),
         (1, 1),
         "one event, the press"
     );
@@ -1034,17 +1168,21 @@ fn an_owner_that_unloads_in_its_key_on_a_press_gets_no_further_call() {
     assert_eq!(unsafe { vw_walk(s, NAMED, FLAG_UP) }, 1);
     assert_eq!(unsafe { vw_receiver(NAMED) }, 0);
     assert_eq!(
-        unsafe { vw_walk(s, NAMED + 1, PRESS) },
+        unsafe { vw_walk(s, code_of(keys::TRIG1), PRESS) },
         1,
-        "a closing view takes a key without a call"
+        "a closing view stops a TRIG without a call"
     );
     unsafe { vw_gone(s) };
     assert_eq!(
         (count(KEYS, 0), count(CLOSED, 0), unsafe { vw_used() }),
         (1, 0, 0)
     );
-    assert_eq!(unsafe { vw_receiver(NAMED + 1) }, ORPHAN);
-    assert_eq!(unsafe { vw_walk(s, NAMED + 1, FLAG_UP) }, 1);
+    assert_eq!(
+        unsafe { vw_receiver(code_of(keys::TRIG1)) },
+        NOBODY,
+        "the closing view took it for nobody"
+    );
+    assert_eq!(unsafe { vw_walk(s, code_of(keys::TRIG1), FLAG_UP) }, 1);
     assert_eq!(unsafe { vw_walk(s, NAMED, PRESS) }, 0, "the slot is free");
     assert_eq!(count(KEYS, 0), 1);
     assert_eq!(trace(), [(T_KEY, 0), (T_CLOSE, s), (T_GONE, s)]);
@@ -1502,4 +1640,478 @@ fn a_second_init_frees_every_slot() {
     unsafe { vw_reinit() };
     assert_eq!(unsafe { vw_used() }, 0);
     assert_ne!(open(1, 0, 0), 0, "a slot can be taken again");
+}
+
+// ---- the key default of a full-screen view (docs/design/design-system.md section 15) ----
+use dkrt_sdk::keys;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Default {
+    /// taken and claimed for nobody: nothing below sees it
+    Stop,
+    /// the view is asked to close at once, and the key is taken and claimed for nobody: the stock screen below gets neither press nor release
+    CloseStop,
+    /// the view is asked to close at once, and the press goes on: the stock screen gets press and release
+    ClosePass,
+    /// goes on to the views below
+    Pass,
+}
+
+/// The default of every logical key, written out: one row per key of sdk/decl/keys.toml, in its order.
+const KEY_DEFAULTS: [(u32, Default); 49] = [
+    (keys::PAGE_TRIG, Default::ClosePass),
+    (keys::SRC, Default::ClosePass),
+    (keys::FLTR, Default::ClosePass),
+    (keys::AMP, Default::ClosePass),
+    (keys::FX, Default::ClosePass),
+    (keys::MOD, Default::ClosePass),
+    (keys::PRESET, Default::Pass),
+    (keys::SETTINGS, Default::ClosePass),
+    (keys::TEMPO, Default::Pass),
+    (keys::YES, Default::Stop),
+    (keys::UP, Default::Stop),
+    (keys::NO, Default::CloseStop),
+    (keys::LEFT, Default::Stop),
+    (keys::DOWN, Default::Stop),
+    (keys::RIGHT, Default::Stop),
+    (keys::TRK, Default::Pass),
+    (keys::FUNC, Default::Pass),
+    (keys::KEYBOARD, Default::Pass),
+    (keys::RECORD, Default::Pass),
+    (keys::PLAY, Default::Pass),
+    (keys::STOP, Default::Pass),
+    (keys::PAGE, Default::Pass),
+    (keys::PTN, Default::Pass),
+    (keys::SONG, Default::Pass),
+    (keys::TRIG1, Default::Stop),
+    (keys::TRIG2, Default::Stop),
+    (keys::TRIG3, Default::Stop),
+    (keys::TRIG4, Default::Stop),
+    (keys::TRIG5, Default::Stop),
+    (keys::TRIG6, Default::Stop),
+    (keys::TRIG7, Default::Stop),
+    (keys::TRIG8, Default::Stop),
+    (keys::TRIG9, Default::Stop),
+    (keys::TRIG10, Default::Stop),
+    (keys::TRIG11, Default::Stop),
+    (keys::TRIG12, Default::Stop),
+    (keys::TRIG13, Default::Stop),
+    (keys::TRIG14, Default::Stop),
+    (keys::TRIG15, Default::Stop),
+    (keys::TRIG16, Default::Stop),
+    (keys::ENC1, Default::Stop),
+    (keys::ENC2, Default::Stop),
+    (keys::ENC3, Default::Stop),
+    (keys::ENC4, Default::Stop),
+    (keys::ENC5, Default::Stop),
+    (keys::ENC6, Default::Stop),
+    (keys::ENC7, Default::Stop),
+    (keys::ENC8, Default::Stop),
+    (keys::LEVEL_PUSH, Default::Stop),
+];
+
+/// The panel code of a logical key in tests/c/views.c.
+fn code_of(key: u32) -> u32 {
+    key + 9
+}
+
+/// What a press of `key` does on a full-screen view that does not use it: the walk answer, the closes asked, and the receiver of the key.
+fn observed(key: u32, with_key: bool) -> Default {
+    let h = unsafe { vw_open(1, 0, 0, c_int::from(with_key), 1) };
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(key);
+    let taken = unsafe { vw_walk(slot(h), code, PRESS) } == 1;
+    let closes = count(CLOSES, 0);
+    let receiver = unsafe { vw_receiver(code) };
+    let seen = match (taken, closes) {
+        (true, 0) => {
+            assert_eq!(receiver, NOBODY, "key {key}: a stop is claimed for nobody");
+            Default::Stop
+        }
+        (true, 1) => {
+            assert_eq!(receiver, NOBODY, "key {key}: close and stop claims nobody");
+            Default::CloseStop
+        }
+        (false, 1) => {
+            assert_eq!(
+                receiver, FIRMWARE,
+                "key {key}: a close-and-pass is not claimed"
+            );
+            Default::ClosePass
+        }
+        (false, 0) => {
+            assert_eq!(receiver, FIRMWARE, "key {key}: a pass is not claimed");
+            Default::Pass
+        }
+        other => panic!("key {key}: {other:?} is no default"),
+    };
+    // the release has the receiver of the press
+    let release_taken = unsafe { vw_walk(slot(h), code, FLAG_UP) } == 1;
+    assert_eq!(
+        release_taken,
+        matches!(seen, Default::Stop | Default::CloseStop),
+        "key {key}: release"
+    );
+    assert_eq!(unsafe { vw_receiver(code) }, 0, "key {key}: table is clear");
+    seen
+}
+
+#[test]
+fn every_logical_key_has_the_default_of_the_table_with_or_without_a_key_callback() {
+    for with_key in [true, false] {
+        for (key, want) in KEY_DEFAULTS {
+            let _g = fresh();
+            assert_eq!(
+                observed(key, with_key),
+                want,
+                "key {key}, key callback {with_key}"
+            );
+        }
+    }
+    let numbers: Vec<u32> = KEY_DEFAULTS.iter().map(|(k, _)| *k).collect();
+    assert_eq!(
+        numbers,
+        (1..=49).collect::<Vec<u32>>(),
+        "every key of the SDK has a row"
+    );
+}
+
+#[test]
+fn an_overlay_has_no_key_default() {
+    let _g = fresh();
+    let h = open(1, OVERLAY, 0);
+    for key in [keys::TRIG1, keys::UP, keys::PAGE_TRIG, keys::SETTINGS] {
+        assert_eq!(unsafe { vw_walk(slot(h), code_of(key), PRESS) }, 0);
+    }
+    assert_eq!(count(CLOSES, 0), 0, "a page key does not close an overlay");
+}
+
+#[test]
+fn a_key_the_module_uses_is_not_given_the_default() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(1) };
+    for key in [keys::PAGE_TRIG, keys::SETTINGS, keys::PLAY, keys::TRIG1] {
+        assert_eq!(unsafe { vw_walk(slot(h), code_of(key), PRESS) }, 1);
+        assert_eq!(unsafe { vw_walk(slot(h), code_of(key), FLAG_UP) }, 1);
+    }
+    assert_eq!(count(CLOSES, 0), 0, "the module used the page keys");
+    assert_eq!(
+        count(KEYS, 0),
+        8,
+        "press and release of each reached the module"
+    );
+}
+
+#[test]
+fn a_stop_key_the_module_does_not_use_reaches_its_callback_as_a_press_only_and_is_claimed_for_nobody(
+) {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::TRIG5);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1);
+    assert_eq!(count(KEYS, 0), 1, "the module saw the press");
+    assert_eq!(
+        unsafe { vw_receiver(code) },
+        NOBODY,
+        "claimed, for no view: a view hears only the release of a press it took"
+    );
+}
+
+#[test]
+fn the_repeats_and_release_of_a_stopped_key_reach_neither_the_module_nor_the_firmware() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::TRIG5);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1);
+    assert_eq!(unsafe { vw_walk(slot(h), code, 0x09) }, 1, "repeat");
+    assert_eq!(unsafe { vw_walk(slot(h), code, 0x09) }, 1, "repeat");
+    assert_eq!(
+        unsafe { vw_walk(slot(h), code, FLAG_UP) },
+        1,
+        "the release is consumed: the firmware does not get it either"
+    );
+    assert_eq!(count(KEYS, 0), 1, "the module heard the press only");
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+    assert_eq!(unsafe { vw_counter(KC_ORPHAN) }, 0);
+}
+
+#[test]
+fn closing_the_view_makes_no_synthetic_up_for_a_stopped_key() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::TRIG5);
+    unsafe { vw_walk(slot(h), code, PRESS) };
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(count(CLOSED, 0), 1);
+    assert_eq!(
+        count(KEYS, 0),
+        1,
+        "no synthetic up: the module has the press only"
+    );
+    assert_eq!(
+        unsafe { vw_receiver(code) },
+        NOBODY,
+        "the key is still nobody's, not an orphan of the view"
+    );
+    assert_eq!(unsafe { vw_walk(slot(h), code, FLAG_UP) }, 1);
+    assert_eq!(count(KEYS, 0), 1);
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+}
+
+#[test]
+fn a_stopped_key_does_not_reach_the_view_that_reuses_the_slot() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::TRIG5);
+    unsafe { vw_walk(slot(h), code, PRESS) };
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    let g = open(1, 0, 1);
+    assert_eq!(slot(g), slot(h), "the slot is reused");
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(slot(g), code, 0x09) }, 1, "repeat");
+    assert_eq!(unsafe { vw_walk(slot(g), code, FLAG_UP) }, 1);
+    assert_eq!(
+        count(KEYS, 1),
+        0,
+        "the new view heard nothing of the old key"
+    );
+    assert_eq!(count(KEYS, 0), 1);
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+}
+
+#[test]
+fn a_press_taken_by_a_closing_view_is_claimed_for_nobody_too() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_close(h) };
+    let code = code_of(keys::TRIG1);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1);
+    assert_eq!(unsafe { vw_receiver(code) }, NOBODY);
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(
+        count(KEYS, 0),
+        0,
+        "the module never saw the press and gets no up"
+    );
+}
+
+#[test]
+fn a_no_the_module_does_not_use_closes_the_view_once_and_the_firmware_hears_nothing() {
+    for with_key in [true, false] {
+        let _g = fresh();
+        let h = unsafe { vw_open(1, 0, 0, c_int::from(with_key), 1) };
+        unsafe { vw_set_key_result(0) };
+        unsafe { vw_set_key_down(1) }; // a deferred close would wait for the release
+        let code = code_of(keys::NO);
+        assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1, "taken");
+        assert_eq!(count(CLOSES, 0), 1, "the close is asked at once");
+        assert_eq!(unsafe { vw_defer_pending() }, 0);
+        assert_eq!(unsafe { vw_receiver(code) }, NOBODY);
+        // held: repeats while the view is closing, then the release
+        assert_eq!(unsafe { vw_walk(slot(h), code, 0x09) }, 1, "repeat");
+        assert_eq!(unsafe { vw_walk(slot(h), code, 0x09) }, 1, "repeat");
+        unsafe { vw_gone(slot(h)) };
+        assert_eq!(count(CLOSED, 0), 1, "closed runs once");
+        assert_eq!(unsafe { vw_walk(slot(h), code, 0x09) }, 1, "repeat after");
+        assert_eq!(unsafe { vw_walk(slot(h), code, FLAG_UP) }, 1, "release");
+        assert_eq!(unsafe { vw_receiver(code) }, 0);
+        assert_eq!(count(CLOSES, 0), 1, "closed once");
+        assert_eq!(
+            count(KEYS, 0),
+            if with_key { 1 } else { 0 },
+            "the module heard the press only, and no synthetic release"
+        );
+    }
+}
+
+#[test]
+fn a_no_the_module_uses_is_the_modules_and_does_not_close() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(1) };
+    let code = code_of(keys::NO);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1);
+    assert_eq!(unsafe { vw_walk(slot(h), code, FLAG_UP) }, 1);
+    assert_eq!(count(CLOSES, 0), 0);
+    assert_eq!(count(KEYS, 0), 2, "press and release reached the module");
+}
+
+#[test]
+fn the_page_that_closed_reopens_one_gets_none_of_the_rest_of_the_no() {
+    let _g = fresh();
+    unsafe { vw_set_closed_reopens(0, 1) };
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::NO);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 1);
+    unsafe { vw_gone(slot(h)) };
+    let b = unsafe { vw_reopened() };
+    assert_ne!(b, 0, "closed opened a page");
+    unsafe { vw_set_key_result(1) };
+    assert_eq!(unsafe { vw_walk(slot(b), code, 0x09) }, 1, "repeat");
+    assert_eq!(unsafe { vw_walk(slot(b), code, FLAG_UP) }, 1, "release");
+    assert_eq!(count(KEYS, 0), 1, "the new page heard nothing of the key");
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+}
+
+#[test]
+fn with_two_pages_only_the_top_one_closes_on_an_unused_no() {
+    let _g = fresh();
+    let below = open(1, 0, 0);
+    let top = open(1, 0, 1);
+    unsafe { vw_set_key_result(0) };
+    // the stock walker offers the top view first and stops at its answer
+    assert_eq!(unsafe { vw_walk(slot(top), code_of(keys::NO), PRESS) }, 1);
+    assert_eq!(count(CLOSES, 0), 1, "one close, of the top page");
+    assert_eq!(count(KEYS, 0), 0, "the page below heard nothing");
+    unsafe { vw_gone(slot(top)) };
+    assert_eq!((count(CLOSED, 1), count(CLOSED, 0)), (1, 0));
+    assert_eq!(unsafe { vw_walk(slot(top), code_of(keys::NO), FLAG_UP) }, 1);
+    assert_eq!(unsafe { vw_used() }, 1, "the page below stays");
+    let _ = below;
+}
+
+#[test]
+fn a_page_key_closes_the_view_at_once_and_the_firmware_gets_press_and_release() {
+    let _g = fresh();
+    unsafe { vw_set_closed_reopens(0, 1) };
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    unsafe { vw_set_key_down(1) }; // a deferred close would wait for the release
+    let code = code_of(keys::SRC);
+    assert_eq!(unsafe { vw_walk(slot(h), code, PRESS) }, 0, "not claimed");
+    assert_eq!(
+        count(CLOSES, 0),
+        1,
+        "the close is asked now, not at the release"
+    );
+    assert_eq!(unsafe { vw_defer_pending() }, 0);
+    assert_eq!(unsafe { vw_receiver(code) }, FIRMWARE);
+    // a closing view follows the key default and does not ask for a second close
+    assert_eq!(unsafe { vw_walk(slot(h), code_of(keys::FX), PRESS) }, 0);
+    assert_eq!(unsafe { vw_walk(slot(h), code_of(keys::FX), FLAG_UP) }, 0);
+    assert_eq!(count(CLOSES, 0), 1, "one close only");
+    assert_eq!(
+        unsafe { vw_walk(slot(h), code, FLAG_UP) },
+        0,
+        "the release is the firmware's too"
+    );
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+    assert_eq!(count(CLOSED, 0), 0);
+    // the firmware removes the view: `closed` runs once, and the page it opens has the slot
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(count(CLOSED, 0), 1);
+    let b = unsafe { vw_reopened() };
+    assert_ne!(b, 0);
+    assert_eq!(
+        unsafe { vw_walk(slot(b), NAMED, PRESS) },
+        0,
+        "the new page takes its own keys"
+    );
+    assert_eq!(count(CLOSED, 0), 1);
+    assert_eq!(unsafe { vw_used() }, 1);
+}
+
+#[test]
+fn a_closing_view_applies_the_key_default_and_does_not_call_the_module() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    assert_eq!(unsafe { vw_walk(slot(h), code_of(keys::SRC), PRESS) }, 0);
+    assert_eq!(
+        (count(CLOSES, 0), count(KEYS, 0)),
+        (1, 1),
+        "the page key closed it"
+    );
+    // PLAY pressed in the same pass reaches the firmware, not nobody
+    let play = code_of(keys::PLAY);
+    assert_eq!(unsafe { vw_walk(slot(h), play, PRESS) }, 0, "PLAY passes");
+    assert_eq!(
+        unsafe { vw_receiver(play) },
+        FIRMWARE,
+        "and is the firmware's"
+    );
+    assert_eq!(unsafe { vw_walk(slot(h), play, FLAG_UP) }, 0);
+    // a TRIG is still stopped, for nobody
+    let trig = code_of(keys::TRIG1);
+    assert_eq!(unsafe { vw_walk(slot(h), trig, PRESS) }, 1, "TRIG stops");
+    assert_eq!(unsafe { vw_receiver(trig) }, NOBODY);
+    assert_eq!(unsafe { vw_walk(slot(h), trig, FLAG_UP) }, 1);
+    // NO stops and does not ask again
+    assert_eq!(unsafe { vw_walk(slot(h), code_of(keys::NO), PRESS) }, 1);
+    // another page key passes and does not ask again
+    assert_eq!(unsafe { vw_walk(slot(h), code_of(keys::FLTR), PRESS) }, 0);
+    assert_eq!(count(CLOSES, 0), 1, "closed once");
+    assert_eq!(
+        count(KEYS, 0),
+        1,
+        "the module was not called for any of them"
+    );
+}
+
+#[test]
+fn a_page_key_with_two_pages_open_closes_both_as_stock_closes_every_stacked_menu() {
+    let _g = fresh();
+    let below = open(1, 0, 0);
+    let top = open(1, 0, 1);
+    unsafe { vw_set_key_result(0) };
+    let code = code_of(keys::SRC);
+    // the stock walker offers the top view first; its close-and-pass leaves the press unclaimed, so the next view is offered it
+    assert_eq!(unsafe { vw_walk(slot(top), code, PRESS) }, 0);
+    assert_eq!(unsafe { vw_walk(slot(below), code, PRESS) }, 0);
+    assert_eq!(count(CLOSES, 0), 2, "both asked, once each");
+    assert_eq!(
+        unsafe { vw_receiver(code) },
+        FIRMWARE,
+        "the stock screen gets the press"
+    );
+}
+
+#[test]
+fn func_with_no_closes_the_page_as_no_does() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) };
+    unsafe { vw_walk(slot(h), code_of(keys::FUNC), PRESS) }; // FUNC is held
+    let no = code_of(keys::NO);
+    assert_eq!(unsafe { vw_walk(slot(h), no, PRESS | 2) }, 1, "taken");
+    assert_eq!(count(CLOSES, 0), 1, "closed once");
+    assert_eq!(unsafe { vw_receiver(no) }, NOBODY, "stopped, as NO");
+}
+
+#[test]
+fn the_pattern_page_key_reaches_the_firmware_with_press_and_release_and_the_page_stays_open() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    unsafe { vw_set_key_result(0) }; // the page does not use PAGE
+    let code = code_of(keys::PAGE);
+    assert_eq!(
+        unsafe { vw_walk(slot(h), code, PRESS) },
+        0,
+        "the press goes on to the firmware"
+    );
+    assert_eq!(
+        unsafe { vw_receiver(code) },
+        FIRMWARE,
+        "not claimed: the firmware owns the key"
+    );
+    assert_eq!(
+        unsafe { vw_walk(slot(h), code, FLAG_UP) },
+        0,
+        "and so does the release"
+    );
+    assert_eq!(unsafe { vw_receiver(code) }, 0);
+    assert_eq!(
+        (count(CLOSES, 0), unsafe { vw_used() }),
+        (0, 1),
+        "the page is not asked to close"
+    );
+    assert_eq!(count(KEYS, 0), 1, "the page saw the press only");
 }

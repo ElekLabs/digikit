@@ -91,7 +91,7 @@ static int32_t key(void *arg, dk_key k, uint32_t flags)
     (void)arg;
     if ((flags & DK_UI_KEY_DOWN) && k == DK_KEY_NO)
         dk_ui_view_close(view);
-    return 1;
+    return k == DK_KEY_NO; /* the other keys go to the pool's key default */
 }
 
 static void closed(void *arg)

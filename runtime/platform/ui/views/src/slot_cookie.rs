@@ -1,4 +1,4 @@
-//! The cookie of a view that took a key.
+//! The cookie of a view that took a key, or of a key that no view hears.
 
 use crate::slot_index::SlotIndex;
 use dkrt_input_keys::ViewCookie;
@@ -14,6 +14,11 @@ pub struct SlotCookie(u32);
 impl SlotCookie {
     pub const fn new(slot: SlotIndex, count: u16) -> Self {
         Self(slot.number() | ((count as u32) << COUNT_SHIFT))
+    }
+
+    /// The cookie of a key that no view hears: it names no slot, so `route` consumes the key's repeats and release without a call, and no unwind of a view ever matches it.
+    pub const fn nobody() -> Self {
+        Self(SLOT_MASK)
     }
 
     pub const fn from_raw(raw: u32) -> Self {

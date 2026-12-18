@@ -12,6 +12,7 @@
 #![cfg_attr(not(test), no_std)]
 
 mod input_event;
+mod key_default;
 mod key_defer;
 mod logical_key;
 mod slot_cookie;

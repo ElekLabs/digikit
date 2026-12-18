@@ -470,3 +470,10 @@ args = ["generation", "step", "detail", "-", "-"]
 id = 74
 name = "PEER_EVENT"
 args = ["generation", "code", "a", "b", "c"]
+
+# A reader of core/input's key capture found it absent or too old (`input_keys_info` has no magic, or a version below 2), and answers as if no key were down (logged once by each reader). `reader`: 1 core/ui (the FUNC bit of an encoder turn
+# of a view, and the key walk), 2 the machines service (the FUNC bit of an encoder turn of a native page). `version`: the table's version word, 0 when the magic is not there.
+[[log.kind]]
+id = 75
+name = "KEY_CAPTURE_ABSENT"
+args = ["reader", "version", "-", "-", "-"]

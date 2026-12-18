@@ -15,11 +15,12 @@ pub struct ViewFirmware {
     key_new_down: extern "C" fn(*mut c_void, u32, u32) -> i32,
     key_claim: extern "C" fn(*mut c_void, u32, u32),
     key_unwind: extern "C" fn(*mut c_void, u32, i32),
+    key_down: extern "C" fn(*mut c_void, u32) -> i32,
 }
 
 impl ViewFirmware {
     /// The field offsets in the order of the C struct, for the layout test.
-    pub const OFFSETS: [usize; 9] = [
+    pub const OFFSETS: [usize; 10] = [
         core::mem::offset_of!(ViewFirmware, fw),
         core::mem::offset_of!(ViewFirmware, poll_start),
         core::mem::offset_of!(ViewFirmware, push),
@@ -29,6 +30,7 @@ impl ViewFirmware {
         core::mem::offset_of!(ViewFirmware, key_new_down),
         core::mem::offset_of!(ViewFirmware, key_claim),
         core::mem::offset_of!(ViewFirmware, key_unwind),
+        core::mem::offset_of!(ViewFirmware, key_down),
     ];
 
     /// Makes sure the per-pass poll runs: 0, or a negative code (the view is then not opened).
@@ -69,5 +71,10 @@ impl ViewFirmware {
     /// The view of `cookie` lost its keys: with `call` core/input delivers a synthetic up of each, without it only forgets them.
     pub(crate) fn key_unwind(&self, cookie: ViewCookie, call: bool) {
         (self.key_unwind)(self.fw, cookie.raw(), i32::from(call));
+    }
+
+    /// Whether the logical key `key` is down now (a question to core/input's capture table, not state of the pool).
+    pub(crate) fn key_down(&self, key: u32) -> bool {
+        (self.key_down)(self.fw, key) != 0
     }
 }

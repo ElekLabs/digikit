@@ -32,7 +32,7 @@ size_t lay_event(int field)
     case 2:
         return offsetof(dk_input_event, control);
     case 3:
-        return offsetof(dk_input_event, pressed);
+        return offsetof(dk_input_event, flags);
     case 4:
         return offsetof(dk_input_event, delta);
     default:
@@ -61,26 +61,9 @@ size_t lay_firmware(int field)
         return offsetof(ui_view_fw, key_new_down);
     case 8:
         return offsetof(ui_view_fw, key_claim);
-    default:
+    case 9:
         return offsetof(ui_view_fw, key_unwind);
-    }
-}
-
-/* The constants that the Rust crates copy from the C headers, in the order of tests/view_layout.rs. */
-uint32_t lay_const(int which)
-{
-    switch (which) {
-    case 0:
-        return DK_UI_VIEWS;
-    case 1:
-        return DK_UI_VIEW_OVERLAY;
-    case 2:
-        return DK_INPUT_KEY;
-    case 3:
-        return DK_INPUT_ENCODER;
-    case 4:
-        return DK_UI_KEY_DOWN;
     default:
-        return DK_UI_KEY_SYNTHETIC;
+        return offsetof(ui_view_fw, key_down);
     }
 }

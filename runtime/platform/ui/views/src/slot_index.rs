@@ -1,15 +1,23 @@
 //! The number of a pool slot.
 
-/// One of the `DK_UI_VIEWS` (4) slots of the pool. A raw number becomes a slot only here, so no slot is ever indexed by an unchecked number.
+/// One of the `DK_UI_VIEWS` slots of the pool. A raw number becomes a slot only here, so no slot is ever indexed by an unchecked number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SlotIndex(u8);
 
 impl SlotIndex {
     /// The number of slots.
-    const COUNT: u32 = 4;
+    const COUNT: u32 = dkrt_sdk::input::UI_VIEWS;
 
     /// The slots in order.
-    pub const ALL: [SlotIndex; 4] = [Self(0), Self(1), Self(2), Self(3)];
+    pub const ALL: [SlotIndex; Self::COUNT as usize] = {
+        let mut all = [Self(0); Self::COUNT as usize];
+        let mut i = 0;
+        while i < all.len() {
+            all[i] = Self(i as u8);
+            i += 1;
+        }
+        all
+    };
 
     /// The slot of a number, or `None` when it is not below `DK_UI_VIEWS`.
     pub const fn from_number(number: u32) -> Option<Self> {

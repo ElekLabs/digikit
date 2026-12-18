@@ -79,6 +79,7 @@ enum {
     DK_LOG_SEQ_MASK_LATE = 72,
     DK_LOG_PEER_STAGE = 73,
     DK_LOG_PEER_EVENT = 74,
+    DK_LOG_KEY_CAPTURE_ABSENT = 75,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */

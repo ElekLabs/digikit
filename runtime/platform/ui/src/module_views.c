@@ -143,8 +143,8 @@ static void fwv_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, u
 }
 
 static const ui_view_fw g_view_fw = {
-    0,        fwv_poll_start,     fwv_push,        fwv_close,       fwv_invalidate,
-    fwv_emit, key_input_new_down, key_input_claim, key_input_unwind};
+    0,        fwv_poll_start,     fwv_push,        fwv_close,        fwv_invalidate,
+    fwv_emit, key_input_new_down, key_input_claim, key_input_unwind, key_input_down};
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {

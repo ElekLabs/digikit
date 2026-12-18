@@ -29,9 +29,7 @@ impl ViewPool {
             return;
         }
         // a closing view hears nothing but the synthetic up of its own close (`gone`)
-        if (view.state() == SlotState::Closing && !synthetic)
-            || !view.is_callable()
-        {
+        if (view.state() == SlotState::Closing && !synthetic) || !view.is_callable() {
             return;
         }
         let Some(key) = LogicalKey::of_code(code) else {

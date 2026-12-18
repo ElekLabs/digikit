@@ -82,10 +82,10 @@ static uintptr_t sc_res[16];
 static int sc_res_n;
 static void sc_run(int kind, int tag);
 
-/* Panel codes 10 and 11 have names (1 and 2); every other code has none (core/input tracks the indices below 64). */
+/* Panel codes 10 to 58 name the logical keys 1 to DK_KEY_COUNT in order (code = key + 9); every other code has none (core/input tracks the indices below 64). */
 dk_key ui_key_of_code(uint32_t code)
 {
-    return code == 10 ? 1 : code == 11 ? 2 : DK_KEY_NONE;
+    return code >= 10 && code < 10 + DK_KEY_COUNT ? (dk_key)(code - 9) : DK_KEY_NONE;
 }
 
 static void defer_noop(void *ctx, uint32_t arg)
@@ -150,6 +150,12 @@ static int32_t f_new_down(void *fw, uint32_t code, uint32_t flags)
     (void)fw;
     (void)flags;
     return hk_new_down(code);
+}
+/* is the logical key down: the capture table has an entry for its panel code (code = key + 9 here) */
+static int32_t f_key_down(void *fw, uint32_t key)
+{
+    (void)fw;
+    return hk_receiver(key + 9) != 0;
 }
 static void f_claim(void *fw, uint32_t code, uint32_t cookie)
 {
@@ -256,7 +262,7 @@ static void sc_run(int kind, int tag)
             ui_views_draw(pool, (uint32_t)s->a, &c);
             break;
         case OP_FW_KEY:
-            sc_result((uintptr_t)ui_views_key(pool, (uint32_t)s->a, 10, s->flags));
+            sc_result((uintptr_t)ui_views_key(pool, (uint32_t)s->a, 29, s->flags));
             break;
         case OP_FW_ENCODER:
             sc_result((uintptr_t)ui_views_encoder(pool, (uint32_t)s->a, 0, 1, 0));
@@ -291,6 +297,7 @@ void vw_reset(void)
     fake.key_new_down = f_new_down;
     fake.key_claim = f_claim;
     fake.key_unwind = f_unwind;
+    fake.key_down = f_key_down;
     hk_reset(f_route);
     ev_n = 0;
     trace_n = 0;
@@ -361,7 +368,7 @@ int vw_encoder(uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse)
 {
     return ui_views_encoder(pool, slot, encoder, delta, coarse);
 }
-/* what input callback of view `tag` saw: 0 the number of calls, then kind, control, pressed, delta, coarse of the last event */
+/* what input callback of view `tag` saw: 0 the number of calls, then kind, control, flags, delta, coarse of the last event */
 int32_t vw_input(int tag, int field)
 {
     const dk_input_event *e = &last_input[tag];
@@ -373,7 +380,7 @@ int32_t vw_input(int tag, int field)
     case 2:
         return (int32_t)e->control;
     case 3:
-        return (int32_t)e->pressed;
+        return (int32_t)e->flags;
     case 4:
         return e->delta;
     default:
@@ -554,9 +561,9 @@ void vw_defer_fill(int n)
 /* ---- the hand-off of the stuck TRK (docs/plans/shortcuts.md 8.1): the real core/input walk (hk_walk) and the real pool; stock firmware is a model ----
    TRK (a key without a logical name) is held; PAGE completes a binding in a subscriber (the shortcuts service), which opens a full-screen page whose key callback uses every key
    and closes the page on a press (key mode 2). The model of the stock TrackSelectionView enters on the TRK press and leaves on the TRK release. PLAY with it open is the stock preset-clear dialog. */
-#define HO_TRK 20u
-#define HO_PAGE 21u
-#define HO_PLAY 22u
+#define HO_TRK 60u
+#define HO_PAGE 61u
+#define HO_PLAY 62u
 static int ho_trk_held, ho_want_page, ho_tsv, ho_dialog, ho_page_open, ho_closes_seen;
 static uintptr_t ho_page;
 

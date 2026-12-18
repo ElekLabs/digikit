@@ -28,6 +28,7 @@ mod feel;
 pub mod guard;
 pub mod held_keys;
 pub mod info;
+pub mod key_capture;
 pub mod list;
 pub mod machines;
 pub mod modules;
