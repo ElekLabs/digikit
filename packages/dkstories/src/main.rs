@@ -8,6 +8,7 @@ mod image;
 mod render;
 mod screen;
 mod story;
+mod story_clock;
 mod surface;
 
 use image::{Diff, Image};
