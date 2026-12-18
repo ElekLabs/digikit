@@ -4,7 +4,7 @@ use std::{path::PathBuf, time::Instant};
 
 use serde_json::Value;
 
-use super::{CheckpointJob, EngineResult, FlashBoot};
+use super::{CheckpointJob, EngineResult, FlashBoot, Sampler};
 
 /// Most guest instructions a cold boot may take before it is called stuck.
 pub const BOOT_LIMIT: u64 = 3_000_000_000;
@@ -20,6 +20,8 @@ pub enum JobKind {
         end: u64,
     },
     Until(Until),
+    /// Guest longwords read at fixed steps of emulated time (`mem.cf.sample`).
+    Sample(Sampler),
     /// A cold boot to the ready state; saves the snapshot cache when given.
     Boot {
         cache: Option<PathBuf>,

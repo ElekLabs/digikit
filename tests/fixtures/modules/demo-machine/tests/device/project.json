@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "demo-machine-tests",
+  "tags": ["test-only"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["demo-machine.device.test.ts"],
+        "firmwareOnly": "the machine page canvas and the encoder turns of the real menus reach the module's draw as the host stories assume: the page rectangle of the screen compared with the host goldens of the demo machine's key script",
+        "dsp": "link",
+        "modules": ["test/demo-machine", "digikit/debug", "core/services/machines"],
+        "sources": ["sdk/stories/scenarios/*.c", "sdk/stories/golden/**/demo-machine-*.png"],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the view observer the page landing waits on); its own behaviour is not asserted here"
+          }
+        ]
+      }
+    ]
+  },
+  "implicitDependencies": ["core/ui", "core/services/machines", "dkrt-svc-machines"]
+}
