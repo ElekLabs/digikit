@@ -29,7 +29,7 @@ pub fn orphans(root: &std::path::Path, emitted: &[String]) -> Vec<String> {
         for e in rd.flatten() {
             if e.path().is_file() {
                 let rel = format!("{dir}/{}", e.file_name().to_string_lossy());
-                if !emitted.contains(&rel) {
+                if !emitted.contains(&rel) && !surface::OTHER_GENERATORS.contains(&rel.as_str()) {
                     v.push(rel);
                 }
             }
