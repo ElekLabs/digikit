@@ -1,4 +1,5 @@
 use super::*;
+use crate::chord_walk::{assert_chords, ROLES};
 use crate::EventFlags;
 
 fn press(control: Control) -> ControlEvent {
@@ -97,4 +98,37 @@ fn choice_leaves_func_to_the_view() {
 fn an_empty_choice_picks_nothing() {
     let mut d = DialogResult::choice(0, true);
     assert_eq!(d.handle(&tap(Control::Yes)), DialogAction::Swallowed);
+}
+
+fn acted(action: DialogAction) -> bool {
+    !matches!(action, DialogAction::Swallowed | DialogAction::Unhandled)
+}
+
+#[test]
+fn the_confirm_chords_are_the_events_it_acts_on() {
+    assert_chords(DialogResult::CONFIRM_CHORDS, ROLES, |e| {
+        acted(DialogResult::confirm(false).handle(e))
+    });
+}
+
+/// A choice of three with the middle entry highlighted, so both directions move.
+#[test]
+fn the_choice_chords_are_the_events_it_acts_on() {
+    for (vertical, chords, forward) in [
+        (true, DialogResult::VERTICAL_CHOICE_CHORDS, Control::Down),
+        (
+            false,
+            DialogResult::HORIZONTAL_CHOICE_CHORDS,
+            Control::Right,
+        ),
+    ] {
+        assert_chords(chords, ROLES, |e| {
+            let mut d = DialogResult::choice(3, vertical);
+            d.handle(&ControlEvent::key(
+                forward,
+                EventFlags::from_bits(EventFlags::DOWN),
+            ));
+            acted(d.handle(e))
+        });
+    }
 }

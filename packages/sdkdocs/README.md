@@ -29,7 +29,13 @@ Cross-links: a known SDK name links to its page and anchor with a relative path 
 backticked name), in parameter, member and return text, and in `@see` (shown as a "See also" list). A signature sits in a code block, which cannot hold
 links, so the SDK types it mentions are linked on a `Types:` line under it. A symbol never links to itself, `@code` blocks and unknown names stay as written.
 
-The run checks every generated relative link with `remark-validate-links` through `unified-engine` (which makes it check headings in other files) and exits
+Screenshots: a component header (`dk/ui/<tier>/<component>.h`) shows its stories (`packages/dkstories`) from the story manifest (`dist/stories/manifest.json`, the
+`@digi/dkstories:manifest` target; the `docs` target depends on it): the contract story's golden under the title, then a "Gallery" of the component's other stories, showcase first, each
+with its caption. A Doxygen `@image html <story-name> "caption"` in a header comment places that story's image after the comment's text instead (the story then leaves the gallery; a name
+the manifest does not have fails the run). Images are the goldens scaled 4x with nearest-neighbour sampling (`@napi-rs/canvas`) into `assets/<story>.png`; the devices' goldens are compared byte for byte, and
+when they differ the page shows one image per device side by side (`assets/<story>-<device>.png`; the first device of devices/*.toml is the default). `llms-full.txt` has the captions as text, no images.
+
+The run checks every generated relative link with `remark-validate-links` (images included) through `unified-engine` (which makes it check headings in other files) and exits
 non-zero on a broken one; it prints the page, cross-link and broken-link counts.
 
 ## What it reads

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 import {
   installSystemPackage as installPackage,
   systemPackagePath,

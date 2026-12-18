@@ -69,6 +69,23 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("tests/patchkit",),
     ),
     (
+        # The tests that put the system package on a card (`install_system_package`, built by
+        # `core/runtime:package`, which python-tests-integration-selected depends on): no Python import
+        # reaches the package, so they run when a committed object it is built from, or its builder, changes.
+        "system-package",
+        (
+            "runtime/core/build/package.dko.json",
+            "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+            "packages/patchkit-module/src/syspkg.rs",
+        ),
+        (
+            "tests/patchkit",
+            "tests/digikit",
+            "tests/control/test_runtime_load.py",
+            "tests/emulator/test_coupled_patched.py",
+        ),
+    ),
+    (
         "digikit-boot",
         (
             "packages/patchkit-module/src/dkm.rs",

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { readSocket } from '@digi/control-client/daemon';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 
 /** A free local port. */
 const freePort = (): Promise<number> =>

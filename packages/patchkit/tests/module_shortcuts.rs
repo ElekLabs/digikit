@@ -1,13 +1,18 @@
-//! A real packed module read back through the header: the actions and key bindings a module exports reach its `ACTIONS` and `KEY_BINDINGS` entries, and the key bindings (and
+//! A real packed module read back through the header: the tables a module declares reach its `EXPORTS` entry and read back through them, and the key bindings (and
 //! only they) put a hard need on the shortcuts service. Most cases use a fixture object built here; `a_compiled_module_...` packs `test/action-tables`, built by the ColdFire compiler.
 
-use dkheader::{PackageHeader, ShortcutsTable, action_kind, name_hash};
+use dkheader::{PackageHeader, name_hash};
+use dkrt_sdk::shortcuts::action_kind;
 use patchkit::dkm::{self, Dkm};
 use patchkit::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT};
 use patchkit::error::hex;
 use patchkit::key_binding_stock::BindingKeys;
+use patchkit::module_shortcuts::{ActionDecl, ActionKind, ModuleShortcuts};
 
 const RODATA: &[u8] = b"mantra\0Mantra page\0density\0Density\0nope\0";
+
+/// The bytes of `.text` in the fixture: they come first in the image, so an export's image offset is its `.data` offset plus this.
+const TEXT_BYTES: u32 = 8;
 
 fn word(v: &mut Vec<u8>, w: u32) {
     v.extend_from_slice(&w.to_be_bytes());
@@ -108,7 +113,7 @@ fn object_with(keys: &[(u16, u16)], action: i64, import: bool) -> Dko {
             section(
                 ".text",
                 "text",
-                &[0x4e, 0x75, 0x4e, 0x75, 0x4e, 0x75, 0x4e, 0x75],
+                &[0x4e, 0x75].repeat(TEXT_BYTES as usize / 2),
             ),
             section(".rodata", "rodata", RODATA),
             section(".data", "data", &d),
@@ -139,27 +144,39 @@ fn header(file: &[u8]) -> PackageHeader<'static> {
     PackageHeader::parse(Box::leak(register.into_boxed_slice())).unwrap()
 }
 
+/// The tables of a packed module, read the way the pack reads them: through the exports of its header and its image.
+fn read_shortcuts(file: &[u8]) -> ModuleShortcuts {
+    let dkm = Dkm::parse(file).unwrap();
+    let exports: Vec<_> = header(file).exports().collect();
+    let symbol = |name: &str| Ok(exports.iter().find(|p| p.a == name_hash(name)).map(|p| p.b));
+    ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol).unwrap()
+}
+
+/// The kind of an action and its range, as the header's kind numbers and the declared `min` and `max`.
+fn kind_of(a: &ActionDecl) -> (u16, i32, i32) {
+    match a.kind() {
+        ActionKind::Trigger { .. } => (action_kind::TRIGGER, 0, 0),
+        ActionKind::Value { min, max, .. } => (action_kind::VALUE, min, max),
+    }
+}
+
 #[test]
 fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_service() {
     let file = dkm::pack(&object(&[(16, 22)], 0), &opts()).unwrap();
     let h = header(&file);
-    let t = ShortcutsTable::of(h);
-    let actions: Vec<_> = t.actions().collect();
+    let t = read_shortcuts(&file);
     assert_eq!(
-        actions
+        t.actions()
             .iter()
-            .map(|a| (a.label(), a.kind()))
+            .map(|a| (a.label(), kind_of(a).0))
             .collect::<Vec<_>>(),
         [
             ("Mantra page", action_kind::TRIGGER),
             ("Density", action_kind::VALUE)
         ]
     );
-    let b = t.key_bindings().next().unwrap();
-    assert_eq!(
-        (b.action(), b.hold(), b.press()),
-        (name_hash("mantra"), 16, 22)
-    );
+    let b = &t.key_bindings()[0];
+    assert_eq!((b.action(), b.hold(), b.press()), ("mantra", 16, 22));
     let need = h
         .needs()
         .find(|n| n.service == name_hash("shortcuts"))
@@ -174,10 +191,57 @@ fn a_packed_module_lists_its_actions_and_key_bindings_and_needs_the_input_servic
 }
 
 #[test]
+fn a_packed_module_exports_its_tables_by_name_hash_with_no_flag_bits() {
+    let exports = |keys: &[(u16, u16)]| -> Vec<(u32, u32)> {
+        let file = dkm::pack(&object(keys, 0), &opts()).unwrap();
+        let mut e: Vec<_> = header(&file).exports().map(|p| (p.a, p.b)).collect();
+        e.sort();
+        e
+    };
+    let sorted = |mut v: Vec<(u32, u32)>| {
+        v.sort();
+        v
+    };
+    assert_eq!(
+        exports(&[(16, 22)]),
+        sorted(vec![
+            (name_hash("dk_module_actions"), TEXT_BYTES + 16),
+            (name_hash("dk_module_actions_count"), TEXT_BYTES + 96),
+            (name_hash("dk_module_key_bindings"), TEXT_BYTES + 100),
+            (name_hash("dk_module_key_bindings_count"), TEXT_BYTES + 112),
+        ])
+    );
+    assert_eq!(
+        exports(&[]),
+        sorted(vec![
+            (name_hash("dk_module_actions"), TEXT_BYTES + 16),
+            (name_hash("dk_module_actions_count"), TEXT_BYTES + 96),
+        ])
+    );
+}
+
+#[test]
+fn a_module_with_exports_declares_the_exports_floor_and_one_without_declares_none() {
+    // header word 0x30: the runtime the file needs (bit 31 is the trace flag); the fixture links no runtime import, so only the exports can give it a floor
+    let needed = |o: &Dko| {
+        let file = dkm::pack(o, &opts()).unwrap();
+        u32::from_be_bytes(file[0x30..0x34].try_into().unwrap()) & !(1 << 31)
+    };
+    // runtime 0.19.0 packed (major << 16 | minor << 8 | patch), as an installed runtime reads it: a literal, not the constant the packer uses
+    assert_eq!(needed(&object(&[(16, 22)], 0)), 0x0000_1300);
+    let mut none = object(&[], 0);
+    none.symbols
+        .retain(|s| !s.name.starts_with("dk_module_actions"));
+    none.stamp_isa();
+    assert_eq!(needed(&none), 0);
+}
+
+#[test]
 fn a_module_with_actions_only_has_no_need_on_the_input_service() {
     let file = dkm::pack(&object(&[], 0), &opts()).unwrap();
     let h = header(&file);
-    assert_eq!(ShortcutsTable::of(h).actions().count(), 2);
+    let t = read_shortcuts(&file);
+    assert_eq!((t.actions().len(), t.key_bindings().len()), (2, 0));
     assert!(h.needs().all(|n| n.service != name_hash("shortcuts")));
 }
 
@@ -218,34 +282,29 @@ fn a_compiled_module_has_its_tables_read_at_the_offsets_the_compiler_gave_them()
     let file = std::fs::read(&out).unwrap();
     let _ = std::fs::remove_file(&out);
     let h = header(&file);
-    let t = ShortcutsTable::of(h);
-    let actions: Vec<_> = t.actions().collect();
+    let t = read_shortcuts(&file);
+    let actions = t.actions();
     assert_eq!(
         actions
             .iter()
-            .map(|a| (a.id(), a.label(), a.kind(), a.min(), a.max()))
+            .map(|a| (a.id(), a.label(), kind_of(a)))
             .collect::<Vec<_>>(),
         [
-            (name_hash("page"), "Test page", action_kind::TRIGGER, 0, 0),
-            (name_hash("density"), "Density", action_kind::VALUE, -3, 32)
+            ("page", "Test page", (action_kind::TRIGGER, 0, 0)),
+            ("density", "Density", (action_kind::VALUE, -3, 32))
         ]
     );
     assert_eq!(
         actions[1].at() - actions[0].at(),
-        dkheader::ACTION_DEF_BYTES,
+        dkrt_sdk::shortcuts::ACTION_DEF_BYTES,
         "the stride is sizeof(dk_action_def)"
     );
     let bindings: Vec<_> = t
         .key_bindings()
+        .iter()
         .map(|b| (b.action(), b.hold(), b.press()))
         .collect();
-    assert_eq!(
-        bindings,
-        [
-            (name_hash("page"), 16, 22),
-            (name_hash("page"), 17, 0x100 + 1)
-        ]
-    );
+    assert_eq!(bindings, [("page", 16, 22), ("page", 17, 0x100 + 1)]);
     assert!(
         h.needs()
             .any(|n| n.service == name_hash("shortcuts") && n.hard)

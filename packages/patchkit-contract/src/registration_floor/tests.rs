@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdkgen::minor_runtime;
+use crate::sdkgen::{minor_runtime, module_exports_runtime};
 
 #[test]
 fn a_file_with_none_of_the_features_declares_no_floor() {
@@ -22,6 +22,36 @@ fn the_processor_part_floor_is_at_least_the_minors_and_above_service_registratio
     assert!(service_registration_runtime() > 0);
     assert_eq!(both.runtime(), processor_part_runtime());
     assert!(both.runtime() > service_registration_runtime());
+}
+
+#[test]
+fn a_content_module_with_exports_declares_the_exports_floor_on_the_current_minor() {
+    let exports = RegistrationFloor {
+        module_exports: true,
+        ..Default::default()
+    };
+    assert_eq!(exports.runtime(), module_exports_runtime());
+    assert!(exports.runtime() >= minor_runtime());
+    let all = RegistrationFloor {
+        query_export: true,
+        processor_part: true,
+        ..exports
+    };
+    assert_eq!(
+        all.runtime(),
+        resident_query_runtime()
+            .max(processor_part_runtime())
+            .max(module_exports_runtime())
+    );
+}
+
+#[test]
+fn a_file_with_an_identity_entry_declares_the_floor_of_the_entry() {
+    let identity = RegistrationFloor {
+        module_identity: true,
+        ..Default::default()
+    };
+    assert_eq!(identity.runtime(), module_exports_runtime());
 }
 
 #[test]

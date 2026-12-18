@@ -1,6 +1,7 @@
 // Which device is on the link, without the digikit runtime: the stock MidiRpc Ping names the model and SoftwareVersion gives the OS
 // (docs/findings/144-stock-device-identity.md). The runtime's INFO then only says whether the runtime is there and which version it is.
-import { fmtVersion, INFO_PROBE_TIMEOUT_MS, type DkInfoFull, type DkSession } from './dkupload-core.ts';
+import { INFO_PROBE_TIMEOUT_MS, type DkInfoFull, type DkSession } from './dkupload-core.ts';
+import { fmtVersion } from './fmt-version.ts';
 
 /** The stock MidiRpc type of Ping (docs/MIDI-SYSEX-RPC.md): no payload. */
 export const RPC_PING = 0x01;

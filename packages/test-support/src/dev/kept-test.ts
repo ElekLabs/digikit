@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { daemonBinary, snapshotStore } from '../emulator/devices.ts';
 import type { RunDirClaim } from '../emulator/run-claim.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import type { DspMode } from '../session-policy.ts';
 import { coreLibrary, daemonIdentity, devRunsRoot } from './request.ts';
 

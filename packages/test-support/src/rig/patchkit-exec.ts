@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 
 const exec = promisify(execFile);
 const root = repoRoot();

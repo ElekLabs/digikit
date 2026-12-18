@@ -16,9 +16,11 @@
 int32_t mantra_start(dk_module_ctx *ctx);
 
 /* Brings the driven tracks in line with the settings: drives the tracks that are on, releases the others,
- * and publishes the next pass again when the settings of a heard track changed after it went out (the
- * service replaces a pending mask), so an edit is heard in the next pass. The module calls it in each UI
- * pass, and a Workbench edit calls it at once.
+ * publishes the mask of pass 0 (the first pass of every start, which the service keeps) when a track is
+ * claimed and when its settings or its length changed, whether or not the transport runs, and publishes the
+ * next pass again when the settings of a heard track changed after it went out (the service replaces a
+ * pending mask), so an edit is heard in the next pass. Each driven track asks the service for its length in
+ * every call. The module calls it in each UI pass, and a Workbench edit calls it at once.
  *
  * An edit that lands after a pass began but before the module heard of it publishes for a pass that has
  * begun: the service drops that mask as late, and the next pass event publishes from the new settings. The
@@ -43,11 +45,12 @@ void mantra_mask(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES]);
 
 /* The masks `track` plays from its current pass on. `count` is 1 to MANTRA_PREVIEW_MAX (else DK_E_RANGE). Mask
  * i is written to GENERATOR_MASK_BYTES at `masks` + i * `stride`, for pass `*first` + i:
- *   0  the mask in force (all steps before the first pass is heard: the claiming pass plays as programmed);
+ *   0  the mask in force (all steps until the claimed track's first pass event, which comes one UI pass
+ *      after the claim; then, in pass 0, the first mask, as the service plays it at every start);
  *   1  the one already published for the next pass;
  *   2+ made from the settings now, as the following passes will publish them.
  * `*first` is the pass last heard, 0 before the first. After a transport stop and start the pass numbers begin
- * again and the mask in force stays until the one published for the new pass comes in force. `*length` is the
+ * again: pass 0 takes the first mask, and later passes the ones published for them. `*length` is the
  * track's length, 0 when the service has none (also on the error returns).
  * DK_OK; DK_E_NOT_FOUND when the track is off or its generator is gone (all steps play); DK_E_BUSY when the
  * service has no length now. */

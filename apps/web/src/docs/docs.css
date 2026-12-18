@@ -162,3 +162,10 @@
     display: none;
   }
 }
+
+/* the story screenshots are 1-bit pixel art at 4x: scale them without smoothing */
+.docs-body img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}

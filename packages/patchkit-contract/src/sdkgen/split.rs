@@ -59,7 +59,7 @@ pub fn split(text: &str) -> Result<Decl> {
     }
     list.push_str("]\n");
     files.insert(IMPORT_ORDER.to_string(), list);
-    let decl = Decl::from_files(files);
+    let decl = Decl::from_files(files, []); // an sdk.toml holds its log kinds as tables: no schemas
     let before: toml::Table = text.parse().map_err(|e| err!("sdk.toml: {e}"))?;
     let after: toml::Table = decl
         .text()?
