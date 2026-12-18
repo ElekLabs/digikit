@@ -184,7 +184,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
 fn consumer(reg: &[u8]) -> Consumer<'_> {
-    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE) }
+    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE, 0) }
 }
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
@@ -320,7 +320,7 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value) }.unwrap();
+                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
                 let step = next - value;
                 value = next;
                 step

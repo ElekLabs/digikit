@@ -5,7 +5,7 @@
  * mailbox with the voice host and the samples traffic: while another client's command is in flight (or the peer has not answered the previous write), a call answers
  * DK_SS_LOADING and changes nothing. The pool and its rules are on the peer (peer/pool.h). MAIN keeps only what it needs to check a call before it uses the mailbox. */
 
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/machines/gen/machine.h> /* DK_OK */
 #include <dk/host/sample_store.h>
 #include "transport.h"
 

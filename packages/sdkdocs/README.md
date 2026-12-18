@@ -1,6 +1,6 @@
 # sdkdocs
 
-Documentation of the SDK's public C headers (`sdk/include/dk/**/*.h`, hand-written and generated under `dk/gen`), built from their comments. It
+Documentation of the SDK's public C headers (`sdk/include/dk/**/*.h`, hand-written, and generated under `dk/shared` and `dk/<surface>/gen`), built from their comments. It
 parses with `web-tree-sitter` and the `tree-sitter-c` grammar (WASM: no clang, doxygen or compiler needed, so it runs in CI) and reads Doxygen
 blocks with `comment-parser`.
 
@@ -17,8 +17,8 @@ Output in `dist/sdk-docs/`:
 - `llms.txt`: the pages with a one-line summary each, as llmstxt.org describes. `llms-full.txt`: every page's body in one file, with names left plain
   (no links, no breadcrumb), because relative links cannot resolve inside one file.
 
-Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `gen`; `dk` for the headers directly
-in it); `tier` (the folder under the area, when there is one: `gen/imports` is area `gen`, tier `imports`); `order` (a folder index: the folder's place in path order; a
+Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `shared`; `dk` for the headers directly
+in it); `tier` (the folder under the area, when there is one: `ui/gen` is area `ui`, tier `gen`); `order` (a folder index: the folder's place in path order; a
 header: its place in its folder; the root page: 0); `kind` (`header`, `index` for a folder index, `overview` for the root page). The root page has no area. `llms.txt` and `llms-full.txt` carry none.
 
 Pages are built as mdast trees and written with `remark-stringify`, so escaping is the library's. An anchor is the heading's slug from `github-slugger`

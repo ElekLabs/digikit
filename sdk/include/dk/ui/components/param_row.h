@@ -7,7 +7,7 @@
    `style->knob_h` rows at the top, centred across the box, and the label (or value) text from row `style->text_y`, centred and cut to the whole characters that fit the box width. A
    row (`dk_param_row_draw`) lays its cells out in the box with the knob grid of the layout tier (`dk_knob_grid`, <dk/ui/layout/knob_grid.h>: a pitch of 26 pixels), one row; a
    grid of several rows is drawn cell by cell in the boxes of `dk_layout_grid`. Whatever lies outside a box is cut by it.
-   - The knob picture is the cell's own `picture` function when it has one (a slot, a zoom or a choice icon), else the cell's glyph (`dk_canvas.glyph`, frame from `dk_glyph_frame_at` over value, min and max). A cell with no glyph shows the default knob: the `knob` glyph
+   - The knob picture is a picture function of the caller's own when the cell is drawn with `dk_param_cell_draw_picture` (a slot, a zoom or a choice icon), else the cell's glyph (`dk_canvas.glyph`, frame from `dk_glyph_frame_at` over value, min and max). A cell with no glyph shows the default knob: the `knob` glyph
      the caller passes (a module names `&dk_glyph_widget_knob`, so the knob is linked into the modules that use it and into no other), drawn by `dk_encoder_draw` at the cell's
      value mapped to 0..127. With no `knob` either, only the text.
    - A selected cell is inverted as a whole (the stock highlight): the cell is drawn first, the inversion last. */
@@ -62,12 +62,32 @@ struct dk_param_cell {
     int32_t min, max;      /* the range of this draw; max <= min counts as a range of one step */
     uint32_t selected;     /* nonzero: the cell is highlighted and shows value_text */
     dk_param_cell_state state; /* DK_CELL_NORMAL (0) unless the cell is unavailable or empty */
-    /* A picture of the caller's own in place of the glyph and the default knob: the widgets that are no value glyph. Its users are the slot, choice and zoom cells (the demo machine's
-       sample slot, wave choice and zoom; the demo effect's mode choice); the planned consumer is the machine pages the machines service generates (design-system phase 5).
-       Called with the cell's knob box and `picture_arg`; NULL for none. */
-    void (*picture)(const dk_canvas *box, const void *arg);
-    const void *picture_arg;
 };
+
+/**
+ * A plain cell: a label, a knob glyph and a value in a range, every other field zero (no value text, not selected, normal). The one way to fill a cell field by field on the stack: a
+ * `dk_param_cell` declared and then set member by member holds whatever the stack held in the members not set.
+ * @param label shown under the knob; NULL for none
+ * @param glyph the knob picture; NULL for the default knob
+ * @param value the value, in the units of the range
+ * @param min the lowest value
+ * @param max the highest value
+ * @return the cell
+ */
+static inline dk_param_cell dk_param_cell_make(const char *label, const dk_glyph *glyph,
+                                               int32_t value, int32_t min, int32_t max)
+{
+    dk_param_cell cell = {0};
+    cell.label = label;
+    cell.glyph = glyph;
+    cell.value = value;
+    cell.min = min;
+    cell.max = max;
+    return cell;
+}
+
+/** A picture of the caller's own in place of the glyph and the default knob: the widgets that are no value glyph (a sample slot, a choice or a zoom). Called with the cell's knob box and `arg`. */
+typedef void dk_param_picture_fn(const dk_canvas *box, const void *arg);
 
 /**
  * Draws `text` centred across the box at row `y`, cut to the whole characters that fit (measured with the canvas), so it never reaches the next cell; DK_PARAM_TEXT_MAX
@@ -117,32 +137,35 @@ static inline void dk_param_off_draw(const dk_canvas *c)
 }
 
 /**
- * One cell, drawn in `c`, which is its box.
+ * One cell, drawn in `c`, which is its box, with a knob picture of the caller's own (`picture`) in place of the cell's glyph and the default knob.
  * @param c the cell's box (a cell of `dk_layout_grid` over `dk_knob_grid`)
  * @param cell what to show; NULL draws nothing
+ * @param picture draws the knob box; NULL for the glyph or the default knob
+ * @param picture_arg passed to `picture`
  * @param knob the default knob of a cell with no glyph, or NULL for none
  * @param style the measurements; NULL for the stock style
  */
-static inline void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *cell,
-                                      const dk_glyph *knob, const dk_param_row_style *style)
+static inline void dk_param_cell_draw_picture(const dk_canvas *c, const dk_param_cell *cell,
+                                              dk_param_picture_fn *picture, const void *picture_arg,
+                                              const dk_glyph *knob, const dk_param_row_style *style)
 {
     dk_param_row_style stock;
-    dk_sub_canvas picture;
+    dk_sub_canvas box;
     if (!c || !cell)
         return;
     if (!style) {
         stock = dk_param_row_style_stock();
         style = &stock;
     }
-    picture = dk_canvas_sub(c, 0, 0, (int32_t)c->width, style->knob_h);
+    box = dk_canvas_sub(c, 0, 0, (int32_t)c->width, style->knob_h);
     if (cell->state == DK_CELL_EMPTY) {
         dk_param_empty_draw(c, style->knob_h);
         return;
     }
     if (cell->state == DK_CELL_UNAVAILABLE) {
         dk_param_off_draw(c);
-    } else if (cell->picture) {
-        cell->picture(&picture.canvas, cell->picture_arg);
+    } else if (picture) {
+        picture(&box.canvas, picture_arg);
     } else if (cell->glyph && c->glyph) {
         const dk_glyph *g = cell->glyph;
         c->glyph(c, g, dk_glyph_frame_at(g, cell->value, cell->min, cell->max),
@@ -155,13 +178,26 @@ static inline void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *c
             along = 0;
         if (along > span)
             along = span;
-        dk_encoder_draw(&picture.canvas, DK_PLACE_CENTER, knob,
+        dk_encoder_draw(&box.canvas, DK_PLACE_CENTER, knob,
                         (uint32_t)((along * 127 + span / 2) / span));
     }
     dk_param_text(c, style->text_y,
                   cell->selected && cell->value_text ? cell->value_text : cell->label);
     if (cell->selected && c->invert_rect)
         c->invert_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1);
+}
+
+/**
+ * One cell, drawn in `c`, which is its box.
+ * @param c the cell's box (a cell of `dk_layout_grid` over `dk_knob_grid`)
+ * @param cell what to show; NULL draws nothing
+ * @param knob the default knob of a cell with no glyph, or NULL for none
+ * @param style the measurements; NULL for the stock style
+ */
+static inline void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *cell,
+                                      const dk_glyph *knob, const dk_param_row_style *style)
+{
+    dk_param_cell_draw_picture(c, cell, 0, 0, knob, style);
 }
 
 /**

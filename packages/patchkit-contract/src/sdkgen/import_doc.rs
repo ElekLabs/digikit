@@ -1,4 +1,4 @@
-//! The Doxygen comment above the prototype of a service import in `sdk/include/dk/gen/imports/<service>.h`: the brief (`doc`), one `@param` per
+//! The Doxygen comment above the prototype of a service import in `sdk/include/dk/<surface>/gen/imports.h`: the brief (`doc`), one `@param` per
 //! parameter (the text of `params`, or the bare name when undocumented), `@return`, `@since`, `@note` with the context and the need, and an `@code` example.
 
 use super::*;

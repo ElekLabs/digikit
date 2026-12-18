@@ -127,7 +127,11 @@ fn service_imports_have_a_service_a_context_a_since_and_a_missing_stub() {
     let text = sdk_text();
     let files = render(&text).unwrap();
     let rs = &under(&files, "runtime/core/sdk/src/gen_sdk/");
-    let h = &under(&files, "sdk/include/dk/gen/imports/");
+    let h = &files
+        .iter()
+        .filter(|f| f.0.ends_with("/gen/imports.h") || f.0 == "sdk/include/dk/shared/handles.h")
+        .map(|f| f.1.as_str())
+        .collect::<String>();
     // the prototype, the context and the minor come from the toml; a handle is an opaque type
     assert!(h.contains("typedef struct dk_settings dk_settings;"));
     assert!(h.contains("int32_t dk_settings_open(dk_module_ctx *ctx, dk_settings **out);"));
@@ -347,7 +351,7 @@ fn the_array_sizes_of_the_services_and_hosts_come_from_the_limits() {
             .unwrap_or_else(|| panic!("no output {path}"))
             .1
     };
-    let sdk = get("gen_sdk/limits.rs");
+    let sdk = get("gen_sdk/shared/limits.rs");
     assert!(sdk.contains("MACHINE_TYPES: usize = 33;"));
     assert!(sdk.contains("SHORTCUT_BINDINGS: usize = 17;"));
     assert!(sdk.contains("MACHINE_PAGES: usize = 15;"));
@@ -396,20 +400,22 @@ fn an_import_whose_service_row_is_generated_from_a_manifest_parses_before_the_ro
 fn a_generated_file_that_is_no_longer_emitted_is_an_orphan() {
     let dir = tempfile::tempdir().unwrap();
     for f in [
-        "sdk/include/dk/gen/imports/ui.h",
-        "sdk/include/dk/gen/imports/old.h",
-        "runtime/core/sdk/src/gen_sdk/api/gone.rs",
+        "sdk/include/dk/ui/gen/imports.h",
+        "sdk/include/dk/ui/gen/old.h",
+        "sdk/include/dk/shared/keys.h",
+        "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
     ] {
         let p = dir.path().join(f);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, "").unwrap();
     }
-    let emitted = vec!["sdk/include/dk/gen/imports/ui.h".to_string()];
+    let emitted = vec!["sdk/include/dk/ui/gen/imports.h".to_string()];
     assert_eq!(
         sdkgen::orphans(dir.path(), &emitted),
         [
-            "runtime/core/sdk/src/gen_sdk/api/gone.rs",
-            "sdk/include/dk/gen/imports/old.h"
+            "runtime/core/sdk/src/gen_sdk/ui/gone.rs",
+            "sdk/include/dk/shared/keys.h",
+            "sdk/include/dk/ui/gen/old.h"
         ]
     );
 }

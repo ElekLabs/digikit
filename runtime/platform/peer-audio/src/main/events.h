@@ -3,7 +3,7 @@
 
 #include "../wire.h"
 
-/* The arguments of one runtime log event, as `dk_log_event` takes them: `kind` is a DK_LOG_* kind of <dk/gen/log_kinds.h>. */
+/* The arguments of one runtime log event, as `dk_log_event` takes them: `kind` is a DK_LOG_* kind of <dk/shared/log_kinds.h>. */
 typedef struct PeerLogEvent {
     uint32_t kind;
     uint32_t arg[5];

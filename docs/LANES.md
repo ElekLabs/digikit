@@ -28,6 +28,19 @@ in place. The next local build may be cold on a shared-artifact miss. APFS
 snapshots and clones can make the gain in free disk space smaller than the
 reported output size.
 
+## Stopping idle Nx daemons
+
+Every lane runs its own Nx daemon (200 to 740 MB, plus file watching). It speeds up commands
+in a lane in use (about 0.7 s CPU a command instead of 7.5 s) but outlives its agent.
+`tools/devtools/lane.sh --idle [--dry-run]` stops the daemon of each lane under the lanes
+directory that has no other user: no process besides that lane's Nx daemon and its plugin workers
+has the lane in its command line, executable or working directory (an idle shell in the lane
+counts as use). It prints one line per lane (`stopped`, `would stop` or `kept` with the pids)
+and the memory freed. The main checkout and other processes are never touched. Nx starts a new
+daemon on the next command, so it is safe to repeat. `--prune` also stops a daemon of a lane it
+removes, so a daemon alone never keeps a merged lane. A `lane-worker` agent stops its lane's
+daemon when it finishes.
+
 ## Removing finished lanes
 
 `tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...` removes

@@ -89,7 +89,7 @@ int dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *d);   // init onl
 
 - Keys are logical (`dk_key`, `DK_KEY_TRK`, `DK_KEY_YES`, `DK_KEY_TRIG(n)`): `[keys] order` in `sdk/sdk.toml` is the SDK's
   append-only list of names (the order is the ABI). A device file maps a name to its panel code (`[input.keys]`) and may use
-  only listed names; `patchkit gen` writes `sdk/include/dk/gen/keys.h`, the Rust constants, `DeviceProfile.key_codes` and
+  only listed names; `patchkit gen` writes `sdk/include/dk/shared/keys.h`, the Rust constants, `DeviceProfile.key_codes` and
   `dkrt_dev` `key_codes` from them. A key a device lacks maps to 0. SRC is one key on both devices (the DN2 panel prints SYN).
   No module holds a panel code.
 - Owner objects of the crate: `KeyState` (held keys and the keys whose press was swallowed), `BindingTable` (records by owner,

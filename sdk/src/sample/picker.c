@@ -37,6 +37,8 @@ static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t siz
 static void pool_error(void *arg, int32_t code, char *text);
 static void pool_panel(void *arg, dk_ui_menu *p, int32_t t);
 static void pool_done(void *arg, int32_t slot);
+static int32_t pool_selectable(void *arg, int32_t slot);
+static const char *pool_start(void *arg, int32_t slot);
 static void fill_info(dk_ui_menu *m, void *arg);
 
 static const dk_ui_menu_desc info_desc = {
@@ -48,6 +50,8 @@ static dk_chooser_desc pool_desc = {.title = "SAMPLES",
                                     .row = pool_row,
                                     .busy = pool_busy,
                                     .root = DK_FILES_SAMPLES,
+                                    .selectable = pool_selectable,
+                                    .start = pool_start,
                                     .fill = pool_fill,
                                     .error_text = pool_error,
                                     .panel = pool_panel,
@@ -232,6 +236,22 @@ static int32_t pool_fill(void *arg, int32_t slot, const char *path, uint32_t siz
     return slot;
 }
 
+/* YES on a slot that holds a sample (or is loading one) selects it. */
+static int32_t pool_selectable(void *arg, int32_t slot)
+{
+    (void)arg;
+    return dk_sample_pool_selectable(dk_sample_pool_status(g_pool, (uint32_t)slot));
+}
+
+/* The browser of a slot in use starts at its file; an empty slot has none. */
+static const char *pool_start(void *arg, int32_t slot)
+{
+    (void)arg;
+    if (!dk_sample_pool_replaceable(dk_sample_pool_status(g_pool, (uint32_t)slot)))
+        return 0;
+    return entry_path(slot);
+}
+
 static void pool_error(void *arg, int32_t code, char *text)
 {
     char info[32];
@@ -246,7 +266,12 @@ static void pool_error(void *arg, int32_t code, char *text)
 /* The flow finished with a loaded slot: the machine sets its SMP value to it. */
 static void pool_done(void *arg, int32_t slot)
 {
+    int32_t st;
     (void)arg;
+    /* A slot that is still loading was selected, not filled: the flow ends, so its load is watched from here (a fill has begun its watch already, and keeps its file size). */
+    st = dk_sample_pool_status(g_pool, (uint32_t)slot);
+    if ((st == DK_SAMPLE_QUEUED || st == DK_SAMPLE_LOADING) && !(g_watch & (1u << slot)))
+        watch_begin((uint32_t)slot, 0);
     if (g_pick)
         g_pick(g_pick_arg, slot);
 }
@@ -268,10 +293,18 @@ static void info_cb(void *arg, int32_t t)
     dk_ui_menu_open(g_info);
 }
 
-/* RIGHT on a slot: CLEAR (one press, no confirm) and INFO. */
+static void replace_cb(void *arg, int32_t t)
+{
+    (void)arg;
+    dk_chooser_browse(t);
+}
+
+/* RIGHT on a slot: REPLACE (a slot in use: the browser for it), CLEAR (one press, no confirm) and INFO. */
 static void pool_panel(void *arg, dk_ui_menu *p, int32_t t)
 {
     (void)arg;
+    if (dk_sample_pool_replaceable(dk_sample_pool_status(g_pool, (uint32_t)t)))
+        dk_ui_menu_add_action(p, "REPLACE", replace_cb, 0, t);
     dk_ui_menu_add_action(p, "CLEAR", clear_cb, 0, t);
     dk_ui_menu_add_action(p, "INFO", info_cb, 0, t);
 }

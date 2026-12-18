@@ -1,5 +1,5 @@
 /* Stories of the value glyph widget (<dk/ui/widgets/value_glyph.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 

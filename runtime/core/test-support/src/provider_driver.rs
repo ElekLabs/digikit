@@ -398,6 +398,8 @@ impl<R: Recipe> Driver for ProviderDriver<R> {
             owner,
             reg: core::ptr::null(),
             base: 0,
+            // the module is at base 0 and its fake image is as far as a fixture puts words (`FakeCore::mem`): 1 MiB covers it
+            size: 0x10_0000,
         };
         self.handle().attach(cptr(core), &c);
     }

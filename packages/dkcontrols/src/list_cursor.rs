@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, EventFlags, KnobMotion, ListAction, TurnCurve};
+use crate::{Chord, Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
 
 /// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
@@ -18,17 +18,17 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
-    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
-    /// YES and the level push act only on a list with rows.
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it): every event of a key it takes, so the repeats and
+    /// the release of a press are its own. YES and the level push act only on a list with rows.
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Up, EventFlags::DOWN, 0),
-        Chord::new(Control::Down, EventFlags::DOWN, 0),
-        Chord::new(Control::Left, EventFlags::DOWN, 0),
-        Chord::new(Control::Right, EventFlags::DOWN, 0),
-        Chord::new(Control::Yes, EventFlags::TAP, 0),
-        Chord::new(Control::LevelPush, EventFlags::TAP, 0),
-        Chord::new(Control::No, EventFlags::TAP, 0),
-        Chord::new(Control::EncoderClick(0), 0, 0),
+        Chord::new(Control::Up, 0, 0),
+        Chord::new(Control::Down, 0, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::Yes, 0, 0),
+        Chord::new(Control::LevelPush, 0, 0),
+        Chord::new(Control::No, 0, 0),
+        Chord::group(Control::EncoderClick(0), 0, 0),
         Chord::new(Control::Level, 0, 0),
     ];
 
@@ -102,19 +102,24 @@ impl ListCursor {
     }
 
     /// The level encoder: `counts` through the knob motion, which turns the selected row within `0 ..= count - 1`.
-    fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
+    fn turn(&mut self, now: u32, counts: i32, coarse: bool) -> ListAction {
         if self.count == 0 {
             return ListAction::Consumed;
         }
         let max = self.count as i32 - 1;
-        let row = self
-            .motion
-            .turn(&self.curve, counts, coarse, self.selected as i32, 0, max);
+        let row = self.motion.turn(
+            now,
+            &self.curve,
+            counts,
+            coarse,
+            self.selected as i32,
+            0..=max,
+        );
         self.finish(row as usize)
     }
 
-    /// Apply one event.
-    pub fn handle(&mut self, event: &ControlEvent) -> ListAction {
+    /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
+    pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
         match event.control() {
             Control::Up | Control::Down if event.down() => {
                 let rows = if event.func() { self.visible } else { 1 };
@@ -128,14 +133,23 @@ impl ListCursor {
                     amount
                 })
             }
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            Control::Yes | Control::LevelPush if event.down() && self.count > 0 => {
+                ListAction::Consumed
+            }
             Control::Yes | Control::LevelPush if event.tap() && self.count > 0 => {
                 ListAction::Picked(self.selected)
             }
             Control::No if event.tap() => ListAction::Back,
+            // the repeats and the release of a key taken on its press are consumed with it
+            Control::Up | Control::Down | Control::Left | Control::Right | Control::No => {
+                ListAction::Consumed
+            }
+            Control::Yes | Control::LevelPush if self.count > 0 => ListAction::Consumed,
             Control::EncoderClick(_) => ListAction::Consumed,
             Control::Level => {
                 // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
-                self.turn(event.delta(), event.pushed())
+                self.turn(now, event.delta(), event.pushed())
             }
             _ => ListAction::Unhandled,
         }

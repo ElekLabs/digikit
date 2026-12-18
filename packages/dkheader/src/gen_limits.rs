@@ -14,23 +14,6 @@ pub const COLLECT_BYTES: u32 = 1650;
 pub const RECORD_BYTES: u32 = 212;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
-pub const ACTION_DEF_BYTES: u32 = 40;
-pub const ACTION_DEF_ID: u32 = 4;
-pub const ACTION_DEF_LABEL: u32 = 8;
-pub const ACTION_DEF_KIND: u32 = 12;
-pub const ACTION_DEF_MIN: u32 = 16;
-pub const ACTION_DEF_MAX: u32 = 20;
-pub const ACTION_DEF_ON: u32 = 24;
-pub const ACTION_DEF_OFF: u32 = 28;
-pub const ACTION_DEF_SET: u32 = 32;
-pub const ACTION_DEF_ARG: u32 = 36;
-pub const KEY_BINDING_DEF_BYTES: u32 = 12;
-pub const KEY_BINDING_DEF_ACTION: u32 = 4;
-pub const KEY_BINDING_DEF_HOLD: u32 = 8;
-pub const KEY_BINDING_DEF_PRESS: u32 = 10;
-pub const MODULE_ACTIONS: u32 = 16;
-pub const MODULE_KEY_BINDINGS: u32 = 8;
-pub const VIEW_SHORTCUTS: u32 = 4;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
@@ -397,7 +380,7 @@ pub const RESOURCES: [(u32, &str); 8] = [
     (RES_FX_SLOTS, "fx_slots"),
 ];
 
-/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/gen/fx_consts.h>).
+/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).
 pub mod fx {
     pub const DK_FX_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;
@@ -431,7 +414,7 @@ pub mod fx {
     pub const DK_FX_DESC_WORDS: u32 = 6;
 }
 
-/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/gen/machine_consts.h>).
+/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/machines/gen/machine_consts.h>).
 pub mod machine {
     pub const DK_MACHINE_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;

@@ -6,7 +6,7 @@
 //!
 //! The rule is the stock encoder filter, ported once into `dkcontrols` (docs/findings/201-stock-encoder-filter.md; `KnobMotion::turn`, one rule for every device). Its parameters are
 //! device data: each role of a module parameter (`DK_ROW_*`) has a class, count factors and a word scale (`[modules.feel.roles]` of the device files, the `feel` table), resolved when the row is applied. As stock gives each parameter the config of its kind, the role chooses the feel, not the stock row the module row copies. The service passes the raw counts of the event
-//! and its coarse byte (event +0x14) and ticks the motions once for every 100 ms of `dk_time_blocks`:
+//! and its coarse byte (event +0x14) and the block clock reading (`dk_time_blocks`), which each motion counts its 100 ms settle periods from:
 //!
 //! - counts collect into steps (a part-step turn carries over), a fast turn raises a velocity that multiplies the next steps and decays on the tick, and a knob at rest or after a step
 //!   swallows the first few counts (the stock dead zone and lockout);
@@ -53,24 +53,28 @@ impl Steps {
         self.ranges.get(k).copied()
     }
 
-    /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) from `value`, in the row's range; `None` for a row out of the table.
-    pub fn turn(&mut self, k: usize, counts: i32, coarse: bool, value: i32) -> Option<i32> {
+    /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) from `value` at the block clock reading `now` (`dk_time_blocks`: the row's motion settles
+    /// itself from it), in the row's range; `None` for a row out of the table.
+    pub fn turn(
+        &mut self,
+        k: usize,
+        now: u32,
+        counts: i32,
+        coarse: bool,
+        value: i32,
+    ) -> Option<i32> {
         let (min, max) = self.range(k)?;
         let curve = self.curves.get(k)?;
         Some(
-            self.motions
-                .get_mut(k)?
-                .turn(curve, counts, coarse, value, min, max),
+            self.motions.get_mut(k)?.turn(
+                now,
+                curve,
+                counts,
+                coarse,
+                value as i16 as i32,
+                min..=max,
+            ), // a stock row holds a signed halfword
         )
-    }
-
-    /// One settle tick for every row's motion; `true` when any turning-ended countdown reached 0.
-    pub fn settle(&mut self) -> bool {
-        let mut ended = false;
-        for m in self.motions.iter_mut() {
-            ended |= m.settle();
-        }
-        ended
     }
 }
 

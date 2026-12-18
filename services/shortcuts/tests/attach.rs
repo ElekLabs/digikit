@@ -1,18 +1,23 @@
 //! The service over the tables of a module: `attach` registers its actions and binds its default keys, `detach` drops both, a reload leaves nothing of the old file, a
-//! binding fires its callback with its argument and index, and a clash disables the later binding. A `FakeCore` with the module's header items and image words, as every device
+//! binding fires its callback with its argument and index, and a clash disables the later binding. A `FakeCore` with the module's exports and image words, as every device
 //! profile with the keys has them.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::keys::{PAGE, TRIG1, TRK};
-use dkrt_sdk::{logk, E_TABLE_FULL};
+use dkrt_sdk::shortcuts::{
+    ACTION_DEF_ID, ACTION_DEF_LABEL, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
+};
+use dkrt_sdk::{logk, E_FORMAT, E_TABLE_FULL};
 use dkrt_svc_shortcuts::chords::KeyFlags;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
-use support::declared::{binding, entry, header, id, trigger, value, BASE};
+use support::declared::{
+    binding, entry, header, header_in, id, put, put32, trigger, value, Act, Bind, Image, BASE, SIZE,
+};
 use support::Owner as Shortcuts;
 
 /// The group of the keys that select a track (`DK_KEYGROUP_TRACK`).
@@ -38,8 +43,10 @@ fn core(p: &DeviceProfile) -> FakeCore {
 /// The module `owner`, whose header table is the one of selection index `sel`, attaches.
 fn attach(s: &mut Shortcuts, core: &FakeCore, sel: u32, owner: u8) -> Result<(), i32> {
     core.boot_index.set(sel);
+    // a damaged module is refused without a read outside its image
+    core.forbid_reads_outside(BASE, SIZE);
     // SAFETY: no records
-    let c = unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE) };
+    let c = unsafe { Consumer::of_section(ConsumerId::new(owner), core::ptr::null(), BASE, SIZE) };
     let r = Provider::attach(s, core, &c);
     core.boot_index.set(u32::MAX);
     r
@@ -194,6 +201,37 @@ fn a_binding_that_clashes_with_an_earlier_modules_keys_is_disabled_and_logged() 
 }
 
 #[test]
+fn a_refused_module_leaves_the_registrations_of_another_module_alone() {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    module(&core, 0, "first", 0x7000, TRK, PAGE as u16);
+    attach(&mut s, &core, 0, 1).unwrap();
+    // module 2 registers its action, then its binding table is found damaged: the action of the binding is outside the image
+    module(&core, 1, "second", 0x7800, TRK, TRIG1 as u16);
+    put32(
+        &core,
+        BASE + 0x100 + 0x100 + 0x80 + KEY_BINDING_DEF_ACTION,
+        BASE + SIZE + 0x10,
+    );
+    assert_eq!(attach(&mut s, &core, 1, 2), Err(E_FORMAT));
+    // nothing of module 2 is left, and module 1's action and binding are as they were
+    assert_eq!((s.actions().len(), s.bindings().count()), (1, 1));
+    assert!(s.actions().find(1, id("first")).is_some());
+    assert!(s.actions().find(2, id("second")).is_none());
+    let b = s.bindings().get(0).unwrap();
+    assert_eq!((b.owner, b.disabled, b.action), (1, false, id("first")));
+    // module 1's binding still fires its callback
+    key(&mut s, &p, &core, TRK, 0);
+    key(&mut s, &p, &core, PAGE, 0);
+    let calls = core.module_calls.borrow().clone();
+    assert!(
+        !calls.is_empty() && calls.iter().all(|c| c.0 == 1 && c.1 == 0x7000),
+        "{calls:?}"
+    );
+}
+
+#[test]
 fn a_key_group_the_device_lacks_binds_nothing_that_could_fire_and_logs_it() {
     let p = profiles().next().unwrap();
     let core = core(&p);
@@ -225,6 +263,211 @@ fn a_binding_of_an_action_the_module_does_not_declare_or_of_a_value_action_is_no
 }
 
 #[test]
+fn a_module_with_no_exports_attaches_and_has_no_actions() {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    attach(&mut s, &core, 0, 1).unwrap();
+    assert_eq!((s.actions().len(), s.bindings().count()), (0, 0));
+}
+
+/// The module attaches with `actions` and `bindings` as it declares them, `image` laid out as given and then changed by `patch`: the answer, and the actions and bindings
+/// that stay (no `detach` is called: a refused attach cleans up itself).
+fn attach_patched(
+    image: &Image,
+    actions: &[Act],
+    bindings: &[Bind],
+    patch: impl FnOnce(&FakeCore),
+) -> (Result<(), i32>, usize, usize) {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    header_in(&core, image, 0, actions, bindings);
+    patch(&core);
+    let r = attach(&mut s, &core, 0, 1);
+    (r, s.actions().len(), s.bindings().count())
+}
+
+/// As `attach_patched`, the image as laid out.
+fn attach_layout(
+    image: &Image,
+    actions: &[Act],
+    bindings: &[Bind],
+) -> (Result<(), i32>, usize, usize) {
+    attach_patched(image, actions, bindings, |_| {})
+}
+
+#[test]
+fn a_string_with_no_end_within_its_limit_refuses_the_module_and_nothing_of_it_stays() {
+    let image = Image::at(BASE);
+    let hold = TRK as u8;
+    let press = PAGE as u16;
+    let good = [trigger("ok", 0x100)];
+    let keys = [binding("ok", 0x300, hold, press)];
+    // the longest ones are taken: an id of 64 characters, a label of `ACTION_LABEL_BYTES - 1`, an action name of 64
+    let mut longest = trigger("longest", 0x100);
+    longest.id = "i".repeat(64);
+    longest.label = "l".repeat(ACTION_LABEL_BYTES - 1);
+    let named = [binding(&"i".repeat(64), 0x300, hold, press)];
+    assert_eq!(attach_layout(&image, &[longest], &named).0, Ok(()));
+    // the action before the bad one has been registered when the module is refused
+    let mut long_id = trigger("bad", 0x100);
+    long_id.id = "i".repeat(65);
+    assert_eq!(
+        attach_layout(&image, &[good[0].clone(), long_id], &keys),
+        (Err(E_FORMAT), 0, 0),
+        "id"
+    );
+    let mut long_label = trigger("bad", 0x100);
+    long_label.label = "l".repeat(ACTION_LABEL_BYTES);
+    assert_eq!(
+        attach_layout(&image, &[good[0].clone(), long_label], &keys),
+        (Err(E_FORMAT), 0, 0),
+        "label"
+    );
+    // a binding that names its action with no end: the first binding was made
+    let long_action = binding(&"a".repeat(65), 0x300, hold, press);
+    assert_eq!(
+        attach_layout(&image, &good, &[keys[0].clone(), long_action]),
+        (Err(E_FORMAT), 0, 0),
+        "action name"
+    );
+}
+
+#[test]
+fn an_entry_under_the_version_1_size_refuses_the_module_and_nothing_of_it_stays() {
+    let p = profiles().next().unwrap();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    let image = Image {
+        action_stride: 28,
+        ..Image::at(BASE)
+    };
+    header_in(&core, &image, 0, &[trigger("go", 0x100)], &[]);
+    assert_eq!(attach(&mut s, &core, 0, 1), Err(E_FORMAT));
+    assert_eq!((s.actions().len(), s.bindings().count()), (0, 0));
+}
+
+/// A module with one good trigger `ok` bound to TRK + PAGE, so that a refusal after the action table or after the first binding has something to undo.
+fn good() -> (Vec<Act>, Vec<Bind>) {
+    (
+        vec![trigger("ok", 0x100)],
+        vec![binding("ok", 0x300, TRK as u8, PAGE as u16)],
+    )
+}
+
+/// The module is refused as damaged (`E_FORMAT`) and nothing of it stays.
+fn refused(
+    what: &str,
+    image: &Image,
+    actions: &[Act],
+    bindings: &[Bind],
+    patch: impl FnOnce(&FakeCore),
+) {
+    assert_eq!(
+        attach_patched(image, actions, bindings, patch),
+        (Err(E_FORMAT), 0, 0),
+        "{what}"
+    );
+}
+
+#[test]
+fn a_damaged_key_binding_table_behind_a_good_action_table_refuses_the_module_and_nothing_of_it_stays(
+) {
+    let (actions, keys) = good();
+    // the good table was registered and its binding made when the second binding is found damaged
+    let two = [
+        keys[0].clone(),
+        binding("ok", 0x30c, TRK as u8, PAGE as u16),
+    ];
+    let image = Image::at(BASE);
+    refused(
+        "the second binding names its action outside the image",
+        &image,
+        &actions,
+        &two,
+        |core| {
+            put32(
+                core,
+                BASE + 0x30c + KEY_BINDING_DEF_ACTION,
+                BASE + SIZE + 0x10,
+            )
+        },
+    );
+    let stride = Image {
+        binding_stride: SIZE,
+        ..Image::at(BASE)
+    };
+    refused(
+        "a binding stride past the image",
+        &stride,
+        &actions,
+        &keys,
+        |_| {},
+    );
+}
+
+#[test]
+fn a_table_a_pointer_a_callback_or_a_count_outside_the_image_refuses_the_module_and_nothing_of_it_stays(
+) {
+    let (actions, keys) = good();
+    let image = Image::at(BASE);
+    let entry_at = BASE + 0x100;
+    let far = BASE + SIZE + 0x10;
+    // a stride that runs the table past the image
+    let long = Image {
+        action_stride: SIZE,
+        ..Image::at(BASE)
+    };
+    refused("stride past the image", &long, &actions, &keys, |_| {});
+    // a string pointer outside it, above and below
+    for (what, ptr) in [("id above", far), ("id below", BASE - 0x10)] {
+        refused(what, &image, &actions, &keys, |core| {
+            put32(core, entry_at + ACTION_DEF_ID, ptr)
+        });
+    }
+    refused("label above", &image, &actions, &keys, |core| {
+        put32(core, entry_at + ACTION_DEF_LABEL, far)
+    });
+    // a text that reaches the end of the image with no NUL: the byte after it is outside, and zero
+    refused(
+        "text to the end of the image",
+        &image,
+        &actions,
+        &keys,
+        |core| {
+            put(core, BASE + SIZE - 4, b"abcd");
+            put32(core, entry_at + ACTION_DEF_ID, BASE + SIZE - 4);
+        },
+    );
+    // a callback outside the image, or at an odd address
+    for (what, on, off) in [
+        ("on above", far, 0),
+        ("on below", BASE - 0x10, 0),
+        ("off above", 0x7000, far),
+        ("on odd", 0x7001, 0),
+    ] {
+        refused(what, &image, &actions, &keys, |core| {
+            entry(core, 0x100, 40, on, off, 0x55)
+        });
+    }
+    // a count word that crosses the end of the image
+    let count = Image {
+        count_skew: 0xfffe,
+        ..Image::at(BASE)
+    };
+    refused("count across the end", &count, &actions, &[], |_| {});
+    // a table whose first entry is at an odd address
+    let (mut odd, _) = good();
+    odd[0].at = 0x101;
+    refused("odd table", &image, &odd, &[], |_| {});
+    // an action that is neither a trigger nor a value
+    let mut unknown = trigger("ok", 0x100);
+    unknown.kind = 3;
+    refused("unknown kind", &image, &[unknown], &[], |_| {});
+}
+
+#[test]
 fn a_module_with_more_actions_than_the_registry_has_room_for_is_refused() {
     let p = profiles().next().unwrap();
     let core = core(&p);
@@ -246,7 +489,77 @@ fn a_module_with_more_actions_than_the_registry_has_room_for_is_refused() {
             }
         );
     }
-    // the core detaches a module that attach refused: nothing of it stays
-    detach(&mut s, &core, 3);
+    // the refused module left none of its 16 actions
     assert_eq!(s.actions().len(), 32);
+}
+
+/// The exports of selection index 0 without the one named `name`: the module does not export it.
+fn without_export(core: &FakeCore, name: &str) {
+    let hash = dkheader::name_hash(name);
+    let (_, _, _, bytes) = core
+        .header_items
+        .borrow()
+        .iter()
+        .find(|(at, t, _, _)| *at == 0 && *t == dkheader::tag::EXPORTS)
+        .cloned()
+        .unwrap();
+    let kept: Vec<u8> = bytes
+        .chunks(8)
+        .filter(|c| u32::from_be_bytes(c[..4].try_into().unwrap()) != hash)
+        .flatten()
+        .copied()
+        .collect();
+    core.set_header_items(0, dkheader::tag::EXPORTS, kept.len() / 8, &kept);
+}
+
+#[test]
+fn a_key_binding_table_over_the_module_limit_refuses_the_module_and_nothing_of_it_stays() {
+    let (actions, _) = good();
+    // the action table is good and registered when the key binding table is found over the limit
+    let n = dkrt_sdk::shortcuts::MODULE_KEY_BINDINGS as usize;
+    let at_limit: Vec<_> = (0..n)
+        .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
+        .collect();
+    let over: Vec<_> = (0..=n)
+        .map(|_| binding("ok", 0x300, TRK as u8, PAGE as u16))
+        .collect();
+    let image = Image::at(BASE);
+    assert_eq!(attach_layout(&image, &actions, &at_limit).0, Ok(()));
+    assert_eq!(
+        attach_layout(&image, &actions, &over),
+        (Err(E_TABLE_FULL), 0, 0)
+    );
+}
+
+#[test]
+fn a_table_exported_without_its_count_refuses_the_module_and_a_count_without_its_table_is_no_table()
+{
+    let (actions, keys) = good();
+    let image = Image::at(BASE);
+    // a table without its count word cannot be read: the module is damaged, and the action table before it is dropped
+    refused("actions without a count", &image, &actions, &keys, |core| {
+        without_export(core, "dk_module_actions_count")
+    });
+    refused(
+        "key bindings without a count",
+        &image,
+        &actions,
+        &keys,
+        |core| without_export(core, "dk_module_key_bindings_count"),
+    );
+    // a count word without its table: the module declares no such table, so it has none of it
+    assert_eq!(
+        attach_patched(&image, &actions, &keys, |core| {
+            without_export(core, "dk_module_actions")
+        }),
+        (Ok(()), 0, 0),
+        "no action table: the binding names no action"
+    );
+    assert_eq!(
+        attach_patched(&image, &actions, &keys, |core| {
+            without_export(core, "dk_module_key_bindings")
+        }),
+        (Ok(()), 1, 0),
+        "no key binding table"
+    );
 }

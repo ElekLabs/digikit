@@ -1,8 +1,9 @@
-//! `gen_sdk/api.rs` and `gen_sdk/api/<provider>.rs`: the imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).
+//! `gen_sdk/shared/api.rs` and `gen_sdk/<surface>/api.rs` of each provider: the imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).
 //! A provider is the `service` of an import. The tables list the imports in the order of the runtime's table, which interleaves providers.
 
 use super::super::*;
-use super::{DIR, file};
+use super::file;
+use super::super::surface::{self, SHARED};
 
 /// The providers of the imports in table order (the `service` of an import; a compiler helper has none).
 fn providers<'a>(imps: &[(&'a Import, Option<Sig>)]) -> Vec<&'a str> {
@@ -101,8 +102,9 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     for svc in names {
         let text = provider_source(svc, &imps, &callbacks);
         if text.contains("pub type") {
-            out.push((format!("{DIR}/api/{svc}.rs"), text));
-            let _ = writeln!(mods, "mod {svc};");
+            let surface = surface::of_service(svc);
+            out.push((format!("{}/api.rs", surface::rust_dir(surface)), text));
+            let _ = writeln!(mods, "#[path = \"../{surface}/api.rs\"]\nmod {svc};");
             let _ = writeln!(uses, "pub use {svc}::*;");
         }
     }
@@ -119,6 +121,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     }
     let body = format!("{mods}\n{uses}{loose}\n{}", tables(&imps));
     out.push(file(
+        SHARED,
         "api",
         "The imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).",
         body,

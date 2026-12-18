@@ -2,19 +2,19 @@
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
-use dkheader::{ActionItem, action_kind};
+use dkrt_sdk::shortcuts::{self, action_kind};
 
-/// Bytes of the version 1 entry on the ColdFire (`sizeof(dk_action_def)`) and the offset of each field: `[limits.format]` of sdk/decl, which the header `_Static_assert`s.
-pub(super) const ACTION_ENTRY_BYTES: u32 = dkheader::ACTION_DEF_BYTES;
-const ID: u32 = dkheader::ACTION_DEF_ID;
-const LABEL: u32 = dkheader::ACTION_DEF_LABEL;
-const KIND: u32 = dkheader::ACTION_DEF_KIND;
-const MIN: u32 = dkheader::ACTION_DEF_MIN;
-const MAX: u32 = dkheader::ACTION_DEF_MAX;
-const ON: u32 = dkheader::ACTION_DEF_ON;
-const OFF: u32 = dkheader::ACTION_DEF_OFF;
-const SET: u32 = dkheader::ACTION_DEF_SET;
-const ARG: u32 = dkheader::ACTION_DEF_ARG;
+/// Bytes of the version 1 entry on the ColdFire (`sizeof(dk_action_def)`) and the offset of each field: `[limits.module_shortcuts]` of sdk/decl, which the header `_Static_assert`s.
+pub(super) const ACTION_ENTRY_BYTES: u32 = shortcuts::ACTION_DEF_BYTES;
+const ID: u32 = shortcuts::ACTION_DEF_ID;
+const LABEL: u32 = shortcuts::ACTION_DEF_LABEL;
+const KIND: u32 = shortcuts::ACTION_DEF_KIND;
+const MIN: u32 = shortcuts::ACTION_DEF_MIN;
+const MAX: u32 = shortcuts::ACTION_DEF_MAX;
+const ON: u32 = shortcuts::ACTION_DEF_ON;
+const OFF: u32 = shortcuts::ACTION_DEF_OFF;
+const SET: u32 = shortcuts::ACTION_DEF_SET;
+const ARG: u32 = shortcuts::ACTION_DEF_ARG;
 
 /// Characters of a label (the header field is 24 bytes with the NUL).
 const LABEL_MAX: usize = 23;
@@ -113,22 +113,5 @@ impl ActionDecl {
     /// The image offset of the entry.
     pub fn at(&self) -> u32 {
         self.at
-    }
-
-    /// The header item of the action.
-    pub(super) fn item(&self) -> Result<ActionItem> {
-        let (kind, min, max) = match self.kind {
-            ActionKind::Trigger { .. } => (action_kind::TRIGGER, 0, 0),
-            ActionKind::Value { min, max, .. } => (action_kind::VALUE, min, max),
-        };
-        ActionItem::new(
-            dkheader::name_hash(&self.id),
-            self.at,
-            &self.label,
-            kind,
-            min,
-            max,
-        )
-        .ok_or_else(|| err!("action {:?}: the header refuses its label", self.id))
     }
 }
