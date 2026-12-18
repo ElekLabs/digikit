@@ -76,6 +76,7 @@ ignores:
   - 'services/sequencer/tests/device/sequencer-length.device.test.ts'
   - 'services/sequencer/tests/device/sequencer.device.test.ts'
   - 'services/shortcuts/tests/device/shortcuts.device.test.ts'
+  - 'services/shortcuts/tests/device/shortcuts.device.test.ts'
   - 'tests/regression/runtime/flows/panel-keys.ts'
   - 'tests/regression/runtime/machine-list.ts'
   - 'tests/regression/runtime/panel-waits.ts'

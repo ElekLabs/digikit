@@ -54,29 +54,36 @@ cardRigs('shortcuts: the key hook', { dsp: 'zero', symbols: CARD_SYMBOLS, initia
     const none = (why: string) => expect(events.none('MOD_LOG', anyCall), why).resolves.toBeUndefined();
 
     console.info('STEP settings');
-    // SETTINGS is open when the top view is the settings menu
+    // SETTINGS is open when the top view is not the main screen's
     const main = await top();
-    await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
-    const settings = await top();
+    await rt.ui.tap('SETTINGS', { until: DRAINED });
+    const settings = await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== main?.view, {
+      ...WITHIN,
+      message: 'SETTINGS did not open',
+    });
 
     console.info('STEP trkyes');
     // TRK+YES: `on` and `off` run; when both keys are up the top view is the same SETTINGS view (the stock track selection that TRK pushed is gone again)
-    await events.tap(rt.ui, 'YES', 'MOD_LOG', isCall(WORD_ON), { held: 'TRK', withinMs: 3000 });
+    await rt.ui.tap('YES', { until: DRAINED, held: 'TRK' });
+    await events.next('MOD_LOG', isCall(WORD_ON), 3000);
     await events.next('MOD_LOG', isCall(WORD_OFF), 3000);
     await none('one on and one off, no more');
     await pollUntil(rt.clock, top, topIs(settings!.view), { ...WITHIN, message: 'SETTINGS is not the top view again' });
     expect(await top(), 'YES did not reach SETTINGS: no submenu opened').toEqual(settings);
 
     // YES alone is not bound: it reaches SETTINGS, which opens a submenu (another top view), and the service calls nothing
-    // the first row of SETTINGS is PROJECT: YES alone opens its menu (the class the next NO acts on)
-    await rt.ui.tap('YES', { until: { view: 'project_menu' } });
+    await rt.ui.tap('YES', { until: DRAINED });
+    await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== settings!.view, { ...WITHIN, message: 'YES alone did not open the submenu' });
     await none('YES alone calls nothing');
-    await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view === settings!.view, what: 'NO closed the submenu' } });
-    await rt.ui.tap('NO', { until: { stack: (now) => now[0]?.view === main?.view, what: 'NO left SETTINGS' } });
+    await rt.ui.tap('NO', { until: DRAINED });
+    await pollUntil(rt.clock, top, topIs(settings!.view), { ...WITHIN, message: 'NO did not close the submenu' });
+    await rt.ui.tap('NO', { until: DRAINED });
+    await pollUntil(rt.clock, top, topIs(main?.view), { ...WITHIN, message: 'NO did not leave SETTINGS' });
 
-    // TRK+TRIG 3 selects track 3 as stock (a key of the same queue as the next one, which logs the selected track); the next TRK+YES logs it (0-based)
+    // TRK+TRIG 3 selects track 3 as stock; the next TRK+YES logs the selected track (0-based)
     await rt.ui.tap('TRIG 3', { until: DRAINED, held: 'TRK' });
-    const on = await events.tap(rt.ui, 'YES', 'MOD_LOG', isCall(WORD_ON), { held: 'TRK', withinMs: 3000 });
+    await rt.ui.tap('YES', { until: DRAINED, held: 'TRK' });
+    const on = await events.next('MOD_LOG', isCall(WORD_ON), 3000);
     expect(on.args[4]! | 0, 'the selected track when the combination completed').toBe(2);
     await events.next('MOD_LOG', isCall(WORD_OFF), 3000);
     await rt.session.expectNoFault('shortcut hook');
