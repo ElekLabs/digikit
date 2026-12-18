@@ -1,6 +1,6 @@
 #include "voice_host.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/machines/gen/machine.h> /* DK_OK */
 
 /* PeerReconcile's side of the voice host (peer_reconcile.h): a peer that started again holds no voice, so every type the host holds is installed again from the payload and ranges the
  * host kept, in slot order, one after another, with the same steps as an install (`voice_host_install_steps`) on a job of its own: the call of a client that was in flight goes on

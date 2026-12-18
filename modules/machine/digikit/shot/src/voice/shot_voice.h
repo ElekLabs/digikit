@@ -14,7 +14,7 @@
    Differences: the SHARC voice is stereo (the SDK stereo kernel), the peer voice mono (the pool entry's one plane: the sample store of the peer folds stereo to (L + R) / 2; base_r is not read). */
 #ifndef SHOT_VOICE_H
 #define SHOT_VOICE_H
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/host/voice_defaults.h>
 #include <dk/sample/pool.h>

@@ -3,7 +3,7 @@
    insert on the master and can be switched to a send (DK_ROUTE_MASTER | DK_ROUTE_SEND). Until fx step F6 adds an FX canvas hook the page is not drawn by the module. */
 #include <stdint.h>
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk_glyphs.h>
 #include "fxdemo.h"
 #include "module_ids.h"

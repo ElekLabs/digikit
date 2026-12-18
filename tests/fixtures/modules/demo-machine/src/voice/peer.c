@@ -1,7 +1,7 @@
 /* test/demo-machine, the peer voice: the machine contract in C for the ColdFire of a device without a SHARC DSP (the peer voice host, runtime/platform/peer-audio).
    It does nothing: `render` writes a block of silence and ends the voice. The SHARC voice (src/dsp/machine.s) is the other devices' voice of the same machine. The symbols are demo_desc,
    demo_note_on and demo_render (the machine id `demo`). Position-independent, one text and one data section, as test/sine's peer voice. */
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 
 #ifdef __m68k__
 #define DM_TEXT __attribute__((section(".text.voice")))

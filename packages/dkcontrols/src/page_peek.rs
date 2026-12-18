@@ -19,8 +19,8 @@ impl PagePeek {
     /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
     /// The first repeat starts the peek and the tap of an armed key cycles; the release that ends a peek is the peek's own and is not listed. The owner feeds page keys only.
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
-        Chord::new(Control::Page(0), EventFlags::TAP, 0),
+        Chord::group(Control::Page(0), EventFlags::DOWN | EventFlags::REPEAT, 0),
+        Chord::group(Control::Page(0), EventFlags::TAP, 0),
     ];
 
     pub const fn new() -> PagePeek {

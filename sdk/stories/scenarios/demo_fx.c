@@ -2,7 +2,7 @@
    the stock FX page and only these host stories draw the design). The page code and the parameter table are the fixture's own sources, included here.
    Stories: the parameter page in its typical state, with a cell selected, and with every value at its minimum and maximum; the route page with each route state of the route component.
    Scenario: one key script (`script` below) played step by step on the state of the design, one frame after each step; a step only changes the view the way a module's FX page would. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 #include "../../../tests/fixtures/modules/demo-fx/src/page.c"
 

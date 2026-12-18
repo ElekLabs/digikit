@@ -12,11 +12,11 @@ const SLOT: u32 = 6;
 
 /// The turn of a row on a knob at rest: the dead zone of 8 counts first (it drains the bucket 48 -> 24 and moves nothing), then the events of the list.
 fn run<const N: usize>(s: &mut Steps, k: usize, events: [i32; N]) -> [i32; N] {
-    assert_eq!(s.turn(k, 8, false, 0), Some(0));
+    assert_eq!(s.turn(k, 0, 8, false, 0), Some(0));
     let mut value = 0;
     let mut moved = [0; N];
     for (m, c) in moved.iter_mut().zip(events) {
-        let next = s.turn(k, c, false, value).unwrap();
+        let next = s.turn(k, 0, c, false, value).unwrap();
         *m = next - value;
         value = next;
     }
@@ -59,14 +59,14 @@ fn the_slot_role_steps_one_slot_for_four_counts_with_the_lockout() {
         let mut s = Steps::new();
         s.set(0, 0, R15, d, SLOT).unwrap();
         assert_eq!(
-            s.turn(0, 8, false, 0),
+            s.turn(0, 0, 8, false, 0),
             Some(0),
             "the dead zone of a knob at rest"
         );
         let mut value = 0;
         let mut moved = [0; 6];
         for m in moved.iter_mut() {
-            let next = s.turn(0, 4, false, value).unwrap();
+            let next = s.turn(0, 0, 4, false, value).unwrap();
             *m = next - value;
             value = next;
         }
@@ -88,9 +88,13 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
         // a coarse event counts 3 (12 on the device with id 3) times and steps whole units (x256): 1 step, 4 on the device with id 3
         let mut coarse = Steps::new();
         coarse.set(0, 0, 124 << 8, d, TUNE).unwrap();
-        assert_eq!(coarse.turn(0, 8, false, 0), Some(0));
+        assert_eq!(coarse.turn(0, 0, 8, false, 0), Some(0));
         let steps = if d == 3 { 4 } else { 1 };
-        assert_eq!(coarse.turn(0, 1, true, 0), Some(steps * 256), "device {d}");
+        assert_eq!(
+            coarse.turn(0, 0, 1, true, 0),
+            Some(steps * 256),
+            "device {d}"
+        );
     }
 }
 
@@ -116,17 +120,16 @@ fn a_device_or_role_without_feel_data_fails_and_leaves_the_row_as_it_was() {
 }
 
 #[test]
-fn set_gives_a_row_a_fresh_motion_and_settle_reports_the_end_of_a_turn() {
+fn set_gives_a_row_a_fresh_motion_and_the_row_settles_itself_from_the_clock() {
     let mut s = Steps::new();
     s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();
-    assert!(!s.settle());
-    s.turn(0, 1, false, 0);
-    for _ in 0..39 {
-        assert!(!s.settle());
-    }
-    assert!(s.settle());
-    s.turn(0, 1, false, 0);
+    // 8 counts at the dead zone of a knob at rest: swallowed, the bucket drains from 48 to 24
+    assert_eq!(s.turn(0, 0, 8, false, 0), Some(0));
+    assert_eq!(s.turn(0, 0, 3, false, 0), Some(256));
+    // the same turn 5 s later finds the knob at rest again (no tick between): the dead zone swallows again
+    assert_eq!(s.turn(0, 5 * 1500, 8, false, 0), Some(0));
+    // a new `set` starts a motion at rest whatever the clock says
     s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();
-    assert!(!s.settle());
-    assert_eq!(s.turn(limits::PARAM_ROWS, 1, false, 0), None);
+    assert_eq!(s.turn(0, 9 * 1500, 8, false, 0), Some(0));
+    assert_eq!(s.turn(limits::PARAM_ROWS, 0, 1, false, 0), None);
 }

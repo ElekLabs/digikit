@@ -13,7 +13,7 @@ export interface PageMeta {
   kind: 'index' | 'header' | 'overview';
 }
 
-/** The area and tier of a folder: `dk/platform` is area `platform`; `dk/gen/imports` is area `gen`, tier `imports`. */
+/** The area and tier of a folder: `dk/platform` is area `platform`; `dk/ui/gen/imports` is area `ui`, tier `gen`. */
 export function areaTierOf(folder: string): { area: string; tier?: string } {
   const [, area = 'dk', ...rest] = folder.split('/');
   return rest.length > 0 ? { area, tier: rest.join('/') } : { area };

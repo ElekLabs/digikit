@@ -1,5 +1,5 @@
 /* The contract story of the selection block (<dk/ui/components/selection_block.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the block with a top line and a name that fits */

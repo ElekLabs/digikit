@@ -320,7 +320,7 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value) }.unwrap();
+                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
                 let step = next - value;
                 value = next;
                 step

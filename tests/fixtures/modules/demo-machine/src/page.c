@@ -1,6 +1,6 @@
 /* The demo machine's parameter table and its pure page draw (src/demo.h). No state, no firmware call: a page is a function of the view. */
-#include <dk/ui.h>
-#include <dk/gen/page_consts.h>
+#include <dk/ui/ui.h>
+#include <dk/page/gen/page_consts.h>
 #include "demo.h"
 
 static const demo_option shapes[DEMO_OPTIONS] = {

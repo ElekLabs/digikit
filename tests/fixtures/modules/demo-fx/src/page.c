@@ -1,5 +1,5 @@
 /* The demo effect's parameter table and its pure page draw (src/fxdemo.h). No state, no firmware call: a page is a function of the view. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "fxdemo.h"
 
 static const fxdemo_option fxdemo_modes[FXDEMO_OPTIONS] = {

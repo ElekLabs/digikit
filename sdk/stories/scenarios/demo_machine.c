@@ -3,7 +3,7 @@
    Stories: each of the two pages (the stock 4 x 2 grid, six cells and two placeholders, then three and five) in its typical state (the defaults), with a cell selected (its value shown), and with every value at its minimum, middle and maximum.
    Scenario: one key script (`script` below) played step by step on the state a module keeps, one frame after each step. The behaviours themselves (the turn that edits a
    word, the page key) are the firmware's on the device; here a step only changes the view the way the module's pages do (src/module.c). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 #include "../../../tests/fixtures/modules/demo-machine/src/page.c"
 

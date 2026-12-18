@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <dk/design/glyph.h>
 #include <dk/platform/canvas.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 
 enum {
     DK_TABLE_OPTIONS = 4, /* the options of a choice parameter */

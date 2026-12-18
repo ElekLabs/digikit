@@ -4,7 +4,7 @@
 #include "sample_store.h"
 #include "voice_payload.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/sample/pool.h>
 
 /* VoiceHost 1.0 of the peer (see voice_host.h). Every operation is a small state machine (VoiceJob, voice_job.h): a step submits one mailbox command, and a later call polls its

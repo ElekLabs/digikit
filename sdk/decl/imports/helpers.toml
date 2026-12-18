@@ -1,7 +1,7 @@
 # The names a module may import. The service imports (`service`, `since` and `context` set) are the SDK of the entry point `dk_module` (docs/plans/sdk.md
 # section 5.1). The runtime's table (runtime/core/src/rs/src/lib.rs `IMPORTS`) holds the imports without `requires`, in this order; those with `requires`
 # are symbols of another module that the runtime links by name (`optional` in its module.toml). `kind` `helper`: a compiler helper that gcc calls by itself, or a
-# call whose prototype is in another header (<dk/platform/ui.h>), so none in <dk/gen/imports.h>. `requires`: the module whose absence makes the address 0 (the
+# call whose prototype is in another header (<dk/platform/ui.h>), so none in <dk/shared/imports.h>. `requires`: the module whose absence makes the address 0 (the
 # import is then not found). `absent`: with `requires`, the runtime hands out a stub instead of 0 and the module loads: the stub returns this value ("0", "-1"),
 # the status DK_E_MISSING ("missing") or nothing ("void"), and the signature must agree.
 # `provided = true`: the import is a function of a service file (`.dks`), not of the runtime's table; the file exports it, and its export list is these imports in this

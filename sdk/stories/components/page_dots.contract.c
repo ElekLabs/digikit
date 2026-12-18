@@ -1,5 +1,5 @@
 /* The contract story of the page dots (<dk/ui/components/page_dots.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* three columns at the boxes of three offset places, as the first contract (boxes offset on purpose) */

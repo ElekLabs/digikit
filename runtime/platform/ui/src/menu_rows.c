@@ -1,7 +1,7 @@
 /* The rows of a menu and their firmware items (menu.h). A row is one of an action, a submenu, a text, a toggle and a value; its item is a stock MenuItem whose std::functions keep
    two words (the menu and the row number) in the function's own storage: no heap per row. The row data lives in an array of the menu that a refill rewrites. */
 #include <stddef.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <dk/platform/ui.h>
 #include "dk_ui_core.h"
 #include "dk_fw_mem.h"
