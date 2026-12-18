@@ -1523,6 +1523,15 @@ A map from the data of an older gate. The tools of the checkout read raw files o
 
 `mise run tia:explain -- --base SHA [--record FILE] [--map DIR] [--root WORKTREE] [--worktree]` prints the same decision with the reason per run, for the device runs of `--record` (default: the newest `selection.json` under `out/runs/gate`; `--record none` lists only what the map reaches). `--worktree` judges the uncommitted tracked changes instead of HEAD. `--base` defaults to the newest map commit that is an ancestor of HEAD.
 
+`mise run test:fanout -- [--map DIR] [--top N] [--json]` (`tools/nx/test-fanout.mjs`, decision in `tools/nx/tia/fanout.mjs`, host tests in `tools/nx/tests/fanout.test.mjs`) reports, for each tracked file with commits in the last 90 days, how many device runs a change to it selects, answered two ways and weighted by churn. Runs nothing; about a minute. `--map` defaults to the worktree's map; pass a map directory to use another. It prints a markdown table of the top N (default 30) by Nx fan-out times 90-day commits, a per-class summary and the weight per directory; `--json` prints every row.
+
+- **Nx fan-out**: the device runs Nx reaches from the file alone: one `nx affected --explain` against the empty tree (every file changed), then the gate's own cut (`reachedTasks` of `tools/nx/explain.mjs`) per distinct set of tasks that name the file. Import and project-graph driven, with the device cache keys. The ownership and area rules of `test-subset.mjs` are not in it.
+- **Executed fan-out**: the device runs (device and test file) whose map entry shows a line of the file executed. The map holds guest code (`.rs .c .h`) only: any other file, a file in a directory with no mapped file, and a file newer than the map's commit show `n/a` (unknown, not zero). Entries marked `incomplete` still count what they hold.
+- **Class** (shares of the runs; thresholds are printed): `over-coupled` (Nx at least 25%, executed at most 5%: the selection is wider than the code), `central-hot` (executed at least 25%, 8 or more commits in 90 days), `central-cold` (same, fewer commits), `unattributed` (Nx at least 25%, outside the map), `fine`.
+
+The fixes the classes point at: split a file by concept so a change reaches one concept's tests; set a test up directly instead of through a wide helper; split an Nx project so its inputs stop reaching every run; pin a wide file with a contract test so its change need not select device runs.
+
+
 ## Semantic traces
 
 Dormant test tooling: nothing runs unless `DIGI_TRACE` or `DIGI_REPLAY` is set (an env check at session start; the hooks are `if (traceEnabled)` guards). No test adopts it yet. It exists to prove helper refactors offline and to compare what a test did before and after a change of its waits.
