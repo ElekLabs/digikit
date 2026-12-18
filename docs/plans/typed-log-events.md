@@ -5,7 +5,7 @@ Status: agreed by Em (2026-12-17), section 7; phase 1 built (branch feat/log-kin
 
 ## 1. Problem
 
-The kind of a log event is typed end to end: `sdk/decl/log.toml` (72 `[[log.kind]]`) generates `DK_LOG_*` in `sdk/include/dk/gen/log_kinds.h`,
+The kind of a log event is typed end to end: `sdk/decl/log.toml` (72 `[[log.kind]]`) generates `DK_LOG_*` in `sdk/include/dk/shared/log_kinds.h`,
 `logk::*` in `runtime/core/sdk/src/gen_sdk/logk.rs`, `LOG_KIND` in `packages/dk-session/src/gen_proto.ts` and a Python table
 (`tools/device/dklog_kinds.py`). The five arguments are not typed anywhere. They are five `u32` words with names that only `tools/device/dklog.py` reads.
 
@@ -97,7 +97,7 @@ files), but takes the model and not the TOML. The TypeScript and Python loaders 
 
 | Output | Content |
 | --- | --- |
-| `sdk/include/dk/gen/log_kinds.h` | `DK_LOG_*` ids (unchanged), enum constants, one `static inline` sender per kind: `dk_log_view_changed(flags, old_view, view, old_class, class_id, generation)`, which fills the five words and calls `dk_log_event`. No macros (SDK rule): inline functions only |
+| `sdk/include/dk/shared/log_kinds.h` | `DK_LOG_*` ids (unchanged), enum constants, one `static inline` sender per kind: `dk_log_view_changed(flags, old_view, view, old_class, class_id, generation)`, which fills the five words and calls `dk_log_event`. No macros (SDK rule): inline functions only |
 | `runtime/core/sdk/src/gen_sdk/logk.rs` | the ids, the enums as `#[repr(u32)]` enums, one `pub fn view_changed(level, ViewChanged { .. })` per kind taking a struct, so field names are used at the call |
 | `packages/dk-session/src/gen_proto.ts` | `LOG_KIND` unchanged; a discriminated union `LogEvent = { kind: 'VIEW_CHANGED', args: { oldView: number, ... } } | ...`, enums as string unions or `const` objects, and `decodeLog(kind, words)` |
 | `tools/device/dklog_kinds.py` | the names table, as today; field names and enums |

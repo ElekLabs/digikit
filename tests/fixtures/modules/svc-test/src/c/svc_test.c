@@ -7,7 +7,7 @@
  */
 
 #include <dk/core/module.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 
 int dk_svctest_ping(void);
 uint32_t dk_svctest_hits(void);

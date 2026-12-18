@@ -24,7 +24,7 @@
 #define DK_PLATFORM_ACTIONS_H
 #include <stddef.h>
 #include <stdint.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
 
 enum { DK_ACTION_TRIGGER = 1, DK_ACTION_VALUE = 2 };
 _Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger");
@@ -46,7 +46,7 @@ typedef struct dk_action_def {
     void *arg;                 /* given to every callback (NULL: none) */
 } dk_action_def;
 
-/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl: the same numbers, generated into <dk/gen/limits.h> and into `dkrt_sdk::shortcuts`). The ColdFire has 4-byte pointers; a
+/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl: the same numbers, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`). The ColdFire has 4-byte pointers; a
    host build with wider ones does not check. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_action_def) == DK_ACTION_DEF_BYTES, "dk_action_def size");

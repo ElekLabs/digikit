@@ -1,5 +1,5 @@
 /* Stories of the zoom widget (<dk/ui/widgets/zoom.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 

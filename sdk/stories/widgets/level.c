@@ -1,5 +1,5 @@
 /* Stories of the level widget (<dk/ui/widgets/level.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 

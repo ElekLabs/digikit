@@ -1,5 +1,5 @@
 /* Stories of the scrolling text component (<dk/ui/components/scroll_text.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { PHASES = 3, ROW_X = 1, ROW_TEXT_H = 6 };

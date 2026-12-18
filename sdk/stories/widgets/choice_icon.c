@@ -1,5 +1,5 @@
 /* Stories of the choice icon widget (<dk/ui/widgets/choice_icon.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* two discrete parameters, an LFO shape and a wave shape, each showing the icon of every option in turn: the row is the list, the box k the selection k */

@@ -722,7 +722,7 @@ What exists [today]:
 - One entry: `const dk_module_def dk_module` with `init`, `fini`, `tick`, `menu`, all optional (`sdk/include/dk/core/module.h:47-56`).
 - Three ways to declare content:
   - **Builder calls** in `init`: `dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param` (`sdk/templates/machine/src/module.c:9-11`). A refused call returns a placeholder and the first error is kept (`services/rows/src/builder.rs:51,59-78`).
-  - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/gen/records.h:35-38`).
+  - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/shared/records.h:35-38`).
   - **Const tables** read through the module's exports: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
 - One callback shape: `void (*)(void *arg, uint32_t index)` (`runtime/core/abi/src/core_api.rs:19`), fired by the core only.
 - Imports carry a context (`context="init"`) and a `since` version (`sdk/decl/imports/sequencer.toml`).
@@ -893,7 +893,7 @@ module unload              core -> Provider::detach -> Shape::retire for each sl
 **(b) What modules see (interface A).**
 
 - In `module.toml`: `type = "lfo-shape"` and `[[record]] kind = "lfo_shape"`.
-- In C: `dk_lfo_shape_add(ctx, bytes, len)` and `DK_RECORD_SERVICE_LFO_SHAPE`, `DK_RECORD_KIND_LFO_SHAPE`, `DK_RECORD_LEN_LFO_SHAPE` (`sdk/include/dk/gen/records.h:12-14,35-38`).
+- In C: `dk_lfo_shape_add(ctx, bytes, len)` and `DK_RECORD_SERVICE_LFO_SHAPE`, `DK_RECORD_KIND_LFO_SHAPE`, `DK_RECORD_LEN_LFO_SHAPE` (`sdk/include/dk/shared/records.h:12-14,35-38`).
 - No handle, no callback, no provided import: there is no `sdk/decl/imports/lfo.toml`.
 
 **(c) What other services may see (the service surface, decision 8).** `services/lfo/dks/surface.toml`: `service = "lfo"`, `version = "0.9.0"`, one record, no function. Nothing imports it. It grows only when a real consumer needs a function.
