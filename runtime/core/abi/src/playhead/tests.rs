@@ -435,15 +435,14 @@ fn no_answer_leaves_the_lag_where_it_was_and_an_answer_of_the_generation_resets_
 #[test]
 fn a_down_link_does_not_reset_the_lag_of_generation_zero() {
     let mut s = Selection::new();
-    for t in 1..=3 {
-        s.select(t);
-    }
-    s.observe(Some(stamped(0, 3)));
+    s.select(1);
+    s.observe(Some(stamped(0, 1)));
+    // generations 2, 3 and 0 are handed out since the link showed 1
+    s.select(2);
+    s.select(3);
     s.select(4);
     assert_eq!(s.generation(), 0);
-    s.select(5);
-    s.select(6);
-    assert!(!s.can_advance(), "three handed out since the link showed 3");
+    assert!(!s.can_advance(), "three handed out since the link showed 1");
     s.observe(None);
     assert!(
         !s.can_advance(),

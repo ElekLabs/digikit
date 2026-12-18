@@ -156,6 +156,7 @@ impl Steps {
     ) -> Option<i32> {
         let limit = *self.limits.get(k)?;
         let curve = self.curves.get(k)?;
+        let page_scale = *self.page_scales.get(encoder)? as i32;
         let word = value as i16 as i32;
         let moved = self
             .motions
@@ -167,7 +168,7 @@ impl Steps {
             return Some(word);
         }
         let own = self.own_step(k);
-        let scale = (*self.page_scales.get(encoder)? as i32).min(own);
+        let scale = page_scale.min(own);
         if scale != 0 && scale != own {
             delta = delta.wrapping_mul(scale).wrapping_div(own);
         }

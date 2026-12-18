@@ -393,6 +393,8 @@ fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_anothe
         State::Pending,
         "busy steps in a row are not a failure yet"
     );
+    // the step that goes over the bound ends the job; the next pass of the queue reports it
+    f.pump();
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Failed(dkrt_sdk::E_BUSY));
@@ -402,6 +404,7 @@ fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_anothe
     assert_eq!(f.lookup(0, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
     assert_ne!(f.pw.win.job, job);
+    f.pump();
     f.pump();
     f.apply_ends();
     assert_eq!(f.lookup(0, &mut out), 4);
