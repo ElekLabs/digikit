@@ -1,5 +1,5 @@
 /* Stories of the encoder widget (<dk/ui/widgets/encoder.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 

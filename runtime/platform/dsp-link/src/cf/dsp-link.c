@@ -34,7 +34,7 @@
 
 #include <stdint.h>
 
-/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/gen/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
+/* The opaque handle types of the service imports (sdk/sdk.toml [handle]); <dk/shared/imports.h> is not included: it also declares the old import names with the SDK's integer types. */
 typedef struct dk_module_ctx dk_module_ctx;
 typedef struct dk_dsp_link dk_dsp_link;
 
@@ -380,7 +380,7 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
     }
 }
 
-/* ---- the service imports of <dk/gen/imports.h> (docs/plans/sdk.md section 5.1) ---- */
+/* ---- the service imports of <dk/shared/imports.h> (docs/plans/sdk.md section 5.1) ---- */
 
 static int dl_token; /* the dk_dsp_link handle: only a token */
 

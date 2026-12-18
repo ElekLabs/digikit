@@ -28,10 +28,16 @@ fn column(r: ViewportReading, at: u32) -> u32 {
 #[test]
 fn a_new_viewport_shows_the_whole_sample_with_start_active() {
     let r = entered().reading();
-    assert_eq!((r.window.first, r.window.span, r.end_active, r.ratio_q8), (0, FRAMES, 0, 256));
+    assert_eq!(
+        (r.window.first, r.window.span, r.end_active, r.ratio_q8),
+        (0, FRAMES, 0, 256)
+    );
     // a viewport of all zeros has seen nothing: it reads as one frame with no columns
     let r = SampleViewport::new().reading();
-    assert_eq!((r.window.first, r.window.span, r.word_per_column), (0, 0, 1));
+    assert_eq!(
+        (r.window.first, r.window.span, r.word_per_column),
+        (0, 0, 1)
+    );
 }
 
 #[test]
@@ -174,7 +180,10 @@ fn a_new_sample_or_width_resets_to_the_whole_view() {
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, 20_000, FRAMES);
     let r = vp.sync(10_000, WIDTH, 0, 10_000);
-    assert_eq!((r.window.first, r.window.span, r.end_active), (0, 10_000, 0));
+    assert_eq!(
+        (r.window.first, r.window.span, r.end_active),
+        (0, 10_000, 0)
+    );
     let mut vp = zoomed(24);
     let r = vp.sync(FRAMES, 64, 0, FRAMES);
     assert_eq!((r.window.first, r.window.span), (0, FRAMES));
@@ -185,7 +194,10 @@ fn entering_brings_start_into_view() {
     // END was the marker last time: the view sits at the right end
     let mut vp = zoomed(24);
     vp.sync(FRAMES, WIDTH, 0, FRAMES - 10);
-    assert_eq!(vp.reading().window.first, FRAMES - 10 - vp.reading().window.span);
+    assert_eq!(
+        vp.reading().window.first,
+        FRAMES - 10 - vp.reading().window.span
+    );
     // START turned on another page, the page entered again: the view goes to START
     let start = frame(0x2400);
     vp.enter(FRAMES, WIDTH, start, FRAMES);
@@ -207,7 +219,10 @@ fn start_36_end_127_at_x8_shows_the_active_marker_on_both_orders() {
     let mut vp = zoomed(24);
     let r = vp.sync(FRAMES, WIDTH, start, end);
     assert_eq!(r.window.span, 6000);
-    assert!(start >= r.window.first && start - r.window.first <= r.window.span, "START in view: {r:?}");
+    assert!(
+        start >= r.window.first && start - r.window.first <= r.window.span,
+        "START in view: {r:?}"
+    );
     assert_eq!(r.end_active, 0);
     // END turned last (from 126.9 to 127: here from START at 36 to END at the end)
     let mut vp = zoomed(24);
@@ -219,7 +234,10 @@ fn start_36_end_127_at_x8_shows_the_active_marker_on_both_orders() {
     // the page is left and entered again with START at 36: START is in view, not the stale END view
     vp.enter(FRAMES, WIDTH, start, end);
     let r = vp.reading();
-    assert!(start >= r.window.first && start - r.window.first <= r.window.span, "START in view on entry: {r:?}");
+    assert!(
+        start >= r.window.first && start - r.window.first <= r.window.span,
+        "START in view on entry: {r:?}"
+    );
 }
 
 #[test]
@@ -272,7 +290,11 @@ fn the_header_is_read_version_first_so_a_newer_layout_of_another_size_is_newer_n
     assert_eq!(vp.check(), Err(ViewportFault::Uninitialised));
     vp.version = STATE_VERSION;
     vp.size = STATE_SIZE - 4;
-    assert_eq!(vp.check(), Err(ViewportFault::Uninitialised), "too small for this layout");
+    assert_eq!(
+        vp.check(),
+        Err(ViewportFault::Uninitialised),
+        "too small for this layout"
+    );
 }
 
 #[test]
@@ -285,7 +307,11 @@ fn the_proportion_is_exact_against_the_64_bit_product() {
     };
     for _ in 0..20_000 {
         let d = (next() >> (next() % 24)).max(1);
-        let value = if next() % 2 == 0 { next() % (d as u64 + 1) as u32 } else { d };
+        let value = if next() % 2 == 0 {
+            next() % (d as u64 + 1) as u32
+        } else {
+            d
+        };
         let n = next() >> (next() % 32);
         let want = (value as u64 * n as u64 / d as u64) as u32;
         if (value as u64 * n as u64 / d as u64) <= u32::MAX as u64 {

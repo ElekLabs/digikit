@@ -15,7 +15,7 @@ pub(crate) const WIRE_METHOD_OFFSET: usize = 4;
 /// The module's function for one method. `out_len` holds the room in `out` when the call starts and the reply length when it returns 0.
 pub(super) type CallFn = unsafe extern "C" fn(*mut u8, *const u8, u32, *mut u8, *mut u32) -> i32;
 
-/// One entry as `<dk/query.h>` lays it out: `{ call; uint8_t method; uint8_t reserved[3]; }`, 8 bytes in the module's code. The ColdFire C
+/// One entry as `<dk/runtime/query.h>` lays it out: `{ call; uint8_t method; uint8_t reserved[3]; }`, 8 bytes in the module's code. The ColdFire C
 /// compiler aligns pointers to 2 bytes, so a table may start on any 2-byte boundary and entries are read unaligned.
 #[repr(C)]
 #[derive(Clone, Copy)]

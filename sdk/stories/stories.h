@@ -1,7 +1,7 @@
 /* stories.h: the story lists of the files of sdk/stories, gathered by index.c (host) and by <tier>/contracts.c (the contract stories of a section, the device viewer's). Layout: text.c, then widgets/<component>.c, components/<component>.c and layout/<component>.c, one file per public component of that tier, and the one contract story of a widget or component in widgets|components/<component>.contract.c (the only story files the device viewer compiles) (the section of the preview is derived from the place). */
 #ifndef DK_STORIES_H
 #define DK_STORIES_H
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "story.h"
 
 /* A story file's list function, and the one function that joins lists into an array (gather.c). */

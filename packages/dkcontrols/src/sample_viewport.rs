@@ -197,7 +197,9 @@ impl SampleViewport {
     /// The step at which the view shows one frame per column.
     fn last_step(&self) -> u32 {
         let least = self.least();
-        (0..STEPS_MAX).find(|&z| self.span_at(z) <= least).unwrap_or(STEPS_MAX)
+        (0..STEPS_MAX)
+            .find(|&z| self.span_at(z) <= least)
+            .unwrap_or(STEPS_MAX)
     }
 
     /// `first` held to the sample: the view of `span` frames stays inside `0 ..= frames`.

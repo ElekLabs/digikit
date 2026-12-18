@@ -1,10 +1,10 @@
 /* <dk/page/page.h>: what a canvas page callback receives (`dk_machine_page_set_canvas`, `dk_machine_page_bind`) and the page flags. Hand-written.
-   A page is built in `init` with the builder calls of <dk/gen/imports.h> (`dk_machine_add_page`, `dk_fx_add_page`, `dk_machine_page_add_param`,
-   `dk_machine_param_set_row`, `dk_machine_page_set_canvas`). The row template (`DK_ROW_*`) and route constants are in <dk/gen/page_consts.h>. */
+   A page is built in `init` with the builder calls of <dk/shared/imports.h> (`dk_machine_add_page`, `dk_fx_add_page`, `dk_machine_page_add_param`,
+   `dk_machine_param_set_row`, `dk_machine_page_set_canvas`). The row template (`DK_ROW_*`) and route constants are in <dk/page/gen/page_consts.h>. */
 #ifndef DK_PAGE_H
 #define DK_PAGE_H
 #include <stdint.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include <dk/platform/canvas.h>
 #include <dk/platform/input_event.h>
 
@@ -16,7 +16,7 @@
    PARAM bindings edit existing words through the firmware; LOCAL bindings never edit a stored word.
    Canvas coordinates are local to its clipped content rectangle. Functions are valid only during draw.
    Callbacks run in the UI task. Do not retain the canvas, the state or the event, or call canvas functions outside draw. */
-typedef struct dk_page_state dk_page_state; /* also declared by <dk/gen/imports.h> */
+typedef struct dk_page_state dk_page_state; /* also declared by <dk/shared/imports.h> */
 struct dk_page_state {
     uint32_t version, size, track;
     int32_t params[8]; /* current native PARAM values, indexed by encoder position */

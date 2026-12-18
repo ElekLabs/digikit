@@ -1,4 +1,4 @@
-/* <dk/ui/controls/sample_viewport.h>: the zoom and scroll of a sample view (dk_sample_viewport_init, _enter, _sync and _zoom). Hand-written; the calls are declared in <dk/gen/imports.h>. This folder is where the behaviours of dkcontrols that a page uses live.
+/* <dk/ui/controls/sample_viewport.h>: the zoom and scroll of a sample view (dk_sample_viewport_init, _enter, _sync and _zoom). Hand-written; the calls are declared in <dk/shared/imports.h>. This folder is where the behaviours of dkcontrols that a page uses live.
 
    One implementation in the runtime (`SampleViewport` of packages/dkcontrols); the state is yours: a `dk_sample_viewport` in your own memory, 32 bytes, 4-byte aligned, opaque. It starts with a header (a u16 size and a
    u16 version, no reserved words) that dk_sample_viewport_init writes and every other call checks: a state that was never initialised (all zero is NOT valid), a null pointer, or a state of a newer layout is refused with a

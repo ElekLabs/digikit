@@ -1,7 +1,7 @@
 #include "../src/main/peer_link.h"
 #include <dk/core/status.h>
-#include <dk/gen/log_kinds.h>
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/shared/log_kinds.h>
+#include <dk/machines/gen/machine.h> /* DK_OK */
 #include <assert.h>
 #include <string.h>
 

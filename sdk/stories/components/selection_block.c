@@ -1,5 +1,5 @@
 /* Stories of the selection block (<dk/ui/components/selection_block.h>): the tall selected item of the preset browser (finding 210) with neutral demo data. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { BLOCK_W = 90 };
@@ -32,12 +32,12 @@ static void selection_block_long(const dk_canvas *c)
 static void selection_block_scrolling(const dk_canvas *c)
 {
     const dk_selection_block_style style = dk_selection_block_style_scrolling();
-    dk_scroll_text state;
+    dk_scroll_text state = dk_scroll_text_make();
     dk_sub_canvas box =
         dk_layout_place(c, BLOCK_W, DK_BROWSER_BLOCK_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     const char *name = "A VERY LONG PRESET NAME INDEED";
-    dk_scroll_text_reset(&state);
-    dk_selection_block_advance(&box.canvas, name, &state, 3000, &style);
+    dk_scroll_text_wind(&state, 3000);
+    dk_selection_block_advance(&box.canvas, name, &state, &style);
     dk_selection_block_draw(&box.canvas, "A:002", "SNRE", name, &state, &style);
 }
 

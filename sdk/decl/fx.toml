@@ -1,5 +1,5 @@
-# The FX contract's numbers (sdk/include/dk/gen/fx.h is the generated C view; it includes the generated sdk/include/dk/gen/fx_consts.h).
-# `patchkit gen` writes sdk/dsp/contract/dk_fx.inc and sdk/include/dk/gen/fx_consts.h from this table. Do not include it together with dk_machine.inc (DK_BLOCK and DK_LEVEL_BOUND_BITS are in both).
+# The FX contract's numbers (sdk/include/dk/fx/gen/fx.h is the generated C view; it includes the generated sdk/include/dk/fx/gen/fx_consts.h).
+# `patchkit gen` writes sdk/dsp/contract/dk_fx.inc and sdk/include/dk/fx/gen/fx_consts.h from this table. Do not include it together with dk_machine.inc (DK_BLOCK and DK_LEVEL_BOUND_BITS are in both).
 [fx]
 consts = [
     { name = "DK_FX_V1", value = 1, doc = "Contract version." },
@@ -16,10 +16,10 @@ desc = [
     "magic", "contract", "n_params", "state_bytes", "max_call_depth", "stack_bytes",
 ]                                                          # struct dk_fx_desc, DK_FX_DESC_*
 
-# The typed C view of sdk/include/dk/gen/fx.h (as [machine.c]).
+# The typed C view of sdk/include/dk/fx/gen/fx.h (as [machine.c]).
 [fx.c]
 intro = '''An effect processes the final stereo block of the device (the master, before the USB pack and the DAC converter).
-   The numbers are in sdk/sdk.toml [fx], from which `patchkit gen` writes sdk/include/dk/gen/fx_consts.h (included here) and sdk/dsp/contract/dk_fx.inc for assembly.
+   The numbers are in sdk/sdk.toml [fx], from which `patchkit gen` writes sdk/include/dk/fx/gen/fx_consts.h (included here) and sdk/dsp/contract/dk_fx.inc for assembly.
    Do not include dk_fx.inc and dk_machine.inc in one assembly file (DK_BLOCK and DK_LEVEL_BOUND_BITS are in both).'''
 desc_doc = '''One per module in read-only data, found by the module's registry row (patched in) or its DK_FX record (run-time, DSP section version 4
    of the .dkm). The row holds DK_FX_MAX_PARAMS parameter words, p0 to p7: word i of `params` is p_i, all 0 unless the row says otherwise (a run-time

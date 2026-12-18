@@ -1,5 +1,5 @@
 /* Stories of the peaks widget (<dk/ui/widgets/peaks.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { PEAKS_FRAMES = 48000, PEAKS_COLS = 95 };

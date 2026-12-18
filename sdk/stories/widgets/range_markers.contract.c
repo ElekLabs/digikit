@@ -1,5 +1,5 @@
 /* The contract story of the range markers (<dk/ui/widgets/range_markers.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* START at a tenth of the sample (active), END at nine tenths */

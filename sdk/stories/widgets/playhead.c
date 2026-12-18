@@ -1,5 +1,5 @@
 /* Stories of the playhead widget (<dk/ui/widgets/playhead.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { HEAD_FRAMES = 48000, HEAD_COLS = 95 };

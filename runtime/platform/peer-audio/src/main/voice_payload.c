@@ -1,7 +1,7 @@
 #include "voice_payload.h"
 #include "voice_host.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/sample/pool.h>
 
 uint32_t voice_payload_word(const uint8_t *payload, uint32_t index)

@@ -1,5 +1,7 @@
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
+};
 use crate::EventFlags;
 
 fn press(control: Control) -> ControlEvent {
@@ -51,7 +53,7 @@ fn the_opposite_arrow_returns_and_the_same_arrow_does_nothing() {
 fn no_steps_back_panel_then_main_then_close() {
     let mut p = SidePanel::new(true, true);
     p.handle(&press(Control::Right));
-    assert_eq!(p.handle(&press(Control::No)), PanelAction::Unhandled);
+    assert_eq!(p.handle(&press(Control::No)), PanelAction::Ignored);
     assert_eq!(p.handle(&tap(Control::No)), PanelAction::BackToMain);
     assert_eq!(p.handle(&tap(Control::No)), PanelAction::Close);
 }
@@ -68,5 +70,18 @@ fn other_keys_go_to_the_active_list() {
 fn the_chords_are_the_events_it_acts_on() {
     assert_chords(SidePanel::CHORDS, ROLES, |e| {
         SidePanel::new(true, true).handle(e) != PanelAction::Unhandled
+    });
+}
+
+#[test]
+fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
+    assert_releases_have_their_press(SidePanel::CHORDS, ROLES, |e| {
+        SidePanel::new(true, true).handle(e) != PanelAction::Unhandled
+    });
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+        !matches!(
+            SidePanel::new(true, true).handle(e),
+            PanelAction::Unhandled | PanelAction::Ignored
+        )
     });
 }

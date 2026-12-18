@@ -1,5 +1,5 @@
 /* Stories of the range markers (<dk/ui/widgets/range_markers.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { MARKS_FRAMES = 48000, MARKS_COLS = 95 };

@@ -7,7 +7,7 @@ Related: [one-to-one declarations](one-to-one-declarations.md) (steps 4, 7b, 8b 
 ## 1. The problem
 
 `mise run test:fanout` (PR #1302) lists 472 over-coupled files: almost all generated SDK files, such as
-`sdk/include/dk/gen/imports.h`, `runtime/core/sdk/src/gen_sdk.rs`, `gen_abi.rs` and `gen_sdk/*.rs`. A change to any of them selects all
+`sdk/include/dk/shared/imports.h`, `runtime/core/sdk/src/gen_sdk.rs`, `gen_abi.rs` and `gen_sdk/*.rs`. A change to any of them selects all
 169 device runs, though no device test executes them as lines: they are derived tables, and what a test sees is the behaviour of the
 module or service built from them.
 

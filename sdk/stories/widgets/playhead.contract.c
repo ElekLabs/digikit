@@ -1,5 +1,5 @@
 /* The contract story of the playhead (<dk/ui/widgets/playhead.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a line at the middle of a waveform */

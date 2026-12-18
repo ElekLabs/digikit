@@ -1,4 +1,4 @@
-//! Pack the voice of one peer machine (the SDK machine contract, `<dk/gen/machine.h>`) into the
+//! Pack the voice of one peer machine (the SDK machine contract, `<dk/machines/gen/machine.h>`) into the
 //! device-bound processor section. The peer voice host (runtime/platform/peer-audio) reads it.
 //!
 //! The object is C compiled for the ColdFire: one text section of position-independent code with no
@@ -376,9 +376,9 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
         None => NO_PLAYHEAD,
         Some(sym) if sym.section.as_deref() == Some(&data.name) => {
             let at = sym.value as usize;
-            let bytes = desc_bytes
-                .get(at..at + 4)
-                .ok_or_else(|| err!("{id}: {prefix}_playhead is shorter than a dk_voice_playhead"))?;
+            let bytes = desc_bytes.get(at..at + 4).ok_or_else(|| {
+                err!("{id}: {prefix}_playhead is shorter than a dk_voice_playhead")
+            })?;
             u32::from_be_bytes(bytes.try_into().unwrap())
         }
         Some(_) => {

@@ -1,6 +1,6 @@
 /* The contract story of the waveform (<dk/ui/components/waveform.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file with the
    helpers its other stories use (stories.h). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the plot box of every waveform story: 95 x 31, the size of the SHOT page's plot, centred on the page */

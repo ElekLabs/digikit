@@ -10,7 +10,7 @@
    refuses that value. A test of the runtime reads the numbers below from this file and checks that `pack` agrees.
 
    Rules:
-   - The word lies inside the first `state_clear_bytes` bytes of the state (<dk/gen/machine.h>), which note_on clears, and its offset is a multiple of 4.
+   - The word lies inside the first `state_clear_bytes` bytes of the state (<dk/machines/gen/machine.h>), which note_on clears, and its offset is a multiple of 4.
    - The voice stores the packed word in every render in which it sounds, with the cursor of the end of the block, and stores 0 in the render in which it ends (and when it cannot play). The host hands the word out only
      while the voice runs, so the word of a voice that was killed, retired or faulted is never read, whatever it holds.
    - It costs one store a block, whether or not the track is selected; the host copies the word of the selected track only. */

@@ -1,4 +1,4 @@
-/* <dk/platform/playhead.h>: where a voice is playing (dk_playhead_position; dk_playhead_select is the visible page's owner's). Hand-written; the calls are declared in <dk/gen/imports.h>.
+/* <dk/platform/playhead.h>: where a voice is playing (dk_playhead_position; dk_playhead_select is the visible page's owner's). Hand-written; the calls are declared in <dk/shared/imports.h>.
 
    A page that shows a sample marks itself with DK_PAGE_PLAYHEAD (<dk/page/page.h>); the owner of the visible page then publishes the page's track while the page is on screen and redraws it
    about 20 times a second while the voice sounds, once more after it ends. The page reads the position in its draw callback:

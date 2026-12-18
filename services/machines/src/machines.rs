@@ -45,9 +45,6 @@ pub struct Machines {
     glyphs: Glyphs,
     /// The declared range of each parameter row: the turn of a module's row steps by it (`steps`).
     steps: Steps,
-    /// The block reading of the last settle tick and the part of a 100 ms period not yet used (`settle_due`).
-    settle_at: Option<u32>,
-    settle_clock: dkcontrols::SettleClock,
     /// The ranges the voice of each machine reads its words in (for the peer-CPU voice host).
     declared: Declared,
     parking: Parking,
@@ -72,8 +69,6 @@ impl Machines {
             clicks: Slots::new(),
             glyphs: Glyphs::new(),
             steps: Steps::new(),
-            settle_at: None,
-            settle_clock: dkcontrols::SettleClock::new(),
             declared: Declared::new(),
             parking: Parking::new(),
             applied: Applied::new(),
@@ -230,7 +225,8 @@ impl Machines {
     }
 
     /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) of the encoder `encoder` from `value`, stepped by the
-    /// row's curve and the page's scale, clamped to its range and held against `partner` (the stored word of the row `row_partner` named); `None` when no loaded module owns that row.
+    /// row's curve and the page's scale, clamped to its range and held against `partner` (the stored word of the row `row_partner` named), at the block clock reading `blocks`
+    /// (`dk_time_blocks`, 0 without a counter: the row's motion settles itself from it); `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
@@ -241,10 +237,17 @@ impl Machines {
         encoder: u32,
         (counts, coarse): (i32, bool),
         (value, partner): (i32, Option<i32>),
+        blocks: u32,
     ) -> Option<i32> {
         let k = self.row_of(core, code)?;
-        self.steps
-            .turn(k, encoder as usize, counts, coarse, value, partner)
+        self.steps.turn(
+            k,
+            encoder as usize,
+            blocks,
+            (counts, coarse),
+            value,
+            partner,
+        )
     }
 
     /// A page is drawn on the machine page: every turn scale is back to the default, and the page sets its own while it draws.
@@ -267,31 +270,6 @@ impl Machines {
             [1, crate::paramapi::E_ARG as u32, 0, slot, raw],
         );
         crate::paramapi::E_ARG
-    }
-
-    /// One settle tick of the knob motions; `true` when a turning-ended countdown reached 0.
-    pub fn settle_knobs(&mut self) -> bool {
-        self.steps.settle()
-    }
-
-    /// The settle steps due at the block clock reading `blocks` (`dk_time_blocks`, the service file's tick passes it): one per whole 100 ms since the previous reading, each a
-    /// `settle_knobs`. A counter that wraps counts through the difference of the readings; 0 (no counter in the image) settles nothing.
-    pub fn settle_due(&mut self, blocks: u32) -> u32 {
-        if blocks == 0 {
-            return 0;
-        }
-        let last = self.settle_at.replace(blocks);
-        let Some(last) = last else {
-            return 0;
-        };
-        let due = self
-            .settle_clock
-            .advance(dkrt_sdk::time::blocks_to_ms(blocks.wrapping_sub(last)));
-        // a long stall (the UI task not run for seconds) settles as many steps as a countdown can hold, no more
-        for _ in 0..due.min(64) {
-            self.steps.settle();
-        }
-        due
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.

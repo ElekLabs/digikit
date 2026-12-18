@@ -2,8 +2,8 @@
 #include "peer_heartbeat.h"
 #include "peer_reconcile.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h> /* DK_OK */
-#include <dk/gen/log_kinds.h>
+#include <dk/machines/gen/machine.h> /* DK_OK */
+#include <dk/shared/log_kinds.h>
 
 extern volatile PeerAudioWire *const peer_audio_mailbox;
 extern uint32_t dkrt_blocks(

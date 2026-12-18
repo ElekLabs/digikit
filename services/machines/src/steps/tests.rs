@@ -12,11 +12,11 @@ const SLOT: u32 = 6;
 
 /// The turn of a row on a knob at rest: the dead zone of 8 counts first (it drains the bucket 48 -> 24 and moves nothing), then the events of the list.
 fn run<const N: usize>(s: &mut Steps, k: usize, events: [i32; N]) -> [i32; N] {
-    assert_eq!(s.turn(k, 0, 8, false, 0, None), Some(0));
+    assert_eq!(s.turn(k, 0, 0, (8, false), 0, None), Some(0));
     let mut value = 0;
     let mut moved = [0; N];
     for (m, c) in moved.iter_mut().zip(events) {
-        let next = s.turn(k, 0, c, false, value, None).unwrap();
+        let next = s.turn(k, 0, 0, (c, false), value, None).unwrap();
         *m = next - value;
         value = next;
     }
@@ -59,14 +59,14 @@ fn the_slot_role_steps_one_slot_for_four_counts_with_the_lockout() {
         let mut s = Steps::new();
         s.set(0, 0, R15, d, SLOT);
         assert_eq!(
-            s.turn(0, 0, 8, false, 0, None),
+            s.turn(0, 0, 0, (8, false), 0, None),
             Some(0),
             "the dead zone of a knob at rest"
         );
         let mut value = 0;
         let mut moved = [0; 6];
         for m in moved.iter_mut() {
-            let next = s.turn(0, 0, 4, false, value, None).unwrap();
+            let next = s.turn(0, 0, 0, (4, false), value, None).unwrap();
             *m = next - value;
             value = next;
         }
@@ -88,10 +88,10 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
         // a coarse event counts 3 (12 on the device with id 3) times and steps whole units (x256): 1 step, 4 on the device with id 3
         let mut coarse = Steps::new();
         coarse.set(0, 0, 124 << 8, d, TUNE);
-        assert_eq!(coarse.turn(0, 0, 8, false, 0, None), Some(0));
+        assert_eq!(coarse.turn(0, 0, 0, (8, false), 0, None), Some(0));
         let steps = if d == 3 { 4 } else { 1 };
         assert_eq!(
-            coarse.turn(0, 0, 1, true, 0, None),
+            coarse.turn(0, 0, 0, (1, true), 0, None),
             Some(steps * 256),
             "device {d}"
         );
@@ -102,24 +102,23 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
 fn a_device_without_feel_data_steps_by_the_placeholder() {
     let mut s = Steps::new();
     s.set(0, 0, R15, 99, ENCODER);
-    assert_eq!(s.turn(0, 0, 8, false, 0, None), Some(0));
-    assert_eq!(s.turn(0, 0, 2, false, 0, None), Some(2 * 256));
+    assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
+    assert_eq!(s.turn(0, 0, 0, (2, false), 0, None), Some(2 * 256));
 }
 
 #[test]
-fn set_gives_a_row_a_fresh_motion_and_settle_reports_the_end_of_a_turn() {
+fn set_gives_a_row_a_fresh_motion_and_the_row_settles_itself_from_the_clock() {
     let mut s = Steps::new();
     s.set(0, 0, R15, DEVICES[0], ENCODER);
-    assert!(!s.settle());
-    s.turn(0, 0, 1, false, 0, None);
-    for _ in 0..39 {
-        assert!(!s.settle());
-    }
-    assert!(s.settle());
-    s.turn(0, 0, 1, false, 0, None);
+    // 8 counts at the dead zone of a knob at rest: swallowed, the bucket drains from 48 to 24
+    assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
+    assert_eq!(s.turn(0, 0, 0, (3, false), 0, None), Some(256));
+    // the same turn 5 s later finds the knob at rest again (no tick between): the dead zone swallows again
+    assert_eq!(s.turn(0, 0, 5 * 1500, (8, false), 0, None), Some(0));
+    // a new `set` starts a motion at rest whatever the clock says
     s.set(0, 0, R15, DEVICES[0], ENCODER);
-    assert!(!s.settle());
-    assert_eq!(s.turn(limits::PARAM_ROWS, 0, 1, false, 0, None), None);
+    assert_eq!(s.turn(0, 0, 9 * 1500, (8, false), 0, None), Some(0));
+    assert_eq!(s.turn(limits::PARAM_ROWS, 0, 0, (1, false), 0, None), None);
 }
 
 /// One emitted step of a row at rest under `encoder`, from `value` (the dead zone first), with `partner` as the bound's other word.
@@ -133,8 +132,12 @@ fn step_on(
 ) -> i32 {
     // a fresh motion each time: the knob at rest swallows the first 8 counts
     s.set_for_test_motion(k);
-    assert_eq!(s.turn(k, encoder, 8, false, value, partner), Some(value));
-    s.turn(k, encoder, counts, false, value, partner).unwrap()
+    assert_eq!(
+        s.turn(k, encoder, 0, (8, false), value, partner),
+        Some(value)
+    );
+    s.turn(k, encoder, 0, (counts, false), value, partner)
+        .unwrap()
 }
 
 #[test]
@@ -161,8 +164,8 @@ fn the_turn_scale_of_the_page_sets_the_size_of_a_step_and_leaves_the_feel() {
     assert_eq!(step_on(&mut s, 0, 0, 0x1234, 2, None), 0x1234);
     // the coarse turn follows the scale (4 normal steps for the coarse step)
     s.set_for_test_motion(0);
-    assert_eq!(s.turn(0, 0, 8, false, 0, None), Some(0));
-    assert_eq!(s.turn(0, 0, 1, true, 0, None), Some(4 * 16));
+    assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
+    assert_eq!(s.turn(0, 0, 0, (1, true), 0, None), Some(4 * 16));
     // the own step is the default
     assert!(s.set_scale(0, 256));
     assert_eq!(step_on(&mut s, 0, 0, 0, 3, None), 256);
@@ -243,7 +246,10 @@ fn a_word_that_already_breaks_the_bound_only_moves_towards_the_valid_side() {
     assert_eq!(step_on(&mut s, 0, 0, 0x3000, -3, Some(0x2000)), 0x2f00);
     // a turn that would not move it (no counts) stores the word as it is
     s.set_for_test_motion(0);
-    assert_eq!(s.turn(0, 0, 0, false, 0x3000, Some(0x2000)), Some(0x3000));
+    assert_eq!(
+        s.turn(0, 0, 0, (0, false), 0x3000, Some(0x2000)),
+        Some(0x3000)
+    );
     // the same for END below START
     assert_eq!(step_on(&mut s, 1, 0, 0x0800, -3, Some(0x2000)), 0x0800);
     assert_eq!(step_on(&mut s, 1, 0, 0x0800, 3, Some(0x2000)), 0x0900);
@@ -275,6 +281,6 @@ fn a_turn_scale_and_a_bound_leave_a_row_without_either_as_before() {
 fn an_encoder_outside_the_page_steps_nothing_so_no_turn_escapes_the_bound() {
     let mut s = Steps::new();
     s.set(0, 0, 127 << 8, 2, ENCODER);
-    assert_eq!(s.turn(0, ENCODERS, 8, false, 0, None), None);
-    assert_eq!(s.turn(0, ENCODERS, 1, false, 0, None), None);
+    assert_eq!(s.turn(0, ENCODERS, 0, (8, false), 0, None), None);
+    assert_eq!(s.turn(0, ENCODERS, 0, (1, false), 0, None), None);
 }

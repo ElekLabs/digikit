@@ -321,7 +321,8 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
         (0..8)
             .map(|_| {
                 let next =
-                    unsafe { owner.row_turn(&core, P_DYN0, 0, (4, false), (value, None)) }.unwrap();
+                    unsafe { owner.row_turn(&core, P_DYN0, 0, (4, false), (value, None), 0) }
+                        .unwrap();
                 let step = next - value;
                 value = next;
                 step
@@ -780,8 +781,8 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let turn = |owner: &mut Machines, code: u32, enc: u32, counts: i32, now: i32, partner: i32| unsafe {
         // the knob at rest swallows the first counts: settle it with one event
-        let _ = owner.row_turn(&core, code, enc, (8, false), (now, Some(partner)));
-        owner.row_turn(&core, code, enc, (counts, false), (now, Some(partner)))
+        let _ = owner.row_turn(&core, code, enc, (8, false), (now, Some(partner)), 0);
+        owner.row_turn(&core, code, enc, (counts, false), (now, Some(partner)), 0)
     };
     // a scale out of 1 ..= 256, or for an encoder out of the page: refused and logged
     for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {

@@ -1,5 +1,5 @@
 /* Stories of the waveform component (<dk/ui/components/waveform.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { WAVE_FRAMES = 48000, WAVE_COLS = 95 };

@@ -65,7 +65,10 @@ Today [D]: `tests/regression/runtime/` mixes setup (`card-builder.ts`, `fx-sessi
 (`panel-waits.ts`, `fx-track-ui.ts`, `fx-pages-ui.ts`, `project-menus.ts`, `fx-kit-ui.ts`), signal checks and evidence (`fx-evidence.ts`)
 and CLI drivers (`transfer-cli.ts`). 24 test or helper files press panel keys (`panelKey`, `panelTurn`, `.press(`, `.tap(`) and 14 use a panel
 helper as setup (`pickSine`, `buildPanelProject`, `selectTrack`, `kitMenu`, `setAmount`) [D, grep]. `fx-live.ts` (60 lines) imports
-`device-data.ts`, `fx-evidence.ts`, `fixtures.ts`, `lifetime-safety.ts` and the rig, and reaches 169 runs only because it lives in the one project.
+`device-data.ts`, `fx-evidence.ts`, `fixtures.ts`, `lifetime-safety.ts` and the rig. **[C]** It did not reach 169 runs for living in the one
+project: selection already follows each test file's import closure (a measurement, below). It reached all of them because
+`packages/test-support/src/card/card-cache.ts` listed it among the card cache's `BUILDER_SOURCES`; the card it asks for is keyed by
+its modules' hashes, the selection and the kind, so the file was no input of any card, and the entry is removed.
 
 Target: small Nx projects under `packages/` (TypeScript, the existing `@digi/test-support` pattern):
 
@@ -76,8 +79,11 @@ Target: small Nx projects under `packages/` (TypeScript, the existing `@digi/tes
 - `@digi/test-evidence`: `fx-evidence`, `lifetime-safety`, `dsp-state`, glyph and PCM checks (uses `packages/signal`).
 - `@digi/test-cli`: `transfer-cli`, `files-api` drivers.
 
-Guard: an ast-grep rule `tools/lint/rules/no-panel-keys-outside-ui.yml` fails `panelKey`, `panelTurn`, `.press(`, `.tap(` and `input.turn`
-outside `packages/test-ui/` and the `*.device.test.ts` of a UI feature (`runtime/platform/ui`, `modules/**/ui`). A test that needs a state
+Guard (to add): an ast-grep rule `tools/lint/rules/no-panel-keys-outside-ui.yml` fails `panelKey`, `panelTurn`, `.press(`, `.tap(` and `input.turn`
+outside the panel driver files and the `*.device.test.ts` of a UI feature (`runtime/platform/ui`, `modules/**/ui`). In the current
+layout the driver files are `tests/regression/runtime/{panel-waits,panel-ops,fx-track-ui,fx-pages-ui,fx-kit-ui,fx-routing-ui,project-menus,
+glyph-screen}.ts` and `tests/regression/runtime/flows/panel-keys.ts`, so the rule to add names these file names (a `ui` suffix or the `panel-`
+prefix says the file drives the panel); `packages/test-ui/` replaces the list if step 1 is done. A test that needs a state
 uses setup; it drives the panel only when the panel is what it proves. Depends on the pending setup commands: until they exist, a UI
 driver may be imported from setup helpers as today (step 1 does not wait, step 3 does).
 
@@ -133,13 +139,34 @@ A content module's `*.device.test.ts` imports the surface's headers and the fixt
 internals or the card builder directly. The rule is checked the way the layer rule is: `tools/lint/rules/no-internals-from-modules.yml`
 (an ast-grep import ban from `modules/**/tests` into `packages/test-card` internals), alongside `mise run check:layers`.
 
+## Measured outcomes (2026-12-18)
+
+What narrowed selection [D]:
+
+| Change | Before | After |
+| --- | --- | --- |
+| #1296 selection per device-file table | 105 runs for a device-data edit | 17 |
+| #1309 lockfile slices | 19 + 240 for an app-only crate | 0 |
+| `fx-live.ts` removed from the card cache key (`mise run test:fanout`) | 170 runs | 2 |
+| `setMachine` instead of `pickSine` as test setup (pending #1306) | panel keys in setup | state set directly |
+| SDK surfaces | layout byte-identical; the selection mapping is next | not yet measured |
+
+What did not [D]: the helper split (step 1) and the device-file split (step 2) changed no selection: 170 runs before and after, median 13
+for the helpers. Selection already follows each file's import closure and the per-table digest, so a file move alone does not narrow it; a
+narrowing came each time from a key or an input that was too wide, found by `test:fanout`.
+
 ## 4. Steps (each is one PR)
 
 Fan-out numbers: **before** from the report [D]; **after** estimated [E] by recounting reached tasks over the new project graph with
 `mise run test:fanout` on the branch (the PR must print it, see section 5). Hours are for one agent with host proof; days include the
 device proof.
 
-### Step 1: split the test helpers (largest payoff, no behaviour change)
+### Step 1: split the test helpers (deferred: measured no selection change)
+
+Deferred. Measured on the branch `refactor/split-test-helpers` (lane `split-helpers`): 170 device runs before and after, median 13 both
+[D]. Selection already follows each test file's import closure, so a helper that moves reaches the same device runs. The branch keeps the work
+for when the helpers are next reworked. The one over-selection of the helper area, `fx-live.ts` through the card cache key, is fixed
+by the key (see 2c), not by a split. What follows is the plan as it stood and is not an open step.
 
 - Moves: `tests/regression/runtime/{panel-waits,panel-ops,fx-track-ui,fx-pages-ui,fx-kit-ui,fx-routing-ui,project-menus,glyph-screen}.ts`
   and their `*.contract.test.ts` to `packages/test-ui/src/`; `{card-builder,card-cache,card-record,card-rig-api,card-rig,card-spec,
@@ -150,17 +177,18 @@ device proof.
 - Tests move with their code: each `*.contract.test.ts` goes with its helper; `config/gate.json` `harnessGroups` records for `fx-track-ui`,
   `fx-pages-ui`, `project-menus`, `transfer-cli` get the new paths, then retire when step 6 lands.
 - Fixture: none new. `@digi/test-ui` host contracts keep `tests/regression/host/panel-rig.ts` and `FakeDaemon` (it moves to `test-ui`).
-- Fan-out: `fx-live.ts` 169 and every helper in the project reach 169 today. After: a helper reaches its own project's host tests plus the
-  device tests that import it (the foundation rule excludes it above 25 importers). [E] the top-10 helper rows fall from 169 to the
-  importer count (`fx-live` 5 importers, per report grep; `project-menus` about 8) and the group device checks stay as the net: median helper
-  file drops from 169 to about 20; the 5 test-support foundations stay wide until step 6.
+- Fan-out **[C]**: the earlier estimate (every helper in the project reaches 169, median 169 falling to about 20) is disproved: the
+  split measured 170 runs before and after, median 13 both. Only `fx-live.ts` was wide, through the card cache key, now fixed.
 - Proof: static. `node tools/nx/moved-lines.mjs --strict`, `mise run test:ledger` before and after then `--diff`, `check:layers`,
   `workspace:device-keys`. No device run; the harness canary (`harness-device-check`, 4 runs) once at the end because test code moved.
 - Size: 2 days (about 120 files touched by import path; mechanical, scripted).
 - Depends on: nothing pending. The no-panel-keys guard (2c) is added here only for new code (existing violations in a baseline file),
   and tightens in step 3.
 
-### Step 2: split the device TOMLs into `devices/<device>/` files by concern
+### Step 2: split the device TOMLs into `devices/<device>/` files by concern (deferred: measured no selection change)
+
+Deferred. Measured: every new file still reached 170 runs, because #1296's per-table selection already narrows device-data edits
+(105 to 17) [D]. The branch `refactor/split-device-files` (lane `split-devices`) keeps the work. What follows is the plan as it stood.
 
 - Moves: `devices/digitakt-ii.toml` to `devices/digitakt-ii/{device,ui,limits,patches,card,emulator,acceptance}.toml`, with the existing
   `-keys.toml` and `-leds.toml` becoming `keys.toml` and `leds.toml`; same for `digitone-ii` and `syntakt`. Table to file as in 2d. Update
@@ -260,7 +288,7 @@ After every step run `mise run test:fanout` and paste the diff of the top-30 tab
 
 | After step | Top-30 sum of Nx x churn (today 314000, summed from the report) | Over-coupled files | Files at 169 runs |
 | --- | --- | --- | --- |
-| 1 helpers | below 260000 | 472 | -about 20 |
+| 1 helpers (deferred, no change measured) | unchanged | 472 | 0 |
 | 2 device TOMLs | below 190000 | 472 | -3 |
 | 4 SDK surfaces | below 130000 | below 60 | -about 400 |
 | 5 patchkit and emulator | below 90000 | below 60 | -3 |

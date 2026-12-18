@@ -6,7 +6,7 @@
 //!
 //! The rule is the stock encoder filter, ported once into `dkcontrols` (docs/findings/201-stock-encoder-filter.md; `KnobMotion::turn`, one rule for every device). Its parameters are
 //! device data: each role of a module parameter (`DK_ROW_*`) has a class, count factors and a word scale (`[modules.feel.roles]` of the device files, the `feel` table), resolved when the row is applied. As stock gives each parameter the config of its kind, the role chooses the feel, not the stock row the module row copies. The service passes the raw counts of the event
-//! and its coarse byte (event +0x14) and ticks the motions once for every 100 ms of `dk_time_blocks`:
+//! and its coarse byte (event +0x14) and the block clock reading (`dk_time_blocks`), which each motion counts its 100 ms settle periods from:
 //!
 //! - counts collect into steps (a part-step turn carries over), a fast turn raises a velocity that multiplies the next steps and decays on the tick, and a knob at rest or after a step
 //!   swallows the first few counts (the stock dead zone and lockout);
@@ -142,15 +142,15 @@ impl Steps {
         }
     }
 
-    /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) at `encoder` from `value`, in the row's range; `None` for a row out of the table. The filter
+    /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) at `encoder` from `value` at the block clock reading `now` (`dk_time_blocks`: the row's motion settles itself from it), in the row's range; `None` for a row out of the table. The filter
     /// runs as stock; what it emits is scaled to the page's turn scale of the row, and the result is clamped by the range and the bound: `partner` is the stored word of the bound's
     /// other row (`None`: no bound, or the caller could not read it). `None` also for an `encoder` outside the page's eight: nothing is stepped, so no turn escapes the scale or the bound (the one caller leaves such an event to the stock path before it asks).
     pub fn turn(
         &mut self,
         k: usize,
         encoder: usize,
-        counts: i32,
-        coarse: bool,
+        now: u32,
+        (counts, coarse): (i32, bool),
         value: i32,
         partner: Option<i32>,
     ) -> Option<i32> {
@@ -158,10 +158,10 @@ impl Steps {
         let curve = self.curves.get(k)?;
         let page_scale = *self.page_scales.get(encoder)? as i32;
         let word = value as i16 as i32;
-        let moved = self
-            .motions
-            .get_mut(k)?
-            .turn(curve, counts, coarse, word, i32::MIN, i32::MAX);
+        let moved =
+            self.motions
+                .get_mut(k)?
+                .turn(now, curve, counts, coarse, word, i32::MIN..=i32::MAX);
         let mut delta = moved.wrapping_sub(word);
         if delta == 0 {
             // a turn that emits nothing (no counts, a swallowed event, a part step) leaves the word as it is, the range and the bound included
@@ -189,15 +189,6 @@ impl Steps {
     #[cfg(test)]
     pub(crate) fn set_for_test_motion(&mut self, k: usize) {
         self.motions[k] = KnobMotion::new();
-    }
-
-    /// One settle tick for every row's motion; `true` when any turning-ended countdown reached 0.
-    pub fn settle(&mut self) -> bool {
-        let mut ended = false;
-        for m in self.motions.iter_mut() {
-            ended |= m.settle();
-        }
-        ended
     }
 }
 

@@ -1,5 +1,5 @@
 /* Stories of the tune widget (<dk/ui/widgets/tune.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 
