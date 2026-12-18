@@ -25,7 +25,7 @@ void shot_smp_click(uint32_t track);
 
 ## 2. Screens and keys
 
-Common: font and views are the firmware's (core/ui). One button: YES on a file finishes the flow and returns to the page. YES on a slot opens the browser for it. No confirm.
+Common: font and views are the firmware's (core/ui). One button: YES on a file finishes the flow and returns to the page. YES on a slot that holds a sample selects it; YES on an empty slot opens the browser for it. No confirm.
 
 ### 2.1 Screen 1: the slot list (DK_UI_LIST, title `SAMPLES`)
 
@@ -41,11 +41,11 @@ Common: font and views are the firmware's (core/ui). One button: YES on a file f
 ```
 
 Entry row: `NN NAME` (name cut with `~` like core/digikit-menu) and a tail: `S 1.2s` / `M 0.4s` (READY), `LOADING...` / `QUEUED`, `!` plus the error text (2.4), or `-` for an empty entry. Rows are always the 16 indexes, so a row number is the SMP value; indexes are stable and holes stay.
-Keys: YES on a slot (empty or filled) opens the browser for that slot. The cursor starts on the marked (current) slot. RIGHT on a slot: panel `CLEAR` (`sample_pool_clear`, one press, no confirm; its notes stop, the row goes to `-`) and `INFO` (screen 4). NO: back to the machine page.
+Keys: YES on a slot that holds a sample (QUEUED, LOADING or READY) selects it: the whole flow closes in one step and `pick(ctx, N)` runs (nothing is loaded, no setting is written). YES on an empty slot, or on a slot in an error state (missing, bad format, too big, lost, read error), opens the browser for that slot. The state UNAVAILABLE (4, the sample cannot be played now) is neither: YES opens the browser, and RIGHT gives REPLACE, CLEAR and INFO, as for an error. The cursor starts on the marked (current) slot. RIGHT on a slot in use (an error too): panel `REPLACE` (the browser for that slot), `CLEAR` (`sample_pool_clear`, one press, no confirm; its notes stop, the row goes to `-`) and `INFO` (screen 4). NO: back to the machine page.
 Refresh: `dk_ui_refresh` after any action and, while an entry is QUEUED/LOADING, on the UI tick.
 Names: after a project change the runtime reloads the list; the row asks `sample_pool_path` for the name. Without the API (a 1.5 runtime) the name is blank.
 
-### 2.2 Screen 2: folder browser (DK_UI_LIST, title `SAMPLES`), opened by YES on a slot
+### 2.2 Screen 2: folder browser (DK_UI_LIST, title `SAMPLES`), opened by YES on an empty slot or by REPLACE
 
 ```
 +----------------------+
@@ -65,6 +65,7 @@ Reading: `notify` runs in the UI task and only polls. It drains `files_poll` unt
 Table: up to 128 rows, each: kind, 4-byte size (if SIZE_VALID), and the leaf name (47 bytes). The full path is the current directory string plus the leaf, built when needed (limit 254 DT2, 151 DN2 sample paths; a longer one is a disabled row). Row identity is the full path, never a row index or the truncated display name (plan rule). More than 128 rows: the first 128 by sort order and a last text row `+N MORE`; the workbench can arrange folders. **[O]** ask Em if 128 is enough.
 Sort: at end of listing, sort rows folders first, then names, case-insensitive, by an index array (insertion sort, 128 rows). The provider order is not promised, so the picker sorts. A change of the folder while the user is on row k keeps no selection.
 Paging: core/ui scrolls the list. "Paging" is only the 128-row window above; no network of continuation pages is needed.
+Start: a slot that holds a stored path opens in that file's folder. While that first listing runs the browser shows only its `..` row (no `READING...`), with the cursor on it. When the listing is complete the chooser sets the state to listed, then puts the cursor on the row of the file name (found by name in the sorted rows, never by a row number kept from before): the real menu stores the row and fills again at once, clamping the row to the rows of that fill (`ui_select` in runtime/platform/ui/src/menu.c), so the row exists when it is set. A file that is not in the listing, or that sorts past the 128 rows kept, leaves the cursor on the first row. A folder that is gone (the listing ends in `E_NOT_FOUND`: on the DT2 the open of a missing folder fails so; on the DN2 and the Syntakt the store ends so for a folder no file lives under, the virtual `samples` root excepted; a folder that exists and holds nothing lists empty and is not left) moves the browser to its parent, again and again, until a folder lists; at the root the usual `LIST ERROR` or `NO SAMPLES HERE` shows. Another listing error is shown as it is. An empty slot opens where the browser was last. NO goes up from the start folder to the root and out to the slot list as before.
 Keys: UP/DOWN move. YES on a folder = enter it (relist). YES on `..` = parent. YES on a file = load it into the slot and finish the flow (2.3). NO at the root goes back to the slot list. NO = parent folder; at the root NO closes the browser and shows the slot list again (`back` returns 1 when it went up, 0 at the root). RIGHT on a file = side panel: `SELECT` (same as YES), `INFO` (screen 4 with the listing facts). LEFT/NO closes the panel.
 
 Preview of size/channels/length: the listing gives size and hash only. A module cannot read the header (`store_read` reads the runtime store, not +Drive, and a sample is not in it). So the row shows size (K/M). Channels and length appear after the load (READY, `sample_pool_info`) in screen 1 and INFO. A header preflight in the picker needs a new read call and is not worth it: the runtime already checks the header in the load's preflight and reports FORMAT. **Recommendation: no preview in v1.**
@@ -138,9 +139,9 @@ Paths: `sample_pool_set` takes the root-relative path of a listing row; the runt
 ## 4. Module layout, limits, tests
 
 Files:
-- `sdk/include/dk/chooser/chooser.h` and `sdk/src/chooser/chooser.c`: the generic component (list, browser, file INFO page, timer): `dk_chooser_init`, `dk_chooser_open(desc, current)`, `dk_chooser_refresh`, `dk_chooser_wrap`, `dk_chooser_fini`; the descriptor `dk_chooser_desc` has the row callback, `busy`, `root`, `fill(ctx, slot, path)`, `error_text`, `panel` and `done(ctx, slot)`.
+- `sdk/include/dk/chooser/chooser.h` and `sdk/src/chooser/chooser.c`: the generic component (list, browser, file INFO page, timer): `dk_chooser_init`, `dk_chooser_open(desc, current)`, `dk_chooser_browse(slot)` (the browser for a slot of the open list; nothing when no list is open), `dk_chooser_refresh`, `dk_chooser_wrap`, `dk_chooser_fini`; the descriptor `dk_chooser_desc` has the row callback, `busy`, `root`, `fill(ctx, slot, path)`, `error_text`, `panel`, `done(ctx, slot)`, `selectable(ctx, slot)` (YES on such a slot selects it; without it every slot opens the browser) and `start(ctx, slot)` (the stored path the browser opens on; 0 for none).
 - `sdk/include/dk/sample/picker.h`: `dk_sample_picker_init`, `dk_sample_picker_open_pool(current, pick, ctx)`, `dk_sample_picker_fini`.
-- `sdk/src/sample/picker.c`: the pool's descriptor for the chooser, CLEAR and INFO, the entry INFO page.
+- `sdk/src/sample/picker.c`: the pool's descriptor for the chooser, REPLACE, CLEAR and INFO, the entry INFO page.
 - `sdk/include/dk/chooser/logic.h` and `sdk/src/chooser/logic.c`: pure functions, no API calls: sort order, leaf-name truncation, path join/parent, size/length text, error text for a code, `dk_sample_pool_row_text`.
 - `modules/machine/digikit/shot/src/module.c`: lists the three sources, calls `dk_sample_picker_init` in `dkm_init`, exports `shot_smp_click` (`DK_PARAM_ACTION`) and sets SMP in `smp_pick`.
 
@@ -156,7 +157,7 @@ Tests:
 
 1. The picker is shared source compiled into each sampler; a stand-alone module later needs a find call. (Em, 2026-11-01.)
 2. The list shows all 16 indexes, so the row number is the SMP value. Names on the knob come later (a formatter field in core/rows).
-3. YES on a slot opens the browser for that slot (empty or filled). YES on a file loads it into that slot, sets SMP to the slot and closes the whole flow in one press. Turning SMP chooses between the loaded slots. There is no "+ ADD" row. (Em, 2026-11-02, ui-rules.md.)
+3. YES on a slot that holds a sample selects it (SMP = that slot, the flow closes, nothing loads); YES on an empty or error slot opens the browser for that slot, and RIGHT, REPLACE does so for a slot in use (Em, 2026-12-18). YES on a file loads it into that slot, sets SMP to the slot and closes the whole flow in one press. Turning SMP chooses between the loaded slots. There is no "+ ADD" row. (Em, 2026-11-02, ui-rules.md.)
 4. No header preview in v1 (size only). 128 rows per folder, the picker sorts.
 5. Refusals and failed loads: the flow closes and a message shows the error (Em, 2026-12-11: a toast is hidden by the next view and the user could not read it; the stock Message window is dismissed by the user, with no YES/NO question).
 6. DN2 shows `NO SAMPLE POOL` while the image has no DN2 pool adapter.

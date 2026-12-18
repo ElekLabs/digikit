@@ -675,3 +675,7 @@ description = "Line coverage of the test level (or --level integration) per proj
 run = "node tools/devtools/coverage_html.ts"
 tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "HTML coverage report with source pages: the guest code lines the device tests ran (profiles of DIGI_COVERAGE=1 runs under dist/coverage) merged with the lower levels as dist/coverage/lcov.info and dist/coverage/html/index.html, plus the test audit (unique lines per device test, overlap with unit and integration). -- --host --level test --lang rust,ts --project NAME... runs the host coverage first; --lcov unit=FILE takes an earlier one"
+
+["test:fanout"]
+run = "node tools/nx/test-fanout.mjs"
+description = "Fan-out report: per source file changed in 90 days, the device runs a change selects by Nx and by the coverage map's executed lines, weighted by churn, classed (over-coupled, central hot or cold, unattributed); -- --map DIR --top N --json. Runs nothing"

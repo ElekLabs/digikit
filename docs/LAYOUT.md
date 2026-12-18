@@ -170,7 +170,7 @@ Committed generated files:
 | `packages/emulator/sharc/src/fast/gen_helpers.rs` | `tools/sharc_dev/sharc_lowergen_helpers.py` from `tools/sharc_dev/sharc_core` | `mise run gen:regen` |
 | `packages/emulator/sharc/src/fast/lower/gen_forms.rs` | `tools/sharc_dev/sharc_lowergen.py` from `tools/sharc_dev/sharc_core` | `mise run gen:regen` |
 | `runtime/core/sdk/src/gen_sdk.rs`, `gen_sdk/`, `sdk/include/dk/gen/imports.h`, `imports/` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`, `sdkgen/`) from `sdk/decl` | `patchkit gen` (`--check` reports stale files) |
-| `tools/device/dklog_kinds.py` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` | `patchkit gen` (`--check` reports stale files) |
+| `tools/device/dklog_kinds.py`, `sdk/include/dk/gen/log_kinds.h`, `runtime/core/sdk/src/gen_sdk/logk.rs`, `packages/dk-session/src/gen_proto/log.ts` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/proto/dk/log/*.proto` (the kinds, read by `dkdecl`) and `sdk/decl/log.toml` (the flags) | `patchkit gen` (`--check` reports stale files) |
 | `tools/device/dkproto/` (a file per family, barrel `__init__.py`; likewise `packages/dk-session/src/gen_proto/` and `packages/dkupload/src/gen_proto/`) | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` and `[load.status]` | `patchkit gen` (`--check` reports stale files) |
 | `packages/dk-session/src/gen_proto.ts` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` | `patchkit gen` (`--check` reports stale files) |
 | `packages/dkupload/src/gen_proto.rs` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` | `patchkit gen` (`--check` reports stale files) |
