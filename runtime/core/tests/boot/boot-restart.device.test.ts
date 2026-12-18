@@ -12,6 +12,7 @@ import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { RING_SYMBOLS, ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
+import { cardStore } from '@digi/regression/runtime/device-data.ts';
 import { settingsMailbox } from '@digi/regression/runtime/settings-mailbox.ts';
 
 /**
@@ -156,6 +157,7 @@ cardRigs(
       const note = Buffer.alloc(16);
       [NOTE_MAGIC, 3, 41, 0x0001_0203].forEach((w, i) => note.writeUInt32BE(w, 4 * i));
       const mb = settingsMailbox(session, h.plan);
+      h.allowStoreWrites([cardStore(h.device).setA, cardStore(h.device).setB]); // the note goes to the settings copies on purpose
       expect(await mb.put('dk/restart', note), 'the note is put').toBe(0);
       expect(await mb.flush(), 'and written to the card').toBe(0);
       const left = await h.after('open-note');
