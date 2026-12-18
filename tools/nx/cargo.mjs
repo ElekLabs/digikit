@@ -443,7 +443,13 @@ export const HERMETIC = {
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
-  'dkrt-abi': [],
+  'dkrt-abi': [
+    // playhead tests: `include_str!`, the Rust constants against the C and DSP ones
+    '{workspaceRoot}/sdk/include/dk/host/playhead.h',
+    '{workspaceRoot}/sdk/dsp/contract/dk_playhead.inc',
+    '{workspaceRoot}/runtime/platform/dsp-link/src/dsp/dsp-link.inc',
+    '{workspaceRoot}/runtime/platform/peer-audio/src/wire.h',
+  ],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
   'dkrt-test-support': CC_ENV,
