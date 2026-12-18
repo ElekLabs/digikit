@@ -53,15 +53,14 @@ static inline dk_sub_canvas dk_selection_block_name_box(const dk_canvas *c,
 }
 
 /**
- * Spends `elapsed_ms` on the scrolling of the name (a style without `scroll` does nothing). The caller owns `state` and resets it (`dk_scroll_text_reset`) when the cursor moves.
+ * Advances the scrolling of the name by the block clock time since the last call (a style without `scroll` does nothing). The caller owns `state`; it starts again by itself when the name changes.
  * @param c the block's box; NULL does nothing
  * @param name the name; NULL is an empty one
  * @param state the scroll state; NULL does nothing
- * @param elapsed_ms the milliseconds since the last call
  * @param style the measurements; NULL for the stock style
  */
 static inline void dk_selection_block_advance(const dk_canvas *c, const char *name,
-                                              dk_scroll_text *state, int32_t elapsed_ms,
+                                              dk_scroll_text *state,
                                               const dk_selection_block_style *style)
 {
     dk_selection_block_style stock;
@@ -75,7 +74,7 @@ static inline void dk_selection_block_advance(const dk_canvas *c, const char *na
     if (!style->scroll)
         return;
     box = dk_selection_block_name_box(c, style);
-    dk_scroll_text_advance_in(&box.canvas, DK_FONT_LARGE, name, state, elapsed_ms, 0);
+    dk_scroll_text_advance_in(&box.canvas, DK_FONT_LARGE, name, state, 0);
 }
 
 /**

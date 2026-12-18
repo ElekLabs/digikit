@@ -17,7 +17,7 @@ static void cells_of(dk_track_cell out[16], unsigned on, unsigned gone)
 static void track_grid_showcase(const dk_canvas *c)
 {
     dk_track_cell cells[16];
-    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0, 0};
+    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0};
     cells_of(cells, 0xffffu & ~(1u << 2) & ~(1u << 4) & ~(1u << 11), 1u << 0);
     dk_track_grid_draw(c, &screen, 0);
 }
@@ -25,7 +25,8 @@ static void track_grid_showcase(const dk_canvas *c)
 static void track_grid_routing_tracks(const dk_canvas *c)
 {
     dk_track_cell cells[16];
-    dk_track_grid screen = {"COMPRESSOR ROUTING", "SELECT TRACKS:", cells, 16, 0, 0, 0, 2};
+    static const dk_paging paging = {0, 2};
+    dk_track_grid screen = {"COMPRESSOR ROUTING", "SELECT TRACKS:", cells, 16, 0, 0, &paging};
     cells_of(cells, (1u << 1) | (1u << 5) | (1u << 8) | (1u << 9) | (1u << 10), 0);
     dk_track_grid_draw(c, &screen, 0);
 }
@@ -35,21 +36,22 @@ static void track_grid_routing_send(const dk_canvas *c)
     static const dk_track_cell cells[3] = {
         {"L", DK_TRACK_CELL_ON}, {"R", DK_TRACK_CELL_ON}, {"FX", DK_TRACK_CELL_OFF}};
     static const dk_track_span spans[2] = {{0, 1, "IN", 1}, {2, 2, "SEND", 0}};
-    dk_track_grid screen = {"COMPRESSOR ROUTING", 0, cells, 3, spans, 2, 1, 2};
+    static const dk_paging paging = {1, 2};
+    dk_track_grid screen = {"COMPRESSOR ROUTING", 0, cells, 3, spans, 2, &paging};
     dk_track_grid_draw(c, &screen, 0);
 }
 /* every cell on, and every cell off: the whole grid lit and the whole grid outlined */
 static void track_grid_all_on(const dk_canvas *c)
 {
     dk_track_cell cells[16];
-    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0, 0};
+    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0};
     cells_of(cells, 0xffffu, 0);
     dk_track_grid_draw(c, &screen, 0);
 }
 static void track_grid_all_off(const dk_canvas *c)
 {
     dk_track_cell cells[16];
-    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0, 0};
+    dk_track_grid screen = {"CONTROL ALL CONFIG", "SELECT AFFECTED TRACKS:", cells, 16, 0, 0, 0};
     cells_of(cells, 0, 0);
     dk_track_grid_draw(c, &screen, 0);
 }
@@ -57,7 +59,7 @@ static void track_grid_all_off(const dk_canvas *c)
 static void track_grid_unavailable(const dk_canvas *c)
 {
     dk_track_cell cells[16];
-    dk_track_grid screen = {"SELECT TRACKS", "AUDIO TRACKS ONLY:", cells, 16, 0, 0, 0, 1};
+    dk_track_grid screen = {"SELECT TRACKS", "AUDIO TRACKS ONLY:", cells, 16, 0, 0, 0};
     cells_of(cells, 0x00ffu, 0xaaaau);
     dk_track_grid_draw(c, &screen, 0);
 }
@@ -67,7 +69,7 @@ static void track_grid_sparse(const dk_canvas *c)
     static const dk_track_cell cells[2] = {{"A", DK_TRACK_CELL_ON}, {"B", DK_TRACK_CELL_OFF}};
     static const dk_track_span spans[3] = {
         {0, 1, "AB", 1}, {9, 10, "NOT SHOWN", 1}, {3, 2, "NOT", 1}};
-    dk_track_grid screen = {0, 0, cells, 2, spans, 3, 0, 1};
+    dk_track_grid screen = {0, 0, cells, 2, spans, 3, 0};
     dk_track_grid_draw(c, &screen, 0);
 }
 /* a title wider than the bar is shortened by the title bar */
@@ -75,7 +77,7 @@ static void track_grid_long_title(const dk_canvas *c)
 {
     dk_track_cell cells[16];
     dk_track_grid screen = {
-        "A TITLE FAR LONGER THAN THE SCREEN ALLOWS", "TRACKS:", cells, 16, 0, 0, 0, 0};
+        "A TITLE FAR LONGER THAN THE SCREEN ALLOWS", "TRACKS:", cells, 16, 0, 0, 0};
     cells_of(cells, 0x0f0fu, 0);
     dk_track_grid_draw(c, &screen, 0);
 }
@@ -84,7 +86,7 @@ static void track_grid_style(const dk_canvas *c)
 {
     dk_track_cell cells[16];
     dk_track_grid_style style = dk_track_grid_style_stock();
-    dk_track_grid screen = {"FOUR COLUMNS", "TRACKS 1-8:", cells, 8, 0, 0, 0, 0};
+    dk_track_grid screen = {"FOUR COLUMNS", "TRACKS 1-8:", cells, 8, 0, 0, 0};
     style.grid.cols = 4;
     cells_of(cells, 0x55u, 0);
     dk_track_grid_draw(c, &screen, &style);

@@ -20,3 +20,14 @@ fn a_curve_is_worth_one_word_per_unit_until_a_scale_is_set() {
     assert_eq!(c.word_scale(), 1);
     assert_eq!(c.with_word_scale(256).word_scale(), 256);
 }
+
+#[test]
+fn the_unit_and_the_dead_zone_follow_the_feel() {
+    for digikit in [TurnCurve::detent(), TurnCurve::choice(3), TurnCurve::switch()] {
+        assert_eq!(digikit.unit(), crate::ValueUnit::Integer);
+        assert!(!digikit.dead_zone());
+    }
+    let stock = TurnCurve::placeholder();
+    assert_eq!(stock.unit(), crate::ValueUnit::Words);
+    assert!(stock.dead_zone());
+}
