@@ -44,6 +44,7 @@
         "{workspaceRoot}/ports/fw/**/*",
         "{workspaceRoot}/tests/scenarios/dn2.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/nx/daemon-env.mjs",
         "{workspaceRoot}/dist/syspkg/runtime/system.dksp",
