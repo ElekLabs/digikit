@@ -116,14 +116,6 @@ fn a_device_or_role_without_feel_data_fails_and_leaves_the_row_as_it_was() {
 }
 
 #[test]
-fn the_legacy_path_steps_one_unit_for_each_count() {
-    let mut s = Steps::new();
-    s.set_legacy(0, 0, R15);
-    assert_eq!(s.turn(0, 8, false, 0), Some(0));
-    assert_eq!(s.turn(0, 2, false, 0), Some(2 * 256));
-}
-
-#[test]
 fn set_gives_a_row_a_fresh_motion_and_settle_reports_the_end_of_a_turn() {
     let mut s = Steps::new();
     s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();

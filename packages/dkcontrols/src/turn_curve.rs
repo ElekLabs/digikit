@@ -38,12 +38,6 @@ impl TurnCurve {
         self
     }
 
-    /// A curve for a row that has no device data: one unit (256 raw) for each count, the same coarse, and no lockout. The stock dead zone of a knob at rest still applies.
-    pub const fn placeholder() -> TurnCurve {
-        let part = TurnStep::new(0, 1, 1, true);
-        TurnCurve::new(true, part, part, 1, 1)
-    }
-
     pub const fn nolock(&self) -> bool {
         self.nolock
     }

@@ -329,9 +329,3 @@ fn every_turn_arms_the_countdown_and_it_ends_after_forty_ticks() {
 fn settle_is_false_at_rest() {
     assert!(!KnobMotion::new().settle());
 }
-
-#[test]
-fn the_placeholder_steps_a_unit_a_count_once_the_dead_zone_is_past() {
-    let mut r = Rig::new(TurnCurve::placeholder()).open(8);
-    assert_eq!(r.run(&[1, -1, 3]), [256, -256, 3 * 256]);
-}

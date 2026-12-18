@@ -16,7 +16,7 @@
 //!   sample slot (a stock row of whole slots), so a slot step is one slot and tune's fine step stays 1/256. The step
 //!   is added to the stored word as it is (a fraction a CC or LFO set stays), a turn of no counts changes nothing, and the result saturates at the declared range.
 //!
-//! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in; `Steps::set_legacy` the named legacy path) and the knob's motion state.
+//! This file owns the per-row storage: the declared range, the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in; a row never set has no curve and is not stepped) and the knob's motion state.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
 
@@ -31,7 +31,7 @@ pub struct FeelMissing {
 /// owner's table says whose it is), so a row of a vacated owner is not cleared.
 pub struct Steps {
     ranges: [(i32, i32); limits::PARAM_ROWS],
-    curves: [TurnCurve; limits::PARAM_ROWS],
+    curves: [Option<TurnCurve>; limits::PARAM_ROWS],
     motions: [KnobMotion; limits::PARAM_ROWS],
 }
 
@@ -39,7 +39,7 @@ impl Steps {
     pub const fn new() -> Steps {
         Steps {
             ranges: [(0, 0); limits::PARAM_ROWS],
-            curves: [TurnCurve::placeholder(); limits::PARAM_ROWS],
+            curves: [None; limits::PARAM_ROWS],
             motions: [KnobMotion::new(); limits::PARAM_ROWS],
         }
     }
@@ -56,22 +56,12 @@ impl Steps {
         row: u32,
     ) -> Result<(), FeelMissing> {
         let curve = crate::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
-        self.set_curve(k, min, max, curve);
-        Ok(())
-    }
-
-    /// The range of row `k` stepped by the legacy curve (`TurnCurve::placeholder`: one unit for each count, no lockout), the one a row had before the device feel data existed. It is
-    /// the named path of the host test that has no device (`Machines::set_range_for_test`); a loaded module's row never takes it.
-    pub fn set_legacy(&mut self, k: usize, min: i32, max: i32) {
-        self.set_curve(k, min, max, TurnCurve::placeholder());
-    }
-
-    fn set_curve(&mut self, k: usize, min: i32, max: i32, curve: TurnCurve) {
         if let Some(r) = self.ranges.get_mut(k) {
             *r = (min, max);
-            self.curves[k] = curve;
+            self.curves[k] = Some(curve);
             self.motions[k] = KnobMotion::new();
         }
+        Ok(())
     }
 
     /// The range of row `k`.
@@ -82,7 +72,7 @@ impl Steps {
     /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) from `value`, in the row's range; `None` for a row out of the table.
     pub fn turn(&mut self, k: usize, counts: i32, coarse: bool, value: i32) -> Option<i32> {
         let (min, max) = self.range(k)?;
-        let curve = self.curves.get(k)?;
+        let curve = self.curves.get(k)?.as_ref()?;
         Some(
             self.motions
                 .get_mut(k)?
