@@ -65,6 +65,9 @@ int ui_menu_owners_has_room(const ui_menu_owners *p);
 /* `menu` belongs to `owner` (an owner handle, never 0). 0, or -1 when `menu` or `owner` is 0, or the table is full. A menu that is recorded already keeps its first owner. */
 int ui_menu_owners_record(ui_menu_owners *p, void *menu, uintptr_t owner);
 
+/* The owner of a recorded menu, 0 for a menu that is not recorded (a core menu). */
+uintptr_t ui_menu_owners_owner_of(const ui_menu_owners *p, const void *menu);
+
 /* The owner unloads: detach each of its menus (close, cut, unlink from the others, retire) and free their slots. Returns how many. Owner 0 and an owner with no menu: 0. */
 uint32_t ui_menu_owners_detach(ui_menu_owners *p, uintptr_t owner);
 

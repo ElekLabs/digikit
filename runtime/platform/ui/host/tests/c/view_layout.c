@@ -63,7 +63,11 @@ size_t lay_firmware(int field)
         return offsetof(ui_view_fw, key_claim);
     case 9:
         return offsetof(ui_view_fw, key_unwind);
-    default:
+    case 10:
         return offsetof(ui_view_fw, key_down);
+    case 11:
+        return offsetof(ui_view_fw, enter);
+    default:
+        return offsetof(ui_view_fw, leave);
     }
 }

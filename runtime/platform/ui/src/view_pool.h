@@ -40,6 +40,10 @@ typedef struct ui_view_fw {
     /* Is the logical key `key` (<dk/gen/keys.h>) physically down now? A question to core/input's capture table, which sees every key event; the pool asks it for FUNC when an encoder turn
        comes, because the firmware's encoder event has no FUNC bit. 0 for a key the device has not, or when core/input has no table (logged once, `KEY_CAPTURE_ABSENT`). */
     int32_t (*key_down)(void *fw, uint32_t key);
+    /* Run the callbacks of a module as that module (owner_call.h): `enter` before each call of a view's draw, key, input or closed, with the owner key of the view; it gives a token that `leave` takes after the
+       call, which gives back what ran before, so calls nest. */
+    uint32_t (*enter)(void *fw, uintptr_t owner);
+    void (*leave)(void *fw, uint32_t token);
 } ui_view_fw;
 
 /* The pool's state is private to its owner, the Rust crate `dkrt-ui-views` (runtime/platform/ui/views), whose functions these are: a caller holds a `ui_views` and passes it to the calls below. A pool that was never

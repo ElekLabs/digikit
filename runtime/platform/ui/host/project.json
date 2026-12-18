@@ -16,7 +16,7 @@
         "{workspaceRoot}/runtime/platform/ui/src/{std_fn,fw_block,menu,menu_rows,menu_list,menu_unload}.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/{window_pool,window_life,popup_window,progress_window,progress_range}.c",
         "{workspaceRoot}/runtime/platform/ui/src/*.h",
-        "{workspaceRoot}/runtime/platform/ui/src/owner_unload.c",
+        "{workspaceRoot}/runtime/platform/ui/src/owner_{unload,call}.c",
         "{workspaceRoot}/runtime/platform/ui/include/*.h",
         "{workspaceRoot}/ports/bindings/include/*.h",
         "{workspaceRoot}/runtime/platform/ui/src/key_map.{c,h}",

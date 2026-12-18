@@ -79,6 +79,6 @@ pub(super) unsafe extern "C" fn push_deferred(ctx: *mut c_void, slot: u32) {
         return;
     }
     if !pool.push_slot(fw, slot) {
-        desc.call_closed(); // the caller has the handle: it learns that the view did not come
+        desc.call_closed(fw, view.owner()); // the caller has the handle: it learns that the view did not come
     }
 }

@@ -11,9 +11,12 @@ impl ViewPool {
         let Some(slot) = SlotIndex::from_number(slot) else {
             return;
         };
+        let Some((fw, _)) = self.link() else {
+            return;
+        };
         let view = self.slot(slot);
         if view.state() == SlotState::Open {
-            view.desc().call_draw(canvas);
+            view.desc().call_draw(fw, view.owner(), canvas);
         }
     }
 }

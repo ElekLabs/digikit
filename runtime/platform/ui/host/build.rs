@@ -59,6 +59,10 @@ fn main() {
         "key_map.c",
         "canvas_map.c",
         "text_input.c",
+        "owner_call.c",
+        "answer_queue.c",
+        "refusals.c",
+        "open_refused.c",
     ] {
         build.file(ui_src.join(f));
     }

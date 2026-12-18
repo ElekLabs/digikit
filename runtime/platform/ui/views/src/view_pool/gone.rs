@@ -20,6 +20,7 @@ impl ViewPool {
             return;
         }
         let desc = view.desc();
+        let owner = view.owner(); // the slot is free (and has no owner) when `closed` runs
         fw.emit(
             u32::from(logk::VIEW_CLOSED),
             u32::from(logk::F_KEEP),
@@ -33,6 +34,6 @@ impl ViewPool {
         fw.key_unwind(SlotCookie::new(slot, view.count()).view_cookie(), true);
         // 3. free before `closed`: it may open a view and get this slot
         view.release();
-        desc.call_closed();
+        desc.call_closed(fw, owner);
     }
 }

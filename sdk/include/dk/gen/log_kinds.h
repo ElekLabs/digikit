@@ -80,6 +80,7 @@ enum {
     DK_LOG_PEER_STAGE = 73,
     DK_LOG_PEER_EVENT = 74,
     DK_LOG_KEY_CAPTURE_ABSENT = 75,
+    DK_LOG_UI_OPEN_REFUSED = 76,
 };
 
 #endif /* DK_GEN_LOG_KINDS_H */

@@ -2,10 +2,15 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "../../../src/owner_call.h"
 #include "../../../src/view_pool.h"
 #include "key_capture_rig.h"
 
 #define TAGS 8
+
+/* the runtime's running source (tests/c/owner_runtime.c) */
+uint32_t rt_source(void);
+void rt_set_source(uint32_t s);
 
 /* The pool is the Rust owner's (src/views_pool.rs): the harness holds a pointer and reads nothing of the pool's slots (a cookie's count comes from the last handle of the slot). */
 ui_views *dkui_views_pool(void);
@@ -20,6 +25,8 @@ static uintptr_t self_handle, opened_handle;
 static ui_view_fw fake;
 /* core/input's KeyCapture, the real one (the Rust crate dkrt-input-keys, reached through key_capture_rig.h): the fake firmware's key seams are its verbs */
 static int draws[TAGS], keys[TAGS], closed[TAGS];
+/* the running source inside each kind of callback of view `tag` (SC_KEY, SC_INPUT, SC_DRAW, SC_CLOSED) */
+static uint32_t seen[4][TAGS];
 static uint32_t last_key[TAGS], last_flags[TAGS];
 static int key_result;
 static int inputs[TAGS];
@@ -172,6 +179,17 @@ static int32_t f_route(uint32_t cookie, uint32_t code, uint32_t flags)
     return ui_views_route(pool, cookie, code, flags);
 }
 
+static uint32_t f_enter(void *fw, uintptr_t owner)
+{
+    (void)fw;
+    return ui_owner_enter(owner);
+}
+static void f_leave(void *fw, uint32_t token)
+{
+    (void)fw;
+    ui_owner_leave(token);
+}
+
 static void f_invalidate(void *fw, uint32_t view)
 {
     (void)fw;
@@ -182,6 +200,7 @@ static void f_invalidate(void *fw, uint32_t view)
 static void d_draw(void *arg, const dk_canvas *c)
 {
     draws[(intptr_t)arg]++;
+    seen[2][(intptr_t)arg] = rt_source();
     last_canvas_w = c->width;
     tr(T_DRAW, (uint32_t)(intptr_t)arg);
     sc_run(SC_DRAW, (int)(intptr_t)arg);
@@ -192,6 +211,7 @@ static int32_t d_key(void *arg, dk_key key, uint32_t flags)
 {
     int t = (int)(intptr_t)arg;
     keys[t]++;
+    seen[0][t] = rt_source();
     last_key[t] = key;
     last_flags[t] = flags;
     tr(T_KEY, (uint32_t)t);
@@ -215,6 +235,7 @@ static int32_t d_input(void *arg, const dk_input_event *e)
 {
     int t = (int)(intptr_t)arg;
     inputs[t]++;
+    seen[1][t] = rt_source();
     last_input[t] = *e;
     tr(T_INPUT, (uint32_t)t);
     sc_run(SC_INPUT, t);
@@ -225,6 +246,7 @@ static void d_closed(void *arg)
 {
     int t = (int)(intptr_t)arg;
     closed[t]++;
+    seen[3][t] = rt_source();
     tr(T_CLOSED, (uint32_t)t);
     if (t == reopen_tag)
         reopened = pool_open(1, &reopen_desc);
@@ -279,6 +301,7 @@ void vw_reset(void)
     memset(draws, 0, sizeof draws);
     memset(keys, 0, sizeof keys);
     memset(closed, 0, sizeof closed);
+    memset(seen, 0, sizeof seen);
     key_result = 0;
     input_result = 0;
     memset(inputs, 0, sizeof inputs);
@@ -298,6 +321,8 @@ void vw_reset(void)
     fake.key_claim = f_claim;
     fake.key_unwind = f_unwind;
     fake.key_down = f_key_down;
+    fake.enter = f_enter;
+    fake.leave = f_leave;
     hk_reset(f_route);
     ev_n = 0;
     trace_n = 0;
@@ -628,4 +653,10 @@ void vw_ho_event(uint32_t code, uint32_t flags)
 int vw_ho_state(int what)
 {
     return what == 0 ? ho_tsv : what == 1 ? ho_dialog : ho_page_open;
+}
+
+/* The running source inside the last callback of `kind` (0 key, 1 input, 2 draw, 3 closed) of view `tag`. */
+uint32_t vw_seen(int kind, int tag)
+{
+    return seen[kind][tag];
 }

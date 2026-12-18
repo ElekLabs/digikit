@@ -57,3 +57,14 @@ message KeyCaptureAbsent {
   uint32 reader = 1;
   uint32 version = 2;
 }
+
+// core/ui refused a call that opens something, and told the caller with a return code that modules often ignore. Logged once for each owner and `what` (until the owner unloads).
+// `owner` as above. `what`: 1 `dk_ui_view_open` returned no view, 2 `dk_ui_confirm` (a dialog was open: its `done` is called with 0 on the next UI pass), 3 `dk_ui_choice` (a dialog was open, or no
+// memory: `done` is not called), 4 `dk_ui_text_input`, 5 `dk_ui_tick`. `reason`: the negative DK_E_* code of the call (BUSY: a dialog, a text input or every view slot is in use; NOMEM; CONTRACT),
+// 0 when a call that returns no code was refused for a reason it does not tell.
+message UiOpenRefused {
+  option (dk.log_id) = 76;
+  uint32 owner = 1;
+  uint32 what = 2;
+  uint32 reason = 3;
+}

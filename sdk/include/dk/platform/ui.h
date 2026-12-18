@@ -87,7 +87,7 @@ typedef struct dk_ui_menu_desc {
 dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *desc);
 
 /* A choice of `n` items. `done(arg, index)` gets the index; NO closes the dialog without calling `done`. Returns 0 when shown, a negative code when not
-   (out of memory, or another dialog is open). `title` is cut to DK_UI_ROW - 1 (23) characters and every item to DK_UI_LIST_TEXT - 1 (79); the stock popup shows what fits.
+   (out of memory, or another dialog is open: DK_E_BUSY; `done` is then not called, as for NO). The refusal is logged once (`UI_OPEN_REFUSED`). `title` is cut to DK_UI_ROW - 1 (23) characters and every item to DK_UI_LIST_TEXT - 1 (79); the stock popup shows what fits.
    A tab in an item starts a second column: "NAME\tREST" is drawn with REST at the same pixel column in every item (core/ui pads the shorter NAMEs). Context: ui. Since api 2.11. */
 int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                      dk_ui_choice_fn *done, void *arg);
@@ -98,6 +98,10 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
 
 /* The other dialogs are in <dk/gen/imports.h>:
      int32_t dk_ui_confirm(ui, title, text, done, arg)   YES or NO; done(arg, yes) gets 1 for YES, 0 for NO. title and text: up to 80 characters each.
+                                                         While another dialog is open the question is not shown (it could appear long after its moment): it is logged
+                                                         (`UI_OPEN_REFUSED`, once) and `done(arg, 0)` is called on the next UI pass, as the module, so a module that waits
+                                                         for the answer gets "no". Not called when the module unloads first. Returns 0 then; a negative code when that cannot be
+                                                         arranged (no `done`, no memory).
      int32_t dk_ui_message(ui, line1, line2)             the stock Message window: two centred lines (cut to about 25 characters) that the user dismisses with
                                                          YES or NO; no answer. Waits for an open dialog and opens after it (one waits at most).
      int32_t dk_ui_toast(ui, text)                       a short message on the main screen that goes away by itself (hidden while a menu or dialog is open).
@@ -117,11 +121,13 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
      period_ms 0 stops it, also from inside fn; stopping a timer that does not run is not an error. Stop the timer when its screen
      closes: a running timer costs a call per period.
    - Room for 4 timers in the image, shared by all modules. A longer period than 1,000,000 ms is cut.
-   Returns 0 when set or stopped, a negative code when it could not be (fn 0, or the table is full). */
+   Returns 0 when set or stopped, a negative code when it could not be (fn 0, or the table is full); the refusal is logged once (`UI_OPEN_REFUSED`).
+   fn runs as the module that set the timer: what it logs and the service calls that check their caller are the module's. */
 
 /* ---- Module screens ----
    `dk_ui_view_open(ui, &desc)` opens a screen the module draws. Context: ui. Returns a handle, or NULL when the desc is wrong or the pool is full (room for
-   DK_UI_VIEWS views in the image, shared by all modules).
+   DK_UI_VIEWS views in the image, shared by all modules); a NULL is logged once for the module (`UI_OPEN_REFUSED`, with DK_E_BUSY when the pool is full).
+   Every callback of the desc (draw, key, input, closed) runs as the module: what it logs, the service calls that check their caller and a crash record are the module's.
    - DK_UI_VIEW_OVERLAY: the view is drawn over the stock screen, and every key goes on to the stock views (`key` is not called). Without the flag the view
      covers the screen and gets the keys first: `key` returns 1 when it used the key. For a key it returns 0 for, or a view with no `key`, see "A key the view does not use".
    - `draw(arg, canvas)` runs for every frame while the view is open (<dk/platform/canvas.h>).
@@ -190,7 +196,8 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
    `dk_ui_text_input(ui, &desc)` opens the firmware's own text entry. `done(arg, text)` runs on YES only, with the text as edited (trailing blanks
    removed); NO closes the screen and calls nothing. `title` is the prompt, `initial` the text to start from (NULL: empty; longer than `max_len`: cut).
    `max_len` is 1 to DK_UI_TEXT_INPUT_MAX and must fit the screen. One entry screen at a time. Context: ui.
-   Returns 0 when shown, DK_E_CONTRACT (the desc is wrong) or DK_E_BUSY (a text input is open) or another negative code. */
+   Returns 0 when shown, DK_E_CONTRACT (the desc is wrong) or DK_E_BUSY (a text input is open) or another negative code; a refusal is logged once (`UI_OPEN_REFUSED`).
+   `done` runs as the module. */
 #define DK_UI_TEXT_INPUT_MAX 15
 
 typedef struct dk_ui_text_input_desc {

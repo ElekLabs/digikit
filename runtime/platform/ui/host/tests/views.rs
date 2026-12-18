@@ -40,6 +40,9 @@ extern "C" {
     fn vw_ready() -> c_int;
     fn vw_reinit();
     fn vw_count(what: c_int, tag: c_int) -> c_int;
+    fn vw_seen(kind: c_int, tag: c_int) -> u32;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
     fn vw_last_flags(tag: c_int) -> u32;
     fn vw_pushed_overlay() -> u32;
     fn vw_closed_view(i: c_int) -> u32;
@@ -2114,4 +2117,62 @@ fn the_pattern_page_key_reaches_the_firmware_with_press_and_release_and_the_page
         "the page is not asked to close"
     );
     assert_eq!(count(KEYS, 0), 1, "the page saw the press only");
+}
+
+/// Every callback of a view runs as the module that opened it (draw, key, input, closed): the runtime names the owner the running source during the call, and the source that ran before is
+/// back after it, for each kind. The owner key 3 is the owner id 2 plus one, so its source is 3; another module's code (source 9) runs when the firmware calls.
+#[test]
+fn every_callback_of_a_view_runs_as_its_owner_and_the_earlier_source_is_back() {
+    const KEY: c_int = 0;
+    const INPUT: c_int = 1;
+    const DRAW: c_int = 2;
+    const CLOSE: c_int = 3;
+    let _g = fresh();
+    let h = open(3, 0, 0);
+    unsafe { rt_set_source(9) };
+    unsafe { vw_draw(slot(h)) };
+    assert_eq!(unsafe { vw_seen(DRAW, 0) }, 3, "draw");
+    assert_eq!(unsafe { rt_source() }, 9);
+    unsafe { vw_walk(slot(h), NAMED, 1) };
+    assert_eq!(unsafe { vw_seen(KEY, 0) }, 3, "key");
+    assert_eq!(unsafe { rt_source() }, 9);
+    unsafe { vw_set_input(h, 1, 0) };
+    unsafe { vw_walk(slot(h), NAMED, 1) };
+    assert_eq!(unsafe { vw_seen(INPUT, 0) }, 3, "input, of a key");
+    assert_eq!(unsafe { rt_source() }, 9);
+    unsafe { vw_encoder(slot(h), 0, 1, 0) };
+    assert_eq!(
+        unsafe { vw_input(0, KIND) },
+        KIND_ENCODER,
+        "the encoder reached input"
+    );
+    assert_eq!(unsafe { rt_source() }, 9, "after an encoder turn");
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(
+        unsafe { vw_seen(CLOSE, 0) },
+        3,
+        "closed, after the view is free"
+    );
+    assert_eq!(unsafe { rt_source() }, 9);
+    unsafe { rt_set_source(0) };
+}
+
+/// A view that is closed before it was pushed (opened in a key callback, closed again before the key is released) still tells its module, as that module: `closed` runs as the owner of the new view
+/// (owner key 1, source 1) and not as the owner of the key callback that opened it (source 3).
+#[test]
+fn a_view_closed_before_its_push_runs_closed_as_its_own_owner() {
+    const CLOSE: c_int = 3;
+    let _g = fresh();
+    let h = open(3, 0, 0);
+    unsafe { vw_set_key_mode(1) }; // the key callback opens the view of tag 5, owner key 1
+    unsafe { vw_walk(slot(h), NAMED, 1) };
+    let opened = unsafe { vw_opened() };
+    assert_ne!(opened, 0);
+    unsafe { rt_set_source(9) };
+    unsafe { vw_close(opened) };
+    assert_eq!(count(CLOSED, 5), 1);
+    assert_eq!(unsafe { vw_seen(CLOSE, 5) }, 1);
+    assert_eq!(unsafe { rt_source() }, 9);
+    unsafe { rt_set_source(0) };
 }

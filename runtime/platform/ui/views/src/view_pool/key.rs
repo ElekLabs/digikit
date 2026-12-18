@@ -72,11 +72,14 @@ impl ViewPool {
 
     /// A key to the module: the input callback when set (as an event), else `key`. The one place a key reaches a view, for a new down (`key`) and for an up or repeat (`route`).
     pub(super) fn call_key(&self, view: &ViewSlot, key: LogicalKey, flags: KeyFlags) -> i32 {
+        let Some((fw, _)) = self.link() else {
+            return 0;
+        };
         let event = InputEvent::key(key.raw(), flags);
         let desc = view.desc();
         match view.input() {
-            Some(input) => desc.call_input(input, &event),
-            None => desc.call_key(key.raw(), flags.raw()),
+            Some(input) => desc.call_input(fw, view.owner(), input, &event),
+            None => desc.call_key(fw, view.owner(), key.raw(), flags.raw()),
         }
     }
 }

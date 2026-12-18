@@ -25,6 +25,23 @@ impl ModuleCall {
     }
 }
 
+/// The pair for a caller that cannot wrap its code in a closure because the call crosses the C ABI (`dkrt_owner_enter` and `dkrt_owner_leave`, which core/ui puts around a module's callback): enter record `idx`
+/// in the callback phase and give back the source that ran before, as a word for `leave_detached`. An `idx` that is no record index (the source byte holds 255 records) changes nothing.
+pub(crate) fn enter_detached(idx: usize) -> u32 {
+    if idx >= u8::MAX as usize {
+        return u32::from(dlog::current_source()) | u32::from(dlog::current_phase()) << 8;
+    }
+    let call = ModuleCall::enter(idx, dlog::PHASE_CALLBACK);
+    let prev = call.prev;
+    core::mem::forget(call);
+    u32::from(prev)
+}
+
+/// Gives back what `enter_detached` returned.
+pub(crate) fn leave_detached(prev: u32) {
+    drop(ModuleCall { prev: prev as u16 });
+}
+
 impl Drop for ModuleCall {
     fn drop(&mut self) {
         dlog::leave_module(self.prev);

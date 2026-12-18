@@ -20,9 +20,10 @@ impl ViewPool {
         if view.state() == SlotState::Opening {
             // closed before the push: it never reached the stack, the module still hears `closed`
             let desc = view.desc();
+            let owner = view.owner();
             defer.cancel(push_deferred, self.ctx(), slot.number());
             view.abandon();
-            desc.call_closed();
+            desc.call_closed(fw, owner);
             return;
         }
         if view.state() != SlotState::Open {

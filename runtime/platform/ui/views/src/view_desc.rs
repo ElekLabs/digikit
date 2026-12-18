@@ -1,6 +1,7 @@
-//! `dk_ui_view_desc` of `<dk/platform/ui.h>`.
+//! `dk_ui_view_desc` of `<dk/platform/ui.h>`. Every call of a module callback goes through `ViewFirmware::run_as`: it runs as the owner of the view.
 
 use crate::input_event::InputEvent;
+use crate::view_firmware::ViewFirmware;
 use core::ffi::c_void;
 
 /// `draw(arg, canvas)`: `canvas` is a `dk_canvas`, which the pool only passes on.
@@ -78,32 +79,32 @@ impl ViewDesc {
         clippy::not_unsafe_ptr_arg_deref,
         reason = "`canvas` is an opaque pointer that is only handed back to the module or to C, never dereferenced here"
     )]
-    pub(crate) fn call_draw(&self, canvas: *const c_void) {
+    pub(crate) fn call_draw(&self, fw: &ViewFirmware, owner: usize, canvas: *const c_void) {
         if let Some(draw) = self.draw {
             // SAFETY: the module's draw callback and argument, accepted by `open` and valid until `closed` has run.
-            unsafe { draw(self.arg, canvas) };
+            fw.run_as(owner, || unsafe { draw(self.arg, canvas) });
         }
     }
 
     /// The module's `key`, or 0 when it has none.
-    pub(crate) fn call_key(&self, key: u32, flags: u32) -> i32 {
+    pub(crate) fn call_key(&self, fw: &ViewFirmware, owner: usize, key: u32, flags: u32) -> i32 {
         match self.key {
             // SAFETY: as `call_draw`.
-            Some(f) => unsafe { f(self.arg, key, flags) },
+            Some(f) => fw.run_as(owner, || unsafe { f(self.arg, key, flags) }),
             None => 0,
         }
     }
 
-    pub(crate) fn call_closed(&self) {
+    pub(crate) fn call_closed(&self, fw: &ViewFirmware, owner: usize) {
         if let Some(closed) = self.closed {
             // SAFETY: as `call_draw`.
-            unsafe { closed(self.arg) };
+            fw.run_as(owner, || unsafe { closed(self.arg) });
         }
     }
 
     /// The module's `input` of this desc's argument.
-    pub(crate) fn call_input(&self, input: InputFn, event: &InputEvent) -> i32 {
+    pub(crate) fn call_input(&self, fw: &ViewFirmware, owner: usize, input: InputFn, event: &InputEvent) -> i32 {
         // SAFETY: `input` was given by the module for its view (`ui_views_set_input`), with the argument of its desc.
-        unsafe { input(self.arg, event) }
+        fw.run_as(owner, || unsafe { input(self.arg, event) })
     }
 }

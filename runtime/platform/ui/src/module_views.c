@@ -1,6 +1,7 @@
 /* Module views: a module view is the stock View (the generated struct) and one word of ours behind it: its pool slot. view_pool.h holds no firmware; `g_view_fw` is its firmware side
    (push, close, invalidate), built as the dialogs are: a make_shared block, View::ctor, a copy of the View vtable with slot 2 (key) and 4 (draw) replaced. */
 #include <stddef.h>
+#include <dk/core/status.h>
 #include <dk/platform/ui.h>
 #include "dk_fw_view.h"
 #include "canvas_fw.h"
@@ -9,9 +10,12 @@
 #include "fw_view.h"
 #include "key_input.h"
 #include "module_views.h"
+#include "open_refused.h"
+#include "owner_call.h"
 #include "owner_unload.h"
 #include "defer_queue.h"
 #include "poll.h"
+#include "refusals.h"
 #include "screen_event.h"
 #include "std_fn.h"
 #include "view_detach.h"
@@ -142,9 +146,22 @@ static void fwv_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, u
     emit_event(kind, flags, owner, a, b);
 }
 
+static uint32_t fwv_enter(void *fw, uintptr_t owner)
+{
+    (void)fw;
+    return ui_owner_enter(owner);
+}
+
+static void fwv_leave(void *fw, uint32_t token)
+{
+    (void)fw;
+    ui_owner_leave(token);
+}
+
 static const ui_view_fw g_view_fw = {
-    0,        fwv_poll_start,     fwv_push,        fwv_close,        fwv_invalidate,
-    fwv_emit, key_input_new_down, key_input_claim, key_input_unwind, key_input_down};
+    0,         fwv_poll_start,     fwv_push,        fwv_close,        fwv_invalidate,
+    fwv_emit,  key_input_new_down, key_input_claim, key_input_unwind, key_input_down,
+    fwv_enter, fwv_leave};
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
@@ -152,7 +169,11 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
         ui_views_init(ui_views_pool(), &g_view_fw, ui_defer_queue_get());
         key_input_start(mv_route);
     }
-    return (dk_ui_view *)ui_views_open(ui_views_pool(), owner_of(ui), d);
+    dk_ui_view *v = (dk_ui_view *)ui_views_open(ui_views_pool(), owner_of(ui), d);
+    if (!v) /* no slot is free: busy; a wrong desc, a poll that cannot start or a view the firmware could not make: no reason is told */
+        ui_open_refused(owner_of(ui), UI_OPEN_VIEW,
+                        ui_views_used(ui_views_pool()) >= DK_UI_VIEWS ? DK_E_BUSY : 0);
+    return v;
 }
 
 void dk_ui_view_set_input(dk_ui_view *v, dk_ui_view_input_fn *input)

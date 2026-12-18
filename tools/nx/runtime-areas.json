@@ -423,7 +423,7 @@
         "runtime/platform/ui/module.toml",
         "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
         "runtime/platform/ui/src/ui.c",
-        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,poll,tick_timers}.{c,h}",
+        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,owner_call,open_refused,refusals,poll,tick_timers}.{c,h}",
         "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
       ],
       "tests": [
@@ -451,7 +451,7 @@
     },
     "platform-ui-dialogs": {
       "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text,popup_window,progress_window,progress_range,window_pool,window_life,fw_win_calls,view_detach}.{c,h}"
+        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,answer_queue,message_text,popup_window,progress_window,progress_range,window_pool,window_life,fw_win_calls,view_detach}.{c,h}"
       ],
       "tests": [
         "ui-demo-tests:*",

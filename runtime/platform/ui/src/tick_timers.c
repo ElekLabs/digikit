@@ -1,8 +1,11 @@
 /* dk_ui_tick (tick_timers.h). */
+#include <dk/core/status.h>
 #include <dk/platform/ui.h>
 #include "dkrt.h"
+#include "open_refused.h"
 #include "owner_unload.h"
 #include "poll.h"
+#include "refusals.h"
 #include "tick.h"
 #include "tick_timers.h"
 
@@ -31,8 +34,10 @@ int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
     int r = ui_ticks_set(&g_ticks, owner_of(ui), fn, arg, period_ms, now);
     if (r == 0 && ui_ticks_active(&g_ticks) && ui_poll_start() != 0) {
         ui_ticks_set(&g_ticks, 0, fn, arg, 0, now);
-        return -1;
+        r = -1;
     }
+    if (r != 0)
+        ui_open_refused(owner_of(ui), UI_OPEN_TICK, fn ? DK_E_NOMEM : DK_E_CONTRACT);
     return r;
 }
 

@@ -21,9 +21,11 @@ impl ViewPool {
         if view.state() == SlotState::Open {
             if let Some(input) = view.input() {
                 // the firmware's encoder event has no FUNC: ask the capture whether the FUNC key is down
-                let func = self.link().is_some_and(|(fw, _)| fw.key_down(keys::FUNC));
-                view.desc()
-                    .call_input(input, &InputEvent::encoder(encoder, delta, coarse, func));
+                let Some((fw, _)) = self.link() else {
+                    return true;
+                };
+                let func = fw.key_down(keys::FUNC);
+                view.desc().call_input(fw, view.owner(), input, &InputEvent::encoder(encoder, delta, coarse, func));
             }
         }
         true
