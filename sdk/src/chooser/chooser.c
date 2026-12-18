@@ -19,8 +19,12 @@ static const dk_chooser_desc *g_d;
 static dk_ui_menu *g_list, *g_browser, *g_finfo;
 static dk_ui_menu_desc g_list_desc, g_browser_desc, g_finfo_desc;
 
-static int g_cur;                    /* the slot marked in the list; -1 none */
-static int g_slot;                   /* the slot the browser loads into */
+static int g_cur;  /* the slot marked in the list; -1 none */
+static int g_slot; /* the slot the browser loads into */
+/* The browser of a slot that has a file starts in that file's folder (g_dir) with the cursor on it. g_seek is set from the open until that is settled: the folder is
+   found (or the nearest one that lists), the cursor is put, or the user went back. g_focus is the file name the cursor goes to ("" when there is none). */
+static int g_seek;
+static char g_focus[DK_CHOOSER_NAME];
 static char g_dir[DK_CHOOSER_PATH];  /* the folder shown, root-relative, "" is the root */
 static char g_path[DK_CHOOSER_PATH]; /* scratch: a path to fill or show */
 static dk_chooser_row g_rows[DK_CHOOSER_ROWS];
@@ -158,15 +162,33 @@ static void fill_list(dk_ui_menu *m, void *arg)
 }
 
 static void relist(void);
+static void settle(void);
 
-static void open_browser(void)
+/* The start of a browser is over: the user left the folder, or the cursor was put. Every way out of the folder (NO, the ".." row) ends it here. */
+static void seek_end(void)
 {
+    g_seek = 0;
+    g_focus[0] = 0;
+}
+
+/* The browser for `slot`. A slot with a stored file (desc.start) opens in the file's folder, the cursor on the file once the listing is complete; any other slot opens
+   in the folder the browser was last in (the root at first). */
+static void browse(int32_t slot)
+{
+    const char *p = g_d->start ? g_d->start(g_d->arg, slot) : 0;
+    g_slot = slot;
+    seek_end();
+    if (p && p[0] && dk_chooser_split(p, g_dir, sizeof g_dir, g_focus, sizeof g_focus))
+        g_seek = 1;
     relist();
+    if (g_state != ST_READING)
+        settle();
     dk_ui_menu_open(g_browser);
 }
 
-/* YES on a slot opens the browser for it. The row has a check callback, so this is the only thing that happens: the stock handler of a list
-   without one closes the list after the row's action. The mark core/ui sets is taken off at once, so a row never shows a check. */
+/* YES on a slot: a slot that desc.selectable names is selected (the flow ends with it, nothing is loaded); another opens the browser for it. The row has a check callback, so
+   this is the only thing that happens: the stock handler of a list without one closes the list after the row's action. The mark core/ui sets is taken off at once, so a row
+   never shows a check. */
 static void check_list(void *arg, int32_t row, int32_t on)
 {
     (void)arg;
@@ -174,8 +196,10 @@ static void check_list(void *arg, int32_t row, int32_t on)
     dk_ui_menu_check(g_list, row, 0);
     if (!g_d || row < 0 || row >= g_d->count)
         return;
-    g_slot = row;
-    open_browser();
+    if (g_d->selectable && g_d->selectable(g_d->arg, row))
+        finish(row);
+    else
+        browse(row);
 }
 
 /* RIGHT on a slot row. */
@@ -224,6 +248,27 @@ static void add_entry(void)
         g_more++; /* one row is left out, this one or the last of the order */
 }
 
+/* The start of a browser is settled once its listing is complete (or failed). A folder that is gone (dk_chooser_dir_gone: the listing ended in not found) moves the browser up to its parent, again and
+   again, until a folder lists or the root is reached; then the cursor goes to the file by name, when it is in the listing (otherwise it stays on the first row). The browser
+   shows nothing to move to but its first row while g_seek is set, so the cursor is still there when the listing ends. g_state is DONE when the row is set: the real menu stores the
+   row and fills again at once if it is open (or at its open), clamping the row to that fill, so the file's row exists then. */
+static void settle(void)
+{
+    while (g_seek && g_state != ST_READING) {
+        if (g_state == ST_ERROR && dk_chooser_dir_gone(g_err) && dk_path_parent(g_dir)) {
+            g_focus[0] = 0;
+            relist();
+            continue;
+        }
+        if (g_state == ST_DONE) {
+            int at = dk_chooser_row_find(g_rows, g_idx, g_n, g_focus);
+            if (at >= 0)
+                dk_ui_menu_select(g_browser, at + 1);
+        }
+        seek_end();
+    }
+}
+
 /* The listing is ready: poll until pending. Rows are kept in sort order as they come; the screen shows them at the end. */
 static void on_notify(uint32_t client, uint32_t request, int32_t state, void *arg)
 {
@@ -246,8 +291,10 @@ static void on_notify(uint32_t client, uint32_t request, int32_t state, void *ar
         }
         break;
     }
-    if (g_state != ST_READING)
-        dk_ui_menu_refresh(g_browser);
+    if (g_state == ST_READING)
+        return;
+    settle();
+    dk_ui_menu_refresh(g_browser);
 }
 
 static void fill_browser(dk_ui_menu *m, void *arg)
@@ -259,7 +306,8 @@ static void fill_browser(dk_ui_menu *m, void *arg)
     dk_text_trunc(row, tmp, DK_CHOOSER_TEXT);
     dk_ui_menu_add_text(m, row);
     if (g_state == ST_READING) {
-        dk_ui_menu_add_text(m, "READING...");
+        if (!g_seek)
+            dk_ui_menu_add_text(m, "READING...");
         return;
     }
     if (g_state == ST_ERROR) {
@@ -301,6 +349,7 @@ static void fill_browser(dk_ui_menu *m, void *arg)
 static int32_t back_browser(void *arg)
 {
     (void)arg;
+    seek_end();
     if (dk_path_parent(g_dir)) {
         relist();
         dk_ui_menu_refresh(g_browser);
@@ -445,8 +494,15 @@ int32_t dk_chooser_open(const dk_chooser_desc *d, int32_t current)
     if (!g_list || !g_browser || !g_finfo)
         return DK_E_NOMEM;
     g_state = ST_IDLE;
+    seek_end();
     dk_ui_menu_select(g_list, current >= 0 && current < d->count ? current : 0);
     return dk_ui_menu_open(g_list);
+}
+
+void dk_chooser_browse(int32_t slot)
+{
+    if (g_d && g_list && g_browser && dk_ui_menu_is_open(g_list) && slot >= 0 && slot < g_d->count)
+        browse(slot);
 }
 
 void dk_chooser_refresh(void)
@@ -461,6 +517,7 @@ void dk_chooser_fini(void)
     if (g_files)
         stop_listing();
     g_state = ST_IDLE;
+    seek_end();
     g_files = 0;
     g_ui = 0;
     g_d = 0;

@@ -9,7 +9,7 @@
 //! - [`chords::KeyState`]: which logical keys are held; [`chords::ChordMatcher`]: the binding a press completes and the calls it decides on; [`chords::classify_flags`]: the flags of a firmware key event.
 //! - [`bindings::KeyBindings`]: the bindings of all modules, by owner; the first owner of clashing keys keeps the binding.
 //! - [`bindings::BindingLayers`]: which keys each action has (today the module's default alone).
-//! - [`tables::ModuleTables`]: the tables of the module that attaches (header items and the entries of its image); [`actions::ActionRegistry`]: the actions of every loaded module.
+//! - [`tables::ModuleTables`]: the tables of the module that attaches (read from the loaded module through its exports); [`actions::ActionRegistry`]: the actions of every loaded module.
 //! - [`subscription`]: the service's one row of the platform's shared table `key_subscribers` (`core/input`), taken with `table_hold_free` when the service starts. The file gives
 //!   the routine's address through [`subscription::KeyRoutine`]; the table clears the row when the service stops.
 //! - [`shortcuts::Shortcuts`]: the owner of the service, one instance in the file's cell, over a `KeyRoutine`. It holds the parts above, binds the tables of a module when it attaches, takes the key events (`on_key`: [`shortcuts::Verdict`]),

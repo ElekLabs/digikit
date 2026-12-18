@@ -59,7 +59,6 @@ export function dspOnDevice(device: Device, asked: DspMode | undefined): DspMode
  * that needs DSP audio, a word the DSP wrote or a machine/FX module's DSP path passes `dsp: 'sharc'`, and a test of the absence of a DSP passes `dsp: 'zero'`,
  * each with its reason beside it. The session refuses audio and DSP RPCs without the SHARC (`DSP_ONLY_RPC`; `dsp.peek` and `dsp.peek_word` also on `link`),
  * so a wrongly classified test fails loudly. `DIGI_DSP_FORCE` applies on a SHARC device only: a peer-CPU device keeps the mode its test declared.
- * `dspModeOf` (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(
   options: { device: Device; dsp?: DspMode },

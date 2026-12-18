@@ -225,7 +225,7 @@ fn a_shape_record_goes_from_the_builder_call_to_the_table_and_back() {
     unsafe {
         assert_eq!(registry::check(sec.as_ptr(), sec.len() as u32, 0, 1), OK);
         assert_eq!(
-            registry::apply(1, sec.as_ptr(), sec.len() as u32, 0x1000),
+            registry::apply(1, sec.as_ptr(), sec.len() as u32, 0x1000, 0x100),
             OK
         );
     }
@@ -252,7 +252,10 @@ fn an_id_twice_or_zero_and_a_file_that_does_not_fit_the_table_are_refused() {
     let a = section(&[(0x100, 0)]);
     unsafe {
         assert_eq!(registry::check(a.as_ptr(), a.len() as u32, 0, 1), OK);
-        assert_eq!(registry::apply(1, a.as_ptr(), a.len() as u32, 0x1000), OK);
+        assert_eq!(
+            registry::apply(1, a.as_ptr(), a.len() as u32, 0x1000, 0x100),
+            OK
+        );
         // another key is accepted (the same key twice is the planner's refusal, `E_PLAN_KEY`, before any check runs)
         let other = section(&[(0x200, 5)]);
         assert_eq!(

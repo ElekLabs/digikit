@@ -1,20 +1,46 @@
-//! `ModuleTables`: a view over the tables of one module that is attaching: the `ACTIONS` and `KEY_BINDINGS` items of its header table (`CoreApi::header_items`, copied by the core and
-//! parsed here by `dkheader`) and, for each action, the callbacks in the module's own `dk_action_def` at `base + offset`, read with the layout the SDK declares
-//! (`[limits.format]`, `dkheader::ACTION_DEF_*`). The view keeps nothing: each verb reads again.
+//! `ModuleTables`: a view over the tables of one module that is attaching: the module's own `dk_module_actions` and `dk_module_key_bindings` (with their `_count` words), found through
+//! its exports (`ModuleExports`) and read from the loaded image with the layout the SDK declares (`[limits.module_shortcuts]`, `dkrt_sdk::shortcuts::ACTION_DEF_*`, `KEY_BINDING_DEF_*`). The strings an entry
+//! points to are absolute pointers once the module is loaded. The view keeps nothing: each verb reads again. Every read of the image goes through `ModuleMemory`, which refuses an address
+//! outside the image and bss the core gave the consumer.
+use super::module_exports::ModuleExports;
+use super::module_memory::ModuleMemory;
+use super::ModuleKeyBinding;
 use crate::actions::Action;
-use dkheader::{
-    tag, ActionItem, KeyBindingItem, ShortcutsTable, ACTION_BYTES, ACTION_DEF_ARG, ACTION_DEF_OFF,
-    ACTION_DEF_ON, KEY_BINDING_BYTES, MODULE_ACTIONS, MODULE_KEY_BINDINGS,
-};
+use dkheader::{name_hash, name_hash_bytes};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::provider::{Consumer, Status};
-use dkrt_sdk::E_TABLE_FULL;
+use dkrt_sdk::shortcuts::{
+    action_kind, ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL, ACTION_DEF_MAX,
+    ACTION_DEF_MIN, ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_LABEL_BYTES, KEY_BINDING_DEF_ACTION,
+    KEY_BINDING_DEF_HOLD, KEY_BINDING_DEF_PRESS, MODULE_ACTIONS, MODULE_KEY_BINDINGS,
+};
+use dkrt_sdk::{E_FORMAT, E_TABLE_FULL};
+
+const ACTIONS: u32 = name_hash("dk_module_actions");
+const ACTIONS_COUNT: u32 = name_hash("dk_module_actions_count");
+const KEY_BINDINGS: u32 = name_hash("dk_module_key_bindings");
+const KEY_BINDINGS_COUNT: u32 = name_hash("dk_module_key_bindings_count");
+
+/// The size of a `dk_action_def` of version 1 of the SDK, and the least a table of actions may have as its stride: an entry is at least its version 1 size. It is a number of its own,
+/// not `ACTION_DEF_BYTES`: a field appended after version 1 reads as 0 in an entry that does not have it. No such field exists yet.
+const ACTION_ENTRY_V1_BYTES: u32 = 40;
+/// The same for a `dk_key_binding_def`.
+const KEY_BINDING_ENTRY_V1_BYTES: u32 = 12;
+/// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
+const NAME_MAX: usize = 64;
+
+/// A table of a module: the address of its first entry, the count and the stride (the `size` of the first entry).
+struct Table {
+    first: u32,
+    count: u32,
+    stride: u32,
+}
 
 /// The tables of the module `consumer` that is attaching to the service `core` runs. The core names the module by the selection index of the load (`CoreApi::boot_index`).
 pub struct ModuleTables<'a, C: CoreApi> {
     core: &'a C,
-    at: u32,
+    memory: ModuleMemory<'a, C>,
     owner: u8,
     base: u32,
 }
@@ -23,74 +49,178 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
     pub fn of(core: &'a C, consumer: &Consumer<'_>) -> ModuleTables<'a, C> {
         ModuleTables {
             core,
-            at: core.boot_index(),
+            memory: ModuleMemory::of(core, consumer.image()),
             owner: consumer.id().get(),
             base: consumer.base(),
         }
     }
 
-    /// The items of `tag` as the core copies them into `out` (the room of a module that is within the limits): the count; a module whose items do not fit is `E_TABLE_FULL`, as the
-    /// planner never accepts a table over the limit and this one is then not the module the packer wrote.
-    fn items(&self, tag: u16, out: &mut [u8]) -> Result<usize, Status> {
-        self.core
-            .header_items(self.at, tag, out)
-            .map_err(|_| E_TABLE_FULL)
-    }
-
-    /// Each action the module declares, with its callbacks. A table the header does not carry is empty.
-    pub fn actions(&self, mut each: impl FnMut(Action)) -> Result<(), Status> {
-        let mut bytes = [0u8; MODULE_ACTIONS as usize * ACTION_BYTES];
-        let n = self.items(tag::ACTIONS, &mut bytes)?;
-        for item in ShortcutsTable::from_items(&bytes[..n * ACTION_BYTES], &[]).actions() {
-            let (on, off) = self.callbacks(&item);
-            each(Action::of(self.owner, &item, on, off));
-        }
-        Ok(())
-    }
-
-    /// Each default key binding the module declares.
-    pub fn key_bindings(&self, mut each: impl FnMut(KeyBindingItem)) -> Result<(), Status> {
-        let mut bytes = [0u8; MODULE_KEY_BINDINGS as usize * KEY_BINDING_BYTES];
-        let n = self.items(tag::KEY_BINDINGS, &mut bytes)?;
-        ShortcutsTable::from_items(&[], &bytes[..n * KEY_BINDING_BYTES])
-            .key_bindings()
-            .for_each(&mut each);
-        Ok(())
-    }
-
-    /// The `on` and `off` of the trigger the entry of `item` declares. The entry's `size` says which fields it has: a field past it is null (an entry of an older SDK), and a
-    /// field the entry has beyond what this reader knows is not read. A value action has none.
-    fn callbacks(&self, item: &ActionItem) -> (Option<ModuleCallback>, Option<ModuleCallback>) {
-        if item.kind() != dkheader::action_kind::TRIGGER {
-            return (None, None);
-        }
-        let at = self.base.wrapping_add(item.at());
-        // SAFETY: `at` is the module's own `dk_action_def`, inside its loaded image (the packer wrote the offset of that entry).
-        let size = unsafe { self.core.rd(at) };
-        let word = |field: u32| {
-            if size >= field + 4 {
-                // SAFETY: the entry holds the field (`size` covers it).
-                unsafe { self.core.rd(at.wrapping_add(field)) }
-            } else {
-                0
-            }
+    /// The table the exports `table` and `count` (name hashes) name. No export for the table is an empty table; a count over `limit` is `E_TABLE_FULL`; a table without its count,
+    /// a stride under `least`, and a table that does not lie whole inside the module's image (`count * stride` bytes from the first entry) are a module that is damaged (`E_FORMAT`).
+    fn table(
+        &self,
+        table: u32,
+        count: u32,
+        limit: u32,
+        least: u32,
+    ) -> Result<Option<Table>, Status> {
+        let exports = ModuleExports::of(self.core, self.base)?;
+        let Some(first) = exports.address_of(table) else {
+            return Ok(None);
         };
-        let arg = word(ACTION_DEF_ARG) as usize as *mut u8;
-        let callback = |field: u32| {
-            let f = word(field) as usize;
-            if f == 0 {
-                return None;
+        let count = self
+            .memory
+            .word(exports.address_of(count).ok_or(E_FORMAT)?)?;
+        if count > limit {
+            return Err(E_TABLE_FULL);
+        }
+        if count == 0 {
+            return Ok(None);
+        }
+        let stride = self.memory.word(first)?;
+        if stride < least {
+            return Err(E_FORMAT);
+        }
+        // every entry lies inside the image before any is read
+        self.memory
+            .inside(first, count.checked_mul(stride).ok_or(E_FORMAT)?)?;
+        Ok(Some(Table {
+            first,
+            count,
+            stride,
+        }))
+    }
+
+    /// The word at `field` of the entry at `at` whose `size` is `size`: a field appended after version 1 reads as 0 in an entry that does not have it (no such field exists yet).
+    fn field(&self, at: u32, size: u32, field: u32) -> Result<u32, Status> {
+        if size >= field + 4 {
+            self.memory.word(at.checked_add(field).ok_or(E_FORMAT)?)
+        } else {
+            Ok(0)
+        }
+    }
+
+    /// The halfword at `field` of the entry, 0 past the entry's `size`.
+    fn half(&self, at: u32, size: u32, field: u32) -> Result<u16, Status> {
+        if size >= field + 2 {
+            self.memory.half(at.checked_add(field).ok_or(E_FORMAT)?)
+        } else {
+            Ok(0)
+        }
+    }
+
+    /// The NUL terminated string at the absolute address `ptr`, at most `out.len()` characters, copied to `out`: its length. A null pointer, a string with no end within the
+    /// limit, and one that leaves the module's image, are a module that is damaged (`E_FORMAT`); no byte past the limit or the image is read.
+    fn text(&self, ptr: u32, out: &mut [u8]) -> Result<usize, Status> {
+        if ptr == 0 {
+            return Err(E_FORMAT);
+        }
+        self.memory.text(ptr, out)
+    }
+
+    /// The address of entry `i` of the table `t`, which `table` has checked lies whole inside the image (so `i * stride` and the sum cannot overflow for an `i` below the count).
+    fn entry_at(t: &Table, i: u32) -> u32 {
+        t.first + i * t.stride
+    }
+
+    /// Each action the module declares, with its callbacks. A module without the table has none.
+    pub fn actions(&self, mut each: impl FnMut(Action)) -> Result<(), Status> {
+        let Some(t) = self.table(
+            ACTIONS,
+            ACTIONS_COUNT,
+            MODULE_ACTIONS,
+            ACTION_ENTRY_V1_BYTES,
+        )?
+        else {
+            return Ok(());
+        };
+        for i in 0..t.count {
+            let at = Self::entry_at(&t, i);
+            let size = t.stride;
+            let mut name = [0u8; NAME_MAX];
+            let n = self.text(self.field(at, size, ACTION_DEF_ID)?, &mut name)?;
+            let id = name_hash_bytes(&name[..n]);
+            let mut label = [0u8; ACTION_LABEL_BYTES - 1];
+            let n = self.text(self.field(at, size, ACTION_DEF_LABEL)?, &mut label)?;
+            let kind = self.field(at, size, ACTION_DEF_KIND)?;
+            if kind != u32::from(action_kind::TRIGGER) && kind != u32::from(action_kind::VALUE) {
+                return Err(E_FORMAT);
             }
-            // SAFETY: the word is a callback of the module, relocated when it loaded; the module is loaded now and owns it.
-            unsafe {
+            let range = (
+                self.field(at, size, ACTION_DEF_MIN)? as i32,
+                self.field(at, size, ACTION_DEF_MAX)? as i32,
+            );
+            let (on, off) = self.callbacks(at, size, kind)?;
+            each(Action::of(
+                self.owner,
+                id,
+                &label[..n],
+                kind,
+                range,
+                on,
+                off,
+            ));
+        }
+        Ok(())
+    }
+
+    /// Each default key binding the module declares. A module without the table has none.
+    pub fn key_bindings(&self, mut each: impl FnMut(ModuleKeyBinding)) -> Result<(), Status> {
+        let Some(t) = self.table(
+            KEY_BINDINGS,
+            KEY_BINDINGS_COUNT,
+            MODULE_KEY_BINDINGS,
+            KEY_BINDING_ENTRY_V1_BYTES,
+        )?
+        else {
+            return Ok(());
+        };
+        for i in 0..t.count {
+            let at = Self::entry_at(&t, i);
+            let size = t.stride;
+            let mut name = [0u8; NAME_MAX];
+            let n = self.text(self.field(at, size, KEY_BINDING_DEF_ACTION)?, &mut name)?;
+            each(ModuleKeyBinding::new(
+                name_hash_bytes(&name[..n]),
+                self.half(at, size, KEY_BINDING_DEF_HOLD)?,
+                self.half(at, size, KEY_BINDING_DEF_PRESS)?,
+            ));
+        }
+        Ok(())
+    }
+
+    /// The `on` and `off` of the trigger the entry at `at` declares. The entry's `size` says which fields it has: an entry is at least its version 1 size, a field appended after
+    /// version 1 reads as null in an entry that does not have it (no such field exists yet), and a field the entry has beyond what this reader knows is not read. A value action has none. A callback that is not null must lie inside the module's image and be even, else
+    /// the module is damaged (`E_FORMAT`).
+    fn callbacks(
+        &self,
+        at: u32,
+        size: u32,
+        kind: u32,
+    ) -> Result<(Option<ModuleCallback>, Option<ModuleCallback>), Status> {
+        if kind != u32::from(action_kind::TRIGGER) {
+            return Ok((None, None));
+        }
+        let arg = self.field(at, size, ACTION_DEF_ARG)? as usize as *mut u8;
+        let callback = |field: u32| -> Result<Option<ModuleCallback>, Status> {
+            let f = self.field(at, size, field)?;
+            if f == 0 {
+                return Ok(None);
+            }
+            if f & 1 != 0 {
+                return Err(E_FORMAT);
+            }
+            self.memory.inside(f, 1)?;
+            // SAFETY: the word is an even address inside the module's loaded image, relocated when it loaded; the module is loaded now and owns it.
+            Ok(unsafe {
                 ModuleCallback::of(
                     self.core,
                     self.owner,
-                    core::mem::transmute::<usize, ModuleFn>(f),
+                    core::mem::transmute::<usize, ModuleFn>(f as usize),
                     arg,
                 )
-            }
+            })
         };
-        (callback(ACTION_DEF_ON), callback(ACTION_DEF_OFF))
+        Ok((callback(ACTION_DEF_ON)?, callback(ACTION_DEF_OFF)?))
     }
 }

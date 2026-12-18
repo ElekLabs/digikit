@@ -43,9 +43,9 @@ pub(crate) unsafe fn check_with(
     OK
 }
 
-/// Fill the reserved rows from the (checked) records. `owner` = module record index + 1.
-pub unsafe fn apply(owner: u8, reg: *const u8, size: u32, base: u32) -> i32 {
-    apply_with(services(), owner, reg, size, base)
+/// Fill the reserved rows from the (checked) records. `owner` = module record index + 1; the module's image and bss are `image` bytes from `base`.
+pub unsafe fn apply(owner: u8, reg: *const u8, size: u32, base: u32, image: u32) -> i32 {
+    apply_with(services(), owner, reg, size, base, image)
 }
 
 /// The walker of `apply`: each service writes its records, in list order; the first failure stops the walk.
@@ -55,11 +55,17 @@ pub(crate) unsafe fn apply_with(
     reg: *const u8,
     size: u32,
     base: u32,
+    image: u32,
 ) -> i32 {
     if size == 0 {
         return OK;
     }
-    let c = ApplyCtx { owner, reg, base };
+    let c = ApplyCtx {
+        owner,
+        reg,
+        base,
+        size: image,
+    };
     let mut rc = l.apply(&c);
     if rc == OK {
         // the records that register callbacks and pages, in file order; the first failure stops the walk

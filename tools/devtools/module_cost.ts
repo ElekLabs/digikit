@@ -135,6 +135,10 @@ function startOwnDaemon(): OwnDaemon {
     profileFile ? `digikit/debug,digikit/remote,${moduleId}` : `digikit/debug,${moduleId}`,
     '--device',
     device,
+    '--dsp',
+    'sharc',
+    '--why',
+    'module:cost measures the SHARC cost of the module',
   ];
   note(`starting ${binary} with dk:dev (${moduleId} and the debug module on its card)`);
   const started = spawnSync('node', [...devArgs, '--json'], { cwd: repo, env, encoding: 'utf8', maxBuffer: 64 << 20 });
