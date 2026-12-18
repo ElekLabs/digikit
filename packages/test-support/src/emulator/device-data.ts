@@ -103,6 +103,14 @@ const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repo
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
 
+/** The LED index (the byte of `leds.get`) of the panel key `label` of `device`, from its key table `devices/<profile>-leds.toml`. Throws for a key with no LED. */
+export function panelLedIndex(device: Device, label: string): number {
+  const doc = readToml<{ key: { label: string; led?: number }[] }>('devices', `${PROFILES[device]}-leds.toml`);
+  const led = doc.key.find((row) => row.label === label)?.led;
+  if (led === undefined) throw new Error(`${device} has no LED for the key ${label}`);
+  return led;
+}
+
 const portId = (device: Device, firmware: string) => `${device}-${firmware}`;
 
 /** `[port]`, `[limits]` and the regions of the port of `firmware` (its `port.toml`). */

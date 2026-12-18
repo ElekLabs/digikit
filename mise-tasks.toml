@@ -546,7 +546,7 @@ description = "Build what dk:dev needs in one Nx run: patchkit and its port file
 
 ["dk:dev"]
 run = "node tools/devtools/dk-dev.mjs"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] | --test FILE [--device ID] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] [--dsp link|zero|sharc --why TEXT] | --test FILE [--device ID] [--stop]; the emulator runs DSP mode link (no DSP code) unless --dsp sharc is given with a reason; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
 
 ["dk:menu"]
 run = "node tools/devtools/dk-dev.mjs --menu"
@@ -557,8 +557,8 @@ run = "node tools/devtools/dk-dev.mjs --module"
 description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:stories"]
-run = "node tools/devtools/dk-dev.mjs --module test/design-stories"
-description = "dk:dev preset: the design-stories viewer (the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
+run = "node tools/devtools/dk-dev.mjs --module test/design-stories-components"
+description = "dk:dev preset: the design-stories viewer, components section (`dk:dev -- --module test/design-stories-widgets` for the widgets; the SDK contract stories drawn by the firmware's own dk_canvas) in a visible browser faceplate on the kept DN2 emulator; RIGHT or DOWN shows the next story, LEFT or UP the previous one (--device dt2); Ctrl-C stops the browser server"
 
 ["dk:ui-demo"]
 run = "node tools/devtools/dk-dev.mjs --module test/ui-demo"
@@ -675,3 +675,7 @@ description = "Line coverage of the test level (or --level integration) per proj
 run = "node tools/devtools/coverage_html.ts"
 tools = { "github:taiki-e/cargo-llvm-cov" = "0.9.1" }
 description = "HTML coverage report with source pages: the guest code lines the device tests ran (profiles of DIGI_COVERAGE=1 runs under dist/coverage) merged with the lower levels as dist/coverage/lcov.info and dist/coverage/html/index.html, plus the test audit (unique lines per device test, overlap with unit and integration). -- --host --level test --lang rust,ts --project NAME... runs the host coverage first; --lcov unit=FILE takes an earlier one"
+
+["test:fanout"]
+run = "node tools/nx/test-fanout.mjs"
+description = "Fan-out report: per source file changed in 90 days, the device runs a change selects by Nx and by the coverage map's executed lines, weighted by churn, classed (over-coupled, central hot or cold, unattributed); -- --map DIR --top N --json. Runs nothing"

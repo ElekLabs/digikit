@@ -250,7 +250,7 @@ pub fn run_coverage(rest: &[String]) -> Result<()> {
         err!("usage: patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
     })?;
     let sdk = sdk_imports(
-        &crate::sdkgen::decl::Decl::read_dir(std::path::Path::new(&sdk_path))?.text()?,
+        &crate::sdkgen::decl::Decl::read_tables(std::path::Path::new(&sdk_path))?.text()?,
     )?;
     let allow = match flag(rest, "--allow") {
         Some(p) => allow_list(&std::fs::read_to_string(&p).map_err(|e| err!("{p}: {e}"))?)?,

@@ -39,6 +39,7 @@ pub use gen_sdk::input;
 pub use gen_sdk::keys;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
+pub use gen_sdk::shortcuts;
 
 // `DkrtStatus`, `DkrtCap`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
 // structs, with `STATE_*`, `MOD_*`, `CAP_MAX`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.

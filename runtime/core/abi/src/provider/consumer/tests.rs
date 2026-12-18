@@ -39,7 +39,7 @@ fn a_section_gives_its_base_and_the_bodies_of_a_kind_in_file_order() {
         (S, 7, b"two!"),
         (S, 9, b""),
     ]);
-    let c = unsafe { Consumer::of_section(ConsumerId::new(2), reg.as_ptr(), 0x4000) };
+    let c = unsafe { Consumer::of_section(ConsumerId::new(2), reg.as_ptr(), 0x4000, 0x300) };
     assert_eq!((c.id().get(), c.base()), (2, 0x4000));
     let got: Vec<&[u8]> = c.records(S, 7).collect();
     assert_eq!(got, [&b"one"[..], &b"two!"[..]]);
@@ -50,6 +50,16 @@ fn a_section_gives_its_base_and_the_bodies_of_a_kind_in_file_order() {
 
 #[test]
 fn a_consumer_without_a_section_has_no_records() {
-    let c = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0) };
+    let c = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0, 0) };
     assert_eq!(c.records(S, 7).count(), 0);
+}
+
+#[test]
+fn the_image_is_the_half_open_range_from_the_base_and_a_list_consumer_has_an_empty_one() {
+    let c = unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), 0x4000, 0x300) };
+    assert_eq!(c.image(), 0x4000..0x4300);
+    let top =
+        unsafe { Consumer::of_section(ConsumerId::new(1), core::ptr::null(), u32::MAX - 4, 0x300) };
+    assert_eq!(top.image(), u32::MAX - 4..u32::MAX);
+    assert!(Consumer::new(ConsumerId::new(1), &[]).image().is_empty());
 }

@@ -32,6 +32,7 @@
     "scenarios",
     "../conformance",
     "../fixtures/modules/**/tests/**/*.device.test.ts",
+    "../fixtures/modules/design-stories/tests/*.ts",
     "../../packages/**/tests/**/*.device.test.ts",
     "../../modules/**/tests/**/*.ts",
     "../../sdk/tests/*.ts",

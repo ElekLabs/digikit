@@ -126,7 +126,7 @@
       }
     ],
     "jsLintTooling": [
-      "{workspaceRoot}/package.json",
+      { "runtime": "node tools/nx/package-slice.mjs package.json" },
       {
         "externalDependencies": ["oxlint", "eslint-plugin-solid", "prettier", "prettier-plugin-astro"]
       }

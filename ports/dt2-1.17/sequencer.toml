@@ -101,6 +101,16 @@ mark = "D"
 rule = "fw/sequencer:cf_func"
 
 [[anchor]]
+name = "cf.sequencer.site.grid_trig_led"
+cpu = "cf"
+kind = "code"
+addr = 0x40070384
+len = 6
+sha256 = "28bc8af4fbad93b2533605037442b00002c8f70765714d2b9d2d7be20cb258e2"
+mark = "D"
+rule = "fw/sequencer:cf_func"
+
+[[anchor]]
 name = "cf.sequencer.site.isr_build_trig_call"
 cpu = "cf"
 kind = "code"
@@ -261,6 +271,16 @@ len = 4
 sha256 = "520b56c2398bf0b096c8819810157468b612f3f141c437c5a493628c14dc92f6"
 mark = "D"
 rule = "fw/sequencer:cf_imm"
+
+[[hook]]
+name = "cf.sequencer.hook.grid_trig_led"
+site = "cf.sequencer.site.grid_trig_led"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "28bc8af4fbad93b2"
+tail = ["copy 0 6"]
+resume = 0
 
 [[hook]]
 name = "cf.sequencer.hook.isr_build_trig_call"

@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "design-stories-components-tests",
+  "tags": [
+    "test-only"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "components.device.test.ts"
+        ],
+        "devices": ["dt2", "dn2", "st"],
+        "modules": [
+          "test/design-stories-components"
+        ],
+        "sources": [
+          "sdk/stories/*.{c,h}",
+          "sdk/stories/components/*.c",
+          "sdk/stories/golden/**/*",
+          "sdk/decl/imports/ui.toml",
+          "tests/fixtures/modules/design-stories/**/*"
+        ]
+      }
+    ]
+  },
+  "implicitDependencies": [
+    "core/ui"
+  ]
+}

@@ -1,0 +1,80 @@
+// Machine types and effects, and their guard. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+// `MACHINE_FAULT` argument 1, low byte: what the DSP guard found.
+enum GuardKind {
+  GUARD_KIND_UNSPECIFIED = 0;
+  NONFINITE = 1;
+  OVERLEVEL = 2;
+}
+
+message MachineChange {
+  option (dk.log_id) = 26;
+  uint32 track = 1;
+  uint32 old_type = 2;
+  uint32 new_type = 3;
+}
+
+message MachineFault {
+  option (dk.log_id) = 27;
+  uint32 type = 1 [(dk.bits) = 16];
+  uint32 voice = 2 [(dk.bits) = 16];
+  GuardKind kind = 3 [(dk.bits) = 8];
+  uint32 faults = 4 [(dk.bits) = 24];
+  uint32 p01 = 5;
+  uint32 p23 = 6;
+  uint32 p45 = 7;
+}
+
+message MachineDisabled {
+  option (dk.log_id) = 28;
+  uint32 type = 1;
+  uint32 disabled = 2;
+  uint32 faults = 3;
+}
+
+message TableBad {
+  option (dk.log_id) = 29;
+  uint32 invariant = 1;
+  uint32 module = 2;
+  uint32 a = 3;
+  uint32 b = 4;
+}
+
+// a run-time machine got its type number at the boot load (docs/design/module-sdk.md 11.5 D7); `sticky` 1: the number the card remembered; `rule` 0 lowest free, 1 the map
+message MachineTypeAssigned {
+  option (dk.log_id) = 30;
+  uint32 hash = 1;
+  uint32 type = 2;
+  uint32 sticky = 3;
+  uint32 rule = 4;
+}
+
+// the map of remembered numbers was full and an entry of a module that is not loaded in this boot was dropped (error event). The machines service also logs it, with `arg 3` (`why`),
+// when a number it holds for an absent module has no voice row and so reads as a gap row (the stock sound) instead of MISSING: 1 a real load took the row, 2 no voice row is free,
+// 3 the DSP did not take the write in 3 passes in a row, 4 the DSP loader stayed busy for 1800 passes in a row. The map's own event has `why` 0 (the argument is not set).
+message MachineTypeEvicted {
+  option (dk.log_id) = 31;
+  uint32 hash = 1;
+  uint32 type = 2;
+}
+
+// an effect row's output failed the check (the DSP guard of core/fx); the event carries the source of the module that owns the row; `faults` counts all effect faults since the start
+message FxFault {
+  option (dk.log_id) = 34;
+  uint32 row = 1;
+  uint32 faults = 2;
+}
+
+// the guard switched an effect row off until the next start (8 faults within 1500 blocks)
+message FxDisabled {
+  option (dk.log_id) = 35;
+  uint32 row = 1;
+  uint32 faults = 2;
+}

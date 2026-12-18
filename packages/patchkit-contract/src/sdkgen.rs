@@ -456,6 +456,31 @@ pub fn settings() -> Settings {
 struct LimitsSection {
     max: LimitsMax,
     format: FormatLimits,
+    module_shortcuts: ShortcutLimits,
+}
+/// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/gen/limits.h>`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShortcutLimits {
+    action_def_bytes: u32,
+    action_def_id: u32,
+    action_def_label: u32,
+    action_def_kind: u32,
+    action_def_min: u32,
+    action_def_max: u32,
+    action_def_on: u32,
+    action_def_off: u32,
+    action_def_set: u32,
+    action_def_arg: u32,
+    key_binding_def_bytes: u32,
+    key_binding_def_action: u32,
+    key_binding_def_hold: u32,
+    key_binding_def_press: u32,
+    module_actions: u32,
+    module_key_bindings: u32,
+    action_label_bytes: u32,
+    action_kind_trigger: u32,
+    action_kind_value: u32,
 }
 /// `[format]`: the layout of the `.dkm` header and of its DSP section, as named `u32` constants.
 #[derive(Deserialize)]
@@ -483,23 +508,6 @@ struct FormatLimits {
     record_bytes: u32,
     record_ui_bytes: u32,
     record_align: u32,
-    action_def_bytes: u32,
-    action_def_id: u32,
-    action_def_label: u32,
-    action_def_kind: u32,
-    action_def_min: u32,
-    action_def_max: u32,
-    action_def_on: u32,
-    action_def_off: u32,
-    action_def_set: u32,
-    action_def_arg: u32,
-    key_binding_def_bytes: u32,
-    key_binding_def_action: u32,
-    key_binding_def_hold: u32,
-    key_binding_def_press: u32,
-    module_actions: u32,
-    module_key_bindings: u32,
-    view_shortcuts: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -541,23 +549,6 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_BYTES", f.record_bytes),
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
-        ("ACTION_DEF_BYTES", f.action_def_bytes),
-        ("ACTION_DEF_ID", f.action_def_id),
-        ("ACTION_DEF_LABEL", f.action_def_label),
-        ("ACTION_DEF_KIND", f.action_def_kind),
-        ("ACTION_DEF_MIN", f.action_def_min),
-        ("ACTION_DEF_MAX", f.action_def_max),
-        ("ACTION_DEF_ON", f.action_def_on),
-        ("ACTION_DEF_OFF", f.action_def_off),
-        ("ACTION_DEF_SET", f.action_def_set),
-        ("ACTION_DEF_ARG", f.action_def_arg),
-        ("KEY_BINDING_DEF_BYTES", f.key_binding_def_bytes),
-        ("KEY_BINDING_DEF_ACTION", f.key_binding_def_action),
-        ("KEY_BINDING_DEF_HOLD", f.key_binding_def_hold),
-        ("KEY_BINDING_DEF_PRESS", f.key_binding_def_press),
-        ("MODULE_ACTIONS", f.module_actions),
-        ("MODULE_KEY_BINDINGS", f.module_key_bindings),
-        ("VIEW_SHORTCUTS", f.view_shortcuts),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -586,6 +577,32 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
             "MAX_SHORTCUT_BINDINGS",
             sdk.limits.max.shortcut_bindings as u32,
         ),
+    ]
+}
+
+/// The shortcut limits in file order (`[limits.module_shortcuts]`): (generated name, value). The same numbers are `dkrt_sdk::shortcuts` and the `DK_` macros of `limits.h`.
+fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
+    let s = &sdk.limits.module_shortcuts;
+    vec![
+        ("ACTION_DEF_BYTES", s.action_def_bytes),
+        ("ACTION_DEF_ID", s.action_def_id),
+        ("ACTION_DEF_LABEL", s.action_def_label),
+        ("ACTION_DEF_KIND", s.action_def_kind),
+        ("ACTION_DEF_MIN", s.action_def_min),
+        ("ACTION_DEF_MAX", s.action_def_max),
+        ("ACTION_DEF_ON", s.action_def_on),
+        ("ACTION_DEF_OFF", s.action_def_off),
+        ("ACTION_DEF_SET", s.action_def_set),
+        ("ACTION_DEF_ARG", s.action_def_arg),
+        ("KEY_BINDING_DEF_BYTES", s.key_binding_def_bytes),
+        ("KEY_BINDING_DEF_ACTION", s.key_binding_def_action),
+        ("KEY_BINDING_DEF_HOLD", s.key_binding_def_hold),
+        ("KEY_BINDING_DEF_PRESS", s.key_binding_def_press),
+        ("MODULE_ACTIONS", s.module_actions),
+        ("MODULE_KEY_BINDINGS", s.module_key_bindings),
+        ("ACTION_LABEL_BYTES", s.action_label_bytes),
+        ("ACTION_KIND_TRIGGER", s.action_kind_trigger),
+        ("ACTION_KIND_VALUE", s.action_kind_value),
     ]
 }
 
@@ -1094,6 +1111,8 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
+    /// The runtime version that first accepts a content module with exports.
+    module_exports: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1163,6 +1182,12 @@ pub fn workbench_typed_runtime() -> u32 {
 pub fn processor_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.processor_part)
         .expect("sdk/decl [runtime] processor_part")
+}
+
+/// Minimum runtime for a content module that has exports.
+pub fn module_exports_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_exports)
+        .expect("sdk/decl [runtime] module_exports")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1373,11 +1398,19 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
     }
-    // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
-    if processor >> 8 != version >> 8 {
+    let exports = parse_runtime(&sdk.runtime.module_exports)?;
+    if exports < queries || exports > version {
         return Err(err!(
-            "{SOURCE}: [runtime] processor_part has another MAJOR.MINOR than version: a file with the processor part needs the runtime's own MINOR, so raise it with `version` at every MINOR"
+            "{SOURCE}: [runtime] module_exports must be between workbench_queries and version"
         ));
+    }
+    // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
+    for (name, floor) in [("processor_part", processor), ("module_exports", exports)] {
+        if floor >> 8 != version >> 8 {
+            return Err(err!(
+                "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"
+            ));
+        }
     }
     for (i, (n, r)) in sdk.records.resources.iter().enumerate() {
         if r.id == 0
@@ -1744,6 +1777,9 @@ fn c_consts(
 fn limits_h(sdk: &Sdk) -> String {
     let mut s = format!("/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
     for (n, v) in format_limits(sdk) {
+        let _ = writeln!(s, "#define DK_{n} {v}");
+    }
+    for (n, v) in shortcut_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");

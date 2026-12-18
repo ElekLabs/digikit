@@ -68,6 +68,7 @@ export async function startLive(device: Device, runDir: string): Promise<{ sessi
   const session = await Session.start({
     device,
     firmware: FIRMWARE[device as keyof typeof FIRMWARE],
+    // sharc on purpose: its users read the audio rate (memory_live), guest instructions and real-time factor (upload_bench) and the DSP load of the pages (ui_shots)
     dsp: rigPlan(device, { dsp: 'sharc' }).dsp,
     binary,
     runDir: path.join(runDir, 'run'),

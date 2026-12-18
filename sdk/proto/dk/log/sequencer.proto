@@ -1,0 +1,30 @@
+// The sequencer service. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+// Trig shaping (the sequencer service, task context): a module asked for a track that another module owns (`dk_sequencer_shape_claim` answered E_CLAIMED; error level, the source is the module that asked): the track, the
+// owner's module record + 1 and the first 12 characters of its id in three words.
+message SeqClaimRefused {
+  option (dk.log_id) = 71;
+  uint32 track = 1;
+  uint32 owner = 2;
+  uint32 name0 = 3;
+  uint32 name1 = 4;
+  uint32 name2 = 5;
+}
+
+// A step mask the owner of a track published came after the pass it was for had begun, so that pass played the mask before (warn level, the source is the owner; logged when the track's count rises, with the count since the service started):
+// the track, the count and the first 12 characters of the owner's id in three words.
+message SeqMaskLate {
+  option (dk.log_id) = 72;
+  uint32 track = 1;
+  uint32 late = 2;
+  uint32 name0 = 3;
+  uint32 name1 = 4;
+  uint32 name2 = 5;
+}
