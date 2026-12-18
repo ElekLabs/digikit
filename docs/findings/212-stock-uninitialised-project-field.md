@@ -1,0 +1,43 @@
+# The stock Project leaves a field to the power-on clear, and zero on allocate
+
+Issue 1300: on a Digitakt II with the runtime and a card that holds `digikit/system.dksp`, SAMPLING opens the stock Sampling page and the screen stays black. Cause and fix, DT2 OS 1.17.
+
+## The stock fact **[V]** (emulator write watch and image bytes, DT2 1.17)
+
+- The stock reset code clears bss and the whole heap once (`0x400004b2`, `0x40312000..0x47e28470`). Its heap allocator, operator new (`0x4011e954`), is a buddy allocator that rounds a request up to a power of two and never zeroes (finding 162 section 1; allocator facts below).
+- The Project constructor (`0x40044e28`) never writes Project+0xd4. That word is the recorder state (the Recorder singleton keeps Project+0x30 at +0x10, and reads +0xa4 of it: getter `0x40015f6c`). The Sampling page draw (`0x40021de0`) draws only for the states 0-4; any other value returns at `0x40022c6c` with nothing drawn, so the frame is black every frame.
+- Stock works because its boot gives the Project (a request of `0x6e3c8`, a `0x80000` block) a block that nothing has written since the power-on clear.
+- Early in the boot (about 33 M instructions) `0x400cd0d8` takes two 1 MiB scratch blocks, decompresses into them and frees them dirty. A different allocation sequence puts the Project on one of them: Project+0xd4 was `0x00520204`, written by the decompressor.
+
+## Why the runtime exposes it
+
+The runtime claims its memory from the stock heap at boot (arena, relay pool, the package block): `RuntimeMemory` over `FirmwareHeap`. The claims are correct, but they take the low blocks stock's boot objects would get next, so those objects move, and an object that relied on the power-on clear can land on a block stock itself freed dirty. Claiming from the top of the heap was ruled out (the stock load of an old project and a project copy ask for about 14.5 MB, which the buddy rounds to 16 MiB: only the upper half can supply it). Clearing the free heap once at the first claim covers the boot only: modules and the USB fast path keep allocating and freeing afterwards, so a stock object created later can still meet dirty memory.
+
+## The fix: zero every block operator new gives
+
+A hook at the one exit of operator new (`cf.mem.hook.new.exit`, site `cf.mem.site.new.exit`, offset `0x1ca`, the same function hash on DT2 1.17, DN2 1.11/1.12 and ST 1.42) calls `dkrt_new_exit(block, size)`: when `RuntimeMemory` has switched it on, it zeroes the requested size of a block that is not NULL. `RuntimeMemory::guarantee_zeroed_allocations` switches it on at the arena claim, before the runtime's first claim; before that the memory is stock. `FirmwareHeap` no longer zeroes: its claims go through the same new. The runtime's change of layout then cannot expose a stock object to dirty memory, whenever the object is created.
+
+Only the requested size is zeroed (the buddy's slack beyond it is not part of any object).
+
+## Allocator facts **[D]** (DT2 1.17 and DN2 1.12 read against image bytes; Syntakt 1.42 the same function hash)
+
+Descriptor (DT2 `0x402b45ac`, DN2 `0x4029f0dc`, ST `0x402d5324`): +0 init, +4 base, +8 bitmap, +0xc the free-list heads (one i32 block index per order, -1 empty), +0x10 highest order (DT2/DN2 0x15, ST 0x14), +0x14 count of 16-byte blocks, +0x18 live count. The bitmap has one bit per block, set on the last block of an allocated chunk. A free chunk holds a node at its start (checksum, previous, next index) and its size in blocks in its last word. operator new takes the heap mutex, rounds, finds a free chunk of the order or splits a larger one, sets the bitmap bit, releases the mutex and returns the block at `0x4011eb0c`; the common exit is `0x4011eb1e` (`movem.l (sp),{d2-d7 a2-a6}; lea 0x2c(sp),sp; rts`), reached with d0 = the block, or 0 when none, and the requested size at 0x30(sp).
+
+## Measured **[D]**
+
+Emulator, DT2 1.17, DSP zero, dev card with the system package (counters in the hook, read at the points below; the build with counters is not kept):
+
+| Point | Zeroing calls | Bytes zeroed | Largest single block |
+| --- | --- | --- | --- |
+| After boot (main UI) | 24,609 | 3,136,336 | 533,540 |
+| SAMPLING opened | 29,735 | 8,999,166 | 1,491,968 |
+| After a short record attempt | 33,490 | 9,089,319 | 1,491,968 |
+| SAMPLING closed | 34,590 | 9,114,119 | 1,491,968 |
+
+The 1.4 MB block is the Sampling page's own buffer. A project load or save was not triggered. The instruction cost of the memset itself was not measured (about 3 MB at boot, 6 MB more on opening SAMPLING). With the hook off, the SAMPLING device test fails (black screen); with it on, the page draws.
+
+## Open **[O]**
+
+- Hardware: the same symptoms were reported (issue peeks); the cause is proven in the emulator only.
+- The arena is `0x80030` bytes with its guards, which the buddy rounds to 1 MiB: 512 KiB are wasted. `ARENA_BYTES` is part of the module ABI (`runtime/core/abi.toml`, `dkrt.h`, the bss limit of a module image), so it is not changed here.
+- A note for the vendor, if reported: the Project constructor leaves the recorder state uninitialised and relies on the zeroed heap of the power-on clear.

@@ -7,7 +7,7 @@ role = "adapter"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "The firmware hooks of the digikit runtime (UI loop, main-OS task entry, MIDI receive) and the exception hook install: the L1 adapter under the runtime's Platform interface"
+summary = "The firmware hooks of the digikit runtime (UI loop, main-OS task entry, MIDI receive, operator new's exit) and the exception hook install: the L1 adapter under the runtime's Platform interface"
 requires = ["core/expansion"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.11", "dn2-1.12", "st-1.42"]
@@ -37,6 +37,7 @@ fw_queue_pop = "cf.rtos.fn.queue_pop"
 dkrt_boot_next = "hook.cf.rtos.site.main_os_task.tail"
 dkrt_midi_next = "hook.cf.midi.site.rx.tail"
 dkrt_midi_ret = "hook.cf.midi.site.rx.return"
+dkrt_new_next = "hook.cf.mem.site.new.exit.tail"
 exc_hook_lit = "cf.rtos.site.exc_hook_lit"
 
 # The call at the top of the UI task's event loop that pops the next event from the UI queue
@@ -74,3 +75,14 @@ to = "dkrt_midi_hook"
 
 [[claim]]
 resource = "cf.midi.site.rx"
+
+# Zeroed allocations (finding 212): the common exit of the firmware's operator new goes to the trampoline, which runs the runtime's `dkrt_new_exit` (it zeroes the block the
+# caller asked for once the runtime's memory has switched that on, and leaves a refused request alone) and continues in the displaced return. The stock boot clears the heap once
+# and its allocator never zeroes, which stock objects rely on; our claims and modules change which block each allocation gets, so every block is cleared as it is given.
+[[op]]
+op = "hook"
+hook = "cf.mem.hook.new.exit"
+to = "dkrt_new_hook"
+
+[[claim]]
+resource = "cf.mem.site.new.exit"
