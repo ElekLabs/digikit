@@ -176,9 +176,11 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
-    ("dk_sample_viewport_sync", own dkcontrols::viewport_abi::sync),
-    ("dk_sample_viewport_zoom", own dkcontrols::viewport_abi::zoom),
-    ("dk_sample_viewport_frame", own dkcontrols::viewport_abi::frame),
+    ("dk_sample_viewport_init", own viewport::dk_sample_viewport_init),
+    ("dk_sample_viewport_enter", own viewport::dk_sample_viewport_enter),
+    ("dk_sample_viewport_sync", own viewport::dk_sample_viewport_sync),
+    ("dk_sample_viewport_zoom", own viewport::dk_sample_viewport_zoom),
+    ("dk_frame_window_frame_of_word", own viewport::dk_frame_window_frame_of_word),
     ("dk_playhead_position", own playhead::dk_playhead_position),
     ("dk_playhead_select", own playhead::dk_playhead_select),
 }
@@ -212,9 +214,11 @@ const _: dkrt_sdk::api::DkFilesAbortFn = entry::dk_files_abort;
 const _: dkrt_sdk::api::DkFilesDeleteFn = entry::dk_files_delete;
 const _: dkrt_sdk::api::DkFilesCommitFn = entry::dk_files_commit;
 const _: dkrt_sdk::api::DkFilesPendingFn = entry::dk_files_pending;
-const _: dkrt_sdk::api::DkSampleViewportSyncFn = dkcontrols::viewport_abi::sync;
-const _: dkrt_sdk::api::DkSampleViewportZoomFn = dkcontrols::viewport_abi::zoom;
-const _: dkrt_sdk::api::DkSampleViewportFrameFn = dkcontrols::viewport_abi::frame;
+const _: dkrt_sdk::api::DkSampleViewportInitFn = viewport::dk_sample_viewport_init;
+const _: dkrt_sdk::api::DkSampleViewportEnterFn = viewport::dk_sample_viewport_enter;
+const _: dkrt_sdk::api::DkSampleViewportSyncFn = viewport::dk_sample_viewport_sync;
+const _: dkrt_sdk::api::DkSampleViewportZoomFn = viewport::dk_sample_viewport_zoom;
+const _: dkrt_sdk::api::DkFrameWindowFrameOfWordFn = viewport::dk_frame_window_frame_of_word;
 const _: dkrt_sdk::api::DkPlayheadPositionFn = playhead::dk_playhead_position;
 const _: dkrt_sdk::api::DkPlayheadSelectFn = playhead::dk_playhead_select;
 const _: dkrt_sdk::api::DkRecordAddFn = collect::dk_record_add;

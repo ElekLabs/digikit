@@ -504,30 +504,52 @@ doc = "The run-time switches of the speed levers: one RAM word, both bits set at
 
 
 [[import]]
+name = "dk_sample_viewport_init"
+service = "runtime"
+since = "0.18.3"
+context = "any"
+sig = "i32 (void *vp)"
+doc = "Write a fresh state into the caller's `dk_sample_viewport` (32 bytes, 4-byte aligned): a u16 size and a u16 version, then nothing seen. Every other `dk_sample_viewport_*` call checks that header, so call this once for each state before the first use. Calling it again resets the state. No reserved words: a newer layout has a new size and version. See <dk/ui/controls/sample_viewport.h>."
+params = { vp = "the caller's dk_sample_viewport, any bytes" }
+returns = "0, or DK_SAMPLE_VIEWPORT_E_NULL (-1) for a null pointer (the runtime logs it once, VIEWPORT_REFUSED)"
+
+[[import]]
+name = "dk_sample_viewport_enter"
+service = "runtime"
+since = "0.18.3"
+context = "any"
+sig = "i32 (void *vp, const void *input)"
+doc = "The page is entered: take the sample length, the plot width and the two markers (frames) of `input` into the state; START becomes the active marker and is brought into the view (to the centre when it is outside). A new length or width resets the view to the whole sample first. Read the view with `dk_sample_viewport_sync`. See <dk/ui/controls/sample_viewport.h>."
+params = { vp = "an initialised dk_sample_viewport", input = "a dk_sample_viewport_in: frames, width, start_frame, end_frame" }
+returns = "0, or a negative cause and nothing changed: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2) the state was not given to dk_sample_viewport_init, E_VERSION (-3) the state is of a newer layout. The runtime logs each cause once (VIEWPORT_REFUSED)."
+
+[[import]]
 name = "dk_sample_viewport_sync"
 service = "runtime"
 since = "0.18.3"
 context = "any"
-sig = "void (void *vp, const void *input, void *out)"
-doc = "Take the sample length, the plot width and the two markers (frames) into the caller's `dk_sample_viewport` and read the view back. With `input->entering` set (the page was just entered) START is the active marker and is brought into the view; otherwise the marker that changed since the last call becomes the active one (START when both changed) and the view follows it, keeping it at the edge it left by (a move larger than the view centres it). A new length or width resets to the whole sample. Pure: no allocation, no callback; an all-zero `dk_sample_viewport` is valid; the same inputs again change nothing. See <dk/ui/controls/sample_viewport.h>."
-params = { vp = "the caller's dk_sample_viewport (28 bytes, 4-byte aligned; opaque)", input = "a dk_sample_viewport_in: frames, width, start_frame, end_frame, entering", out = "a dk_sample_viewport_out written with the view: window (a dk_frame_window: first, span, columns), end_active, ratio_q8, word_per_column" }
+sig = "i32 (void *vp, const void *input, void *out)"
+doc = "Take the markers of `input` (frames) into the caller's `dk_sample_viewport` and read the view back. The marker that changed since the last call becomes the active one (START when both changed) and the view follows it, keeping it at the edge it left by (a move larger than the view centres it). A new length or width resets to the whole sample. The same inputs again change nothing: the call is the page's draw-time read, and the page's entry is `dk_sample_viewport_enter`. On a refusal `out` is written zero. See <dk/ui/controls/sample_viewport.h>."
+params = { vp = "an initialised dk_sample_viewport", input = "a dk_sample_viewport_in: frames, width, start_frame, end_frame", out = "a dk_sample_viewport_out written with the view: window (a dk_frame_window: first, span, columns), end_active, ratio_q8, word_per_column" }
+returns = "0, or a negative cause as for dk_sample_viewport_enter"
 
 [[import]]
 name = "dk_sample_viewport_zoom"
 service = "runtime"
 since = "0.18.3"
 context = "any"
-sig = "void (void *vp, i32 delta)"
-doc = "Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8), from the whole sample (step 0) to one frame per column, and turns past either end are dropped. The active marker keeps its place on the plot; a marker outside the view is brought to the centre. It uses the length and width of the last `dk_sample_viewport_sync`, so it does nothing before one. Read the view with the next sync. See <dk/ui/controls/sample_viewport.h>."
-params = { vp = "the caller's dk_sample_viewport", delta = "zoom steps, positive to zoom in" }
+sig = "i32 (void *vp, i32 delta)"
+doc = "Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8), from the whole sample (step 0) to one frame per column, and turns past either end are dropped. The active marker keeps its place on the plot; a marker outside the view is brought to the centre. It uses the length and width of the last `dk_sample_viewport_enter` or `_sync`, so it does nothing before one. Read the view with the next sync. Interim: a zoom knob turn becomes an input event of `dk_sample_viewport_handle(&state, const dk_input_event *)` when the input event header exists, and this call goes. See <dk/ui/controls/sample_viewport.h>."
+params = { vp = "an initialised dk_sample_viewport", delta = "zoom steps, positive to zoom in" }
+returns = "0, or a negative cause as for dk_sample_viewport_enter"
 
 [[import]]
-name = "dk_sample_viewport_frame"
+name = "dk_frame_window_frame_of_word"
 service = "runtime"
 since = "0.18.3"
 context = "any"
 sig = "u32 (u32 frames, u32 word)"
-doc = "The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00, the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the viewport takes."
+doc = "The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00, the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the viewport takes. See <dk/sample/frame_window.h>."
 params = { frames = "the sample length in frames", word = "the stored START or END word, 0 to 0x7f00" }
 returns = "the frame, 0 to frames"
 

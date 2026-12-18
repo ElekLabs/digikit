@@ -27,7 +27,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 168] = [
+pub const IMPORT_NAMES: [&str; 170] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -189,9 +189,11 @@ pub const IMPORT_NAMES: [&str; 168] = [
     "dk_ui_progress_open",
     "dk_ui_progress_set",
     "dk_ui_progress_close",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
     "dk_sample_viewport_sync",
     "dk_sample_viewport_zoom",
-    "dk_sample_viewport_frame",
+    "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
     "dk_machine_param_set_bound",
@@ -199,7 +201,7 @@ pub const IMPORT_NAMES: [&str; 168] = [
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 74] = [
+pub const BUILTIN_NAMES: [&str; 76] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -269,9 +271,11 @@ pub const BUILTIN_NAMES: [&str; 74] = [
     "dk_selected_track",
     "dk_debug_log_sink_set",
     "dk_debug_speed_flags",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
     "dk_sample_viewport_sync",
     "dk_sample_viewport_zoom",
-    "dk_sample_viewport_frame",
+    "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
 ];

@@ -77,6 +77,7 @@ pub const PARAM_REFUSED: u16 = 77;
 pub const PEAK_JOB: u16 = 78;
 pub const JOB_NO_EXECUTOR: u16 = 79;
 pub const RESTART_SETTLED: u16 = 80;
+pub const VIEWPORT_REFUSED: u16 = 81;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

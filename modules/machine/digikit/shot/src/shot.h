@@ -22,6 +22,8 @@ enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
 extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f);
+/* Give every track's viewport its header; once, at module init. */
+void shot_range_init(void);
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f);
 void shot_range_input(const dk_input_event *event, const dk_page_state *state);
 

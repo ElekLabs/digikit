@@ -176,6 +176,12 @@ static uint32_t word_of(int32_t raw)
     return raw <= 0 ? 0 : raw > 0x7f00 ? 0x7f00 : (uint32_t)raw;
 }
 
+void shot_range_init(void)
+{
+    for (unsigned track = 0; track < 16; track++)
+        dk_sample_viewport_init(&viewport[track]);
+}
+
 void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
@@ -195,11 +201,14 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_viewport_in in = {
         .frames = frames,
         .width = PLOT_WIDTH,
-        .start_frame = dk_sample_viewport_frame(frames, word_of(f->word_values[SHOT_P_START])),
-        .end_frame = dk_sample_viewport_frame(frames, word_of(f->word_values[SHOT_P_END])),
-        .entering = left_range[f->track]};
-    left_range[f->track] = 0;
+        .start_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_START])),
+        .end_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_END]))};
     dk_sample_viewport_out view;
+    if (left_range[f->track]) {
+        left_range[f->track] = 0;
+        dk_sample_viewport_enter(&viewport[f->track], &in);
+    }
+    /* A refusal (a state that was not initialised) is logged once by the runtime and leaves a zero view: the page draws the whole sample. */
     dk_sample_viewport_sync(&viewport[f->track], &in, &view);
     uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
     unsigned ratio = view.ratio_q8;

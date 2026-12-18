@@ -14,10 +14,12 @@ typedef struct dk_frame_window {
 } dk_frame_window;
 _Static_assert(sizeof(dk_frame_window) == 12, "dk_frame_window layout");
 
-/* Internal: value * n / d without a 64-bit product. */
-static inline uint32_t dk_frame_fraction(uint32_t value, uint32_t n, uint32_t d)
+/* Internal: value * n / d in 32 bits, for 0 <= value <= d and n < 256 (a plot is under 256 columns) or n <= d: the quotient and the remainder part are taken apart, so there is no 64-bit
+   product, and d is brought under 2^24 first (value and d shifted together: a sample of more than 16 M frames is rounded by under a frame in 2^24) so (d - 1) * n never wraps. d >= 1 stays
+   at least 2^23 after a shift, so the division is never by zero (the callers pass d >= 1). */
+static inline uint32_t dk_frame_window_scale(uint32_t value, uint32_t n, uint32_t d)
 {
-    while (n && (value % d) > UINT32_MAX / n && d > 1) {
+    while (d > (1u << 24)) {
         value >>= 1;
         d >>= 1;
     }
@@ -48,7 +50,7 @@ static inline int32_t dk_frame_window_column(const dk_frame_window *w, uint32_t 
         return 0;
     if (frame - w->first > span)
         return (int32_t)w->columns - 1;
-    return (int32_t)dk_frame_fraction(frame - w->first, w->columns - 1, span);
+    return (int32_t)dk_frame_window_scale(frame - w->first, w->columns - 1, span);
 }
 
 /**
@@ -59,6 +61,7 @@ static inline int32_t dk_frame_window_column(const dk_frame_window *w, uint32_t 
  */
 static inline uint32_t dk_frame_window_frame(const dk_frame_window *w, uint32_t column)
 {
-    return w->first + dk_frame_fraction(w->span ? w->span : 1, column, w->columns ? w->columns : 1);
+    return w->first +
+           dk_frame_window_scale(w->span ? w->span : 1, column, w->columns ? w->columns : 1);
 }
 #endif

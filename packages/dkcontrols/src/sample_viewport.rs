@@ -1,4 +1,9 @@
-use crate::{FrameWindow, ViewportReading};
+use crate::{FrameWindow, ViewportFault, ViewportReading};
+
+/// The size of the state in bytes, the first u16 of its header.
+pub const STATE_SIZE: u16 = 32;
+/// The layout version, the second u16 of the header. A state of a newer version is refused (`ViewportFault::NewerVersion`).
+pub const STATE_VERSION: u16 = 1;
 
 /// The raw word of the last position: START and END words run from 0 to this.
 pub const WORD_FULL: u32 = 0x7f00;
@@ -13,6 +18,9 @@ const EIGHTH: [u16; 8] = [256, 279, 304, 332, 362, 395, 431, 470];
 /// follow. Owns the first visible frame, the zoom step and the active marker. The caller owns the value (28 bytes, all zero is a valid, empty one) and passes the sample length, the plot
 /// width and the two markers (frames) at each call. Integer arithmetic only; it knows no service, device or parameter.
 ///
+/// The state starts with a header, `size` and `version` (each u16), that `new` writes (the C call `dk_sample_viewport_init`); every C call checks it, so a state that was never
+/// initialised, or was written by a newer layout, is refused at once and not read as a view. There are no reserved words: a new field is a new version and a new size.
+///
 /// - Zoom step `z` is the ratio 2^(z/8): step 0 shows the whole sample, the last step one frame per column. The zoom keeps the active marker at its place in the plot; a marker outside
 ///   the view is brought to the centre.
 /// - The active marker is START when the page is entered, then the marker that was changed last (START when both changed at once).
@@ -21,8 +29,10 @@ const EIGHTH: [u16; 8] = [256, 279, 304, 332, 362, 395, 431, 470];
 ///
 /// The view is `first ..= first + span`, so a marker at the end of the sample (frame `frames`) is inside it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SampleViewport {
+    size: u16,
+    version: u16,
     frames: u32,
     width: u32,
     first: u32,
@@ -32,10 +42,18 @@ pub struct SampleViewport {
     end_active: u32,
 }
 
+impl Default for SampleViewport {
+    fn default() -> SampleViewport {
+        SampleViewport::new()
+    }
+}
+
 impl SampleViewport {
-    /// A viewport that has seen no sample (all zero).
+    /// An initialised viewport that has seen no sample.
     pub const fn new() -> SampleViewport {
         SampleViewport {
+            size: STATE_SIZE,
+            version: STATE_VERSION,
             frames: 0,
             width: 0,
             first: 0,
@@ -43,6 +61,17 @@ impl SampleViewport {
             start: 0,
             end: 0,
             end_active: 0,
+        }
+    }
+
+    /// Is the header of this state one this layout can use? A state of all zeros (never initialised) or of another size is `Uninitialised`; a newer version is `NewerVersion`.
+    pub fn check(&self) -> Result<(), ViewportFault> {
+        if self.size != STATE_SIZE || self.version == 0 {
+            Err(ViewportFault::Uninitialised)
+        } else if self.version > STATE_VERSION {
+            Err(ViewportFault::NewerVersion)
+        } else {
+            Ok(())
         }
     }
 

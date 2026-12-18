@@ -56,8 +56,8 @@ static inline int dk_peaks_column(const dk_peaks_view *v, int use_exact, uint32_
             f1 = f0 + 1;
         if (v->held && v->held_cols && v->held_span && f0 >= v->held_first &&
             f1 - v->held_first <= v->held_span) {
-            uint32_t c0 = dk_frame_fraction(f0 - v->held_first, v->held_cols, v->held_span);
-            uint32_t c1 = dk_frame_fraction(f1 - 1 - v->held_first, v->held_cols, v->held_span);
+            uint32_t c0 = dk_frame_window_scale(f0 - v->held_first, v->held_cols, v->held_span);
+            uint32_t c1 = dk_frame_window_scale(f1 - 1 - v->held_first, v->held_cols, v->held_span);
             if (c1 >= v->held_cols)
                 c1 = v->held_cols - 1;
             if (c0 > c1)

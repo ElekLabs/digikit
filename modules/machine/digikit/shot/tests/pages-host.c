@@ -329,6 +329,22 @@ int main(void)
     (void)dk_glyph_play_slot;
     (void)dk_glyph_play_zoom;
     dk_stub_columns_init();
+    shot_range_init();
+    {
+        /* the glue: an uninitialised state is refused and reads as a zero view; the frame window's column rule is 32-bit and exact at both ends */
+        dk_sample_viewport raw = {{0}};
+        dk_sample_viewport_in in = {48000, 95, 0, 48000};
+        dk_sample_viewport_out view = {{1, 1, 1}, 1, 1, 1};
+        assert(dk_sample_viewport_sync(&raw, &in, &view) == DK_SAMPLE_VIEWPORT_E_UNINIT);
+        assert(view.window.span == 0 && view.ratio_q8 == 0);
+        assert(dk_sample_viewport_init(&raw) == 0 &&
+               dk_sample_viewport_sync(&raw, &in, &view) == 0);
+        assert(view.window.span == 48000);
+        dk_frame_window w = {0, 33554431u, 95};
+        assert(dk_frame_window_column(&w, 33554431u) == 94 && dk_frame_window_column(&w, 0) == 0);
+        dk_frame_window one = {5, 0, 95};
+        assert(dk_frame_window_column(&one, 6) == 94 && dk_frame_window_frame(&one, 95) == 6);
+    }
     static int pool_token;
     dk_canvas canvas = {.width = 107,
                         .height = 53,

@@ -43,6 +43,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_settings *settings;
     int32_t r;
 
+    shot_range_init();
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
     /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
        START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
