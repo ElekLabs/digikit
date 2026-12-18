@@ -18,7 +18,7 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/Cargo.lock"
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/dkstories" }
       ],
       "outputs": [],
       "options": {

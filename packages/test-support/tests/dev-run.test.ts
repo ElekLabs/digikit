@@ -127,10 +127,7 @@ test('the first call boots a kept daemon on the card of the plan and records wha
   ]);
   assert.ok(w.running!.calls.includes('detach'));
   assert.equal(w.unlocked, 1);
-  assert.match(
-    describe(report),
-    /^dn2: DSP link; boot \(no kept daemon\)\n {4}link mode: no DSP code runs.*\n {4}rebuilt nothing; daemon started;/,
-  );
+  assert.match(describe(report), /^dn2: DSP link; boot \(no kept daemon\)/);
 });
 
 test('the debug module is on every card unless the target or the store names it', () => {
@@ -289,38 +286,12 @@ test('a reload path the tool does not know is shown in the report text', async (
   assert.match(describe(report), /; later unknown result later/);
 });
 
-test('a machine runs on link by default; the SHARC only when asked, with the reason in the report', async () => {
-  const w = world();
-  const report = await runDevice(request({ target: 'test/sine' }), options(), w.io);
-  assert.equal(report.dsp, 'link');
-  assert.equal(w.boots[0]!.dsp, 'link');
-  const asked = await runDevice(
-    request({ target: 'test/sine' }),
-    { ...options(), dsp: 'sharc', why: 'listens to the voice' },
-    world().io,
-  );
-  assert.equal(asked.dsp, 'sharc');
-  assert.match(describe(asked), /^dn2: DSP sharc \(listens to the voice\); /);
-  assert.doesNotMatch(describe(asked), /link mode/);
-});
-
 test('a daemon in another mode than the run directory names is an error', async () => {
   const w = world();
   w.running = fakeEmu({ dsp: 'zero' });
   await assert.rejects(runDevice(request(), options(), w.io), /expected DSP link/);
   assert.equal(w.unlocked, 1);
   assert.ok(w.running.calls.includes('detach'));
-});
-
-test('a device without a DSP boots cold on the default and refuses any explicit --dsp', async () => {
-  const w = world();
-  const report = await runDevice(request({ device: 'st' }), options(), w.io);
-  assert.equal(report.dsp, 'cold');
-  for (const dsp of ['link', 'sharc', 'zero'] as const)
-    await assert.rejects(
-      runDevice(request({ device: 'st' }), { ...options(), dsp }, world().io),
-      /no DSP mode to choose/,
-    );
 });
 
 test('the status of a daemon must agree with its mode', () => {

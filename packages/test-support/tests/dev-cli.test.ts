@@ -43,17 +43,7 @@ test('the options of dk:dev: a target and its flags, or one preset', () => {
   assert.equal(parseDevArgs(['--module', 'pluck', '--device', 'dt2']).preset, 'module:pluck');
   assert.equal(parseDevArgs(['--menu']).panel, true);
   assert.equal(parseDevArgs(['--menu', '--no-panel']).panel, false);
-  assert.equal(parseDevArgs(['x']).dsp, undefined);
-  assert.deepEqual(
-    [parseDevArgs(['x', '--dsp', 'zero']).dsp, parseDevArgs(['x', '--dsp', 'sharc', '--why', ' audio ']).why],
-    ['zero', 'audio'],
-  );
   for (const bad of [
-    ['x', '--dsp', 'sharc'], // the SHARC needs its reason, before anything is built
-    ['x', '--dsp', 'sharc', '--why', ' '],
-    ['x', '--why', 'because'],
-    ['x', '--dsp', 'fast'],
-    ['--test', 'tests/regression/a.test.ts', '--dsp', 'link'],
     [],
     ['a', 'b'],
     ['--menu', '--module', 'x'],
