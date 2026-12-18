@@ -182,3 +182,12 @@ fn the_voice_header_and_machine_constants_are_those_of_the_sdk_and_payload_h() {
         i64::from(voice::POOL_ENTRY_BYTES)
     );
 }
+
+#[test]
+fn the_renderer_abi_is_that_of_the_sdk_header() {
+    let c = constants(&read("sdk/include/dk/sample/pcm_render.h"));
+    assert_eq!(
+        c["DK_PCM_RENDER_ABI"],
+        i64::from(super::renderer::RENDER_ABI)
+    );
+}

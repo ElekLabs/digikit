@@ -38,6 +38,7 @@ impl PeerWireModel {
         }
         w.u32(self.pool.pending());
         w.u32(self.pool.releasing());
+        self.renderer.snap_save(w);
     }
 
     pub fn snap_load(&mut self, r: &mut Reader) -> Result<()> {
@@ -86,6 +87,6 @@ impl PeerWireModel {
         self.pool.order = (0..n).map(|_| r.u16()).collect::<Result<_>>()?;
         let (pending, releasing) = (r.u32()?, r.u32()?);
         self.pool.restore_marks(pending, releasing);
-        Ok(())
+        self.renderer.snap_load(r)
     }
 }

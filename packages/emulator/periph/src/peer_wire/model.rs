@@ -1,5 +1,6 @@
 use super::layout::*;
 use super::pool::Pool;
+use super::renderer::Renderer;
 use super::voice::VoiceType;
 
 /// The receiver's state that its answers depend on. One owner: the `MailboxPeer` of a board in link mode.
@@ -9,6 +10,7 @@ pub struct PeerWireModel {
     pub(super) booted: bool,
     pub(super) types: Vec<VoiceType>,
     pub(super) pool: Pool,
+    pub(super) renderer: Renderer,
 }
 
 impl PeerWireModel {
@@ -18,6 +20,7 @@ impl PeerWireModel {
             booted: false,
             types: vec![VoiceType::default(); geo.voice_types as usize],
             pool: Pool::new(geo),
+            renderer: Renderer::default(),
         }
     }
 
@@ -35,6 +38,7 @@ impl PeerWireModel {
         let result = self.command(w)?;
         self.pool.commit();
         w.set_word(word::RESULT, result as u32);
+        w.set_word(word::RENDERER_GENERATION, self.renderer.generation_word());
         w.set_word(word::RESPONSE, request);
         Ok(())
     }
@@ -71,10 +75,18 @@ impl PeerWireModel {
             )));
         };
         Ok(match command {
-            // the renderer slots are acknowledged: no frame calls a staged renderer (wire.h)
-            Command::WriteRenderer | Command::ActivateRenderer | Command::RetireRenderer => {
-                REPLY_OK
-            }
+            // the renderer slots keep the receiver's bookkeeping and answers; no frame calls a staged renderer (wire.h)
+            Command::WriteRenderer => self.renderer.write(
+                w.word(word::GENERATION),
+                w.word(word::OFFSET),
+                w.word(word::COUNT),
+            ),
+            Command::ActivateRenderer => self.renderer.activate(
+                w.word(word::GENERATION),
+                w.word(word::OFFSET),
+                w.word(word::COUNT),
+            ),
+            Command::RetireRenderer => self.renderer.retire(w.word(word::GENERATION)),
             Command::Stats => {
                 // the counters of VOICE_COUNT and the guard: nothing runs here, so all zero
                 for i in 0..2 + 6 * self.geo.voice_types as usize {

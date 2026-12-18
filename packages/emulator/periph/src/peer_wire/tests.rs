@@ -143,7 +143,7 @@ fn a_command_that_is_not_in_the_enum_stops_the_run_and_leaves_the_request_unansw
 }
 
 #[test]
-fn stats_answers_zeros_and_the_renderer_commands_acknowledge() {
+fn stats_answers_zeros() {
     let (mut m, mut w) = fresh();
     put_pcm(&mut w, &[1; 64]);
     assert_eq!(
@@ -151,16 +151,84 @@ fn stats_answers_zeros_and_the_renderer_commands_acknowledge() {
         REPLY_OK
     );
     assert!((0..26).all(|i| w.word(word::PCM + i) == 0) && w.word(word::PCM + 26) != 0);
-    for c in [
+}
+
+/// The renderer slot commands answer as `peer/renderer.h` and frame.c do: validation, the staged chunk bookkeeping, RETIRE with no renderer
+/// active, and `renderer_generation` after each command.
+#[test]
+fn the_renderer_commands_validate_as_the_receiver_does() {
+    use super::layout::CHUNK_FRAMES;
+    use super::renderer::{RENDER_ABI, RENDERER_WORDS};
+    let (mut m, mut w) = fresh();
+    let send =
+        |m: &mut PeerWireModel, w: &mut Fake, c: Command, token: u32, off: u32, count: u32| {
+            post(m, w, c as u32, 0, token, off, count).unwrap()
+        };
+    let (write, activate, retire) = (
         Command::WriteRenderer,
         Command::ActivateRenderer,
         Command::RetireRenderer,
-    ] {
-        assert_eq!(
-            post(&mut m, &mut w, c as u32, 0, 0, 0, 0).unwrap(),
-            REPLY_OK
-        );
-    }
+    );
+    // nothing active: retire is INVALID
+    assert_eq!(send(&mut m, &mut w, retire, 0, 0, 0), REPLY_INVALID);
+    // write: generation 0 (not above the last), count 0, count over the chunk, past the slot
+    assert_eq!(send(&mut m, &mut w, write, 0, 0, 4), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, write, 1, 0, 0), REPLY_INVALID);
+    assert_eq!(
+        send(&mut m, &mut w, write, 1, 0, CHUNK_FRAMES + 1),
+        REPLY_INVALID
+    );
+    assert_eq!(
+        send(&mut m, &mut w, write, 1, RENDERER_WORDS - 1, 2),
+        REPLY_INVALID
+    );
+    assert_eq!(
+        send(&mut m, &mut w, write, 1, RENDERER_WORDS + 1, 1),
+        REPLY_INVALID
+    );
+    // a continuation needs the staged offset and generation
+    assert_eq!(send(&mut m, &mut w, write, 1, 4, 4), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, write, 1, 0, 4), REPLY_OK);
+    assert_eq!(send(&mut m, &mut w, write, 2, 4, 4), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, write, 1, 3, 4), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, write, 1, 4, 4), REPLY_OK);
+    // activate: the ABI in offset, the staged generation and word count
+    assert_eq!(
+        send(&mut m, &mut w, activate, 1, RENDER_ABI + 1, 8),
+        REPLY_INVALID
+    );
+    assert_eq!(
+        send(&mut m, &mut w, activate, 0, RENDER_ABI, 8),
+        REPLY_INVALID
+    );
+    assert_eq!(
+        send(&mut m, &mut w, activate, 2, RENDER_ABI, 8),
+        REPLY_INVALID
+    );
+    assert_eq!(
+        send(&mut m, &mut w, activate, 1, RENDER_ABI, 7),
+        REPLY_INVALID
+    );
+    assert_eq!(w.word(word::RENDERER_GENERATION), 0);
+    assert_eq!(send(&mut m, &mut w, activate, 1, RENDER_ABI, 8), REPLY_OK);
+    assert_eq!(w.word(word::RENDERER_GENERATION), 1);
+    // staging is spent; a generation not above the active one is refused
+    assert_eq!(
+        send(&mut m, &mut w, activate, 1, RENDER_ABI, 8),
+        REPLY_INVALID
+    );
+    assert_eq!(send(&mut m, &mut w, write, 1, 0, 4), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, write, 2, 0, 4), REPLY_OK);
+    // retire names the active generation
+    assert_eq!(send(&mut m, &mut w, retire, 2, 0, 0), REPLY_INVALID);
+    assert_eq!(send(&mut m, &mut w, retire, 1, 0, 0), REPLY_OK);
+    assert_eq!(w.word(word::RENDERER_GENERATION), 0);
+    assert_eq!(send(&mut m, &mut w, retire, 1, 0, 0), REPLY_INVALID);
+    // retire cleared the staging
+    assert_eq!(
+        send(&mut m, &mut w, activate, 2, RENDER_ABI, 4),
+        REPLY_INVALID
+    );
 }
 
 #[test]

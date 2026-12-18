@@ -14,6 +14,7 @@ mod layout;
 mod model;
 mod pool;
 mod record;
+mod renderer;
 mod snap;
 mod voice;
 
