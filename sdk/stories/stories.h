@@ -70,7 +70,9 @@ const dk_story *dk_stories_layout_list_rows(unsigned *count);
 const dk_story *dk_stories_layout_text_fit(unsigned *count);
 const dk_story *dk_stories_layout_row_columns(unsigned *count);
 const dk_story *dk_stories_layout_browser_window(unsigned *count);
+const dk_story *dk_stories_scenarios_demo_fx(unsigned *count);
 const dk_story *dk_stories_layout_strips(unsigned *count);
+const dk_story *dk_stories_scenarios_demo_machine(unsigned *count);
 const dk_story *dk_stories_scenarios_menu_current(unsigned *count);
 const dk_story *dk_stories_scenarios_menu_proposed(unsigned *count);
 

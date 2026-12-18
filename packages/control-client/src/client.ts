@@ -1,5 +1,6 @@
 import net from 'node:net';
 import type {
+  MemSampleResult,
   EmuEvent,
   FirmwareLoadParams,
   FirmwareLoadResult,
@@ -227,6 +228,13 @@ export class Client {
   async memPeek(addr: number): Promise<number | null> {
     const r = await this.call<{ value: number | null }>('mem.cf.peek', { addr });
     return r.value === null ? null : Number(r.value);
+  }
+  /**
+   * `count` reads of the longwords at `addrs`, the first now and then one every `every` base-rate instructions of emulated time (132000 a ms),
+   * taken inside the emulator with no round trip between two reads. `at` of a sample is the emulated time of its read in the same unit.
+   */
+  memSample(addrs: number[], every: number, count: number): Promise<MemSampleResult> {
+    return this.call('mem.cf.sample', { addrs, every, count });
   }
   guardSet(params: GuardSetParams): Promise<unknown> {
     return this.call('guard.set', params);

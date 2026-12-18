@@ -1,0 +1,56 @@
+[module]
+id = "test/demo-machine"
+version = "0.1.0"
+name = "Demo machine"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Test module: the design-system demo machine. Two canvas pages of the stock 4 x 2 knob grid show one parameter of each kind (knob, bipolar, fader, switch, tune, sample slot, choice icon, zoom); one source serves the host stories, the emulator and the device test."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The id stays what the key hashes: `test/demo-machine:demo`. `patchkit gen` writes build/gen/module_ids.h from them.
+[[machine]]
+id = "demo"
+
+[uses.dt2]
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 932
+"machines.voice_cost" = 439
+
+[uses.dn2]
+"machines.param_rows" = 6
+"machines.page_rows" = 1
+"core.arena" = 1028
+"machines.voice_cost" = 360
+
+[uses.st]
+"machines.param_rows" = 8
+"machines.page_rows" = 0
+"core.arena" = 800
+
+[[object]]
+path = "build/demo-machine-cf.dko.json"
+sources = ["src/module.c", "src/page.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/demo-machine-dsp.dko.json"
+sources = ["src/dsp/machine.s"]
+place = "dsp.l2"
+requires = { dsp = "sharc" }
+
+[[object]]
+path = "build/demo-machine-peer.dko.json"
+sources = ["src/voice/peer.c"]
+place = "peer.voice"
+requires = { dsp = "peer" }

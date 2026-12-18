@@ -27,7 +27,7 @@
 //!   machine page starts it over (`clear_page`) and the page sets it again, so a page, track or machine that changes, or a module that goes, never leaves one behind. A row whose own
 //!   step is smaller than the scale steps by its own.
 //!
-//! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in), the
+//! This file owns the per-row storage: the declared range with its bound (a row that is given up keeps what it had: the next module that takes it sets it over), the curve resolved once when the row is applied (`Steps::set`, the one place device data plugs in; a row never set has no curve and is not stepped), the
 //! knob's motion state and the scale of the page on the screen.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
@@ -52,11 +52,18 @@ const NO_LIMIT: Limit = Limit {
     gap: 0,
 };
 
+/// A device or a role the feel table does not have: the row it was asked for cannot be stepped.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FeelMissing {
+    pub device: u32,
+    pub row: u32,
+}
+
 /// The declared range, the curve and the motion of each parameter row (raw), and the turn scale of the page on the screen: set when a module's rows are applied, read by the turn. A row
 /// without an owner is never asked (the owner's table says whose it is), so a row of a vacated owner is not cleared.
 pub struct Steps {
     limits: [Limit; limits::PARAM_ROWS],
-    curves: [TurnCurve; limits::PARAM_ROWS],
+    curves: [Option<TurnCurve>; limits::PARAM_ROWS],
     motions: [KnobMotion; limits::PARAM_ROWS],
     /// The turn scale of each encoder of the page on the screen in raw words per step (0: the row's own step).
     page_scales: [u16; ENCODERS],
@@ -66,16 +73,24 @@ impl Steps {
     pub const fn new() -> Steps {
         Steps {
             limits: [NO_LIMIT; limits::PARAM_ROWS],
-            curves: [TurnCurve::placeholder(); limits::PARAM_ROWS],
+            curves: [None; limits::PARAM_ROWS],
             motions: [KnobMotion::new(); limits::PARAM_ROWS],
             page_scales: [0; ENCODERS],
         }
     }
 
     /// The range of parameter row `k` (counted from the first run-time row) and its role `row` (the `DK_ROW_*` value the module chose; the tune slot is `DK_ROW_TUNE`) on
-    /// `device`: the row's curve is resolved here, once, from the device data (`feel`; the placeholder for a device without feel data, which `patchkit gen` refuses for a real
-    /// device) and its motion starts at rest.
-    pub fn set(&mut self, k: usize, min: i32, max: i32, device: u32, row: u32) {
+    /// `device`: the row's curve is resolved here, once, from the device data (`feel`) and its motion starts at rest. A device without feel data or a role past its table is
+    /// `Err(FeelMissing)` and the row stays as it was (`patchkit gen` refuses such a device, so it is a fault, not a case to step on).
+    pub fn set(
+        &mut self,
+        k: usize,
+        min: i32,
+        max: i32,
+        device: u32,
+        row: u32,
+    ) -> Result<(), FeelMissing> {
+        let curve = crate::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
         if let Some(l) = self.limits.get_mut(k) {
             // the range lies in a signed halfword: the commit refused any other
             *l = Limit {
@@ -84,9 +99,10 @@ impl Steps {
                 partner: 0,
                 gap: 0,
             };
-            self.curves[k] = crate::feel::curve(device, row).unwrap_or(TurnCurve::placeholder());
+            self.curves[k] = Some(curve);
             self.motions[k] = KnobMotion::new();
         }
+        Ok(())
     }
 
     /// The range of row `k`.
@@ -96,7 +112,7 @@ impl Steps {
 
     /// The raw words one emitted step of row `k` is worth by default (its own step: the normal part's step of the role's curve, in module words); at least 1.
     pub fn own_step(&self, k: usize) -> i32 {
-        let Some(curve) = self.curves.get(k) else {
+        let Some(Some(curve)) = self.curves.get(k) else {
             return 1;
         };
         let part = curve.part(false);
@@ -155,7 +171,7 @@ impl Steps {
         partner: Option<i32>,
     ) -> Option<i32> {
         let limit = *self.limits.get(k)?;
-        let curve = self.curves.get(k)?;
+        let curve = self.curves.get(k)?.as_ref()?;
         let page_scale = *self.page_scales.get(encoder)? as i32;
         let word = value as i16 as i32;
         let moved =

@@ -28,10 +28,10 @@ fn a_continuous_role_steps_by_class_b_a_stepped_role_by_class_d() {
     // finding 201: B is 3 counts a step with no lockout, D 6 counts a step with the lockout; a step is a unit, 256 words
     for d in DEVICES {
         let mut b = Steps::new();
-        b.set(0, 0, 127 << 8, d, ENCODER);
+        b.set(0, 0, 127 << 8, d, ENCODER).unwrap();
         assert_eq!(run(&mut b, 0, [3, 3, 3]), [256, 256, 256], "device {d}");
         let mut st = Steps::new();
-        st.set(0, 0, 127 << 8, d, ONOFF);
+        st.set(0, 0, 127 << 8, d, ONOFF).unwrap();
         assert_eq!(run(&mut st, 0, [3, 3, 6]), [0, 256, 0], "device {d}");
     }
 }
@@ -42,7 +42,7 @@ fn the_stepped_roles_step_alike_on_every_device() {
     for d in DEVICES {
         for role in [ONOFF, PLAY] {
             let mut s = Steps::new();
-            s.set(0, 0, 3 << 8, d, role);
+            s.set(0, 0, 3 << 8, d, role).unwrap();
             assert_eq!(
                 run(&mut s, 0, [5, 1, 6, 6, 6, 6]),
                 [0, 256, 0, 0, 0, 256],
@@ -57,7 +57,7 @@ fn the_slot_role_steps_one_slot_for_four_counts_with_the_lockout() {
     // finding 201 X3: 4 counts a step, the dead zone of two events of 4, a step charges 48 and four events (72 -> 24) are swallowed; a step is one slot, 256 words
     for d in DEVICES {
         let mut s = Steps::new();
-        s.set(0, 0, R15, d, SLOT);
+        s.set(0, 0, R15, d, SLOT).unwrap();
         assert_eq!(
             s.turn(0, 0, 0, (8, false), 0, None),
             Some(0),
@@ -79,15 +79,15 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
     // class X3 steps 1 raw unit of the stock row, which holds whole slots: 256 module words. Class A (tune) steps 1 raw unit of a row that holds words: 1 word.
     for d in DEVICES {
         let mut slot = Steps::new();
-        slot.set(0, 0, R15, d, SLOT);
+        slot.set(0, 0, R15, d, SLOT).unwrap();
         assert_eq!(run(&mut slot, 0, [4]), [256], "device {d}");
         let mut tune = Steps::new();
-        tune.set(0, 0, 124 << 8, d, TUNE);
+        tune.set(0, 0, 124 << 8, d, TUNE).unwrap();
         // a step a count, 1 raw word (the normal part has no x256)
         assert_eq!(run(&mut tune, 0, [1]), [1], "device {d}");
         // a coarse event counts 3 (12 on the device with id 3) times and steps whole units (x256): 1 step, 4 on the device with id 3
         let mut coarse = Steps::new();
-        coarse.set(0, 0, 124 << 8, d, TUNE);
+        coarse.set(0, 0, 124 << 8, d, TUNE).unwrap();
         assert_eq!(coarse.turn(0, 0, 0, (8, false), 0, None), Some(0));
         let steps = if d == 3 { 4 } else { 1 };
         assert_eq!(
@@ -99,24 +99,37 @@ fn a_slot_steps_whole_slots_where_the_fine_tune_keeps_one_256th() {
 }
 
 #[test]
-fn a_device_without_feel_data_steps_by_the_placeholder() {
+fn a_device_or_role_without_feel_data_fails_and_leaves_the_row_as_it_was() {
     let mut s = Steps::new();
-    s.set(0, 0, R15, 99, ENCODER);
-    assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
-    assert_eq!(s.turn(0, 0, 0, (2, false), 0, None), Some(2 * 256));
+    s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();
+    assert_eq!(
+        s.set(0, 0, 3, 99, ENCODER),
+        Err(FeelMissing {
+            device: 99,
+            row: ENCODER
+        })
+    );
+    assert_eq!(
+        s.set(0, 0, 3, DEVICES[0], 99),
+        Err(FeelMissing {
+            device: DEVICES[0],
+            row: 99
+        })
+    );
+    assert_eq!(s.range(0), Some((0, R15)));
 }
 
 #[test]
 fn set_gives_a_row_a_fresh_motion_and_the_row_settles_itself_from_the_clock() {
     let mut s = Steps::new();
-    s.set(0, 0, R15, DEVICES[0], ENCODER);
+    s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();
     // 8 counts at the dead zone of a knob at rest: swallowed, the bucket drains from 48 to 24
     assert_eq!(s.turn(0, 0, 0, (8, false), 0, None), Some(0));
     assert_eq!(s.turn(0, 0, 0, (3, false), 0, None), Some(256));
     // the same turn 5 s later finds the knob at rest again (no tick between): the dead zone swallows again
     assert_eq!(s.turn(0, 0, 5 * 1500, (8, false), 0, None), Some(0));
     // a new `set` starts a motion at rest whatever the clock says
-    s.set(0, 0, R15, DEVICES[0], ENCODER);
+    s.set(0, 0, R15, DEVICES[0], ENCODER).unwrap();
     assert_eq!(s.turn(0, 0, 9 * 1500, (8, false), 0, None), Some(0));
     assert_eq!(s.turn(limits::PARAM_ROWS, 0, 0, (1, false), 0, None), None);
 }
@@ -143,8 +156,8 @@ fn step_on(
 #[test]
 fn the_turn_scale_of_the_page_sets_the_size_of_a_step_and_leaves_the_feel() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap();
     assert_eq!(s.own_step(0), 256);
     // the default is one unit; a scale below it changes the size of the step only
     assert_eq!(step_on(&mut s, 0, 0, 0x1234, 3, None), 0x1234 + 256);
@@ -174,8 +187,8 @@ fn the_turn_scale_of_the_page_sets_the_size_of_a_step_and_leaves_the_feel() {
 #[test]
 fn a_turn_scale_outside_one_to_a_unit_is_refused_and_a_row_never_steps_finer_than_its_own() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, TUNE);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, TUNE).unwrap();
     assert!(!s.set_scale(0, 0));
     assert!(!s.set_scale(0, 257));
     assert!(!s.set_scale(ENCODERS, 16), "an encoder out of the page");
@@ -194,8 +207,8 @@ fn a_turn_scale_outside_one_to_a_unit_is_refused_and_a_row_never_steps_finer_tha
 #[test]
 fn every_draw_starts_the_scales_over_and_the_next_module_sets_a_row_over() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap();
     assert!(s.set_scale(0, 8) && s.set_scale(1, 8));
     // the page draws again, or another page is drawn: the scales are the default until the page sets them
     s.clear_page();
@@ -204,16 +217,16 @@ fn every_draw_starts_the_scales_over_and_the_next_module_sets_a_row_over() {
     // a module that takes the rows next declares its own: no bound of the one before is left
     s.set_bound(0, 1, 16);
     assert_eq!((s.partner(0), s.partner(1)), (Some(1), Some(0)));
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap();
     assert_eq!((s.partner(0), s.partner(1)), (None, None));
 }
 
 #[test]
 fn a_bound_holds_both_rows_one_gap_apart_in_either_direction() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER); // START
-    s.set(1, 0, 127 << 8, 2, ENCODER); // END
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap(); // START
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap(); // END
     s.set_bound(0, 1, 16);
     // START turned up stops 16 below END, with the low bytes of both
     let end = 0x2005;
@@ -237,8 +250,8 @@ fn a_bound_holds_both_rows_one_gap_apart_in_either_direction() {
 #[test]
 fn a_word_that_already_breaks_the_bound_only_moves_towards_the_valid_side() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap();
     s.set_bound(0, 1, 16);
     // START 0x3000 is past END 0x2000 (saved, p-locked or moved by an LFO): it is not rewritten, and a turn up leaves it
     assert_eq!(step_on(&mut s, 0, 0, 0x3000, 3, Some(0x2000)), 0x3000);
@@ -258,8 +271,8 @@ fn a_word_that_already_breaks_the_bound_only_moves_towards_the_valid_side() {
 #[test]
 fn the_range_still_clamps_after_the_bound() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
-    s.set(1, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
+    s.set(1, 0, 127 << 8, 2, ENCODER).unwrap();
     s.set_bound(0, 1, 16);
     // END at 0 leaves START no room: the limit is below the range, the range wins
     assert_eq!(step_on(&mut s, 0, 0, 0, 3, Some(0)), 0);
@@ -268,7 +281,7 @@ fn the_range_still_clamps_after_the_bound() {
 #[test]
 fn a_turn_scale_and_a_bound_leave_a_row_without_either_as_before() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
     assert_eq!(step_on(&mut s, 0, 0, 0, 3, None), 256);
     assert_eq!(
         step_on(&mut s, 0, 0, 0, 3, Some(0)),
@@ -280,7 +293,7 @@ fn a_turn_scale_and_a_bound_leave_a_row_without_either_as_before() {
 #[test]
 fn an_encoder_outside_the_page_steps_nothing_so_no_turn_escapes_the_bound() {
     let mut s = Steps::new();
-    s.set(0, 0, 127 << 8, 2, ENCODER);
+    s.set(0, 0, 127 << 8, 2, ENCODER).unwrap();
     assert_eq!(s.turn(0, ENCODERS, 0, (8, false), 0, None), None);
     assert_eq!(s.turn(0, ENCODERS, 0, (1, false), 0, None), None);
 }

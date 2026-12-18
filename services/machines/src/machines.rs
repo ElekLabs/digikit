@@ -174,10 +174,17 @@ impl Machines {
         &mut self.glyphs
     }
 
-    /// The declared range of parameter row `k`: the host test of the service file has no loaded module whose records `apply` reads.
+    /// The declared range of parameter row `k` with the feel of `role` on `device`, as `apply` sets it: the host test of the service file has no loaded module whose records `apply` reads.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn set_range_for_test(&mut self, k: usize, min: i32, max: i32) {
-        self.steps.set(k, min, max, u32::MAX, 0);
+    pub fn set_range_for_test(
+        &mut self,
+        k: usize,
+        min: i32,
+        max: i32,
+        device: u32,
+        role: u32,
+    ) -> Result<(), crate::steps::FeelMissing> {
+        self.steps.set(k, min, max, device, role)
     }
 
     /// A bound between parameter rows `lower` and `upper`, as `apply` sets it from the commit's arguments.

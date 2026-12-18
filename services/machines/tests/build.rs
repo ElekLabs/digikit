@@ -739,7 +739,7 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     }
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
-    assert_eq!(lower_err(&b, &DT2, &k), Err(E_FORMAT));
+    assert_eq!(lower_err(&b, &DT2, &k), Err(E_PARAM_FULL));
     assert!(lower_err(&b, &DN2, &k).is_ok());
     let mut b = analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127

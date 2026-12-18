@@ -6,6 +6,7 @@ import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
@@ -147,14 +148,9 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await expectRuntimeReady(session);
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT']);
   await installWithDebug(runtime, 'test/dyn-dsp-hang');
-  const { ui } = runtime;
   const events = await runtime.listen({ fromBoot: true });
-  // input order is the firmware's: each key ends when the firmware took it. DT2 has no [ui.machine_list] facts and its machine_list class is not measured (the cursor and the list have no state to end on yet)
-  await ui.tap('SRC', { held: 'FUNC', until: { drained: true } });
-  for (let i = 0; i < 12; i++) await ui.tap('UP', { until: { drained: true } });
-  for (let i = 0; i < 7; i++) await ui.tap('DOWN', { until: { drained: true } });
-  await ui.tap('YES', { until: { drained: true } });
-  await ui.tap('YES', { until: { drained: true } });
+  // the run-time machine goes on track 1 through the firmware's own kit commit (the chooser UI is not the subject here)
+  await setTrackMachine(runtime, 1, 'test/dyn-dsp-hang');
   await events.until('MACHINE_CHANGE', (e) => e.fields.track === 1 && e.fields.new_type !== null && Number(e.fields.new_type) >= 7, { withinMs: 180_000 }); // the run-time machine is on track 1
   await session.client.inputButton(session.key('TRIG 1'), true); // the render hangs on the third block of the note
   await waitForSafeMode(runtime);

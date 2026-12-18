@@ -657,6 +657,30 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     );
 }
 
+/// A module refused on its second parameter: the first row is written when the refusal comes (`fill_rows` has no undo of its own), and the loader's `remove` after a refused attach
+/// (`attach_inner`: `remove_with`, which calls `detach` on every row) is what gives it back. Row 0 holds a good parameter, row 1 names a role with no feel data on the device.
+#[test]
+fn a_module_refused_on_its_second_parameter_leaves_no_rows_owned_after_the_detach_the_loader_makes()
+{
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param_with_role(1, SLOT_BASE + 1, 99),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), E_FORMAT);
+    assert_eq!(
+        owner.reg().params.consumers::<_, 2>(&core),
+        [OWNER, 0],
+        "the refusal itself leaves the earlier row owned: the loader's detach is what frees it"
+    );
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(owner.reg().params.consumers::<_, 2>(&core), [0, 0]);
+    assert_eq!(row_words(&core, P_DYN0), [0, 0, 0]);
+}
+
 #[test]
 fn apply_refuses_a_machine_without_a_run_time_type_number_instead_of_indexing_the_rows() {
     let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

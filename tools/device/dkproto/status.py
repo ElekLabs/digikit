@@ -79,7 +79,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -21: ("E_REG_DEVICE", "the records are for another device"),
     -22: ("E_TYPE_RANGE", "machine type outside the range, or bad clone_of"),
     -23: ("E_TYPE_USED", "the type number is in use"),
-    -24: ("E_PARAM_FULL", "no free reserved parameter row"),
+    -24: (
+        "E_PARAM_FULL",
+        "no free reserved parameter row, or the machine has more words than the device has knob positions",
+    ),
     -25: ("E_PAGE_FULL", "no free reserved page row (Digitone II)"),
     -26: ("E_TYPE_IN_USE", "reserved (hot reload is archived); never returned"),
     -27: (
