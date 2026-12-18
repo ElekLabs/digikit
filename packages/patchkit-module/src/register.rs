@@ -35,8 +35,8 @@ pub const HEADER: usize = 16;
 /// The record kinds and their lengths come from `[[service.record]]` of the service manifests (`dkheader`, written by `patchkit gen`).
 pub use dkheader::{
     KIND_ACTION, KIND_EFFECT, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE,
-    KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION, SERVICE_EFFECT, SERVICE_MACHINE, SERVICE_NATIVE_PAGE,
-    SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE, SERVICE_PARAM,
+    KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION, SERVICE_EFFECT, SERVICE_MACHINE,
+    SERVICE_NATIVE_PAGE, SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE, SERVICE_PARAM,
 };
 pub const LEN_PARAM: usize = dkheader::LEN_PARAM as usize;
 pub const LEN_PARAM_V2: usize = dkheader::LEN_PARAM_V2 as usize;
