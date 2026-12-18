@@ -6,7 +6,7 @@
 //
 // The closure is read from Cargo.lock itself: its `dependencies` lists every normal, build and dev dependency of a package on every platform, so the
 // closure is a superset of what any one build links, never smaller. The workspace crates in the closure are read from their manifests for the fields they
-// inherit from the root (`x.workspace = true`, `[lints] workspace = true`); `[profile]`, `[patch]` and `[replace]` stay in every slice, as cargo applies them
+// inherit from the root (`x.workspace = true`, `[lints] workspace = true`); `[profile]`, `[patch]`, `[replace]` and the `[workspace]` keys other than the member list and the inherited tables stay in every slice, as cargo applies them
 // to every build. Anything this reader does not understand (a lock entry it cannot parse, a manifest it cannot read, an unknown package) gives the hash
 // of the whole of Cargo.lock and Cargo.toml: wider, never narrower.
 import { createHash } from 'node:crypto';
@@ -96,6 +96,12 @@ export const sliceOf = ({ lock, root, members }, packages) => {
       dependencies: Object.fromEntries([...taken.deps].toSorted().map((d) => [d, workspace.dependencies?.[d] ?? null])),
       package: taken.packageFields ? (workspace.package ?? null) : null,
       lints: taken.lints ? (workspace.lints ?? null) : null,
+      // `[workspace]` itself (resolver, metadata) changes feature unification and every build; the member list and the inherited tables do not
+      workspace: Object.fromEntries(
+        Object.entries(workspace).filter(
+          ([k]) => !['members', 'exclude', 'dependencies', 'package', 'lints'].includes(k),
+        ),
+      ),
       profile: rootManifest.profile ?? null,
       patch: rootManifest.patch ?? null,
       replace: rootManifest.replace ?? null,

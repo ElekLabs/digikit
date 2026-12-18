@@ -51,6 +51,8 @@ describe('the slice of Cargo.lock for a package', () => {
   it('keeps the profile in every slice and the other root tables out', () => {
     const faster = ROOT.replace('opt-level = 3', 'opt-level = 2');
     expect(slice(['tool'], { root: faster })).not.toBe(slice(['tool']));
+    const resolver = ROOT.replace('[workspace]\n', '[workspace]\nresolver = "3"\n');
+    expect(slice(['tool'], { root: resolver })).not.toBe(slice(['tool']));
     const members2 = ROOT.replace('"shared"]', '"shared", "other"]');
     expect(slice(['tool'], { root: members2 })).toBe(slice(['tool']));
   });
