@@ -546,7 +546,7 @@ On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you s
 
 Use [Retiring idle lane builds](LANES.md#retiring-idle-lane-builds) to see
 which linked worktrees' Cargo output can be discarded without removing the worktrees.
-Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling.
+Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling. [Stopping idle Nx daemons](LANES.md#stopping-idle-nx-daemons) (`tools/devtools/lane.sh --idle`) frees the memory of lanes nobody uses.
 
 ## Glyphs
 

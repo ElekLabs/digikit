@@ -16,9 +16,9 @@ static dk_sub_canvas row_room(const dk_canvas *row)
 static void scroll_row(const dk_canvas *row, const char *text, int32_t steps)
 {
     dk_sub_canvas room = row_room(row);
-    dk_scroll_text s;
-    dk_scroll_text_reset(&s);
-    dk_scroll_text_advance(&room.canvas, text, &s, steps * DK_SCROLL_TEXT_STEP_MS, 0);
+    dk_scroll_text s = dk_scroll_text_make();
+    dk_scroll_text_wind(&s, steps * DK_SCROLL_TEXT_STEP_MS);
+    dk_scroll_text_advance(&room.canvas, text, &s, 0);
     row->fill_rect(row, 0, 0, (int32_t)row->width - 1, DK_LIST_COMPACT_BAR_H - 1, 0);
     dk_scroll_text_draw(&room.canvas, text, &s);
     row->invert_rect(row, 0, 0, (int32_t)row->width - 1, DK_LIST_COMPACT_BAR_H - 1);

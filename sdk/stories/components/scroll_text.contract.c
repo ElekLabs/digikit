@@ -11,9 +11,9 @@ static void scroll_text_contract(const dk_canvas *c)
         dk_sub_canvas row =
             dk_canvas_sub(c, 0, i * DK_LIST_COMPACT_PITCH, DK_PANEL_RIGHT_W, DK_LIST_COMPACT_BAR_H);
         dk_sub_canvas room = dk_canvas_sub(&row.canvas, 1, 0, DK_PANEL_RIGHT_W - 2, 6);
-        dk_scroll_text s;
-        dk_scroll_text_reset(&s);
-        dk_scroll_text_advance(&room.canvas, name, &s, steps[i] * DK_SCROLL_TEXT_STEP_MS, 0);
+        dk_scroll_text s = dk_scroll_text_make();
+        dk_scroll_text_wind(&s, steps[i] * DK_SCROLL_TEXT_STEP_MS);
+        dk_scroll_text_advance(&room.canvas, name, &s, 0);
         dk_scroll_text_draw(&room.canvas, name, &s);
         row.canvas.invert_rect(&row.canvas, 0, 0, DK_PANEL_RIGHT_W - 1, DK_LIST_COMPACT_BAR_H - 1);
     }
