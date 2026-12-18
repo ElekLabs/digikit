@@ -23,7 +23,9 @@ Its knobs B C E F G H are the same controls.
 
 ## Presets
 
-Press knob B (OSC): a list of the 48 presets opens, in two pages (the firmware's list takes at most 32 rows): the last row, MORE PRESETS, turns to presets 31 to 47, and FIRST PRESETS turns back. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
+**The list is off for now:** a press on knob B does nothing. The turn to the second page crashed the Digitakt II (2026-12-18, a firmware heap fault, the same as Freewave's list), so the list stays off until the cause is found; the presets below stay in the source.
+
+With the list on: press knob B (OSC): a list of the 48 presets opens, in two pages (the firmware's list takes at most 32 rows): the last row, MORE PRESETS, turns to presets 31 to 47, and FIRST PRESETS turns back. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are. PTCH is shown
 as on the display (-63 .. +63).
 
 | # | Preset | OSC | PTCH | EDIT | GLID | IFX | IEDT |

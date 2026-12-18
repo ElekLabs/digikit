@@ -170,6 +170,12 @@ static void no_event(void *arg, const dk_page_event *event)
     (void)event;
 }
 
+/* NU_PRESET_LIST 0: a click on OSC does nothing. The list crashed the Digitakt II on the turn to its second page (2026-12-18: a firmware heap free
+   of a bad pointer, CPU CRASH at 0x4011EB80, the same fault as Freewave's list; the cause is open), so it stays off until that is found. The
+   presets stay in the source. */
+#define NU_PRESET_LIST 0
+
+#if NU_PRESET_LIST
 /* The presets: a click on OSC lists them, YES sets the six controls (units, in the order of NU_P_*). None uses AUDIO IN or SAMPLE. The
    track's FLTR, AMP and LFO pages stay as they are. */
 typedef struct preset {
@@ -267,6 +273,8 @@ static void osc_click(void *arg, uint32_t track)
     open_page(last_preset / NU_PAGE, last_preset % NU_PAGE);
 }
 
+#endif
+
 static int32_t init(dk_module_ctx *ctx)
 {
     dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NUSYNTH, "Nusynth", "NSYN");
@@ -276,7 +284,9 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *osc = dk_machine_page_add_param(p, "Oscillator", "OSC", NU_D_OSC);
     dk_machine_param_set_row(osc, DK_ROW_FADER);
     dk_machine_param_set_range(osc, 0, NU_OSCS - 1);
+#if NU_PRESET_LIST
     dk_machine_param_on_click(osc, osc_click, 0); /* a click lists the presets */
+#endif
     dk_param *pitch = dk_machine_page_add_param(p, "Pitch", "PTCH", NU_D_PITCH);
     dk_machine_param_set_row(pitch, DK_ROW_FADER);
     dk_machine_param_set_range(pitch, 1, 127);
@@ -301,6 +311,7 @@ static int32_t init(dk_module_ctx *ctx)
     dk_machine_page_bind(view, iedit, 7);
     /* the DSP reads the track's entry of the stock-slot table: the samples service fills it (no table of the module's own) */
     (void)dk_sample_stock_open(ctx);
+#if NU_PRESET_LIST
     for (int32_t page = 0; page < NU_PAGES; page++) {
         int32_t n = 0;
         for (int32_t i = page * NU_PAGE; i < NU_PRESETS && n < NU_PAGE; i++)
@@ -312,13 +323,16 @@ static int32_t init(dk_module_ctx *ctx)
     /* without core/ui a click on OSC does nothing: the machine plays as before */
     if (dk_ui_open(ctx, &g_ui) != DK_OK)
         g_ui = 0;
+#endif
     return DK_OK;
 }
 
 static void fini(dk_module_ctx *ctx)
 {
     (void)ctx;
+#if NU_PRESET_LIST
     g_ui = 0;
+#endif
 }
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
