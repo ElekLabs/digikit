@@ -409,12 +409,22 @@ impl CoupledRuntime {
             );
         }
         if options.dsp == DspMode::Zero {
-            // The default DSPI2 peer answers zeros; no audio session.
+            // The default DSPI2 peer answers zeros; no audio session. A peer-CPU device starts as the patched load does
+            // (`engine/link_rows.rs`): the responder with frames, no snapshot (it boots every image cold and has none).
             zero_snapshot_check(self.emulator.has_peer_cpu(), &options.snapshot)?;
-            let snapshot =
-                std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
-            self.enable_zero_dsp_timing()?;
-            self.emulator.load_state(&snapshot)?;
+            if self.emulator.has_peer_cpu() {
+                self.use_peer_stand_in(DspMode::Zero)?;
+                if !options.snapshot.as_os_str().is_empty() {
+                    let snapshot = std::fs::read(&options.snapshot)
+                        .map_err(|e| format!("CF snapshot: {e}"))?;
+                    self.emulator.load_state(&snapshot)?;
+                }
+            } else {
+                let snapshot =
+                    std::fs::read(&options.snapshot).map_err(|e| format!("CF snapshot: {e}"))?;
+                self.enable_zero_dsp_timing()?;
+                self.emulator.load_state(&snapshot)?;
+            }
             self.input_base = self.emulator.icount();
             return Ok(());
         }
