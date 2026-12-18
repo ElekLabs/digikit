@@ -14,7 +14,7 @@
 /* The track + 1 (bits 0 to 4, 0 for none) whose position the voices publish and the generation of the selection (bits 29, 30): `dkrt_abi::playhead::Selection::wire`. Never fails: the selection is kept and applied when the receiver is up. The same value again is harmless. Returns 0. */
 int32_t peer_audio_playhead_select(uint32_t wire);
 
-/* The playhead word the receiver published for the selection in its last frame (with the generation of the selection in bits 29, 30; no active bit: nothing published, or not up). Returns 0; never writes `word` when it is NULL. UI task. */
+/* The playhead word the receiver published for the selection in its last frame (with the generation of the selection in bits 29, 30; no active bit: nothing published, or not up). Returns 1 when the word is the receiver's answer for the selection, 0 when there is none (the receiver is not up, or the selection was just applied; the word is 0 then, and is not an answer of generation 0). Never writes `word` when it is NULL. UI task. */
 int32_t peer_audio_playhead(uint32_t *word);
 
 #endif

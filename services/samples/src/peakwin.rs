@@ -8,7 +8,7 @@
 //!   Idle    nothing requested, or the last result is not valid any more
 //!   Pending a job runs for `cur`; `next` holds a newer request when `has_next`
 //!   Ready   the job's cell holds the pairs of `cur` (a window)
-//!   Failed  the job of a window ended with an error; it is returned until the key changes (no retry)
+//!   Failed  the job of a window ended with an error; it is returned until the key changes (no retry), except `E_BUSY` (the store stayed busy for `BUSY_STEPS_MAX` steps): the next ask starts a new job
 //! A newer window request (of any client) cancels the running window. An overview is bounded and never cancelled by a request: the newer request waits in `next` and starts when it ends.
 //!
 //! The job's data is not in the owner. The worker task reads the request and writes the result and the cursor while the UI task may be inside the owner, so the data of a job is a
@@ -31,7 +31,7 @@ use dkrt_abi::handoff::Handoff;
 use dkrt_abi::store_reader::Run;
 use dkrt_sdk::api::JobDoneFn;
 use dkrt_sdk::sample_tracks::{Handle, PATH};
-use dkrt_sdk::{logk, E_CONTRACT, E_RANGE};
+use dkrt_sdk::{logk, E_BUSY, E_CONTRACT, E_RANGE};
 
 pub const WINDOW_MAX: usize = 128;
 
@@ -156,6 +156,8 @@ struct JobData {
     cursor: u32,
     /// What the job ended with (`end`).
     status: i32,
+    /// The steps in a row that found the store busy; the worker's.
+    busy: u32,
 }
 
 /// The data of the job and the phase word that hands it between the UI task and the worker task. All-zero bytes are the idle cell (`.bss`).
@@ -182,6 +184,7 @@ impl PeakJob {
                 run: Run::zeroed(),
                 cursor: 0,
                 status: 0,
+                busy: 0,
             }),
         }
     }
@@ -227,6 +230,10 @@ impl Default for PeakJobs {
     }
 }
 
+/// The most steps in a row that may find the store busy before the job ends with `E_BUSY` (the window is then `Failed` and the next ask for it starts a new job). A store lock is held for one
+/// run at a time, so a lock that stays held for this many steps is not a load or a read that will finish soon; without the bound the job would retry for ever.
+pub(crate) const BUSY_STEPS_MAX: u32 = 1000;
+
 /// Worker task. Calls the window source for one chunk and returns its value (1: more). It touches only the cell, and only while the phase is Posted or Running.
 unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
     let job = &*(ctx as *const PeakJob);
@@ -236,7 +243,7 @@ unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
         _ => return E_CONTRACT,
     }
     let d = job.data.get();
-    match read_volatile(addr_of!((*d).source)) {
+    let status = match read_volatile(addr_of!((*d).source)) {
         Some(source) => source.step(
             addr_of!((*d).handle),
             addr_of!((*d).path) as *const u8,
@@ -252,7 +259,15 @@ unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
             addr_of_mut!((*d).run),
         ),
         None => E_CONTRACT,
+    };
+    // a busy store is no failure for a while: the next step tries again, up to `BUSY_STEPS_MAX` in a row
+    let busy = addr_of_mut!((*d).busy);
+    if status == E_BUSY {
+        *busy += 1;
+        return if *busy > BUSY_STEPS_MAX { E_BUSY } else { 1 };
     }
+    *busy = 0;
+    status
 }
 
 // ---- state machine ----------------------------------------------------------------------------------------------------------------
@@ -310,6 +325,7 @@ fn start<C: CoreApi>(core: &C, cell: &PeakJob, w: &mut Window, req: &Req, link: 
             .cast::<i16>()
             .write_bytes(0, 2 * req.key.columns as usize);
         (*d).cursor = req.key.first;
+        (*d).busy = 0;
     }
     // the worker may run the step as soon as the runtime has the job: the phase goes first
     cell.phase.publish(POSTED);
@@ -381,7 +397,10 @@ unsafe fn lookup<C: CoreApi>(
             return key.columns as i32;
         }
         if let State::Failed(e) = state {
-            return e;
+            // a busy store is the one failure that is not about the window: asked again, it starts a new job
+            if e != E_BUSY {
+                return e;
+            }
         }
     }
     start(core, cell, w, req, link)

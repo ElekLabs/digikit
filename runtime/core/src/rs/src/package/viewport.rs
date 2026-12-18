@@ -14,12 +14,7 @@ static mut SAID: ViewportFaults = ViewportFaults::new();
 
 /// The fault a negative status stands for.
 fn fault_of(status: i32) -> Option<ViewportFault> {
-    match status {
-        -1 => Some(ViewportFault::Null),
-        -2 => Some(ViewportFault::Uninitialised),
-        -3 => Some(ViewportFault::NewerVersion),
-        _ => None,
-    }
+    ViewportFault::of_status(status)
 }
 
 /// The status unchanged; a refusal is said once for its cause.

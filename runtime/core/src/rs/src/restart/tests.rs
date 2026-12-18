@@ -60,6 +60,9 @@ impl Steps for Recorder<'_> {
         assert_eq!(reason, 2);
         self.note("note");
     }
+    unsafe fn withdraw_note(&self) {
+        self.note("withdraw");
+    }
     unsafe fn flush_settings(&self) {
         self.note("flush");
     }
@@ -111,7 +114,11 @@ fn a_busy_card_refuses_before_anything_is_written() {
 #[test]
 fn a_card_that_turns_busy_during_the_saves_refuses_with_the_mask_restored() {
     let (steps, r, reset) = run_restart(&[false, true]);
-    assert_eq!(steps.last(), Some(&"busy?masked"));
+    assert_eq!(
+        steps.last(),
+        Some(&"withdraw"),
+        "the refused restart takes its note back"
+    );
     assert_eq!(r, Ok(E_CARD_BUSY));
     assert!(!reset);
 }

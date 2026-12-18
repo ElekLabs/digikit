@@ -80,6 +80,7 @@ fn run(
         };
         match rc {
             1 => continue,
+            dkrt_sdk::E_BUSY => continue,
             0 => {
                 assert_eq!(cursor, first + frames);
                 return Ok(out);

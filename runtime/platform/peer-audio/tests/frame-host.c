@@ -1859,17 +1859,17 @@ static void test_main_asks_for_the_playhead_through_its_owner(void)
     one_voice(2);
     assert(peer_audio_playhead_select(3) == 0);
     assert(wire.playhead_select == 3);
-    assert(peer_audio_playhead(&word) == 0 && !(word & DK_PLAYHEAD_ACTIVE));
+    assert(peer_audio_playhead(&word) == 1 && !(word & DK_PLAYHEAD_ACTIVE));
     start_frame(2);
-    assert(peer_audio_playhead(&word) == 0 && word == dk_playhead_pack(2, 0));
+    assert(peer_audio_playhead(&word) == 1 && word == dk_playhead_pack(2, 0));
     stock_frame();
-    assert(peer_audio_playhead(&word) == 0 && word == dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES));
+    assert(peer_audio_playhead(&word) == 1 && word == dk_playhead_pack(2, PEER_AUDIO_BLOCK_FRAMES));
     /* the same selection again keeps the answer, another one clears it in the same step */
     assert(peer_audio_playhead_select(3) == 0 && wire.playhead != 0);
     assert(peer_audio_playhead_select(4) == 0);
     /* the cleared answer names another generation than the selection, so it is no word made for it */
     assert(wire.playhead_select == 4 && wire.playhead == 0x20000000u);
-    assert(peer_audio_playhead(&word) == 0 && !(word & DK_PLAYHEAD_ACTIVE));
+    assert(peer_audio_playhead(&word) == 1 && !(word & DK_PLAYHEAD_ACTIVE));
     assert(peer_audio_playhead_select(0) == 0 && wire.playhead_select == 0);
 }
 
@@ -1879,7 +1879,7 @@ static void test_main_reads_no_answer_of_a_peer_that_is_not_running(void)
     one_voice(2);
     peer_audio_playhead_select(3);
     start_frame(2);
-    assert(peer_audio_playhead(&word) == 0 && word != 0);
+    assert(peer_audio_playhead(&word) == 1 && word != 0);
     /* the receiver stops, the mailbox keeps its last word and the link has not given up yet */
     for (unsigned i = 0; i < 4; ++i)
         tick();
@@ -1888,7 +1888,7 @@ static void test_main_reads_no_answer_of_a_peer_that_is_not_running(void)
     /* it runs again: the answer is live again */
     stock_frame();
     tick();
-    assert(peer_audio_playhead(&word) == 0 && word != 0);
+    assert(peer_audio_playhead(&word) == 1 && word != 0);
 
     /* the receiver starts again: nothing is read before the link runs, and the selection is applied again when it does */
     memset(&state, 0, sizeof(state));

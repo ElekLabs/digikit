@@ -14,16 +14,29 @@ typedef struct dk_frame_window {
 } dk_frame_window;
 _Static_assert(sizeof(dk_frame_window) == 12, "dk_frame_window layout");
 
-/* Internal: value * n / d in 32 bits, for 0 <= value <= d and n < 256 (a plot is under 256 columns) or n <= d: the quotient and the remainder part are taken apart, so there is no 64-bit
-   product, and d is brought under 2^24 first (value and d shifted together: a sample of more than 16 M frames is rounded by under a frame in 2^24) so (d - 1) * n never wraps. d >= 1 stays
-   at least 2^23 after a shift, so the division is never by zero (the callers pass d >= 1). */
+/* Internal: floor(value * n / d), exact, in 32 bits, for d >= 1 and any n (the result is taken modulo 2^32; the callers keep it within a frame count or a column count). The quotient
+   q = value / d and the remainder r = value % d are taken apart: q * n is one product, and r * n / d is built from the bits of n, top first, doubling a quotient and a remainder that both
+   stay below d (a doubling that would pass 2^32 is compared as rem >= d - rem) and adding r for each set bit. There is no 64-bit product and no rounding: this is the algorithm of `fraction`
+   in packages/dkcontrols/src/sample_viewport.rs, step for step (one rule in two spellings, since an inline header cannot call the crate), and both are tested against the 64-bit product. */
 static inline uint32_t dk_frame_window_scale(uint32_t value, uint32_t n, uint32_t d)
 {
-    while (d > (1u << 24)) {
-        value >>= 1;
-        d >>= 1;
+    uint32_t q = value / d, r = value % d, hi = 0, rem = 0;
+    int bit = 32;
+    while (bit > 0 && !((n >> (bit - 1)) & 1u))
+        bit--;
+    while (bit > 0) {
+        uint32_t carry;
+        bit--;
+        carry = rem >= d - rem;
+        rem = carry ? rem - (d - rem) : rem + rem;
+        hi = (hi << 1) + carry;
+        if ((n >> bit) & 1u) {
+            carry = r >= d - rem;
+            rem = carry ? r - (d - rem) : rem + r;
+            hi += carry;
+        }
     }
-    return (value / d) * n + (value % d) * n / d;
+    return q * n + hi;
 }
 
 /**
@@ -38,7 +51,7 @@ static inline int dk_frame_window_contains(const dk_frame_window *w, uint32_t fr
 }
 
 /**
- * The column a frame is drawn in: a frame before the window is column 0 and one after it the last column.
+ * The column a frame is drawn in: a frame before the window is column 0 and one after it the last column. Exact for any number of columns: the column is floor((frame - first) * (columns - 1) / span).
  * @param w the window
  * @param frame a frame of the sample
  * @return the column, 0 to columns - 1 (0 when the window has no column)

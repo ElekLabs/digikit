@@ -270,3 +270,11 @@ fn a_turn_scale_and_a_bound_leave_a_row_without_either_as_before() {
         "a partner word without a bound is not read"
     );
 }
+
+#[test]
+fn an_encoder_outside_the_page_steps_nothing_so_no_turn_escapes_the_bound() {
+    let mut s = Steps::new();
+    s.set(0, 0, 127 << 8, 2, ENCODER);
+    assert_eq!(s.turn(0, ENCODERS, 8, false, 0, None), None);
+    assert_eq!(s.turn(0, ENCODERS, 1, false, 0, None), None);
+}

@@ -377,3 +377,44 @@ fn the_end_of_a_job_touches_no_window_state_and_a_step_outside_a_job_does_nothin
     unsafe { assert_eq!(step(&fresh.job as *const PeakJob as *mut u8), E_CONTRACT) };
     assert_eq!(fresh.job.phase_of(), IDLE);
 }
+
+#[test]
+fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_another() {
+    let mut f = fixture();
+    HOOK_END.with(|e| e.set(dkrt_sdk::E_BUSY));
+    let mut out = [0u8; 16];
+    f.lookup(0, &mut out);
+    for _ in 0..BUSY_STEPS_MAX {
+        f.pump();
+    }
+    f.apply_ends();
+    assert_eq!(
+        f.state(),
+        State::Pending,
+        "busy steps in a row are not a failure yet"
+    );
+    f.pump();
+    f.apply_ends();
+    assert_eq!(f.state(), State::Failed(dkrt_sdk::E_BUSY));
+    let job = f.pw.win.job;
+    // busy is about the store, not the window: asked again, a new job starts, and a store that works then gives the columns
+    HOOK_END.with(|e| e.set(0));
+    assert_eq!(f.lookup(0, &mut out), 0);
+    assert_eq!(f.state(), State::Pending);
+    assert_ne!(f.pw.win.job, job);
+    f.pump();
+    f.apply_ends();
+    assert_eq!(f.lookup(0, &mut out), 4);
+}
+
+#[test]
+fn a_busy_step_between_working_ones_does_not_add_up() {
+    let mut f = fixture();
+    let mut out = [0u8; 16];
+    f.lookup(0, &mut out);
+    // the counter of the cell starts over after every step that did not find the store busy
+    unsafe { (*f.cell().data.get()).busy = BUSY_STEPS_MAX };
+    HOOK_MORE.with(|m| m.set(1));
+    f.pump();
+    assert_eq!(unsafe { (*f.cell().data.get()).busy }, 0);
+}

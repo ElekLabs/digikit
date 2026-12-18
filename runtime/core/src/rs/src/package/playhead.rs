@@ -3,7 +3,7 @@
 //! - `sharc` (Digitakt II, Digitone II): `DspLinkHost`. `publish` is a live write of window 3 word 3 through the DSP link (the track + 1 and the generation of the selection); `raw` is header word 2 of the last reply
 //!   record, read by `core/dsp-link`'s `dl_playhead`.
 //! - `peer` (Syntakt): `PeerHost`. `publish` hands the selection to `core/peer-audio` (`peer_audio_playhead_select`), `raw` is the answer word of the receiver's last frame (`peer_audio_playhead`);
-//!   the module keeps the selection and gives 0 while the receiver is not up. An image without the module has no source: both calls answer `Err(NoSource)`. `none` has no source either.
+//!   the module keeps the selection and answers 0 (no word) while the receiver is not up, 1 with the word when it is. An image without the module has no source: both calls answer `Err(NoSource)`. `none` has no source either.
 //!
 //! The functions at the bottom are what a page's SDK call reaches: `select(track)`, `clear()` and `position(track)`. Calling them from the UI task only. A refusal is logged as a `PLAYHEAD_REFUSED` error the first
 //! time of its cause, so a page that asks at every redraw says it once (`Playhead::first_refusal`).
@@ -18,7 +18,7 @@ use dkrt_abi::playhead::{Error, Host, Playhead, Position};
 
 // The other modules' playhead calls are rows of the resident table (`resident::links`): 0 when their module is not in the image.
 // `core/dsp-link`: `int dl_playhead(u32 *word)` stores header word 2 of the last reply record and returns 0, or returns -1 when the image has no record address.
-// `core/peer-audio`: `int peer_audio_playhead_select(u32 wire)` and `int peer_audio_playhead(u32 *word)`, both 0 (runtime/platform/peer-audio/src/main/playhead.h).
+// `core/peer-audio`: `int peer_audio_playhead_select(u32 wire)` and `int peer_audio_playhead(u32 *word)`, `peer_audio_playhead_select` returns 0, `peer_audio_playhead` 1 with the word, 0 without an answer, -1 when it cannot (runtime/platform/peer-audio/src/main/playhead.h).
 
 /// The Digitakt II and Digitone II: the DSP link.
 pub struct DspLinkHost;
@@ -29,7 +29,7 @@ impl Host for DspLinkHost {
         Ok(())
     }
 
-    fn raw(&mut self) -> Result<u32, Error> {
+    fn raw(&mut self) -> Result<Option<u32>, Error> {
         let at = links::dl_playhead();
         if at == 0 {
             return Err(Error::NoSource);
@@ -39,7 +39,7 @@ impl Host for DspLinkHost {
         if unsafe { f(&mut word) } < 0 {
             return Err(Error::NoSource);
         }
-        Ok(word)
+        Ok(Some(word))
     }
 }
 
@@ -59,17 +59,19 @@ impl Host for PeerHost {
         Ok(())
     }
 
-    fn raw(&mut self) -> Result<u32, Error> {
+    fn raw(&mut self) -> Result<Option<u32>, Error> {
         let at = links::peer_audio_playhead();
         if at == 0 {
             return Err(Error::NoSource);
         }
         let f: unsafe extern "C" fn(*mut u32) -> i32 = unsafe { core::mem::transmute(at) };
         let mut word = 0u32;
-        if unsafe { f(&mut word) } < 0 {
+        let status = unsafe { f(&mut word) };
+        if status < 0 {
             return Err(Error::NoSource);
         }
-        Ok(word)
+        // 1: the receiver answered; 0: it is not up, or has not applied the selection yet
+        Ok((status > 0).then_some(word))
     }
 }
 
@@ -81,7 +83,7 @@ impl Host for AbsentHost {
         Err(Error::NoSource)
     }
 
-    fn raw(&mut self) -> Result<u32, Error> {
+    fn raw(&mut self) -> Result<Option<u32>, Error> {
         Err(Error::NoSource)
     }
 }
@@ -112,7 +114,7 @@ impl Host for DeviceHost {
         }
     }
 
-    fn raw(&mut self) -> Result<u32, Error> {
+    fn raw(&mut self) -> Result<Option<u32>, Error> {
         match self {
             DeviceHost::Dsp(h) => h.raw(),
             DeviceHost::Peer(h) => h.raw(),

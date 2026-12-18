@@ -89,6 +89,8 @@ struct Fake {
     sent: Vec<u32>,
     fail: bool,
     absent: bool,
+    /// The link has no answer (`raw` is `None`).
+    down: bool,
 }
 impl Host for Fake {
     fn publish(&mut self, wire: u32) -> Result<(), Error> {
@@ -98,11 +100,11 @@ impl Host for Fake {
         self.sent.push(wire);
         Ok(())
     }
-    fn raw(&mut self) -> Result<u32, Error> {
+    fn raw(&mut self) -> Result<Option<u32>, Error> {
         if self.absent {
             return Err(Error::NoSource);
         }
-        Ok(self.word)
+        Ok((!self.down).then_some(self.word))
     }
 }
 
@@ -390,4 +392,63 @@ fn the_sharc_macro_names_the_layout_of_pack() {
         wire_number("PEER_PLAYHEAD_GENERATION_MASK"),
         (GENERATIONS - 1) << GENERATION_SHIFT
     );
+}
+
+#[test]
+fn a_link_with_no_answer_is_not_an_answer_of_generation_zero() {
+    let mut p = Playhead::new(Fake::default());
+    for t in 1..=3 {
+        p.select(t).unwrap();
+    }
+    // four selections wrap the generation to 0: the fourth waits for a word of generation 3
+    p.select(4).unwrap();
+    assert_eq!(p.selected(), Some(3));
+    // the link is down: no answer, and the selection still waits (word 0 of generation 0 would not reset the lag only by accident of the generation)
+    p.host.down = true;
+    assert_eq!(p.position(3), Ok(Position::SILENT));
+    assert_eq!(p.position(4), Ok(Position::SILENT));
+    assert_eq!(p.selected(), Some(3), "no answer lets nothing go out");
+    // the same word, now an answer of generation 3, lets it go
+    p.host.down = false;
+    p.host.word = stamped(0, 3);
+    assert_eq!(p.position(4), Ok(Position::SILENT));
+    assert_eq!(p.selected(), Some(4));
+}
+
+#[test]
+fn no_answer_leaves_the_lag_where_it_was_and_an_answer_of_the_generation_resets_it() {
+    let mut s = Selection::new();
+    s.select(1);
+    assert!(s.can_advance());
+    s.select(2);
+    s.select(3);
+    assert!(!s.can_advance());
+    s.observe(None);
+    assert!(!s.can_advance(), "no answer says nothing");
+    // generation 3 now; a word of generation 0 (an answer of an earlier selection) is no help either
+    s.observe(Some(0));
+    assert!(!s.can_advance());
+    s.observe(Some(stamped(0, 3)));
+    assert!(s.can_advance());
+}
+
+#[test]
+fn a_down_link_does_not_reset_the_lag_of_generation_zero() {
+    let mut s = Selection::new();
+    for t in 1..=3 {
+        s.select(t);
+    }
+    s.observe(Some(stamped(0, 3)));
+    s.select(4);
+    assert_eq!(s.generation(), 0);
+    s.select(5);
+    s.select(6);
+    assert!(!s.can_advance(), "three handed out since the link showed 3");
+    s.observe(None);
+    assert!(
+        !s.can_advance(),
+        "a link with no answer shows no generation"
+    );
+    s.observe(Some(0));
+    assert!(s.can_advance(), "a real answer of generation 0 does");
 }

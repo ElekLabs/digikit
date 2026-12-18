@@ -15,7 +15,7 @@ const STEPS_MAX: u32 = 128;
 const EIGHTH: [u16; 8] = [256, 279, 304, 332, 362, 395, 431, 470];
 
 /// The zoom and scroll of a sample view: which part of a sample of `frames` frames a plot of `width` columns shows, and which of the two markers (START, END) the zoom and the scroll
-/// follow. Owns the first visible frame, the zoom step and the active marker. The caller owns the value (28 bytes, all zero is a valid, empty one) and passes the sample length, the plot
+/// follow. Owns the first visible frame, the zoom step and the active marker. The caller owns the value (32 bytes, all zero is a valid, empty one) and passes the sample length, the plot
 /// width and the two markers (frames) at each call. Integer arithmetic only; it knows no service, device or parameter.
 ///
 /// The state starts with a header, `size` and `version` (each u16), that `new` writes (the C call `dk_sample_viewport_init`); every C call checks it, so a state that was never
@@ -64,12 +64,15 @@ impl SampleViewport {
         }
     }
 
-    /// Is the header of this state one this layout can use? A state of all zeros (never initialised) or of another size is `Uninitialised`; a newer version is `NewerVersion`.
+    /// Is the header of this state one this layout can use? The version is read first, since a newer layout has a size of its own: version 0 (a state of all zeros, never initialised) is
+    /// `Uninitialised`, a newer version is `NewerVersion`, and a state of this or an older version that is smaller than this layout is `Uninitialised` too.
     pub fn check(&self) -> Result<(), ViewportFault> {
-        if self.size != STATE_SIZE || self.version == 0 {
+        if self.version == 0 {
             Err(ViewportFault::Uninitialised)
         } else if self.version > STATE_VERSION {
             Err(ViewportFault::NewerVersion)
+        } else if self.size < STATE_SIZE {
+            Err(ViewportFault::Uninitialised)
         } else {
             Ok(())
         }
@@ -229,23 +232,29 @@ fn ratio_q8(z: u32) -> u32 {
     (EIGHTH[(z % 8) as usize] as u32) << (z / 8)
 }
 
-/// `value * n / d` without a 64-bit product: halves `value` and `d` while the remainder part would overflow. One copy: every caller reaches it by a call.
+/// `value * n / d`, rounded down, exact, without a 64-bit product (`d >= 1`; the result is taken modulo 2^32, which the callers keep it under). The whole quotient `q = value / d` and the
+/// remainder `r = value % d` are taken apart: `q * n` is one product, and `r * n / d` is built bit by bit of `n` from the top, doubling a quotient and a remainder that both stay below `d`
+/// (a doubling that would pass 2^32 is compared as `rem >= d - rem`). It is the algorithm of `dk_frame_window_scale` of `<dk/sample/frame_window.h>`, step for step: one rule, two
+/// spellings (the C header cannot call into this crate), and the tests of both compare it with the 64-bit product. One copy here: every caller reaches it by a call.
 #[inline(never)]
-fn fraction(mut value: u32, n: u32, mut d: u32) -> u32 {
-    if n == 0 {
-        return 0;
-    }
-    // black_box keeps the compiler from turning the test into a 32-bit overflow check, which this target expands to a long sequence.
-    let most = core::hint::black_box(u32::MAX / n);
-    loop {
-        let rest = value % d;
-        if rest <= most || d <= 1 {
-            // No overflow: `rest * n` fits by the loop's test and the sum is at most `value * n / d`, which the callers keep within a frame count (wrapping arithmetic keeps the overflow checks out of the one copy).
-            return (value / d).wrapping_mul(n).wrapping_add(rest.wrapping_mul(n) / d);
+fn fraction(value: u32, n: u32, d: u32) -> u32 {
+    let (q, r) = (value / d, value % d);
+    let (mut hi, mut rem) = (0u32, 0u32);
+    let mut bit = 32 - n.leading_zeros();
+    while bit > 0 {
+        bit -= 1;
+        // (hi, rem) = 2 * (hi, rem)
+        let carry = rem >= d - rem;
+        rem = if carry { rem - (d - rem) } else { rem + rem };
+        hi = hi.wrapping_shl(1).wrapping_add(carry as u32);
+        if (n >> bit) & 1 != 0 {
+            // (hi, rem) += r
+            let carry = r >= d - rem;
+            rem = if carry { r - (d - rem) } else { rem + r };
+            hi = hi.wrapping_add(carry as u32);
         }
-        value >>= 1;
-        d >>= 1;
     }
+    q.wrapping_mul(n).wrapping_add(hi)
 }
 
 #[cfg(test)]

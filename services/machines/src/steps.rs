@@ -20,7 +20,7 @@
 //!
 //! - the bound (`dk_machine_param_set_bound`): a module declares once that one row stays at least a gap below another. Two bytes of the row's limit hold it (the partner's row and
 //!   the gap in raw words, 0 for none), and the turn reads them where it already clamps: the partner's stored word, which the caller reads at the moment of the turn, moves the
-//!   limit of the row (a lower row's top, an upper row's bottom), and a word that already breaks the bound is never rewritten, so a turn only moves it towards the valid side;
+//!   limit of the row (a lower row's top, an upper row's bottom), and a word that already breaks the bound is never rewritten, so a turn only moves it towards the valid side. The bound holds knob turns only: a value set another way (a p-lock, an LFO, a CC, an old project) can cross it, and the module then plays nothing;
 //! - the turn scale (`dk_machine_page_set_turn_scale`): the page on the screen sets, while it draws, how many raw words one emitted step is worth for each of its eight encoders.
 //!   It scales what the filter emits, in the ratio of the scale to the row's own step (what its role emits for one step: 256 for a row that steps in whole units), so the stock feel
 //!   (dead zone, acceleration, lockout, the coarse turn) is the same at every scale and only the size changes. It is the state of that one page (16 bytes): every draw of the
@@ -144,7 +144,7 @@ impl Steps {
 
     /// The raw value of row `k` after a turn of `counts` (the coarse byte of the event) at `encoder` from `value`, in the row's range; `None` for a row out of the table. The filter
     /// runs as stock; what it emits is scaled to the page's turn scale of the row, and the result is clamped by the range and the bound: `partner` is the stored word of the bound's
-    /// other row (`None`: no bound, or the caller could not read it).
+    /// other row (`None`: no bound, or the caller could not read it). `None` also for an `encoder` outside the page's eight: nothing is stepped, so no turn escapes the scale or the bound (the one caller leaves such an event to the stock path before it asks).
     pub fn turn(
         &mut self,
         k: usize,

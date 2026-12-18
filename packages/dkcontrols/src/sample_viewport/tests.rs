@@ -258,3 +258,40 @@ fn a_marker_is_the_frame_of_the_whole_word() {
     // a long sample does not overflow
     assert_eq!(SampleViewport::frame_of_word(u32::MAX, WORD_FULL), u32::MAX);
 }
+
+#[test]
+fn the_header_is_read_version_first_so_a_newer_layout_of_another_size_is_newer_not_uninitialised() {
+    let mut vp = SampleViewport::new();
+    assert_eq!(vp.check(), Ok(()));
+    vp.version = STATE_VERSION + 1;
+    vp.size = STATE_SIZE + 8;
+    assert_eq!(vp.check(), Err(ViewportFault::NewerVersion));
+    vp.size = STATE_SIZE - 4;
+    assert_eq!(vp.check(), Err(ViewportFault::NewerVersion));
+    vp.version = 0;
+    assert_eq!(vp.check(), Err(ViewportFault::Uninitialised));
+    vp.version = STATE_VERSION;
+    vp.size = STATE_SIZE - 4;
+    assert_eq!(vp.check(), Err(ViewportFault::Uninitialised), "too small for this layout");
+}
+
+#[test]
+fn the_proportion_is_exact_against_the_64_bit_product() {
+    // the cases that matter: the whole word range over 2^25 frames, the zoom's offset, a plot wider than 256 columns
+    let mut seed = 0x1234_5678u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        seed
+    };
+    for _ in 0..20_000 {
+        let d = (next() >> (next() % 24)).max(1);
+        let value = if next() % 2 == 0 { next() % (d as u64 + 1) as u32 } else { d };
+        let n = next() >> (next() % 32);
+        let want = (value as u64 * n as u64 / d as u64) as u32;
+        if (value as u64 * n as u64 / d as u64) <= u32::MAX as u64 {
+            assert_eq!(fraction(value, n, d), want, "{value} * {n} / {d}");
+        }
+    }
+    assert_eq!(fraction(1 << 25, 0x7f00, 0x7f00), 1 << 25);
+    assert_eq!(fraction((1 << 25) - 1, 300, (1 << 25) - 1), 300);
+}

@@ -31,9 +31,12 @@ int32_t peer_audio_playhead_select(uint32_t wire)
 int32_t peer_audio_playhead(uint32_t *word)
 {
     uint32_t answer = 0;
-    if (peer_link_beating(BEAT_BOUND_BLOCKS) && !apply(peer_audio_mailbox))
+    int32_t answered = 0;
+    if (peer_link_beating(BEAT_BOUND_BLOCKS) && !apply(peer_audio_mailbox)) {
         answer = peer_audio_mailbox->playhead;
+        answered = 1;
+    }
     if (word)
         *word = answer;
-    return 0;
+    return answered;
 }

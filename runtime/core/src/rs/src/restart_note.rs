@@ -98,6 +98,11 @@ pub(crate) unsafe fn leave(reason: u32) -> i32 {
     settings::put(KEY, &note.encode())
 }
 
+/// Take the note back out of the RAM record: a restart that was refused after `leave` (idempotent: no note, no change).
+pub(crate) unsafe fn withdraw() -> i32 {
+    settings::remove(KEY)
+}
+
 /// The boot's step after the settings are loaded: settle a note a restart left. Logs `RESTART_SETTLED` (warn when the restart never came back, info otherwise) and removes the key. A boot
 /// that finds no note (a cold start, an older runtime's restart) logs nothing. A note that does not decode is removed with no event.
 pub(crate) unsafe fn settle<P: ResetStatus>(p: &P) {

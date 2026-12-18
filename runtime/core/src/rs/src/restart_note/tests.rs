@@ -91,6 +91,22 @@ fn key_present() -> bool {
 }
 
 #[test]
+fn a_withdrawn_note_leaves_no_trace_for_the_next_boot_and_withdrawing_again_changes_nothing() {
+    let _f = Fixture::new();
+    unsafe {
+        left_note_on_card();
+        assert_eq!(withdraw(), OK);
+        assert_eq!(withdraw(), OK, "no note: no change");
+        assert_eq!(rt::flush_if_dirty(), OK);
+        assert!(!key_present());
+        assert!(
+            boot_and_settle(Some(0x08)).is_none(),
+            "a power cycle after the refused restart logs nothing"
+        );
+    }
+}
+
+#[test]
 fn a_noted_restart_that_came_back_is_an_info_event_and_the_note_is_gone() {
     let _f = Fixture::new();
     unsafe {

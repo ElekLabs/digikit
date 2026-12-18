@@ -472,13 +472,9 @@ impl Tasking for RealPlatform {
     unsafe fn sem_post(&self, sem: *mut u32) {
         dkfw::rtos::sem_post(sem)
     }
-    #[cfg(not(test))]
     unsafe fn sleep_us(&self, us: u32) {
         dkfw::rtos::sleep_us(us)
     }
-    /// A host test has no firmware task to sleep: `restart::run` over this platform settles the card without waiting.
-    #[cfg(test)]
-    unsafe fn sleep_us(&self, _us: u32) {}
     unsafe fn task_create(
         &self,
         tcb: u32,
@@ -808,13 +804,8 @@ pub unsafe fn midi_send(len: u32, msg: *const u8, port: u32) {
 pub use dkrt_abi::mem::{cstr_eq, cstr_len, rd32, wr32};
 
 impl crate::restart_note::ResetStatus for RealPlatform {
-    #[cfg(not(test))]
     fn reset_status(&self) -> Option<u8> {
         // MCF5441x RCM.RSR (finding 36): the register sits in the peripheral window of every device
         Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
-    }
-    #[cfg(test)]
-    fn reset_status(&self) -> Option<u8> {
-        None
     }
 }

@@ -140,8 +140,9 @@ pub fn unpack(word: u32, generation: u32) -> Result<Position, Error> {
 pub trait Host {
     /// Tell the host which track's playhead the voices publish: the track + 1, 0 for none (`Selection::wire`). The same word again is harmless.
     fn publish(&mut self, wire: u32) -> Result<(), Error>;
-    /// The word the voices published in the last block.
-    fn raw(&mut self) -> Result<u32, Error>;
+    /// The word the voices published in the last block: `None` when the link has no answer (a receiver that is not up, or a selection it has not applied yet), which is not the word 0 of an
+    /// answer of generation 0 with no voice sounding.
+    fn raw(&mut self) -> Result<Option<u32>, Error>;
 }
 
 /// The one owner of the playhead of a device: the selected track and the audio host that carries it.
@@ -169,8 +170,8 @@ impl<H: Host> Playhead<H> {
     /// leaves the selection as it was; the same call again sends.
     fn advance(&mut self, track: u32) -> Result<bool, Error> {
         if !self.selection.can_advance() {
-            let word = self.host.raw()?;
-            self.selection.observe(word);
+            let answer = self.host.raw()?;
+            self.selection.observe(answer);
             if !self.selection.can_advance() {
                 return Ok(false);
             }
@@ -239,8 +240,11 @@ impl<H: Host> Playhead<H> {
                 Err(Error::NotSelected)
             };
         }
-        let word = self.host.raw()?;
-        self.selection.observe(word);
-        unpack(word, self.selection.generation())
+        let answer = self.host.raw()?;
+        self.selection.observe(answer);
+        match answer {
+            Some(word) => unpack(word, self.selection.generation()),
+            None => Ok(Position::SILENT),
+        }
     }
 }

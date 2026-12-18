@@ -16,7 +16,7 @@ use crate::extrema::Fold;
 use core::ffi::CStr;
 use dkrt_abi::store_reader::{Run, Sector, StoreReader, RUN_SECTORS};
 use dkrt_sdk::sample::{native_header, HEADER_BYTES};
-use dkrt_sdk::{E_BUSY, E_CHANGED, E_CONTRACT, E_FORMAT, E_NOT_FOUND, E_RANGE};
+use dkrt_sdk::{E_CHANGED, E_CONTRACT, E_FORMAT, E_NOT_FOUND, E_RANGE};
 
 const SECTOR: usize = 512;
 
@@ -36,7 +36,7 @@ pub(crate) struct Cut {
 
 /// Fold the next piece of the cut of the entry (`entry_frames` long) into `out` (one `[min, max]` for each column, zeroed by the caller before the first step) from frame `*cursor`
 /// on, and advance the cursor. `Ok(true)`: more to do; `Ok(false)`: the cut is complete. A store that is busy with a load or a read of the UI task is not a failure: the step ends
-/// at once with `Ok(true)` and the next one tries again. A failed step leaves `out` part counted: the job ends with the error and nothing of `out` is used.
+/// at once with `Err(E_BUSY)`; the job's owner (`peakwin`) tries again, a bounded number of times in a row. A failed step leaves `out` part counted: the job ends with the error and nothing of `out` is used.
 pub(crate) fn step(
     reader: &StoreReader,
     path: &CStr,
@@ -46,10 +46,7 @@ pub(crate) fn step(
     cursor: &mut u32,
     run: &mut Run,
 ) -> Result<bool, i32> {
-    match counted(reader, path, entry_frames, cut, out, cursor, run) {
-        Err(E_BUSY) => Ok(true),
-        other => other,
-    }
+    counted(reader, path, entry_frames, cut, out, cursor, run)
 }
 
 fn counted(

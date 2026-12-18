@@ -7,7 +7,7 @@ use super::{generation_of, GENERATIONS, TRACKS};
 /// A new selection takes the next generation. The link holds one word, made a few blocks ago at most, and that word carries the generation of the selection it was made for; a new
 /// generation is safe only while it differs from every generation that may be on the link, that is, the last one seen there and every one handed out since (`lag` of them). With four
 /// generations the owner hands out three without a word of the current one coming back (`can_advance`); the fourth waits. Generation 0 and the empty selection are the state of a link that
-/// was never asked, and a link that answers nothing shows word 0.
+/// was never asked. A link that answers nothing is `None` in `observe`, which is not an answer of generation 0 (word 0).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Selection {
     track: Option<u32>,
@@ -55,9 +55,9 @@ impl Selection {
         self.lag < GENERATIONS - 1
     }
 
-    /// A word read from the link: one of the current generation says the link has seen this selection, so every earlier word is gone.
-    pub fn observe(&mut self, word: u32) {
-        if generation_of(word) == self.generation {
+    /// What the link answered: a word of the current generation says the link has seen this selection, so every earlier word is gone. `None` (no answer) says nothing.
+    pub fn observe(&mut self, answer: Option<u32>) {
+        if answer.is_some_and(|word| generation_of(word) == self.generation) {
             self.lag = 0;
         }
     }

@@ -19,6 +19,19 @@ impl ViewportFault {
     pub const fn status(self) -> i32 {
         -(self as i32)
     }
+
+    /// The fault a status stands for (the inverse of `status`); `None` for 0 and for a positive or unknown status.
+    pub const fn of_status(status: i32) -> Option<ViewportFault> {
+        if status == ViewportFault::Null.status() {
+            Some(ViewportFault::Null)
+        } else if status == ViewportFault::Uninitialised.status() {
+            Some(ViewportFault::Uninitialised)
+        } else if status == ViewportFault::NewerVersion.status() {
+            Some(ViewportFault::NewerVersion)
+        } else {
+            None
+        }
+    }
 }
 
 /// Which causes have been said: a page that asks at every draw says each cause once (the playhead's rule, `Playhead::first_refusal`).
