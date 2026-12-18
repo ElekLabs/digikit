@@ -12,6 +12,13 @@ export const PLOT = { x: 17, y: 18, w: 95, h: 31 } as const;
 /** A sample of this many seconds (mono, 44.1 kHz, one tone) so a note lasts long enough to see the line move. */
 export const NOTE_SECONDS = 3;
 
+/**
+ * How far the first note's line must have moved before the second note is played. The line sits near the left edge for a moment after a trig (measured on the DT2: the first reading
+ * is column 0 and the next accepted one was column 3), and the newer note's line must then show left of it by more than 2 columns: from column 3 that is column 0 alone, a position the
+ * newer line holds only for the first frames. From this far on, the newer note's line is left of it for most of the note.
+ */
+const LATER_BY = 20;
+
 /** A WAV of `seconds` of a 440 Hz tone. */
 export function toneWav(seconds: number): Uint8Array {
   const frames = Math.round(44100 * seconds);
@@ -116,10 +123,10 @@ async function observePlayhead(
   const x1 = changedColumns(first, quiet)[0]!;
   fs.mkdirSync(frames, { recursive: true });
   fs.writeFileSync(path.join(frames, `${name}-first.png`), await session.framePng());
-  const later = await pollEmulated(session, read, (s) => (changedColumns(s, quiet)[0] ?? -1) > x1 + 2, {
+  const later = await pollEmulated(session, read, (s) => (changedColumns(s, quiet)[0] ?? -1) > x1 + LATER_BY, {
     emulatedMs: 3000,
     intervalMs: 100,
-    message: () => `the playhead line moves later than column ${x1}`,
+    message: () => `the playhead line moves ${LATER_BY} columns later than column ${x1}`,
   });
   fs.mkdirSync(frames, { recursive: true });
   fs.writeFileSync(path.join(frames, `${name}.png`), await session.framePng());
