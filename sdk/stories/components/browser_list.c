@@ -85,12 +85,12 @@ static void browser_list_scrolling(const dk_canvas *c)
         {"A:002", "A VERY LONG PRESET NAME INDEED", "SNRE", 0, 0},
         {"A:003", "ANOTHER", "HAT", 0, 0}};
     dk_browser_list_style style = dk_browser_list_style_stock();
-    dk_scroll_text state;
+    dk_scroll_text state = dk_scroll_text_make();
     dk_browser_view view = {items, 3, 1, 0, &state};
     dk_sub_canvas list = dk_layout_inset(c, 2, 8, 0, 0);
     style.block = dk_selection_block_style_scrolling();
-    dk_scroll_text_reset(&state);
-    dk_browser_list_advance(&list.canvas, &view, &state, 3000, &style);
+    dk_scroll_text_wind(&state, 3000);
+    dk_browser_list_advance(&list.canvas, &view, &state, &style);
     screen_with(c, &view, &style);
 }
 

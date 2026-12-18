@@ -1,5 +1,7 @@
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
+};
 use crate::EventFlags;
 
 const DOWN: u8 = EventFlags::DOWN;
@@ -79,7 +81,7 @@ fn yes_trims_and_calls_done_only_for_text_unless_empty_is_allowed() {
 #[test]
 fn no_cancels_on_a_tap() {
     let mut f = TextField::<8>::new(b"AB", false);
-    assert_eq!(f.handle(&key(Control::No, DOWN), 0), TextAction::Unhandled);
+    assert_eq!(f.handle(&key(Control::No, DOWN), 0), TextAction::Ignored);
     assert_eq!(f.handle(&key(Control::No, TAP), 0), TextAction::Cancelled);
 }
 
@@ -131,5 +133,18 @@ fn func_down_opens_the_picker() {
 fn the_chords_are_the_events_it_acts_on() {
     assert_chords(TextField::<8>::CHORDS, ROLES, |e| {
         TextField::<8>::new(b"AB", false).handle(e, 7) != TextAction::Unhandled
+    });
+}
+
+#[test]
+fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
+    assert_releases_have_their_press(TextField::<8>::CHORDS, ROLES, |e| {
+        TextField::<8>::new(b"AB", false).handle(e, 7) != TextAction::Unhandled
+    });
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+        !matches!(
+            TextField::<8>::new(b"AB", false).handle(e, 7),
+            TextAction::Unhandled | TextAction::Ignored
+        )
     });
 }

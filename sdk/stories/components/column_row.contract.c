@@ -14,8 +14,7 @@ static void column_row_contract(const dk_canvas *c)
         const dk_column_row_view view = {0, 2, spec, cell};
         dk_sub_canvas row =
             dk_canvas_sub(c, 0, i * DK_LIST_COMPACT_PITCH, DK_PANEL_RIGHT_W, DK_LIST_COMPACT_BAR_H);
-        dk_scroll_text s;
-        dk_scroll_text_reset(&s);
+        dk_scroll_text s = dk_scroll_text_make();
         dk_column_row_draw(&row.canvas, &view, &s, i, 0);
     }
 }
