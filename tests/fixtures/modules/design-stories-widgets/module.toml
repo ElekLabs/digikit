@@ -7,12 +7,14 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "Tool fixture: a SETTINGS row STORIES opens a full-screen view that draws each contract story of the widgets section of sdk/stories on the real dk_canvas, at the place of the machine page canvas; UP/DOWN/LEFT/RIGHT step through the stories, NO closes. The device test compares the screen with the host goldens"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = ["core/ui"]
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # C, built by `patchkit build`. The sources are the contract story files of the section (`sdk/stories/widgets/<component>.contract.c`, the only stories the viewer shows), its `contracts.c` and the runner: one source, no copy; the viewer source is shared by all sections. tools/nx/check-stories.mjs keeps this list equal to those files.
 [[object]]

@@ -10,6 +10,7 @@
         "files": [
           "widgets.device.test.ts"
         ],
+        "devices": ["dt2", "dn2", "st"],
         "modules": [
           "test/design-stories-widgets"
         ],

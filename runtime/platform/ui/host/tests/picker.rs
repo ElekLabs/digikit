@@ -44,11 +44,19 @@ extern "C" {
     fn cf_last_fill() -> *const c_char;
     fn cf_panel_entry() -> c_int;
 
+    fn dk_chooser_browse(slot: c_int);
     fn dk_text_trunc(out: *mut c_char, name: *const c_char, max: u32);
     fn dk_text_size(out: *mut c_char, bytes: u32);
     fn dk_text_secs(out: *mut c_char, frames: u32, rate: u32);
     fn dk_path_join(out: *mut c_char, cap: u32, dir: *const c_char, leaf: *const c_char) -> u32;
     fn dk_path_parent(dir: *mut c_char) -> c_int;
+    fn dk_chooser_split(
+        path: *const c_char,
+        dir: *mut c_char,
+        dir_cap: u32,
+        leaf: *mut c_char,
+        leaf_cap: u32,
+    ) -> c_int;
     fn dk_sample_pool_err_tail(out: *mut c_char, code: c_int);
     fn dk_sample_pool_err_info(out: *mut c_char, code: c_int);
     fn dk_sample_pool_row_text(
@@ -127,6 +135,16 @@ fn browse(entries: &[(&str, bool, u32)]) {
 /// YES on slot `slot`: the browser opens for it and lists `entries` to the end.
 fn browse_slot(slot: usize, entries: &[(&str, bool, u32)]) {
     press_yes(slot);
+    for (p, d, s) in entries {
+        add(p, *d, *s);
+    }
+    unsafe { pf_finish() };
+}
+
+/// RIGHT on slot `slot` and REPLACE (the first panel row): the browser opens for it and lists `entries` to the end.
+fn replace_slot(slot: usize, entries: &[(&str, bool, u32)]) {
+    press_right(slot);
+    choose_panel_row(0);
     for (p, d, s) in entries {
         add(p, *d, *s);
     }
@@ -459,8 +477,8 @@ fn each_slot_takes_its_own_file_and_a_filled_slot_is_replaced() {
         (entry(0).as_str(), entry(1).as_str()),
         ("00 A QUEUED", "01>B QUEUED")
     );
-    // YES on the filled slot 0 opens the browser again; the file replaces A
-    browse_slot(0, &[("A", false, 1024), ("B", false, 1024)]);
+    // REPLACE on the filled slot 0 opens the browser again; the file replaces A
+    replace_slot(0, &[("A", false, 1024), ("B", false, 1024)]);
     assert_eq!(depth(), 2);
     press_yes(2);
     assert_eq!(
@@ -500,7 +518,7 @@ fn a_folder_has_no_side_panel_and_a_file_has_add_and_info() {
     assert_eq!((depth(), unsafe { pf_picks() }), (0, 1));
 
     unsafe { pf_open_pool(0, 1) };
-    browse(&[("D", true, 0), ("S1", false, 4096)]);
+    browse_slot(1, &[("D", true, 0), ("S1", false, 4096)]);
     press_right(2);
     choose_panel_row(1);
     assert_eq!(title(), "INFO");
@@ -547,7 +565,7 @@ fn a_refusal_closes_the_flow_shows_the_text_on_the_page_and_picks_nothing() {
         pf_open_pool(0, 1);
         pf_set_result(E_SEL_PATH);
     }
-    browse(&[("NEW", false, 1024)]);
+    replace_slot(0, &[("NEW", false, 1024)]);
     press_yes(1);
     assert_eq!(unsafe { pf_sets() }, 1);
     assert_eq!(depth(), 0, "back on the page");
@@ -575,15 +593,9 @@ fn a_device_without_a_pool_says_so_on_the_page() {
 }
 
 #[test]
-fn yes_on_a_slot_opens_the_browser_empty_or_filled_and_picks_nothing_yet() {
-    let _g = session();
-    unsafe {
-        pf_reset();
-        track(3, READY, "A", 100, 48000, 1);
-        pf_init(1);
-        pf_open_pool(0, 1);
-    }
-    press_yes(7); // empty
+fn yes_on_an_empty_slot_opens_the_browser_and_picks_nothing_yet() {
+    let _g = start();
+    press_yes(7);
     assert_eq!(
         (unsafe { pf_picks() }, depth(), title().as_str()),
         (0, 2, "SAMPLES")
@@ -591,10 +603,329 @@ fn yes_on_a_slot_opens_the_browser_empty_or_filled_and_picks_nothing_yet() {
     assert_eq!(rows()[0], "..  /");
     press_no(); // back to the slot list
     assert_eq!(depth(), 1);
-    press_yes(3); // filled: replace
-    assert_eq!((unsafe { pf_picks() }, depth()), (0, 2));
     assert_eq!(unsafe { pf_sets() }, 0);
     assert!(toasts().is_empty());
+}
+
+/// A pool with a slot in each state, the list open.
+fn pool_of_states() -> std::sync::MutexGuard<'static, ()> {
+    let g = session();
+    unsafe {
+        pf_reset();
+        track(1, READY, "DRUMS/KICKS/K1.WAV", 100, 48000, 1);
+        track(2, QUEUED, "Q.WAV", 0, 0, 0);
+        track(3, LOADING, "L.WAV", 0, 0, 0);
+        track(4, E_NOT_FOUND, "GONE/G.WAV", 0, 0, 0);
+        track(5, E_FORMAT, "B.WAV", 0, 0, 0);
+        track(6, E_TOO_BIG, "BIG.WAV", 0, 0, 0);
+        track(7, E_LOST, "LOST.WAV", 0, 0, 0);
+        track(8, E_READ, "R.WAV", 0, 0, 0);
+        pf_init(1);
+        pf_open_pool(0, 1);
+    }
+    g
+}
+
+#[test]
+fn yes_on_a_slot_that_holds_or_loads_a_sample_selects_it_and_loads_nothing() {
+    for slot in [1usize, 2, 3] {
+        let _g = pool_of_states();
+        press_yes(slot);
+        assert_eq!(
+            depth(),
+            0,
+            "the whole flow closed in one step (slot {slot})"
+        );
+        assert_eq!(
+            (unsafe { pf_picks() }, unsafe { pf_last_pick() }),
+            (1, slot as i32)
+        );
+        assert_eq!(unsafe { pf_sets() }, 0, "no load");
+        assert_eq!(unsafe { pf_clears() }, 0);
+        assert!(toasts().is_empty());
+    }
+}
+
+#[test]
+fn yes_on_a_slot_with_an_error_or_no_sample_opens_the_browser() {
+    for slot in [0usize, 4, 5, 6, 7, 8] {
+        let _g = pool_of_states();
+        press_yes(slot);
+        assert_eq!(depth(), 2, "slot {slot} has nothing to select");
+        assert_eq!((unsafe { pf_picks() }, unsafe { pf_sets() }), (0, 0));
+    }
+}
+
+#[test]
+fn a_selected_slot_that_is_still_loading_is_watched_to_its_end() {
+    // it fails: one message, and the list is not kept open by it
+    let _g = pool_of_states();
+    press_yes(3);
+    assert_eq!(depth(), 0);
+    unsafe { pf_status(3, E_FORMAT) };
+    advance_ms(250);
+    assert_message("LOAD FAILED", "NEEDS PCM16 48K WAV");
+    advance_ms(1000);
+    assert!(dialog().is_none(), "one message");
+    assert!(tick_periods().is_empty());
+    // it becomes ready: no message
+    unsafe { pf_open_pool(0, 1) };
+    press_yes(2);
+    unsafe { pf_status(2, READY) };
+    advance_ms(1000);
+    assert!(dialog().is_none());
+    assert!(tick_periods().is_empty());
+}
+
+#[test]
+fn browse_does_nothing_when_no_list_is_open() {
+    let _g = start();
+    press_no();
+    assert_eq!(depth(), 0);
+    unsafe { dk_chooser_browse(0) };
+    assert_eq!(depth(), 0);
+}
+
+#[test]
+fn selecting_without_a_pick_callback_still_closes_the_flow() {
+    let _g = session();
+    unsafe {
+        pf_reset();
+        track(1, READY, "A", 100, 48000, 1);
+        pf_init(1);
+        pf_open_pool(0, 0);
+    }
+    press_yes(1);
+    assert_eq!((depth(), unsafe { pf_picks() }), (0, 0));
+}
+
+#[test]
+fn selecting_writes_no_setting() {
+    let _g = session();
+    unsafe {
+        pf_reset();
+        assert_eq!(pf_init_stored(), 0);
+        pf_open_pool(0, 1);
+    }
+    browse_slot(5, &[("A", false, 1024)]);
+    press_yes(1);
+    unsafe { pf_put_result(-67) }; // a put would now fail and show a toast
+    unsafe { pf_open_pool(5, 1) };
+    press_yes(5);
+    assert_eq!((depth(), unsafe { pf_last_pick() }), (0, 5));
+    assert_eq!(stored("pool.5").as_deref(), Some("A"));
+    assert_eq!((unsafe { pf_removes() }, toasts().len()), (0, 0));
+}
+
+#[test]
+fn right_on_a_slot_in_use_gives_replace_clear_info_and_on_an_empty_slot_clear_info() {
+    for slot in [1usize, 2, 3, 4, 5, 6, 7, 8] {
+        let _g = pool_of_states();
+        press_right(slot);
+        assert_eq!(render(), vec!["REPLACE", "CLEAR", "INFO"], "slot {slot}");
+    }
+    let _g = pool_of_states();
+    press_right(0);
+    assert_eq!(render(), vec!["CLEAR", "INFO"]);
+}
+
+#[test]
+fn replace_opens_the_browser_for_that_slot_and_a_file_replaces_it() {
+    let _g = pool_of_states();
+    replace_slot(1, &[("K2.WAV", false, 2048)]);
+    assert_eq!(title(), "SAMPLES");
+    press_yes(1);
+    assert_eq!(
+        (unsafe { pf_last_index() }, last_path().as_str()),
+        (1, "DRUMS/KICKS/K2.WAV")
+    );
+    assert_eq!((depth(), unsafe { pf_last_pick() }), (0, 1));
+}
+
+#[test]
+fn the_browser_of_a_slot_with_a_file_opens_in_its_folder_on_that_file() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    assert_eq!(list_dir(), "DRUMS/KICKS");
+    // nothing but the first row to move to until the listing ends
+    assert_eq!(rows(), vec!["..  /DRUMS/KICKS"]);
+    add("A.WAV", false, 10);
+    add("SUB", true, 0);
+    add("K1.WAV", false, 2048);
+    add("Z.WAV", false, 30);
+    unsafe { pf_partial() };
+    assert_eq!(cursor(), 0, "the listing is not complete yet");
+    unsafe { pf_finish() };
+    // the folder first, then A.WAV, K1.WAV, Z.WAV after the ".." row
+    assert_eq!(rows()[3].trim_start().split(' ').next(), Some("K1.WAV"));
+    assert_eq!(cursor(), 3);
+}
+
+#[test]
+fn an_error_slot_browses_to_its_file_too() {
+    let _g = pool_of_states();
+    press_yes(5);
+    assert_eq!(list_dir(), "");
+    add("A.WAV", false, 10);
+    add("B.WAV", false, 10);
+    unsafe { pf_finish() };
+    assert_eq!(cursor(), 2, "B.WAV");
+}
+
+#[test]
+fn a_file_that_is_not_in_the_listing_leaves_the_cursor_on_the_first_row() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    add("A.WAV", false, 10);
+    add("Z.WAV", false, 10);
+    unsafe { pf_finish() };
+    assert_eq!(cursor(), 0);
+}
+
+#[test]
+fn the_cursor_goes_to_the_name_and_a_folder_of_that_name_is_not_the_file() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    add("K1.WAV", true, 0);
+    add("Z.WAV", false, 10);
+    add("K1.WAV.BAK", false, 10);
+    unsafe { pf_finish() };
+    assert_eq!(cursor(), 0, "only a file of that exact name counts");
+}
+
+#[test]
+fn a_folder_that_is_gone_goes_up_to_the_nearest_one_that_lists() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    assert_eq!(list_dir(), "DRUMS/KICKS");
+    unsafe { pf_fail(E_NOT_FOUND) };
+    assert_eq!(list_dir(), "DRUMS", "one folder up");
+    unsafe { pf_fail(E_NOT_FOUND) };
+    assert_eq!(list_dir(), "", "the root");
+    add("X.WAV", false, 10);
+    unsafe { pf_finish() };
+    assert_eq!((depth(), cursor()), (2, 0));
+    assert_eq!(rows()[0], "..  /");
+}
+
+#[test]
+fn a_folder_that_exists_and_lists_empty_is_not_left() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    unsafe { pf_finish() }; // DRUMS/KICKS exists and holds nothing
+    assert_eq!(list_dir(), "DRUMS/KICKS");
+    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "NO SAMPLES HERE"]);
+}
+
+#[test]
+fn the_dotdot_row_while_the_start_listing_runs_ends_the_search_for_the_file() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    press_yes(0); // ".." while the first listing runs: up to DRUMS
+    assert_eq!(list_dir(), "DRUMS");
+    add("K1.WAV", false, 10); // a file of the same name in the parent folder
+    unsafe { pf_finish() };
+    assert_eq!(
+        cursor(),
+        0,
+        "the cursor does not go to a file of the same name"
+    );
+}
+
+#[test]
+fn at_the_root_a_gone_folder_shows_the_list_error() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    unsafe { pf_fail(E_NOT_FOUND) };
+    unsafe { pf_fail(E_NOT_FOUND) };
+    unsafe { pf_fail(E_NOT_FOUND) };
+    assert_eq!(list_dir(), "");
+    assert_eq!(rows(), vec!["..  /", "LIST ERROR -1"]);
+}
+
+#[test]
+fn another_listing_error_is_shown_and_does_not_go_up() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    unsafe { pf_fail(E_READ) };
+    assert_eq!(list_dir(), "DRUMS/KICKS");
+    assert_eq!(rows(), vec!["..  /DRUMS/KICKS", "LIST ERROR -3"]);
+}
+
+#[test]
+fn a_listing_that_fails_to_start_goes_up_to_the_root() {
+    let _g = pool_of_states();
+    unsafe { pf_list_result(E_NOT_FOUND) };
+    press_right(1);
+    choose_panel_row(0);
+    assert_eq!(list_dir(), "");
+    assert_eq!(rows(), vec!["..  /", "LIST ERROR -1"]);
+}
+
+#[test]
+fn no_goes_up_from_the_start_folder_to_the_root_and_out() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    add("K1.WAV", false, 10);
+    unsafe { pf_finish() };
+    press_no();
+    assert_eq!((depth(), list_dir().as_str()), (2, "DRUMS"));
+    press_no();
+    assert_eq!((depth(), list_dir().as_str()), (2, ""));
+    press_no();
+    assert_eq!((depth(), title().as_str()), (1, "SAMPLES"));
+}
+
+#[test]
+fn no_while_the_start_listing_runs_goes_up_and_the_cursor_is_not_placed() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    press_no();
+    assert_eq!(list_dir(), "DRUMS");
+    add("KICKS", true, 0);
+    add("A", true, 0);
+    unsafe { pf_finish() };
+    assert_eq!(rows()[1..], ["> A", "> KICKS"]);
+    assert_eq!(cursor(), 0, "the file name is not looked for any more");
+}
+
+#[test]
+fn a_file_past_the_row_limit_leaves_the_cursor_on_the_first_row() {
+    let _g = pool_of_states();
+    press_right(1);
+    choose_panel_row(0);
+    for i in 0..130 {
+        add(&format!("A{i:03}.WAV"), false, 10);
+    }
+    add("K1.WAV", false, 10); // sorts after the 128 kept
+    unsafe { pf_finish() };
+    assert_eq!(cursor(), 0);
+    assert!(rows().last().unwrap().ends_with("MORE"));
+}
+
+#[test]
+fn an_empty_slot_opens_where_the_browser_was_last() {
+    let _g = pool_of_states();
+    press_yes(9);
+    add("D", true, 0);
+    unsafe { pf_finish() };
+    press_yes(1);
+    add("S.WAV", false, 10);
+    unsafe { pf_finish() };
+    press_yes(1); // loads into slot 9; the flow closes in D
+    unsafe { pf_open_pool(0, 1) };
+    press_yes(10);
+    assert_eq!(list_dir(), "D");
 }
 
 #[test]
@@ -667,7 +998,7 @@ fn finishing_the_flow_stops_the_timer() {
     unsafe { pf_status(0, LOADING) };
     unsafe { pf_open_pool(0, 1) };
     assert_eq!(tick_periods(), vec![250]);
-    browse(&[("A", false, 1024)]);
+    replace_slot(0, &[("A", false, 1024)]);
     press_yes(1);
     assert_eq!(depth(), 0);
     // the list's timer is gone; the one that watches the pick (below) runs until its load ends
@@ -680,7 +1011,7 @@ fn finishing_the_flow_stops_the_timer() {
 fn leaving_the_pool_list_stops_the_timer() {
     let _g = start();
     unsafe { pf_status(0, LOADING) };
-    browse(&[]);
+    browse_slot(1, &[]);
     press_no();
     press_no(); // browser, then the pool list
     assert_eq!(depth(), 0);
@@ -714,8 +1045,8 @@ fn clear_removes_the_entry_with_one_press_and_leaves_a_hole() {
         pf_open_pool(0, 1);
     }
     press_right(2);
-    assert_eq!(render(), vec!["CLEAR", "INFO"]);
-    choose_panel_row(0);
+    assert_eq!(render(), vec!["REPLACE", "CLEAR", "INFO"]);
+    choose_panel_row(1);
     assert_eq!(unsafe { pf_clears() }, 1);
     assert_eq!(entry(2), "02 -");
     assert_eq!(entry(3), "03 B M 0.0s", "the next entry keeps its index");
@@ -746,7 +1077,7 @@ fn a_loaded_entry_is_kept_in_the_settings_and_a_cleared_one_is_removed() {
     assert_eq!(stored("pool.0"), None);
     unsafe { pf_open_pool(5, 1) };
     press_right(5);
-    choose_panel_row(0);
+    choose_panel_row(1);
     assert_eq!(stored("pool.5"), None);
     assert_eq!(unsafe { pf_removes() }, 1);
 }
@@ -785,7 +1116,7 @@ fn a_full_record_shows_one_toast_per_streak() {
     browse(&[("A", false, 1024)]);
     press_yes(1);
     unsafe { pf_open_pool(0, 1) };
-    browse(&[("B", false, 1024)]);
+    browse_slot(1, &[("B", false, 1024)]);
     press_yes(1);
     assert_eq!(toasts(), vec!["SETTINGS FULL"]);
 }
@@ -837,7 +1168,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
         pf_open_pool(0, 1);
     }
     press_right(2);
-    choose_panel_row(1);
+    choose_panel_row(2);
     assert_eq!(title(), "INFO");
     assert_eq!(
         render(),
@@ -854,7 +1185,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
     );
     press_no();
     press_right(3);
-    choose_panel_row(1);
+    choose_panel_row(2);
     assert_eq!(
         render(),
         vec![
@@ -868,7 +1199,7 @@ fn entry_info_page_shows_index_name_path_format_and_state() {
     );
     press_no();
     press_right(4);
-    choose_panel_row(1);
+    choose_panel_row(2);
     assert_eq!(render().last().unwrap(), "STATE LOADING");
     press_no();
     press_right(9);
@@ -1252,8 +1583,43 @@ fn two_failed_picks_show_two_messages_and_a_clear_ends_the_watch() {
     pick(3, 5_000_000);
     unsafe { pf_open_pool(0, 1) };
     press_right(3);
-    choose_panel_row(0);
+    choose_panel_row(1);
     advance_ms(250);
     assert!(dialog().is_none());
     assert!(tick_periods().is_empty());
+}
+
+fn split(path: &str, dir_cap: u32, leaf_cap: u32) -> Option<(String, String)> {
+    let (mut d, mut l) = ([0 as c_char; 64], [0 as c_char; 64]);
+    let ok = unsafe {
+        dk_chooser_split(
+            c(path).as_ptr(),
+            d.as_mut_ptr(),
+            dir_cap,
+            l.as_mut_ptr(),
+            leaf_cap,
+        )
+    };
+    let s = |b: &[c_char; 64]| {
+        unsafe { CStr::from_ptr(b.as_ptr()) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    (ok == 1).then(|| (s(&d), s(&l)))
+}
+
+#[test]
+fn a_path_splits_into_its_folder_and_its_file() {
+    let pair = |a: &str, b: &str| Some((a.to_string(), b.to_string()));
+    assert_eq!(split("A/B/K.WAV", 64, 64), pair("A/B", "K.WAV"));
+    assert_eq!(split("K.WAV", 64, 64), pair("", "K.WAV"));
+    assert_eq!(split("A/", 64, 64), pair("A", ""));
+    assert_eq!(split("", 64, 64), None);
+    assert_eq!(split("ABCD/K.WAV", 4, 64), None, "the folder needs 5 bytes");
+    assert_eq!(split("ABCD/K.WAV", 5, 64), pair("ABCD", "K.WAV"));
+    assert_eq!(
+        split("A/K.WAV", 64, 5),
+        pair("A", ""),
+        "a name that does not fit is no name"
+    );
 }

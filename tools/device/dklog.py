@@ -154,7 +154,7 @@ def crumb_text(w: int) -> str:
     return f"{c['stage']} voice={c['voice']} type={c['type']}"
 
 
-# kind -> (name, argument names): `KINDS` and `GUARD_KINDS` come from sdk/sdk.toml (`dklog_kinds.py`). The argument words are as
+# kind -> (name, argument names): `KINDS` and `GUARD_KINDS` come from sdk/proto/dk/log (`dklog_kinds.py`). The argument words are as
 # `runtime/core/src/rs/src` writes them; docs/findings/46-digikit-debug.md.
 K = {name: kid for kid, (name, _) in KINDS.items()}
 CARD_STATES = {
