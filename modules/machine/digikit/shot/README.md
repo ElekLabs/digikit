@@ -37,8 +37,8 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   change that flips the direction does so at the current cursor. FWD reads from the cursor to END (a later START has no effect); REV reads
   down to START. An END moved behind the cursor (or START above it in REV) ends the voice in that block with the end ramp.
   REV.L and FWD.L loop the region [START, END) in the direction of play: the cursor starts at END - 1 (REV.L) or START (FWD.L) and wraps by the
-  region length at the other end, so the loop is seamless. A looping voice never ends by itself (the AMP envelope shapes it; a new trigger
-  restarts it). A region of fewer than 2 frames does not loop and plays nothing. In a loop mode a cursor outside the region (START or END moved)
+  region length at the other end, so the loop is seamless. A looping voice never ends by itself (a new trigger restarts it). Loop play modes behave like the stock Digitakt II: the voice keeps looping silently under a released AMP
+  envelope, and the playhead line keeps moving. (An optimisation that ends the silent voice is parked on the branch `parked/loop-end-amp-fade`.) A region of fewer than 2 frames does not loop and plays nothing. In a loop mode a cursor outside the region (START or END moved)
   goes to START (FWD.L) or END - 1 (REV.L). A rate above the region length in frames per sample ends the voice (one wrap per frame).
 - Peer devices (the Syntakt): the peer voice plays mono: the sample store of the peer folds a stereo sample to (L + R) / 2 when it copies it, and the voice plays that one plane, centred. All parameters work as on the other devices.
 - Stereo (SHARC devices): a stereo sample gives distinct L and R through machine contract 1.2 (`out_r`). A mono sample plays centred (`base_r = base_l`). On the
