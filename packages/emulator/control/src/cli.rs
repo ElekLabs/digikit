@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use digi_coupled::{AudioMode, AudioOptions};
 use digi_engine::LaunchAudio;
 
-pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero --cf-snapshot FILE] [--dsp link]";
+pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero [--cf-snapshot FILE]] [--dsp link]";
 
 #[derive(Clone, Debug, Default)]
 pub struct StartupArgs {
@@ -197,9 +197,9 @@ pub fn parse_values(
                     .into(),
             );
         }
-        Some(LaunchAudio::zero(
-            snapshot.take().ok_or("--dsp zero requires --cf-snapshot")?,
-        ))
+        // the snapshot is the ready state of a stock load; a device without a SHARC (a peer CPU) boots every image cold and has none,
+        // so the device (not known here) refuses a missing one when the load needs it (`CoupledRuntime::attach`)
+        Some(LaunchAudio::zero(snapshot.take().unwrap_or_default()))
     } else if coupled {
         if syx.is_none() && (!automatic || audio_profile_syx.is_none()) {
             return Err(
@@ -324,7 +324,11 @@ mod tests {
         let audio = a.audio.unwrap();
         assert_eq!(audio.dsp, DspMode::Zero);
         assert_eq!(audio.snapshot, PathBuf::from("s.snap"));
-        assert!(parse(&["--dsp", "zero"]).is_err());
+        // the snapshot is required of a device with a SHARC when the load restores it (coupled `attach`), not here: the profile is not known
+        assert_eq!(
+            parse(&["--dsp", "zero"]).unwrap().audio.unwrap().dsp,
+            DspMode::Zero
+        );
         assert!(parse(&["--dsp", "zero", "--cf-snapshot", "s", "--dsp-image", "i"]).is_err());
         assert!(parse(&["--dsp", "other"]).is_err());
         assert!(parse(&["--dsp", "sharc"]).unwrap().audio.is_none());
