@@ -1,5 +1,6 @@
 [handle]
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event"]
+# `types` also names structs passed by pointer (`dk_input_event`, `dk_page_state`, `dk_canvas`, `dk_trig_state`, `dk_trig_edit`): the declaration system has one list of type names the imports header forward-declares, and the header that defines the struct (<dk/platform/trig_edit.h>) completes it. It has no separate by-value-struct list.
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_trig_state", "dk_trig_edit"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 

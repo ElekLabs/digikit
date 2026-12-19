@@ -717,6 +717,32 @@ pub mod param {
     }
 }
 
+pub mod pattern {
+    unsafe extern "C" {
+        /// `Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.current_pattern"]
+        pub fn current_pattern(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.
+        #[link_name = "cf.pattern.fn.mute_trig"]
+        pub fn mute_trig(track: u32, step: i32, mute: u32);
+    }
+
+    unsafe extern "C" {
+        /// `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.pattern_track"]
+        pub fn pattern_track(pattern: u32, track: i32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.set_trig"]
+        pub fn set_trig(track: u32, step: i32, on: u32);
+    }
+}
+
 pub mod peer {
     /// The per-voice record of the peer audio interrupt (0x8e bytes, 8 of them from 0x80003c40). `level` is the halfword at +0x50, the copy of frame word 9 (knob position 7, index 26): the stock gain stage FUN_4000112c scales the voice lane by 0.153 + 0.847 * min(1, 2 (level / 32768)^2), so 0 plays the lane at -16.3 dB and the knob top 0x7f00 at -0.1 dB.
     #[repr(C)]
