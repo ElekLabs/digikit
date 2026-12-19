@@ -2,6 +2,7 @@
 
 use super::{Dkmod, module_files, pack, write_module};
 use crate::error::*;
+use crate::module_summary::ManifestSummary;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -108,17 +109,12 @@ fn export(root: &Path, rest: &[String]) -> Result<()> {
         .remove(id.as_str())
         .ok_or_else(|| err!("unknown module {id:?}"))?;
     let files = module_files(&dir)?;
-    let version = {
-        let doc: toml::Table = toml::from_str(&String::from_utf8_lossy(
-            files
-                .get("module.toml")
-                .ok_or_else(|| err!("{}: no module.toml", dir.display()))?,
-        ))?;
-        doc["module"]["version"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string()
-    };
+    let version = ManifestSummary::of_text(&String::from_utf8_lossy(
+        files
+            .get("module.toml")
+            .ok_or_else(|| err!("{}: no module.toml", dir.display()))?,
+    ))?
+    .version;
     let page = match flag(rest, "--page") {
         Some(p) => Some(PathBuf::from(p)),
         None if files.contains_key("workbench/index.tsx") => Some(page_path(root, id)),

@@ -3884,6 +3884,22 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
                 m.leaf
             );
         }
+        // the service files (`.dks`) of the runtime carry the same word, and the loader refuses the file of another MINOR (flipping a bit of the minor moves no major)
+        for s in SERVICES.iter().filter(|s| s.nx.starts_with("core/")) {
+            let word = be(&packed(*dev, s.leaf, "dks", s.nx), dkheader::H_RUNTIME);
+            assert!(
+                crate::state::runtime_accepts(word),
+                "{} {}: the runtime refuses a service the packer wrote (E_CONTRACT)",
+                dev.name,
+                s.leaf
+            );
+            assert!(
+                !crate::state::runtime_accepts(dkrt_sdk::RUNTIME_VERSION ^ 0x100),
+                "{} {}: the loader takes the file of another MINOR",
+                dev.name,
+                s.leaf
+            );
+        }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
         // (a module that links only service imports has the word 0, which no drift can be seen on: `local-ping-user` links a runtime import)
         let mut file = packed(*dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx);

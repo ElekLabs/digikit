@@ -2,8 +2,14 @@ use super::*;
 
 fn manifest(id: &str, category: &str, role: &str, requires: &[&str]) -> String {
     let requires: Vec<String> = requires.iter().map(|r| format!("\"{r}\"")).collect();
+    // the runtime states no version: it is the SDK release (`ModuleInfo::resolve_version`)
+    let version = if role.contains("runtime") {
+        ""
+    } else {
+        "version = \"0.1.0\"\n"
+    };
     format!(
-        "[module]\nid = \"{id}\"\nversion = \"0.1.0\"\nname = \"N\"\ncategory = \"{category}\"\n{role}type = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\nrequires = [{}]\n",
+        "[module]\nid = \"{id}\"\n{version}name = \"N\"\ncategory = \"{category}\"\n{role}type = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\nrequires = [{}]\n",
         requires.join(", ")
     )
 }

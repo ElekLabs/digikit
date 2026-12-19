@@ -1112,14 +1112,10 @@ fn pack_inner(
         })
     });
     let registration_floor = RegistrationFloor {
-        query_export: exports
-            .iter()
-            .any(|e| e.b & dkheader::EXPORT_QUERY != 0),
+        query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
         registers_service: !local.owners.is_empty()
             || callback_order.is_some()
-            || exports
-                .iter()
-                .any(|e| e.b & dkheader::EXPORT_BOUND != 0),
+            || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
         processor_part: obj
             .sections
             .iter()
