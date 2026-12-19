@@ -6,9 +6,9 @@
 
 use crate::dkm::Dkm;
 use crate::error::*;
+use crate::module_shortcuts::ModuleShortcuts;
 use crate::sdkgen::{KEY_GROUP_BASE, key_group_order};
 use crate::stock_keys::{Severity, StockKeys};
-use crate::module_shortcuts::ModuleShortcuts;
 use dkheader::PackageHeader;
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;

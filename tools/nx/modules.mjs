@@ -126,7 +126,8 @@ export const createNodesV2 = [
         targets['page-bundle'] = pageBundleTarget(root, m.id);
         lintDeps.push('page-bundle');
       }
-      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage, m.version);
+      // The runtime is the SDK release, not a module an author exports: it states no version of its own (`[runtime] version` of sdk/decl), so it has no .dkmod.
+      if (m.role !== 'runtime') targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage, m.version);
       if (lintDeps.length) {
         // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the checks itself.
         const own = projectFiles.find(([f]) => dirname(f) === root)?.[1].targets?.lint;
