@@ -35,8 +35,8 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   await installModules(
     dk,
     [
-      { id: 'live/long', artifact: files[0]! },
-      { id: 'live/short', artifact: files[1]! },
+      { id: `live/${LONG}`, artifact: files[0]! },
+      { id: `live/${SHORT}`, artifact: files[1]! },
       { id: DEBUG_MODULE, artifact: moduleArtifact(device, DEBUG_MODULE) },
     ],
     { device, session },
@@ -59,7 +59,8 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   // the side panel of the first row: its last row is BROWSER (only with the debug module loaded)
   await rt.ui.tap('RIGHT', { until: { state: () => peek('PANEL_N'), done: (n: number) => n >= 3, what: 'the side panel has rows' } });
   const rows = await peek('PANEL_N');
-  await moveCursor(rt, rows - 1);
+  // the panel is not the stock menu's own cursor: each DOWN ends on the frame it changes
+  for (let i = 1; i < rows; i++) await tapFrame('DOWN', 'the panel cursor moved');
   await rt.ui.tap('YES', { until: { event: 'VIEW_OPENED', match: (e) => (e.args[1]! | 0) === 0, withinMs: 10_000 } });
 
   // the cursor moves: the first module is the one first by name; DOWN puts the long name in the block
