@@ -4,7 +4,7 @@ import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
-import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -50,9 +50,17 @@ runtimeTests(
     };
     const read = async (name: 'value' | 'events' | 'answer' | 'check1' | 'check2') =>
       name === 'check1' ? (await state()).checks[1]! : name === 'check2' ? (await state()).checks[2]! : (await state())[name];
-    const press = (key: string, settle = 300) =>
-      rt.ui.tap(key, { until: settle ? { ms: settle, why: REDRAW } : { drained: true } });
+    // a key press ends on its delivery; what it did is then read from the module's state or the frame, each awaited by the helpers below
+    const press = (key: string) => rt.ui.tap(key, { until: { drained: true } });
     const frame = (tag: string) => shot(session, artifacts, tag);
+    // the frame is the authoritative readback of a redraw (no redraw event exists): poll it until it differs from, or equals, the given hash
+    const frameChanged = (tag: string, old: string) =>
+      pollEmulated(session, () => frame(tag), (hash) => hash !== old, { emulatedMs: 10_000, message: `the screen did not redraw (${tag})` });
+    const frameEquals = (tag: string, expected: string) =>
+      pollEmulated(session, () => frame(tag), (hash) => hash === expected, { emulatedMs: 10_000, message: `the screen did not return to the expected frame (${tag})` });
+    // the module's state is the readback of a key's effect: press and wait until the named reading is `done`
+    const pressUntil = (key: string, name: Parameters<typeof read>[0], done: (n: number) => boolean, what: string) =>
+      rt.ui.tap(key, { until: { state: () => read(name), done, withinMs: 10_000, what } });
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const startTopVptr = viewClassOf(device, 'help_bubble');
@@ -82,16 +90,16 @@ runtimeTests(
       await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
       const readMem = emulatorRead(session);
       const rows = await readTopMenuItems(readMem, facts);
-      for (let i = 0; i < rows; i++) await press('UP', 0);
-      for (let i = 0; i < rows - 1; i++) await press('DOWN', 0);
+      for (let i = 0; i < rows; i++) await press('UP');
+      for (let i = 0; i < rows - 1; i++) await press('DOWN');
       await flip('YES', 'vertical_menu');
       const initial = await frame('menu');
       const before = await read('events');
       // the row's event and its redraw are what the press waits on, not a fixed redraw time
       await rt.ui.tap('YES', { until: { state: () => read('events'), done: (n: number) => n === before + 1, withinMs: 10_000, what: 'the toggle event' } });
       await pollEmulated(session, () => frame('toggle-off'), (hash) => hash !== initial, { emulatedMs: 10_000, message: 'the toggle did not redraw' });
-      await press('YES');
-      expect(await frame('toggle-on')).toBe(initial);
+      await pressUntil('YES', 'events', (n) => n === before + 2, 'the second toggle event');
+      await frameEquals('toggle-on', initial);
       await go(1);
       const value = await read('value');
       const valueFrame = await frame('value-before');
@@ -108,31 +116,28 @@ runtimeTests(
       const page = await frame('text-page');
       // Text pages hide the cursor; move past the visible rows to exercise scrolling.
       for (let i = 0; i < 7; i++) await press('DOWN');
-      expect(await frame('text-page-scrolled')).not.toBe(page);
+      await frameChanged('text-page-scrolled', page);
       await flip('NO', 'vertical_menu');
       await go(6);
       await flip('YES');
       await press('DOWN');
       const unchecked = await frame('list-unchecked');
-      await press('YES');
-      expect(await read('check1')).toBe(1);
-      expect(await frame('list-checked')).not.toBe(unchecked);
+      await pressUntil('YES', 'check1', (n) => n === 1, 'the first check mark');
+      await frameChanged('list-checked', unchecked);
       await press('RIGHT');
       const panel = await frame('list-panel');
       await press('DOWN');
-      expect(await frame('panel-second')).not.toBe(panel);
+      await frameChanged('panel-second', panel);
       const beforePanel = await read('events');
-      await press('YES');
-      expect(await read('events')).toBe(beforePanel + 1);
+      await pressUntil('YES', 'events', (n) => n === beforePanel + 1, 'the panel action event');
       await rt.ui.wait({ ms: 2500, why: SETTLE });
       await press('DOWN');
-      await press('YES');
-      expect(await read('check2')).toBe(1);
-      const refused = await frame('list-third-checked');
+      const beforeThird = await frame('list-before-third');
+      await pressUntil('YES', 'check2', (n) => n === 1, 'the third check mark');
+      const refused = await frameChanged('list-third-checked', beforeThird);
       const beforeBack = await read('events');
-      await press('NO');
-      expect(await read('events')).toBe(beforeBack + 1);
-      expect(await frame('list-refused-back')).toBe(refused);
+      await pressUntil('NO', 'events', (n) => n === beforeBack + 1, 'the refused back event');
+      await frameEquals('list-refused-back', refused);
       await press('YES');
       await flip('NO', 'vertical_menu');
       await go(7);
@@ -142,7 +147,7 @@ runtimeTests(
       await press('YES');
       await press('RIGHT');
       expect(await read('events')).toBe(beforeEmpty);
-      expect(await frame('empty-list-no-actions')).toBe(empty);
+      await frameEquals('empty-list-no-actions', empty);
       await flip('NO', 'vertical_menu');
 
       // the stock Message window: on the view stack, with the firmware's own countdown that would close it by itself switched off (+0x68, `cf.window.struct.MessageWindow`), until a key closes it
@@ -185,13 +190,12 @@ runtimeTests(
       await flip('NO', 'vertical_menu');
       expect(await read('events')).toBe(beforeCancel);
       await flip('YES', 'multi_choice');
-      expect(await frame('choice-reopened')).toBe(choice);
+      await frameEquals('choice-reopened', choice);
       await flip('NO', 'vertical_menu');
 
       await go(2);
       const beforeToast = await read('events');
-      await press('YES', 50);
-      expect(await read('events')).toBe(beforeToast + 1);
+      await pressUntil('YES', 'events', (n) => n === beforeToast + 1, 'the toast event');
       // the main screen draws the toast (finding 71: a menu does not): back out of the menus, see it, and wait for the firmware to take it off
       await flip('NO', 'settings');
       await flip('NO', 'help_bubble');
