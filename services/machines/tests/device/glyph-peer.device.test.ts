@@ -35,7 +35,6 @@ describeOn('st', 'a parameter glyph is drawn in its cell on a peer-audio device'
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: {
       async cardImage() {
