@@ -12,6 +12,7 @@ import { viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { guestCursor } from '@digi/regression/runtime/menu-cursor.ts';
 
 /**
  * What only the firmware shows of the controls of core/ui (docs/TESTING.md, fixture `test/ui-demo`): a content module that adds the SETTINGS row UI DEMO in `init`
@@ -61,6 +62,12 @@ runtimeTests(
     // the module's state is the readback of a key's effect: press and wait until the named reading is `done`
     const pressUntil = (key: string, name: Parameters<typeof read>[0], done: (n: number) => boolean, what: string) =>
       rt.ui.tap(key, { until: { state: () => read(name), done, withinMs: 10_000, what } });
+    // a DOWN or UP ends on the firmware's cursor (the row under it in the top menu's object), the exact state the key sets; the redraw is read from the frame after it
+    const cursor = guestCursor(rt);
+    const step = async (key: 'UP' | 'DOWN') => {
+      const was = await cursor.selected();
+      await rt.ui.tap(key, { until: { state: cursor.selected, done: (n: number) => n !== was, what: `the cursor moved on ${key}`, withinMs: 10_000 } });
+    };
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const startTopVptr = viewClassOf(device, 'help_bubble');
@@ -115,24 +122,27 @@ runtimeTests(
       await flip('YES');
       const page = await frame('text-page');
       // Text pages hide the cursor; move past the visible rows to exercise scrolling.
-      for (let i = 0; i < 7; i++) await press('DOWN');
+      for (let i = 0; i < 7; i++) await step('DOWN');
       await frameChanged('text-page-scrolled', page);
       await flip('NO', 'vertical_menu');
       await go(6);
       await flip('YES');
-      await press('DOWN');
+      await step('DOWN');
       const unchecked = await frame('list-unchecked');
       await pressUntil('YES', 'check1', (n) => n === 1, 'the first check mark');
       await frameChanged('list-checked', unchecked);
       await press('RIGHT');
       const panel = await frame('list-panel');
-      await press('DOWN');
-      await frameChanged('panel-second', panel);
+      // the side panel is the right list of the menu object (MenuWithPopoutSideBarsView: +0x380, its `selected` at +0x10, ports/fw/menu.toml); its cursor is the key's exact effect
+      const panelMenu = (await rt.ui.stack())[0]!.view - 0x38;
+      const panelSelected = () => emulatorRead(session)(panelMenu + 0x380 + 0x10, 4).then((b) => Buffer.from(b).readUInt32BE(0));
+      const panelWas = await panelSelected();
+      await rt.ui.tap('DOWN', { until: { state: panelSelected, done: (n: number) => n !== panelWas, what: 'the side panel cursor moved on DOWN', withinMs: 10_000 } });
+      const panelSecond = await frameChanged('panel-second', panel);
       const beforePanel = await read('events');
       await pressUntil('YES', 'events', (n) => n === beforePanel + 1, 'the panel action event');
-      await rt.ui.wait({ ms: 2500, why: SETTLE });
-      await press('DOWN');
-      const beforeThird = await frame('list-before-third');
+      await step('DOWN');
+      const beforeThird = await frameChanged('list-before-third', panelSecond);
       await pressUntil('YES', 'check2', (n) => n === 1, 'the third check mark');
       const refused = await frameChanged('list-third-checked', beforeThird);
       const beforeBack = await read('events');
@@ -144,8 +154,11 @@ runtimeTests(
       await flip('YES');
       const empty = await frame('empty-list');
       const beforeEmpty = await read('events');
+      // both keys are taken by the firmware (the inputs are drained) before the stack and the module are read: an action, a panel or a view that they opened is on the stack by then
+      const emptyStack = (await rt.ui.stack()).map((v) => v.view);
       await press('YES');
       await press('RIGHT');
+      expect((await rt.ui.stack()).map((v) => v.view), 'the keys opened no view').toEqual(emptyStack);
       expect(await read('events')).toBe(beforeEmpty);
       await frameEquals('empty-list-no-actions', empty);
       await flip('NO', 'vertical_menu');
