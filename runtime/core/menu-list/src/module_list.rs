@@ -23,6 +23,22 @@ pub struct ModuleList<'a> {
 }
 
 impl<'a> ModuleList<'a> {
+    /// Writes an empty list into `slot` field by field: the arrays are a few KiB, which a caller on a small stack cannot build and then move.
+    ///
+    /// # Safety
+    /// `slot` is valid for writes and aligned; it holds a list afterwards (the old bytes are not dropped).
+    pub unsafe fn init(slot: *mut Self) {
+        use core::ptr::addr_of_mut;
+        for i in 0..MAX_ENTRIES {
+            addr_of_mut!((*slot).entries[i]).write(BLANK);
+            addr_of_mut!((*slot).visible[i]).write(0);
+        }
+        addr_of_mut!((*slot).count).write(0);
+        addr_of_mut!((*slot).filter).write(CategorySet::EMPTY);
+        addr_of_mut!((*slot).sort).write(SortKey::Name);
+        addr_of_mut!((*slot).visible_count).write(0);
+    }
+
     pub fn new() -> Self {
         ModuleList {
             entries: [BLANK; MAX_ENTRIES],
@@ -36,9 +52,21 @@ impl<'a> ModuleList<'a> {
 
     /// Replaces the entries (at most [`MAX_ENTRIES`]; the rest are dropped) and returns the new row of the module that was on `row`.
     pub fn rebuild(&mut self, entries: &[ModuleEntry<'a>], row: usize) -> usize {
+        self.rebuild_with(entries.len(), |i| entries[i], row)
+    }
+
+    /// [`rebuild`](Self::rebuild) over `count` entries that `entry` makes one at a time: a caller whose entries are another shape builds no array of its own.
+    pub fn rebuild_with(
+        &mut self,
+        count: usize,
+        entry: impl Fn(usize) -> ModuleEntry<'a>,
+        row: usize,
+    ) -> usize {
         self.change(row, |l| {
-            l.count = entries.len().min(MAX_ENTRIES);
-            l.entries[..l.count].copy_from_slice(&entries[..l.count]);
+            l.count = count.min(MAX_ENTRIES);
+            for i in 0..l.count {
+                l.entries[i] = entry(i);
+            }
         })
     }
 
@@ -88,7 +116,11 @@ impl<'a> ModuleList<'a> {
         let shown = self.visible_count;
         let in_view = |i: usize| self.visible[..shown].contains(&(i as u8));
         (0..self.count)
-            .filter(|&i| self.entries[i].pending != Pending::None && !(hidden_only && in_view(i)))
+            .filter(|&i| {
+                let e = &self.entries[i];
+                // a module hidden for its service is not one the filter hides
+                e.pending != Pending::None && !(hidden_only && (in_view(i) || e.unmet))
+            })
             .count()
     }
 }

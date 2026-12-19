@@ -1547,6 +1547,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkrt-input-keys",
+ "dkrt-menu-list",
 ]
 
 [[package]]

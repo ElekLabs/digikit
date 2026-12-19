@@ -201,3 +201,59 @@ fn rebuild_keeps_filter_and_sort_and_caps_entries() {
     l.rebuild(&many, 0);
     assert_eq!(l.visible_count(), crate::MAX_ENTRIES);
 }
+
+#[test]
+fn entry_index_maps_a_row_back_to_the_given_order() {
+    let l = list(&card());
+    // name order: alpha(1) Beta(2) delta(4) Gamma(3) Zeta(0)
+    let given: Vec<_> = (0..5).map(|r| l.entry_index(r).unwrap()).collect();
+    assert_eq!(given, [1, 2, 4, 3, 0]);
+    assert_eq!(l.entry_index(5), None);
+}
+
+#[test]
+fn init_in_place_makes_the_same_list_as_new() {
+    let mut slot = core::mem::MaybeUninit::<ModuleList<'static>>::uninit();
+    // SAFETY: the slot is valid, aligned and written whole by init.
+    let mut l = unsafe {
+        ModuleList::init(slot.as_mut_ptr());
+        slot.assume_init()
+    };
+    assert_eq!((l.visible_count(), l.sort()), (0, SortKey::Name));
+    l.rebuild(&card(), 0);
+    assert_eq!(names(&l), names(&list(&card())));
+}
+
+#[test]
+fn a_module_with_an_unmet_service_need_is_not_listed() {
+    let mut v = card();
+    v[0].unmet = true; // Zeta
+    v[0].pending = Pending::Load;
+    let mut l = list(&v);
+    assert_eq!(names(&l), ["alpha", "Beta", "delta", "Gamma"]);
+    // not a module the filter hides, and not an empty result when others are listed
+    assert_eq!((l.pending_count(), l.hidden_pending_count()), (1, 0));
+    l.set_filter(c(category::MACHINES), 0);
+    assert_eq!(names(&l), ["Beta"]);
+}
+
+#[test]
+fn a_card_of_unmet_modules_lists_nothing_and_is_not_a_filter_result() {
+    let mut a = e("a", c(category::FX));
+    a.unmet = true;
+    let l = list(&[a]);
+    assert_eq!(l.visible_count(), 0);
+    assert!(!l.is_empty_result());
+}
+
+#[test]
+fn inside_a_kind_modules_are_in_name_order() {
+    let mut l = list(&card());
+    l.set_sort(SortKey::Kind, 0);
+    let machines: Vec<_> = (0..l.visible_count())
+        .map(|i| l.visible(i).unwrap())
+        .filter(|e| e.category == c(category::MACHINES))
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(machines, ["Beta", "Zeta"]);
+}

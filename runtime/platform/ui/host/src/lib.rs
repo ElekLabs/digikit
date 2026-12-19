@@ -3,6 +3,7 @@
 //! The model is per thread; `session()` serialises tests, because the C code under test has statics.
 pub mod driver;
 
+mod browser_heap;
 mod caps;
 mod dialog;
 mod key_capture;

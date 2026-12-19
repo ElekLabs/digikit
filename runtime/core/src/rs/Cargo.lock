@@ -80,6 +80,7 @@ dependencies = [
  "dkrt-fixture-local-step",
  "dkrt-lifecycle",
  "dkrt-link",
+ "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-fx",
  "dkrt-svc-fx-dks",
@@ -166,6 +167,13 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-menu-list"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
 ]
 
 [[package]]
