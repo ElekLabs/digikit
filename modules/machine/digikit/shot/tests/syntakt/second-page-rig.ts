@@ -38,7 +38,7 @@ export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
 /** Pool slots 0 and 1 name the store file. */
-export function secondPageRig(name: string, wav?: Uint8Array) {
+export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {
   let dir: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -51,7 +51,7 @@ export function secondPageRig(name: string, wav?: Uint8Array) {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
+    dsp,
     safety: { policy: 'off' },
     cards: {
       async cardImage() {

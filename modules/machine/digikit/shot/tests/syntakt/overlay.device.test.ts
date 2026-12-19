@@ -37,7 +37,6 @@ describeOn('st', 'SHOT overlay on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       const made = await storeSampleCard(device, { prefix: 'overlay', name: 'overlay-fixture', shotPack, debugPack });

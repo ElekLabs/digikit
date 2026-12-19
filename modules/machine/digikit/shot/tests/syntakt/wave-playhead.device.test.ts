@@ -12,7 +12,7 @@ import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, 
 
 // The pool has two entries, both naming the store file: every backing has a window source and the overview is the one of the entry on the screen, so the plot is the waveform for both.
 describeOn('st', 'SHOT wave page playhead on the Syntakt', () => {
-  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS));
+  const { withShot } = secondPageRig('SHOT wave playhead', toneWav(NOTE_SECONDS), 'cold') // cold: the line is the peer program's own playhead word, which the link model does not produce;
 
   test('a note draws a line that moves later and is gone when the note ends', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {
