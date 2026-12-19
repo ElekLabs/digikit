@@ -13,6 +13,6 @@ export function getStaticPaths() {
 }
 
 export const GET: APIRoute = ({ params }) =>
-  new Response(fs.readFileSync(path.join(assets, `${params.name}.png`)), {
+  new Response(new Uint8Array(fs.readFileSync(path.join(assets, `${params.name}.png`))), {
     headers: { 'content-type': 'image/png' },
   });

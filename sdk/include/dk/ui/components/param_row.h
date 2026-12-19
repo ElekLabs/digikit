@@ -3,7 +3,7 @@
    gives no input: the caller owns the values and passes the label, the range and the value of every cell on every draw, so a parameter whose
    label and range follow another needs nothing from this component. Hand-written; no firmware assets, no allocation.
 
-   The components fill the box they are given. A cell (`dk_param_cell_draw`) is drawn in its own box, the stock cell of 25 x 25 pixels (finding 188, 189): the knob box of
+   The components fill the box they are given. A cell (`dk_param_cell_draw`) is drawn in its own box, the cell of 25 x 26 pixels, `DK_PARAM_ROW_H` high (finding 188, 189; the 26th row holds the descenders of the value text and is inside the highlight, finding 203 section 7): the knob box of
    `style->knob_h` rows at the top, centred across the box, and the label (or value) text from row `style->text_y`, centred and cut to the whole characters that fit the box width. A
    row (`dk_param_row_draw`) lays its cells out in the box with the knob grid of the layout tier (`dk_knob_grid`, <dk/ui/layout/knob_grid.h>: a pitch of 26 pixels), one row; a
    grid of several rows is drawn cell by cell in the boxes of `dk_layout_grid`. Whatever lies outside a box is cut by it.
@@ -14,6 +14,9 @@
 #ifndef DK_UI_COMPONENTS_PARAM_ROW_H
 #define DK_UI_COMPONENTS_PARAM_ROW_H
 #include <stdint.h>
+#if __STDC_HOSTED__ && !defined(NDEBUG)
+#include <assert.h>
+#endif
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/knob_grid.h>
 #include <dk/ui/widgets/dotted_frame.h>
@@ -137,6 +140,20 @@ static inline void dk_param_off_draw(const dk_canvas *c)
 }
 
 /**
+ * Refuses a box shorter than `DK_PARAM_ROW_H`, which would clip the selected cell's highlight. Host and story builds (hosted, without NDEBUG) abort on it; a module on
+ * the device is built freestanding, where the box height is a compile-time fact of its page and is covered by its host page test.
+ * @param c the box a cell or a row is drawn into
+ */
+static inline void dk_param_box_check(const dk_canvas *c)
+{
+#if __STDC_HOSTED__ && !defined(NDEBUG)
+    assert(c->height >= (uint32_t)DK_PARAM_ROW_H && "a parameter box is DK_PARAM_ROW_H rows high");
+#else
+    (void)c;
+#endif
+}
+
+/**
  * One cell, drawn in `c`, which is its box, with a knob picture of the caller's own (`picture`) in place of the cell's glyph and the default knob.
  * @param c the cell's box (a cell of `dk_layout_grid` over `dk_knob_grid`)
  * @param cell what to show; NULL draws nothing
@@ -153,6 +170,7 @@ static inline void dk_param_cell_draw_picture(const dk_canvas *c, const dk_param
     dk_sub_canvas box;
     if (!c || !cell)
         return;
+    dk_param_box_check(c);
     if (!style) {
         stock = dk_param_row_style_stock();
         style = &stock;
@@ -212,6 +230,7 @@ static inline void dk_param_row_draw(const dk_canvas *c, const dk_param_cell *ce
                                      const dk_glyph *knob, const dk_param_row_style *style)
 {
     const dk_grid grid = dk_knob_grid(0);
+    dk_param_box_check(c);
     for (uint32_t k = 0; k < n; k++) {
         dk_sub_canvas cell = dk_layout_grid_cell(c, &grid, k);
         dk_param_cell_draw(&cell.canvas, &cells[k], knob, style);

@@ -20,6 +20,11 @@ path = "build/gen/layout.inc"
 kind = "header-peer-audio"
 path = "build/gen/layout.h"
 
+# The model of the emulator's Syntakt (packages/emulator/periph) takes the wire numbers from the same table.
+[[gen]]
+kind = "rust-peer-wire"
+path = "../../../packages/emulator/periph/src/peer_wire/wire_numbers.rs"
+
 [[object]]
 path = "build/peer-audio.dko.json"
 sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c", "src/main/events.c", "src/main/pump.c", "src/main/pump_hook.s", "src/main/peer_link.c", "src/main/peer_heartbeat.c", "src/main/peer_reconcile.c", "src/main/voice_job.c", "src/main/voice_payload.c", "src/main/voice_reconcile.c"]
