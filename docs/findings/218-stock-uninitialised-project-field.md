@@ -2,7 +2,7 @@
 
 Issue 1300: on a Digitakt II with the runtime and a card that holds `digikit/system.dksp`, SAMPLING opens the stock Sampling page and the screen stays black. Cause and fix, DT2 OS 1.17.
 
-## The stock fact **[V]** (emulator write watch and image bytes, DT2 1.17)
+## The stock fact **[D]** (image read once, confirmed by emulator write watches and by setting the word to 0, DT2 1.17)
 
 - The stock reset code clears bss and the whole heap once (`0x400004b2`, `0x40312000..0x47e28470`). Its heap allocator, operator new (`0x4011e954`), is a buddy allocator that rounds a request up to a power of two and never zeroes (finding 162 section 1; allocator facts below).
 - The Project constructor (`0x40044e28`) never writes Project+0xd4. That word is the recorder state (the Recorder singleton keeps Project+0x30 at +0x10, and reads +0xa4 of it: getter `0x40015f6c`). The Sampling page draw (`0x40021de0`) draws only for the states 0-4; any other value returns at `0x40022c6c` with nothing drawn, so the frame is black every frame.
