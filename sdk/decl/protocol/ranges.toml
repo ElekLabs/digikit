@@ -1,6 +1,7 @@
 [protocol.ranges]   # command numbers a run-time module may register with dk_host_register (a request number is 6 bits: bit 6 of the command byte marks a reply)
 # 0x0c-0x0f are reserved for the commands of test fixtures and are never built-in commands (the built-in numbers are in [protocol.commands], RETRY took 0x0b: the 6-bit command space has no other free number); 0x0a is the debug module's SETUP; `ui_views_test` is the first fixture.
 ui_views_test = [0x0f, 0x0f]   # test/ui-views: its report (rows, views, text input); with a body byte 1 it closes its overlay
+sequencer_trig_edit_test = [0x0c, 0x0d]   # test/sequencer-trig-edit: a request to edit or read the trigs of a track, and its result
 remote = [0x38, 0x3d]   # digikit/remote: key and turn of the panel (docs/plans/remote-control.md)
 remote_state = [0x3e, 0x3f]   # digikit/remote: the state
 probe = [0x32, 0x35]   # digikit/probe: collector status, raw reads, reset (docs/plans/debug-mode-and-probes.md)

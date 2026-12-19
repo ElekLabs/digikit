@@ -208,5 +208,7 @@ impl<C: CoreApi, P: PassCounters, T: TracksFacet> Ticker<C> for Sequencer<P, T> 
     }
 }
 
+mod trigs;
+
 #[cfg(test)]
 mod tests;

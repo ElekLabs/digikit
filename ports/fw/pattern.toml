@@ -1,0 +1,49 @@
+# pattern: the pattern objects of the project and the per-step trig setters (finding 212)
+# Names follow <cpu>.<subsystem>.<kind>.<name>; was = former names, for reading older docs, never resolved (docs/design/firmware-decls.md).
+
+# The Track objects live in the project: pattern `n` is at `Project + 0x43d0 + n * 0x954` (DT2 1.17; DN2 1.12 `+ 0x4414`, ST 1.42 `+ 0x3394`, stride 0x680), and track `t` is the Track at `pattern + 0x70 + t * 0x84`
+# (ST `pattern + (t + 1) * 0x70`). The service calls the firmware's two accessors instead of knowing those numbers. A Track's data pointer (`Value<track_t>`, +0x10) is the pattern record the tick reads for the track
+# when the pattern is the one that plays (finding 212 section 3).
+[[fn]]
+name = "cf.pattern.fn.current_pattern"
+cpu = "cf"
+sig = "u32 (u32 project)"
+rule.dt2 = { kind = "cf_func", hash = "2cbffb70e16a6459e9657de30ece843f", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "dffba2232cec42e746b875ab458567cb", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "bcb9d7330e3ad20a15d5f760f63b1b94", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/sequencer"]
+doc = "`Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3."
+
+[[fn]]
+name = "cf.pattern.fn.pattern_track"
+cpu = "cf"
+sig = "u32 (u32 pattern, i32 track)"
+rule.dt2 = { kind = "cf_func", hash = "7dee1fc4b084c30b0d79bd7724e779ee", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "7dee1fc4b084c30b0d79bd7724e779ee", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "62a00cab0dc76a7d0b656e40f23fbd50", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/sequencer"]
+doc = "`Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3."
+
+[[fn]]
+name = "cf.pattern.fn.set_trig"
+cpu = "cf"
+sig = "void (u32 track, i32 step, u32 on)"
+rule.dt2 = { kind = "cf_func", hash = "a8e1ad4ab54f447582fe921d76fc589c", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "a8e1ad4ab54f447582fe921d76fc589c", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "6cdfbf97debf2c53968aa8854d4f5c7c", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/sequencer"]
+doc = "`void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3."
+
+[[fn]]
+name = "cf.pattern.fn.mute_trig"
+cpu = "cf"
+sig = "void (u32 track, i32 step, u32 mute)"
+rule.dt2 = { kind = "cf_func", hash = "2403f84f19185ecefac34c60b4c0f407", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "2403f84f19185ecefac34c60b4c0f407", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "5e8c592afdb36c8ddd815bc9520ce139", offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/services/sequencer"]
+doc = "`void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7."

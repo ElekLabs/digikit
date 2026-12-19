@@ -15736,6 +15736,250 @@
     },
     {
       "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4003efa8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4003efa8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400428ea",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40019000",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_current_pattern",
+        "rust": "dkfw::pattern::current_pattern"
+      },
+      "cpu": "cf",
+      "doc": "`Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.current_pattern",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u32 project)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400548c8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400548c8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40059a00",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40029faa",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_mute_trig",
+        "rust": "dkfw::pattern::mute_trig"
+      },
+      "cpu": "cf",
+      "doc": "`void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.mute_trig",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u32 track, i32 step, u32 mute)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4003b2ea",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4003b2ea",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003f304",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40015fae",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_pattern_track",
+        "rust": "dkfw::pattern::pattern_track"
+      },
+      "cpu": "cf",
+      "doc": "`Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.pattern_track",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u32 pattern, i32 track)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40054850",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40054850",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40059988",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40029f32",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_set_trig",
+        "rust": "dkfw::pattern::set_trig"
+      },
+      "cpu": "cf",
+      "doc": "`void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.set_trig",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u32 track, i32 step, u32 on)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "st-1.42": [
           {
             "addr": "0x401181ec",
@@ -16366,7 +16610,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": [
         "cf.project.fn.get",
@@ -30703,6 +30948,13 @@
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
       "name": "param"
+    },
+    {
+      "count": 4,
+      "cpu": "cf",
+      "file": "devices/fw/pattern.toml",
+      "meaning": "the pattern objects of the project: the current pattern, a track's object and its per-step trig setters",
+      "name": "pattern"
     },
     {
       "count": 10,

@@ -272,5 +272,8 @@ const _: api::DkSequencerTrackOwnerFn = dk_sequencer_track_owner;
 const _: api::DkSequencerOnPassFn = dk_sequencer_on_pass;
 const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
 
+mod trigs;
+pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_trigs};
+
 #[cfg(test)]
 pub(crate) mod tests;
