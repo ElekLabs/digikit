@@ -3,7 +3,7 @@
    gives no input: the caller owns the values and passes the label, the range and the value of every cell on every draw, so a parameter whose
    label and range follow another needs nothing from this component. Hand-written; no firmware assets, no allocation.
 
-   The components fill the box they are given. A cell (`dk_param_cell_draw`) is drawn in its own box, the stock cell of 25 x 25 pixels (finding 188, 189): the knob box of
+   The components fill the box they are given. A cell (`dk_param_cell_draw`) is drawn in its own box, the cell of 25 x 26 pixels, `DK_PARAM_ROW_H` high (finding 188, 189; the 26th row holds the descenders of the value text and is inside the highlight, finding 203 section 7): the knob box of
    `style->knob_h` rows at the top, centred across the box, and the label (or value) text from row `style->text_y`, centred and cut to the whole characters that fit the box width. A
    row (`dk_param_row_draw`) lays its cells out in the box with the knob grid of the layout tier (`dk_knob_grid`, <dk/ui/layout/knob_grid.h>: a pitch of 26 pixels), one row; a
    grid of several rows is drawn cell by cell in the boxes of `dk_layout_grid`. Whatever lies outside a box is cut by it.

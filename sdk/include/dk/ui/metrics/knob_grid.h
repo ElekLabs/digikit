@@ -8,7 +8,12 @@ enum {
     DK_PARAM_CELL_PITCH = 26, /* from the left edge of one cell to the next */
     DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
     DK_PARAM_CELL_W = 25,     /* the body of a cell: the width of its highlight */
-    DK_PARAM_CELL_H = 25,     /* the rows of a cell: knob box, gap and text */
+    DK_PARAM_CELL_H =
+        25, /* the rows of a cell: knob box, gap and text; every layout position (the row pitch below) follows this */
+    DK_PARAM_HIGHLIGHT_H =
+        26, /* the rows of a selected cell's highlight: CELL_H and one more, so the descenders (g p q y j) of the value text, drawn one row under the stock highlight, lie inside it (finding 203 section 7 [C]; digikit's choice). Nothing is laid out by it */
+    DK_PARAM_ROW_H =
+        DK_PARAM_HIGHLIGHT_H, /* the height of the box of a parameter row or a single cell: what a caller sizes it with, so the highlight is not clipped */
     DK_PARAM_KNOB_X =
         3, /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
     DK_PARAM_KNOB_H = 17, /* the knob box */
