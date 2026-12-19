@@ -9,12 +9,15 @@ use dkrt_svc_sequencer::pattern_fields::{PatternFields, StepTrigs, TrackFields};
 
 pub struct FirmwarePattern;
 
+mod trigs;
+pub use trigs::FirmwareTrigs;
+
 #[cfg(target_arch = "m68k")]
 mod live {
     use super::*;
     use crate::device_tracks::DeviceTracks;
     use dkrt_sdk::E_RANGE;
-    use dkrt_svc_sequencer::{pattern_in_use, Bytes, Layout, TracksFacet};
+    use dkrt_svc_sequencer::{pattern_in_use, Bytes, Layout, TrackTrigs, TracksFacet};
 
     extern "C" {
         static seq_pattern_ptr: u32;
@@ -36,7 +39,7 @@ mod live {
     }
 
     /// The firmware's memory, a byte at a time: an odd record size puts a 16-bit field at an odd address, where a 16-bit load is not defined.
-    struct Memory;
+    pub(super) struct Memory;
 
     impl Bytes for Memory {
         fn byte(addr: usize) -> u8 {
@@ -46,7 +49,7 @@ mod live {
     }
 
     /// The pattern record `track` plays now (`pattern_in_use` over the live and previous pointers and the track's flag byte).
-    fn pattern(track: u32) -> Result<usize, Status> {
+    pub(super) fn pattern(track: u32) -> Result<usize, Status> {
         if track >= DeviceTracks::count() {
             return Err(E_RANGE);
         }
@@ -72,6 +75,28 @@ mod live {
         let size = number(core::ptr::addr_of!(seq_track_record_size))?;
         let pattern = pattern(track)?;
         Ok(Layout::new(size, 0, 0, 0, 0).has_trig::<Memory>(pattern, track, step))
+    }
+
+    /// The trigs of `track` in the record it plays (`StepFlags` of each flag word, `Layout::trigs`).
+    pub(super) fn trigs(track: u32) -> Result<TrackTrigs, Status> {
+        trigs_in(pattern(track)?, track)
+    }
+
+    /// The trigs of `track` in the pattern record `pattern` (resolved by the caller, so a read and a check use one).
+    pub(super) fn trigs_in(pattern: usize, track: u32) -> Result<TrackTrigs, Status> {
+        let size = number(core::ptr::addr_of!(seq_track_record_size))?;
+        Ok(Layout::new(size, 0, 0, 0, 0).trigs::<Memory>(pattern, track))
+    }
+
+    /// The start of the record `track` plays: what the data pointer of that pattern's Track object is when the setters would write it.
+    pub(super) fn record(track: u32) -> Result<usize, Status> {
+        record_in(pattern(track)?, track)
+    }
+
+    /// The start of the record of `track` in the pattern record `pattern`.
+    pub(super) fn record_in(pattern: usize, track: u32) -> Result<usize, Status> {
+        let size = number(core::ptr::addr_of!(seq_track_record_size))?;
+        Ok(pattern + track as usize * size)
     }
 
     pub(super) fn read(track: u32) -> Result<TrackFields, Status> {

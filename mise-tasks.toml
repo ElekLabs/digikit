@@ -541,8 +541,8 @@ description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--re
 
 ["dk:dev-inputs"]
 hide = true
-run = "pnpm nx:pilot run-many -t cli,ports,package,daemons -p patchkit,plusdrive-format,core/runtime,digi-control"
-description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
+run = "pnpm nx:pilot run-many -t cli,ports,package,daemons,daemon-nodsp -p patchkit,plusdrive-format,core/runtime,digi-control"
+description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons, the Syntakt's no-DSP one included (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
 
 ["dk:dev"]
 run = "node tools/devtools/dk-dev.mjs"

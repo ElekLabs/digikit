@@ -374,7 +374,13 @@ def install_system_package(folder: Path) -> None:
         )
     to = folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH
     to.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(SYSTEM_PACKAGE_FILE, to)
+    # a temp file in the same folder, renamed into place: a concurrent reader never sees a partial file
+    tmp = to.with_name(f".{to.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(SYSTEM_PACKAGE_FILE, tmp)
+        os.replace(tmp, to)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 PLUSDRIVE = ROOT / "dist" / "plusdrive" / "plusdrive"
@@ -384,21 +390,50 @@ def build_package_card(folder: Path, device: str) -> str:
     """The card image of FOLDER (`plusdrive build`, no project seeded: the same call as the TS card builder's), next to it."""
     if not PLUSDRIVE.exists():
         raise HarnessError(f"missing {PLUSDRIVE}: run nx run plusdrive-format:cli")
-    key = hashlib.sha256(
-        (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
-    ).hexdigest()[:12]
+    package = (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
+    if not package:
+        raise HarnessError(f"{folder}: the system package to put on the card is empty")
+    key = hashlib.sha256(package).hexdigest()[:12]
     image = (
         folder.parent / f"{folder.name}-{key}.img"
     )  # content-keyed: one build per package, callers hold the card lock
     if image.exists():
         return str(image)
-    r = subprocess.run(
-        [PLUSDRIVE, "build", folder, "-o", image, "--device", device, "--no-project"],
-        cwd=ROOT, capture_output=True, text=True, timeout=120,
-    )  # fmt: skip
-    if r.returncode:
-        raise HarnessError(f"plusdrive build: {r.stderr}{r.stdout}")
+    tmp = image.with_name(f".{image.name}.{os.getpid()}.tmp")
+    try:
+        r = subprocess.run(
+            [PLUSDRIVE, "build", folder, "-o", tmp, "--device", device, "--no-project"],
+            cwd=ROOT, capture_output=True, text=True, timeout=120,
+        )  # fmt: skip
+        if r.returncode:
+            raise HarnessError(f"plusdrive build: {r.stderr}{r.stdout}")
+        stored = subprocess.run(
+            [PLUSDRIVE, "store", "ls", tmp, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
+            cwd=ROOT, capture_output=True, timeout=120,
+        )  # fmt: skip
+        why = package_mismatch(
+            package, stored.stdout if stored.returncode == 0 else b""
+        )
+        if why:
+            raise HarnessError(f"{image}: not stored, {why}")
+        os.replace(tmp, image)
+    finally:
+        tmp.unlink(missing_ok=True)
     return str(image)
+
+
+def package_mismatch(want: bytes, stored: bytes) -> str | None:
+    """Why the package in a built card is not the package its key was computed from (size and sha256), or None.
+    The image is stored under that key only when this is None."""
+    if (
+        len(stored) == len(want)
+        and hashlib.sha256(stored).digest() == hashlib.sha256(want).digest()
+    ):
+        return None
+    return (
+        f"the package in the card is {len(stored)} bytes (sha256 {hashlib.sha256(stored).hexdigest()[:12]}), "
+        f"the key's package {len(want)} bytes (sha256 {hashlib.sha256(want).hexdigest()[:12]})"
+    )
 
 
 def canonical_card(cache_dir: Path, card: str) -> str:

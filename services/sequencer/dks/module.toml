@@ -1,6 +1,6 @@
 [module]
 id = "core/services/sequencer"
-version = "0.16.3"
+version = "0.16.4"
 name = "sequencer service"
 category = "core"
 role = "service"
@@ -64,6 +64,12 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+seq_edit_project = "cf.project.fn.singleton"
+seq_current_pattern = "cf.pattern.fn.current_pattern"
+seq_pattern_track = "cf.pattern.fn.pattern_track"
+seq_set_trig = "cf.pattern.fn.set_trig"
+seq_mute_trig = "cf.pattern.fn.mute_trig"
 
 [[object]]
 path = "build/sequencer-dn2.dko.json"
@@ -91,6 +97,12 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+seq_edit_project = "cf.project.fn.singleton"
+seq_current_pattern = "cf.pattern.fn.current_pattern"
+seq_pattern_track = "cf.pattern.fn.pattern_track"
+seq_set_trig = "cf.pattern.fn.set_trig"
+seq_mute_trig = "cf.pattern.fn.mute_trig"
 
 [[object]]
 path = "build/sequencer-st.dko.json"
@@ -118,3 +130,9 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+seq_edit_project = "cf.project.fn.singleton"
+seq_current_pattern = "cf.pattern.fn.current_pattern"
+seq_pattern_track = "cf.pattern.fn.pattern_track"
+seq_set_trig = "cf.pattern.fn.set_trig"
+seq_mute_trig = "cf.pattern.fn.mute_trig"

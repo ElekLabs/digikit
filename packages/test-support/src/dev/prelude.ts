@@ -22,14 +22,15 @@ const git = promisify(execFile);
 const DEBUG_PROJECT = 'digikit/debug';
 
 /**
- * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package, the emulator daemons, patchkit.wasm (the header decoder that names the store path of every module file of the card)
- * and the pack of the debug module (every card has it). One Nx run (one startup of the graph, the tasks in parallel, each a cache hit when current). The targets name exactly these
- * seven tasks: no other project of the list has a target of these names.
+ * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package, the emulator daemons (the SHARC ones and the no-DSP one the Syntakt runs),
+ * patchkit.wasm (the header decoder that names the store path of every module file of the card) and the pack of the debug module (every card has it). One Nx run (one startup of the graph, the tasks in
+ * parallel, each a cache hit when current, except `daemon-nodsp`, an incremental cargo build). The targets name exactly these eight tasks: no other project of the list has a target of these names
+ * (`daemon-nodsp` is `digi-control`'s alone).
  */
 export const PRELUDE_ARGS = [
   'run-many',
   '-t',
-  'cli,ports,package,daemons,wasm,pack',
+  'cli,ports,package,daemons,daemon-nodsp,wasm,pack',
   '-p',
   `patchkit,plusdrive-format,core/runtime,digi-control,${DEBUG_PROJECT}`,
 ] as const;
@@ -131,9 +132,9 @@ async function dirtyFiles(root: string): Promise<Record<string, string>> {
   return out;
 }
 
-const stampFile = (root: string): string => path.join(root, 'out/runs/dk-dev-prelude.json');
+const stampFile = (root: string): string => path.join(root, 'dist/dk-dev-prelude.json');
 
-/** The real effects: git for the tree, the stamp in out/, the Nx launcher as a child with the terminal. */
+/** The real effects: git for the tree, the stamp in dist/ (it belongs to one worktree, while out/ is shared, so the stamp sits with the outputs it describes), the Nx launcher as a child with the terminal. */
 export function realPreludeIo(root: string = repoRoot()): PreludeIo {
   return {
     readStamp() {
@@ -165,8 +166,9 @@ export function realPreludeIo(root: string = repoRoot()): PreludeIo {
       }
     },
     outputsPresent: () =>
-      fs.existsSync(path.join(root, 'dist/daemons.json')) &&
-      fs.existsSync(path.join(root, 'apps/web/public/patchkit.wasm')) &&
+      ['dist/daemons.json', 'dist/bin/digi-emud-nodsp', 'apps/web/public/patchkit.wasm'].every((f) =>
+        fs.existsSync(path.join(root, f)),
+      ) &&
       packed('dn2') &&
       packed('dt2'),
     async nx() {
