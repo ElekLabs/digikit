@@ -520,7 +520,7 @@ its nature (`lifecycle: 'fresh'`, an empty start) refuses with a message: run it
 `DIGI_KEPT_TEST=1` (set by the command) is what makes a reusable rig attach.
 
 The prelude of `dk:dev` itself (the `patchkit`, port files, `plusdrive`, system package and the daemons, the Syntakt's no-DSP one included) is one `nx run-many` instead of six Nx runs, and it is skipped when no file it
-builds from changed since it last finished (`out/runs/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
+builds from changed since it last finished (`dist/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
 The module's own objects are built by `dk:dev`'s `patchkit build`, as before.
 
 ### RELOAD of a content module
