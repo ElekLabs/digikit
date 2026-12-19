@@ -4,6 +4,7 @@
 #include <dk/chooser/chooser.h>
 #include <dk/platform/files.h>
 #include <dk/chooser/logic.h>
+#include <dk/core/mem.h>
 #include <dk/core/path.h>
 #include <dk/core/text.h>
 
@@ -23,7 +24,8 @@ static int g_cur;                    /* the slot marked in the list; -1 none */
 static int g_slot;                   /* the slot the browser loads into */
 static char g_dir[DK_CHOOSER_PATH];  /* the folder shown, root-relative, "" is the root */
 static char g_path[DK_CHOOSER_PATH]; /* scratch: a path to fill or show */
-static dk_chooser_row g_rows[DK_CHOOSER_ROWS];
+static dk_chooser_row *
+    g_rows; /* DK_CHOOSER_ROWS rows, taken on the first listing (the arena is tight while the modules load), kept until fini */
 static uint8_t g_idx[DK_CHOOSER_ROWS]; /* g_rows in sort order */
 static int g_n, g_more, g_state, g_err;
 static int32_t g_ticket;
@@ -193,6 +195,13 @@ static void relist(void)
 {
     stop_listing();
     g_n = g_more = 0;
+    if (!g_rows)
+        g_rows = dk_alloc(DK_CHOOSER_ROWS * sizeof *g_rows);
+    if (!g_rows) {
+        g_state = ST_ERROR;
+        g_err = DK_E_NOMEM;
+        return;
+    }
     g_state = ST_READING;
     g_ticket = dk_files_list(g_files, g_d->root, g_dir, on_notify, 0);
     if (g_ticket <= 0) {
@@ -461,6 +470,10 @@ void dk_chooser_fini(void)
     if (g_files)
         stop_listing();
     g_state = ST_IDLE;
+    g_n = 0;
+    if (g_rows)
+        dk_free(g_rows);
+    g_rows = 0;
     g_files = 0;
     g_ui = 0;
     g_d = 0;

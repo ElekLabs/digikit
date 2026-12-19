@@ -5,6 +5,7 @@
    PCM+COMB and PCM+WS play an entry of the module's sample pool (16 entries, <dk/sample/pool.h>): WAVE 0 .. 15 picks it. A click on WAVE
    (either page) opens the pool list, as the sample slot does: YES on an entry opens the file browser, YES on a file loads it, sets WAVE to
    the entry and returns to the page. */
+#include <dk/core/mem.h>
 #include <dk/core/module.h>
 #include <dk/gen/page_consts.h>
 #include <dk/gen/machine.h>
@@ -21,17 +22,18 @@
 #include "module_ids.h"
 
 static dk_sample_pool *g_pool;
-static dk_sample_peak peaks[DK_SAMPLE_PEAK_BINS]; /* the overview of the shown entry (page 2) */
+static dk_sample_peak *
+    peaks; /* the overview of the shown entry (page 2): DK_SAMPLE_PEAK_BINS bins, taken on the first draw */
 static int32_t peak_count;
 static uint32_t peak_slot = DK_SAMPLE_POOL_ENTRIES, peak_token, peak_failed[DK_SAMPLE_POOL_ENTRIES];
 
 /* the names page 2 shows, in the order of the table in src/freesynth.h (the DSP's own order and limits) */
-static const char *const type_names[FS_TYPES] = {"WAVE FORM", "DUAL",      "CHORD",    "UNISON",
-                                                 "RING MOD",  "OSC SYNC",  "VPM",      "WAVESHAPER",
-                                                 "CROSS MOD", "ADDITIVE",  "FORMANT",  "COMB",
-                                                 "NOISE",     "PCM+COMB",  "AUDIO IN", "PCM+WS"};
+static const char *const type_names[FS_TYPES] = {
+    "WAVE FORM", "DUAL",     "CHORD",   "UNISON", "RING MOD", "OSC SYNC", "VPM",      "WAVESHAPER",
+    "CROSS MOD", "ADDITIVE", "FORMANT", "COMB",   "NOISE",    "PCM+COMB", "AUDIO IN", "PCM+WS"};
 static const char *const wave_names[] = {"SAW", "SQUARE", "TRI", "SIN", "NOISE"};
-static const char *const pulse_names[] = {"SAW", "PULSE", "TRI", "SIN"}; /* types whose square has a width */
+static const char *const pulse_names[] = {"SAW", "PULSE", "TRI",
+                                          "SIN"}; /* types whose square has a width */
 static const char *const shaper_names[] = {"TYPE 1", "TYPE 2"};
 static const char *const no_waves[] = {"-"};
 static const char *const no_input[] = {"NO SOUND"}; /* a machine has no audio input */
@@ -43,25 +45,24 @@ typedef struct wave_list {
     const char *const *second;
     uint8_t count, seconds;
 } wave_list;
-static const wave_list wave_lists[FS_TYPES] = {
-    {pulse_names, 0, 4, 0},            /* WAVE FORM */
-    {wave_names, wave_names, 4, 5},    /* DUAL */
-    {wave_names, 0, 4, 0},             /* CHORD */
-    {wave_names, voice_names, 4, 4},   /* UNISON */
-    {wave_names, wave_names, 4, 5},    /* RING MOD */
-    {pulse_names, 0, 4, 0},            /* OSC SYNC */
-    {wave_names, 0, 4, 0},             /* VPM */
-    {shaper_names, 0, 2, 0},           /* WS */
-    {wave_names, wave_names, 4, 5},    /* CROSS MOD */
-    {wave_names, 0, 4, 0},             /* ADDITIVE */
-    {no_waves, 0, 1, 0},               /* FORMANT */
-    {wave_names, 0, 5, 0},             /* COMB */
-    {no_waves, 0, 1, 0},               /* NOISE */
-    {no_waves, 0, 1, 0},               /* PCM+COMB */
-    {no_input, 0, 1, 0},               /* AUDIO IN */
-    {no_waves, 0, 1, 0}};              /* PCM+WS */
-static const char *const chord_names[] = {"MAJOR", "6TH",  "7TH",  "MAJ7",   "M7(B5) A", "MINOR",
-                                          "MIN6",  "MIN7", "MMAJ7", "DIM",   "DIM7",     "M7(B5)",
+static const wave_list wave_lists[FS_TYPES] = {{pulse_names, 0, 4, 0},          /* WAVE FORM */
+                                               {wave_names, wave_names, 4, 5},  /* DUAL */
+                                               {wave_names, 0, 4, 0},           /* CHORD */
+                                               {wave_names, voice_names, 4, 4}, /* UNISON */
+                                               {wave_names, wave_names, 4, 5},  /* RING MOD */
+                                               {pulse_names, 0, 4, 0},          /* OSC SYNC */
+                                               {wave_names, 0, 4, 0},           /* VPM */
+                                               {shaper_names, 0, 2, 0},         /* WS */
+                                               {wave_names, wave_names, 4, 5},  /* CROSS MOD */
+                                               {wave_names, 0, 4, 0},           /* ADDITIVE */
+                                               {no_waves, 0, 1, 0},             /* FORMANT */
+                                               {wave_names, 0, 5, 0},           /* COMB */
+                                               {no_waves, 0, 1, 0},             /* NOISE */
+                                               {no_waves, 0, 1, 0},             /* PCM+COMB */
+                                               {no_input, 0, 1, 0},             /* AUDIO IN */
+                                               {no_waves, 0, 1, 0}};            /* PCM+WS */
+static const char *const chord_names[] = {"MAJOR", "6TH",  "7TH",   "MAJ7", "M7(B5) A", "MINOR",
+                                          "MIN6",  "MIN7", "MMAJ7", "DIM",  "DIM7",     "M7(B5)",
                                           "AUG",   "AUG7", "SUS4",  "SUS7"};
 
 static unsigned unit(int32_t raw)
@@ -96,7 +97,8 @@ static unsigned sample_state(unsigned slot, dk_sample_info *info)
 
 static int frame_ok(const dk_page_frame *f)
 {
-    return f->version == 1 && f->size >= sizeof(*f) && f->track < 16 && f->word_count >= FS_P_LEVEL + 1;
+    return f->version == 1 && f->size >= sizeof(*f) && f->track < 16 &&
+           f->word_count >= FS_P_LEVEL + 1;
 }
 
 static void number(const dk_page_canvas_v1 *c, int x, int y, unsigned v)
@@ -146,8 +148,11 @@ static void sample_draw(const dk_page_canvas_v1 *c, const dk_page_frame *f)
             peak_token = info.token;
             peak_count = 0;
         }
-        if (peak_count <= 0 && peak_failed[slot] != info.token) {
-            peak_count = dk_sample_pool_peaks(g_pool, slot, info.token, peaks, sizeof(peaks));
+        if (!peaks)
+            peaks = dk_alloc(DK_SAMPLE_PEAK_BINS * sizeof(*peaks));
+        if (peaks && peak_count <= 0 && peak_failed[slot] != info.token) {
+            peak_count = dk_sample_pool_peaks(g_pool, slot, info.token, peaks,
+                                              DK_SAMPLE_PEAK_BINS * sizeof(*peaks));
             if (peak_count <= 0)
                 peak_failed[slot] = info.token;
         }
@@ -198,7 +203,8 @@ static void no_event(void *arg, const dk_page_event *event)
 }
 
 static dk_ui *g_ui;
-static uint32_t click_track; /* the track of the page the WAVE click came from: where the pick sets WAVE */
+static uint32_t
+    click_track; /* the track of the page the WAVE click came from: where the pick sets WAVE */
 
 static void wave_pick(void *arg, int32_t index)
 {
@@ -218,54 +224,30 @@ typedef struct preset {
     uint8_t value[6];
 } preset;
 static const preset presets[] = {
-    {"FAT SAW", {3, 1, 40, 64, 0, 100}},
-    {"FIFTH LEAD", {0, 1, 50, 91, 20, 75}},
-    {"OCTAVE BASS", {1, 1, 64, 17, 0, 100}},
-    {"MINOR CHORD", {2, 0, 40, 64, 0, 90}},
-    {"MAJ7 PAD", {2, 2, 24, 80, 0, 100}},
-    {"RING BELL", {4, 18, 100, 83, 0, 100}},
-    {"SYNC SCREAM", {5, 0, 30, 70, 0, 100}},
-    {"VPM KEYS", {6, 3, 40, 54, 0, 100}},
-    {"GROWL", {7, 0, 80, 64, 0, 100}},
-    {"CROSS METAL", {8, 3, 70, 90, 0, 100}},
-    {"ADD ORGAN", {9, 3, 54, 73, 0, 100}},
-    {"FORMANT VOX", {10, 0, 60, 70, 0, 80}},
-    {"COMB STRING", {11, 0, 110, 0, 0, 100}},
-    {"WIND", {12, 0, 10, 40, 0, 100}},
-    {"SUB GLIDE", {0, 3, 0, 64, 60, 100}},
-    {"DETUNE DUAL", {1, 0, 64, 65, 0, 100}},
-    {"ACID SAW", {0, 0, 20, 64, 30, 100}},
-    {"THIN PULSE", {0, 1, 90, 64, 0, 90}},
-    {"HOOVER", {3, 1, 90, 64, 40, 100}},
-    {"SINE UNISON", {3, 13, 30, 64, 0, 100}},
-    {"SEVENTH CHORD", {2, 0, 16, 64, 0, 90}},
-    {"SUS CHORD", {2, 1, 112, 90, 0, 85}},
-    {"DIM STAB", {2, 0, 72, 40, 0, 90}},
-    {"RING LOW", {4, 3, 70, 40, 0, 100}},
-    {"SYNC SWEEP", {5, 1, 60, 40, 0, 80}},
-    {"VPM BASS", {6, 0, 45, 54, 0, 100}},
-    {"SOFT FOLD", {7, 1, 40, 64, 0, 100}},
-    {"CROSS BELL", {8, 18, 90, 100, 0, 100}},
-    {"ADD BRIGHT", {9, 0, 54, 65, 0, 100}},
-    {"ADD BELL", {9, 3, 63, 80, 0, 100}},
-    {"COMB BELL", {11, 1, 100, 31, 0, 127}},
-    {"NOISE SNARE", {12, 0, 0, 90, 0, 100}},
-    {"SQUARE BASS", {0, 1, 0, 64, 0, 100}},
-    {"TRI LEAD", {0, 2, 30, 111, 15, 90}},
-    {"BREATHY SAW", {1, 4, 40, 64, 0, 100}},
-    {"SQUARE OCTAVES", {1, 6, 64, 17, 0, 100}},
-    {"MAJOR STAB", {2, 1, 0, 64, 0, 90}},
-    {"MIN7 PAD", {2, 2, 60, 80, 0, 100}},
-    {"AUG RISE", {2, 0, 100, 64, 0, 90}},
-    {"UNI SQUARE", {3, 5, 40, 64, 0, 100}},
-    {"UNI TRI PAD", {3, 9, 30, 64, 0, 100}},
-    {"RING TRI", {4, 12, 90, 91, 0, 100}},
-    {"SYNC PULSE", {5, 1, 30, 100, 0, 90}},
-    {"VPM BELL", {6, 3, 60, 100, 0, 100}},
-    {"HARD FOLD", {7, 1, 90, 64, 0, 90}},
-    {"CROSS BASS", {8, 13, 40, 17, 0, 100}},
-    {"COMB PLUCK", {11, 4, 100, 40, 0, 100}},
-    {"NOISE HAT", {12, 0, 0, 120, 0, 90}}};
+    {"FAT SAW", {3, 1, 40, 64, 0, 100}},      {"FIFTH LEAD", {0, 1, 50, 91, 20, 75}},
+    {"OCTAVE BASS", {1, 1, 64, 17, 0, 100}},  {"MINOR CHORD", {2, 0, 40, 64, 0, 90}},
+    {"MAJ7 PAD", {2, 2, 24, 80, 0, 100}},     {"RING BELL", {4, 18, 100, 83, 0, 100}},
+    {"SYNC SCREAM", {5, 0, 30, 70, 0, 100}},  {"VPM KEYS", {6, 3, 40, 54, 0, 100}},
+    {"GROWL", {7, 0, 80, 64, 0, 100}},        {"CROSS METAL", {8, 3, 70, 90, 0, 100}},
+    {"ADD ORGAN", {9, 3, 54, 73, 0, 100}},    {"FORMANT VOX", {10, 0, 60, 70, 0, 80}},
+    {"COMB STRING", {11, 0, 110, 0, 0, 100}}, {"WIND", {12, 0, 10, 40, 0, 100}},
+    {"SUB GLIDE", {0, 3, 0, 64, 60, 100}},    {"DETUNE DUAL", {1, 0, 64, 65, 0, 100}},
+    {"ACID SAW", {0, 0, 20, 64, 30, 100}},    {"THIN PULSE", {0, 1, 90, 64, 0, 90}},
+    {"HOOVER", {3, 1, 90, 64, 40, 100}},      {"SINE UNISON", {3, 13, 30, 64, 0, 100}},
+    {"SEVENTH CHORD", {2, 0, 16, 64, 0, 90}}, {"SUS CHORD", {2, 1, 112, 90, 0, 85}},
+    {"DIM STAB", {2, 0, 72, 40, 0, 90}},      {"RING LOW", {4, 3, 70, 40, 0, 100}},
+    {"SYNC SWEEP", {5, 1, 60, 40, 0, 80}},    {"VPM BASS", {6, 0, 45, 54, 0, 100}},
+    {"SOFT FOLD", {7, 1, 40, 64, 0, 100}},    {"CROSS BELL", {8, 18, 90, 100, 0, 100}},
+    {"ADD BRIGHT", {9, 0, 54, 65, 0, 100}},   {"ADD BELL", {9, 3, 63, 80, 0, 100}},
+    {"COMB BELL", {11, 1, 100, 31, 0, 127}},  {"NOISE SNARE", {12, 0, 0, 90, 0, 100}},
+    {"SQUARE BASS", {0, 1, 0, 64, 0, 100}},   {"TRI LEAD", {0, 2, 30, 111, 15, 90}},
+    {"BREATHY SAW", {1, 4, 40, 64, 0, 100}},  {"SQUARE OCTAVES", {1, 6, 64, 17, 0, 100}},
+    {"MAJOR STAB", {2, 1, 0, 64, 0, 90}},     {"MIN7 PAD", {2, 2, 60, 80, 0, 100}},
+    {"AUG RISE", {2, 0, 100, 64, 0, 90}},     {"UNI SQUARE", {3, 5, 40, 64, 0, 100}},
+    {"UNI TRI PAD", {3, 9, 30, 64, 0, 100}},  {"RING TRI", {4, 12, 90, 91, 0, 100}},
+    {"SYNC PULSE", {5, 1, 30, 100, 0, 90}},   {"VPM BELL", {6, 3, 60, 100, 0, 100}},
+    {"HARD FOLD", {7, 1, 90, 64, 0, 90}},     {"CROSS BASS", {8, 13, 40, 17, 0, 100}},
+    {"COMB PLUCK", {11, 4, 100, 40, 0, 100}}, {"NOISE HAT", {12, 0, 0, 120, 0, 90}}};
 #define FS_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 
 static const char *preset_name(int32_t i)
@@ -279,7 +261,8 @@ static void preset_pick(int32_t index)
         dk_machine_param_set(click_track, w, (int32_t)presets[index].value[w] << 8);
 }
 
-static dk_preset_list preset_list = DK_PRESET_LIST("FREESYNTH PRESET", FS_PRESETS, preset_name, preset_pick);
+static dk_preset_list preset_list =
+    DK_PRESET_LIST("FREESYNTH PRESET", FS_PRESETS, preset_name, preset_pick);
 
 static void type_click(void *arg, uint32_t track)
 {
@@ -296,7 +279,8 @@ static void wave_click(void *arg, uint32_t track)
     raw = dk_machine_param_get(track, FS_P_WAVE);
     raw = DK_PARAM_IS_ERROR(raw) || raw < 0 ? -1 : (int32_t)(raw >> 8);
     if (raw > (int32_t)DK_SAMPLE_POOL_ENTRIES - 1)
-        raw = (int32_t)DK_SAMPLE_POOL_ENTRIES - 1; /* a WAVE above the pool picks its last entry, as the DSP does */
+        raw = (int32_t)DK_SAMPLE_POOL_ENTRIES -
+              1; /* a WAVE above the pool picks its last entry, as the DSP does */
     dk_sample_picker_open_pool(raw, wave_pick, 0);
 }
 
@@ -314,8 +298,9 @@ static int32_t init(dk_module_ctx *ctx)
     dk_param *type = dk_machine_page_add_param(p, "Type", "TYPE", FS_D_TYPE);
     dk_machine_param_set_row(type, DK_ROW_FADER);
     dk_machine_param_set_range(type, 0, FS_TYPES - 1);
-    dk_machine_param_set_glyph(type, &dk_glyph_osc_type_name); /* the type's name in place of the knob */
-    dk_machine_param_on_click(type, type_click, 0);             /* a click lists the presets */
+    dk_machine_param_set_glyph(type,
+                               &dk_glyph_osc_type_name); /* the type's name in place of the knob */
+    dk_machine_param_on_click(type, type_click, 0);      /* a click lists the presets */
     dk_param *wave = dk_machine_page_add_param(p, "Wave", "WAVE", FS_D_WAVE);
     dk_machine_param_set_row(wave, DK_ROW_FADER);
     dk_machine_param_set_range(wave, 0, FS_WAVES - 1);
@@ -359,6 +344,10 @@ static void fini(dk_module_ctx *ctx)
     dk_preset_list_fini(&preset_list);
     g_ui = 0;
     g_pool = 0;
+    if (peaks)
+        dk_free(peaks);
+    peaks = 0;
+    peak_count = 0;
     peak_slot = DK_SAMPLE_POOL_ENTRIES;
 }
 
