@@ -1,5 +1,5 @@
 /* Stories of the settings pane component (<dk/ui/components/settings_pane.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the pane's box on the left of the page, as the stock settings list gives it */

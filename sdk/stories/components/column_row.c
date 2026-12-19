@@ -1,5 +1,5 @@
 /* Stories of the column row component (<dk/ui/components/column_row.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { COLUMN_GAP = 6, COLUMN_ROWS = 4 };
@@ -20,9 +20,9 @@ static void column_draw(const dk_canvas *row, const char *name, const char *size
     const dk_column_cell cell[3] = {
         {name, DK_ALIGN_LEFT}, {size, DK_ALIGN_RIGHT}, {kind, DK_ALIGN_RIGHT}};
     const dk_column_row_view view = {0, 3, spec, cell};
-    dk_scroll_text s;
-    dk_scroll_text_reset(&s);
-    dk_column_row_advance(row, &view, &s, steps * DK_SCROLL_TEXT_STEP_MS, 0);
+    dk_scroll_text s = dk_scroll_text_make();
+    dk_scroll_text_wind(&s, steps * DK_SCROLL_TEXT_STEP_MS);
+    dk_column_row_advance(row, &view, &s, 0);
     dk_column_row_draw(row, &view, selected ? &s : 0, selected, 0);
 }
 

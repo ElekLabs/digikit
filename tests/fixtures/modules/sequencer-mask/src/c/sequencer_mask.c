@@ -2,7 +2,7 @@
  * trig keys of a rested step show another value). `init` publishes the mask of pass 0, the first pass of every start, which also rests step 9 (index 8) so that the first pass differs from the
  * ones after it: the keys show it before the first play and while the transport is stopped. The pass callback publishes the mask of the next pass as soon as a pass begins, as a generator module does. Unloading the module gives the tracks back (`Provider::detach`): there is no `fini`. */
 #include <dk/core/module.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 
 static dk_sequencer *seq;
 

@@ -26,6 +26,11 @@ int32_t mask_result;
 int32_t track_result;
 uint32_t track_steps;
 uint32_t length_asked;
+/* What the service answers to a position question: DK_OK with `position_step` (the transport plays or is paused), DK_E_STATE (stopped), or another refusal. */
+int32_t position_result;
+uint32_t position_step;
+/* The page of 16 steps the trig keys show: 0 or more, or a negative status. */
+int32_t page_result;
 uint32_t logs;
 
 uint32_t dk_device_track_count(void)
@@ -60,6 +65,19 @@ int32_t dk_sequencer_track_length(dk_sequencer *seq, uint32_t track, uint32_t *l
     if (track_result == 0)
         *len = track_steps;
     return track_result;
+}
+int32_t dk_sequencer_position(dk_sequencer *seq, uint32_t track, uint32_t *step)
+{
+    (void)seq;
+    (void)track;
+    if (position_result == 0)
+        *step = position_step;
+    return position_result;
+}
+int32_t dk_sequencer_page(dk_sequencer *seq)
+{
+    (void)seq;
+    return page_result;
 }
 int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
 {

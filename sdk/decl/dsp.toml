@@ -1,5 +1,5 @@
 # The register contract of module DSP code, machine and FX entry points alike, in one table. `patchkit gen` writes the rule comments of
-# sdk/include/dk/gen/machine.h and fx.h, sdk/dsp/REGISTERS.md and packages/dksharc/src/rules_table.rs from it. Entries are names, ranges (`R0-R15`)
+# sdk/include/dk/machines/gen/machine.h and fx.h, sdk/dsp/REGISTERS.md and packages/dksharc/src/rules_table.rs from it. Entries are names, ranges (`R0-R15`)
 # or groups: MR = MRF, MRB, MSF, MSB; ASTAT = ASTATX, ASTATY; STKY = STKYX, STKYY; LCNTR also covers the loop registers CURLCNTR and LADDR.
 # clobber: free to use. keep: save before the first write, restore before every return (I6 is the frame pointer; B6 goes with it).
 # stack: the stack pointer I7; it changes only through balanced pushes and pops (post-modify with M6 or M7, or MODIFY by a constant), holds its

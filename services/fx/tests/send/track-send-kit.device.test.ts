@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { stackChanged } from '@digi/regression/runtime/ui.ts';
+import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -118,10 +118,7 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
           await runtime.ui.tap('RECORD', { until: { ms: 300, why: REDRAW } });
         }
         const shown = await amountShown(session, profile, 0);
-        await runtime.ui.tap('SETTINGS', { until: { stack: stackChanged, what: 'SETTINGS list' }, held: 'FUNC' });
-        await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'slot list or name editor' } });
-        await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
-        await runtime.ui.wait({ ms: 3500, why: SETTLE });
+        await savePanelProject(runtime);
         const overlay = path.join(artifacts, `lock-${turn}.overlay.bin`);
         await rpc(session, 'card.overlay', { path: overlay });
         locks.set(turn, { overlay, cc: cc!.hex, shown });

@@ -1,5 +1,5 @@
 /* Stories of the parameter page component (<dk/ui/components/param_page.h>): the stock 4 x 2 grid of knob cells, placeholders for the cells with no parameter, other grids through the style. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the eight cells of a full page: knob, bipolar knob, fader and switch glyphs over two rows */

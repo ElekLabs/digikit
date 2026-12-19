@@ -37,7 +37,7 @@ typedef enum dk_font {
     DK_FONT_LARGE = 1,
 } dk_font;
 
-typedef struct dk_canvas dk_canvas; /* also declared by <dk/gen/imports.h> */
+typedef struct dk_canvas dk_canvas; /* also declared by <dk/shared/imports.h> */
 struct dk_canvas {
     uint32_t width, height;
     void (*text)(const dk_canvas *self, int32_t x, int32_t y, const char *text);

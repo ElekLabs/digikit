@@ -1,5 +1,5 @@
 /* <dk/platform/project.h>: the project list, the project summary and the saved settings of a module in a project, of the `project` service (dk_project_list, dk_project_get and
- * dk_project_settings, <dk/gen/imports.h>), for a module that browses the firmware's projects, such as the Project Manager. All are read-only and run in the UI task; a module that calls them needs the `project` service.
+ * dk_project_settings, <dk/shared/imports.h>), for a module that browses the firmware's projects, such as the Project Manager. All are read-only and run in the UI task; a module that calls them needs the `project` service.
  *
  *   dk_project_entry e[16];
  *   int32_t n = dk_project_list(0, e, 16);              // the first page; the next one starts at e[n - 1].slot + 1
@@ -18,7 +18,7 @@
 #define DK_PLATFORM_PROJECT_H
 
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <stddef.h>
 #include <stdint.h>
 

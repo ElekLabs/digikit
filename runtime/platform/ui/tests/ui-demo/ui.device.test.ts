@@ -33,10 +33,9 @@ runtimeTests(
       [DEBUG_MODULE, 'test/ui-demo'].map((id) => ({ id, artifact: moduleArtifact(device, id) })),
       { device, session },
     );
-    // the peer-audio device runs its peer CPU (and its audio engine) in every session; no DSP code is loaded either way
-    const peer = hasPeerAudio(device);
-    expect((await session.status()).dsp).toBe(peer ? 'peer' : 'zero');
-    if (!peer) expect((await session.status()).audio).toBeNull();
+    // the status names the mode the session runs (a peer-CPU device answers its mailbox in `zero` too); no DSP code is loaded either way
+    expect((await session.status()).dsp).toBe(session.dsp);
+    if (!hasPeerAudio(device)) expect((await session.status()).audio).toBeNull();
     const state = async (): Promise<Demo> => {
       const reply = await dk.request(REPORT);
       expect(reply.status, 'the module registered its command in init').toBe(0);
@@ -203,7 +202,7 @@ runtimeTests(
       });
     });
     await session.expectNoFault('SDK row/list/dialog/toast interactions without DSP');
-    if (!peer) expect((await session.status()).audio).toBeNull();
+    if (!hasPeerAudio(device)) expect((await session.status()).audio).toBeNull();
     // the frames as PNG for a look (copied to DIGIKIT_SHOTS when set)
     renderShots(artifacts);
   },

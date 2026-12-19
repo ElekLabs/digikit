@@ -547,7 +547,7 @@ On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you s
 
 Use [Retiring idle lane builds](LANES.md#retiring-idle-lane-builds) to see
 which linked worktrees' Cargo output can be discarded without removing the worktrees.
-Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling.
+Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling. [Stopping idle Nx daemons](LANES.md#stopping-idle-nx-daemons) (`tools/devtools/lane.sh --idle`) frees the memory of lanes nobody uses.
 
 ## Glyphs
 
@@ -559,7 +559,7 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 
 ### Fonts and stories
 
-The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
+The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
 
 The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates the data files `font_metrics.h` includes (`sdk/include/dk/ui/metrics/font_*.inc`, numbers only), the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device (`mise run dk:stories` opens it in a browser faceplate on the emulator) ([README](../tests/fixtures/modules/design-stories/README.md)). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
 

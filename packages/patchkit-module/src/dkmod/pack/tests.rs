@@ -1,7 +1,7 @@
 use super::*;
 use crate::dkmod::{Dkmod, PAGE};
 
-pub(crate) const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ntype = \"machine\"\nauthor = \"em\"\n";
+pub(crate) const MODULE: &str = "[module]\nid = \"em/demo\"\nversion = \"0.1.0\"\nname = \"Demo\"\ncategory = \"test\"\nstatus = \"experimental\"\nsummary = \"s\"\ntype = \"machine\"\nauthor = \"em\"\n";
 
 pub(crate) fn files() -> BTreeMap<String, Vec<u8>> {
     [

@@ -1,5 +1,5 @@
 /* Stories of the trig hint widget (<dk/ui/widgets/trig_hint.h>). The hint sits at fixed columns of the screen, so its stories are screen stories. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the stock footer: "TRG 1-16" and the pad of the trig keys, at the bottom of the screen */

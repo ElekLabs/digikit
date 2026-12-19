@@ -332,13 +332,21 @@ pub fn run(rest: &[String]) -> Result<()> {
     }
     let text = format == "text";
     if !["json", "text", "reads", "expected", "loads"].contains(&format.as_str()) {
-        return Err(Error(format!("--format json|text|reads|expected|loads\n{USAGE}")));
+        return Err(Error(format!(
+            "--format json|text|reads|expected|loads\n{USAGE}"
+        )));
     }
     if format == "expected" {
         let l = dkaddrmap::loader_of(&maps).ok_or_else(|| {
-            Error("no map describes the load table (a ship map from `patchkit apply --addrmap` does)".into())
+            Error(
+                "no map describes the load table (a ship map from `patchkit apply --addrmap` does)"
+                    .into(),
+            )
         })?;
-        println!("{}", serde_json::json!(l.expected(&snapshot).map_err(Error)?));
+        println!(
+            "{}",
+            serde_json::json!(l.expected(&snapshot).map_err(Error)?)
+        );
         return Ok(());
     }
     if format == "reads" {
