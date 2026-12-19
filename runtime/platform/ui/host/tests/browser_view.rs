@@ -92,8 +92,20 @@ fn has(text: &str) -> bool {
     frame().iter().any(|t| t.0 == text)
 }
 
+/// The press of a key.
 fn key(k: u32) -> c_int {
     unsafe { bf_key(k, 1) }
+}
+
+/// A key pressed and released: what the list acts on for YES and NO.
+fn tap(k: u32) -> c_int {
+    let pressed = unsafe { bf_key(k, 1) };
+    assert_eq!(
+        pressed,
+        unsafe { bf_key(k, 0) },
+        "the release is the view's too"
+    );
+    pressed
 }
 
 #[test]
@@ -115,7 +127,7 @@ fn the_view_opens_on_the_first_module_by_name_and_shows_what_the_menu_knows() {
 }
 
 #[test]
-fn the_cursor_moves_by_key_and_by_encoder_and_stops_at_the_ends() {
+fn the_cursor_moves_by_key_and_by_encoder_with_the_stock_feel_and_stops_at_the_ends() {
     let _g = session_on_modules();
     card();
     open_modules();
@@ -124,11 +136,15 @@ fn the_cursor_moves_by_key_and_by_encoder_and_stops_at_the_ends() {
     assert_eq!(on_cursor(), "GAIN-FX");
     assert_eq!(key(KEY_DOWN), 1);
     assert_eq!(on_cursor(), "SEQ");
-    assert_eq!(unsafe { bf_turn(3) }, 1);
+    // a knob at rest swallows its first counts (the stock dead zone); then 6 counts are one row
+    assert_eq!(unsafe { bf_turn(600) }, 1);
+    assert_eq!(unsafe { bf_turn(6) }, 1);
     assert_eq!(on_cursor(), "WAVE");
-    assert_eq!(unsafe { bf_turn(1) }, 1);
-    assert_eq!(on_cursor(), "WAVE");
-    assert_eq!(unsafe { bf_turn(-2) }, 1);
+    assert_eq!(unsafe { bf_turn(600) }, 1);
+    assert_eq!(unsafe { bf_turn(6) }, 1);
+    assert_eq!(on_cursor(), "WAVE", "the last row");
+    assert_eq!(unsafe { bf_turn(-600) }, 1);
+    assert_eq!(unsafe { bf_turn(-6) }, 1);
     assert_eq!(on_cursor(), "SEQ");
 }
 
@@ -140,8 +156,14 @@ fn yes_checks_the_module_under_the_cursor_and_the_screen_follows() {
     unsafe { fk_open_browser() };
     key(KEY_DOWN); // SEQ, file index 1
     assert_eq!(unsafe { fk_tick(1) }, 0);
-    assert_eq!(key(KEY_YES), 1);
-    assert_eq!(unsafe { fk_tick(1) }, 1, "the menu's own tick changed");
+    assert_eq!(key(KEY_YES), 1, "the press is taken, nothing acts yet");
+    assert_eq!(unsafe { fk_tick(1) }, 0);
+    unsafe { bf_key(KEY_YES, 0) };
+    assert_eq!(
+        unsafe { fk_tick(1) },
+        1,
+        "YES acts on its release: the menu's own tick changed"
+    );
     assert!(
         has("WILL LOAD"),
         "a checked module that is not loaded says so"
@@ -152,7 +174,7 @@ fn yes_checks_the_module_under_the_cursor_and_the_screen_follows() {
     frame();
     let checked = unsafe { bf_blits() };
     key(KEY_DOWN);
-    key(KEY_YES);
+    tap(KEY_YES);
     assert_eq!(unsafe { fk_tick(1) }, 0);
     assert!(!has("WILL LOAD"));
     key(KEY_UP);
@@ -167,7 +189,7 @@ fn a_module_that_does_not_fit_is_refused_as_on_the_stock_list() {
     open_modules();
     unsafe { fk_open_browser() };
     assert!(has("TOO BIG"));
-    key(KEY_YES);
+    tap(KEY_YES);
     assert_eq!(unsafe { fk_tick(0) }, 0, "refused: not checked");
     assert!(dialog().is_some(), "the stock dialog says why");
 }
@@ -184,7 +206,9 @@ fn no_closes_the_view_and_gives_every_block_back() {
         before + 2,
         "the model and the view's rows"
     );
-    assert_eq!(key(KEY_NO), 1);
+    assert_eq!(key(KEY_NO), 1, "the press is taken");
+    assert_eq!(unsafe { bf_is_open() }, 1);
+    unsafe { bf_key(KEY_NO, 0) };
     assert_eq!((unsafe { bf_is_open() }, unsafe { bf_closed() }), (0, 1));
     assert_eq!(unsafe { bh_live() }, before);
 }
@@ -213,7 +237,7 @@ fn opening_twice_changes_nothing_and_a_refused_open_leaks_nothing() {
     unsafe { fk_open_browser() };
     assert_eq!(unsafe { bf_opens() }, 1);
     assert_eq!(unsafe { bh_live() }, before + 2);
-    key(KEY_NO);
+    tap(KEY_NO);
     unsafe { bf_fail_open(1) };
     unsafe { fk_open_browser() };
     assert_eq!(unsafe { bf_is_open() }, 0);
@@ -230,11 +254,7 @@ fn other_keys_pass_on_and_an_empty_card_draws_its_message() {
     open_modules();
     unsafe { fk_open_browser() };
     assert_eq!(key(KEY_FUNC), 0, "not the view's key");
-    assert_eq!(
-        key(KEY_YES),
-        1,
-        "YES with no row does nothing, and is taken"
-    );
+    assert_eq!(key(KEY_YES), 0, "YES with no row is not the list's");
     assert!(has("NO MODULES"));
 }
 

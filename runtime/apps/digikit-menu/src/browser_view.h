@@ -1,4 +1,4 @@
-/* browser_view.h: the MODULES browser view, the second way to show the module list (a debug switch opens it beside the stock list). It is the stock preset browser's layout on the design
+/* browser_view.h: the MODULES browser view, the second way to show the module list (a debug switch opens it beside the stock list; it is not a setting, and the switch goes away in step 5 of docs/plans/digikit-menu.md, when this view replaces the stock list). It is the stock preset browser's layout on the design
    system's components (<dk/ui/components/browser_list.h>): the module under the cursor as one tall block (status word at the left, kind word at the right, the name scrolling when it is wider than
    its room), the other modules as compact rows (check, name, kind tag).
 

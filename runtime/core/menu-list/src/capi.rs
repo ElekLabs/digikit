@@ -3,6 +3,7 @@
 
 use crate::{Browser, Category, ModuleEntry, Pending};
 use core::mem::size_of;
+use dkcontrols::{Control, ControlEvent, EventFlags, ListAction};
 
 /// One module as C gives it (`dkm_entry` of the header). The text is not copied: `id` and `name` stay valid until the next rebuild or the close.
 #[repr(C)]
@@ -77,6 +78,74 @@ pub unsafe fn rebuild(b: *mut Browser, entries: *const CEntry, n: u32) {
     (*b).rebuild_with(n as usize, |i| (*entries.add(i)).entry());
 }
 
+/// What the list did with an input event, as `dkm_browser_input` answers (`DKM_INPUT_*` of the header).
+pub mod input_result {
+    pub const UNHANDLED: u32 = 0;
+    pub const CONSUMED: u32 = 1;
+    pub const MOVED: u32 = 2;
+    pub const PICKED: u32 = 3;
+    pub const BACK: u32 = 4;
+}
+
+/// The logical keys of `sdk/include/dk/shared/keys.h` that the list uses. A table, not a `match`: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses.
+const KEYS: [(u32, Control); 7] = [
+    (10, Control::Yes),
+    (11, Control::Up),
+    (12, Control::No),
+    (13, Control::Left),
+    (14, Control::Down),
+    (15, Control::Right),
+    (17, Control::Func),
+];
+
+fn control_of_key(key: u32) -> Control {
+    KEYS.iter()
+        .find(|k| k.0 == key)
+        .map_or(Control::Other, |k| k.1)
+}
+
+/// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key's press has the stock DOWN flag and its release the TAP flag; an
+/// encoder turn is the level encoder's (the one list encoder), pushed when `coarse`.
+///
+/// # Safety
+/// `b` is a live browser.
+pub unsafe fn input(
+    b: *mut Browser,
+    now: u32,
+    kind: u32,
+    control: u32,
+    pressed: u32,
+    delta: i32,
+    coarse: u32,
+) -> u32 {
+    let event = match kind {
+        1 => ControlEvent::key(
+            control_of_key(control),
+            EventFlags::from_bits(if pressed != 0 {
+                EventFlags::DOWN
+            } else {
+                EventFlags::TAP
+            }),
+        ),
+        2 => ControlEvent::turn(Control::Level, delta, coarse != 0, coarse != 0),
+        _ => return input_result::UNHANDLED,
+    };
+    // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
+    let action = (*b).input(now, &event);
+    if action == ListAction::Unhandled {
+        input_result::UNHANDLED
+    } else if action == ListAction::Moved {
+        input_result::MOVED
+    } else if action == ListAction::Back {
+        input_result::BACK
+    } else if matches!(action, ListAction::Picked(_)) {
+        input_result::PICKED
+    } else {
+        // consumed, or LEFT and RIGHT that would adjust an item: a module has no value, the keys are the list's and do nothing
+        input_result::CONSUMED
+    }
+}
+
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
 #[macro_export]
 macro_rules! export_c_api {
@@ -113,9 +182,18 @@ macro_rules! export_c_api {
         pub unsafe extern "C" fn dkm_browser_cursor(b: *const $crate::Browser) -> u32 {
             (*b).cursor() as u32
         }
+        /// One input event; the answer is `DKM_INPUT_*` of the header.
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_browser_step(b: *mut $crate::Browser, rows: i32) {
-            (*b).step(rows)
+        pub unsafe extern "C" fn dkm_browser_input(
+            b: *mut $crate::Browser,
+            now: u32,
+            kind: u32,
+            control: u32,
+            pressed: u32,
+            delta: i32,
+            coarse: u32,
+        ) -> u32 {
+            $crate::capi::input(b, now, kind, control, pressed, delta, coarse)
         }
         /// The index of the entry on visible row `row`, or -1 past the last row.
         #[no_mangle]

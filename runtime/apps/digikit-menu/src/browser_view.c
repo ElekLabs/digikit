@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include <dk/platform/ui.h>
 #include <dk/platform/input_event.h>
-#include <dk/shared/keys.h>
+#include <dk/core/time.h>
 #include <dk/shared/module_words.h>
 #include <dk/ui/ui.h>
 #include "browser_view.h"
@@ -106,23 +106,13 @@ static void view_released(void *arg)
         closed(ctx);
 }
 
+/* A key or a turn goes to the list behaviour in the model; the view acts on what it answers. */
 static int32_t view_input(void *arg, const dk_input_event *ev)
 {
     browser_state *s = arg;
-    if (ev->kind == DK_INPUT_ENCODER) {
-        dkm_browser_step(s->model, ev->delta < 0 ? -1 : 1);
-        return 1;
-    }
-    if (ev->kind != DK_INPUT_KEY || !ev->pressed)
-        return ev->kind == DK_INPUT_KEY; /* the view_released of a key the view took */
-    switch (ev->control) {
-    case DK_KEY_UP:
-        dkm_browser_step(s->model, -1);
-        return 1;
-    case DK_KEY_DOWN:
-        dkm_browser_step(s->model, 1);
-        return 1;
-    case DK_KEY_YES: {
+    switch (dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control, ev->pressed,
+                              ev->delta, ev->coarse)) {
+    case DKM_INPUT_PICKED: {
         int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
         if (i >= 0) {
             s->src.toggle(s->src.ctx, (uint32_t)i);
@@ -130,11 +120,13 @@ static int32_t view_input(void *arg, const dk_input_event *ev)
         }
         return 1;
     }
-    case DK_KEY_NO:
+    case DKM_INPUT_BACK:
         browser_view_close();
         return 1;
-    default:
+    case DKM_INPUT_UNHANDLED:
         return 0;
+    default:
+        return 1;
     }
 }
 

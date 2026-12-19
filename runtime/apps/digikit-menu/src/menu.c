@@ -1537,7 +1537,8 @@ static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
     prow(p, "INFO", panel_info, row);
     DkrtDiag diag;
     dkrt_diag(&diag);
-    if (diag.debug_on) /* the browser view is under test: a card with the debug module shows it */
+    if (diag.debug_on) /* A debug switch, not a setting: the browser view (browser_view.h) is shown beside the stock list only on a card with the debug module, until step 5 of docs/plans/digikit-menu.md
+                       replaces the stock list with ours after the A/B and this row goes away. */
         prow(p, "BROWSER", panel_browser, row);
     /* the detail of a dashed row, last so that the cursor starts on LOAD: why it is not loaded (a text row, no action) */
     const uint8_t *needs = row_needs(row);
