@@ -91,7 +91,7 @@ impl<S: MemorySource> RuntimeMemory<S> {
         if self.is_claimed() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
-        // from here on the runtime changes which block each stock allocation gets: stock must find every block zeroed, as its boot's one clear left them (finding 212)
+        // from here on the runtime changes which block each stock allocation gets: stock must find every block zeroed, as its boot's one clear left them (finding 218)
         self.guarantee_zeroed_allocations();
         let fit = Self::fit(
             &mut self.source,

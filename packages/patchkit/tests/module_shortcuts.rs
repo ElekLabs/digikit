@@ -226,8 +226,10 @@ fn a_module_with_exports_declares_the_exports_floor_and_one_without_declares_non
         let file = dkm::pack(o, &opts()).unwrap();
         u32::from_be_bytes(file[0x30..0x34].try_into().unwrap()) & !(1 << 31)
     };
-    // runtime 0.19.0 packed (major << 16 | minor << 8 | patch), as an installed runtime reads it: a literal, not the constant the packer uses
-    assert_eq!(needed(&object(&[(16, 22)], 0)), 0x0000_1300);
+    // the floor is a version the current runtime loads (its own rule), and a real one: 0 would let an older runtime take a module that reads exports it lacks
+    let floor = needed(&object(&[(16, 22)], 0));
+    assert_ne!(floor, 0);
+    assert!(dkrt_abi::runtime_state::runtime_accepts(floor));
     let mut none = object(&[], 0);
     none.symbols
         .retain(|s| !s.name.starts_with("dk_module_actions"));

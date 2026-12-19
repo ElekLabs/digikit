@@ -52,6 +52,8 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_layout_text_fit,
             dk_stories_layout_row_columns,
             dk_stories_layout_browser_window,
+            dk_stories_scenarios_demo_machine,
+            dk_stories_scenarios_demo_fx,
             dk_stories_scenarios_menu_current,
             dk_stories_scenarios_menu_proposed,
         };

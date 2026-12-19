@@ -39,7 +39,7 @@
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
 #define DKRT_MACHINE_ROWS 8
-/* The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names. */
+/* The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names. */
 #define DKRT_DEV_KEYS 64
 /* DkrtDevice.magic: DKDV. */
 #define DKRT_DEV_MAGIC 0x444b4456u
@@ -242,7 +242,7 @@
 #define DKRT_E_REG_DEVICE (-21)          /* the records are for another device */
 #define DKRT_E_TYPE_RANGE (-22)          /* machine type outside the range, or bad clone_of */
 #define DKRT_E_TYPE_USED (-23)           /* the type number is in use */
-#define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row */
+#define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row, or the machine has more words than the device has knob positions */
 #define DKRT_E_PAGE_FULL (-25)           /* no free reserved page row (Digitone II) */
 #define DKRT_E_TYPE_IN_USE (-26)         /* reserved (hot reload is archived); never returned */
 #define DKRT_E_DECL_ID (-27)             /* a builder call names a machine or effect id that the keys table of the header lacks */

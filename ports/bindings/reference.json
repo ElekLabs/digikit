@@ -10291,6 +10291,67 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40046d9e",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40046d9e",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004ad58",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40020172",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_view_page",
+        "rust": "dkfw::page::view_page"
+      },
+      "cpu": "cf",
+      "doc": "The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.view_page",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (const u8 *track_ref)",
+      "subsystem": "page",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40046bfe",
             "len": 4
           }
@@ -16418,7 +16479,8 @@
       "sig": "u32 (u32 project)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -16480,7 +16542,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": [
         "cf.project.fn.get",
@@ -30805,7 +30868,7 @@
       "name": "midi"
     },
     {
-      "count": 39,
+      "count": 40,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

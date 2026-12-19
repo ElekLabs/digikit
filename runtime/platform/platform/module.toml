@@ -76,7 +76,7 @@ to = "dkrt_midi_hook"
 [[claim]]
 resource = "cf.midi.site.rx"
 
-# Zeroed allocations (finding 212): the common exit of the firmware's operator new goes to the trampoline, which runs the runtime's `dkrt_new_exit` (it zeroes the block the
+# Zeroed allocations (finding 218): the common exit of the firmware's operator new goes to the trampoline, which runs the runtime's `dkrt_new_exit` (it zeroes the block the
 # caller asked for once the runtime's memory has switched that on, and leaves a refused request alone) and continues in the displaced return. The stock boot clears the heap once
 # and its allocator never zeroes, which stock objects rely on; our claims and modules change which block each allocation gets, so every block is cleared as it is given.
 [[op]]

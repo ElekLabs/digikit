@@ -95,7 +95,7 @@ function toolIdentity(device: Device): { plusdrive: string; systemPackage: strin
 
 /**
  * The TypeScript files that build card specs and seed card files: the shared builder, this file, the card record and store, the rigs that make the
- * specs (`card-rig`, `fx-session`, `fx-live`) and the helpers they use to lay out the card (services, plan, overlay, device data).
+ * specs (`card-rig`, `fx-session`) and the helpers they use to lay out the card (services, plan, overlay, device data).
  */
 const BUILDER_SOURCES = [
   '../../../workbench-core/src/node/card-image.ts',
@@ -107,7 +107,6 @@ const BUILDER_SOURCES = [
   'live-card.ts',
   '../../../../tests/regression/runtime/card-rig.ts',
   '../../../../tests/regression/runtime/fx-session.ts',
-  '../../../../tests/regression/runtime/fx-live.ts',
   '../rig/service-files.ts',
   'system-package.ts',
   '../../../../tests/regression/runtime/service-symbols.ts',

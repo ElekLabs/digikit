@@ -524,7 +524,7 @@ fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
     );
 }
 
-/// The firmware's operator new zeroes what it gives from the arena's claim on, and a claim that took no block leaves the memory as stock (finding 212).
+/// The firmware's operator new zeroes what it gives from the arena's claim on, and a claim that took no block leaves the memory as stock (finding 218).
 #[test]
 fn zeroed_allocations_are_switched_on_by_a_claim_that_takes_a_block_and_not_by_one_that_does_not() {
     let _lock = lock();

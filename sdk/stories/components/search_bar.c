@@ -1,5 +1,5 @@
 /* Stories of the search bar component (<dk/ui/components/search_bar.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { BAR_LIST_ROWS = 8 };

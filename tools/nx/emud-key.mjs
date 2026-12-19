@@ -157,16 +157,18 @@ export const isNotBuildInput = (name) =>
   (TEST_ROOT_PREFIXES.some((p) => name.startsWith(p)) && isTestSource(name));
 
 /** Files of the repository (tracked, or untracked and not ignored) that match `globs` (default: SOURCE_GLOBS and RECIPE_FILES), by name. */
-export const repoFiles = (root = ROOT, globs = [...SOURCE_GLOBS, ...RECIPE_FILES]) => {
+export const repoFiles = (root = ROOT, globs = [...SOURCE_GLOBS, ...RECIPE_FILES], list = gitNames) =>
+  [...new Set(list(root, globs))].filter((n) => n && !isNotBuildInput(n) && isFile(join(root, n))).toSorted(cmp);
+
+/** The names git lists for `globs` (tracked, or untracked and not ignored); a test passes its own lister to `repoFiles` instead. */
+export const gitNames = (root, globs) => {
   const done = spawnSync(
     'git',
     ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...globs.map((g) => `:(glob)${g}`)],
     { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
   );
   if (done.status !== 0) throw new Error(`git ls-files failed: ${done.stderr}`);
-  return [...new Set(done.stdout.split('\0'))]
-    .filter((n) => n && !isNotBuildInput(n) && isFile(join(root, n)))
-    .toSorted(cmp);
+  return done.stdout.split('\0');
 };
 
 const isFile = (path) => {
@@ -201,11 +203,11 @@ export const genRecord = (gen) =>
   Object.fromEntries(Object.entries(gen).map(([label, folder]) => [label, hashed(Object.entries(treeFiles(folder)))]));
 
 /** The inputs of SPEC: `files` (name -> path, from git and the spec's own `files`), the generated core directories, the profile, rustc and the flags. */
-export const resolveInputs = (spec) => {
+export const resolveInputs = (spec, list = gitNames) => {
   const root = spec.root ?? ROOT;
   const drop = new Set(spec.drop ?? []);
   const files = Object.fromEntries(
-    repoFiles(root, spec.globs ?? undefined)
+    repoFiles(root, spec.globs ?? undefined, list)
       .filter((n) => !drop.has(n))
       .map((n) => [n, join(root, n)]),
   );

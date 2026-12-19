@@ -2697,12 +2697,12 @@ fn block_cycles(clock_hz: u64, blocks_per_second: u64) -> Option<u64> {
     (blocks_per_second != 0).then(|| (clock_hz + blocks_per_second / 2) / blocks_per_second)
 }
 
-/// `sdk/include/dk/gen/keys.h`: the logical key names of the device files (`[input.keys]`) as `dk_key` numbers. A module names a key with these and holds no
+/// `sdk/include/dk/shared/keys.h`: the logical key names of the device files (`[input.keys]`) as `dk_key` numbers. A module names a key with these and holds no
 /// panel code; the profile and `dkrt_dev` map the number to the device's code. `DK_KEY_NONE` is 0 and a name that a device lacks maps to 0 there.
 pub fn keys_h(facts: &Facts) -> Result<String> {
     let names = facts.key_names()?;
     let mut s = format!(
-        "/* {NOTE_SDK} */\n/* sdk/include/dk/gen/keys.h -- the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/* A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
+        "/* {NOTE_SDK} */\n/* sdk/include/dk/shared/keys.h -- the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/* A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
     );
     for (i, n) in names.iter().enumerate() {
         let _ = writeln!(s, "#define DK_KEY_{n} {}", i + 1);
@@ -2901,7 +2901,7 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
         crate::sdkgen::KEY_GROUP_BASE
     );
     let mut names = vec![];

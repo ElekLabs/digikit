@@ -1,7 +1,7 @@
 /* test/lfo-shape: one lfo_shape record (R7): its key, the name "RAMP" and 32 samples, a ramp from -31744 in steps of 2048 (nearly full scale, so the page graph shows it). The `lfo` service owns the kind.
    test/lfo-shape-b includes this file with its own SHAPE_NAME and SHAPE_SAMPLE (a second shape identity). */
 #include <dk/core/module.h>
-#include <dk/gen/records.h>
+#include <dk/shared/records.h>
 #include "module_ids.h"
 
 #ifndef SHAPE_NAME

@@ -10,6 +10,12 @@ static char texts[4][40];
 static int32_t xs[4];
 static unsigned text_calls;
 
+/* the block clock the components read: no time passes in this test; the scroll is wound */
+uint32_t dk_time_blocks(void)
+{
+    return 0;
+}
+
 static void text(const dk_canvas *self, int32_t x, int32_t y, const char *s)
 {
     (void)self;
@@ -116,7 +122,7 @@ int main(void)
         const dk_column_cell cell[2] = {{"A VERY LONG MODULE NAME HERE", DK_ALIGN_LEFT},
                                         {"FX", DK_ALIGN_RIGHT}};
         dk_column_row_view view = {0, 2, nt, cell};
-        dk_scroll_text s;
+        dk_scroll_text s = dk_scroll_text_make();
         dk_sub_canvas room = dk_column_row_room(&root, &view, 0);
         dk_layout_row_columns(&room.canvas, 2, nt, col);
         assert(col[0].canvas.width == WIDTH - DK_LIST_COMPACT_TEXT_X * 2 - 4 * CHAR_W - 6);
@@ -140,8 +146,9 @@ int main(void)
         assert(xs[1] - (xs[0] + (int32_t)strlen(texts[0]) * CHAR_W) >= 6);
 
         /* a scrolled name starts at the state's offset; a missing text leaves its column empty; no canvas draws nothing */
-        dk_scroll_text_reset(&s);
-        s.offset = 2;
+        dk_scroll_text_wind(&s, (1 + DK_SCROLL_TEXT_PAUSE_STEPS + 2) * DK_SCROLL_TEXT_STEP_MS);
+        dk_column_row_advance(&root, &view, &s, 0);
+        assert(s.offset == 2);
         text_calls = 0;
         dk_column_row_draw(&root, &view, &s, 1, 0);
         assert(text_calls == 2 && texts[0][0] == 'V');

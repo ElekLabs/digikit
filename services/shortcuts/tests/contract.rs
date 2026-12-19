@@ -58,7 +58,7 @@ impl Recipe for ShortcutsRecipe {
     }
 }
 
-/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/gen/keys.h>` has them.
+/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/shared/keys.h>` has them.
 use dkrt_sdk::keys::{NO, TRK, YES};
 
 /// What a module declares: the place of its image in the fake memory (its own counts and strings), its selection index, the action `name`, the entry's offset and the key.

@@ -2,8 +2,14 @@ use super::*;
 
 fn manifest(id: &str, category: &str, role: &str, requires: &[&str]) -> String {
     let requires: Vec<String> = requires.iter().map(|r| format!("\"{r}\"")).collect();
+    // the runtime states no version: it is the SDK release (`ModuleInfo::resolve_version`)
+    let version = if role.contains("runtime") {
+        ""
+    } else {
+        "version = \"0.1.0\"\n"
+    };
     format!(
-        "[module]\nid = \"{id}\"\nversion = \"0.1.0\"\nname = \"N\"\ncategory = \"{category}\"\n{role}type = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\nrequires = [{}]\n",
+        "[module]\nid = \"{id}\"\n{version}name = \"N\"\ncategory = \"{category}\"\n{role}type = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\nrequires = [{}]\n",
         requires.join(", ")
     )
 }
@@ -19,7 +25,12 @@ fn known() -> KnownModules {
     let lib = Library {
         modules: vec![
             module(&manifest("core/ui", "core", ADAPTER, &[])),
-            module(&manifest("core/runtime", "core", "role = \"runtime\"\n", &[])),
+            module(&manifest(
+                "core/runtime",
+                "core",
+                "role = \"runtime\"\n",
+                &[],
+            )),
         ],
     };
     KnownModules::new(&lib, &[]).unwrap()
@@ -38,7 +49,12 @@ fn a_platform_module_is_a_need_and_a_module_that_orders_the_build_is_not() {
 
 #[test]
 fn an_unknown_id_is_refused_naming_the_module_and_the_id() {
-    let m = module(&manifest("test/m", "test", "", &["core/ui", "core/nowhere"]));
+    let m = module(&manifest(
+        "test/m",
+        "test",
+        "",
+        &["core/ui", "core/nowhere"],
+    ));
     let e = known().platform_needs(&m).unwrap_err().0;
     assert!(e.contains("test/m") && e.contains("core/nowhere"), "{e}");
 }

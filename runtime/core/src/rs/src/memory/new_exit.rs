@@ -1,6 +1,6 @@
 //! `dkrt_new_exit`: the hook at the exit of the firmware's operator new (`cf.mem.hook.new.exit`, trampoline `dkrt_new_hook` in core/platform).
 //!
-//! The stock boot clears bss and heap once; its allocator never zeroes, and stock objects rely on it (the Digitakt II Project constructor leaves the recorder state to it; finding 212).
+//! The stock boot clears bss and heap once; its allocator never zeroes, and stock objects rely on it (the Digitakt II Project constructor leaves the recorder state to it; finding 218).
 //! The runtime's claims and modules change which block each allocation gets, so once `RuntimeMemory` has switched it on (`guarantee_zeroed_allocations`, before its first claim) this
 //! hook zeroes the requested size of every block given. A request the heap refused (block 0) is left alone, and before the switch the hook does nothing: the memory is stock.
 

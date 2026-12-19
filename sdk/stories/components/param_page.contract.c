@@ -1,5 +1,5 @@
 /* The contract story of the param page (<dk/ui/components/param_page.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* the stock grid with four parameters, the last unavailable, the other four cells empty: the first column is cut by the canvas's left edge, as the stock page's is */

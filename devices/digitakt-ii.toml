@@ -344,6 +344,10 @@ multi_choice = 0x4021d428
 # MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DT2 stack after FUNC + SRC with `dk:dev --keys`, and as the VIEW_CHANGED class that ended a `{ view: 'machine_list' }` wait in a trial of the fault-trace test **[D]**.
 machine_list = 0x401f71fc
 
+# The cursor of the machine chooser (MachineSelectionView, `machine_list` above): the row under it is the longword at view + `cursor_off`, a row index that DOWN and UP move at once (a row that is no choice, such as a separator, is skipped: one press may move it by two). Read from a dump of the view object after DOWN and UP in a test session **[D]** (DT2 with the dyn-dsp-hang fixture installed, DN2 on a plain card).
+[ui.machine_chooser]
+cursor_off = 0x1a4
+
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted
 # (`fs_mounted_ptr` nonzero) and `fs_state_ptr` holds `fs_state_check` or `fs_checked_ptr` holds 0. The job's completion callback 0x40011670 pushes the window and then sets the state to 4 and the
@@ -411,7 +415,7 @@ backend = "panel-uart"
 # Logical key names: name = the key's id in the firmware's key events (the id at +0xc of the event): the firmware's key index. It equals the panel code on this
 # device (the decoder tables are the identity, finding 58) and differs on the Syntakt (finding 153); it is not the wire code (channel, bit) that `dk_input_key` injects.
 # The names are the keys of the panel as the firmware labels them (tools/patchkit/pk_harness.py BUTTONS; the groups below arrange the same codes). `patchkit gen` writes the
-# C names (`dk_key`, sdk/include/dk/gen/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
+# C names (`dk_key`, sdk/include/dk/shared/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
 # Names come from `[keys] order` of sdk/sdk.toml. core/ui needs YES, NO, RIGHT and LEVEL_PUSH (the second YES key, id 49 here) by name.
 [input.keys]
 PAGE_TRIG = 1

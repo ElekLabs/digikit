@@ -14,7 +14,7 @@ A digikit design system for module UI on the device and in the apps.
 
 ### Tiers
 
-The public headers are one folder per tier under `sdk/include/dk/ui/`; `sdk/include/dk/ui.h` includes the tiers that draw (not `stock/`). A tier uses only the tiers above it in this table (the order of section "Composition" below), and the tier is the folder, so a function name stays short (`dk_title_bar_draw`, not `dk_ui_components_title_bar_draw`).
+The public headers are one folder per tier under `sdk/include/dk/ui/`; `sdk/include/dk/ui/ui.h` includes the tiers that draw (not `stock/`). A tier uses only the tiers above it in this table (the order of section "Composition" below), and the tier is the folder, so a function name stays short (`dk_title_bar_draw`, not `dk_ui_components_title_bar_draw`).
 
 | Tier | Folder | Holds |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ Names a user sees (labels, docs, menus) follow the Elektron manual's terms: page
 | `packages/dkglyph` | The tool: `check`, `sheet`, `json`, `dev`; later the TS `<Glyph>` component. It renders pixels only; it writes no C. |
 | `sdk/include/dk/design/glyph.h` | The `dk_glyph` type (hand-written). |
 | `packages/patchkit/src/build/glyphs/` | Generation of `dk_glyphs.h` and `dk_glyphs.c` from the glyph JSON (below). |
-| `sdk/include/dk/ui/<tier>/<name>.h`, `sdk/include/dk/ui.h` | One header per component in tiers (metrics, widgets, components, layout, screens, stock), device-neutral API; `dk/ui.h` includes them. Replaces `dk/page/widgets.h`. |
+| `sdk/include/dk/ui/<tier>/<name>.h`, `sdk/include/dk/ui/ui.h` | One header per component in tiers (metrics, widgets, components, layout, screens, stock), device-neutral API; `dk/ui/ui.h` includes them. Replaces `dk/page/widgets.h`. |
 | `runtime/platform/ui/src/stock/<component>.c` | Stock implementation of a component. |
 | `runtime/platform/ui/src/digikit/<component>.c` | Digikit implementation of a component. |
 | `ports/fw/ui.toml` | Firmware declarations for stock components. Per-device differences live in `devices/*.toml` `[ui]` and `[capabilities]`; code branches on capabilities, never on a device name. |
@@ -244,7 +244,7 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 - Step 1: C host test of the ui canvas `blit`/`glyph` over a fake firmware blit; Rust unit tests of every page canvas call into the clipped buffer, edges included; one golden frame table for the C and Rust frame helpers; shot's page pixels byte-identical before and after the move (host); device: the native-page and ui-views fixtures each draw a glyph and their tests assert its pixels on screen.
 - Step 2 (milestone B; in the batch of section 9, the viewer and its device test run at the merge gate): the reference canvas is tested against the device by conformance stories, the LOOK half of the same A/B that retires the stock wrappers (section 1, tiers) (layout exact; letter shapes inside text boxes may differ, device text is the firmware font); goldens are exact 1-bit PNGs, updated only by an explicit step, the PR shows changed images.
-  - How it runs: `mise run stories:check` draws every story of `sdk/stories/` on every device with a `[screen]` in `devices/*.toml` and compares the pixels with `sdk/stories/golden/<device>/<story>.png`; a difference writes `out/stories/<device>/<story>.actual.png` and `.diff.png` and exits 1. It is the `test-host` target of `@digi/dkstories`, so `test:changed` and the gate run it. `mise run stories:update` writes the goldens (the one way to accept a change). `mise run stories` (no arguments) is the live preview (`packages/dkstories/preview`, Vite, no site build): each story per device with golden, current and a difference image, reloading when a story, a component header or a golden changes. `tools/nx/check-stories.mjs` (a `patchkit:repo-check` command) fails a public component header (`dk/ui.h`, `dk/ui/*.h`) with no story and a stale font data file (`font_*.inc`). A story is a C function drawing one component in one state on a `const dk_canvas *`; the reference canvas is the machines page canvas driven by `draw_page`, over a host surface with the digikit font. Packages: `packages/dkstories` (runner and preview), `sdk/stories` (stories, goldens).
+  - How it runs: `mise run stories:check` draws every story of `sdk/stories/` on every device with a `[screen]` in `devices/*.toml` and compares the pixels with `sdk/stories/golden/<device>/<story>.png`; a difference writes `out/stories/<device>/<story>.actual.png` and `.diff.png` and exits 1. It is the `test-host` target of `@digi/dkstories`, so `test:changed` and the gate run it. `mise run stories:update` writes the goldens (the one way to accept a change). `mise run stories` (no arguments) is the live preview (`packages/dkstories/preview`, Vite, no site build): each story per device with golden, current and a difference image, reloading when a story, a component header or a golden changes. `tools/nx/check-stories.mjs` (a `patchkit:repo-check` command) fails a public component header (`dk/ui/ui.h`, `dk/ui/*.h`) with no story and a stale font data file (`font_*.inc`). A story is a C function drawing one component in one state on a `const dk_canvas *`; the reference canvas is the machines page canvas driven by `draw_page`, over a host surface with the digikit font. Packages: `packages/dkstories` (runner and preview), `sdk/stories` (stories, goldens).
   - On the device: the tool fixtures `test/design-stories-<section>` (one per tier with contract stories, `tests/fixtures/modules/design-stories-<section>`, built from the one viewer source `tests/fixtures/modules/design-stories`: a module image is limited to 131072 bytes) draw the same story sources on the real `dk_canvas` of a `dk_ui_view_open` view (keys step the stories), and their device tests `design-stories-<section>-tests:test-device` compares the screen with the goldens. The device runs the contract stories only (below): each viewer lists them from `dk_story_section`, the test takes the list from the viewer. The limit of the comparison: it is exact outside the text boxes of the story, which the fixture records from the story's own text calls; inside a box it asserts only "the device has ink where the golden has ink" (firmware font against ours, same widths). So a string drawn at the wrong place inside its own box can pass, and non-text pixels inside a text box (a frame or fill that overlaps it) are not compared there. Text position is proved by the box, not by the letters. Written, run at the milestone merge gate.
   - Contract stories: every public component (each `dk/ui/widgets/<name>.h` and `dk/ui/components/<name>.h`, lower case with underscores: `title_bar.h`) has at least one story marked as its contract story, the third field of its declaration in `sdk/stories` (`{"tune-contract", tune_contract, "tune"}`; 0 for the others). `tools/nx/check-stories.mjs` reads the components from the headers and fails a component with no contract story and a mark that names no component. A story of milestone C named `<component>-contract` migrates by writing the mark in its declaration.
 - Step 3 (milestone A): host tests of the event translation from each firmware input path into `dk_input_event`; device: ui-views (keys) and native-page (encoders) assert the events a module receives.
@@ -255,7 +255,7 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 **Status (2026-12-16).** Merged: step 1 (#1157), milestone A (#1202), the SDK docs (#1211), the docs site (#1225, #1244, #1248), the behaviours (#1232) and the tags plan (#1221). This batch (lane ds-layout, one PR, reviewed as a whole) holds: B (the digikit font, stories, goldens, the on-device viewer), C part 1 (widgets rebuilt on `glyph`, components), the layout layer, the tiers, the catalogue, the contexts, the popup and progress wrappers, the P1 components (`side_panel`, `check_list`, `search_bar`), findings 203, 206 and 207, encoder feel (findings 201 stock encoder filter and 202 stock interaction conventions; the stock filter in dkcontrols, `ListCursor` on the class-E filter, feel by parameter role as device data, `DK_ROW_SLOT`, machines 0.13.1) and the canvas contract pilot (Nx project `canvas-contract`, the seam rule in `test-contract.mjs`). Also: [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags).
 
-**Machines feel, loud absence (2026-12-16, batch 2).** `Steps::set` no longer falls back to the placeholder curve for an unknown device or role: it returns `FeelMissing` and the row stays as it was, and applying a module whose role the device has no feel for is refused (`E_FORMAT`) before a row is written. The old curve is the named `Steps::set_legacy`, used only by the host test helper. This changes machines bytes, so it is proven in the batch 2 gate.
+**Machines feel, loud absence (2026-12-16, batch 2).** `Steps::set` no longer falls back to the placeholder curve for an unknown device or role: it returns `FeelMissing` and the row stays as it was, and applying a module whose role the device has no feel for is refused (`E_FORMAT`) before a row is written. The placeholder curve and `Steps::set_legacy` are deleted (2026-12-18): a row never set has no curve and is not stepped, and the host test helper sets a real device and role. This changes machines bytes, so it is proven in the batch 2 gate.
 
 **Batch 2 (lane ds-batch2, stacked on the batch above, one PR after it merges).** Contents:
 
@@ -511,3 +511,83 @@ The core/ui view pool routes only digikit views (full pages and overlays opened 
 **The event.** `dk_input_event` maps one to one onto dkcontrols' `ControlEvent` and `EventFlags`: `kind` (key or encoder); `control`, a role and not a raw key id (the router maps device ids to roles from device data, finding 202 section 1; the encoder roles add the level encoder, which ui.h lacks today: it defines encoders A to H only); `flags` (u16), exactly the EventFlags bits (down, FUNC, double, repeat, tap, hold, long hold); `delta`, and `coarse`, the single pushed/coarse state (finding 201). `pressed` is removed because it duplicates the DOWN bit, a clean break while there are few users. The Rust types (repr(C)) own the layout, and a size and offset test checks the SDK header.
 
 **Planned implementation.** Owned by the shortcuts and key-handling session after the view pool moves to Rust, each step test-first: the turn rule (a full page takes every turn); keys with no logical name pass; a page with no handler passes keys by these rules; unused plain TRIG stops at the page; a page key closes a list page and reaches the stock page with both its press and its release. Then, in that session's step 3, mantra, project-manager and track-manager return 0 for the keys they do not use (today they return 1 for every key themselves).
+
+## 16. Focus (Em's decision, 2026-12-18)
+
+The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is drafted in `sdk/include/dk/ui/controls/focus.h` (not built, for review).
+
+**Vocabulary.**
+
+- **View**: one page or overlay of the view pool (`dk_ui_view_open`), the unit that has a focus chain.
+- **Component**: one interactive element of a view, one of the dkcontrols behaviours (`ListCursor`, `DialogResult`, `TextField`, `SidePanel`, `TrackToggle`, `CellPage`) as a `Component` variant. A view declares its components by adding them.
+- **Focus**: which one component of a view is offered input first. One component at a time; the first added has it; the module moves it (`set`, `focus_next`, `focus_previous`).
+- **Chord**: one key combination a component acts on (`Chord`, the `CHORDS` of its behaviour; a test per behaviour walks the key space so the list cannot drift).
+- **Scope**: only the shortcuts' word (section 15, "Order of handling"): focused component, then view, then global. This section does not use it for anything else.
+
+**Routing order** of every key and encoder event of a view, stopping at the first that takes it:
+
+1. The focused component's behaviour (`Focus::route`): it answers handled (with its action) or unhandled. Nothing focused is unhandled.
+2. The module's own handler (its `input` callback, after `route` returned unhandled).
+3. The view pool's stock defaults for the surface (section 15, key and turn routing table).
+
+The module never returns a key result for a component: handled keys never reach the pool, and what the component leaves goes down the chain. The module reads the returned action (`HandledBy(id, action)`) and acts on it.
+
+**Ownership.**
+
+| Piece | Owner |
+| --- | --- |
+| View pool, the stock defaults, the scope seam and the matcher's precedence | shortcuts session |
+| `Focus`, the behaviours, `CHORDS`, the contract tests | design system |
+| Values the behaviours act on (a cell's value, a list's rows, the text kept by the module) | the module (the behaviour proposes, the module writes, and may refuse) |
+
+The code lives in the system package by default (flashed only if it must work without the card).
+
+**How a module uses it.**
+
+1. `init`: `Focus::new(sink)` (C: `dk_focus_init(focus, view)`); a view with one component takes two lines: `Focus::single(Component::Cells(CellPage::new()), sink)` and the route call below.
+2. Add components (`add`, `add_text`, `add_cells`: a cells component is declared with its cells, whose ranges are checked then, `FocusError::BadCell`). Capacity is a const generic, 4 places and one text field by default; a fifth fails with `FocusError::Full`, in C a fault.
+3. Set the focus when the view changes it (`set`, `focus_next`, `focus_previous`; wrapping).
+4. In the view's input callback: `focus.route(now, event, seed, cells)`. `HandledBy(id, action)`: act on `action`; `Unhandled`: the module's own handling, and return 0 for what it does not use so the pool continues.
+5. Time is an argument, never a tick to remember: `route` and the draw verbs take the block clock reading (`dk_time_blocks`, 1500 a second) and each knob motion settles itself from the difference of two readings (a settle period is 150 blocks, the stock 100 ms of finding 201). In C the glue reads the clock inside `dk_focus_route` and `dk_focus_peeked_cell`, so a module passes and sees no time, and there is no tick to forget.
+
+### The seam to core/ui
+
+The pool must decide a key on its press alone, so the focus tells the pool its state and the pool never asks back (push, not pull). The contract has one source in the code, and this section does not restate it:
+
+- the chords, key groups, and the press/release rule (the pool decides on the press; the release goes to the component that took it): the doc comment of [`Chord`](../../packages/dkcontrols/src/chord.rs) and the route rule of `Focus::route`, with the press and release wording of section 15 ("Key and turn routing") as it stands;
+- the push (init and every focus change), the modal flag and the effect that makes it testable: [`ChordSink`](../../packages/dkcontrols/src/chord_sink.rs) and [`focus.h`](../../sdk/include/dk/ui/controls/focus.h) (`dk_ui_view_set_chords`, a call the shortcuts session adds to core/ui);
+- the release the pool synthesizes when a page closes with a key held (no TAP bit, so no component treats it as a tap): `focus.h` and the walker test of each behaviour.
+
+What is decided here: the focus supplies only the innermost scope (the matcher keeps the one precedence rule of section 15), and `CellPage::with_page_keys(own)` names its one page key exactly. **Size:** one fact, `FOCUS_WORDS` in `focus.rs` (133 words, 532 bytes on a 32-bit target; four places and one text field, a text field lives beside the places). The C header takes it from a generated include, and the `lint` gate (the `focus-words` target) builds the crate for wasm32, where a compile-time assert checks it against the real layout (`tools/nx/check-focus-words.mjs`). The C state adds the view it pushes to (540 bytes on ColdFire).
+
+The dk_input_event `flags` word (section 15, "The event") is still needed before the glue can build a `ControlEvent`. `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
+
+### The parameter page component (`CellPage`)
+
+First user: mantra's knob page. Contract; the tests that prove each item are in [`cell_page/tests.rs`](../../packages/dkcontrols/src/cell_page/tests.rs):
+
+1. **Encoders to cells.** A to D turn cells 0 to 3 of the shown page; E to H and an encoder with no cell are consumed. The cells are read per event through the `Cells` view (count, and per cell kind, value and curve); nothing is copied, so the count and kinds may change while the page is open.
+2. **Values.** A number `min ..= max` (read per event, so `max` may change per frame) or a choice of 2 to 16 labels. The caller owns the value: the action is `Changed { cell, value }`, the module writes it and may refuse; the next event starts from what the view then shows.
+3. **Feel.** The caller supplies each cell's `TurnCurve` (stock feel by role, finding 201, resolved by the module's role as `machines` does). The existing model gives one step per detent for a curve with no velocity gain (`accel` 0) and one count a step, and a stepper for a curve of several counts a step; coarse when pushed. The stock roles (`encoder`, `fader`, `pan`, `onoff`, `play`, `tune`, `slot`) have no small-integer role and no multi-detent choice role, there are three digikit defaults, `TurnCurve::detent()` (1 count a step, 4 pushed, no ratchet, no lockout), `TurnCurve::choice(counts)` (the same step pushed or not) and `TurnCurve::switch()` (`choice(1)`: one detent right is on, one left is off). The digikit feels have no dead zone at rest (the stock bucket swallows about 8 counts of a resting knob, which reads as a dead knob on a small range or a switch); the stock roles keep it. **Units, one rule:** the unit of a cell's range, value and step follows its feel (`TurnCurve::unit()`): stock roles are module words (the knob unit times 256), the digikit feels plain integers; the module never declares units apart from the feel, so the two cannot be mixed, and the value is a whole `i32` end to end. The rule is enforced, not only stated: a cell whose range (above 0) is smaller than one step of its feel (`ValueUnit::step`: 256 for a stock role, 1 for a digikit feel) is refused when the cells are declared (`Focus::add_cells`, `FocusError::BadCell(index)`), and with `CellAction::BadRange` before any step is taken when its range changed since (a 0 to 15 range on a stock role would jump to its end on the first detent), and the C glue faults on it. A *choice* cell is checked the same way: give it an integer feel. The feel is read per event, so a range that changes (a density of 16 or 128 with the track length) picks `detent` or a role in the module's `cell` callback; the component keeps no state for it (a rule inside the component would only duplicate the module's own range). **[O]**: whether the stock choice rows step every 3 detents (class D) is not checked here, and the three defaults need to enter the device role table before a device proves the feel.
+4. **Value peek.** (The glue redraws on its own tick, so the end of a peek shows without an event; implement when the C glue is built, `dk_focus_peeked_cell`.) The cell turned last shows its value instead of its label. The behaviour owns when it ends: the cell's knob motion counts the settle periods of the block clock readings it is given, and the peek ends when its turning-ended countdown ends (`CellPage::peeked(now, count)`) (`VALUE_PEEK_MS`, 4 s: the countdown of finding 201, a digikit default; the stock peek time is **[O]**). A turn of another cell moves the peek; a page change ends it; a turn of no counts starts none.
+5. **Pages.** More cells than fit make pages of four, moved with LEFT and RIGHT (not the PAGE key); at the ends they are consumed; with one page they are unhandled (the module's). A handled press takes its release too (press and release travel together). Fewer cells pull the page back, and end a peek of a cell that is gone: `CellPage::page(count)` and `peeked(count)` (C: `dk_focus_cells_page`, `dk_focus_peeked_cell`) take the cells there are now, so a draw after a track change with no event through the page never shows a page or cell that is gone.
+6. **PAGE** is unhandled by the component. Requirement for the shortcuts session (section 15, the open "PAGE, PTN and SONG" item): the view pool must pass PAGE (press and release) to the firmware from a page with this component.
+7. **Parameter page keys** (key group `page`) are an explicit option: `CellPage::new()` leaves them unhandled, so the pool closes the page and passes the key on (mantra's choice); `CellPage::with_page_keys(own)` (`None` unless `own` is a page key, 0 to 5) handles its own key as `PagePeek` does (a tap cycles, the hold peeks, finding 202) and the other page keys stay unhandled.
+8. **YES and NO** are unhandled (the module's).
+9. **Setup** is two lines (`Focus::single(Component::Cells(CellPage::new()))`, then `route` in the input callback). The focus tests are in [`focus/tests.rs`](../../packages/dkcontrols/src/focus/tests.rs).
+
+### Where component code lives (Em, 2026-12-18, option c)
+
+Constants, metrics and small pure layout helpers stay inline in the SDK headers. Anything that draws a component or holds behaviour (the parameter page, the browser list with its selection block, row columns, scroll text, the track grid, later the waveform, and the dkcontrols behaviours behind `dk_focus`) lives once in the system package and is called through SDK imports with the same function names:
+
+- The headers keep the style, the metrics, the docs and the declaration (`sdk/decl`). Host stories compile the same `.c`, so the goldens stay identical.
+- A style struct that crosses the boundary gets the size and version discipline of the glue template (`size` and `version` first, checked on every call). A module that calls a moved component gains a runtime version floor.
+- A layer rule forbids flashed code from including a moved component, so safe mode and a core-only boot do not depend on the package.
+- Rollout: step 1 is the parameter page (proves the pattern; `dk_focus_add_cells`, `dk_focus_route` and the page's draw are package-side imports from the start); step 2 is the rest.
+- Proof is host-first (pixel-identical stories, the canvas contract, import checks, the layer rule), then device runs picked from the coverage map: the design-stories viewers on DT2, DN2 and Syntakt, the tests that ran the moved code, and a boot check.
+
+Not done in this step: the move itself. The `dk_focus` draft in `sdk/include/dk/ui/controls/focus.h` is written as imports (no behaviour in the header).
+
+**Out of scope now.** Nested focus (a component inside a component), mouse and touch, a focus ring drawn by the system (the module draws focus state itself), and several components handling events at once: only the focused one is offered an event, so a page that wants a cells component and, say, a list live together moves the focus between them.
+
+**Open questions.** For the shortcuts session: the pool's treatment of PAGE (item 6) and the `flags` word. For mantra: whether a page with cells and a list wants focus moved by a key (which?) or a fixed pair; the role names for the two new feels.

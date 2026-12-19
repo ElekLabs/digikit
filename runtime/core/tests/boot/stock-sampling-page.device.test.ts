@@ -7,7 +7,7 @@ import { topChanged } from '@digi/regression/runtime/ui.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * The stock SAMPLING page draws on a card that holds the system package (finding 212). The Project constructor of the stock firmware leaves the recorder state (Project+0xd4) to the
+ * The stock SAMPLING page draws on a card that holds the system package (finding 218). The Project constructor of the stock firmware leaves the recorder state (Project+0xd4) to the
  * power-on clear of the heap; the runtime's claims at boot move the Project onto memory a boot step freed dirty, and the page then draws nothing. The runtime zeroes every block the firmware's
  * operator new gives from its first claim on, so the page shows what the stock firmware shows. Only the firmware's own page and allocator show this: the switch is a unit test of `memory`.
  */
