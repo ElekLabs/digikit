@@ -157,7 +157,12 @@ fn the_summary_carries_the_manifest_of_the_module() {
         serde_json::from_str(&Dkmod::read(&a).unwrap().summary_json()).unwrap();
     assert_eq!(json["manifest"]["ports"][0], "dn2-1.12");
     // a manifest that does not parse for the listing is null, not an error of the read
-    let a = archive_of(&[("module.toml", M)], &[("module.toml", M)], |s| s);
+    let bad = MODULE.replace("summary = \"s\"\n", "");
+    let a = archive_of(
+        &[("module.toml", bad.as_bytes())],
+        &[("module.toml", bad.as_bytes())],
+        |s| s,
+    );
     let json: serde_json::Value =
         serde_json::from_str(&Dkmod::read(&a).unwrap().summary_json()).unwrap();
     assert!(json["manifest"].is_null());

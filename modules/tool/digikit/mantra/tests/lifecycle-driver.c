@@ -21,6 +21,9 @@ static void reset(void)
     track_result = 0;
     track_steps = 16;
     length_asked = 0;
+    position_result = 0;
+    position_step = 0;
+    page_result = 0;
     logs = 0;
     owned = claims = releases = mask_calls = first_calls = 0;
     owner_other = 0;
@@ -231,6 +234,44 @@ static void the_pass_and_the_mask_in_force_are_what_the_state_reports(void)
     assert(memcmp(mask, want, GENERATOR_MASK_BYTES) == 0 &&
            "the mask published in pass 5 plays in pass 6");
     assert(!mantra_now(1, &pass, mask));
+}
+
+/* A stopped transport plays the first pass at the next start, so that is what plays "now": the pass last heard is not shown, whatever it was, and the preview starts at pass 0. A paused one still stands in its pass. */
+static void a_stopped_transport_shows_the_first_pass_and_a_paused_one_the_pass_it_stands_in(void)
+{
+    reset();
+    set_track(0, 1, "gravity", 4);
+    load();
+    ui_passes(1);
+    tell_pass(5u, 0u);
+    tell_pass(6u, 0u);
+    uint32_t pass = 99;
+    uint8_t now[GENERATOR_MASK_BYTES], want[GENERATOR_MASK_BYTES];
+    position_result = 0;
+    position_step = 3;
+    assert(mantra_now(0, &pass, now) && pass == 6 && "playing or paused: the pass heard");
+    assert(mantra_position(0) == 3 && "and the step it stands on");
+    position_result = DK_E_STATE;
+    assert(mantra_position(0) == -1 && "stopped: no position");
+    assert(mantra_now(0, &pass, now) && pass == 0 && "stopped: the first pass");
+    expected("gravity", 4, 0, 16, 0, want);
+    assert(memcmp(now, want, GENERATOR_MASK_BYTES) == 0 &&
+           "its mask is the one published for pass 0");
+    uint8_t preview[MANTRA_PREVIEW_MAX][GENERATOR_MASK_BYTES];
+    uint32_t first = 99, length = 0;
+    assert(mantra_preview_masks(0, MANTRA_PREVIEW_MAX, &first, &length, (uint8_t *)preview,
+                                GENERATOR_MASK_BYTES) == DK_OK);
+    assert(first == 0 && memcmp(preview[0], want, GENERATOR_MASK_BYTES) == 0 &&
+           "the preview starts at the first pass");
+    expected("gravity", 4, 1, 16, 0, want);
+    assert(memcmp(preview[1], want, GENERATOR_MASK_BYTES) == 0 && "and pass 1 follows it");
+    position_result = DK_E_BUSY;
+    assert(mantra_position(0) == -1 && "no pattern now: no position");
+    assert(mantra_now(0, &pass, now) && pass == 6 && "which is not a stop");
+    page_result = 3;
+    assert(mantra_pattern_page() == 3);
+    page_result = DK_E_BUSY;
+    assert(mantra_pattern_page() == DK_E_BUSY && "no page is the sequencer's status, not page 0");
 }
 
 /* The preview is made by the function that publishes: its masks are the ones the following passes publish, for the settings and length they have. */
@@ -576,6 +617,7 @@ int main(void)
     a_track_another_module_owns_is_reported_and_claimed_when_it_is_free();
     the_pass_and_the_mask_in_force_are_what_the_state_reports();
     the_preview_is_what_the_following_passes_publish();
+    a_stopped_transport_shows_the_first_pass_and_a_paused_one_the_pass_it_stands_in();
     an_edit_of_a_driven_track_is_published_again_at_once_and_heard_in_the_next_pass();
     a_mask_the_service_refuses_is_made_again_in_the_next_sync();
     an_edit_before_the_first_pass_is_heard_publishes_no_next_mask_and_the_page_shows_all_steps();

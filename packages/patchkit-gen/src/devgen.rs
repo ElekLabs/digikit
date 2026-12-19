@@ -17,6 +17,7 @@
 //!   `[adapter.sample_pool]` (slot floor and the reserved DDR range; docs/design/sample-api-1.5.md 2.3). Only those names.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
 //! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
+//! - `rust-peer-wire`: the wire's numbers (`peer_wire.rs`) as the Rust module of the emulator's peer wire model; `header-peer-audio` carries the same numbers as `PA_WIRE_*`, `PA_CMD_*` and `PA_REPLY_*`.
 //! - `sharc-sample-pool`: `#define SP_DDR_BASE_NW32` and `SP_DDR_PAGES` for the sample pool's SHARC+ receiver, one file per device that owns a
 //!   DDR range (a device that borrows the stock pool gets no file), from the same fields (docs/design/dn2-sample-pool.md 2.7).
 //!
@@ -3637,9 +3638,28 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 let text = if g.kind == "gas-peer-audio" {
                     gas(module, dev, &constants, None)
                 } else {
-                    sharc(module, dev, &constants, None)
+                    // the header carries the wire numbers too (`wire.h` takes them from here); the assembler needs none of them
+                    let mut all = constants;
+                    all.extend(
+                        crate::peer_wire::defines()
+                            .into_iter()
+                            .map(|(name, value)| C {
+                                name,
+                                value,
+                                note: "peer wire (packages/patchkit-gen/src/peer_wire.rs)",
+                            }),
+                    );
+                    sharc(module, dev, &all, None)
                 };
                 out.push((g.path.clone(), text));
+            }
+            "rust-peer-wire" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-peer-wire` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), crate::peer_wire::rust(module, NOTE)));
             }
             "gas-card-guard" => {
                 if !g.path.contains("{dev}") {

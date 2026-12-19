@@ -549,6 +549,10 @@ pub struct Emulator {
     dsp_wire_extra: usize,
     /// Where those windows sit in the DSP's memory (`set_dsp_window_bases`); `None` until then.
     dsp_window_bases: Option<periph::dsp_shadow::WindowBases>,
+    /// `[adapter.peer_audio]`: the mailbox geometry the link model answers from (`use_peer_link_model`).
+    peer_wire: Option<device_profile::PeerWireProfile>,
+    /// `DIGI_PEER_WIRE_LOG`: the exchanges of a running peer CPU's mailbox (`record_peer_wire`).
+    peer_wire_log: Option<crate::peer_wire_log::PeerWireLog>,
     peer_started: bool,
     peer_clock: u64,
     peer_pin_edges: u64,
@@ -1098,6 +1102,8 @@ impl Emulator {
             dsp_window_bases: None,
             peer_cpu: (device.peer == Some(device_profile::PeerModel::Coldfire))
                 .then(|| Box::new(machine::peer_cpu::PeerCpu::new())),
+            peer_wire: device.peer_wire,
+            peer_wire_log: None,
             peer_started: false,
             peer_clock: 0,
             peer_pin_edges: 0,
@@ -1132,6 +1138,8 @@ impl Emulator {
         while iterations < budget && self.error.is_none() {
             if self.peer_cpu.is_some() {
                 self.run_peer();
+            } else {
+                self.run_frame_clock();
             }
             if ACCELERATE_RAM_CLEAR
                 && self
@@ -1376,6 +1384,53 @@ impl Emulator {
         self.bus.board.use_peer_responder();
     }
 
+    /// The responder with the audio frame clock (`dsp: 'zero'` on a peer-CPU device): MAIN's frame interrupt, the vector 191 tick and the
+    /// block counter run; no peer program, no peer audio, and the mailbox stays unanswered (the runtime's peer link stays offline). Call on a
+    /// fresh runtime, before it runs or restores a state.
+    pub fn use_peer_responder_with_frames(&mut self) {
+        self.use_peer_responder();
+        self.bus.board.use_peer_responder_with_frames();
+        if let Some(time) = self.bus.board.time_mut() {
+            time.set_forced_191(true);
+        }
+    }
+
+    /// The responder with frames that also answers the mailbox as the peer's receiver does (`dsp: 'link'` on a peer-CPU device;
+    /// `periph::peer_wire`). Call on a fresh runtime, before it runs or restores a state.
+    pub fn use_peer_link_model(&mut self) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]: no peer link model")?;
+        self.use_peer_responder_with_frames();
+        self.bus.board.use_peer_wire_model(
+            periph::peer_wire::PeerWireModel::new(periph::peer_wire::Geometry {
+                tracks: wire.digital_tracks,
+                voice_types: wire.voice_types,
+                voice_stride: wire.voice_stride,
+                voice_code_bytes: wire.voice_code_bytes,
+                pool_entries: wire.pool_entries,
+                heap_bytes: wire.heap_bytes,
+            }),
+            wire.peer_mailbox,
+        );
+        Ok(())
+    }
+
+    /// Write the exchanges of the running peer CPU's mailbox to `path` (`DIGI_PEER_WIRE_LOG`), for the link model's replay test.
+    pub fn record_peer_wire(&mut self, path: &std::path::Path) -> Result<(), String> {
+        let wire = self
+            .peer_wire
+            .ok_or("this device's file has no [adapter.peer_audio]")?;
+        if self.peer_cpu.is_none() {
+            return Err("recording the peer's mailbox needs the peer program (no stand-in)".into());
+        }
+        self.peer_wire_log = Some(crate::peer_wire_log::PeerWireLog::create(
+            path,
+            wire.peer_mailbox,
+        )?);
+        Ok(())
+    }
+
     /// Whether this device's audio comes from its peer CPU (`[emulator.peer_audio]` with a running peer core).
     pub fn has_peer_audio(&self) -> bool {
         self.peer_audio.is_some() && self.peer_cpu.is_some()
@@ -1442,6 +1497,20 @@ impl Emulator {
             .unwrap_or(0)
     }
 
+    /// The responder with frames: the frame source alone (no peer program to run).
+    fn run_frame_clock(&mut self) {
+        if !self.bus.board.peer().is_some_and(|m| m.frame_clock()) {
+            return;
+        }
+        if let Some(now) = self.cpu.icount.checked_add(self.softfloat.counts.calls())
+            && let Some(m) = self.bus.board.peer_mut()
+            && m.frame_source(now)
+            && let Err(error) = self.bus.board.run_peer_wire_model()
+        {
+            self.set_error(error);
+        }
+    }
+
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
     /// stage-1 loader waits for; later ones are DTIM0 capture events, the frame tick), then the instructions MAIN ran since the last slice.
     /// The peer's output pin changes become IRQ4 for MAIN.
@@ -1499,7 +1568,13 @@ impl Emulator {
         self.peer_clock = now;
         #[cfg(not(target_arch = "wasm32"))]
         let started = std::time::Instant::now();
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.before(board);
+        }
         let ran = if n != 0 { peer.run(board, n) } else { Ok(()) };
+        if let Some(log) = self.peer_wire_log.as_mut() {
+            log.after(board);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.peer_wall_ns += started.elapsed().as_nanos() as u64;
@@ -2471,11 +2546,7 @@ impl Emulator {
             (a, b) => a.or(b),
         };
         // A running peer CPU has its own events: the audio frame and the replies. Idle time never skips past one.
-        let peer_deadline = self
-            .peer_cpu
-            .is_some()
-            .then(|| self.bus.board.peer().and_then(|m| m.next_deadline(now)))
-            .flatten();
+        let peer_deadline = self.bus.board.peer().and_then(|m| m.next_deadline(now));
         let deadline = earliest(deadline, peer_deadline);
         // Instructions to skip. The counting loop has no yield pass (it never
         // had one while interpreted) and skips whole passes of two.

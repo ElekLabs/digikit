@@ -1017,9 +1017,12 @@ pub enum ModuleRole {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(remote = "Self")]
 pub struct ModuleInfo {
     /// `category/name`; unique in a library (it need not equal the directory)
     pub id: String,
+    /// The module's own version. The runtime (`role = "runtime"`) has none here: its version is `[runtime] version` of sdk/decl, filled in as the manifest is parsed.
+    #[serde(default)]
     pub version: String,
     pub name: String,
     pub category: String,
@@ -1075,7 +1078,34 @@ pub struct NeededWhen {
     pub with: String,
 }
 
+/// A `[module]` is resolved as it is parsed (`resolve_version`), so no reader gets a module without a version.
+impl<'de> Deserialize<'de> for ModuleInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let mut info = ModuleInfo::deserialize(d)?;
+        info.resolve_version().map_err(serde::de::Error::custom)?;
+        Ok(info)
+    }
+}
+
 impl ModuleInfo {
+    /// The one rule for the version of a parsed `[module]`: every module states its own, except the runtime, whose version is `[runtime] version` of sdk/decl (the one
+    /// release number of the SDK: `dkm::runtime_version`). A runtime manifest that states one is refused, so that there is no second copy to drift.
+    fn resolve_version(&mut self) -> Result<()> {
+        let runtime = self.role == Some(ModuleRole::Runtime);
+        match (runtime, self.version.is_empty()) {
+            (true, true) => {
+                self.version = crate::dkm::fmt_runtime(crate::dkm::runtime_version());
+                Ok(())
+            }
+            (true, false) => Err(err!(
+                "{}: the runtime takes its version from `[runtime] version` of sdk/decl; remove `version` from [module]",
+                self.id
+            )),
+            (false, true) => Err(err!("{}: [module] needs `version`", self.id)),
+            (false, false) => Ok(()),
+        }
+    }
+
     /// A module the run-time loader takes as a `.dkm`: not `core`, not a framework, and dynamic, raw, a tool or an LFO shape pack
     /// (the rule of the workbench library and of `apps/web/src/data/shipped.mjs`).
     pub fn is_runtime(&self) -> bool {
@@ -1737,7 +1767,8 @@ impl Library {
             let text =
                 std::fs::read_to_string(path).map_err(|e| err!("{}: {e}", path.display()))?;
             crate::build::ModuleToml::parse(&text).map_err(|e| err!("{}: {e}", path.display()))?;
-            let manifest = toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
+            let manifest: Manifest =
+                toml::from_str(&text).map_err(|e| err!("{}: {e}", path.display()))?;
             headers.extend_unique(vec![Module {
                 manifest,
                 objects: vec![],

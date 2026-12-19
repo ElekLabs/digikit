@@ -52,7 +52,6 @@ impl Engine {
         } = load;
         let options = self.load_options();
         let dsp = options.dsp_mode();
-        let link_image = self.link_window_rows(dsp, &bytes, base_bytes.as_deref(), &base_sha)?;
         // A soft reset's private card/RAM state must neither restore nor replace the
         // initial-load cache for this MAIN. Keep it until installation succeeds.
         let resetting = self.reset_overlay.is_some() || self.reset_ram.is_some();
@@ -66,6 +65,12 @@ impl Engine {
         let playback = options.patched_playback();
         let mut runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
             .map_err(EngineError::rejected)?;
+        // a peer-CPU device's stand-in needs nothing of the image; the other devices' link responder needs its windows
+        let link_image = if runtime.has_peer_cpu() {
+            None
+        } else {
+            self.link_window_rows(dsp, &bytes, base_bytes.as_deref(), &base_sha)?
+        };
         if dsp.without_engine() {
             self.enable_dsp_stand_in(&mut runtime, dsp, link_image)
                 .map_err(EngineError::rejected)?;
