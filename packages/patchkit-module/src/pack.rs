@@ -811,7 +811,7 @@ mod tests {
         );
         // category "core": not checked here, so the next refusal is the ISA record
         let core = format!(
-            "{}role = \"runtime\"\n",
+            "{}role = \"installer\"\n",
             HEAD.replace("category = \"test\"", "category = \"core\"")
         );
         let e = refused(&build(&core), None);

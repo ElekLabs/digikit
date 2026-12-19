@@ -3,13 +3,17 @@
 use super::archive;
 use super::package::{PACKAGE, PAGE, PackageManifest};
 use crate::error::*;
+use crate::module_summary::ManifestSummary;
 use std::collections::BTreeMap;
 
-fn module_head(files: &BTreeMap<String, Vec<u8>>) -> Result<toml::Table> {
+fn module_text(files: &BTreeMap<String, Vec<u8>>) -> Result<&str> {
     let text = files
         .get("module.toml")
         .ok_or_else(|| err!("no module.toml"))?;
-    let text = std::str::from_utf8(text).map_err(|_| err!("module.toml is not UTF-8"))?;
+    std::str::from_utf8(text).map_err(|_| err!("module.toml is not UTF-8"))
+}
+
+fn module_head(text: &str) -> Result<toml::Table> {
     let doc: toml::Table = toml::from_str(text)?;
     match doc.get("module") {
         Some(toml::Value::Table(t)) => Ok(t.clone()),
@@ -25,7 +29,8 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>, page: Option<&[u8]>) -> Result<Ve
             return Err(err!("{reserved} is reserved for the package"));
         }
     }
-    let head = module_head(files)?;
+    let text = module_text(files)?;
+    let head = module_head(text)?;
     let field = |k: &str, need: bool| match head.get(k) {
         Some(toml::Value::String(s)) => Ok(s.clone()),
         None if !need => Ok(String::new()),
@@ -40,7 +45,7 @@ pub fn pack(files: &BTreeMap<String, Vec<u8>>, page: Option<&[u8]>) -> Result<Ve
     }
     let manifest = PackageManifest::new(
         &field("id", true)?,
-        &field("version", true)?,
+        &ManifestSummary::of_text(text)?.version,
         &field("author", false)?,
         &field("type", false)?,
         hashes,
