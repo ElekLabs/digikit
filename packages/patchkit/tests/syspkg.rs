@@ -181,6 +181,8 @@ mod artifact {
                 "runtime/core/build/package.dko.json",
                 "--part",
                 "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+                "--part",
+                "runtime/apps/ui-components/build/ui-components.dko.json",
                 "--out",
             ])
             .arg(&cli_path)
@@ -330,8 +332,13 @@ mod menu_part {
         read("runtime/apps/digikit-menu/build/digikit-menu.dko.json")
     }
 
+    pub fn components() -> Dko {
+        read("runtime/apps/ui-components/build/ui-components.dko.json")
+    }
+
+    /// The package with both parts the repository links (the menu and the UI components).
     pub fn linked() -> Dko {
-        with_part(&package(), &menu()).unwrap()
+        with_part(&with_part(&package(), &menu()).unwrap(), &components()).unwrap()
     }
 
     fn needs(o: &Dko) -> Vec<String> {
@@ -379,9 +386,9 @@ mod menu_part {
             body(&package).is_err(),
             "the package needs the menu's entry: its hook points at dk_app_settings_rows"
         );
-        let both = with_part(&package, &menu).unwrap();
+        let both = with_part(&with_part(&package, &menu).unwrap(), &components()).unwrap();
         let (bytes, _, _) =
-            body(&both).expect("the package with the menu has no symbol left to resolve");
+            body(&both).expect("the package with its parts has no symbol left to resolve");
         let defined: Vec<&str> = both
             .symbols
             .iter()
@@ -401,7 +408,7 @@ mod menu_part {
     fn a_symbol_of_the_menu_that_the_package_does_not_define_is_refused() {
         let mut package = package();
         package.symbols.retain(|s| s.name != "dkrt_boot_info");
-        let e = body(&with_part(&package, &menu()).unwrap())
+        let e = body(&with_part(&with_part(&package, &menu()).unwrap(), &components()).unwrap())
             .unwrap_err()
             .to_string();
         assert!(

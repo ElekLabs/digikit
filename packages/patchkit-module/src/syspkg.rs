@@ -284,11 +284,18 @@ pub fn build_from_repo(root: &Path) -> Result<Artifact> {
     build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))
 }
 
-/// Build the companion of the selected runtime object with the repository's menu object.
+/// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu and the UI components. The one list
+/// the desktop app, the site and the firmware images build the package from.
+const PACKAGE_PARTS: [&str; 2] = [
+    "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+    "runtime/apps/ui-components/build/ui-components.dko.json",
+];
+
+/// Build the companion of the selected runtime object with the repository's package parts.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn build_from_runtime_object(root: &Path, object: &Path) -> Result<Artifact> {
-    let menu = root.join("runtime/apps/digikit-menu/build/digikit-menu.dko.json");
-    let (bytes, _, _) = build_files(object, [menu.as_path()])?;
+    let parts: Vec<PathBuf> = PACKAGE_PARTS.iter().map(|p| root.join(p)).collect();
+    let (bytes, _, _) = build_files(object, parts.iter().map(PathBuf::as_path))?;
     Artifact::from_bytes(bytes)
 }
 
