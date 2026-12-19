@@ -116,10 +116,11 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       const turns = scheduledTurns(rt.session, rt.clock);
       // the readout sits under the plot at the right: the rows below the plot's bottom rail (y 47), right of the labels; the plot itself is drawn from the overview at x1.0 and from windows when zoomed, so it is not part of the readout
       const readout = (s: boolean[][]) => area(s, 64, 49, 64, 15);
-      await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
-      const zoomed = await settled(rt, (s) => readout(s) !== readout(before), 'a turn of ZOOM changes the readout');
-      await turns.burst(enc(WAVE_ENCODER.zoom), 1, -4);
-      await settled(rt, (s) => readout(s) === readout(before), 'turning back restores x1.0');
+      // the stock encoder filter (finding 201) swallows the first counts of a burst from rest: one event at a time until the drawn readout shows the zoom asked for
+      const zoom = enc(WAVE_ENCODER.zoom);
+      const screen = () => grid(rt.session);
+      const zoomed = (await turns.turnUntil(zoom, screen, (s) => readout(s) !== readout(before), 4)).value;
+      await turns.turnUntil(zoom, screen, (s) => readout(s) === readout(before), -4);
       expect(readout(zoomed)).not.toBe(readout(before));
       await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
