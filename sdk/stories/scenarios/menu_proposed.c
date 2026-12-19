@@ -88,9 +88,9 @@ static void proposed_items(const proposed_module *m, uint32_t count, dk_browser_
     for (uint32_t i = 0; i < count; i++) {
         item[i].left = proposed_status_words[m[i].status];
         item[i].name = m[i].name;
-        item[i].right = proposed_kind_word(m[i).kind];
+        item[i].right = proposed_kind_word(m[i].kind);
         item[i].mark = m[i].checked ? dk_check_list_mark() : 0;
-        item[i].tag = proposed_kind_tag(m[i).kind];
+        item[i].tag = proposed_kind_tag(m[i].kind);
     }
 }
 
