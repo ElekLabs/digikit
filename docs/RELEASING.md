@@ -18,9 +18,11 @@ need's MINOR (MAJOR from 1.0). So in 0.x a provided import's `since` in `sdk/dec
 `nx release version` of a MINOR (or MAJOR) bump raises every `since` of that service below the new x.y.0 to x.y.0, and the gate
 fails a `since` off that scale. Consequence: every module of that service rebuilds, as the bump already refuses the old ones.
 
-The runtime release also defines the SDK release: `[runtime].version` in `sdk/decl/version.toml` is canonical,
-and `runtime/core/module.toml` mirrors it. The `runtime` group versions that one identity;
-the adapter refuses a missing or mismatched mirror. SDK contract numbers are a separate internal check.
+The runtime release also defines the SDK release: `[runtime].version` in `sdk/decl/version.toml` is its only place.
+`runtime/core/module.toml` has no `version` (patchkit refuses one; it fills the runtime's version in from `sdk/decl`), so a bump
+changes `sdk/decl/version.toml` (with the `processor_part` and `module_exports` floors at a MINOR bump) and the files `patchkit gen`
+writes from it, and nothing in the image manifest. What a bump selects is in [Testing](TESTING.md) "Runtime areas". The `runtime` group
+versions that one identity. SDK contract numbers are a separate internal check.
 Versioning one module or the runtime does not bump dependents or rewrite dependency declarations.
 
 ## Choose and preview a version

@@ -2,6 +2,7 @@
 // gallery/icon.svg (line art on a 48 grid; apps/web/tests/icons.test.ts checks what an icon may contain).
 import { siteDevices } from '../firmware/site-policy';
 import { parse } from 'smol-toml';
+import { RUNTIME_VERSION } from '@digi/dk-session/gen_proto';
 import type { DeviceId } from '@digi/workbench-core/data/device-profiles.ts';
 import { isShipped } from './shipped.mjs';
 import type { Category } from './module-labels';
@@ -97,6 +98,7 @@ type Manifest = {
     id: string;
     name: string;
     version: string;
+    role?: string;
     author?: string;
     category: Category;
     status: string;
@@ -122,7 +124,8 @@ export const modules: ModuleInfo[] = Object.entries(manifests)
     return {
       id: m.id,
       name: m.name,
-      version: m.version,
+      // The runtime's version is declared once, in sdk/decl (`[runtime] version`), and reaches the site through the generated constants.
+      version: m.role === 'runtime' ? RUNTIME_VERSION : m.version,
       author: m.author ?? '',
       dir,
       category: m.category,

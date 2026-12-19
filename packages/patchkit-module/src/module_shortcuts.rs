@@ -89,7 +89,10 @@ impl ModuleShortcuts {
             }
         }
         let mut exports = vec![];
-        for (e, n) in [(&ACTIONS, actions.len()), (&KEY_BINDINGS, key_bindings.len())] {
+        for (e, n) in [
+            (&ACTIONS, actions.len()),
+            (&KEY_BINDINGS, key_bindings.len()),
+        ] {
             if n == 0 {
                 continue;
             }
@@ -131,7 +134,6 @@ impl ModuleShortcuts {
             hard: true,
         })
     }
-
 }
 
 /// The entries of one exported table: both symbols or neither, a count within the limit, a stride the first entry's `size` gives, the table inside the image.
