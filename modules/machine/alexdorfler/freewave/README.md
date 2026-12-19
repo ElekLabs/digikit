@@ -12,7 +12,7 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 | B | TABL | 0 .. 63 | the tables: 8 x oscillator A's + oscillator B's; the display shows both names |
 | C | POS | 0 .. 127 | the place in both tables; moves smoothly through six waves |
 | E | WARP | 0 .. 127 | the amount of the warp on oscillator A |
-| F | MODE | 0 .. 15 | the warp; 8 .. 15 are the same eight with three detuned voices (UNI) |
+| F | MODE | 0 .. 31 | the warp (table below); each group of eight comes again with three detuned voices (UNI) |
 | G | OSCB | 0 .. 127 | oscillator B: 0 off, 1 .. 63 detuned up to 50 cents, from 64 an interval |
 | H | N/S | 0 .. 127 | 64 nothing, below it noise, above it a sine one octave down |
 
@@ -20,19 +20,19 @@ All six are LFO destinations and take parameter locks.
 
 ## Presets
 
-Press knob B (TABL): a scrolling list of the 32 presets below opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
+Press knob B (TABL): a scrolling list of the 40 presets below opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
 
 | # | Preset | TABL | POS | WARP | MODE | OSCB | N/S |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | SUPERSAW | 0 | 51 | 0 | 8 | 12 | 64 |
-| 1 | SYNC LEAD | 0 | 51 | 60 | 0 | 0 | 64 |
+| 1 | SYNC LEAD | 0 | 51 | 77 | 0 | 0 | 64 |
 | 2 | VOX PAD | 18 | 40 | 0 | 8 | 20 | 64 |
 | 3 | TALK BASS | 18 | 0 | 0 | 0 | 72 | 110 |
 | 4 | ORGAN | 27 | 80 | 0 | 0 | 96 | 64 |
 | 5 | FM BELL | 36 | 70 | 40 | 6 | 112 | 64 |
 | 6 | FM BASS | 32 | 30 | 30 | 6 | 72 | 100 |
-| 7 | RESO SWEEP | 9 | 64 | 20 | 0 | 8 | 64 |
-| 8 | HOLLOW PWM | 45 | 50 | 50 | 3 | 0 | 90 |
+| 7 | RESO SWEEP | 9 | 64 | 53 | 0 | 8 | 64 |
+| 8 | HOLLOW PWM | 45 | 50 | 93 | 3 | 0 | 90 |
 | 9 | METAL RING | 54 | 60 | 80 | 7 | 88 | 64 |
 | 10 | FOLD GROWL | 56 | 90 | 70 | 1 | 72 | 64 |
 | 11 | BIT SQUARE | 4 | 76 | 100 | 5 | 0 | 64 |
@@ -41,7 +41,7 @@ Press knob B (TABL): a scrolling list of the 32 presets below opens. YES sets th
 | 14 | SUB BASS | 0 | 0 | 0 | 0 | 0 | 127 |
 | 15 | WIDE FOLD | 63 | 60 | 30 | 9 | 104 | 64 |
 | 16 | UNI SQUARE | 0 | 76 | 0 | 8 | 96 | 64 |
-| 17 | FIFTH LEAD | 0 | 51 | 30 | 0 | 88 | 64 |
+| 17 | FIFTH LEAD | 0 | 51 | 61 | 0 | 88 | 64 |
 | 18 | RESO ACID | 9 | 90 | 0 | 0 | 0 | 100 |
 | 19 | VOWEL MORPH | 18 | 64 | 40 | 1 | 4 | 64 |
 | 20 | CHOIR | 19 | 30 | 0 | 8 | 96 | 64 |
@@ -49,13 +49,21 @@ Press knob B (TABL): a scrolling list of the 32 presets below opens. YES sets th
 | 22 | E-PIANO | 32 | 20 | 25 | 6 | 96 | 64 |
 | 23 | GLASS KEYS | 36 | 40 | 20 | 6 | 120 | 64 |
 | 24 | BREATH FLUTE | 45 | 20 | 0 | 0 | 0 | 50 |
-| 25 | PWM STRINGS | 0 | 76 | 60 | 11 | 6 | 64 |
+| 25 | PWM STRINGS | 0 | 76 | 97 | 11 | 6 | 64 |
 | 26 | METAL BELL | 54 | 30 | 0 | 0 | 104 | 64 |
 | 27 | RING BELL | 0 | 0 | 100 | 7 | 104 | 64 |
-| 28 | FOLD BASS | 56 | 40 | 30 | 0 | 72 | 110 |
+| 28 | FOLD BASS | 56 | 40 | 61 | 0 | 72 | 110 |
 | 29 | LOFI STEPS | 4 | 51 | 110 | 5 | 0 | 64 |
 | 30 | BENT SAW | 0 | 51 | 120 | 2 | 0 | 64 |
 | 31 | WIND NOISE | 0 | 0 | 0 | 0 | 0 | 0 |
+| 32 | MIRROR LEAD | 0 | 51 | 90 | 18 | 6 | 64 |
+| 33 | FLIP ORGAN | 27 | 60 | 40 | 17 | 96 | 64 |
+| 34 | CLIP BASS | 0 | 30 | 110 | 19 | 72 | 100 |
+| 35 | WARM SAW | 0 | 51 | 40 | 28 | 8 | 64 |
+| 36 | TUBE VOX | 18 | 50 | 100 | 21 | 0 | 80 |
+| 37 | RECT GROWL | 56 | 60 | 50 | 22 | 72 | 100 |
+| 38 | SELF ACID | 0 | 51 | 60 | 23 | 0 | 90 |
+| 39 | THIN REED | 1 | 51 | 90 | 24 | 8 | 64 |
 
 | Table | Waves |
 | --- | --- |
@@ -70,13 +78,22 @@ Press knob B (TABL): a scrolling list of the 32 presets below opens. YES sets th
 
 | MODE | Warp | WARP turns |
 | --- | --- | --- |
-| 0 SYNC | hard sync | the ratio, 1 to 8 |
-| 1, 2 BEND UP, BEND DOWN | the phase bends to one side | the amount |
-| 3 PWM | the wave is squeezed, then rests | the squeeze, 1 to 8 |
-| 4 ASYM | the middle of the wave moves | the place, 50 to 96 % |
+| 0 SYNC | hard sync | the ratio, 1 to 16, fine at the start |
+| 1, 2 BEND -, BEND + | both halves of the period bend to or from the middle | the amount |
+| 3 PWM | the wave is squeezed, then rests | the squeeze, up to silence |
+| 4, 16 ASYM -, ASYM + | the middle of the wave moves back or forward | the place, 50 to 90 % or 50 to 10 % |
 | 5 QUANT | the phase moves in steps | 2048 down to 2 steps |
 | 6 FM | oscillator B modulates A's phase | the depth |
 | 7 RING | A is multiplied by oscillator B | dry to ring |
+| 17 FLIP | a part of the period has its sign turned | from nothing over the whole wave to nothing |
+| 18 MIRR | the wave runs forward, then backward | the place of the wave's middle in each way, 5 to 95 % |
+| 19 HARD CLIP | gain into a hard limit | 1 to 5 times |
+| 20 SOFT SAT | gain into a soft knee | 1 to 17 times |
+| 21 TUBE | a saturation that ends near a square | the amount |
+| 22 RECT | both halves on one side, with gain | 1 to 21 times |
+| 23 PD SELF | A's own output moves its phase | the depth |
+
+MODE 8 .. 15 are 0 .. 7 with three voices, 24 .. 31 are 16 .. 23 with three voices.
 
 FM and RING use oscillator B also while OSCB is 0: B then runs at A's pitch and is not heard itself.
 

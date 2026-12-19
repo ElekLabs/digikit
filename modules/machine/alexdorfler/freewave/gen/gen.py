@@ -17,7 +17,7 @@ N = 4096
 H = 160  # harmonics of level 0
 # (samples, harmonics): more samples a harmonic for the higher octaves, where the interpolation's images fold down. The runtime takes a module
 # file of at most 128 KiB, which bounds the sum.
-LEVELS = [(464, 160), (256, 80), (144, 40), (100, 20), (60, 10), (40, 5), (20, 2)]
+LEVELS = [(448, 160), (256, 80), (144, 40), (100, 20), (60, 10), (40, 5), (20, 2)]
 FRAMES = 6
 PEAK = 0.9
 t = np.arange(N) / N
@@ -48,7 +48,7 @@ def pulse(width):
 
 
 def basic():
-    saw = sines(1 / h)
+    saw = sines(-((-1.0) ** h) / h)  # from 0 up, the jump in the middle of the period: the warps bend around it
     tri = sines(np.where(h % 2, (-1.0) ** ((h - 1) // 2) / h**2, 0))
     return [sines(h == 1), tri, saw, pulse(0.5), pulse(0.25), pulse(0.08)]
 
@@ -155,7 +155,8 @@ def main():
     loops = ""
     for i, (_name, code) in enumerate(warps):
         loop = body.group(1).replace("@I@", str(i))
-        loop = loop.replace("@WARP@", code.rstrip("\n"))
+        code, _, post = code.partition("//@post\n")
+        loop = loop.replace("@WARP@\n", code).replace("@POST@\n", post)
         pick = re.compile(r"//@if RM\n(.*?)//@fi\n", re.S)
         loop = pick.sub(r"\1" if _name == "RM" else "", loop)
         loops += loop
