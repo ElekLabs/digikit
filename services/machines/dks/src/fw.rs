@@ -125,12 +125,26 @@ impl Fw for DkFw {
 /// The hook entry of the machine page's key event: the click detector of the owner. Without an owner (before `init` made it, after `fini`) the event passes.
 #[no_mangle]
 pub unsafe extern "C" fn dks_page_key(view: *const u8, ev: *const u8) {
-    page_key(DkFw::new, view, ev);
+    page_key(DkFw::new, trig_held, view, ev);
+}
+
+/// A trig key is held (`cf.input.fn.key_down`).
+fn trig_held() -> bool {
+    dkrt_svc_machines::mode_keys::trig_key_held(&ImportCore, |k| unsafe {
+        native::key_down(k) != 0
+    })
 }
 
 /// The key hook over any `Fw` made from the token (`DkFw::new` for the firmware; the host test of the file gives a fake that enters the owner, as the page's code hook does).
 /// Decide inside the owner, ask the firmware outside it (the encoder's code and the page's track), act inside again.
-pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8, ev: *const u8) {
+/// `trig_held` is asked while an encoder's press waits: under a held trig the stock page clears the step's lock with it, so the press is dropped and no action runs, whichever
+/// key is let go first.
+pub unsafe fn page_key<F: Fw>(
+    make: impl FnOnce(&Outside) -> F,
+    trig_held: impl FnOnce() -> bool,
+    view: *const u8,
+    ev: *const u8,
+) {
     let asked = crate::DK_SVC_OWNER.step(
         (view, ev),
         |m, (view, ev)| m.clicks().key_click(view, ev),
@@ -144,6 +158,9 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
             })
         },
     );
+    if crate::DK_SVC_OWNER.with(|m| m.clicks().press_waits()) == Some(true) && trig_held() {
+        crate::DK_SVC_OWNER.with(|m| m.clicks().drop_press());
+    }
     if let Some(Some((code, track))) = asked {
         crate::DK_SVC_OWNER.with(|m| m.clicks().queue_click(&ImportCore, view, code, track));
     }

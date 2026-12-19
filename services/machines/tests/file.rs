@@ -242,8 +242,8 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
     let fw = ReentrantFw::new();
     // SAFETY: the view and the events are zeroed words of the size the hook reads
     unsafe {
-        page_key(|_| fw.clone(), v, press.as_ptr() as *const u8);
-        page_key(|_| fw.clone(), v, release.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), || false, v, press.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), || false, v, release.as_ptr() as *const u8);
     }
     let p = DK_SVC_OWNER.with(|m| m.clicks().pending()).unwrap();
     assert_eq!(
@@ -252,6 +252,26 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
         "the click maps to the module's encoder code and the page's track"
     );
     assert_eq!(fw.refused.get(), 0, "the page never found the owner busy");
+}
+
+/// An encoder pressed while a trig is held clears that step's lock in the stock page: no action is queued, also when the trig is let go before the encoder.
+#[test]
+fn a_press_under_a_held_trig_is_no_click() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let _o = Started::new();
+    DK_SVC_OWNER.with(|m| m.clicks().set(2, 0x4000)).unwrap();
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
+    let (press, release) = (ev(0x01), ev(0x10));
+    let fw = ReentrantFw::new();
+    // SAFETY: the view and the events are zeroed words of the size the hook reads
+    unsafe {
+        page_key(|_| fw.clone(), || true, v, press.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), || false, v, release.as_ptr() as *const u8);
+    }
+    let p = DK_SVC_OWNER.with(|m| m.clicks().pending()).unwrap();
+    assert_eq!(p.callback, 0, "no action waits");
 }
 
 /// The parameter rows the click reads belong to module record `owner` - 1 (0: none): what the table answers for `table_consumer`.
@@ -323,8 +343,8 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     let fw = ReentrantFw::new();
     // SAFETY: the view and the events are zeroed words of the size the hook reads
     unsafe {
-        page_key(|_| fw.clone(), v, press.as_ptr() as *const u8);
-        page_key(|_| fw.clone(), v, release.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), || false, v, press.as_ptr() as *const u8);
+        page_key(|_| fw.clone(), || false, v, release.as_ptr() as *const u8);
         // the runtime's pass: the owner's tick part, then the file's tick
         DK_SVC_OWNER.with(|m| {
             dkrt_abi::provider::Ticker::tick(
@@ -457,8 +477,8 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
         let fw = ReentrantFw::new();
         // SAFETY: the view and the events are zeroed words of the size the hook reads
         unsafe {
-            page_key(|_| fw.clone(), v, press.as_ptr() as *const u8);
-            page_key(|_| fw.clone(), v, release.as_ptr() as *const u8);
+            page_key(|_| fw.clone(), || false, v, press.as_ptr() as *const u8);
+            page_key(|_| fw.clone(), || false, v, release.as_ptr() as *const u8);
         }
     };
     let ran = || {

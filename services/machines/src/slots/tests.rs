@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode_keys::mode_key_held;
+use crate::mode_keys::{mode_key_held, trig_key_held};
 use dkrt_abi::fw::Fw;
 
 use dkrt_test_support::FakeCore;
@@ -313,6 +313,17 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         );
         assert!(!mode_key_held(&core, |k| k == 0));
         assert!(!mode_key_held(&core, |_| false));
+
+        // every trig key counts as a held trig, a mode key does not
+        let p = crate::device_profile::profile(&core).unwrap();
+        for k in dkrt_sdk::keys::TRIG1..=dkrt_sdk::keys::TRIG16 {
+            let trig = p.key_code(k);
+            assert!(
+                trig_key_held(&core, |id| id == trig),
+                "device {id}: trig {trig}"
+            );
+        }
+        assert!(!trig_key_held(&core, |id| modes.contains(&id)));
 
         // a mode key pressed between a press and its release cancels the click
         let v = [0u32; 64];
