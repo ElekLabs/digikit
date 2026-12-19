@@ -100,6 +100,9 @@ def fold():  # a sine into a wave folder
     return [spec(np.sin(d * np.sin(2 * np.pi * t))) for d in (1.2, 2.2, 3.4, 5.0, 7.0, 9.5)]
 
 
+# These tables have no harmonic above the 40th (under -110 dB), so they start at level 2. The second lies in the space that the first leaves free.
+FIRST = 2
+SHORT = ("ORGAN", "FOLD")
 TABLES = [("BASIC", basic), ("RESO", reso), ("VOX", vowel), ("ORGAN", organ), ("FM", fm), ("HOLLOW", hollow), ("METAL", metal), ("FOLD", fold)]
 
 
@@ -123,16 +126,27 @@ def frames():
 
 
 def main():
-    data, shapes = [], []
-    for s in frames():
-        for size, harmonics in LEVELS:
+    offs = np.cumsum([0] + [size + 2 for size, _ in LEVELS])
+    stride, tail = offs[-1], offs[-1] - offs[FIRST]
+    assert tail <= offs[FIRST]
+    names = [name for name, _ in TABLES]
+    place = [name for name in names if name != SHORT[1]]
+    data, shapes = np.zeros(len(place) * FRAMES * stride, dtype="<i2"), []
+    bases = [(place.index(SHORT[0]) * FRAMES * stride - offs[FIRST]) if name == SHORT[1] else place.index(name) * FRAMES * stride for name in names]
+    for i, s in enumerate(frames()):
+        name = names[i // FRAMES]
+        if name in SHORT:
+            assert (np.abs(s[LEVELS[FIRST][1]:]) ** 2).sum() < 1e-11 * (np.abs(s) ** 2).sum(), name
+        for n, (size, harmonics) in enumerate(LEVELS):
+            if name in SHORT and n < FIRST:
+                continue
             w = level(s, size, harmonics)
             q = np.clip(np.round(w * 32767), -32767, 32767).astype("<i2")
-            data.append(np.concatenate([q, q[:2]]))
+            at = bases[i // FRAMES] + i % FRAMES * stride + offs[n]
+            data[at:at + size + 2] = np.concatenate([q, q[:2]])
         w = level(s, 64, 21)[::2]
         shapes.append(np.round(w / np.abs(w).max() * 7).astype(int))
-    offs = np.cumsum([0] + [size + 2 for size, _ in LEVELS])
-    raw = np.concatenate(data).tobytes()
+    raw = data.tobytes()
     raw += b"\0" * (-len(raw) % 4)
     text = open(os.path.join(HERE, "engine.s.in")).read()
     warps = re.findall(r"//@warp (\w+)\n(.*?)//@end\n", text, flags=re.S)
@@ -149,7 +163,8 @@ def main():
     read = re.search(r"//@read\n(.*?)//@end\n", text, flags=re.S)  # the table read, written out at each place
     text = text.replace(read.group(0), "")
     text = re.sub(r" *FW_READ\((\w+), (\w+)\);\n", lambda m: read.group(1).replace("@TAB@", m.group(1)).replace("@LEN@", m.group(2)), text)
-    subs = {"STRIDE": str(offs[-1]), "STRIDE1": str(offs[-1] - 1), "FRAMEBYTES": str(offs[-1] * 2), "TABLEBYTES": str(offs[-1] * 2 * FRAMES),
+    subs = {"STRIDE": str(offs[-1]), "STRIDE1": str(offs[-1] - 1), "FRAMEBYTES": str(offs[-1] * 2), "BASES": ", ".join(f"0x{int(b) * 2 & 0xffffffff:x}" for b in bases),
+            "FIRST": ", ".join(str(FIRST if name in SHORT else 0) for name in names),
             "OFFS": ", ".join(str(int(o) * 2) for o in offs[:-1]), "LENS": ", ".join(fx(size) for size, _ in LEVELS),
             "SPAN": str(FRAMES - 1), "LASTFRAME": str(FRAMES - 2), "TOPINC": repr(20000 / H / 48000),
             "TABLES": ".PKHEX _fw_tables, " + raw.hex() + ";"}

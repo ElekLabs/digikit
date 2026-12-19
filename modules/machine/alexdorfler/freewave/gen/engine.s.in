@@ -357,10 +357,16 @@ _fw_p_done:
     JUMP _fw_r_7;
 
 // _fw_level: R0 = a table, F5 = the highest rate it is read at, R6 = its frame in table 0: R0 = the byte address of the level, F1 = its length.
-// Clobbers R0-R5, I4.
+// A table without high harmonics has no levels below its first one (_fw_first). Clobbers R0-R5, R9, I4.
 _fw_level:
-    R1 = @TABLEBYTES@;
-    R0 = R0 * R1 (SSI);
+    R1 = _fw_bases;
+    R1 = LSHIFT R1 BY -2;
+    R1 = R1 + R0;
+    I4 = R1;
+    NOP;
+    NOP;
+    R9 = DM(8, I4);                       // _fw_first
+    R0 = DM(0, I4);
     R0 = R0 + R6;
     R2 = 0;
     R3 = @f(@TOPINC@);
@@ -373,6 +379,7 @@ _fw_lv_up:
     COMP(R2, R4);
     IF LT JUMP _fw_lv_up;
 _fw_lv_ok:
+    R2 = MAX(R2, R9);
     R1 = _fw_offs;
     R1 = LSHIFT R1 BY -2;
     R1 = R1 + R2;
@@ -573,6 +580,8 @@ _freewave_note_on:
 .SECTION/DM seg_dmda;
 // OSCB's intervals in octaves: -24 -12 +5 +7 +12 +19 +24 +36 semitones (src/module.c shows them)
 .VAR _fw_intervals[8] = @f(-2.0), @f(-1.0), @f(5/12), @f(7/12), @f(1.0), @f(19/12), @f(2.0), @f(3.0);
+.VAR _fw_bases[8] = @BASES@;    // each table's place (bytes)
+.VAR _fw_first[8] = @FIRST@;                        // directly behind: each table's first level
 .VAR _fw_offs[7] = @OFFS@;                // each level's place in a frame (bytes)
 .VAR _fw_lens[7] = @LENS@;
 .VAR _fw_rng = 0x2545f491;                // shared by the voices (never 0)
