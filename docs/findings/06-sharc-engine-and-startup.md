@@ -5384,7 +5384,7 @@ DT2 `dt2-sample-trig` with the one-sample card, Sample machine, no hook:
 So for the Sample machine the CFADE word has no effect on the output at any value in its range, including
 the flag-raising ones. Other machine types (slot type bits differ) and the flag's reader are untested **[O]**.
 
-**[D]** The hooked routine can read the word. DSP memory holds the frame copy at `0x2558dc` (**[C]** 512 32-bit words, so 1,024 short words, not 512: finding 189,
+**[D]** The hooked routine can read the word. DSP memory holds the frame copy at `0x2558dc` (**[C]** 512 32-bit words, so 1,024 short words, not 512: finding 189;
 copied at `0x1c2c79` each block), so track 0 `+0xde` is the short word at `0x2559ba` (track `t`: `+0x60*t`).
 Variant `--param-word 0x2559ba`: gain = 1.0 + word/32768 (`R0 = DM(0x2559ba) (sw)`, `float`, times 2^-15, plus
 1.0; 12 more instructions than the constant-gain routine, 201.8 per block). With the poke: word 0 gives the
@@ -5735,6 +5735,8 @@ the last values after its release. Frame halfword index of slot v, sound slot s:
 **Limit of `_dv_frame_hw` / `_dv_frame_sw` (core/dsp-voice, DN2 object): they mask `k` to 9 bits (`0x1fe`), so only
 slots 0..5 can read their parameter words (`k <= 511`); slots 6..15 have `k` from `0x223` to `0x4b8`.** A routine that reads
 its machine's knobs needs a wider helper (mask `0xffe`: the frame copy is 2,700 bytes, about 1,350 halfwords).
+**[C]** Both helpers now reach every slot: the DN2 object masks with `0xffe`, the DT2 object with `0x3fe` (1,024 halfwords; `0x1fe` cut off
+the knobs of tracks 10 to 16, issue 336).
 
 **The note-on edge [C: the frame does carry one].** The frame header has four 16-bit **slot masks**, halfwords `0x11 .. 0x14`
 (bytes `0x22 .. 0x28`; written by the vector-191 handler at `0x400265..`: `_DAT_80005e82 .. e88`), bit v = slot v:

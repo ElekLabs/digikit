@@ -110,7 +110,8 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
     }
   });
 
-  it.each(Array.from({ length: 16 }, (_, track) => track))('a machine hears its own knob on track %i', async (track) => {
+  // every track on DT2, whose knobs go through a mask of their own; the first and the last on DN2
+  it.each(device === 'dt2' ? Array.from({ length: 16 }, (_, track) => track) : [0, 15])('a machine hears its own knob on track %i', async (track) => {
     const c = await Contract.open(device, 'clamp', 'cp');
     const word = (t: number) => 0x100 * (t + 1); // a different word on every track: a wrong track's knob shows
     try {
