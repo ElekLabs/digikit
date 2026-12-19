@@ -24,7 +24,7 @@ const DEBUG_PROJECT = 'digikit/debug';
 /**
  * What dk:dev needs built before it starts: the patchkit binary and its port files, the plusdrive formatter, the system package, the emulator daemons (the SHARC ones and the no-DSP one the Syntakt runs),
  * patchkit.wasm (the header decoder that names the store path of every module file of the card) and the pack of the debug module (every card has it). One Nx run (one startup of the graph, the tasks in
- * parallel, each a cache hit when current, except `daemon-nodsp`, an incremental cargo build). The targets name exactly these eight tasks: no other project of the list has a target of these names
+ * parallel, each a cache hit when current, except `daemon-nodsp`, an incremental cargo build). The targets name exactly these seven tasks: no other project of the list has a target of these names
  * (`daemon-nodsp` is `digi-control`'s alone).
  */
 export const PRELUDE_ARGS = [
