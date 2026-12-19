@@ -11,6 +11,7 @@
 //   filters a trapezoidal state-variable filter at 20 1000^a Hz with Q 0.5, 3 or 10
 // BAND splits with a second-order Butterworth low pass at 264 Hz and high pass at 5 kHz; the mid is the rest. The bands that are not chosen pass.
 // Last a DC blocker, y = 0.995 (y1 + x - x1), and a limit of +-7.9 (the level bound of the contract is 8).
+// The formulas take 1.0 as full scale. On the master 0.5 is full scale (measured on the device at its USB output): the input is doubled, the output halved.
 
 #include "dk_fx.inc"
 #include "dsp/util/recip.inc"
@@ -113,13 +114,15 @@ _smash_process:                           // R4 = state, R8 = dk_fx_in, R12 = th
     F0 = MAX(F0, F1);
     R1 = 0x40400000;
     F0 = MIN(F0, F1);
+    R1 = 0x3c800000;                      // 1 / 64: a knob on a step's first value can come out just below it
+    F0 = F0 + F1;
     R13 = TRUNC F0;                       // the band
     DM(C_ON, I5) = R13;
     R13 = PASS R13;
     IF NE JUMP _sm_split;
     LCNTR = DK_FX_BLOCK, DO _sm_copy UNTIL LCE;
         R0 = DM(I0, M6);
-        NOP;
+        F0 = F0 + F0;
 _sm_copy: DM(I1, M6) = R0;
     JUMP _sm_slots;
 
@@ -157,6 +160,7 @@ _sm_split:
     LCNTR = 2, DO _sm_split_side UNTIL LCE;
         LCNTR = DK_BLOCK, DO _sm_split_end UNTIL LCE;
             R5 = DM(I0, M6);
+            F5 = F5 + F5;
             R10 = 0x3f79d1fa;             // 264 Hz
             R11 = 0x3c8a24f9;
             R12 = 0x3998c7ea;
@@ -226,7 +230,8 @@ _sm_dc:
     R0 = R0 + R1;
     I4 = R0;
     R8 = 0x3f7eb852;                      // 0.995
-    R9 = 0x40fccccd;                      // 7.9
+    R9 = 0x417ccccd;                      // 2 x 7.9
+    R10 = 0x3f000000;
     LCNTR = 2, DO _sm_dc_side UNTIL LCE;
         R4 = DM(0, I4);                   // the side's last input and output
         R5 = DM(1, I4);
@@ -237,7 +242,7 @@ _sm_dc:
             F1 = F1 + F5;
             F5 = F1 * F8;
             F0 = CLIP F5 BY F9;
-            NOP;
+            F0 = F0 * F10;
 _sm_dc_end: DM(I1, M6) = R0;
         DM(I4, M6) = R4;
         DM(I4, M6) = R5;
@@ -255,6 +260,8 @@ _sm_slot:
     F8 = MIN(F8, F15);
     R1 = 0x41a40000;                      // 20.5
     F6 = MIN(F6, F1);
+    R1 = 0x3c800000;                      // 1 / 64, as for the band
+    F6 = F6 + F1;
     R6 = TRUNC F6;                        // the type
     R0 = 1;
     R5 = R6 + R0;                         // plus one: 0 is the state as the adapter zeroed it

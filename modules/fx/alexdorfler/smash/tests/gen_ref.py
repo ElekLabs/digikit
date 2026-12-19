@@ -78,6 +78,7 @@ def effect(x, slots, band):
 
 
 def wet(x, slots, band):
+    x = 2 * x  # 0.5 is full scale on the master, 1.0 in the formulas
     rest = np.zeros_like(x)
     w = x
     if band:
@@ -92,7 +93,7 @@ def wet(x, slots, band):
         y = 0.995 * (y + v - last)
         last = v
         out[i] = y
-    return np.clip(out, -7.9, 7.9)
+    return np.clip(out, -15.8, 15.8) / 2
 
 
 def save(name, left, right):
@@ -101,7 +102,7 @@ def save(name, left, right):
 
 
 CASES = [
-    ("off", [], 0), ("gain-up", [(GAIN, 0.7)], 0), ("soft", [(SOFT, 0.6)], 0), ("hard", [(HARD, 0.6)], 0), ("hard-0", [(HARD, 0.0)], 0),
+    ("off", [], 0), ("gain-up", [(GAIN, 0.7)], 0), ("soft", [(SOFT, 0.6)], 0), ("knob-12", [(SOFT, 0.6)], 0), ("hard", [(HARD, 0.6)], 0), ("hard-0", [(HARD, 0.0)], 0),
     ("fuzz", [(FUZZ, 0.6)], 0), ("half", [(HALF, 0.6)], 0), ("full", [(FULL, 0.9)], 0), ("phase", [(PHASE, 0.3)], 0),
     ("phase-1", [(PHASE, 1.0)], 0), ("flanger", [(FLANG, 0.5)], 0), ("flanger-wet", [(FLANGW, 1.0)], 0), ("ring", [(RING, 0.2)], 0),
     ("ring-wet", [(RINGW, 0.9)], 0), ("lpf", [(12, 0.55)], 0), ("lpf-res", [(13, 0.55)], 0), ("lpf-peak", [(14, 0.4)], 0), ("bpf", [(15, 0.5)], 0),
@@ -124,7 +125,9 @@ def main():
     for name, slots, band in CASES:
         save(f"{name}.f32", effect(left, slots, band), effect(right, slots, band))
         full = slots + [(OFF, 0.0)] * (3 - len(slots))
-        params = ", ".join(str(v) for t, a in full for v in (t + 0.5, a)) + f", {band + 0.5}"
+        # knob 12 of 127 comes out just below 2
+        at = -2e-7 if name == "knob-12" else 0.5
+        params = ", ".join(str(v) for t, a in full for v in (t + at if t else 0.5, a)) + f", {band + 0.5}"
         doc.append(f'[[case]]\nname = "the routine matches the model: {name}"\n\n[case.input]\nkind = "table"\nfile = "ref/in.f32"\n\n[[case.step]]\n'
                    f'params_f32 = [{params}]\nblocks = {BLOCKS}\n\n[[case.check]]\nkind = "matches-table"\nfile = "ref/{name}.f32"\n'
                    f'channel = "both"\natol = {"3e-4" if len(slots) > 2 and slots[0][0] == FLANGW else "1e-4" if any(t in (PHASE, FLANG, FLANGW, RING, RINGW) or t >= FILTER for t, _ in slots) else "5e-6"}\n')

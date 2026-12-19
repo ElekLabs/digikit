@@ -157,6 +157,8 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     F0 = MAX(F0, F1);
     R1 = 0x423c0000;
     F0 = MIN(F0, F1);
+    R1 = 0x3c800000;                      // 1 / 64: a knob on a type's first value can come out just below it
+    F0 = F0 + F1;
     R6 = TRUNC F0;                        // the type
     R0 = DM(FREEFX_EDIT1_WORD, I3);
     R1 = 0;
