@@ -39,6 +39,8 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
+    // cold: the slot cell shows the number once the peer has loaded the slot's sample; the link model stores no PCM, so the cell stays on its loading mark
+    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });

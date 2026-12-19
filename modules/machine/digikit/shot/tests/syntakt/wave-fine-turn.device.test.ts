@@ -13,7 +13,7 @@ import { markerColumn } from '../wave-playhead.ts';
 // further on, and the marker on the plot moves by a few columns at most.
 
 describeOn('st', 'SHOT fine START turn on the Syntakt', () => {
-  const { withShot } = secondPageRig('SHOT fine turn');
+  const { withShot } = secondPageRig('SHOT fine turn', undefined, 'cold') // cold: the zoom and its fine turn scale follow the loaded sample, which the link model does not store;
 
   test('the first page turns START in whole units; the wave page, zoomed in, in fine steps that move the marker by about a column', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base }) => {

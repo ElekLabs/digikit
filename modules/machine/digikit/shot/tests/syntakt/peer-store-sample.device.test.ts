@@ -9,7 +9,6 @@ import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-
 import { storeSampleCard } from '../store-sample-card.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, soundWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { parseFloatWav, rms, windowRms } from '@digi/signal';
@@ -216,19 +215,11 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const rt = handle.runtime;
       const { session, ui } = rt;
       const before = await tuneWord(SHOT_TRACK);
-      const storedBefore = await storedKnobWord(rt, device, SHOT_TRACK, 0);
       await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { drained: true } });
-      await withViewObserver(rt.dk, events, async (base, generation) => {
-        await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
-      });
-      // The panel wire (finding 70): the first encoder message after a page change only shows the value, and the stock encoder accelerates by event rate, so one
-      // message of a few detents moves nothing: send one message, then a fast burst (the scratch runs: the burst of ten moved TUNE 0x4002 -> 0x42da).
+      // TRIG shows the SRC page of SHOT, whose first page carries TUNE on ENC A; the SYN key would page on a SHOT track (its second page is the wave page)
+      // The stock encoder filter swallows the first counts after rest and after a page change (findings 70 and 201): turn until the stored word moves.
       const turns = scheduledTurns(session, rt.clock);
-      await turns.burst('ENC A', 1);
-      await turns.burst('ENC A', 10, 4, 20);
-      await pollEmulated(session, () => storedKnobWord(rt, device, SHOT_TRACK, 0), (n) => n !== storedBefore, {
-        emulatedMs: 3000, message: 'the stored TUNE word of track 3 follows ENC A',
-      });
+      await turns.turnUntilMoved('ENC A', () => storedKnobWord(rt, device, SHOT_TRACK, 0));
       // The audio-side block reloads from the sound object at the trig and the frame word glides to it: the note plays first and the frame word is read where the note
       // held it (TUNE of the voice, as the pitch folds it).
       const note = await playNote('shot-tuned', SHOT_TRACK);

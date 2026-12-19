@@ -66,7 +66,7 @@ const flatRun = (loud: boolean[]) => {
 };
 
 describeOn('st', 'SHOT wave page detail on the Syntakt', () => {
-  const { withShot } = secondPageRig('SHOT wave detail', gapWav());
+  const { withShot } = secondPageRig('SHOT wave detail', gapWav(), 'cold') // cold: the plot is drawn from the loaded sample, which the link model does not store;
 
   test('zoomed in, the plot shows the silent start the overview cannot', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, events }) => {
