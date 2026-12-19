@@ -5,6 +5,7 @@
 #include <dk/core/time.h>
 #include <dk/shared/module_words.h>
 #include <dk/ui/ui.h>
+#include "dkrt.h"
 #include "browser_view.h"
 
 #define NAME_BYTES 64 /* a module name: a store path holds 63 characters at most */
@@ -139,9 +140,12 @@ static size_t align_16(size_t n)
 int browser_view_open(dk_ui *ui, const browser_source *src)
 {
     if (g_view)
-        return 1;
-    if (!src || !src->entry || !src->toggle || src->count > 128)
-        return 0;
+        return BROWSER_OPENED;
+    if (!src || !src->entry || !src->toggle)
+        return BROWSER_REFUSED;
+    if (src->count >
+        DKRT_SCAN_MAX) /* the model holds the scan's entries at most: refuse, never show a cut list */
+        return BROWSER_TOO_MANY;
     size_t n = src->count;
     size_t off_entries = align_16(sizeof(browser_state));
     size_t off_items = off_entries + align_16(n * sizeof(dkm_entry));
@@ -150,12 +154,12 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     size_t total = off_checked + align_16(n);
     uint8_t *block = dkm_mem_alloc((uint32_t)total);
     if (!block)
-        return 0;
+        return BROWSER_NO_ROOM;
     browser_state *s = (browser_state *)block;
     s->model = dkm_browser_open();
     if (!s->model) {
         dkm_mem_free(block);
-        return 0;
+        return BROWSER_NO_ROOM;
     }
     s->src.count = src->count;
     s->src.entry = src->entry;
@@ -174,11 +178,11 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     if (!s->handle) {
         dkm_browser_close(s->model);
         dkm_mem_free(block);
-        return 0;
+        return BROWSER_NO_ROOM;
     }
     g_view = s;
     dk_ui_view_set_input(s->handle, view_input);
-    return 1;
+    return BROWSER_OPENED;
 }
 
 void browser_view_refresh(void)

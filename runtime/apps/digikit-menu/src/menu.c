@@ -1519,7 +1519,11 @@ static void panel_browser(void *ctx, int32_t row)
         return;
     refit();
     browser_source src = {NENT, browser_entry, browser_toggle, browser_closed, 0};
-    browser_view_open(g_ui, &src);
+    int opened = browser_view_open(g_ui, &src);
+    if (opened == BROWSER_TOO_MANY)
+        say("BROWSER", "TOO MANY MODULES", 0);
+    else if (opened != BROWSER_OPENED)
+        say("BROWSER", "NOT OPENED", 0); /* the stock list stays as it is */
 }
 
 static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)

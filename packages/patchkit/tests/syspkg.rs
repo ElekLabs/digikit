@@ -368,13 +368,19 @@ mod menu_part {
         // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the package's own model (`dkm_*`, `src/dkm_browser.h`: package-internal, not an ABI export)
         // the block clock that the SDK's drawing components read, and the compiler's memcpy and memset that their struct copies call (the package's Rust runtime defines both)
         let exported = exports();
+        // those two are allowed only when the package itself defines them: an undefined import cannot pass as one
+        let package_defines = |name: &str| {
+            package()
+                .symbols
+                .iter()
+                .any(|s| s.name == name && s.section.is_some())
+        };
         for n in &needed {
             assert!(
                 n.starts_with("dk_ui_")
                     || n.starts_with("dkm_")
                     || n == "dk_time_blocks"
-                    || n == "memcpy"
-                    || n == "memset"
+                    || ((n == "memcpy" || n == "memset") && package_defines(n))
                     || exported.contains(n),
                 "{n} is neither a core/ui call, a package-internal call nor an export of abi.toml"
             );

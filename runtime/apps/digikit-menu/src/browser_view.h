@@ -20,7 +20,16 @@ typedef struct browser_source {
     void *ctx;
 } browser_source;
 
-/* Opens the view on the rows of `src` (copied). Returns 1 when it opened, or when it is open already (nothing changes), 0 when it could not: no memory or no view room. */
+/* What browser_view_open answers. */
+enum {
+    BROWSER_OPENED = 1,   /* it opened, or it is open already (nothing changes) */
+    BROWSER_REFUSED = 0,  /* no source, or one without `entry` or `toggle` */
+    BROWSER_NO_ROOM = -1, /* no memory, no model or no view room */
+    BROWSER_TOO_MANY =
+        -2 /* more modules than DKRT_SCAN_MAX: the model holds no more, and a cut list is never shown */
+};
+
+/* Opens the view on the rows of `src` (copied): BROWSER_OPENED or the reason it did not open. The caller says why. */
 int browser_view_open(dk_ui *ui, const browser_source *src);
 
 /* The rows again from the source (after a change of the checks it did not make through the view). Nothing when the view is not open. */

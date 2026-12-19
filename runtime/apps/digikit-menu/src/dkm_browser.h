@@ -28,12 +28,12 @@ void dkm_mem_free(void *p);
 dkm_browser *dkm_browser_open(void);
 void dkm_browser_close(dkm_browser *b);
 
-/* Replaces the entries with the n at `entries` (at most 128); the cursor stays on the same module (by id), or on the nearest row when that module is gone. */
+/* Replaces the entries with the n at `entries` (at most DKRT_SCAN_MAX of dkrt.h, the model's capacity: the caller refuses more); the cursor stays on the same module (by id), or on the nearest row when that module is gone. */
 void dkm_browser_rebuild(dkm_browser *b, const dkm_entry *entries, uint32_t n);
 
 uint32_t dkm_browser_count(const dkm_browser *b);  /* the rows shown */
 uint32_t dkm_browser_cursor(const dkm_browser *b); /* the row the cursor is on */
-/* One input event of the view (the fields of dk_input_event) at the block clock reading `now` (dk_time_blocks), through the stock list behaviour: UP and DOWN with their repeats, the level encoder with the stock feel. The answer: */
+/* One input event of the view (the fields of dk_input_event) at the block clock reading `now` (dk_time_blocks), through the stock list behaviour: UP and DOWN with their repeats, the level encoder with the stock feel. The answer (the values are the ones of `input_result` in core/menu-list capi.rs: a test of that crate compares them): */
 enum {
     DKM_INPUT_UNHANDLED = 0,
     DKM_INPUT_CONSUMED = 1,

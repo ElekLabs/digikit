@@ -4,6 +4,10 @@
 use crate::{Browser, Category, ModuleEntry, Pending};
 use core::mem::size_of;
 use dkcontrols::{Control, ControlEvent, EventFlags, ListAction};
+use dkrt_sdk::keys;
+
+#[cfg(test)]
+mod tests;
 
 /// One module as C gives it (`dkm_entry` of the header). The text is not copied: `id` and `name` stay valid until the next rebuild or the close.
 #[repr(C)]
@@ -78,7 +82,7 @@ pub unsafe fn rebuild(b: *mut Browser, entries: *const CEntry, n: u32) {
     (*b).rebuild_with(n as usize, |i| (*entries.add(i)).entry());
 }
 
-/// What the list did with an input event, as `dkm_browser_input` answers (`DKM_INPUT_*` of the header).
+/// What the list did with an input event, as `dkm_browser_input` answers (`DKM_INPUT_*` of the header: the one place that names the values; a test compares).
 pub mod input_result {
     pub const UNHANDLED: u32 = 0;
     pub const CONSUMED: u32 = 1;
@@ -89,13 +93,13 @@ pub mod input_result {
 
 /// The logical keys of `sdk/include/dk/shared/keys.h` that the list uses. A table, not a `match`: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses.
 const KEYS: [(u32, Control); 7] = [
-    (10, Control::Yes),
-    (11, Control::Up),
-    (12, Control::No),
-    (13, Control::Left),
-    (14, Control::Down),
-    (15, Control::Right),
-    (17, Control::Func),
+    (keys::YES, Control::Yes),
+    (keys::UP, Control::Up),
+    (keys::NO, Control::No),
+    (keys::LEFT, Control::Left),
+    (keys::DOWN, Control::Down),
+    (keys::RIGHT, Control::Right),
+    (keys::FUNC, Control::Func),
 ];
 
 fn control_of_key(key: u32) -> Control {

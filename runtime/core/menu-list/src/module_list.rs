@@ -6,8 +6,8 @@ use crate::{Category, CategorySet, FilterLabel, ModuleEntry, Pending, SortKey};
 mod tests;
 mod view;
 
-/// The most entries the list holds (the scan cap).
-pub const MAX_ENTRIES: usize = 128;
+/// The most entries the list holds: the scan's (`SCAN_MAX` of abi.toml, `DKRT_SCAN_MAX` for C).
+pub const MAX_ENTRIES: usize = dkrt_sdk::gen_abi::SCAN_MAX;
 
 const BLANK: ModuleEntry<'static> = ModuleEntry::new("", "", Category::OTHER);
 
