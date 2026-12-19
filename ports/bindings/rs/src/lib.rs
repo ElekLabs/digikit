@@ -249,6 +249,9 @@ pub mod mem {
         #[link_name = "cf.mem.fn.new"]
         pub fn new(size: u32) -> *mut u8;
     }
+
+    /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
+    pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
 
 pub mod menu {
