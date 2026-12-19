@@ -12,11 +12,11 @@ Out of scope: tags ([module-tags](module-tags.md), later), icons, services as ro
 
 ## 2. Decisions (Em)
 
-- **Kind source (2026-12-17).** A header IDENTITY entry (type, category, author, version) written by `patchkit pack` from `module.toml`; kind, category and author are read from it, not inferred. The menu shows and filters by category (one table: category to tag and words); type stays internal for runtime and loader. Old files fall back to inference for one release.
+- **Kind source (2026-12-17).** A header IDENTITY entry (type, category, author, version) written by `patchkit pack` from `module.toml`; kind, category and author are read from it, not inferred. The menu shows and filters by category (one table: category to tag and words); type stays internal for runtime and loader. Proposal, not a decision: old files fall back to inference for one release.
 - **Category dictionary (option a).** The category table lives in `sdk/decl` and is generated for Rust, C and TS.
-- **Services are dependencies, not rows.** A service is never listed. A module whose service need is unmet is marked (status NEEDS SERVICE) and refused on load, not hidden and not a row; a service present on the card counts as available. SERVICE leaves the filter. Open follow-up: an "unknown" service status needs an ABI change.
+- **Services are dependencies, not rows (2026-12-17).** A service is never listed and SERVICE leaves the filter. A module whose hard service need is unmet is hidden from the MODULES list, from the scan's `SCAN_NEED_UNMET` flag and only when the services listing is complete (#1286); there is no NEEDS SERVICE status word. A service present on the card counts as available. Open follow-up: an "unknown" service status needs an ABI change.
 - **Sort keys:** NAME, KIND, LOADED (no SIZE).
-- **Layout (2026-12-17):** the stock preset-browser layout, no bank or slot. Selected block: big name (scrolls, a digikit choice; stock hard-cuts), status word at the top left (LOADED, LOAD, UNLOAD pending, NEEDS UPDATE, TOO BIG), kind tag at the top right (SYN, FX, TOOL, LFO). Compact rows: check, name (cut; only the selected block scrolls), short tag. Size is not in the list; it is on INFO.
+- **Layout (2026-12-17):** the stock preset-browser layout, no bank or slot. Selected block: big name (scrolls, a digikit choice; stock hard-cuts), status word at the top left (LOADED, LOAD, UNLOAD pending, NEEDS UPDATE, TOO BIG), short right-aligned text kind tag (SYN, FX, TOOL, LFO; icons are out of scope). Compact rows: check, name (cut; only the selected block scrolls), short tag. Size is not in the list; it is on INFO.
 - **Filter:** multi-select check list, active filter shown by the bar at the foot; hidden pending rows stay pending and count in APPLY n CHANGES? (the bar shows `+n HIDDEN`).
 - **Loading:** check list with APPLY n CHANGES? kept; the RIGHT panel keeps LOAD/UNLOAD for one immediate action.
 - **Capacity:** measured through the existing fit rule (`runtime/core/fit`: `fits_now` / `take` over CAPACITY pools, the set checked with the other ticked modules): one owner, no duplicate.
@@ -43,7 +43,7 @@ The list model is plain code with effects passed in, so host tests run it over a
 2. **List model and selection set** (#1294): filter, sort, hidden-pending count, empty-result decision, apply over fakes; unit tests in the `dkui-host` suite. The old stock list renders from the model (behaviour-preserving, with the cap lift). Device: `menu`, `apply-live`.
 3. **Browser view** on our components, next to the stock list (a debug switch, not shipped): rows, tall block, status words, scrolling name, check marks (in progress, lane `menu-browser`). Host: the stories become goldens for real menu data. Integration: the view opens, draws and closes without leaking. Device: new `menu-browser` test on dn2.
 4. **LEFT panel, FILTER check list, filter bar, empty message** in the same view. Device: one `menu-filter` test (dn2): filter FX, see the bar, check a hidden row, press NO, confirm says N changes.
-5. **INFO rows, A/B, switch over, delete the wrapper path.** INFO as label/value rows with fit text. Run the A/B (section 5); delete the stock MODULES list code if both match or each break is written down. Device: `menu`, `fits-*`, `apply-live` re-pinned (frame hashes in `tests/menu.toml` change), dt2 and dn2.
+5. **INFO rows, A/B, switch over, delete the wrapper path.** INFO as label/value rows with fit text. Run the A/B (section 5); delete the stock MODULES list code if both match or each break is written down. Device: `menu`, `fits-*`, `apply-live` re-pinned (frame hashes in `runtime/apps/digikit-menu/tests/menu.toml` change), dt2 and dn2.
 6. **Key routing hookup** (section 6), when the view pool lands.
 
 Device runs are batched once at the end of steps 3 to 5, with an estimate to Em first; steps 1 and 2 need only the existing menu device checks.
@@ -63,5 +63,5 @@ Per the section 15 table the menu is a full list page: every turn used or not; a
 ## 8. Risks and open items
 
 - Riskiest is step 3: the first full screen drawn by our components inside a firmware-managed view. Unknowns: view lifetime, redraw triggers, the scroll timer (no tick beyond `dk_poll`).
-- The catalogue grows in the resident runtime (limited memory in `core`; the scan table now holds 128 entries).
-- Open: an "unknown" service status needs an ABI change. Open: the order inside a kind. Open: icons (a 7x7 kind glyph; text tags until decided).
+- The catalogue grows in the resident runtime (limited memory in `core`; the scan table will hold 128 entries (#1286, in flight; `DKRT_SCAN_MAX` is 32 on main)).
+- Open: an "unknown" service status needs an ABI change. Open: the order inside a kind (recommendation: by name).
