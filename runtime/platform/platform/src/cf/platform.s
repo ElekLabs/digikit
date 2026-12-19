@@ -11,6 +11,7 @@
     .include "dkdv-offsets.inc"
     .include "dk_fw_view.inc"
     .include "dk_fw_rtos.inc"
+    .include "dk_fw_mem.inc"
 
     .text
     .even
@@ -86,3 +87,10 @@ dkplat_exc_install:
     rts
 1:  moveq   #0,%d0
     rts
+
+/* dkrt_new_hook: the hook at the common exit of the firmware's operator new (a `hook` op: the displaced `movem.l (sp),...; lea 0x2c(sp),sp` run in the tail
+ * `dkrt_new_next`, then the function returns). At the hook d0 = the block (0 when the heap had none) and the requested size is at 0x30(sp). dkrt_new_exit(block,
+ * size) zeroes the block once the runtime's memory has switched that on. d0/d1/a0/a1 are saved; the condition codes are free (movem and lea leave them alone). */
+    .globl dkrt_new_hook
+dkrt_new_hook:
+    dk_fw_mem_new_exit_hook dkrt_new_exit, dkrt_new_next
