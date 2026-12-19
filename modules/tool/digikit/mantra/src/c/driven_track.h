@@ -78,18 +78,18 @@ int driven_track_needs_first(const driven_track *t, const track_setting *s, uint
 /* 1 when a pass was heard and the mask published for the next one was made from other settings than `s`. */
 int driven_track_needs_republish(const driven_track *t, const track_setting *s);
 
-/* 1 and the pass last heard and the mask in force in it; 0 (all steps in `mask`) when no pass was heard. */
-int driven_track_now(const driven_track *t, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES]);
+/* What plays now: 1, the pass and the mask in force in it. While the transport is `stopped` the next start plays the first pass, so that is the answer: pass 0 and the first mask (published when the track was
+ * claimed). 0 and all steps when no pass was heard yet (a track claimed while the transport runs), or when stopped with no first mask published yet. The one place that decides what plays now: the page,
+ * the queries and the previews all ask here. */
+int driven_track_now(const driven_track *t, int stopped, uint32_t *pass,
+                     uint8_t mask[GENERATOR_MASK_BYTES]);
 
-/* The mask in force: all steps when no pass was heard. */
-void driven_track_mask(const driven_track *t, uint8_t out[GENERATOR_MASK_BYTES]);
-
-/* The pass the preview starts at: the one last heard, 0 before the first (the first pass of a start is pass 0). */
-uint32_t driven_track_first_pass(const driven_track *t);
+/* The pass the preview starts at: the one last heard, 0 before the first and while stopped (the first pass of a start is pass 0). */
+uint32_t driven_track_first_pass(const driven_track *t, int stopped);
 
 /* The mask of pass `first_pass + i` as it will play, for a track of `length` steps and the settings `s`: the
- * one in force for i = 0, the published one for i = 1 when the service holds it, else made from `s`. */
-void driven_track_preview_mask(const driven_track *t, const track_setting *s, uint32_t i,
-                               uint32_t length, uint8_t out[GENERATOR_MASK_BYTES]);
+ * one that plays now for i = 0, the published one for i = 1 when the service holds it, else made from `s`. */
+void driven_track_preview_mask(const driven_track *t, const track_setting *s, int stopped,
+                               uint32_t i, uint32_t length, uint8_t out[GENERATOR_MASK_BYTES]);
 
 #endif
