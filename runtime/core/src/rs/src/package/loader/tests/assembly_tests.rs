@@ -3961,10 +3961,13 @@ fn a_module_that_draws_a_component_needs_the_runtime_that_serves_it_and_the_tabl
                 "{} {n}: the word is below its since",
                 dev.name
             );
-            let name = std::format!("{n}\0");
-            assert_ne!(
-                unsafe { crate::package::imports::import_addr(name.as_ptr()) },
-                0,
+            let entry = crate::package::imports::IMPORTS
+                .0
+                .iter()
+                .find(|i| i.name.starts_with(n.as_bytes()) && i.name[n.len()] == 0)
+                .unwrap_or_else(|| panic!("{} {n}: the table has no entry", dev.name));
+            assert!(
+                !entry.address().is_null(),
                 "{} {n}: the table has no address",
                 dev.name
             );
