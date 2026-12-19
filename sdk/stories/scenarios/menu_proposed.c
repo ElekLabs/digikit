@@ -4,16 +4,27 @@
    with SORT, FILTER and SEARCH, a RIGHT panel with the actions, and digikit's filter bar (the stock has no filter indicator). Em's answers (2026-12-17): only modules are rows (a service is a
    dependency, and a module with unmet service needs is hidden), the size is on the INFO page only, the filter is a multi-select list, the filter bar stays at the bottom. Each caption names the
    audit question the story answers (digikit-menu-audit.md section 8). */
+#include <dk/shared/module_words.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
 
 enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
 
-/* the kinds of module (the folders under modules/): the tag each shows at the right of its row and the words each shows at the top right of the tall block, the one place both are written */
+/* the kinds of module the fixture card has, as the categories of the one dictionary (sdk/decl `module_category`): the tag each shows at the right of its row and the words each shows at the top
+   right of the tall block come from <dk/shared/module_words.h> */
 typedef enum { KIND_MACHINE, KIND_FX, KIND_TOOL, KIND_LFO_SHAPE, KIND_COUNT } proposed_kind;
-static const char *const proposed_kind_tags[KIND_COUNT] = {"SYN", "FX", "TOOL", "LFO"};
-static const char *const proposed_kind_words[KIND_COUNT] = {"MACHINE", "FX", "TOOL", "LFO SHAPE"};
+static const uint8_t proposed_kind_category[KIND_COUNT] = {
+    DK_MODULE_CATEGORY_MACHINES, DK_MODULE_CATEGORY_FX, DK_MODULE_CATEGORY_TOOLS,
+    DK_MODULE_CATEGORY_LFO};
+static const char *proposed_kind_word(proposed_kind k)
+{
+    return dk_module_category_word(proposed_kind_category[k]);
+}
+static const char *proposed_kind_tag(proposed_kind k)
+{
+    return dk_module_category_tag(proposed_kind_category[k]);
+}
 
 /* the status of a module in the tall block's top left: a loaded one, a change that is pending, or a module that cannot load; none for a module that is simply not loaded */
 typedef enum {
@@ -68,7 +79,7 @@ static void proposed_kind_items(const char *first, const char *items[KIND_COUNT 
 {
     items[0] = first;
     for (uint32_t k = 0; k < KIND_COUNT; k++)
-        items[k + 1] = proposed_kind_words[k];
+        items[k + 1] = proposed_kind_word(k);
 }
 
 /* the browser items of `count` modules: the status and the kind in words for the tall block, the check and the kind tag for the compact row */
@@ -77,9 +88,9 @@ static void proposed_items(const proposed_module *m, uint32_t count, dk_browser_
     for (uint32_t i = 0; i < count; i++) {
         item[i].left = proposed_status_words[m[i].status];
         item[i].name = m[i].name;
-        item[i].right = proposed_kind_words[m[i].kind];
+        item[i].right = proposed_kind_word(m[i).kind];
         item[i].mark = m[i].checked ? dk_check_list_mark() : 0;
-        item[i].tag = proposed_kind_tags[m[i].kind];
+        item[i].tag = proposed_kind_tag(m[i).kind];
     }
 }
 
@@ -146,7 +157,7 @@ static void menu_proposed_filtered(const dk_canvas *c)
 {
     proposed_module fx[PROPOSED_ALL];
     proposed_list(c, fx, proposed_of_kind(KIND_FX, fx), 1, 0, DK_SEARCH_BAR_H);
-    proposed_filter_bar(c, proposed_kind_words[KIND_FX]);
+    proposed_filter_bar(c, proposed_kind_word(KIND_FX));
 }
 /* a filter hides rows that have pending checks: the bar counts them (question 6); NO would still ask APPLY 3 CHANGES? */
 static void menu_proposed_filtered_pending(const dk_canvas *c)
@@ -159,7 +170,7 @@ static void menu_proposed_filtered_pending(const dk_canvas *c)
 static void menu_proposed_filtered_empty(const dk_canvas *c)
 {
     proposed_list(c, 0, 0, 0, 0, DK_SEARCH_BAR_H);
-    proposed_filter_bar(c, proposed_kind_words[KIND_LFO_SHAPE]);
+    proposed_filter_bar(c, proposed_kind_word(KIND_LFO_SHAPE));
 }
 /* a module name wider than its row: the compact row cuts it where the kind tag begins (the tag stays whole) */
 static void menu_proposed_long_name(const dk_canvas *c)

@@ -20,6 +20,7 @@
 #include <dk_ui_core.h>
 #include <dk/platform/ui_text.h>
 #include <dk/shared/limits.h>
+#include <dk/shared/module_words.h>
 #include "dkrt.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
@@ -1132,26 +1133,13 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
-/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry). */
+/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry); its tag is the dictionary's (sdk/decl `module_type`). */
 static const char *kind_text(int i)
 {
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    switch (e->kind) {
-    case DKRT_SCAN_KIND_MACHINE:
-        return "MACH";
-    case DKRT_SCAN_KIND_FX:
-        return "FX";
-    case DKRT_SCAN_KIND_LFO_SHAPE:
-        return "LFO";
-    case DKRT_SCAN_KIND_TOOL:
-        return "TOOL";
-    case DKRT_SCAN_KIND_RAW: /* a raw module has no contract the store describes; the list says so */
-        return "RAW";
-    default:
-        return "????"; /* the scan only writes a declared type: a new one must get its text here */
-    }
+    return dk_module_type_tag(e->kind);
 }
 
 /* A size in bytes as <1K, 259K or 1.2M. */

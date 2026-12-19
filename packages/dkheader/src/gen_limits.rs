@@ -401,11 +401,29 @@ pub mod module_type {
         ("tool", TOOL),
         ("raw", RAW),
     ];
+    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).
+    pub const ROWS: [(&str, u8, &str, &str); 5] = [
+        ("machine", MACHINE, "MACHINE", "MACH"),
+        ("fx", FX, "FX", "FX"),
+        ("lfo-shape", LFO_SHAPE, "LFO SHAPE", "LFO"),
+        ("tool", TOOL, "TOOL", "TOOL"),
+        ("raw", RAW, "RAW", "RAW"),
+    ];
+    /// The row of `value` in [`ROWS`], or none for a value that is not declared.
+    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {
+        ROWS.iter().find(|r| r.1 == value)
+    }
+    /// The word of `value`.
+    pub fn word(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.2)
+    }
+    /// The short tag of `value`.
+    pub fn tag(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.3)
+    }
 }
 /// The display group of a module (`[module] category`). Declared in `[[limits.format.module_category]]` of sdk/decl.
 pub mod category {
-    /// no group of its own.
-    pub const OTHER: u8 = 0;
     /// machines.
     pub const MACHINES: u8 = 1;
     /// effects.
@@ -418,16 +436,40 @@ pub mod category {
     pub const CORE: u8 = 5;
     /// modules of the reserved `test/` namespace (fixtures and checks).
     pub const TEST: u8 = 6;
+    /// no group of its own.
+    pub const OTHER: u8 = 0;
     /// The manifest string and the value of every one, in file order.
     pub const NAMES: [(&str, u8); 7] = [
-        ("other", OTHER),
         ("machines", MACHINES),
         ("fx", FX),
         ("lfo", LFO),
         ("tools", TOOLS),
         ("core", CORE),
         ("test", TEST),
+        ("other", OTHER),
     ];
+    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).
+    pub const ROWS: [(&str, u8, &str, &str); 7] = [
+        ("machines", MACHINES, "MACHINE", "SYN"),
+        ("fx", FX, "FX", "FX"),
+        ("lfo", LFO, "LFO SHAPE", "LFO"),
+        ("tools", TOOLS, "TOOL", "TOOL"),
+        ("core", CORE, "CORE", "CORE"),
+        ("test", TEST, "TEST", "TEST"),
+        ("other", OTHER, "OTHER", "?"),
+    ];
+    /// The row of `value` in [`ROWS`], or none for a value that is not declared.
+    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {
+        ROWS.iter().find(|r| r.1 == value)
+    }
+    /// The word of `value`.
+    pub fn word(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.2)
+    }
+    /// The short tag of `value`.
+    pub fn tag(value: u8) -> Option<&'static str> {
+        row(value).map(|r| r.3)
+    }
 }
 
 /// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).

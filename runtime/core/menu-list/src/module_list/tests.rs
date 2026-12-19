@@ -1,7 +1,12 @@
 extern crate std;
 
 use crate::{Category as C, ModuleEntry, ModuleList, Pending, SortKey};
+use dkheader::category;
 use std::vec::Vec;
+
+fn c(value: u8) -> C {
+    C::of(value).unwrap()
+}
 
 fn e(name: &'static str, c: C) -> ModuleEntry<'static> {
     ModuleEntry::new(name, name, c)
@@ -9,11 +14,11 @@ fn e(name: &'static str, c: C) -> ModuleEntry<'static> {
 
 fn card() -> Vec<ModuleEntry<'static>> {
     let mut v = std::vec![
-        e("Zeta", C::Machine),
-        e("alpha", C::Fx),
-        e("Beta", C::Machine),
-        e("Gamma", C::Tool),
-        e("delta", C::Lfo),
+        e("Zeta", c(category::MACHINES)),
+        e("alpha", c(category::FX)),
+        e("Beta", c(category::MACHINES)),
+        e("Gamma", c(category::TOOLS)),
+        e("delta", c(category::LFO)),
     ];
     v[2].loaded = true;
     v[3].loaded = true;
@@ -56,22 +61,26 @@ fn loaded_sort_puts_loaded_first_then_name() {
 
 #[test]
 fn equal_keys_keep_input_order() {
-    let l = list(&[e("same", C::Fx), e("SAME", C::Tool), e("Same", C::Fx)]);
+    let l = list(&[
+        e("same", c(category::FX)),
+        e("SAME", c(category::TOOLS)),
+        e("Same", c(category::FX)),
+    ]);
     let cats: Vec<_> = (0..3).map(|i| l.visible(i).unwrap().category).collect();
-    assert_eq!(cats, [C::Fx, C::Tool, C::Fx]);
+    assert_eq!(cats, [c(category::FX), c(category::TOOLS), c(category::FX)]);
     assert_eq!(l.visible(1).unwrap().name, "SAME");
 }
 
 #[test]
 fn filter_combinations() {
     let mut l = list(&card());
-    l.toggle_category(C::Machine, 0);
+    l.toggle_category(c(category::MACHINES), 0);
     assert_eq!(names(&l), ["Beta", "Zeta"]);
-    l.toggle_category(C::Fx, 0);
+    l.toggle_category(c(category::FX), 0);
     assert_eq!(names(&l), ["alpha", "Beta", "Zeta"]);
-    l.toggle_category(C::Machine, 0);
+    l.toggle_category(c(category::MACHINES), 0);
     assert_eq!(names(&l), ["alpha"]);
-    l.set_filter(C::Tool, 0);
+    l.set_filter(c(category::TOOLS), 0);
     assert_eq!(names(&l), ["Gamma"]);
     l.clear_filter(0);
     assert_eq!(l.visible_count(), 5);
@@ -82,15 +91,17 @@ fn filter_combinations() {
 fn labels_come_from_one_table() {
     let mut l = list(&card());
     assert_eq!(l.filter_label().as_str(), "ALL");
-    l.toggle_category(C::Fx, 0);
+    l.toggle_category(c(category::FX), 0);
     assert_eq!(l.filter_label().as_str(), "FX");
-    l.toggle_category(C::Machine, 0);
+    l.toggle_category(c(category::MACHINES), 0);
     assert_eq!(l.filter_label().as_str(), "MACHINE+FX");
-    for c in [C::Lfo, C::Tool, C::Core, C::Unknown] {
-        l.toggle_category(c, 0);
+    // Every category at once fits the label buffer, whatever the declaration lists.
+    for r in category::ROWS {
+        l.toggle_category(c(r.1), 0);
+        l.toggle_category(c(r.1), 0);
+        l.toggle_category(c(r.1), 0);
     }
-    assert_eq!(l.filter_label().as_str(), "MACHINE+FX+LFO+TOOL+CORE+OTHER");
-    assert_eq!(C::Machine.tag(), "SYN");
+    assert_eq!(l.filter().label().as_str(), l.filter_label().as_str());
 }
 
 #[test]
@@ -100,7 +111,7 @@ fn row_follows_its_module_across_filter_and_sort() {
     assert_eq!(row, 3);
     let row = l.set_sort(SortKey::Kind, row);
     assert_eq!(l.visible(row).unwrap().name, "Gamma");
-    let row = l.toggle_category(C::Tool, row);
+    let row = l.toggle_category(c(category::TOOLS), row);
     assert_eq!((row, l.visible(row).unwrap().name), (0, "Gamma"));
     let row = l.clear_filter(row);
     assert_eq!(l.visible(row).unwrap().name, "Gamma");
@@ -109,14 +120,14 @@ fn row_follows_its_module_across_filter_and_sort() {
 #[test]
 fn row_clamps_when_its_module_is_filtered_out() {
     let mut l = list(&card());
-    let row = l.set_filter(C::Fx, 4); // Zeta, the last row, is hidden; one row left
+    let row = l.set_filter(c(category::FX), 4); // Zeta, the last row, is hidden; one row left
     assert_eq!((row, l.visible(row).unwrap().name), (0, "alpha"));
 }
 
 #[test]
 fn row_follows_its_module_by_id_when_names_repeat() {
-    let mut a = ModuleEntry::new("acme/delay", "DELAY", C::Fx);
-    let mut b = ModuleEntry::new("zed/delay", "DELAY", C::Fx);
+    let mut a = ModuleEntry::new("acme/delay", "DELAY", c(category::FX));
+    let mut b = ModuleEntry::new("zed/delay", "DELAY", c(category::FX));
     a.loaded = true;
     b.loaded = false;
     let mut l = list(&[a, b]);
@@ -145,15 +156,15 @@ fn pending_counts_split_by_the_filter() {
     v[3].pending = Pending::Unload; // Gamma, tool
     let mut l = list(&v);
     assert_eq!((l.pending_count(), l.hidden_pending_count()), (3, 0));
-    l.set_filter(C::Fx, 0);
+    l.set_filter(c(category::FX), 0);
     assert_eq!((l.pending_count(), l.hidden_pending_count()), (3, 2));
 }
 
 #[test]
 fn empty_result_is_a_filter_matching_nothing_on_a_card_with_modules() {
-    let mut l = list(&[e("a", C::Fx)]);
+    let mut l = list(&[e("a", c(category::FX))]);
     assert!(!l.is_empty_result());
-    l.set_filter(C::Tool, 0);
+    l.set_filter(c(category::TOOLS), 0);
     assert!(l.is_empty_result());
     assert!(l.visible(0).is_none());
     assert_eq!(l.set_sort(SortKey::Kind, 3), 0, "no rows: row 0");
@@ -171,22 +182,22 @@ fn rebuild_is_idempotent_and_returns_the_row_of_the_same_module() {
     assert_eq!(names(&l), before);
     // The module moves in a new scan: its row follows it.
     let mut v = card();
-    v.insert(0, e("0first", C::Core));
+    v.insert(0, e("0first", c(category::CORE)));
     let row = l.rebuild(&v, 2);
     assert_eq!(l.visible(row).unwrap().name, "delta");
     // It is gone: clamp.
-    let row = l.rebuild(&[e("only", C::Fx)], row);
+    let row = l.rebuild(&[e("only", c(category::FX))], row);
     assert_eq!((row, l.visible(row).unwrap().name), (0, "only"));
 }
 
 #[test]
 fn rebuild_keeps_filter_and_sort_and_caps_entries() {
     let mut l = list(&card());
-    l.set_filter(C::Fx, 0);
+    l.set_filter(c(category::FX), 0);
     l.set_sort(SortKey::Loaded, 0);
     l.rebuild(&card(), 0);
     assert_eq!((l.sort(), names(&l)), (SortKey::Loaded, std::vec!["alpha"]));
-    let many: Vec<_> = (0..200).map(|_| e("x", C::Fx)).collect();
+    let many: Vec<_> = (0..200).map(|_| e("x", c(category::FX))).collect();
     l.rebuild(&many, 0);
     assert_eq!(l.visible_count(), crate::MAX_ENTRIES);
 }

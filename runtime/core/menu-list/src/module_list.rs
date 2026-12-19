@@ -9,7 +9,7 @@ mod view;
 /// The most entries the list holds (the scan cap).
 pub const MAX_ENTRIES: usize = 128;
 
-const BLANK: ModuleEntry<'static> = ModuleEntry::new("", "", Category::Unknown);
+const BLANK: ModuleEntry<'static> = ModuleEntry::new("", "", Category::OTHER);
 
 /// The one owner of the list state. Entries are copied in by [`rebuild`](ModuleList::rebuild); the rest follows from the filter and the sort key. The list holds no cursor: each verb that changes the rows takes the row the caller's cursor is on and returns the row of the same module afterwards.
 pub struct ModuleList<'a> {
