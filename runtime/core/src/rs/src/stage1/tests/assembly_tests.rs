@@ -6,13 +6,24 @@ use dkrt_sdk::syspkg::body::{relocate, BodyHeader};
 use std::path::Path;
 
 fn artifact() -> Vec<u8> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../dist/syspkg/runtime/system.dksp");
-    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}; run `pnpm nx:pilot run core/runtime:package`", p.display()))
+    let p =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../dist/syspkg/runtime/system.dksp");
+    std::fs::read(&p).unwrap_or_else(|e| {
+        panic!(
+            "{}: {e}; run `pnpm nx:pilot run core/runtime:package`",
+            p.display()
+        )
+    })
 }
 
 fn fixture() -> Vec<u8> {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../dist/syspkg/test/system.dksp");
-    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}; run `pnpm nx:pilot run test/syspkg:pack`", p.display()))
+    std::fs::read(&p).unwrap_or_else(|e| {
+        panic!(
+            "{}: {e}; run `pnpm nx:pilot run test/syspkg:pack`",
+            p.display()
+        )
+    })
 }
 
 #[test]
@@ -49,7 +60,10 @@ fn the_built_package_artifact_loads_through_stage_1() {
 fn the_built_package_artifact_has_its_entry_and_links_only_through_the_table() {
     let f = artifact();
     let header = Header::decode(&f).expect("the artifact has a header");
-    assert_eq!((header.table_major(), header.table_minor()), (RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR));
+    assert_eq!(
+        (header.table_major(), header.table_minor()),
+        (RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR)
+    );
     let body = &f[HEADER_BYTES..];
     let h = BodyHeader::decode(body).expect("the body decodes");
     assert!(h.entry < h.image && h.relocs > 0);
@@ -63,7 +77,10 @@ fn the_built_package_artifact_has_its_entry_and_links_only_through_the_table() {
         let at = u32::from_be_bytes([r[0], r[1], r[2], r[3]]) as usize;
         let was = u32::from_be_bytes([before[at], before[at + 1], before[at + 2], before[at + 3]]);
         let now = u32::from_be_bytes([image[at], image[at + 1], image[at + 2], image[at + 3]]);
-        assert!(was <= memory, "the word at {at:#x} holds {was:#x}, outside the package's memory of {memory:#x} bytes");
+        assert!(
+            was <= memory,
+            "the word at {at:#x} holds {was:#x}, outside the package's memory of {memory:#x} bytes"
+        );
         assert_eq!(now, was + BASE);
     }
 }
@@ -74,9 +91,9 @@ mod package_block {
     use super::*;
     use crate::arena;
     use crate::fake_platform::test_arena::TestArena;
+    use crate::memory::FirmwareHeap;
     use crate::platform::st;
     use dkrt_sdk::syspkg::body::BodyHeader;
-    use crate::memory::FirmwareHeap;
 
     /// The arena after `init`, nothing allocated: all its bytes free, one block.
     fn whole_arena() -> (u32, u32) {
@@ -86,13 +103,23 @@ mod package_block {
     const BASE_CHUNK: usize = 4096;
 
     /// Stage 1 over `file` with the device's placer, in a fresh arena; `then` sees the result while the arena is up.
-    fn placed<R>(file: &[u8], then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>) -> R) -> R {
+    fn placed<R>(
+        file: &[u8],
+        then: impl FnOnce(
+            PackageStatus,
+            &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>,
+        ) -> R,
+    ) -> R {
         let _arena = TestArena::lock();
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         unsafe {
             arena::init();
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
+            let mut s = Stage1::new(
+                StorageSource::new(&card),
+                PackagePlacer::<FirmwareHeap>::new(),
+                &mut chunk,
+            );
             let status = s.load(crate::memory::boot_memory());
             then(status, &s)
         }
@@ -100,7 +127,13 @@ mod package_block {
 
     /// A package file whose body header names `image` bytes of image, `bss` bytes of bss and the relocations `relocs` (image offsets).
     fn small_package(image: u32, bss: u32, relocs: &[u32]) -> Vec<u8> {
-        let h = BodyHeader { entry: 2, image, bss, relocs: relocs.len() as u32, align: 4 };
+        let h = BodyHeader {
+            entry: 2,
+            image,
+            bss,
+            relocs: relocs.len() as u32,
+            align: 4,
+        };
         let mut b = h.encode().to_vec();
         b.extend((0..image).map(|i| (i * 5 + 1) as u8));
         for r in relocs {
@@ -114,7 +147,8 @@ mod package_block {
     }
 
     #[test]
-    fn the_built_artifact_sits_in_the_package_block_relocated_with_its_bss_cleared_and_the_arena_stays_whole() {
+    fn the_built_artifact_sits_in_the_package_block_relocated_with_its_bss_cleared_and_the_arena_stays_whole(
+    ) {
         let f = artifact();
         let body = &f[HEADER_BYTES..];
         let h = BodyHeader::decode(body).unwrap();
@@ -125,7 +159,11 @@ mod package_block {
             arena::init();
             assert_eq!(arena::stats(), whole_arena());
             let need = h.placed_bytes() as u32;
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
+            let mut s = Stage1::new(
+                StorageSource::new(&card),
+                PackagePlacer::<FirmwareHeap>::new(),
+                &mut chunk,
+            );
             assert_eq!(s.load(crate::memory::boot_memory()), PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
             // the capacity report's `used` for PACKAGE: the header-derived placed size that stage 1 recorded, (the package's capacity report reads this word; its own test is in `package/capacity.rs`)
@@ -134,21 +172,37 @@ mod package_block {
             assert_eq!(minor, RESIDENT_TABLE_MINOR);
             let base = entry.get() - h.entry;
             // the package starts at its own block, which is the package's need rounded to 16 and holds it; the arena is as free as before: all 512 KiB
-            assert_eq!(base - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the package block");
+            assert_eq!(
+                base - dkrt_sdk::syspkg::body::HEADER_BYTES as u32,
+                block.get(),
+                "the package starts at the package block"
+            );
             assert_eq!(bytes, round16(need));
-            assert_eq!(arena::stats(), whole_arena(), "the package takes nothing of the arena");
+            assert_eq!(
+                arena::stats(),
+                whole_arena(),
+                "the package takes nothing of the arena"
+            );
             assert_eq!(arena::stats().0, ARENA_BYTES as u32);
             // the image is the unrelocated one plus the base at each relocation entry
-            let mut want = body[dkrt_sdk::syspkg::body::HEADER_BYTES..][..h.image as usize].to_vec();
+            let mut want =
+                body[dkrt_sdk::syspkg::body::HEADER_BYTES..][..h.image as usize].to_vec();
             relocate(&mut want, h.reloc_table(body), base).unwrap();
             let got = core::slice::from_raw_parts(DevAddr::new(base).ptr::<u8>(), h.image as usize);
-            assert!(got == &want[..], "the placed image differs from the relocated one");
+            assert!(
+                got == &want[..],
+                "the placed image differs from the relocated one"
+            );
             // the bss after it is zero
-            let bss = core::slice::from_raw_parts(DevAddr::new(base + h.image).ptr::<u8>(), h.bss as usize);
+            let bss = core::slice::from_raw_parts(
+                DevAddr::new(base + h.image).ptr::<u8>(),
+                h.bss as usize,
+            );
             assert!(bss.iter().all(|b| *b == 0), "the bss is cleared");
             // the entry is inside the image, and the table it was built against fits this core's
             assert!(entry.get() >= base && entry.get() < base + h.image);
-            accept_table(&crate::resident::TABLE, minor).expect("the artifact's table fits this core");
+            accept_table(&crate::resident::TABLE, minor)
+                .expect("the artifact's table fits this core");
             // an abandoned package leaves no placed package and the arena whole
             s.abandon();
             assert!(s.placed().is_none());
@@ -163,12 +217,21 @@ mod package_block {
 
     /// A heap device: the arena claimed at "boot" from a heap block at `ARENA_AT`, then stage 1 with a placer whose heap answers `package_at` (0: no block). `then` sees the
     /// result while the claim is up. The heap is a 1 MiB block of host RAM at `HEAP`.
-    fn heap_placed<R>(file: &[u8], package_at: u32, then: impl FnOnce(PackageStatus, &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>, &mut Vec<u32>) -> R) -> R {
+    fn heap_placed<R>(
+        file: &[u8],
+        package_at: u32,
+        then: impl FnOnce(
+            PackageStatus,
+            &Stage1<'_, StorageSource<'_>, PackagePlacer<FirmwareHeap>>,
+            &mut Vec<u32>,
+        ) -> R,
+    ) -> R {
         use crate::memory::fake_source::{asked_of_heap, fake_heap, Ram};
         use crate::test_lock::LOCK;
         const HEAP: u32 = 0x5000_0000;
         let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        let heap = Ram::at(HEAP, 1 << 20);
+        // room for the arena and a package of about 1 MiB (the buddy heap's class above 512 KiB): the built package grows with the parts linked into it
+        let heap = Ram::at(HEAP, 2 << 20);
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {
@@ -178,7 +241,11 @@ mod package_block {
             // the placer is the one writer of the placed size and other tests place packages without releasing: a heap run starts from none
             crate::platform::st().package_bytes = 0;
             fake_heap(package_at);
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
+            let mut s = Stage1::new(
+                StorageSource::new(&card),
+                PackagePlacer::<FirmwareHeap>::new(),
+                &mut chunk,
+            );
             let status = s.load(crate::memory::boot_memory());
             let mut asked = asked_of_heap();
             let r = then(status, &s, &mut asked);
@@ -198,12 +265,23 @@ mod package_block {
         heap_placed(&f, AT, |status, s, _| {
             assert_eq!(status, PackageStatus::Ok);
             let (block, bytes) = crate::memory::runtime_memory().package();
-            assert_eq!(bytes, need, "the block is the package's need, not a build constant");
+            assert_eq!(
+                bytes, need,
+                "the block is the package's need, not a build constant"
+            );
             assert_eq!(block.get() & 15, 0, "the block is 16-byte aligned");
             assert_eq!(arena_stats(), whole_arena(), "the arena is the claimed one");
             let (entry, _) = s.placed().expect("a placed package has its entry");
-            assert_eq!(entry.get() - h.entry - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the claimed block");
-            assert_eq!(crate::memory::test_claim::check_guards(), Ok(()), "both blocks' guards are whole after the load");
+            assert_eq!(
+                entry.get() - h.entry - dkrt_sdk::syspkg::body::HEADER_BYTES as u32,
+                block.get(),
+                "the package starts at the claimed block"
+            );
+            assert_eq!(
+                crate::memory::test_claim::check_guards(),
+                Ok(()),
+                "both blocks' guards are whole after the load"
+            );
         });
     }
 
@@ -213,7 +291,11 @@ mod package_block {
         const LARGE: u32 = 394_000;
         let f = small_package(16, LARGE, &[]);
         heap_placed(&f, 0x5008_0104, |status, s, _| {
-            assert_eq!(status, PackageStatus::Ok, "the heap gives the block the package needs");
+            assert_eq!(
+                status,
+                PackageStatus::Ok,
+                "the heap gives the block the package needs"
+            );
             assert!(s.placed().is_some());
             assert!(crate::memory::runtime_memory().package().1 > LARGE);
             assert_eq!(arena_stats(), whole_arena());
@@ -227,7 +309,10 @@ mod package_block {
             assert_eq!(status, PackageStatus::MemoryRefused);
             assert!(s.placed().is_none());
             assert_eq!(asked.len(), 1);
-            assert_eq!(crate::memory::runtime_memory().package(), (DevAddr::NULL, 0));
+            assert_eq!(
+                crate::memory::runtime_memory().package(),
+                (DevAddr::NULL, 0)
+            );
             assert_eq!(arena_stats(), whole_arena());
             assert_eq!(unsafe { crate::platform::st().package_bytes }, 0);
         });
@@ -242,19 +327,29 @@ mod package_block {
         let card = card_with(&f);
         let mut chunk = vec![0u8; BASE_CHUNK];
         unsafe {
-            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::<FirmwareHeap>::new(), &mut chunk);
-            assert_eq!(s.load(crate::memory::boot_memory()), PackageStatus::MemoryRefused);
+            let mut s = Stage1::new(
+                StorageSource::new(&card),
+                PackagePlacer::<FirmwareHeap>::new(),
+                &mut chunk,
+            );
+            assert_eq!(
+                s.load(crate::memory::boot_memory()),
+                PackageStatus::MemoryRefused
+            );
             assert!(s.placed().is_none());
         }
     }
 
     #[test]
     fn a_body_that_has_no_body_header_is_damaged_before_anything_is_placed() {
-        placed(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(300)), |status, s| {
-            assert_eq!(status, PackageStatus::Damaged);
-            assert!(s.placed().is_none());
-            assert!(unsafe { !arena::alloc(ARENA_BYTES as u32 - 64).is_null() });
-        });
+        placed(
+            &package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(300)),
+            |status, s| {
+                assert_eq!(status, PackageStatus::Damaged);
+                assert!(s.placed().is_none());
+                assert!(unsafe { !arena::alloc(ARENA_BYTES as u32 - 64).is_null() });
+            },
+        );
     }
 
     #[test]
@@ -279,7 +374,10 @@ mod package_block {
             assert_eq!(&image[..4], &pattern[..4]);
             assert_eq!(&image[8..], &pattern[8..]);
             let was = u32::from_be_bytes(pattern[4..8].try_into().unwrap());
-            assert_eq!(u32::from_be_bytes(image[4..8].try_into().unwrap()), was.wrapping_add(base));
+            assert_eq!(
+                u32::from_be_bytes(image[4..8].try_into().unwrap()),
+                was.wrapping_add(base)
+            );
         });
     }
 }
