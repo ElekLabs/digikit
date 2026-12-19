@@ -138,3 +138,16 @@ fn the_table_covers_the_reserved_types_from_the_first_one() {
     t.remove(16);
     assert!(t.page(16, 1).is_none() && t.page(16 + TYPES as u32 - 1, 1).is_some());
 }
+
+#[test]
+fn a_page_may_ask_for_the_playhead_on_either_page_in_mode_two_only() {
+    let mut t = PageTable::new(0);
+    let b = [[0u32; 3]; 8];
+    let mut reg = |t: &mut PageTable, idx: u32, mode: u8, flags: u32| {
+        t.register(0, idx, mode, flags, b"T", 1, 1, &b, &[], 0, false)
+    };
+    assert!(reg(&mut t, 1, 1, FLAG_PLAYHEAD).is_err(), "flags need v2");
+    assert!(reg(&mut t, 1, 2, FLAG_WIDE_CANVAS | FLAG_PLAYHEAD).is_ok());
+    assert!(reg(&mut t, 0, 2, FLAG_STOCK_OVERLAY | FLAG_PLAYHEAD).is_ok());
+    assert_eq!(t.page(0, 1).unwrap().flags() & FLAG_PLAYHEAD, FLAG_PLAYHEAD);
+}

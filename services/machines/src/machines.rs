@@ -187,6 +187,12 @@ impl Machines {
         self.steps.set(k, min, max, device, role)
     }
 
+    /// A bound between parameter rows `lower` and `upper`, as `apply` sets it from the commit's arguments.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_bound_for_test(&mut self, lower: usize, upper: usize, gap: u8) {
+        self.steps.set_bound(lower, upper, gap)
+    }
+
     /// Whether any loaded module owns a parameter row: the turn of the machine page asks the firmware only then.
     ///
     /// # Safety
@@ -199,24 +205,35 @@ impl Machines {
             .any(|o| *o != 0)
     }
 
-    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    /// The row of the module parameter row with code `code`, or `None` when no loaded module owns that row: the turn of the machine page steps such a row itself.
+    unsafe fn row_of<C: CoreApi>(&self, core: &C, code: u32) -> Option<usize> {
+        (self.reg.params.consumer(core, code) != 0)
+            .then_some(code.wrapping_sub(crate::records::param_first(core)) as usize)
+    }
+
+    /// The range of the module parameter row with code `code`, or `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
     pub unsafe fn row_range<C: CoreApi>(&self, core: &C, code: u32) -> Option<(i32, i32)> {
-        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
-        let owners = self
-            .reg
-            .params
-            .consumers::<_, { crate::registry::MAX_PARAM }>(core);
-        if *owners.get(k)? == 0 {
-            return None;
-        }
-        self.steps.range(k)
+        self.steps.range(self.row_of(core, code)?)
     }
 
-    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) from `value` at the block clock reading `now` (`dk_time_blocks`, 0 without a counter), stepped by the row's curve and clamped to
-    /// its range; `None` when no loaded module owns that row.
+    /// The code of the row the bound of the module parameter row with code `code` names (`dk_machine_param_set_bound`), for the caller to read its stored word: `None` for a row no
+    /// module owns, `Some(0)` for one with no bound (no row has the code 0).
+    ///
+    /// # Safety
+    /// Reads the core's parameter rows.
+    pub unsafe fn row_partner<C: CoreApi>(&self, core: &C, code: u32) -> Option<u32> {
+        let k = self.row_of(core, code)?;
+        Some(self.steps.partner(k).map_or(0, |p| {
+            crate::records::param_first(core).wrapping_add(p as u32)
+        }))
+    }
+
+    /// The raw value of the module parameter row with code `code` after a turn of `counts` (with the event's coarse byte) of the encoder `encoder` from `value`, stepped by the
+    /// row's curve and the page's scale, clamped to its range and held against `partner` (the stored word of the row `row_partner` named), at the block clock reading `blocks`
+    /// (`dk_time_blocks`, 0 without a counter: the row's motion settles itself from it); `None` when no loaded module owns that row.
     ///
     /// # Safety
     /// Reads the core's parameter rows.
@@ -224,14 +241,42 @@ impl Machines {
         &mut self,
         core: &C,
         code: u32,
-        counts: i32,
-        coarse: bool,
-        value: i32,
-        now: u32,
+        encoder: u32,
+        (counts, coarse): (i32, bool),
+        (value, partner): (i32, Option<i32>),
+        blocks: u32,
     ) -> Option<i32> {
-        self.row_range(core, code)?;
-        let k = code.wrapping_sub(crate::records::param_first(core)) as usize;
-        self.steps.turn(k, now, counts, coarse, value)
+        let k = self.row_of(core, code)?;
+        self.steps.turn(
+            k,
+            encoder as usize,
+            blocks,
+            (counts, coarse),
+            value,
+            partner,
+        )
+    }
+
+    /// A page is drawn on the machine page: every turn scale is back to the default, and the page sets its own while it draws.
+    pub fn clear_page_scales(&mut self) {
+        self.steps.clear_page();
+    }
+
+    /// `dk_machine_page_set_turn_scale`, owner half: the encoder `slot` of the page being drawn steps `raw` words for each emitted step. The status the call answers: 0, or
+    /// `E_ARG` for a slot out of the page or a scale out of 1 ..= 256 (logged).
+    ///
+    /// # Safety
+    /// Logs through the core.
+    pub unsafe fn set_page_turn_scale<C: CoreApi>(&mut self, core: &C, slot: u32, raw: u32) -> i32 {
+        if self.steps.set_scale(slot as usize, raw) {
+            return 0;
+        }
+        core.log(
+            dkrt_sdk::logk::PARAM_REFUSED,
+            dkrt_sdk::logk::F_ERROR,
+            [1, crate::paramapi::E_ARG as u32, 0, slot, raw],
+        );
+        crate::paramapi::E_ARG
     }
 
     /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.

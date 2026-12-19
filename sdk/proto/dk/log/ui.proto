@@ -49,3 +49,11 @@ message TextInputDone {
   option (dk.log_id) = 57;
   uint32 owner = 1;
 }
+
+// A call of the sample viewport (`dk_sample_viewport_*`, <dk/ui/controls/sample_viewport.h>) was refused (error level, once for each cause). `cause`: 1 a null pointer, 2 the state was never given to
+// `dk_sample_viewport_init`, 3 the state was written by a newer layout than this runtime knows. `call`: 1 init, 2 enter, 3 sync, 4 zoom.
+message ViewportRefused {
+  option (dk.log_id) = 80;
+  uint32 cause = 1;
+  uint32 call = 2;
+}

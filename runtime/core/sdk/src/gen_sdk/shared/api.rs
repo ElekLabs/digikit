@@ -38,7 +38,7 @@ pub use ui::*;
 pub use usb_bulk::*;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 163] = [
+pub const IMPORT_NAMES: [&str; 172] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -202,10 +202,19 @@ pub const IMPORT_NAMES: [&str; 163] = [
     "dk_ui_progress_close",
     "dk_sequencer_page",
     "dk_sequencer_position",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 69] = [
+pub const BUILTIN_NAMES: [&str; 76] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -275,10 +284,17 @@ pub const BUILTIN_NAMES: [&str; 69] = [
     "dk_selected_track",
     "dk_debug_log_sink_set",
     "dk_debug_speed_flags",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 47] = [
+pub const PROVIDED: [(&str, &str); 49] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -326,4 +342,6 @@ pub const PROVIDED: [(&str, &str); 47] = [
     ("sequencer", "dk_sequencer_track_length"),
     ("sequencer", "dk_sequencer_page"),
     ("sequencer", "dk_sequencer_position"),
+    ("machines", "dk_machine_param_set_bound"),
+    ("machines", "dk_machine_page_set_turn_scale"),
 ];

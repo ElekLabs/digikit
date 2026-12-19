@@ -813,4 +813,122 @@ void dk_debug_log_sink_set(uint8_t *sink, uint8_t *tick);
  */
 uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
+/**
+ * Write a fresh state into the caller's `dk_sample_viewport` (32 bytes, 4-byte aligned): a u16 size
+ * and a u16 version, then nothing seen. Every other `dk_sample_viewport_*` call checks that header,
+ * so call this once for each state before the first use. Calling it again resets the state. No
+ * reserved words: a newer layout has a new size and version. See
+ * \<dk/ui/controls/sample_viewport.h\>.
+ *
+ * @param vp the caller's dk_sample_viewport, any bytes
+ * @return 0, or DK_SAMPLE_VIEWPORT_E_NULL (-1) for a null pointer (the runtime logs it once,
+ * VIEWPORT_REFUSED)
+ * @since runtime 0.19.1
+ * @note Context: any.
+ */
+int32_t dk_sample_viewport_init(void *vp);
+
+/**
+ * The page is entered: take the sample length, the plot width and the two markers (frames) of
+ * `input` into the state; START becomes the active marker and is brought into the view (to the
+ * centre when it is outside). A new length or width resets the view to the whole sample first. Read
+ * the view with `dk_sample_viewport_sync`. See \<dk/ui/controls/sample_viewport.h\>.
+ *
+ * @param vp an initialised dk_sample_viewport
+ * @param input a dk_sample_viewport_in: frames, width, start_frame, end_frame
+ * @return 0, or a negative cause and nothing changed: DK_SAMPLE_VIEWPORT_E_NULL (-1), E_UNINIT (-2)
+ * the state was not given to dk_sample_viewport_init, E_VERSION (-3) the state is of a newer
+ * layout. The runtime logs each cause once (VIEWPORT_REFUSED).
+ * @since runtime 0.19.1
+ * @note Context: any.
+ */
+int32_t dk_sample_viewport_enter(void *vp, const void *input);
+
+/**
+ * Take the markers of `input` (frames) into the caller's `dk_sample_viewport` and read the view
+ * back. The marker that changed since the last call becomes the active one (START when both
+ * changed) and the view follows it, keeping it at the edge it left by (a move larger than the view
+ * centres it). A new length or width resets to the whole sample. The same inputs again change
+ * nothing: the call is the page's draw-time read, and the page's entry is
+ * `dk_sample_viewport_enter`. On a refusal `out` is written zero. See
+ * \<dk/ui/controls/sample_viewport.h\>.
+ *
+ * @param vp an initialised dk_sample_viewport
+ * @param input a dk_sample_viewport_in: frames, width, start_frame, end_frame
+ * @param out a dk_sample_viewport_out written with the view: window (a dk_frame_window: first,
+ * span, columns), end_active, ratio_q8, word_per_column
+ * @return 0, or a negative cause as for dk_sample_viewport_enter
+ * @since runtime 0.19.1
+ * @note Context: any.
+ */
+int32_t dk_sample_viewport_sync(void *vp, const void *input, void *out);
+
+/**
+ * Turn the zoom of the caller's `dk_sample_viewport` by `delta` steps: step z is the ratio 2^(z/8),
+ * from the whole sample (step 0) to one frame per column, and turns past either end are dropped.
+ * The active marker keeps its place on the plot; a marker outside the view is brought to the
+ * centre. It uses the length and width of the last `dk_sample_viewport_enter` or `_sync`, so it
+ * does nothing before one. Read the view with the next sync. Interim: a zoom knob turn becomes an
+ * input event of `dk_sample_viewport_handle(&state, const dk_input_event *)` when the input event
+ * header exists, and this call goes. See \<dk/ui/controls/sample_viewport.h\>.
+ *
+ * @param vp an initialised dk_sample_viewport
+ * @param delta zoom steps, positive to zoom in
+ * @return 0, or a negative cause as for dk_sample_viewport_enter
+ * @since runtime 0.19.1
+ * @note Context: any.
+ */
+int32_t dk_sample_viewport_zoom(void *vp, int32_t delta);
+
+/**
+ * The frame a START or END word stands for in a sample of `frames` frames: frames * word / 0x7f00,
+ * the whole word (not its high byte; a word above 0x7f00 is the end). This is the marker the
+ * viewport takes. See \<dk/sample/frame_window.h\>.
+ *
+ * @param frames the sample length in frames
+ * @param word the stored START or END word, 0 to 0x7f00
+ * @return the frame, 0 to frames
+ * @since runtime 0.19.1
+ * @note Context: any.
+ */
+uint32_t dk_frame_window_frame_of_word(uint32_t frames, uint32_t word);
+
+/**
+ * Where the voice of `track` is playing, read now (no callback): 1, the sample frame in `*frame`
+ * and the module's slot in `*slot` while a voice of the track is sounding, 0 and frame 0 and slot 0
+ * when it is not. The frame is the voice's cursor, an index into its sample at the sample's own
+ * rate, so the call tells nothing of the device. The slot is the module's own value for the sample
+ * the voice plays (SHOT: the entry of its pool the voice latched, which is the nearest published
+ * one when the chosen one is empty): the runtime carries four bits and never reads them. A negative
+ * status says no position can be had and the runtime has logged the cause once (PLAYHEAD_REFUSED):
+ * DK_PLAYHEAD_NO_SOURCE (-1) the audio host of this device has no position source,
+ * DK_PLAYHEAD_BAD_TRACK (-2) reserved (a track past 15 is never the selected one),
+ * DK_PLAYHEAD_NOT_SELECTED (-3) the track is not the one whose position is published (the page did
+ * not ask, or is not on screen), DK_PLAYHEAD_RANGE (-4) the voice's cursor is past the last frame
+ * the word carries (33,554,431), so no place is given. A page does not select the track: the owner
+ * of the visible page publishes the track of a page that asks for the position (`DK_PAGE_PLAYHEAD`,
+ * \<dk/page/page.h\>). Only voices that publish a position (\<dk/host/playhead.h\>) answer. See
+ * \<dk/platform/playhead.h\>.
+ *
+ * @param track the track, 0 to 15
+ * @param frame the frame, written on 0 and 1 (not on a negative status); may be null
+ * @param slot the module's slot, written on 0 and 1 (not on a negative status); may be null
+ * @return 1 sounding, 0 silent, a negative DK_PLAYHEAD_* status
+ * @since runtime 0.19.1
+ * @note Context: ui.
+ */
+int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
+
+/**
+ * Publish the position of the voices of `track`, or of none when `track` is negative. For the owner
+ * of the visible page (the machines service), not for a page: a page asks with `DK_PAGE_PLAYHEAD`
+ * and reads with `dk_playhead_position`. One track at a time; the same call again changes nothing.
+ * See \<dk/platform/playhead.h\>.
+ *
+ * @param track the track, 0 to 15, or negative for none
+ * @since runtime 0.19.1
+ * @note Context: ui.
+ */
+void dk_playhead_select(int32_t track);
+
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

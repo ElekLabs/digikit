@@ -1,9 +1,9 @@
 //! `gen_sdk/shared/api.rs` and `gen_sdk/<surface>/api.rs` of each provider: the imports of a module (`[[import]]`) and the callback types they take (`[handle.callbacks]`).
 //! A provider is the `service` of an import. The tables list the imports in the order of the runtime's table, which interleaves providers.
 
+use super::super::surface::{self, SHARED};
 use super::super::*;
 use super::file;
-use super::super::surface::{self, SHARED};
 
 /// The providers of the imports in table order (the `service` of an import; a compiler helper has none).
 fn providers<'a>(imps: &[(&'a Import, Option<Sig>)]) -> Vec<&'a str> {

@@ -23,7 +23,8 @@ pub mod word {
     pub const RESULT: usize = 8;
     pub const EPOCH: usize = 9;
     pub const HEARTBEAT: usize = 10;
-    pub const RESERVED: usize = 11;
+    pub const PLAYHEAD_SELECT: usize = 11;
+    pub const PLAYHEAD: usize = 12;
     pub const PCM: usize = 13;
     pub const PCM_WORDS: usize = 112;
     pub const VOICE_TYPES: usize = 125;

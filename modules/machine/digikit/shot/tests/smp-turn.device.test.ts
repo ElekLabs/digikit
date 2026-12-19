@@ -16,7 +16,7 @@ import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, repoRoot, scheduledTurns } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { area, found, glyphById, glyphSet, grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { area, grid, placeOf } from '@digi/regression/runtime/glyph-screen.ts';
 import { afterAll, describe, expect, test } from 'vitest';
 
 // A turn of SHOT's SMP encoder steps the sample slot on the devices that draw SHOT's own controls over the stock page (the devices of the default run), as it does on the
@@ -47,16 +47,6 @@ function shotTuneDot(): { x: number; y: number } {
   const dot = { x: at('X'), y: at('Y') };
   expect(Number.isInteger(dot.x) && Number.isInteger(dot.y), 'SHOT_TUNE_DOT_X/Y in shot.h').toBe(true);
   return dot;
-}
-
-/** The one place of the glyph `id` (its first frame, the slot icon, or any frame of the tune glyph) on the screen. */
-function placeOf(screen: boolean[][], id: string, firstFrameOnly: boolean): { x: number; y: number; w: number; h: number } | undefined {
-  const glyph = glyphById(glyphSet(), id);
-  const places = new Set(found(screen, glyph).filter((h) => !firstFrameOnly || h.frame === 0).map((h) => `${h.x},${h.y}`));
-  if (places.size === 0) return undefined;
-  expect(places.size, `one ${id} on the page`).toBe(1);
-  const [x, y] = [...places][0]!.split(',').map(Number);
-  return { x: x!, y: y!, w: glyph.w, h: glyph.h };
 }
 
 for (const device of DEVICES)

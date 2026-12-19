@@ -165,4 +165,13 @@ order = [
     "dk_ui_progress_close",
     "dk_sequencer_page",
     "dk_sequencer_position",
+    "dk_sample_viewport_init",
+    "dk_sample_viewport_enter",
+    "dk_sample_viewport_sync",
+    "dk_sample_viewport_zoom",
+    "dk_frame_window_frame_of_word",
+    "dk_playhead_position",
+    "dk_playhead_select",
+    "dk_machine_param_set_bound",
+    "dk_machine_page_set_turn_scale",
 ]

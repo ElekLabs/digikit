@@ -95,7 +95,10 @@ fn barrel() -> String {
         ("pub ", "settings", "settings", "settings"),
         ("pub ", "shortcuts", "shortcuts", "shortcuts"),
     ] {
-        let _ = writeln!(s, "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};");
+        let _ = writeln!(
+            s,
+            "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};"
+        );
     }
     s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
     s
@@ -254,7 +257,11 @@ fn shortcuts(sdk: &Sdk) -> String {
         s,
         "/// Bytes of an action's label field: 1 to 23 characters and the NUL."
     );
-    let _ = writeln!(s, "pub const ACTION_LABEL_BYTES: usize = {};", m.action_label_bytes);
+    let _ = writeln!(
+        s,
+        "pub const ACTION_LABEL_BYTES: usize = {};",
+        m.action_label_bytes
+    );
     s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
     let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
     let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);

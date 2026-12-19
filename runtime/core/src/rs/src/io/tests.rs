@@ -24,7 +24,19 @@ static mut ORDER: [u32; 32] = [0; 32];
 static mut ORDER_N: usize = 0;
 
 fn script(tag: u32, more: u32) -> Script {
-    Script { tag, calls: 0, more, end: 0, wait_after: false, owner_seen: None, busy_first: false, retire_rec: None, retire_seen: None, done_calls: 0, status: 99 }
+    Script {
+        tag,
+        calls: 0,
+        more,
+        end: 0,
+        wait_after: false,
+        owner_seen: None,
+        busy_first: false,
+        retire_rec: None,
+        retire_seen: None,
+        done_calls: 0,
+        status: 99,
+    }
 }
 
 unsafe extern "C" fn step(ctx: *mut u8) -> i32 {
@@ -245,7 +257,14 @@ fn a_service_files_job_is_owned_by_its_record_and_dropped_with_it() {
         let rec = dkrt_abi::PROVIDER_BASE + 2;
         let mut a = script(1, 0);
         crate::dlog::set_source_for_test(rec as u8 + 1);
-        assert!(post(crate::dlog::current_source(), Some(step), Some(done), ptr(&mut a)) > 0);
+        assert!(
+            post(
+                crate::dlog::current_source(),
+                Some(step),
+                Some(done),
+                ptr(&mut a)
+            ) > 0
+        );
         crate::dlog::set_source_for_test(0);
         drain();
         assert_eq!(a.owner_seen, Some(rec as u8 + 1));
@@ -254,7 +273,11 @@ fn a_service_files_job_is_owned_by_its_record_and_dropped_with_it() {
         assert!(retire(rec));
         drain();
         tick();
-        assert_eq!((b.calls, b.done_calls), (0, 0), "the retired record's waiting job is gone");
+        assert_eq!(
+            (b.calls, b.done_calls),
+            (0, 0),
+            "the retired record's waiting job is gone"
+        );
         assert_eq!(a.done_calls, 0, "its finished job is dropped without done");
     }
 }
@@ -287,12 +310,20 @@ fn a_step_that_met_a_busy_store_sleeps_before_it_runs_again() {
         a.busy_first = true;
         post(0, Some(step), Some(done), ptr(&mut a));
         drain();
-        assert_eq!((a.calls, TEST_PAUSES), (3, 1), "one pause: after the busy step only");
+        assert_eq!(
+            (a.calls, TEST_PAUSES),
+            (3, 1),
+            "one pause: after the busy step only"
+        );
         reset();
         let mut b = script(2, 5);
         post(0, Some(step), Some(done), ptr(&mut b));
         drain();
-        assert_eq!((b.calls, TEST_PAUSES), (6, 0), "no pause for steps that never met a busy store");
+        assert_eq!(
+            (b.calls, TEST_PAUSES),
+            (6, 0),
+            "no pause for steps that never met a busy store"
+        );
     }
 }
 
@@ -305,8 +336,15 @@ fn a_rollback_while_a_step_runs_is_refused_until_it_has_returned() {
         a.retire_rec = Some(2); // owner 3
         post(3, Some(step), Some(done), ptr(&mut a));
         drain();
-        assert_eq!(a.retire_seen, Some(false), "the loader must keep the module's memory while its step runs");
-        assert!(crate::package::loader::retire_sdk(2), "the step has returned (the job is cancelled): the memory may go");
+        assert_eq!(
+            a.retire_seen,
+            Some(false),
+            "the loader must keep the module's memory while its step runs"
+        );
+        assert!(
+            crate::package::loader::retire_sdk(2),
+            "the step has returned (the job is cancelled): the memory may go"
+        );
         tick();
         assert_eq!(a.done_calls, 0, "no done after a retire");
     }
@@ -359,7 +397,12 @@ unsafe extern "C" fn helper_step(ctx: *mut u8) -> i32 {
 }
 
 fn helper_script(leave: bool, runtime_run: bool) -> HelperScript {
-    HelperScript { out: [99; 6], sum: 0, leave, runtime_run }
+    HelperScript {
+        out: [99; 6],
+        sum: 0,
+        leave,
+        runtime_run,
+    }
 }
 
 #[test]
@@ -368,9 +411,17 @@ fn the_helper_import_pair_runs_one_function_and_collects_it() {
     unsafe {
         reset();
         let mut h = helper_script(false, false);
-        post(3, Some(helper_step), Some(done), &mut h as *mut HelperScript as *mut u8);
+        post(
+            3,
+            Some(helper_step),
+            Some(done),
+            &mut h as *mut HelperScript as *mut u8,
+        );
         drain();
-        assert_eq!(h.out, [E_STATE, OK, E_BUSY, OK, E_STATE, dkrt_sdk::E_CONTRACT]);
+        assert_eq!(
+            h.out,
+            [E_STATE, OK, E_BUSY, OK, E_STATE, dkrt_sdk::E_CONTRACT]
+        );
         assert_eq!(h.sum, 1, "the second run was refused, not queued");
     }
 }
@@ -381,13 +432,25 @@ fn a_run_the_step_leaves_uncollected_is_collected_when_it_returns() {
     unsafe {
         reset();
         let mut h = helper_script(true, false);
-        post(3, Some(helper_step), Some(done), &mut h as *mut HelperScript as *mut u8);
+        post(
+            3,
+            Some(helper_step),
+            Some(done),
+            &mut h as *mut HelperScript as *mut u8,
+        );
         drain();
         assert_eq!(h.out[1], OK);
         // the runtime's own use (the close read-back hash) finds the helper free, and the module has no run left to collect
-        assert_eq!(crate::aux::run(add_job, &mut h.sum as *mut u32 as *mut u8), OK);
+        assert_eq!(
+            crate::aux::run(add_job, &mut h.sum as *mut u32 as *mut u8),
+            OK
+        );
         assert_eq!(crate::aux::wait(), OK);
-        assert_eq!(crate::aux::module_wait(), dkrt_sdk::E_CONTEXT, "outside a step");
+        assert_eq!(
+            crate::aux::module_wait(),
+            dkrt_sdk::E_CONTEXT,
+            "outside a step"
+        );
     }
 }
 
@@ -397,10 +460,18 @@ fn a_module_cannot_collect_or_start_over_the_runtimes_run() {
     unsafe {
         reset();
         let mut h = helper_script(false, true);
-        post(3, Some(helper_step), Some(done), &mut h as *mut HelperScript as *mut u8);
+        post(
+            3,
+            Some(helper_step),
+            Some(done),
+            &mut h as *mut HelperScript as *mut u8,
+        );
         drain();
         assert_eq!((h.out[0], h.out[1], h.out[2]), (OK, E_STATE, E_BUSY));
         let mut n = 0u32;
-        assert_eq!(crate::aux::module_run(add_job as usize, &mut n as *mut u32 as *mut u8), dkrt_sdk::E_CONTEXT);
+        assert_eq!(
+            crate::aux::module_run(add_job as usize, &mut n as *mut u32 as *mut u8),
+            dkrt_sdk::E_CONTEXT
+        );
     }
 }

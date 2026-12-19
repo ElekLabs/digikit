@@ -17,12 +17,18 @@
       {
         "files": [
           "peer-load-rate.device.test.ts",
+          "overlay.device.test.ts",
+          "second-page.device.test.ts",
           "peer-store-sample.device.test.ts",
           "smp-click.device.test.ts",
-          "smp-turn.device.test.ts"
+          "smp-turn.device.test.ts",
+          "wave-playhead.device.test.ts",
+          "wave-fine-turn.device.test.ts",
+          "wave-detail.device.test.ts",
+          "wave-fine-words.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "peer" },
-        "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+        "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, the stock TUNE knob folds into its pitch, and its controls page is drawn over the stock SYN page by the hook of the machine page's draw, and its wave page's line follows the frame the peer voice publishes (the redraw, the selection of the track and the peer's word meet only in the running firmware), and the firmware's project save keeps the low byte of a fine START word",
         "modules": [
           "digikit/shot",
           "core/services/machines",

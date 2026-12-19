@@ -4,11 +4,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
 
-test('pages draw the region, cache failed peak fetches per token and show the zoom', () => {
+test('pages draw the region over the viewport, cache failed peak fetches per token and show the zoom', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shot-pages-'));
   try {
     const binary = path.join(directory, 'pages-host');
     const module = path.join(import.meta.dirname, '..');
+    const root = path.join(module, '../../../..');
+    // The page's zoom and scroll are the runtime's dk_sample_viewport_* calls; the one Rust implementation (packages/dkcontrols) is built here under the import names.
+    const rust = ['--edition', '2021', '-C', 'opt-level=1', '-C', 'panic=abort', '--out-dir', directory];
+    execFileSync('rustc', [...rust, '--crate-type', 'rlib', '--crate-name', 'dkcontrols', path.join(root, 'packages/dkcontrols/src/lib.rs')]);
+    execFileSync('rustc', [
+      ...rust,
+      '--crate-type',
+      'staticlib',
+      '--crate-name',
+      'viewport_exports',
+      '--extern',
+      `dkcontrols=${path.join(directory, 'libdkcontrols.rlib')}`,
+      '-L',
+      directory,
+      path.join(root, 'sdk/tests/host/viewport_exports.rs'),
+    ]);
     execFileSync(
       'cc',
       [
@@ -25,6 +41,7 @@ test('pages draw the region, cache failed peak fetches per token and show the zo
         path.join(module, 'tests/pages-host.c'),
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),
+        path.join(directory, 'libviewport_exports.a'),
         '-o',
         binary,
       ],

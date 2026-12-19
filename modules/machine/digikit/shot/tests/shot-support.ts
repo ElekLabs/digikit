@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { emulatorClock, pollUntil, scheduledTurns, waitClock } from '@digi/test-support';
+import path from 'node:path';
+import { Sample, prepareUpload } from '@digi/dk-session/dksample';
+import { openSamples } from '@digi/dk-session/samples';
+import { emulatorClock, pollUntil, repoRoot, scheduledTurns, waitClock } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
 import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
@@ -126,6 +129,30 @@ export async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" 
   const page = await session.client.framebufferGet({ hash: true, data: true });
   record(artifacts, 'machine-page', page);
   return page.sha256 ?? '';
+}
+
+/**
+ * Puts `bytes` into the stock sample folder `folder` once for each of `names` and selects each as the pool entry of the same position, on the devices whose samples live in the stock
+ * store (`storage.samples = 'stock-rpc'`). Returns what each select answered (0 when taken) and the state each entry reached (3 when ready).
+ */
+export async function seedStockPool(
+  rt: Pick<TestRuntime, 'dk' | 'clock'>,
+  folder: string,
+  names: string[],
+  bytes: Uint8Array,
+): Promise<{ taken: number[]; states: number[] }> {
+  const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
+  const backend = openSamples('stock-rpc', { session: rt.dk, hashOf: (data) => sample.hash(data) });
+  await backend.mkdir(folder);
+  const { select, settle } = trackApi(rt);
+  const taken: number[] = [];
+  const states: number[] = [];
+  for (const [index, name] of names.entries()) {
+    await backend.put(folder, prepareUpload(sample, `${name}.wav`, bytes));
+    taken.push(await select(`/${folder}/${name}`, index));
+    states.push((await settle(index)).state);
+  }
+  return { taken, states };
 }
 
 export interface TrackStatus {

@@ -66,7 +66,6 @@ impl Chord {
         } else {
             self.control == event.control()
         };
-        key && bits & self.set == self.set
-            && bits & self.clear == 0
+        key && bits & self.set == self.set && bits & self.clear == 0
     }
 }

@@ -1,16 +1,16 @@
 //! What the boot (`boot::run`) asks of the system besides the platform: the steps that read the firmware's RAM, the stores and the intro screen, or reach the loader and the
 //! lifecycle of the device. `RealBootEnv` is the device's; a host test gives the same steps over a fake card and its own loader (`loader/tests/host_boot_env.rs`).
 
-use crate::platform::RealPlatform;
-use dkrt_abi::boot_paths::BootPaths;
 use crate::fault;
-use crate::level::PackageStatus;
 use crate::hooks;
+use crate::level::PackageStatus;
 use crate::memory::{boot_memory, FirmwareHeap, MemoryRefusal};
+use crate::platform::RealPlatform;
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
 use core::ptr::addr_of_mut;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::Platform;
 use dkrt_sdk::sel::Record;
@@ -24,6 +24,8 @@ pub(crate) trait BootEnv {
     fn platform(&self) -> &Self::P;
     /// The settings record into RAM.
     unsafe fn settings_load(&self);
+    /// Settle the restart the boot's record marks (`restart_note::settle`), clearing the mark in `rec`.
+    unsafe fn settle_restart(&self, rec: &mut Record);
     /// The probe word of the keep area (RAM that survives a restart).
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
@@ -60,7 +62,10 @@ pub(crate) struct RealBootEnv {
 
 impl RealBootEnv {
     pub(crate) const fn new() -> RealBootEnv {
-        RealBootEnv { placed: Cell::new(None), placer: RefCell::new(PackagePlacer::new()) }
+        RealBootEnv {
+            placed: Cell::new(None),
+            placer: RefCell::new(PackagePlacer::new()),
+        }
     }
 }
 
@@ -72,6 +77,9 @@ impl BootEnv for RealBootEnv {
     }
     unsafe fn settings_load(&self) {
         crate::settings::load()
+    }
+    unsafe fn settle_restart(&self, rec: &mut Record) {
+        crate::restart_note::settle(&crate::platform::PLATFORM, rec)
     }
     unsafe fn keep_probe(&self) {
         fault::keep_probe()
@@ -97,7 +105,9 @@ impl BootEnv for RealBootEnv {
         self.placer.borrow().extent()
     }
     unsafe fn start_package(&self) -> bool {
-        let Some((entry, built_minor)) = self.placed.get() else { return false };
+        let Some((entry, built_minor)) = self.placed.get() else {
+            return false;
+        };
         match stage1::start(entry, &crate::resident::TABLE) {
             Some(hooks) => {
                 hooks::install(hooks, built_minor);

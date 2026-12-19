@@ -110,6 +110,10 @@ impl BootEnv for FakeBootEnv<'_> {
     unsafe fn settings_load(&self) {
         self.note("settings");
     }
+    unsafe fn settle_restart(&self, rec: &mut Record) {
+        self.note("restart");
+        crate::restart_note::settle(self.p, rec);
+    }
     unsafe fn keep_probe(&self) {
         self.note("probe");
     }

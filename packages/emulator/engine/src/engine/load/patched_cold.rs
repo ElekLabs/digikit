@@ -79,6 +79,8 @@ impl Engine {
             // A used card may skip the boot-time filesystem check, as on the coupled reset path.
             runtime.relax_fs_check();
         }
+        // the reset status register shows which reset began this boot: a guest reset (RCM.RCR) or a power-on
+        runtime.set_reset_status(resetting);
         if let Some(ram) = &self.reset_ram {
             let registry = plusdrive_format::device_profile::Registry::load()
                 .map_err(|e| EngineError::rejected(e.to_string()))?;

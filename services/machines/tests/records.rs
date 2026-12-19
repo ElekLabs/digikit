@@ -320,7 +320,9 @@ fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
         let mut value = 0;
         (0..8)
             .map(|_| {
-                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
+                let next =
+                    unsafe { owner.row_turn(&core, P_DYN0, 0, (4, false), (value, None), 0) }
+                        .unwrap();
                 let step = next - value;
                 value = next;
                 step
@@ -404,6 +406,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -777,4 +780,92 @@ fn reset_forgets_the_published_machines_of_a_module() {
     dkrt_svc_machines::rows::reset();
     let m = module_info(&core, 2);
     assert_eq!((m.rows, m.nt), (0, 0), "reset forgot the published entry");
+}
+
+/// The two additive features of the turn through the owner: the bound a module declared (read by `attach` from the commit's arguments), the turn scale of the page that is drawn
+/// (its statuses and the log of a refusal, the reset by the next draw) and the end of both with the module.
+#[test]
+fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
+        param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
+    ]);
+    let mut args = dkrt_svc_machines::build::ApplyArgs {
+        click: [0; 32],
+        native: [0; 8],
+        glyph: [0; limits::PARAM_ROWS],
+        tune: [0; limits::PARAM_ROWS],
+        bound: [(0, 0); limits::PARAM_ROWS],
+    };
+    args.bound[0] = (2, 16);
+    owner.builder().set_args_for_test(args);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    let turn = |owner: &mut Machines, code: u32, enc: u32, counts: i32, now: i32, partner: i32| unsafe {
+        // the knob at rest swallows the first counts: settle it with one event
+        let _ = owner.row_turn(&core, code, enc, (8, false), (now, Some(partner)), 0);
+        owner.row_turn(&core, code, enc, (counts, false), (now, Some(partner)), 0)
+    };
+    // a scale out of 1 ..= 256, or for an encoder out of the page: refused and logged
+    for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {
+        assert_eq!(
+            unsafe { owner.set_page_turn_scale(&core, slot, raw) },
+            dkrt_svc_machines::paramapi::E_ARG
+        );
+    }
+    let refused = core
+        .calls
+        .borrow()
+        .iter()
+        .filter(|c| matches!(c, ServiceCall::Log { kind, .. } if *kind == logk::PARAM_REFUSED))
+        .count();
+    assert_eq!(refused, 3, "every refusal is logged");
+    // START's encoder steps 16 words; END's, which the page did not scale, a unit
+    assert_eq!(unsafe { owner.set_page_turn_scale(&core, 0, 16) }, 0);
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x7f00),
+        Some(0x1005 + 16)
+    );
+    assert_eq!(
+        turn(&mut owner, P_DYN0 + 1, 7, 3, 0x7005, 0x1000),
+        Some(0x7005 + 256)
+    );
+    // the page draws again: its scales are the default until it sets them
+    owner.clear_page_scales();
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x7f00),
+        Some(0x1005 + 256)
+    );
+    // the bound: START stops 16 below END, END above START; the partner's code is the other row
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0) },
+        Some(P_DYN0 + 1)
+    );
+    assert_eq!(
+        unsafe { owner.row_partner(&core, P_DYN0 + 1) },
+        Some(P_DYN0)
+    );
+    assert_eq!(turn(&mut owner, P_DYN0, 0, 3, 0x0ff5, 0x1010), Some(0x1000));
+    // the module unloads: the bound is gone at once, and a module that comes back into the rows (one that declares none) steps by the default
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
+    owner
+        .builder()
+        .set_args_for_test(dkrt_svc_machines::build::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+        });
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    // the machine page draws again before it is turned
+    owner.clear_page_scales();
+    assert_eq!(
+        turn(&mut owner, P_DYN0, 0, 3, 0x1005, 0x1010),
+        Some(0x1005 + 256)
+    );
 }

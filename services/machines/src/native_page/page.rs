@@ -1,5 +1,7 @@
 pub const FLAG_STOCK_OVERLAY: u32 = 1;
 pub const FLAG_WIDE_CANVAS: u32 = 2;
+/// The page asks for the position of its track's voice (`follow`).
+pub const FLAG_PLAYHEAD: u32 = 4;
 /// The native track level code, not a new parameter.
 const LEVEL_CODE: u32 = 10;
 /// Encoder positions A to H.

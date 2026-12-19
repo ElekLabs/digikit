@@ -1,5 +1,5 @@
 //! How a knob turns: [`TurnCurve`] (the rule from encoder counts to a step of the value, a normal and a coarse [`TurnStep`]) and [`KnobMotion`] (the per-knob state that applies it).
-//! And the interaction layer on top of the stock key events: [`ControlEvent`] the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] [`TrackToggle`] and [`CellPage`], each with its [`Chord`] list, and the [`Focus`] chain that routes an event to the focused one.
+//! And the interaction layer on top of the stock key events: [`ControlEvent`] the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] [`TrackToggle`] and [`CellPage`], each with its [`Chord`] list, and the [`Focus`] chain that routes an event to the focused one. The zoom and scroll of a sample view is [`SampleViewport`], and `viewport_abi` is its C calls.
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
@@ -21,6 +21,7 @@ mod dialog_result;
 mod event_flags;
 mod focus;
 mod focus_error;
+mod frame_window;
 mod key_timing;
 mod knob_motion;
 mod list_action;
@@ -30,6 +31,7 @@ mod panel_action;
 mod panel_side;
 mod peek_action;
 mod route_result;
+mod sample_viewport;
 mod side_panel;
 mod text_action;
 mod text_field;
@@ -38,6 +40,9 @@ mod track_toggle;
 mod turn_curve;
 mod turn_step;
 mod value_unit;
+pub mod viewport_abi;
+mod viewport_fault;
+mod viewport_reading;
 
 pub use cell_action::CellAction;
 pub use cell_page::{CellPage, CELLS_PER_ENCODER_PAGE, PAGE_KEYS, VALUE_PEEK_MS};
@@ -55,6 +60,7 @@ pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
 pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use focus_error::FocusError;
+pub use frame_window::FrameWindow;
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
     REPEAT_INTERVAL_TICKS,
@@ -67,6 +73,7 @@ pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
 pub use route_result::RouteResult;
+pub use sample_viewport::{SampleViewport, STATE_SIZE, STATE_VERSION, WORD_FULL};
 pub use side_panel::SidePanel;
 pub use text_action::TextAction;
 pub use text_field::TextField;
@@ -75,3 +82,5 @@ pub use track_toggle::{TrackToggle, CELLS_PER_PAGE};
 pub use turn_curve::TurnCurve;
 pub use turn_step::TurnStep;
 pub use value_unit::ValueUnit;
+pub use viewport_fault::{ViewportFault, ViewportFaults};
+pub use viewport_reading::ViewportReading;
