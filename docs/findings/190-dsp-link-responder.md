@@ -137,3 +137,7 @@ a named error (`DSP_ONLY_RPC`), so a test that moved wrongly fails loudly. **[V]
 
 Moved: about 947 recorded minutes of the 4,712 on sharc (20%; the records span 5.1 days, so a week is more). **[O]** `initial_buttons` on link
 (the cold boot with a key held) would move safe-mode-key and bootscreen-safe, about 181 minutes; **[O]** the halt report of link.
+
+The Syntakt's DSP is a peer CPU, not a SHARC: its `link` mode answers the peer's mailbox instead of the DSPI2 record ([209](209-syntakt-link-mode.md)).
+
+On 2026-12-18 another session's runtime log check found that `dk:dev --module digikit/shot` boots on DN2 and DT2 link with no runtime log error specific to link. Its only error, `MOD_LOAD ... result=1`, is the same on sharc; result 1 is DKRT_LOADING, and #1304 stops flagging it.

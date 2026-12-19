@@ -19,8 +19,8 @@ impl Engine {
         runtime_patch::dsp_window_rows(&root, &stock, bytes)
     }
 
-    /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: the zero peer's
-    /// timing, or the link responder with what `link_image` read from the image (the windows' row counts and
+    /// The stand-in for the DSP a load enables on its runtime, before guest execution or a snapshot restore: on a peer-CPU device the
+    /// responder with frames (`zero`, or `link` with the receiver's mailbox answered); otherwise the zero peer's timing, or the link responder with what `link_image` read from the image (the windows' row counts and
     /// places, the wire extension).
     pub(super) fn enable_dsp_stand_in(
         &self,
@@ -28,6 +28,10 @@ impl Engine {
         mode: DspMode,
         link: Option<LinkImage>,
     ) -> Result<(), String> {
+        if runtime.has_peer_cpu() {
+            // a device whose DSP is a peer CPU: its stand-in is the responder with frames, whatever the image
+            return runtime.use_peer_stand_in(mode);
+        }
         match (mode, link) {
             (DspMode::Link, Some(image)) => {
                 runtime.enable_link_dsp(image.window_rows, image.wire_extra, image.bases)
