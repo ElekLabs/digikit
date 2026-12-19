@@ -34,7 +34,7 @@ def flanger(x, a, wet):
     fb, phase, last = 0.0, 0.0, None
     for b in range(0, len(x), 32):
         phase += 2 * 0.2 * 32 / FS
-        target = 47 + 672 * a * np.sin(np.pi * phase / 2) ** 2
+        target = 47 + (6.3 + 659.4 * a) * np.sin(np.pi * phase / 2) ** 2
         last = target if last is None else last
         for j in range(32):
             i = b + j
@@ -68,7 +68,7 @@ def slot(x, t, a):
     if t in (FLANG, FLANGW):
         return flanger(x, a, 0.5 if t == FLANG else 1.0)
     if t in (RING, RINGW):
-        c = np.sin(2 * np.pi * (np.arange(len(x)) + 1) / np.floor(FS / (111 + 1000 * a * a)))
+        c = np.sin(2 * np.pi * (np.arange(len(x)) + 1) / np.round(FS / (111.4 + 1003 * a * a)))
         return x * c if t == RINGW else x * (0.5 + 0.5 * c)
     return svf(x, 20 * 1000**a, (2, 1 / 3, 0.1)[(t - FILTER) % 3])[(t - FILTER) // 3]
 

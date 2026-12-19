@@ -19,7 +19,7 @@ Three effect slots in a row for the Digitakt II master, on the whole signal or o
 | HALF, FULL | the negative half wave down to nothing, or folded up |
 | PHASE | sine folding, 1 to 25 periods |
 | FLANG, FLANGW | flanger of 0.2 Hz with feedback -0.8, half or all wet |
-| RING, RINGW | ring modulator, 111 to 1111 Hz, half or all wet |
+| RING, RINGW | ring modulator, 111 to 1114 Hz, half or all wet |
 | LPF, BPF, HPF | state-variable filter, 20 Hz to 20 kHz, each with Q 0.5, 3 or 10 |
 
 A DC blocker follows the slots. When the effect is switched on it passes the input for two blocks (1.3 ms) while it clears its delay lines.

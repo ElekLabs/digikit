@@ -6,8 +6,8 @@
 //   HARD    x within +-c, c = 0.5 - 0.4 sqrt(a)          FUZZ   x within -c / 2 .. c
 //   HALF    the negative half times 1 - a                 FULL   the negative half times 1 - 2 a
 //   PHASE   0.5 sin(2 pi (1 + 24 a^2) x)
-//   FLANG   a line of 47 + 672 a (0.5 - 0.5 cos) samples at 0.2 Hz, feedback -0.8; half wet, or FLANGW all wet
-//   RING    a sine with a whole period of int(48000 / (111 + 1000 a^2)) samples; half wet, or RINGW all wet
+//   FLANG   a line of 47 + (6.3 + 659.4 a) (0.5 - 0.5 cos) samples at 0.2 Hz, feedback -0.8; half wet, or FLANGW all wet
+//   RING    a sine with a whole period of round(48000 / (111.4 + 1003 a^2)) samples; half wet, or RINGW all wet
 //   filters a trapezoidal state-variable filter at 20 1000^a Hz with Q 0.5, 3 or 10
 // BAND splits with a second-order Butterworth low pass at 264 Hz and high pass at 5 kHz; the mid is the rest. The bands that are not chosen pass.
 // Last a DC blocker, y = 0.995 (y1 + x - x1), and a limit of +-7.9 (the level bound of the contract is 8).
@@ -412,14 +412,16 @@ _sm_phase_end: DM(I0, M6) = R0;
 
 _sm_ring:
     F0 = F8 * F8;
-    R1 = 0x447a0000;
+    R1 = 0x447ac000;
     F0 = F0 * F1;
-    R1 = 0x42de0000;
+    R1 = 0x42decccd;
     F2 = F0 + F1;
     R14 = 0x40000000;
     DK_RECIP(F0, F2, F14, F3);
     R1 = 0x473b8000;                      // 48000
     F0 = F0 * F1;
+    R1 = 0x3f000000;
+    F0 = F0 + F1;
     R0 = TRUNC F0;
     F2 = FLOAT R0;
     DK_RECIP(F0, F2, F14, F3);
@@ -464,9 +466,11 @@ _sm_flang:                                // the sweep: one target a block, the 
     F2 = F11 * F1;
     SM_SIN(F0, F2, F3, F4, R1, F1);
     F0 = F0 * F0;
-    F0 = F0 * F8;
-    R1 = 0x44280000;
-    F0 = F0 * F1;
+    R1 = 0x4424d99a;
+    F2 = F8 * F1;
+    R1 = 0x40c9999a;
+    F2 = F2 + F1;
+    F0 = F0 * F2;
     R1 = 0x423c0000;
     F9 = F0 + F1;                         // the target
     R10 = DM(S_DELAY, I2);
