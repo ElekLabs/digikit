@@ -57,7 +57,7 @@ static void cell_of(dk_param_cell *to, const page_cell *from, uint32_t selected,
 static void draw_knobs(const dk_canvas *canvas, const page_model *model, uint32_t selected,
                        const dk_glyph *knob, const dk_glyph *toggle)
 {
-    const dk_sub_canvas box = dk_canvas_sub(canvas, KNOBS_X, KNOBS_Y, KNOBS_W, DK_PARAM_CELL_H);
+    const dk_sub_canvas box = dk_canvas_sub(canvas, KNOBS_X, KNOBS_Y, KNOBS_W, DK_PARAM_ROW_H);
     dk_param_cell cells[PAGE_CELLS];
     char text[PAGE_CELLS][DK_PARAM_TEXT_MAX + 1];
     for (uint32_t k = 0; k < PAGE_CELLS; ++k)

@@ -39,7 +39,6 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       // The store holds one file and no pool entry names it: the pool is empty.
