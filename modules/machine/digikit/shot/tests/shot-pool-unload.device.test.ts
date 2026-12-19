@@ -96,6 +96,5 @@ runtimeTests(
     }
     record(artifacts, 'live-samples', { before: l, after, again: back });
   },
-  // sharc: the audio of a held voice across an unload and a load (PCM)
   { dsp: 'sharc', devices: ['dt2'] },
 );

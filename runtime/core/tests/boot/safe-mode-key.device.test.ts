@@ -20,7 +20,6 @@ const SAFE_KEY = 2;
 
 // REC (the safe-mode key) is queued before the cold boot: held, or pressed and released.
 for (const held of [true, false]) {
-  // sharc: `initial_buttons` is refused without the coupled engine (firmware_load/inner.rs); no DSP word is read (finding 190)
   cardRigs(
     `cold boot with REC ${held ? 'held' : 'released'}`,
     { dsp: 'sharc',

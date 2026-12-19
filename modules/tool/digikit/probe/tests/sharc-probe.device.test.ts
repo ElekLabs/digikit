@@ -26,7 +26,6 @@ async function expectProbeTransport(patched: PatchedSession): Promise<void> {
   await session.expectNoFault('probe transport');
 }
 
-// sharc: the subject is the probe code running on the DSP (framed words and beacons it writes)
 runtimeTests('the SHARC probe sends framed words that the collector receives without errors', expectProbeTransport, { dsp: 'sharc', full: true });
 
 /** The words the beacon stores for its call number n (the counter after the increment): the counter, the two initialised words and the descriptor magic, each held for two calls. */

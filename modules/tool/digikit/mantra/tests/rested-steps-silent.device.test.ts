@@ -98,7 +98,6 @@ const silentLevel = (pcm: Float32Array): number => {
   return Math.max(...windowRms(mono, WINDOW_FRAMES));
 };
 
-// sharc: every case asserts silence or onsets on the PCM windows of the sequencer's steps
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   /** Runs `use` with the client of the loaded module's queries, the same `createServiceClient` over `deviceQueryChannel` that the Workbench builds for its page (the runtime is paused). */
   const asking = <T>(rt: TestRuntime, use: (mantra: ServiceClient<typeof Mantra>) => Promise<T>): Promise<T> =>

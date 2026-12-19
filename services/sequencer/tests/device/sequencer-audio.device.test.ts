@@ -34,7 +34,6 @@ const DESC_ROW = 32; // the offset of the row word in a pool entry (the descript
 const SKIP_FRAMES = 120_000; // 2.5 s: the tail of a sine note (0.67 s and its release) ends within 2 s of the start of a capture
 const DRAINED = { drained: true } as const;
 
-// sharc: asserts the silence of a skipped track on the PCM
 cardRigs('sequencer: a skipped track is silent', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('track 1 is silent while the fixture is loaded, track 2 keeps sounding, and track 1 sounds again after the unload', async () => {
     const rt: TestRuntime = await h.load('sequencer-audio', { modules: [SINE, SKIPPER], selection: [SINE, SKIPPER].map((id) => moduleStorePath(h.device, id)) });

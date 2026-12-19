@@ -115,7 +115,6 @@ async function expectSeedTables(patched: PatchedSession): Promise<void> {
 }
 
 runtimeTests('RECIPS and RSQRTS give the measured result and flags for every probe item', expectSeedTables, {
-  // sharc: the subject is the SHARC engine's semantics (no firmware DSP call)
   dsp: 'sharc',
 });
 

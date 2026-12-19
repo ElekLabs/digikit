@@ -43,7 +43,6 @@ async function stockFrames(rt: Rt, expected?: string[]): Promise<string[]> {
 
 describeOn('dt2', `DT2 ${FIRMWARE.dt2} machines.dks: the SRC page of a run-time machine`, () => {
   const run = cardRig('dt2', 'machine-rows-and-source-page', {
-    // sharc: reads the DSP's type cache (dspBytes) and the sound of the machine
     dsp: 'sharc',
     roots: RT,
     symbols: tableSymbols('dt2'),
