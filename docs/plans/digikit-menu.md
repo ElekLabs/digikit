@@ -64,4 +64,5 @@ Per the section 15 table the menu is a full list page: every turn used or not; a
 
 - Riskiest is step 3: the first full screen drawn by our components inside a firmware-managed view. Unknowns: view lifetime, redraw triggers, the scroll timer (no tick beyond `dk_poll`).
 - The catalogue grows in the resident runtime (limited memory in `core`; the scan table will hold 128 entries (#1286, in flight; `DKRT_SCAN_MAX` is 32 on main)).
-- Open: an "unknown" service status needs an ABI change. Open: the order inside a kind (recommendation: by name).
+- Order inside a kind: by name (Em, 2026-12-19).
+- Open: an "unknown" service status needs an ABI change.
