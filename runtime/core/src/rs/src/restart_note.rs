@@ -3,9 +3,7 @@
 //! A restart that never came back (a frozen picture, then a black screen: the 2026-12 Syntakt report) leaves nothing a later boot can read: the log and the crash record live in RAM.
 //! So the restart puts the reason into the selection record's flags (`sel::FLAG_RESTART_MASK`, bits 4 and 5) with the one record write `leave` makes (`restart::run`), and the next boot
 //! settles it (`settle`): it reads the chip's reset status register and tells apart "the reset worked" (this boot began with a software reset) from "it did not" (this boot began with a
-//! power-on reset: the restart never came back). The settle clears the bits in the boot's copy of the record; the boot's own counter write (`safe_mode::count_boot_with`) puts that on the
-//! card, so a boot writes nothing extra. A boot that makes no such write (a key or one-shot safe boot, a card the runtime may not write) leaves the bits, and the next boot settles
-//! them again. The note touches neither the boot counter nor safe mode, and the settings record is not written for it. A register that cannot tell the two apart is logged as unknown,
+//! power-on reset: the restart never came back). The settle clears the bits in the boot's copy of the record and logs nothing yet: the boot's counter write (`safe_mode::count_boot_with`), the write that consumes a one-shot safe flag, or one write of its own (`Settled::finish`, only when a mark existed and the card is writable) puts the clear on the card, and only then is `RESTART_SETTLED` logged, so a boot that dies first leaves the mark for the next one and never reports a false "never came back". A write the card refuses is logged once with `NOT_CLEARED` set in `reason`. A restart on a fresh card creates the record with the mark. The note touches neither the boot counter nor safe mode, and the settings record is not written for it. A register that cannot tell the two apart is logged as unknown,
 //! never guessed.
 //!
 //! The crash handler's resets are not noted: `fault::store_fault` already writes the fault record (`dk/fault`) before it resets, and the next boot reads it.
@@ -53,8 +51,7 @@ pub(crate) fn decide(rsr: Option<u8>) -> Outcome {
     }
 }
 
-/// Mark the restart `reason` asks for in the selection record the card holds now: one record write (the copy that is not current, `seq + 1`). Nothing is written when there is no valid
-/// record (a boot writes one) or the runtime may not write the card; the restart goes on either way. Returns the write's status.
+/// Mark the restart `reason` asks for in the selection record the card holds now: one record write (the copy that is not current, `seq + 1`). A card with no record gets one holding the mark (the boot counter's write would create it the same way). Nothing is written when the card holds an unreadable record or the runtime may not write it; the restart goes on either way. Returns the write's status.
 pub(crate) unsafe fn leave_with<P: Platform>(p: &P, reason: u32) -> i32 {
     mark_with(p, reason)
 }
@@ -71,6 +68,10 @@ unsafe fn mark_with<P: Platform>(p: &P, reason: u32) -> i32 {
         {
             update_with(p, record.with_restart(reason), copy, true)
         }
+        // a fresh card: the record is created with the mark, as the boot counter's write creates it (`update` with no valid copy)
+        Choice::Empty if reason != 0 && card::writable() => {
+            update_with(p, Record::empty().with_restart(reason), 0, false)
+        }
         _ => OK,
     }
 }
@@ -85,34 +86,72 @@ pub(crate) unsafe fn withdraw() -> i32 {
     withdraw_with(&PLATFORM)
 }
 
-/// The boot's step once it holds the record it started from: settle a restart the record marks. Logs `RESTART_SETTLED` (warn when the restart never came back, info otherwise) and clears
-/// the mark in `rec`, which the boot's counter write then keeps. A boot whose record has no mark logs nothing. `seq` of the event is the record's, the one the restart wrote; `version` is
-/// this boot's runtime version.
-pub(crate) unsafe fn settle<P: ResetStatus>(p: &P, rec: &mut Record) {
+/// Set in the `reason` argument of `RESTART_SETTLED` when the mark could not be taken off the card (a card the runtime may not write): the next boot settles it again.
+pub(crate) const NOT_CLEARED: u32 = 0x100;
+
+/// A restart the boot's record marked, settled in the boot's copy of the record but not yet reported: `report` logs it once the clear is on the card (or cannot be).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Settled {
+    outcome: Outcome,
+    reason: u32,
+    seq: u32,
+    rsr: Option<u8>,
+}
+
+/// The boot's step once it holds the record it started from: read the outcome of the restart the record marks and clear the mark in `rec`. Nothing is logged here: the boot persists the
+/// clear (its counter write, or one write of its own) and only then calls `Settled::report`, so that a boot that dies before the clear is on the card logs nothing and the mark is settled again,
+/// never reported as a restart that never came back. `None` when the record has no mark.
+pub(crate) unsafe fn settle<P: ResetStatus>(p: &P, rec: &mut Record) -> Option<Settled> {
     let reason = rec.restart_reason();
     if reason == 0 {
-        return;
+        return None;
     }
+    let seq = rec.seq;
     *rec = rec.with_restart(0);
     let rsr = p.reset_status();
-    let outcome = decide(rsr);
-    // a boot-start event of the same level scheme: warn (1) for a restart that did not come back, info otherwise; kept in the small ring for a test and a late debug module
-    let level = if outcome == Outcome::NeverCameBack {
-        logk::L_WARN << logk::LEVEL_SHIFT
-    } else {
-        dlog::INFO
-    };
-    dlog::ev(
-        logk::RESTART_SETTLED,
-        level | logk::F_KEEP,
-        [
-            outcome as u32,
-            reason,
-            rec.seq,
-            RUNTIME_VERSION,
-            rsr.map_or(u32::MAX, |r| r as u32),
-        ],
-    );
+    Some(Settled {
+        outcome: decide(rsr),
+        reason,
+        seq,
+        rsr,
+    })
+}
+
+impl Settled {
+    /// Log `RESTART_SETTLED` (warn when the restart never came back, info otherwise; kept in the small ring for a test and a late debug module). `seq` is the marked record's, the one the
+    /// restart wrote; `version` is this boot's runtime version. `cleared`: the clear is on the card; else `NOT_CLEARED` is set in `reason`.
+    pub(crate) unsafe fn report(self, cleared: bool) {
+        let level = if self.outcome == Outcome::NeverCameBack {
+            logk::L_WARN << logk::LEVEL_SHIFT
+        } else {
+            dlog::INFO
+        };
+        dlog::ev(
+            logk::RESTART_SETTLED,
+            level | logk::F_KEEP,
+            [
+                self.outcome as u32,
+                self.reason | if cleared { 0 } else { NOT_CLEARED },
+                self.seq,
+                RUNTIME_VERSION,
+                self.rsr.map_or(u32::MAX, |r| r as u32),
+            ],
+        );
+    }
+
+    /// Put the clear on the card when the boot's own writes did not (`wrote`: one already did) and report. The boot's record `r` (mark already out) goes to the copy the card does not hold, once, only
+    /// on a card the runtime may write; a write that fails reports `NOT_CLEARED`.
+    pub(crate) unsafe fn finish<P: Platform>(
+        self,
+        p: &P,
+        r: Record,
+        copy: u32,
+        valid: bool,
+        wrote: bool,
+    ) {
+        let cleared = wrote || (card::writable() && update_with(p, r, copy, valid) == OK);
+        self.report(cleared);
+    }
 }
 
 #[cfg(test)]

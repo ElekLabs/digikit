@@ -212,8 +212,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     card::check_with(env.platform());
     // the settings record (the fx routes and send amounts): into RAM before the UI starts
     env.settings_load();
-    // the restart the record marks, settled; the mark goes out of `r`, and the counter write below keeps that (it touches neither the counter nor the level)
-    env.settle_restart(&mut r);
+    // the restart the record marks, settled; the mark goes out of `r`; the counter write below or the one `Settled::finish` makes puts that on the card, and only then is the outcome logged
+    let settled = env.settle_restart(&mut r);
     // the crash record and the RAM probe of the boot before
     env.keep_probe();
     if env.crash_at_boot() {
@@ -258,16 +258,28 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     );
     // a boot that the counter or crashes caused counts itself, and the one-shot flag is consumed, before any package code runs: a fault or a hang in the package's
     // entry then counts toward safe mode and core-only (`Level::counts_boot`); no core-only boot clears the counter, only a system.dksp write or RETRY
+    let mut flag_written = false;
     if level == Level::Safe(SafeReason::Flag)
         || (is_core_only(level) && r.flags & sel::FLAG_SAFE_ONCE != 0)
     {
         // honoured once, or overruled by core-only (which comes first): clear the flag, so that RETRY or a new package is not followed by a surprise safe boot
         // (the counter is left as it is: no core-only boot clears it)
         r.flags &= !sel::FLAG_SAFE_ONCE;
-        update_with(env.platform(), r, copy, valid);
+        flag_written = update_with(env.platform(), r, copy, valid) == OK;
     }
     let mut counted =
         crate::safe_mode::count_boot_with(env.platform(), level, r, copy, valid, card::writable());
+    if let Some(s) = settled {
+        // the writes above carry the cleared mark (`r`); a boot that made none writes it itself, and the outcome is logged after
+        let counted_write = card::writable() && level.counts_boot();
+        s.finish(
+            env.platform(),
+            r,
+            copy,
+            valid,
+            flag_written || counted_write,
+        );
+    }
     // the package gets the resident table and gives its hooks (declare-check-commit of its services); a core-only boot runs none of its code. The host directory is empty and
     // not ready until the core has filled its own entries (the block the package is placed in, before the package starts) and the package has filled its own at its entry; the
     // core marks it ready last, so a tool that reads it during the start sees no package, never a half-filled table.

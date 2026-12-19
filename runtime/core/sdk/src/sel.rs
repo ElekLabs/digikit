@@ -62,7 +62,7 @@ pub const fn map_at(i: usize) -> usize {
 }
 
 /// The record a new selection writes over `cur`: the sequence number goes up, the boot counter, the stable period and the sticky type map are
-/// kept (the map survives a new selection), the flags keep only `FLAG_SAFE_ONCE`.
+/// kept (the map survives a new selection), the flags keep `FLAG_SAFE_ONCE` as asked and the restart mark as `cur` holds it (only the settle and the withdraw change the mark).
 pub fn next_record(
     cur: &Record,
     flags: u32,
@@ -74,7 +74,7 @@ pub fn next_record(
     r.boot_counter = cur.boot_counter;
     r.stable_blocks = cur.stable_blocks;
     r.map = cur.map;
-    r.flags = flags & FLAG_SAFE_ONCE;
+    r.flags = (flags & FLAG_SAFE_ONCE) | (cur.flags & FLAG_RESTART_MASK);
     r.count = count;
     let mut k = 0;
     while k < count as usize && k < SEL_V1_PATHS {

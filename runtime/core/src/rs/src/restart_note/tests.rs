@@ -146,13 +146,34 @@ fn a_restart_refused_after_the_note_leaves_the_flags_as_they_were() {
 }
 
 #[test]
-fn a_card_with_no_record_or_no_write_leaves_nothing_to_mark() {
+fn a_fresh_card_gets_its_record_with_the_mark_and_a_card_that_may_not_be_written_gets_nothing() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let f = FakePlatform::new(profiles::ALL[0]);
         new_boot();
+        card::check_with(&f);
         assert_eq!(leave_with(&f, REASON_API), OK);
-        assert!(f.writes.borrow().is_empty(), "no record: no write");
+        assert_eq!(
+            writes(&f),
+            1,
+            "the record is created, as the counter's write creates it"
+        );
+        let r = held(&f);
+        assert_eq!(
+            (r.restart_reason(), r.seq, r.boot_counter),
+            (REASON_API, 1, 0)
+        );
+        // and the boot after it settles it
+        let ev = boot_after_restart(&f, Some(0x20));
+        assert_eq!(ev.len(), 1);
+        assert_eq!((ev[0].1[0], ev[0].1[1]), (1, REASON_API));
+        assert_eq!(held(&f).restart_reason(), 0);
+        // a card the runtime may not write
+        let g = FakePlatform::new(profiles::ALL[0]);
+        g.put(L.first + 100, [0x55; 512]);
+        new_boot();
+        assert_eq!(leave_with(&g, REASON_API), OK);
+        assert!(g.writes.borrow().is_empty(), "no write on a foreign card");
     }
 }
 
@@ -241,5 +262,100 @@ fn a_cold_start_with_no_mark_logs_nothing_and_a_boot_writes_once() {
         let n = writes(&f);
         assert!(boot_after_restart(&f, Some(0x08)).is_empty());
         assert_eq!(writes(&f) - n, 1, "the counter write, nothing more");
+    }
+}
+
+/// A card that holds a marked record, then a boot with `setup` applied before it; the events it logged.
+unsafe fn marked_boot(
+    setup: impl Fn(&FakePlatform),
+    rsr: u8,
+) -> (FakePlatform, usize, Vec<(u16, [u32; 5])>) {
+    let f = booted_card();
+    new_boot();
+    assert_eq!(leave_with(&f, REASON_HOST), OK);
+    setup(&f);
+    let n = writes(&f);
+    let ev = boot_after_restart(&f, Some(rsr));
+    let w = writes(&f) - n;
+    (f, w, ev)
+}
+
+#[test]
+fn a_key_safe_boot_clears_the_mark_with_one_write_of_its_own_and_logs_after() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let (f, w, ev) = marked_boot(|f| f.key_held.set(true), 0x20);
+        assert_eq!(w, 1, "no counter write: the clear is the one write");
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].1[1], REASON_HOST, "cleared: no NOT_CLEARED bit");
+        let r = held(&f);
+        assert_eq!(r.restart_reason(), 0);
+        assert!(
+            boot_after_restart(&f, Some(0x08)).is_empty(),
+            "never again a false NeverCameBack"
+        );
+    }
+}
+
+#[test]
+fn a_one_shot_safe_boot_clears_the_mark_in_the_write_that_consumes_the_flag() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = booted_card();
+        new_boot();
+        let mut r = held(&f);
+        r.flags |= dkrt_sdk::sel::FLAG_SAFE_ONCE;
+        assert_eq!(update_with(&f, r, 0, true), OK);
+        new_boot();
+        assert_eq!(leave_with(&f, REASON_HOST), OK);
+        let n = writes(&f);
+        let ev = boot_after_restart(&f, Some(0x20));
+        assert_eq!(ev.len(), 1);
+        assert_eq!(writes(&f) - n, 1, "the flag's write carries the clear");
+        assert_eq!(held(&f).restart_reason(), 0);
+    }
+}
+
+#[test]
+fn a_clear_the_card_refuses_logs_the_outcome_once_as_not_cleared_and_leaves_the_mark() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let (f, w, ev) = marked_boot(
+            |f| {
+                f.key_held.set(true);
+                f.bad_write.borrow_mut().extend([L.sel_a(), L.sel_b()]);
+            },
+            0x08,
+        );
+        assert_eq!(w, 1, "one attempt, no retry");
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].1[0], 2, "never came back");
+        assert_eq!(ev[0].1[1], REASON_HOST | NOT_CLEARED);
+        assert_eq!(
+            held(&f).restart_reason(),
+            REASON_HOST,
+            "the mark stays for a boot that can clear it"
+        );
+    }
+}
+
+#[test]
+fn a_boot_that_does_not_reach_its_clear_logs_nothing() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = booted_card();
+        new_boot();
+        assert_eq!(leave_with(&f, REASON_HOST), OK);
+        new_boot();
+        let (_, before) = crate::dlog::range();
+        let mut r = held(&f);
+        new_boot();
+        let s = settle(&f, &mut r);
+        assert!(s.is_some());
+        assert!(
+            settled_since(before).is_empty(),
+            "settle alone logs nothing: the report follows the write"
+        );
+        assert_eq!(held(&f).restart_reason(), REASON_HOST);
     }
 }
