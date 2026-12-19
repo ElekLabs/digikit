@@ -1177,6 +1177,48 @@ skip_blocks = 600
 channel = "left"
 
 [[case]]
+name = "LOOPER switched on holding records its loop first"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [21.25, 0.75, 1.0]
+blocks = 900
+
+[[case.check]]
+kind = "tone"
+freq = 1000.0
+amp = 0.48
+tol = 0.03
+skip_blocks = 600
+channel = "left"
+
+[[case]]
+name = "PITCH LOOPER switched on holding records its loop first"
+observe = "scratch"
+
+[case.input]
+kind = "sine"
+freq = 1000.0
+amp = 0.5
+
+[[case.step]]
+params_f32 = [22.25, 0.75, 1.0]
+blocks = 900
+
+[[case.check]]
+kind = "tone"
+freq = 2000.0
+amp = 0.46
+tol = 0.04
+skip_blocks = 600
+channel = "left"
+
+[[case]]
 name = "VINYL BREAK at 0.5 falls to half the speed"
 observe = "scratch"
 

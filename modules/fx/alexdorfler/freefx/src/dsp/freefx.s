@@ -1449,6 +1449,15 @@ _ffx_t_step:                              // the sixteenths of the last beat in 
     DM(S_F, I5) = R0;
     R7 = 3;
 _ffx_t_go:
+    R0 = 1;
+    COMP(R7, R0);
+    IF NE JUMP _ffx_t_full;
+    R0 = DM(S_COUNT, I5);                 // a loop the tape does not hold yet: record on, dry meanwhile
+    F0 = FLOAT R0;
+    R1 = 0;
+    COMP(F0, F10);
+    IF LT R7 = R1;
+_ffx_t_full:
     R0 = DM(S_G, I5);                     // the head's last job: a new one starts at the input
     DM(S_G, I5) = R7;
     COMP(R0, R7);

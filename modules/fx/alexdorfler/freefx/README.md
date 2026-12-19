@@ -65,7 +65,8 @@ is 2.7 s, and a longer note plays at half its length. The grain shifter follows 
 
 The ranges follow the printed manual of the original; the curves in between are our own choice. Nothing was measured on an original.
 
-The loopers and the vinyl break remember 0.68 s at half the sampling rate; a loop that is longer plays at half its length. The filter models follow the
+The loopers and the vinyl break remember 0.68 s at half the sampling rate; a loop that is longer plays at half its length. A looper that is switched on while it holds
+records one loop first and passes the input meanwhile. The filter models follow the
 type of circuit (slope, drive, reach of the resonance); they are not measured copies. The original's four sequencer effects (Seq Reverse, Seq Doubler,
 Odd Stepper, Even Stepper) are missing: an effect module has no access to the sequencer.
 
