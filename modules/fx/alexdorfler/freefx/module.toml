@@ -29,7 +29,7 @@ id = "freefx"
 "core.arena" = 436
 "fx.param_rows" = 4
 "fx.send_rows" = 1
-"fx.cost" = 18166
+"fx.cost" = 6252
 
 [uses.dn2]
 "machines.param_rows" = 0

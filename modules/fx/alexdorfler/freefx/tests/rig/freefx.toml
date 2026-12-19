@@ -1,5 +1,5 @@
 # alexdorfler/freefx on the FX rig. params_f32 = [TYPE, EDIT1, EDIT2]; TYPE n.25 is type n (src/freefx.h), the edits are 0 .. 1.
-# The first block of a case is dry (the type changes from none). Tone amplitudes are read after the smoothing and the filters settled.
+# The first four blocks of a case are dry (the type changes from none and the delay lines are cleared). Tone amplitudes are read after the smoothing and the filters settled.
 
 [[case]]
 name = "SHORT DELAY with EDIT2 0 is dry"
@@ -32,25 +32,25 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [2.25, 0.0, 1.0]
-blocks = 20
+blocks = 23
 
 [[case.check]]
 kind = "peak"
-blocks = [2, 3]
+blocks = [5, 6]
 min = 0.49
 max = 0.51
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [3, 4]
+blocks = [6, 7]
 min = 0.34
 max = 0.36
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [5, 6]
+blocks = [8, 9]
 min = 0.24
 max = 0.25
 channel = "right"
@@ -636,18 +636,18 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [0.25, 0.8, 1.0]
-blocks = 190
+blocks = 193
 
 [[case.check]]
 kind = "peak"
-blocks = [60, 190]
+blocks = [63, 193]
 min = 0.005
 max = 0.5
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [60, 190]
+blocks = [63, 193]
 min = 0.005
 max = 0.5
 channel = "right"
@@ -662,18 +662,18 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [0.25, 0.0, 1.0]
-blocks = 198
+blocks = 201
 
 [[case.check]]
 kind = "peak"
-blocks = [48, 90]
+blocks = [51, 93]
 min = 0.001
 max = 0.5
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [170, 198]
+blocks = [173, 201]
 min = 0.0
 max = 0.0045
 channel = "left"
@@ -835,32 +835,32 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [1.25, 0.2047244094488189, 1.0]
-blocks = 400
+blocks = 403
 
 [[case.check]]
 kind = "peak"
-blocks = [10, 188]
+blocks = [13, 191]
 min = 0
 max = 0
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [188, 192]
+blocks = [191, 195]
 min = 0.17
 max = 0.36
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [10, 375]
+blocks = [13, 378]
 min = 0
 max = 0
 channel = "right"
 
 [[case.check]]
 kind = "peak"
-blocks = [376, 380]
+blocks = [379, 383]
 min = 0.08
 max = 0.25
 channel = "right"
@@ -875,18 +875,18 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [1.25, 0.5826771653543307, 1.0]
-blocks = 800
+blocks = 803
 
 [[case.check]]
 kind = "peak"
-blocks = [10, 750]
+blocks = [13, 753]
 min = 0
 max = 0
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [750, 755]
+blocks = [753, 758]
 min = 0.08
 max = 0.3
 channel = "left"
@@ -941,18 +941,18 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [3.25, 0.2047244094488189, 1.0]
-blocks = 230
+blocks = 233
 
 [[case.check]]
 kind = "peak"
-blocks = [183, 197]
+blocks = [186, 200]
 min = 0.05
 max = 0.2
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [183, 197]
+blocks = [186, 200]
 min = 0.05
 max = 0.2
 channel = "right"
@@ -987,18 +987,18 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [4.25, 0.8976377952755905, 1.0]
-blocks = 80
+blocks = 83
 
 [[case.check]]
 kind = "peak"
-blocks = [13, 15]
+blocks = [16, 18]
 min = 0.15
 max = 0.26
 channel = "left"
 
 [[case.check]]
 kind = "peak"
-blocks = [25, 27]
+blocks = [28, 30]
 min = 0.15
 max = 0.26
 channel = "right"
@@ -1059,17 +1059,17 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [20.25, 0.5, 1.0]
-blocks = 120
+blocks = 123
 
 [[case.check]]
 kind = "peak"
-blocks = [2, 3]
+blocks = [5, 6]
 channel = "left"
 max = 0.001
 
 [[case.check]]
 kind = "peak"
-blocks = [66, 120]
+blocks = [69, 123]
 channel = "left"
 min = 0.005
 
@@ -1083,17 +1083,17 @@ file = "ref/impulse-left.f32"
 
 [[case.step]]
 params_f32 = [19.25, 0.0, 1.0]
-blocks = 198
+blocks = 201
 
 [[case.check]]
 kind = "peak"
-blocks = [66, 100]
+blocks = [69, 103]
 channel = "left"
 min = 0.005
 
 [[case.check]]
 kind = "peak"
-blocks = [170, 198]
+blocks = [173, 201]
 channel = "left"
 max = 0.004
 
@@ -1281,23 +1281,23 @@ amp = 0.5
 
 [[case.step]]
 params_f32 = [24.25, 0.2, 1.0]
-blocks = 370
+blocks = 373
 
 [[case.check]]
 kind = "peak"
-blocks = [5, 90]
+blocks = [8, 93]
 channel = "left"
 min = 0.49
 
 [[case.check]]
 kind = "peak"
-blocks = [100, 185]
+blocks = [103, 188]
 channel = "left"
 max = 0.02
 
 [[case.check]]
 kind = "peak"
-blocks = [192, 280]
+blocks = [195, 283]
 channel = "left"
 min = 0.49
 

@@ -1,5 +1,5 @@
 // alexdorfler/freefx: the effect processor of a classic groovebox, one effect of the FX contract (<dk/gen/fx.h>) with 48 types.
-// Knobs: TYPE (p0, 0 .. 47.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h. A change of TYPE clears the state and the delay lines and plays that block dry. EDIT1 and EDIT2 are smoothed
+// Knobs: TYPE (p0, 0 .. 47.9: the type is its integer part), EDIT1 (p1) and EDIT2 (p2), 0 .. 1. The type numbers are in src/freefx.h. A change of TYPE clears the state and the delay lines and plays four blocks dry. EDIT1 and EDIT2 are smoothed
 // once per block (a quarter of the way).
 // Blocks are planar: 32 left, then 32 right. Every type reads left at (0, I0) and right at (32, I0) and writes the same places of I1; _ffx_done
 // limits the output to +-7.9 (the level bound of the contract is 8).
@@ -56,10 +56,10 @@
 #define S_LP_L 35
 #define S_LP_R 36
 #define S_DRY 37
+#define S_CLEAR 63
 #define S_WORDS 64
-#define S_RING_L_B 256
-#define S_RING_R_B 33024
-#define RING_WORDS 8192
+#define RING_SIDE_B 32768
+#define RING_PART_WORDS 4096
 #define RING_MASK 8191
 
 .SECTION/PM seg_pmco;
@@ -171,6 +171,9 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     R0 = DM(S_TYPE, I5);
     COMP(R0, R5);
     IF NE JUMP _ffx_change;
+    R7 = DM(S_CLEAR, I5);
+    R7 = PASS R7;
+    IF NE JUMP _ffx_clear_part;
     R1 = 0x3e800000;                          // smooth the knobs
     R0 = DM(S_E1, I5);
     F2 = F8 - F0;
@@ -232,20 +235,27 @@ _freefx_process:                          // R4 = state, R8 = dk_fx_in, R12 = th
     IF EQ JUMP _ffx_note;
     JUMP _ffx_grain;
 
-// Another type: clear the state, and the delay lines unless the adapter just did.
+// Another type: clear the state, and the delay lines in four blocks of 4096 words, dry meanwhile. The lines are not part of the state, which the
+// adapter clears in one block: with them, that block would be the effect's highest load by far.
 _ffx_change:
     R2 = 0;
-    R0 = PASS R0;
+    R7 = 4;                               // the parts to clear
     I4 = I5;
     LCNTR = S_WORDS, DO _ffx_clear UNTIL LCE;
         NOP;
         NOP;
 _ffx_clear: DM(I4, M6) = R2;
-    IF EQ JUMP _ffx_fresh;
-    LCNTR = RING_WORDS, DO _ffx_clear_ring UNTIL LCE;
+_ffx_clear_part:
+    R0 = 1;
+    R7 = R7 - R0;
+    DM(S_CLEAR, I5) = R7;
+    R7 = LSHIFT R7 BY 14;                 // 4096 words
+    R0 = _ffx_rings;
+    R0 = R0 + R7;
+    I4 = R0;
+    R2 = 0;
+    LCNTR = RING_PART_WORDS, DO _ffx_clear_ring UNTIL LCE;
 _ffx_clear_ring: DM(I4, M6) = R2;
-    LCNTR = RING_WORDS, DO _ffx_clear_ring2 UNTIL LCE;
-_ffx_clear_ring2: DM(I4, M6) = R2;
 _ffx_fresh:
     DM(S_TYPE, I5) = R5;
     DM(S_E1, I5) = R8;
@@ -312,11 +322,9 @@ _ffx_delay:
     R11 = R1;
     R15 = DM(S_W, I5);
     R14 = RING_MASK;
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
-    R1 = S_RING_R_B;
-    R13 = R0 + R1;
+    R12 = _ffx_rings;
+    R1 = RING_SIDE_B;
+    R13 = R12 + R1;
     LCNTR = DK_BLOCK, DO _ffx_delay_end UNTIL LCE;
         R0 = DM(S_C, I5);
         F10 = F10 + F0;
@@ -750,9 +758,7 @@ _ffx_rv_go:
     FFX_RV_GAIN(0x45261000, 21);
     FFX_RV_GAIN(0x45483000, 22);
     FFX_RV_GAIN(0x455f3000, 23);
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
+    R12 = _ffx_rings;
     R14 = 16383;
     R15 = DM(S_W, I5);
     R13 = 0x3f19999a;
@@ -925,9 +931,7 @@ _ffx_pitch:
     R11 = DM(S_PHASE, I5);
     R15 = DM(S_W, I5);
     R14 = RING_MASK;
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
+    R12 = _ffx_rings;
     LCNTR = DK_BLOCK, DO _ffx_pitch_end UNTIL LCE;
         R5 = DM(0, I0);
         R0 = DM(32, I0);
@@ -1082,9 +1086,7 @@ _ffx_note_still:
     F9 = F9 * F1;                         // wet and feedback
     R15 = DM(S_W, I5);
     R14 = 16383;
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
+    R12 = _ffx_rings;
     LCNTR = DK_BLOCK, DO _ffx_note_end UNTIL LCE;
         R5 = DM(0, I0);
         R6 = DM(32, I0);
@@ -1236,9 +1238,7 @@ _ffx_grain:
     R13 = DM(S_B, I5);                    // the place in the slice
     R7 = DM(S_C, I5);                     // the running slice and quarter (0: start now)
     R15 = DM(S_D, I5);
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
+    R12 = _ffx_rings;
     R14 = 0x3f800000;
     LCNTR = DK_BLOCK, DO _ffx_grain_end UNTIL LCE;
         R0 = 0;
@@ -1458,9 +1458,7 @@ _ffx_t_go:
 _ffx_t_kept:
     R15 = DM(S_W, I5);
     R14 = 16383;
-    R0 = I5;
-    R1 = S_RING_L_B;
-    R12 = R0 + R1;
+    R12 = _ffx_rings;
     R8 = DM(S_D, I5);                     // the place in the loop, the lag or the place in the step
     LCNTR = DK_BLOCK, DO _ffx_tape_end UNTIL LCE;
         R5 = DM(0, I0);
@@ -2122,6 +2120,9 @@ _ffx_lfo:
 .VAR _freefx_desc = DK_FX_MAGIC;
 .VAR _freefx_desc1 = DK_FX_V1;
 .VAR _freefx_desc2 = FREEFX_KNOBS;
-.VAR _freefx_desc3 = 65792;
+.VAR _freefx_desc3 = 256;
 .VAR _freefx_desc4 = 2;
 .VAR _freefx_desc5 = 0;
+
+// The delay lines, left and right: cleared by the effect itself.
+.PKBSS _ffx_rings, 65536;
