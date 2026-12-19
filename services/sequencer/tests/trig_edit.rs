@@ -12,7 +12,9 @@ mod stubs;
 #[allow(clippy::missing_safety_doc)]
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{builder, device_tracks, passes, pattern, transport, Owner, DK_SVC_OWNER};
+pub use file::{
+    builder, device_tracks, passes, pattern, steps, transport, view_page, Owner, DK_SVC_OWNER,
+};
 
 type Device = device_tracks::DeviceTracks;
 
