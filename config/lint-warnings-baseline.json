@@ -539,7 +539,6 @@
   "runtime/core/tests/relay/relay-chain.device.test.ts: vitest/no-conditional-expect": 1,
   "runtime/core/tests/reload/reload-fx.device.test.ts: typescript/no-unnecessary-condition": 2,
   "runtime/core/tests/reload/reload-fx.device.test.ts: typescript/no-unsafe-return": 1,
-  "runtime/core/tests/reload/reload.device.test.ts: typescript/no-unnecessary-condition": 2,
   "runtime/core/tests/storage/card-guard.device.test.ts: typescript/no-unsafe-assignment": 1,
   "runtime/core/tests/storage/card-guard.device.test.ts: typescript/no-unsafe-member-access": 1,
   "runtime/core/tests/storage/card-images.device.test.ts: eslint/no-shadow": 1,
