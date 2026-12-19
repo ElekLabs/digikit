@@ -72,6 +72,18 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     });
   }
 
+  /** The setters' probes read the return address and the three arguments (track object, step, on or mute) at the entry. */
+  const setterProbes = () => [{ pc: at(SET_TRIG), label: 'set', stack: 4 }, { pc: at(MUTE_TRIG), label: 'mute', stack: 4 }];
+  /**
+   * The calls the service made, each as `step:on`. A call is its arguments, not the hits of the probe: a task switch at the entry of a setter makes the guest run that instruction again on the way back, so the probe counts one call twice
+   * (seen on the Syntakt: the first hit has no hit on the next instruction, 70k instructions pass, the second hit has the same stack and arguments). The service calls once per step (host test of the edit); the same step is never called twice with the same value.
+   */
+  async function setterCalls(rt: TestRuntime): Promise<Record<'set' | 'mute', string[]>> {
+    const { hits } = await readTrace(rt.session, { allowTruncated: true });
+    const of = (label: string) => [...new Set(hits.filter((x) => x.label === label).map((x) => `${x.stack[2]}:${x.stack[3]}`))];
+    return { set: of('set'), mute: of('mute') };
+  }
+
   const byteAt = async (rt: TestRuntime, addr: number): Promise<number> => ((await word(rt.session, addr - (addr % 4))) >>> ((3 - (addr % 4)) * 8)) & 0xff;
   /** The flag words of steps 0 to 63 of `track` in the pattern the tick reads (the first 128 bytes of its record). */
   async function flags(rt: TestRuntime, track: number, pattern?: number, steps = 64): Promise<number[]> {
@@ -110,7 +122,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     console.info('trig-edit stage: track found');
     const hand = await flags(rt, track);
 
-    await armTrace(rt.session, { taskPtr: 0, keep: 400, probes: [{ pc: at(SET_TRIG), label: 'set' }, { pc: at(MUTE_TRIG), label: 'mute' }] });
+    await armTrace(rt.session, { taskPtr: 0, keep: 400, probes: setterProbes() });
     await rt.session.expectNoFault('after arming the probes');
     console.info('trig-edit stage: probes armed');
     const edit = { set: [8], clear: [0], mute: [4] };
@@ -141,8 +153,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     expect(after[8]! & 0x380, 'a new trig takes the track defaults, as a panel trig does').toBe(hand[0]! & 0x380);
     expect(muted(after[4]!), 'step 4 is muted').toBe(true);
     expect(trig(after[0]!), 'step 0 has no trig').toBe(false);
-    const counts = (await readTrace(rt.session, { allowTruncated: true })).counts;
-    expect(counts, 'a set and a clear through the trig setter, a mute through the mute setter').toEqual({ set: 2, mute: 1 });
+    expect(await setterCalls(rt), 'a set and a clear through the trig setter, a mute through the mute setter').toEqual({ set: ['0:0', '8:1'], mute: ['4:1'] });
     console.info(`trig-edit first ${JSON.stringify(first)}`);
     record(h.artifacts, 'sequencer-trig-edit', { device: h.device, track, ticks: first.ticks, hz: first.hz, flags: { hand: [hand[0], hand[4]], after: [after[0], after[4], after[8]] } });
 
@@ -156,9 +167,9 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
 
     // the same edit again: no change, and no setter is called
-    await armTrace(rt.session, { taskPtr: 0, keep: 400, probes: [{ pc: at(SET_TRIG), label: 'set' }, { pc: at(MUTE_TRIG), label: 'mute' }] });
+    await armTrace(rt.session, { taskPtr: 0, keep: 400, probes: setterProbes() });
     expect((await serve(rt, 'e', track, edit)).edit).toBe(0);
-    expect((await readTrace(rt.session, { allowTruncated: true })).counts, 'no setter call for steps that do not change').toEqual({ set: 0, mute: 0 });
+    expect(await setterCalls(rt), 'no setter call for steps that do not change').toEqual({ set: [], mute: [] });
     expect(await flags(rt, track), 'nothing changed').toEqual(after);
 
     // a project saved and loaded keeps the edit: the saved form follows the setters' mirror update. The live data is wrecked between the save and the load.
