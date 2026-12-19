@@ -96,10 +96,10 @@ message JobNoExecutor {
   uint32 executor = 1;
 }
 
-// The boot settled the note a software restart leaves in the settings record (`dk/restart`, written before every `dkrt_restart`; docs/design/digikit-store.md "The restart note"). `outcome`: 1 the restart came back
+// The boot settled the mark a software restart leaves in the selection record's flags (written before every `dkrt_restart`; docs/design/digikit-store.md "The restart note"). `outcome`: 1 the restart came back
 // (info level: this boot began with a software reset), 2 the restart never came back (warn level: this boot began with a power-on reset, so the reset did not complete), 3 unknown (info level: the reset status register
-// was not readable or did not tell the two apart). `reason`: what asked for the restart (1 `dkrt_restart` called by a module or the menu, 2 the host's RESTART command, 3 the mailbox). `seq`: the selection record's seq at the boot that wrote the
-// note. `version`: the runtime version of that boot. `rsr`: the reset status register as this boot read it (0xffffffff when it could not be read). Both levels are kept (`f_keep`).
+// was not readable or did not tell the two apart). `reason`: what asked for the restart (1 `dkrt_restart` called by a module or the menu, 2 the host's RESTART command, 3 the mailbox). `seq`: the seq of the marked record (the one the restart wrote).
+// `version`: the runtime version of the boot that settles it. `rsr`: the reset status register as this boot read it (0xffffffff when it could not be read). Both levels are kept (`f_keep`).
 message RestartSettled {
   option (dk.log_id) = 79;
   uint32 outcome = 1;

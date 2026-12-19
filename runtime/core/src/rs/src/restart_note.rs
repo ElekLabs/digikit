@@ -1,21 +1,21 @@
-//! The restart note: what a software restart leaves in the settings record before the reset, and how the next boot settles it.
+//! The restart note: what a software restart leaves in the boot selection record before the reset, and how the next boot settles it.
 //!
 //! A restart that never came back (a frozen picture, then a black screen: the 2026-12 Syntakt report) leaves nothing a later boot can read: the log and the crash record live in RAM.
-//! So the core writes the settings key `dk/restart` before every `dkrt_restart` (`restart::run`; the settings record is the store that already holds `dk/fault`, so there is no second record
-//! format, and a runtime that does not know the key keeps it like any other entry), and the next boot settles it (`settle`): it reads the chip's reset status register and tells apart
-//! "the reset worked" (this boot began with a software reset) from "it did not" (this boot began with a power-on reset: the restart never came back). The settle removes the key. It touches
-//! neither the boot counter nor safe mode. A register that cannot tell the two apart is logged as unknown, never guessed.
+//! So the restart puts the reason into the selection record's flags (`sel::FLAG_RESTART_MASK`, bits 4 and 5) with the one record write `leave` makes (`restart::run`), and the next boot
+//! settles it (`settle`): it reads the chip's reset status register and tells apart "the reset worked" (this boot began with a software reset) from "it did not" (this boot began with a
+//! power-on reset: the restart never came back). The settle clears the bits in the boot's copy of the record; the boot's own counter write (`safe_mode::count_boot_with`) puts that on the
+//! card, so a boot writes nothing extra. A boot that makes no such write (a key or one-shot safe boot, a card the runtime may not write) leaves the bits, and the next boot settles
+//! them again. The note touches neither the boot counter nor safe mode, and the settings record is not written for it. A register that cannot tell the two apart is logged as unknown,
+//! never guessed.
 //!
 //! The crash handler's resets are not noted: `fault::store_fault` already writes the fault record (`dk/fault`) before it resets, and the next boot reads it.
 
-use crate::{dlog, settings};
+use crate::platform::PLATFORM;
+use crate::selection::{current_with, update_with, Choice};
+use crate::{card, dlog};
+use dkrt_abi::platform::Platform;
+use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
-
-/// The settings key of the note.
-pub(crate) const KEY: &[u8] = b"dk/restart";
-const MAGIC: u32 = 0x5253_5431; // "RST1"
-/// The note's size: magic, reason, seq and version, big-endian words.
-pub(crate) const BYTES: usize = 16;
 
 /// What asked for the restart (the `reason` argument of `RESTART_SETTLED`).
 pub(crate) const REASON_API: u32 = 1; // `dkrt_restart` called by a module or the menu
@@ -31,41 +31,6 @@ const RSR_POR: u8 = 0x08;
 pub(crate) trait ResetStatus {
     /// `RCM.RSR` as this boot finds it; `None` when it cannot be read.
     fn reset_status(&self) -> Option<u8>;
-}
-
-/// What a restart left: who asked, the selection record's seq at that boot and the runtime version of that boot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Note {
-    pub reason: u32,
-    pub seq: u32,
-    pub version: u32,
-}
-
-impl Note {
-    pub(crate) fn encode(&self) -> [u8; BYTES] {
-        let mut b = [0u8; BYTES];
-        b[0..4].copy_from_slice(&MAGIC.to_be_bytes());
-        b[4..8].copy_from_slice(&self.reason.to_be_bytes());
-        b[8..12].copy_from_slice(&self.seq.to_be_bytes());
-        b[12..16].copy_from_slice(&self.version.to_be_bytes());
-        b
-    }
-
-    /// The note in `b`; `None` for a value of another size or magic.
-    pub(crate) fn decode(b: &[u8]) -> Option<Note> {
-        if b.len() != BYTES {
-            return None;
-        }
-        let w = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
-        if w(0) != MAGIC {
-            return None;
-        }
-        Some(Note {
-            reason: w(4),
-            seq: w(8),
-            version: w(12),
-        })
-    }
 }
 
 /// How a noted restart ended (the `outcome` argument of `RESTART_SETTLED`).
@@ -88,34 +53,47 @@ pub(crate) fn decide(rsr: Option<u8>) -> Outcome {
     }
 }
 
-/// Leave the note for a restart `reason` asks for: into the RAM record, which the restart then writes (`restart::run`). The result of `settings::put` (the restart goes on whatever it is).
-pub(crate) unsafe fn leave(reason: u32) -> i32 {
-    let note = Note {
-        reason,
-        seq: crate::boot::info().seq,
-        version: RUNTIME_VERSION,
-    };
-    settings::put(KEY, &note.encode())
+/// Mark the restart `reason` asks for in the selection record the card holds now: one record write (the copy that is not current, `seq + 1`). Nothing is written when there is no valid
+/// record (a boot writes one) or the runtime may not write the card; the restart goes on either way. Returns the write's status.
+pub(crate) unsafe fn leave_with<P: Platform>(p: &P, reason: u32) -> i32 {
+    mark_with(p, reason)
 }
 
-/// Take the note back out of the RAM record: a restart that was refused after `leave` (idempotent: no note, no change).
-pub(crate) unsafe fn withdraw() -> i32 {
-    settings::remove(KEY)
+/// Take the mark back out of the record on the card: a restart that was refused after `leave_with`. Idempotent: no mark, no write.
+pub(crate) unsafe fn withdraw_with<P: Platform>(p: &P) -> i32 {
+    mark_with(p, 0)
 }
 
-/// The boot's step after the settings are loaded: settle a note a restart left. Logs `RESTART_SETTLED` (warn when the restart never came back, info otherwise) and removes the key. A boot
-/// that finds no note (a cold start, an older runtime's restart) logs nothing. A note that does not decode is removed with no event.
-pub(crate) unsafe fn settle<P: ResetStatus>(p: &P) {
-    let mut v = [0u8; BYTES + 1];
-    let n = settings::get(KEY, &mut v);
-    if n < 0 {
-        return; // no note (or the store is off, or the value is longer than a note: the key stays for whoever wrote it)
+unsafe fn mark_with<P: Platform>(p: &P, reason: u32) -> i32 {
+    match current_with(p) {
+        Choice::Use { record, copy, .. }
+            if record.restart_reason() != reason && card::writable() =>
+        {
+            update_with(p, record.with_restart(reason), copy, true)
+        }
+        _ => OK,
     }
-    let found = Note::decode(&v[..n as usize]);
-    // removed and written now: a boot that dies before the settings' 2 s delay would settle the same note again
-    settings::remove(KEY);
-    settings::flush_if_dirty();
-    let Some(note) = found else { return };
+}
+
+/// `leave_with` on the device.
+pub(crate) unsafe fn leave(reason: u32) -> i32 {
+    leave_with(&PLATFORM, reason)
+}
+
+/// `withdraw_with` on the device.
+pub(crate) unsafe fn withdraw() -> i32 {
+    withdraw_with(&PLATFORM)
+}
+
+/// The boot's step once it holds the record it started from: settle a restart the record marks. Logs `RESTART_SETTLED` (warn when the restart never came back, info otherwise) and clears
+/// the mark in `rec`, which the boot's counter write then keeps. A boot whose record has no mark logs nothing. `seq` of the event is the record's, the one the restart wrote; `version` is
+/// this boot's runtime version.
+pub(crate) unsafe fn settle<P: ResetStatus>(p: &P, rec: &mut Record) {
+    let reason = rec.restart_reason();
+    if reason == 0 {
+        return;
+    }
+    *rec = rec.with_restart(0);
     let rsr = p.reset_status();
     let outcome = decide(rsr);
     // a boot-start event of the same level scheme: warn (1) for a restart that did not come back, info otherwise; kept in the small ring for a test and a late debug module
@@ -129,9 +107,9 @@ pub(crate) unsafe fn settle<P: ResetStatus>(p: &P) {
         level | logk::F_KEEP,
         [
             outcome as u32,
-            note.reason,
-            note.seq,
-            note.version,
+            reason,
+            rec.seq,
+            RUNTIME_VERSION,
             rsr.map_or(u32::MAX, |r| r as u32),
         ],
     );

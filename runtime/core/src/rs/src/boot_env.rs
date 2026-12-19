@@ -24,8 +24,8 @@ pub(crate) trait BootEnv {
     fn platform(&self) -> &Self::P;
     /// The settings record into RAM.
     unsafe fn settings_load(&self);
-    /// Settle the note a software restart left (`restart_note::settle`): after the settings are loaded.
-    unsafe fn settle_restart(&self);
+    /// Settle the restart the boot's record marks (`restart_note::settle`), clearing the mark in `rec`.
+    unsafe fn settle_restart(&self, rec: &mut Record);
     /// The probe word of the keep area (RAM that survives a restart).
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
@@ -78,8 +78,8 @@ impl BootEnv for RealBootEnv {
     unsafe fn settings_load(&self) {
         crate::settings::load()
     }
-    unsafe fn settle_restart(&self) {
-        crate::restart_note::settle(&crate::platform::PLATFORM)
+    unsafe fn settle_restart(&self, rec: &mut Record) {
+        crate::restart_note::settle(&crate::platform::PLATFORM, rec)
     }
     unsafe fn keep_probe(&self) {
         fault::keep_probe()

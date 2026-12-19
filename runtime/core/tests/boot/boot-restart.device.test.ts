@@ -13,15 +13,13 @@ import { voiceRows } from '@digi/regression/runtime/voice-rows.ts';
 import { needPool } from '@digi/dk-session';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { RING_SYMBOLS, ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
-import { cardStore } from '@digi/regression/runtime/device-data.ts';
-import { settingsMailbox } from '@digi/regression/runtime/settings-mailbox.ts';
 
 /**
  * Select, restart, boot (the `restart` part of the Python boot proof `pk_dkrt_boot`). A card with an empty selection boots with no module.
  * The mailbox SELECT writes both record copies at seq 2. The mailbox restart (`dkrt_restart`) and the emulator's soft reset boot the same
  * card again: the module loads and claims its DSP voice rows. Selecting nothing and restarting frees the rows (full tier).
  *
- * The restart note (`dk/restart`, docs/design/digikit-store.md "The restart note"): the boot after the restart settles it as `RESTART_SETTLED` outcome 1 (the reset worked: RSR shows a software reset); a power-on
+ * The restart note (the reason in the selection record's flags, docs/design/digikit-store.md "The restart note"): the boot after the restart settles it as `RESTART_SETTLED` outcome 1 (the reset worked: RSR shows a software reset); a power-on
  * start that finds a note left open settles it as outcome 2 at warn level. The register values are the emulator's model (`machine::board::RSR_*`); only a device shows the chip's own.
  *
  * DSP 'link': the claimed rows are read from the ColdFire capacity ledger (`machines.voice_rows`), and a module's DSP part is acknowledged
@@ -39,7 +37,8 @@ const NEVER_CAME_BACK = 2;
 const RSR_SOFT = 0x20;
 const RSR_POWER_ON = 0x08;
 const REASON_MAILBOX = 3;
-const NOTE_MAGIC = 0x5253_5431;
+/** The restart's reason sits in bits 4 and 5 of the selection record's flags (`sel::FLAG_RESTART_SHIFT`). */
+const RESTART_SHIFT = 4;
 const L_WARN = 1;
 /** Failure bound, in emulated ms, of the wait for the new boot's first UI-loop pass (the wait ends when `ui_reached` is 1; the stable period of 300 DSP blocks is about 0.9 s). */
 const UI_WITHIN_MS = 10_000;
@@ -84,7 +83,7 @@ const cases = (h: CardRig) => {
 
         /** `dkrt_restart` (mailbox command), then the emulator's soft reset; returns when the new boot has read the record's sequence number and its stable period has ended (`stable`, set in the branch that clears the boot counter). */
         const restart = async (selected: number) => {
-          const seq = currentRecord(await h.records())?.seq;
+          const seq = (currentRecord(await h.records())?.seq ?? 0) + 1; // the restart's own record write comes before the reset
           await pokeWord(session, planSymbol(h.plan, 'DKRT_MAILBOX'), MAILBOX.RESTART);
           await h.waitReset();
           await pollUntil(
@@ -113,10 +112,10 @@ const cases = (h: CardRig) => {
         const settled = await ringEvents(session, h.plan, 'RESTART_SETTLED');
         expect(
           settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], rsr: e.args[4] })),
-          'the restart left a note and this boot settled it: it came back (a software reset), asked by the mailbox, from the record of the boot before (seq 1)',
-        ).toEqual([{ outcome: WORKED, reason: REASON_MAILBOX, seq: 1, rsr: RSR_SOFT }]);
+          'the restart marked the record and this boot settled it: it came back (a software reset), asked by the mailbox, from the record the restart wrote (seq 5)',
+        ).toEqual([{ outcome: WORKED, reason: REASON_MAILBOX, seq: 5, rsr: RSR_SOFT }]);
         expect((settled[0]!.flags >> 1) & 7, 'at info level').not.toBe(L_WARN);
-        expect(b1.seq, 'and starts from the record the selection write left').toBe(4);
+        expect(b1.seq, 'and starts from the record the restart wrote after the selection write').toBe(5);
         expect(b1.results, 'every module result is 0').toEqual(Array(mods.length).fill(0));
         // the ColdFire capacity ledger counts the claimed rows: the DSP registry is not read
         expect(await voiceRowsUsed(), 'its voice rows are claimed').toBe(VOICES[h.device]);
@@ -147,27 +146,19 @@ const cases = (h: CardRig) => {
     );
 
     test('a power-on start that finds an open note warns that the restart never came back', async () => {
+      // a restart that never came back leaves exactly this on the card: the selection record marked with the restart's reason, and no software reset after it
       const rt = await h.boot(await h.card({ modules: [], selection: [], stableBlocks: STABLE_BLOCKS }));
-      const { session } = rt;
       await h.ready();
-      expect(await ringEvents(session, h.plan, 'RESTART_SETTLED'), 'a cold start with no note logs nothing').toEqual([]);
-      // a restart that never came back leaves exactly this on the card: the note, written, and no software reset after it
-      const note = Buffer.alloc(16);
-      [NOTE_MAGIC, 3, 41, 0x0001_0203].forEach((w, i) => note.writeUInt32BE(w, 4 * i));
-      const mb = settingsMailbox(session, h.plan);
-      h.allowStoreWrites([cardStore(h.device).setA, cardStore(h.device).setB]); // the note goes to the settings copies on purpose
-      expect(await mb.put('dk/restart', note), 'the note is put').toBe(0);
-      expect(await mb.flush(), 'and written to the card').toBe(0);
-      const left = await h.after('open-note');
-      const rt2 = await h.boot(left);
+      expect(await ringEvents(rt.session, h.plan, 'RESTART_SETTLED'), 'a cold start with an unmarked record logs nothing').toEqual([]);
+      const rt2 = await h.boot(await h.card({ modules: [], selection: [], stableBlocks: STABLE_BLOCKS, flags: REASON_MAILBOX << RESTART_SHIFT, seq: 41, name: 'marked' }));
       await h.ready();
       const settled = await ringEvents(rt2.session, h.plan, 'RESTART_SETTLED');
       expect(
-        settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], version: e.args[3], rsr: e.args[4] })),
-        'the power-on boot reports the restart that never came back, with its reason, record seq and runtime version',
-      ).toEqual([{ outcome: NEVER_CAME_BACK, reason: 3, seq: 41, version: 0x0001_0203, rsr: RSR_POWER_ON }]);
+        settled.map((e) => ({ outcome: e.args[0], reason: e.args[1], seq: e.args[2], rsr: e.args[4] })),
+        'the power-on boot reports the restart that never came back, with its reason and the record seq',
+      ).toEqual([{ outcome: NEVER_CAME_BACK, reason: REASON_MAILBOX, seq: 41, rsr: RSR_POWER_ON }]);
       expect((settled[0]!.flags >> 1) & 7, 'at warn level').toBe(L_WARN);
-      expect(await settingsMailbox(rt2.session, h.plan).get('dk/restart'), 'and the note is settled').toEqual([-68, Buffer.alloc(0)]);
+      expect(currentRecord(await h.records())?.flags, 'and the boot cleared the mark in its counter write').toBe(0);
     });
 };
 

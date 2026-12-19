@@ -17,7 +17,7 @@ import { selRecords } from './card-record.ts';
 import type { CardRig, CardRigOptions } from './card-rig-api.ts';
 import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
-import { cardStore, uploadStore } from './device-data.ts';
+import { uploadStore } from './device-data.ts';
 import { refuseFreshBoot } from '@digi/test-support/dev/kept-test';
 import { rpc } from './guest-access.ts';
 import { SETTLE } from './panel-waits.ts';
@@ -79,8 +79,6 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   let closed = 0;
   let seq = 0;
   let cap: number | undefined;
-  /** Every restart writes the settings copies first (the restart note, `restart_note.rs`): the card safety check allows those two sectors, as for a test that writes them on purpose. */
-  const allowRestartNote = () => parts().watch?.allowStoreWrites([cardStore(device).setA, cardStore(device).setB]);
   let stepping: { dk: DkSession; transport: EmuUsbTransport } | undefined;
   const mode = new RigMode(async () => (await fixture.runtime.session.status()).mode);
   const symbols = [...(o.plain ? [] : ['DKRT_HOST_DIR']), ...(o.symbols ?? [])];
@@ -309,7 +307,6 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     },
     async restart(runtime, { coreOnly = false } = {}) {
       refuseFreshBoot('rig.restart');
-      allowRestartNote();
       const { session } = runtime;
       const before = Number((await session.status()).epoch);
       await rpc(session, 'run.mode', { mode: 'free' });
@@ -367,7 +364,6 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     },
     async waitReset(maxSteps = WAIT_RESET_STEPS) {
       refuseFreshBoot('rig.waitReset');
-      allowRestartNote();
       const { session } = fixture.runtime;
       const { client } = session;
       client.drainEvents();

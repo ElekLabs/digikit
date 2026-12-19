@@ -212,8 +212,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     card::check_with(env.platform());
     // the settings record (the fx routes and send amounts): into RAM before the UI starts
     env.settings_load();
-    // the note a software restart left, settled now that the settings are in RAM (it touches neither the counter nor the level)
-    env.settle_restart();
+    // the restart the record marks, settled; the mark goes out of `r`, and the counter write below keeps that (it touches neither the counter nor the level)
+    env.settle_restart(&mut r);
     // the crash record and the RAM probe of the boot before
     env.keep_probe();
     if env.crash_at_boot() {

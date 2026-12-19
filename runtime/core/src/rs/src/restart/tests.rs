@@ -1,4 +1,4 @@
-//! The order of the restart's steps over a recording `Steps` and the fake platform: the busy check first and last, the note before the settings write, the reset after everything.
+//! The order of the restart's steps over a recording `Steps` and the fake platform: the busy check first and last, the note after the saves and before the settle, the reset after everything.
 use super::*;
 use crate::fake_platform::FakePlatform;
 use dkrt_abi::profiles;
@@ -83,16 +83,16 @@ fn run_restart(busy: &[bool]) -> (Vec<&'static str>, Result<i32, ()>, bool) {
 }
 
 #[test]
-fn the_note_goes_before_the_settings_write_and_the_busy_check_stays_last_before_the_reset() {
+fn the_note_goes_after_the_saves_and_the_busy_check_stays_last_before_the_reset() {
     let (steps, r, reset) = run_restart(&[false]);
     assert_eq!(
         steps,
         [
             "busy?",
-            "note",
             "flush",
             "log",
             "save",
+            "note",
             "idle?",
             "busy?masked"
         ]

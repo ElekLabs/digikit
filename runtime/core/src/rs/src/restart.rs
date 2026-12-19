@@ -1,10 +1,11 @@
 //! The software restart (`dkrt_restart`): the order of its steps, over the effects a host test replaces.
 //!
-//! Order: the card-busy check first (a busy card refuses before anything is written), then the restart note (`restart_note::leave`, into the RAM settings record), the settings write (the
-//! note and any pending change go to the card in the one write that `settings::flush_if_dirty` makes), the log event, the working state, then interrupts masked and the busy check again
-//! (no other task can start a transfer now), and last the reset. Between the working state and the mask the card settles (`settle_card`): the note, the settings and the working state are card writes right
+//! Order: the card-busy check first (a busy card refuses before anything is written), then the settings write (only a change the card does not hold yet; `settings::flush_if_dirty`), the log
+//! event, the working state, the restart note (`restart_note::leave`: the one write of the selection record, with the reason in its flags), then interrupts masked and the busy check
+//! again (no other task can start a transfer now), and last the reset. After the note the card settles (`settle_card`): the settings, the working state and the note are card writes right
 //! before `RCR`, and a restart right after card writes froze a Syntakt once (cause open). Stock waits a fixed 3 s after an OS upgrade; here the wait is bounded and short, with tasks running (so the
-//! card's own transfers finish), and ends at once when the card is idle (no transfer in flight and DAT0, the card's busy line, high). A refusal after the note went out (the second busy check) withdraws it again, so a refused restart leaves no note; the first refusal comes before the note. A failed note or settings write never stops the restart; the write is bounded as before (the store's own bound). The busy
+//! card's own transfers finish), and ends at once when the card is idle (no transfer in flight and DAT0, the card's busy line, high). A refusal after the note went out (the second busy check) withdraws it
+//! again (the same record's flags, one more write), so a refused restart leaves the record's flags as they were; the first refusal comes before the note. A failed note or settings write never stops the restart; the write is bounded as before. The busy
 //! check stays the last thing before the reset.
 
 use crate::platform::PLATFORM;
@@ -15,9 +16,9 @@ use dkrt_sdk::*;
 pub(crate) trait Steps {
     /// Is a card transfer in flight?
     unsafe fn card_busy(&self) -> bool;
-    /// Put the restart note for `reason` into the RAM settings record.
+    /// Mark the restart for `reason` in the selection record on the card (one write).
     unsafe fn leave_note(&self, reason: u32);
-    /// Take the restart note out of the RAM settings record again (a refused restart leaves no note: a later power cycle would read it as a restart that never came back).
+    /// Take the mark out of the selection record again (a refused restart leaves no mark: a later power cycle would read it as a restart that never came back).
     unsafe fn withdraw_note(&self);
     /// Write the settings record when it holds a change the card does not.
     unsafe fn flush_settings(&self);
@@ -46,15 +47,15 @@ pub(crate) unsafe fn run<P: Platform, S: Steps>(p: &P, steps: &S, reason: u32) -
     if steps.card_busy() {
         return E_CARD_BUSY;
     }
-    steps.leave_note(reason);
     steps.flush_settings();
     steps.log();
     steps.save_working_state();
+    steps.leave_note(reason);
     settle_card(p, steps);
     let sr = p.irq_mask();
     if steps.card_busy() {
         p.irq_restore(sr);
-        // the note went out with the settings write above: only a restart that goes on may leave it
+        // the note is on the card: only a restart that goes on may leave it
         steps.withdraw_note();
         return E_CARD_BUSY;
     }
@@ -74,7 +75,6 @@ impl Steps for Device {
         crate::restart_note::leave(reason);
     }
     unsafe fn withdraw_note(&self) {
-        // the removal is a settings change like any: the delayed write (or the next flush) puts it on the card
         crate::restart_note::withdraw();
     }
     unsafe fn flush_settings(&self) {
