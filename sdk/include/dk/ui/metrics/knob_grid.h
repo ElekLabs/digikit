@@ -8,7 +8,17 @@ enum {
     DK_PARAM_CELL_PITCH = 26, /* from the left edge of one cell to the next */
     DK_PARAM_ROW_PITCH = 27,  /* from the top edge of one row of cells to the next */
     DK_PARAM_CELL_W = 25,     /* the body of a cell: the width of its highlight */
-    DK_PARAM_CELL_H = 25,     /* the rows of a cell: knob box, gap and text */
+    /**
+     * The stock cell's rows, for layout only: positions and the row pitch follow it. Never the size of a box: size a box with
+     * `DK_PARAM_ROW_H`.
+     */
+    DK_PARAM_LAYOUT_H = 25,
+    /**
+     * The height of every box a parameter row or cell is drawn into: the stock cell and one row more for the selected cell's
+     * highlight, so the descenders (g p q y j) of the value text, drawn one row under the stock highlight, lie inside it (finding 203
+     * section 7; digikit's design choice, not stock). The drawing components refuse a shorter box in host and story builds.
+     */
+    DK_PARAM_ROW_H = 26,
     DK_PARAM_KNOB_X =
         3, /* the knob box's left column in the cell's box: x' - 3 is the highlight's left edge (finding 203 section 7) */
     DK_PARAM_KNOB_H = 17, /* the knob box */

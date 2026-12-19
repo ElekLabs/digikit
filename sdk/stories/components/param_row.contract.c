@@ -20,7 +20,7 @@ static void param_row_contract(const dk_canvas *c)
          .selected = 1},
         {.label = "MODE", .glyph = dk_story_glyph("widget/switch"), .value = 1, .max = 1},
     };
-    dk_sub_canvas row = dk_canvas_sub(c, -1, 6, 4 * DK_PARAM_CELL_PITCH, DK_PARAM_CELL_H);
+    dk_sub_canvas row = dk_canvas_sub(c, -1, 6, 4 * DK_PARAM_CELL_PITCH, DK_PARAM_ROW_H);
     dk_param_row_draw(&row.canvas, cells, 4, dk_story_glyph("widget/knob"), 0);
 }
 

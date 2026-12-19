@@ -64,11 +64,27 @@ pub struct DeviceProfile {
     pub peer_window_fill: Option<PeerWindowFill>,
     /// `[emulator.peer_audio]`: where MAIN's own mixed output of the peer's voices is found, when the device has audio from its peer.
     pub peer_audio: Option<PeerAudio>,
+    /// `[adapter.peer_audio]`: the geometry of the peer receiver's mailbox and memory, which its link model (`dsp: 'link'`) answers from.
+    pub peer_wire: Option<PeerWireProfile>,
     /// `[emulator] led_protocol`: how the panel UART carries LED state. `Indexed` when absent.
     pub led_protocol: LedProtocol,
     /// `[emulator] instructions_per_second`: the device's default instruction rate of the emulated ColdFire core (core clock over the
     /// busy CPI of its MAIN). `None`: the emulator's base rate (one instruction per bus tick). `DIGI_CF_IPS` overrides it.
     pub instructions_per_second: Option<u64>,
+}
+
+/// `[adapter.peer_audio]` as far as the link model needs it: where the mailbox sits in the shared window and the sizes of the voice arena
+/// and the sample heap. The names are the device file's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct PeerWireProfile {
+    /// `peer_mailbox`: byte offset of the 512-byte mailbox in the window.
+    pub peer_mailbox: u32,
+    pub digital_tracks: u32,
+    pub voice_types: u32,
+    pub voice_stride: u32,
+    pub voice_code_bytes: u32,
+    pub pool_entries: u32,
+    pub heap_bytes: u32,
 }
 
 /// The DSP code channel of a device: the reserved L2 area and the frame tail the chunks ride in.
@@ -333,6 +349,7 @@ struct SourceDocument {
 #[derive(Debug, Deserialize)]
 struct SourceAdapter {
     sample_pool: Option<SourcePool>,
+    peer_audio: Option<PeerWireProfile>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -572,6 +589,7 @@ impl Registry {
                 peer: emulator.peer,
                 peer_window_fill: emulator.peer_window_fill,
                 peer_audio: emulator.peer_audio,
+                peer_wire: parsed.adapter.as_ref().and_then(|a| a.peer_audio),
                 led_protocol: emulator.led_protocol,
                 instructions_per_second: emulator.instructions_per_second,
             });
