@@ -3,7 +3,7 @@ import { describeToolFailure } from '../src/rig/patchkit-exec.ts';
 
 // The errors execFile rejects with, built by hand: how a failure reads is decided here, no command runs.
 const describe = (error: object, timeout?: number, ms = 1200) =>
-  describeToolFailure('/bin/sh', ['-c', 'x'], ms, error as never, timeout);
+  describeToolFailure('/bin/sh', ['-c', 'x'], ms, error, timeout);
 
 test('a nonzero exit names the command, the exit code and the end of stderr', () => {
   expect(describe({ code: 3, stderr: 'first\npatch: no room\n' })).toBe(
