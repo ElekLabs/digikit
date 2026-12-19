@@ -12,7 +12,7 @@ import { viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { guestCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { guestCursor, guestPanelCursor, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
 
 /**
  * What only the firmware shows of the controls of core/ui (docs/TESTING.md, fixture `test/ui-demo`): a content module that adds the SETTINGS row UI DEMO in `init`
@@ -64,10 +64,15 @@ runtimeTests(
       rt.ui.tap(key, { until: { state: () => read(name), done, withinMs: 10_000, what } });
     // a DOWN or UP ends on the firmware's cursor (the row under it in the top menu's object), the exact state the key sets; the redraw is read from the frame after it
     const cursor = guestCursor(rt);
+    const panelCursor = guestPanelCursor(rt);
     const step = async (key: 'UP' | 'DOWN') => {
       const was = await cursor.selected();
       await rt.ui.tap(key, { until: { state: cursor.selected, done: (n: number) => n !== was, what: `the cursor moved on ${key}`, withinMs: 10_000 } });
     };
+    // the last frame that is known to show the state reached so far: a frame assertion after an action polls until the screen differs from it (after the state readback matched) or equals the expected one
+    let seen = '';
+    const showsNew = async (tag: string) => (seen = await frameChanged(tag, seen));
+    const showsAgain = async (tag: string, expected: string) => (seen = await frameEquals(tag, expected));
     const facts = viewStackFacts(device);
     if (!facts) throw new Error(`${device} has no [ui] facts`);
     const startTopVptr = viewClassOf(device, 'help_bubble');
@@ -77,82 +82,79 @@ runtimeTests(
       const changed = viewChanged(watch);
       // a key that opens, closes or replaces a view: the top view becomes the named view (a module's own view has a class of the runtime's copy and no name: the firmware's VIEW_CHANGED ends
       // the wait), then the screen shows the new view (the frame is no longer the old view's)
-      const flip = async (key: string, view?: string) => {
-        const old = await session.frameHash();
+      const flip = async (key: string, view?: string, tag = 'flip') => {
         await rt.ui.tap(key, { until: view ? { view } : changed });
-        await pollEmulated(session, () => session.frameHash(), (hash) => hash !== old, { emulatedMs: 10_000, message: `the screen did not change to the view that ${key} opened` });
+        return showsNew(tag);
       };
-      let row = 0;
+      // the cursor of the top menu goes to the row (each key ends on the firmware's cursor), then the screen shows it
       const go = async (target: number) => {
-        while (row !== target) {
-          await press(row < target ? 'DOWN' : 'UP');
-          row += row < target ? 1 : -1;
-        }
+        if ((await cursor.selected()) === target) return;
+        await moveCursor(rt, target, cursor);
+        await showsNew(`row-${target}`);
       };
 
       // The firmware builds its stack in passes after the restore and ends with the help bubble: the view that arrived last is the start of the test, not the first stack that has a view.
       if ((await watch.current()).classId !== startTopVptr)
         await rt.ui.wait(viewChanged(watch, (a) => a.classId === startTopVptr, 30_000));
       // SETTINGS: the module's row is the last (the item count is read from the Menu object of the firmware)
-      await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+      // the firmware is at rest on the help bubble over the main screen: this frame is the start
+      seen = await session.frameHash();
+      await flip('SETTINGS', 'settings', 'settings');
       const readMem = emulatorRead(session);
       const rows = await readTopMenuItems(readMem, facts);
-      for (let i = 0; i < rows; i++) await press('UP');
-      for (let i = 0; i < rows - 1; i++) await press('DOWN');
-      await flip('YES', 'vertical_menu');
-      const initial = await frame('menu');
+      await go(rows - 1);
+      const initial = await flip('YES', 'vertical_menu', 'menu');
       const before = await read('events');
       // the row's event and its redraw are what the press waits on, not a fixed redraw time
       await rt.ui.tap('YES', { until: { state: () => read('events'), done: (n: number) => n === before + 1, withinMs: 10_000, what: 'the toggle event' } });
-      await pollEmulated(session, () => frame('toggle-off'), (hash) => hash !== initial, { emulatedMs: 10_000, message: 'the toggle did not redraw' });
+      await showsNew('toggle-off');
       await pressUntil('YES', 'events', (n) => n === before + 2, 'the second toggle event');
-      await frameEquals('toggle-on', initial);
+      await showsAgain('toggle-on', initial);
       await go(1);
       const value = await read('value');
-      const valueFrame = await frame('value-before');
+      const valueFrame = seen;
       // The firmware accelerates encoder events; an isolated event can round to zero.
       for (let i = 0; i < 30; i++) {
         await session.client.inputTurn(encoder('ENC A'), 1);
         await rt.ui.wait({ ms: 2, why: SETTLE });
       }
-      await pollEmulated(session, () => read('value'), (n) => n > value, { emulatedMs: 10_000, message: 'the value did not rise' });
-      await pollEmulated(session, () => frame('value-after'), (hash) => hash !== valueFrame, { emulatedMs: 10_000, message: 'the value did not redraw' });
+      // the firmware has applied the turns once the inputs are drained: the value read then is the final one, and the screen shows it
+      await rt.ui.wait({ drained: true });
+      expect(await read('value'), 'the value rose').toBeGreaterThan(value);
+      await showsNew('value-after');
+      expect(seen).not.toBe(valueFrame);
 
       await go(5);
-      await flip('YES');
-      const page = await frame('text-page');
+      const page = await flip('YES', undefined, 'text-page');
       // Text pages hide the cursor; move past the visible rows to exercise scrolling.
       for (let i = 0; i < 7; i++) await step('DOWN');
-      await frameChanged('text-page-scrolled', page);
+      await showsNew('text-page-scrolled');
+      expect(seen).not.toBe(page);
       await flip('NO', 'vertical_menu');
       await go(6);
-      await flip('YES');
+      await flip('YES', undefined, 'list');
       await step('DOWN');
-      const unchecked = await frame('list-unchecked');
+      await showsNew('list-unchecked');
       await pressUntil('YES', 'check1', (n) => n === 1, 'the first check mark');
-      await frameChanged('list-checked', unchecked);
+      await showsNew('list-checked');
       await press('RIGHT');
-      const panel = await frame('list-panel');
-      // the side panel is the right list of the menu object (MenuWithPopoutSideBarsView: +0x380, its `selected` at +0x10, ports/fw/menu.toml); its cursor is the key's exact effect
-      const panelMenu = (await rt.ui.stack())[0]!.view - 0x38;
-      const panelSelected = () => emulatorRead(session)(panelMenu + 0x380 + 0x10, 4).then((b) => Buffer.from(b).readUInt32BE(0));
-      const panelWas = await panelSelected();
-      await rt.ui.tap('DOWN', { until: { state: panelSelected, done: (n: number) => n !== panelWas, what: 'the side panel cursor moved on DOWN', withinMs: 10_000 } });
-      const panelSecond = await frameChanged('panel-second', panel);
+      await showsNew('list-panel');
+      const panelWas = await panelCursor.selected();
+      await rt.ui.tap('DOWN', { until: { state: panelCursor.selected, done: (n: number) => n !== panelWas, what: 'the side panel cursor moved on DOWN', withinMs: 10_000 } });
+      await showsNew('panel-second');
       const beforePanel = await read('events');
       await pressUntil('YES', 'events', (n) => n === beforePanel + 1, 'the panel action event');
       await step('DOWN');
-      const beforeThird = await frameChanged('list-before-third', panelSecond);
+      await showsNew('list-before-third');
       await pressUntil('YES', 'check2', (n) => n === 1, 'the third check mark');
-      const refused = await frameChanged('list-third-checked', beforeThird);
+      const refused = await showsNew('list-third-checked');
       const beforeBack = await read('events');
       await pressUntil('NO', 'events', (n) => n === beforeBack + 1, 'the refused back event');
-      await frameEquals('list-refused-back', refused);
+      await showsAgain('list-refused-back', refused);
       await press('YES');
       await flip('NO', 'vertical_menu');
       await go(7);
-      await flip('YES');
-      const empty = await frame('empty-list');
+      const empty = await flip('YES', undefined, 'empty-list');
       const beforeEmpty = await read('events');
       // both keys are taken by the firmware (the inputs are drained) before the stack and the module are read: an action, a panel or a view that they opened is on the stack by then
       const emptyStack = (await rt.ui.stack()).map((v) => v.view);
@@ -160,34 +162,29 @@ runtimeTests(
       await press('RIGHT');
       expect((await rt.ui.stack()).map((v) => v.view), 'the keys opened no view').toEqual(emptyStack);
       expect(await read('events')).toBe(beforeEmpty);
-      await frameEquals('empty-list-no-actions', empty);
+      await showsAgain('empty-list-no-actions', empty);
       await flip('NO', 'vertical_menu');
 
       // the stock Message window: on the view stack, with the firmware's own countdown that would close it by itself switched off (+0x68, `cf.window.struct.MessageWindow`), until a key closes it
       await go(8);
       const beforeMessage = await read('events');
-      await flip('YES', 'message');
+      const message = await flip('YES', 'message', 'message');
       expect(await read('events')).toBe(beforeMessage + 1);
       const top = await watch.current();
       const countdown = Buffer.from(await readMem(top.object + 0x68, 4)).readUInt32BE(0);
       expect(countdown, 'the countdown that closes the message by itself is off').toBe(0);
-      const message = await frame('message');
-      await flip('NO', 'vertical_menu');
-      expect(await frame('message-dismissed')).not.toBe(message);
+      await flip('NO', 'vertical_menu', 'message-dismissed');
       // the render check of the two texts a failed pick can show: lines that do not fit are cut to the box, and the TOO BIG text fits whole
       for (const [target, tag] of [[9, 'message-long'], [10, 'message-too-big']] as const) {
         await go(target);
-        await flip('YES', 'message');
-        expect(await frame(tag)).not.toBe(message);
+        expect(await flip('YES', 'message', tag)).not.toBe(message);
         await flip('NO', 'vertical_menu');
       }
 
       await go(3);
-      await flip('YES', 'confirm');
-      const confirm = await frame('confirm');
-      await flip('NO', 'vertical_menu');
+      await flip('YES', 'confirm', 'confirm');
+      await flip('NO', 'vertical_menu', 'confirm-dismissed');
       expect(await read('answer')).toBe(0);
-      expect(await frame('confirm-dismissed')).not.toBe(confirm);
       await flip('YES', 'confirm');
       await flip('YES', 'vertical_menu');
       expect(await read('answer')).toBe(1);
@@ -197,13 +194,12 @@ runtimeTests(
       await press('DOWN');
       await flip('YES', 'vertical_menu');
       expect(await read('answer')).toBe(2);
-      await flip('YES', 'multi_choice');
-      const choice = await frame('choice');
+      const choice = await flip('YES', 'multi_choice', 'choice');
       const beforeCancel = await read('events');
       await flip('NO', 'vertical_menu');
       expect(await read('events')).toBe(beforeCancel);
       await flip('YES', 'multi_choice');
-      await frameEquals('choice-reopened', choice);
+      await showsAgain('choice-reopened', choice);
       await flip('NO', 'vertical_menu');
 
       await go(2);
@@ -211,8 +207,8 @@ runtimeTests(
       await pressUntil('YES', 'events', (n) => n === beforeToast + 1, 'the toast event');
       // the main screen draws the toast (finding 71: a menu does not): back out of the menus, see it, and wait for the firmware to take it off
       await flip('NO', 'settings');
-      await flip('NO', 'help_bubble');
-      const toast = await frame('toast');
+      // the toast event was read; the main screen then shows it
+      const toast = await flip('NO', 'help_bubble', 'toast');
       await pollEmulated(session, () => frame('toast-expired'), (hash) => hash !== toast, {
         emulatedMs: 20_000,
         message: 'the toast is still on the main screen',
