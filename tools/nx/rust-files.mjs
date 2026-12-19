@@ -6,7 +6,7 @@ export const CRATES =
   `elektron-native-boot sharc-peer digi-wasm-core coldfire device-profile dt2-firmware-loader emmc-card periph live-audio
 machine patchkit dkupload dkports sharc-rt plusdrive-format dksample sharc-fast-wasm sharc-fast-cl sharc-native sharc-rig sharc-gen
 sharc-stats bootstrap-emu digi-control digi-engine digi-coupled dkmidi dkbulk dkui-host digiemu-desktop dkheader dkrt-sdk dkrt-abi
-dkrt-fit dkrt-lifecycle dkrt-link dkrt-svc-rt dkrt-test-support dkrt-svc-fx dkrt-svc-rows dkrt-svc-bitmap dkrt-svc-machines
+dkrt-fit dkrt-menu-list dkrt-lifecycle dkrt-link dkrt-svc-rt dkrt-test-support dkrt-svc-fx dkrt-svc-rows dkrt-svc-bitmap dkrt-svc-machines
 dkrt-svc-lfo dkrt-svc-shortcuts dkrt-svc-samples dkrt-svc-project dkrt-svc-sequencer`.split(/\s+/);
 export const RUNTIME_MANIFEST = 'runtime/core/src/rs/Cargo.toml';
 
