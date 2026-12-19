@@ -1,11 +1,11 @@
 # Typed log events
 
-Status: agreed by Em (2026-12-17), section 7; nothing built. Owner: to be named after review. Related: docs/plans/one-to-one-declarations.md
+Status: agreed by Em (2026-12-17), section 7; phase 1 built (branch feat/log-kinds-proto, section 5), phases 2 to 4 not. Owner: to be named after review. Related: docs/plans/one-to-one-declarations.md
 (chain "SDK concept"), docs/plans/event-driven-device-test-audit.md and docs/plans/ledgers/device-test-waits.md ("New firmware events needed").
 
 ## 1. Problem
 
-The kind of a log event is typed end to end: `sdk/decl/log.toml` (72 `[[log.kind]]`) generates `DK_LOG_*` in `sdk/include/dk/gen/log_kinds.h`,
+The kind of a log event is typed end to end: `sdk/decl/log.toml` (72 `[[log.kind]]`) generates `DK_LOG_*` in `sdk/include/dk/shared/log_kinds.h`,
 `logk::*` in `runtime/core/sdk/src/gen_sdk/logk.rs`, `LOG_KIND` in `packages/dk-session/src/gen_proto.ts` and a Python table
 (`tools/device/dklog_kinds.py`). The five arguments are not typed anywhere. They are five `u32` words with names that only `tools/device/dklog.py` reads.
 
@@ -77,8 +77,8 @@ message Menu {
 enum GuardKind { GUARD_KIND_UNSPECIFIED = 0; NONFINITE = 1; OVERLEVEL = 2; }
 message MachineFault {
   option (dk.log_id) = 27;
-  uint32 type = 1 [(dk.bits) = 16];    // word 0, high half
-  uint32 voice = 2 [(dk.bits) = 16];   // word 0, low half
+  uint32 type = 1 [(dk.bits) = 16];    // word 0, low half
+  uint32 voice = 2 [(dk.bits) = 16];   // word 0, high half
   GuardKind kind = 3 [(dk.bits) = 8];  // word 1, low byte: what the DSP guard found
   uint32 faults = 4 [(dk.bits) = 24];  // word 1, upper three bytes
   uint32 p01 = 5; uint32 p23 = 6; uint32 p45 = 7;
@@ -86,7 +86,7 @@ message MachineFault {
 ```
 
 `MachineFault` has seven fields in five words: the fields with `(dk.bits)` share a word, so the rule is "at most 5 words after packing", not "at most 5 fields". Field
-numbers give the word order (the packing is in declaration order, first field = high bits). Fields are `uint32`, `int32`, `bool`, enums; no strings, no repeated, no
+numbers give the word order (the packing is in declaration order, first field = low bits **[C]**: the readers decode `type` and `kind` from the low bits, and the word name joins the fields low to high). Fields are `uint32`, `int32`, `bool`, enums; no strings, no repeated, no
 nesting (the module-query subset minus `string`, `bytes`, `repeated`, `message`).
 
 ### 3.2 Owner and outputs
@@ -97,7 +97,7 @@ files), but takes the model and not the TOML. The TypeScript and Python loaders 
 
 | Output | Content |
 | --- | --- |
-| `sdk/include/dk/gen/log_kinds.h` | `DK_LOG_*` ids (unchanged), enum constants, one `static inline` sender per kind: `dk_log_view_changed(flags, old_view, view, old_class, class_id, generation)`, which fills the five words and calls `dk_log_event`. No macros (SDK rule): inline functions only |
+| `sdk/include/dk/shared/log_kinds.h` | `DK_LOG_*` ids (unchanged), enum constants, one `static inline` sender per kind: `dk_log_view_changed(flags, old_view, view, old_class, class_id, generation)`, which fills the five words and calls `dk_log_event`. No macros (SDK rule): inline functions only |
 | `runtime/core/sdk/src/gen_sdk/logk.rs` | the ids, the enums as `#[repr(u32)]` enums, one `pub fn view_changed(level, ViewChanged { .. })` per kind taking a struct, so field names are used at the call |
 | `packages/dk-session/src/gen_proto.ts` | `LOG_KIND` unchanged; a discriminated union `LogEvent = { kind: 'VIEW_CHANGED', args: { oldView: number, ... } } | ...`, enums as string unions or `const` objects, and `decodeLog(kind, words)` |
 | `tools/device/dklog_kinds.py` | the names table, as today; field names and enums |
@@ -107,8 +107,8 @@ The catalog's sender and test columns come from the contract checks in 3.5 (they
 
 ### 3.3 The 5 x 32-bit check
 
-The generator fails when a message does not fit five words: each field has a width (`uint32`/`int32` 32, `bool` 1, enum 8 unless the enum has more than 256 values, `(dk.bits)`
-overrides); fields are packed in declaration order into words and a field never straddles a word; more than five words is an error naming the message. A converted
+The generator fails when a message does not fit five words: a field takes a whole word, except fields with `(dk.bits)` **[C]** (a default width for `bool` and enums would pack
+neighbours that the legacy layout keeps apart); those are packed in declaration order into a word, low bit first, and a field never straddles a word; more than five words is an error naming the message. A converted
 legacy kind that is already packed (`MACHINE_FAULT`, `LIFECYCLE.info`) keeps its layout bit for bit.
 
 ### 3.4 Ids and versions
@@ -163,7 +163,11 @@ Four phases (Em's order); each is a PR or a part of one:
 
 1. **Converter and source swap (about 3 days).** A one-time converter writes `sdk/proto/dk/log/*.proto` from `log.toml` (names, ids, doc comments, `[log.consts]` and `[log.guard_kinds]`
    as enums; the type pass for about 10 packed or enum-valued kinds is by hand). `LogSchema` in `packages/dkdecl` replaces the TOML reader; `[[log.kind]]` is deleted (one source;
-   the flag constants stay in `log.toml`). **Proof: the generated C header, Rust and Python outputs are unchanged byte for byte** (generate before, after, `diff`); no device run.
+   the flag constants stay in `log.toml`). **Built (PR of 2026-12-18):** `sdk/proto/dk/log/*.proto` (12 files, 72 messages, `reserved.proto` holds 50 and 51), `LogSchema` in `packages/dkdecl`
+   (`Decl::text` adds the kind tables it reads from the protos to the document, so the generator and every reader of the folder stay as they were), `tools/devtools/log-toml-to-proto.mjs`
+   (removed 2026-12-24 with `sdk-split`). Only the five words that the readers decode low to high are split with `(dk.bits)` (`MACHINE_FAULT` type/voice and kind/faults, `FAULT_FOUND`,
+   `CARD_GUARD_REFUSED`, `CRASH_MOD`, `CRASH_FOUND`); `HEALTH.flags_cpu` and `DSP_DIAG.count_chunk` are packed high to low, so they stay one field each until their names may change (phase 2).
+   **No typed senders and no TypeScript argument types yet** (phases 2 and 4). The id baseline of 3.4 is built: `sdk/proto/dk/log/ids.baseline` (`id NAME` per kind) is checked by the loader (no kind deleted, renumbered or renamed; a retired one goes to `reserved.proto`; a new one is appended above the last id). **Shim to remove in phase 2 at the latest:** `Decl::text` renders the kind tables from the protos so that the generators keep reading `Sdk.log.kind`; phase 2 moves the generators (`sdkgen.rs`, `gen_sdk.rs`, `proto/typescript.rs`) to `LogSchema` (which gains the typed fields they need), deletes `LogSchema::toml` and the `[[log.kind]]`, `[log.consts]` and `[log.guard_kinds]` structs of `Sdk`. **Proof: the generated C header, Rust and Python outputs are unchanged byte for byte** (generate before, after, `diff`); no device run.
 2. **TypeScript typed args (about 1.5 days).** `gen_proto.ts` gains the `LogEvent` union and per-kind arg types from the proto; `e.args` stays readable until step 3.
 3. **Tests to typed access (about 2 days).** 151 positional `args` uses in 50 `.ts` files (coordinator count; my grep for `.args` shows about 200 including non-positional uses) move to typed args,
    removing the `as [number, ...]` casts. Proof: `tsc` plus the unit tests of the touched projects.

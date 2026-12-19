@@ -32,8 +32,7 @@
           "manifestRootsToUpdate": ["sdk/decl"],
           "versionActionsOptions": {
             "manifestFilename": "version.toml",
-            "versionTable": "runtime",
-            "mirrorProjectManifest": true
+            "versionTable": "runtime"
           }
         }
       }
@@ -126,7 +125,7 @@
       }
     ],
     "jsLintTooling": [
-      "{workspaceRoot}/package.json",
+      { "runtime": "node tools/nx/package-slice.mjs package.json" },
       {
         "externalDependencies": ["oxlint", "eslint-plugin-solid", "prettier", "prettier-plugin-astro"]
       }

@@ -7,14 +7,14 @@
        const uint32_t dk_module_key_bindings_count = 1;
 
    `action` is the `id` of an action of the same module (<dk/platform/actions.h>); `patchkit pack` refuses a binding that names none. While `hold` is down, a press of `press`
-   triggers the action. `hold` is a logical key; `press` is a logical key (<dk/gen/keys.h>) or a key group (`DK_KEYGROUP_TRACK`, the same header), whose keys the device
+   triggers the action. `hold` is a logical key; `press` is a logical key (<dk/shared/keys.h>) or a key group (`DK_KEYGROUP_TRACK`, the same header), whose keys the device
    decides. The table is device-neutral. A non-empty table gives the module a hard need on the shortcuts service (patchkit writes it): the file loads the service for the module. These are default bindings only: the user's overrides replace keys, never actions. At most DK_MODULE_KEY_BINDINGS bindings. `size` is as for `dk_action_def`. */
 #ifndef DK_PLATFORM_KEY_BINDINGS_H
 #define DK_PLATFORM_KEY_BINDINGS_H
 #include <stddef.h>
 #include <stdint.h>
-#include <dk/gen/keys.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/keys.h>
+#include <dk/shared/limits.h>
 
 typedef struct dk_key_binding_def {
     uint32_t size;      /* sizeof(dk_key_binding_def) */
@@ -23,7 +23,7 @@ typedef struct dk_key_binding_def {
     uint16_t press;     /* a logical key or a key group */
 } dk_key_binding_def;
 
-/* The layout patchkit reads the table by (`[limits.format]` of sdk/decl, generated into <dk/gen/limits.h> and into dkheader); see <dk/platform/actions.h>. */
+/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`); see <dk/platform/actions.h>. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_key_binding_def) == DK_KEY_BINDING_DEF_BYTES, "dk_key_binding_def size");
 _Static_assert(offsetof(dk_key_binding_def, size) == 0, "dk_key_binding_def.size");

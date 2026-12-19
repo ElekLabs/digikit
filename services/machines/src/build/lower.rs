@@ -143,7 +143,7 @@ pub fn lower(
                     return Err(E_FORMAT); // a canvas page binds params, it adds none
                 }
                 if word >= p.nslots as usize || word >= KNOBS {
-                    return Err(E_FORMAT); // more params than the device has knob positions
+                    return Err(E_PARAM_FULL); // more words than the device has knob positions (`param_slots` of its device file)
                 }
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;

@@ -1,0 +1,91 @@
+// The boot of the runtime and of the peer CPU. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+message BootStart {
+  option (dk.log_id) = 1;
+  uint32 runtime = 1;
+  uint32 device = 2;
+  uint32 stable_blocks = 3;
+  uint32 record_seq = 4;
+  uint32 boot_counter = 5;
+}
+
+message Safe {
+  option (dk.log_id) = 3;
+  uint32 reason = 1;
+  uint32 boot_counter = 2;
+  uint32 record_seq = 3;
+}
+
+message BootRecord {
+  option (dk.log_id) = 4;
+  uint32 seq = 1;
+  uint32 copy = 2;
+  uint32 boot_counter = 3;
+  uint32 selected = 4;
+  uint32 flags = 5;
+}
+
+message UiFirst {
+  option (dk.log_id) = 15;
+  uint32 blocks = 1;
+  uint32 safe = 2;
+  uint32 loaded = 3;
+}
+
+message Stable {
+  option (dk.log_id) = 16;
+  uint32 blocks = 1;
+  uint32 floor = 2;
+}
+
+message RamKeep {
+  option (dk.log_id) = 18;
+  uint32 kept = 1;
+  uint32 generation = 2;
+}
+
+// the firmware is ready for a host (info level, kept in the small ring; once per boot): logged by the first pass of the firmware's UI loop, which runs only after the boot intro
+// has ended, so the stock MidiRpc service answers from here on. A host waits on it instead of probing: `blocks` is the block counter of that pass.
+message FwReady {
+  option (dk.log_id) = 47;
+  uint32 blocks = 1;
+}
+
+// The boot met a selection longer than it loads, or a tail file it could not use (info level for the first, error level for the second): `selected` the paths the record names (the head's and
+// the tail's), `loaded` how many of them this boot's rows take (`REC_CEIL`), `tail_status` OK or the code of the tail file's read (E_NOT_FOUND, E_FORMAT: the tail is not the one the head names).
+message SelLong {
+  option (dk.log_id) = 70;
+  uint32 selected = 1;
+  uint32 loaded = 2;
+  uint32 tail_status = 3;
+}
+
+// A step of the peer CPU's boot (docs/INSTRUMENTATION.md "Peer events"), sent by the runtime's drain of the peer's record area while a log sink listens. `generation`: counts up at each boot of
+// the peer. `step`: 1 the entry ran (`detail` its program counter), 2 the receiver was copied (0, or the first address that does not read back), 3 the state area was cleared (0, or the first
+// address that is not zero), 4 the entry jumps to the stock code (`detail` the stack pointer), 5 the receiver's first call from the audio interrupt (`detail` the mailbox address it was given), 6 the receiver is
+// ready (`detail` the mailbox version it wrote, read back). The last step seen is where the boot stopped. Each step is given once.
+message PeerStage {
+  option (dk.log_id) = 73;
+  uint32 generation = 1;
+  uint32 step = 2;
+  uint32 detail = 3;
+}
+
+// An event of the peer CPU's receiver, from the ring of the peer's record area (written only while a log sink listens). `code`: 1 the voice guard saw a fault (`a` the voice type, `b` the faults in
+// its window, `c` 1 when it silenced the type); 0x80 the record area is not in a format the drain reads (`a` its magic word, `b` its version and cpu word; generation 0); 0x81 the ring overwrote `a` records
+// before they were read.
+message PeerEvent {
+  option (dk.log_id) = 74;
+  uint32 generation = 1;
+  uint32 code = 2;
+  uint32 a = 3;
+  uint32 b = 4;
+  uint32 c = 5;
+}

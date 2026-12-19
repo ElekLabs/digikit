@@ -1,5 +1,5 @@
 /* The contract story of the title bar (<dk/ui/components/title_bar.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* two bars, one at the top and one 20 rows down (boxes offset on purpose) */

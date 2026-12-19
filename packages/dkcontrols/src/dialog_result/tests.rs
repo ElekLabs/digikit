@@ -1,5 +1,7 @@
 use super::*;
-use crate::chord_walk::{assert_chords, ROLES};
+use crate::chord_walk::{
+    assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
+};
 use crate::EventFlags;
 
 fn press(control: Control) -> ControlEvent {
@@ -129,6 +131,26 @@ fn the_choice_chords_are_the_events_it_acts_on() {
                 EventFlags::from_bits(EventFlags::DOWN),
             ));
             acted(d.handle(e))
+        });
+    }
+}
+
+/// The window swallows what it does not list, so a taken press is any answer but `Unhandled`.
+#[test]
+fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_no_tap() {
+    assert_releases_have_their_press(DialogResult::CONFIRM_CHORDS, ROLES, |e| {
+        DialogResult::confirm(false).handle(e) != DialogAction::Unhandled
+    });
+    assert_a_release_without_tap_is_no_tap(ROLES, |e| acted(DialogResult::confirm(false).handle(e)));
+    for (vertical, chords) in [
+        (true, DialogResult::VERTICAL_CHOICE_CHORDS),
+        (false, DialogResult::HORIZONTAL_CHOICE_CHORDS),
+    ] {
+        assert_releases_have_their_press(chords, ROLES, |e| {
+            DialogResult::choice(3, vertical).handle(e) != DialogAction::Unhandled
+        });
+        assert_a_release_without_tap_is_no_tap(ROLES, |e| {
+            acted(DialogResult::choice(3, vertical).handle(e))
         });
     }
 }

@@ -133,15 +133,15 @@ static inline void dk_browser_list_row(const dk_canvas *c, const dk_browser_item
 }
 
 /**
- * Spends `elapsed_ms` on the scrolling of the cursor item's name (only a style whose block scrolls). The caller owns `state` and resets it (`dk_scroll_text_reset`) when the cursor moves.
+ * Advances the scrolling of the cursor item's name (only a style whose block scrolls) by the block clock time since the last call. The caller owns `state`; it starts again by itself when the cursor
+ * moves to another name.
  * @param c the list's box; NULL does nothing
  * @param view what the list shows; NULL does nothing
  * @param state the scroll state; NULL does nothing
- * @param elapsed_ms the milliseconds since the last call
  * @param style the measurements; NULL for the stock style
  */
 static inline void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view,
-                                           dk_scroll_text *state, int32_t elapsed_ms,
+                                           dk_scroll_text *state,
                                            const dk_browser_list_style *style)
 {
     dk_browser_list_style stock;
@@ -157,8 +157,7 @@ static inline void dk_browser_list_advance(const dk_canvas *c, const dk_browser_
     block = dk_canvas_sub(&list.canvas, style->block_x, style->block_y,
                           (int32_t)list.canvas.width - style->block_x, style->block_h);
     cursor = view->cursor < view->count ? view->cursor : view->count - 1;
-    dk_selection_block_advance(&block.canvas, view->items[cursor].name, state, elapsed_ms,
-                               &style->block);
+    dk_selection_block_advance(&block.canvas, view->items[cursor].name, state, &style->block);
 }
 
 /**

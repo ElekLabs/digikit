@@ -1,5 +1,5 @@
 /* The contract story of the column row (<dk/ui/components/column_row.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* an unselected and a selected row with a flex name and a fixed tag, the selected name wider than its room */
@@ -14,8 +14,7 @@ static void column_row_contract(const dk_canvas *c)
         const dk_column_row_view view = {0, 2, spec, cell};
         dk_sub_canvas row =
             dk_canvas_sub(c, 0, i * DK_LIST_COMPACT_PITCH, DK_PANEL_RIGHT_W, DK_LIST_COMPACT_BAR_H);
-        dk_scroll_text s;
-        dk_scroll_text_reset(&s);
+        dk_scroll_text s = dk_scroll_text_make();
         dk_column_row_draw(&row.canvas, &view, &s, i, 0);
     }
 }

@@ -13,7 +13,7 @@
        };
        const uint32_t dk_module_actions_count = 2;
 
-   `patchkit pack` reads the table from the built module (no code runs) and lists the actions in the file's header; an input service, such as the shortcuts service, reads the
+   `patchkit pack` reads the table from the built module (no code runs) and lists the table and its count as exports of the module (not header data); an input service, such as the shortcuts service, reads the table and the
    callbacks from the loaded module. An action creates no service need: a module with actions and no key bindings needs no input service. How a key triggers an action is
    <dk/platform/key_bindings.h>.
 
@@ -24,9 +24,11 @@
 #define DK_PLATFORM_ACTIONS_H
 #include <stddef.h>
 #include <stdint.h>
-#include <dk/gen/limits.h>
+#include <dk/shared/limits.h>
 
 enum { DK_ACTION_TRIGGER = 1, DK_ACTION_VALUE = 2 };
+_Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger");
+_Static_assert(DK_ACTION_VALUE == DK_ACTION_KIND_VALUE, "action kind value");
 
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
 typedef void dk_action_value_fn(void *arg, uint32_t index, int32_t value);
@@ -44,7 +46,7 @@ typedef struct dk_action_def {
     void *arg;                 /* given to every callback (NULL: none) */
 } dk_action_def;
 
-/* The layout patchkit reads the table by (`[limits.format]` of sdk/decl: the same numbers, generated into <dk/gen/limits.h> and into dkheader). The ColdFire has 4-byte pointers; a
+/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl: the same numbers, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`). The ColdFire has 4-byte pointers; a
    host build with wider ones does not check. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_action_def) == DK_ACTION_DEF_BYTES, "dk_action_def size");

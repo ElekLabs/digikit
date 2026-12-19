@@ -174,3 +174,16 @@ export const swing = (samples: readonly Sample[]): number => {
   return Math.max(...vs) - Math.min(...vs);
 };
 
+
+/**
+ * The samples of a `mem.cf.sample` series of the longword that holds the big-endian halfword at `address` (even): the halfword of each read and the emulated ms of the
+ * read, the same shape as a host loop of reads gives, with the spacing the emulator took them at.
+ */
+export function samplesOfSeries(samples: readonly { at: number; values: readonly (number | null)[] }[], address: number, insnsPerMs: number): Sample[] {
+  const shift = 8 * (2 - (address % 4));
+  return samples.map(({ at, values }) => {
+    const longword = values[0];
+    if (longword === null || longword === undefined) throw new Error(`the word at 0x${address.toString(16)} is unmapped`);
+    return { v: (longword >>> shift) & 0xffff, t: at / insnsPerMs };
+  });
+}

@@ -51,6 +51,7 @@ import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
 import { runShadow } from './tia/shadow.mjs';
+import { diffArgs } from './lock-touched.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
 
@@ -282,8 +283,7 @@ export const explainOf = (base) => {
     [
       'tools/nx/nx.mjs',
       'affected',
-      `--base=${base}`,
-      ...(process.env.DIGI_GATE_HEAD ? [`--head=${process.env.DIGI_GATE_HEAD}`] : []),
+      ...diffArgs(base, process.env.DIGI_GATE_HEAD, root),
       '-t',
       DEVICE_AFFECTED_TARGETS,
       `--explain=${file}`,

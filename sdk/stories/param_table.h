@@ -1,12 +1,12 @@
 /* param_table.h: what the demo fixtures (tests/fixtures/modules/demo-machine and demo-fx) share. Each keeps a table of parameters as plain data, read twice (the module registers from it, the
    page draws from it); this header holds the parts of that which are the same for both: the row of the table, the clamp, the defaults, the text of a number or a choice, the glyph of an id
-   (one owner: the table), and the picture of a choice cell. Header only, no state, no firmware call, so the module, the host stories and a host test include the same code. */
+   (one owner: the table), the picture of a choice cell and the page that draws cells with pictures. Header only, no state, no firmware call, so the module, the host stories and a host test include the same code. */
 #ifndef DK_STORY_PARAM_TABLE_H
 #define DK_STORY_PARAM_TABLE_H
 #include <stdint.h>
 #include <dk/design/glyph.h>
 #include <dk/platform/canvas.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 
 enum {
     DK_TABLE_OPTIONS = 4, /* the options of a choice parameter */
@@ -119,5 +119,29 @@ static inline void dk_table_choice_picture(const dk_canvas *box, const void *arg
 {
     const dk_table_choice *choice = arg;
     dk_choice_icon_draw(box, DK_PLACE_CENTER, choice->icons, DK_TABLE_OPTIONS, choice->shown);
+}
+/** A cell of a table page: the cell and, for a kind that is no value glyph, the picture function and its data. */
+typedef struct dk_table_cell {
+    dk_param_cell cell;
+    dk_param_picture_fn *picture; /**< NULL: the cell's glyph or the default knob */
+    const void *picture_arg;
+} dk_table_cell;
+
+/** The stock parameter page (`dk_param_page_draw`) with a picture of the cell's own where it has one: `n` cells, the rest of the grid the empty placeholder. */
+static inline void dk_table_page_draw(const dk_canvas *c, const dk_table_cell *cells, uint32_t n)
+{
+    static const dk_param_cell empty = {.state = DK_CELL_EMPTY};
+    const dk_param_page_style page = dk_param_page_style_stock();
+    const dk_grid grid = dk_knob_grid(page.cols);
+    dk_sub_canvas area =
+        dk_canvas_sub(c, page.x, page.y, (int32_t)c->width - page.x, (int32_t)c->height - page.y);
+    for (uint32_t k = 0; k < page.cols * page.rows; k++) {
+        dk_sub_canvas cell = dk_layout_grid_cell(&area.canvas, &grid, k);
+        if (k < n)
+            dk_param_cell_draw_picture(&cell.canvas, &cells[k].cell, cells[k].picture,
+                                       cells[k].picture_arg, 0, 0);
+        else
+            dk_param_cell_draw(&cell.canvas, &empty, 0, 0);
+    }
 }
 #endif

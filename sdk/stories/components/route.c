@@ -1,5 +1,5 @@
 /* Stories of the route component (<dk/ui/components/route.h>). The stock shows a route as the words of one settings row; the tags are a digikit choice. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { BOTH = DK_ROUTE_MASTER | DK_ROUTE_SEND };

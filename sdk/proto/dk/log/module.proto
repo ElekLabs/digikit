@@ -1,0 +1,110 @@
+// Modules: load, list, commit and shortcuts. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+// a module file was loaded (the CF part; result 1: the DSP part follows) or refused (a negative result, error level): the selection index, the result and the file name
+// (12 characters in three words). A provider file (a service, `.dks`) has the index 0xfffffffe and other words: [0xfffffffe, result, name4, hash, base], the first four
+// characters of the file name, the service hash and the base address of the loaded file (0 when it did not load). For the result
+// E_DECL_KIND the last two words are the declare-check diagnosis: `hash` is the first word of the first item that the service's `init` and the header table do not both hold
+// (the item's hash or id), `base` its tag (4 KINDS, 5 SLOTS, 6 HOOKS, 7 EXPORTS, 8 RESOURCES) plus 0x100 when only the header table has the item (init did not declare it);
+// tag 1 with hash 0: a difference without a single item (a full collection). dk-session `declDiagnosis` reads them: `EXPORTS 946ae751 not declared`.
+message ModLoad {
+  option (dk.log_id) = 5;
+  uint32 index = 1;
+  uint32 result = 2;
+  uint32 name0 = 3;
+  uint32 name1 = 4;
+  uint32 name2 = 5;
+}
+
+message ModDsp {
+  option (dk.log_id) = 6;
+  uint32 index = 1;
+  uint32 result = 2;
+}
+
+message ModLog {
+  option (dk.log_id) = 14;
+  uint32 msg0 = 1;
+  uint32 msg1 = 2;
+  uint32 msg2 = 3;
+  uint32 msg3 = 4;
+  uint32 value = 5;
+}
+
+message ModList {
+  option (dk.log_id) = 21;
+  uint32 index = 1;
+  uint32 tick = 2;
+  uint32 name0 = 3;
+  uint32 name1 = 4;
+  uint32 name2 = 5;
+}
+
+// a module of the boot selection did not load because a module it imports from is not in the image (right after its MOD_LOAD with result E_IMPORT, error level):
+// the selection index and the name of the missing module without the `core/` prefix (usb-bulk), 12 characters in three words. Also in DkrtBootInfo.needs.
+message ModNeeds {
+  option (dk.log_id) = 43;
+  uint32 index = 1;
+  uint32 name0 = 2;
+  uint32 name1 = 3;
+  uint32 name2 = 4;
+}
+
+// a module was committed (its builder calls checked and its rows written; info level, kept at boot): the selection index (0xffffffff: not a boot load),
+// `rows` = machine_rows | param_rows << 8 | page_rows << 16 (the rows the module's own declarations use: what `module:check` writes to `[uses]`), the RAM address and the byte
+// size of the module's committed record block (the `register` section format of docs/design/digikit-registry.md, header and records, big-endian; it stays in the module's
+// arena share while the module is loaded).
+message ModuleCommit {
+  option (dk.log_id) = 44;
+  uint32 index = 1;
+  uint32 rows = 2;
+  uint32 records_addr = 3;
+  uint32 records_size = 4;
+  uint32 name_hash = 5;
+}
+
+// a machine of a module of api major 3 declared latched parameters (info level, once per such machine, right before its module's MODULE_COMMIT): the selection index
+// (0xffffffff: not a boot load), the machine's ordinal in the module and its latch mask (bit w: the machine's parameter word w, its w-th parameter, is latched at note-on).
+// The record block has no latched flag; `commit_records` reads the masks from these events.
+message ModuleLatch {
+  option (dk.log_id) = 45;
+  uint32 index = 1;
+  uint32 machine = 2;
+  uint32 latched = 3;
+}
+
+// a shortcut was not enabled because an earlier module (the first owner keeps it) binds the same two logical keys (warn level): the module's record index + 1 of the disabled
+// shortcut, the record index + 1 of the owner that keeps the binding, the two logical keys (`dk_key`).
+message ShortcutClash {
+  option (dk.log_id) = 52;
+  uint32 module = 1;
+  uint32 owner = 2;
+  uint32 key0 = 3;
+  uint32 key1 = 4;
+}
+
+// a shortcut was added disabled because a key of it has no panel code on this device (warn level; it never keeps its key pair from another module's binding): the module's record
+// index + 1 and the two logical keys (`dk_key`).
+message ShortcutInactive {
+  option (dk.log_id) = 53;
+  uint32 module = 1;
+  uint32 key0 = 2;
+  uint32 key1 = 3;
+}
+
+// the parameter rows an effect module's builder calls take (info level, once per module that declares an effect with a page, in the `DECLARE` pass of its commit, right before its
+// MODULE_COMMIT): the selection index (0xffffffff: not a boot load), the rows of its effects' knobs and MIX (`fx.param_rows`: the knobs of each page and one MIX row) and the rows of
+// the send knobs of the effects that may run on a send bus (`fx.send_rows`: one for each). The record block has no route flags; `module:check` reads these numbers from the events and
+// writes them to `[uses]`, so the header claims them and the ledger refuses a shortage before the load.
+message ModuleFxRows {
+  option (dk.log_id) = 69;
+  uint32 index = 1;
+  uint32 param_rows = 2;
+  uint32 send_rows = 3;
+}

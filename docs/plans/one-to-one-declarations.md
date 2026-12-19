@@ -402,6 +402,8 @@ select broadly after steps 1 to 3.
 
 ### Step 8. Narrower catch-ups and a runtime contract boundary (decided by Em, 2026-12-12)
 
+Status (2026-12-18): 8b inventoried; next step is to build the missing contract tests M1 to M7 (see "Inventory (2026-12-18)").
+
 - **Problem (#1069, 2026-12-11/12).** One feature PR (the site relay, sequencer and shortcuts services, track-solo) spent about
   15 hours of device runs, mostly re-proving what was already proven:
   - `test:all --wide`;
@@ -444,6 +446,73 @@ select broadly after steps 1 to 3.
   - The backstop (decided): a rolling slice inside normal gates plus the full tier at milestones (no nightly runs), with red
     results going to the known-red list and an owner. Today the full tier runs only when Em asks.
 - **Order:** 8a with 7b. 8b after step 4's contract suites, and after the runtime's contract tests cover module calls and boot effects.
+- **Status (2026-12-18):** 8b not started (8a rides with 7b). The inventory of the runtime contract tests is below. **Next step: build the
+  missing contract tests M1 to M7**, then wire the boundary.
+
+#### Inventory (2026-12-18)
+
+Method: read of the tests named below on `origin/main`. "Host" is a unit or host test; "assembly" is `core/runtime:test-assembly`
+(`*assembly_tests.rs`, real packed fixtures on `FakePlatform`); "device" boots firmware. Paths are under `runtime/core/` unless
+they start with `packages/` or `tests/`. [D] = read once, not run here.
+
+| # | Contract part | Proof (level) | Files | Host or assembly proof? |
+| --- | --- | --- | --- | --- |
+| 1 | Runtime exports (C ABI of `abi.toml`: structs, sizes, signatures) | build-time signature check and size/offset checks of the generated header (build); `runtime-abi` classifier (unit) | `src/rs/src/gen_abi_check.rs`, `packages/runtime-abi/tests/classify.test.ts` | yes |
+| 2 | Service imports (`SVC_IMPORTS`, SVC_ABI fingerprint, positional append rule) | interface C of a service on the real core (host); classifier cases for add, insert, reorder, remove (unit); module descriptor checks (host) | `src/rs/src/svc_contract_tests.rs`, `src/rs/src/contract_tests.rs`, `packages/runtime-abi/tests/service-surface.test.ts` | yes |
+| 3 | Resident table (`RESIDENT_MAJOR.MINOR`, appended groups) | accept equal or newer MINOR, refuse another kind or a short table (unit) | `src/rs/src/resident/tests/{check,append,groups}.rs`, `src/rs/src/stage1/tests/start_tests.rs` | yes |
+| 4 | Loader accept and refuse: format word, runtime version (major, minor, patch), fingerprint | `E_FORMAT`, `E_CONTRACT` cases and the "service-only file accepts any runtime" case (unit); registry accepts zero and its own fingerprint only (host) | `abi/src/image/tests.rs`, `abi/src/runtime_state/tests.rs`, `src/rs/src/package/loader/tests/plan.rs` | yes |
+| 5 | Loader refusals by status code | one fail and one pass proof per code in the table; 22 rows with a proof, 20 `host`, 12 `not-a-load`, 8 `open`, 5 `reserved`; the table itself is checked on the host | `tests/refusal/refusal-table.ts`, `tests/regression/host/refusal-table.test.ts`, `src/rs/src/package/loader/tests/{load,check,fit_check}.rs` | partly: the rows that name a device proof are device only (the 8 `open` have none) [D] |
+| 6 | Needs: service version (patch of the minor met, other minor refused), hard needs searched first, 24-name search list, inferred needs | assembly with packed fixtures | `loader/tests/{service_versions,plan}.rs`, `loader/tests/assembly_tests/inferred_needs.rs`, `loader/tests/assembly_tests.rs` | yes |
+| 7 | Service lifecycle: start (`init`), attach, detach, `fini`, orphan take-down, order of a shared service | seams over fakes (host); packed `local-ping` graph and manager (assembly) | `loader/tests/seam_tests.rs`, `src/rs/src/package/lifecycle/assembly_tests.rs`, `loader/tests/manager_assembly_tests.rs` | yes |
+| 8 | Reload and live load: closure reload, refusal that leaves nothing, state carry (kept, dropped, no room) | assembly; `can_stop` quiesce and the hook park rule (host); live job steps (assembly) | `loader/tests/state_reload_assembly_tests.rs`, `loader/tests/{park_tests,provider_reload,fit_check}.rs`, `loader/tests/assembly_tests/lfo_closure_reload.rs` | yes; the quiesce against real tasks is device only (`tests/reload/reload.device.test.ts`, `tests/live-services/`) |
+| 9 | Hooks and patches: stock check, site length, all or nothing, taken out at unload | assembly with the port file | `loader/tests/{patch_assembly_tests,port}.rs` | yes |
+| 10 | Log kinds and the debug log (kind ids, entry size, reasons fit an entry, `DlogFns` table) | reasons fit an entry (unit); events recorded in order by the boot-effects goldens | `src/rs/src/resident/tests/check.rs`, `loader/tests/snapshots/boot-effects-*.txt` | partly: no test pins the numeric kind ids or the `DlogFns` order; the device diag tests read them (`tests/diag/`) |
+| 11 | Boot summary format (`boot_summary.rs`, the C view, per-module states, results) | report of modules, provider and DSP rows, load reply and C view (host); the golden lists the boot record with module states | `src/rs/src/boot/events/tests.rs`, goldens | partly: the parser on the other side (`packages/dk-session/src/boot-report.ts`) has no test against the runtime's bytes [D] |
+| 12 | Boot and live effects (platform calls, card writes, order of `init` and `fini`, events, service rows, arena blocks) | committed text per device; `UPDATE_GOLDENS=1` | `loader/tests/boot_effects_assembly_tests.rs`, `snapshots/boot-effects{,-errors}-{dt2,dn2}.txt` | yes |
+| 13 | Resource limits (module count, arena, scratch, capacity checks) | twelve modules, fit counts, capacity checks (host); capacity on the device | `loader/tests/{many_modules,fit_check}.rs`, `tests/capacity/capacity.device.test.ts` | yes for the arithmetic; the limit values are read from `sdk/sdk.toml` and no test compares them with what a booted runtime enforces |
+| 14 | Memory layout modules rely on (relocation base, BSS cleared, arena whole after a refusal, block sizes from the need) | stage 1 assembly with a heap and a placed package; `memory.toml` read by the runtime | `src/rs/src/stage1/tests/assembly_tests.rs`, `core/runtime-boot-tests:boot-heap-and-identity` | placing yes; the real addresses and the heap of each device are device only (`tests/boot/boot-heap-and-identity.device.test.ts`) |
+| 15 | Platform adapter contract (identity, blocks, card write gate) | `FakePlatform` host test per row, device check per row | `tests/platform/contract.toml`, `src/rs/src/fake_platform.rs` | partly: rows marked `host_pending` or `device_pending` |
+| 16 | Timing guarantees (block clock, tick cadence, hook latency, DSP link settle) | block clock wrap (assembly); none other | `loader/tests/assembly_tests/block_clock.rs` | no: none declared as a guarantee; device tests happen to cover them |
+| 17 | Safe mode and fault behaviour a module can see (core missing, crashes, safe key) | boot and diag device tests | `tests/boot/safe-mode*.device.test.ts`, `tests/diag/*.device.test.ts` | no: device only |
+
+**Counts:** 17 parts. Proven at host or assembly level: 9 (rows 1 to 4, 6 to 9, 12). Partly (host or assembly for the logic,
+device for the rest): 6 (rows 5, 10, 11, 13, 14, 15). Device only: 2 (rows 16, 17).
+
+**Missing tests**, each at its lowest level:
+
+| # | Test | Level | Size | Closes |
+| --- | --- | --- | --- | --- |
+| M1 | Pin the log kind ids and the `DlogFns` order against `abi.toml`/`log.rs` and the table `dk-session` reads (one golden or a table test, not a freshness check of a generated file) | unit | 0.5 day | row 10 |
+| M2 | Boot summary bytes: encode a boot with `FakePlatform`, parse with `boot-report.ts` (the seam the TypeScript reader depends on) | integration (host bytes into the TS parser) | 1 day | row 11 |
+| M3 | A module-call rule table: what a module may call in each phase (`init`, run, `fini`), and the refusal of a call out of phase, over the real core | assembly | 1 day | rows 7, 17 (calls) |
+| M4 | The refusal rows named `open` get a host proof, or a `reserved` reason | unit/assembly | 1-2 days, by row | row 5 |
+| M5 | One fixture module that uses every export and every import of the contract at its declared version, loaded on both devices' fakes (a contract-surface smoke over `SVC_IMPORTS` and `abi.toml`) | assembly | 1.5 days | rows 1, 2 |
+| M6 | Limits: the values of `sdk/sdk.toml` `[limits]` against the constants the loader enforces (one table test), plus a load at each limit and one over | unit/assembly | 1 day | row 13 |
+| M7 | Version-only change: the minimal set of the next section, as a runtime-areas host test over a changed `module.toml` (`runtime-areas` host test: version-only line gives the area `runtime-manifest`, not `image`) | host | 0.5 day | the version case |
+
+Timing (row 16) and the heap addresses (row 14) are not proposed for the host: they are device facts, and the plan says so rather
+than inventing a model. Total about 6 to 7 days; payoff: 8b can drop the consumer halves of runtime PRs with a stated proof.
+Confidence: moderate until M1 to M6 exist; M7 and the version case are high.
+
+**The version-only case.** `runtime/core/module.toml` sits in the area `image` (`tests: ["@all"]`), so a version line change selects
+all 81 device test files (the same holds for a `requires` or an optional-import edit, which really can change the image). What proves the
+version rule is host: `abi/src/runtime_state/tests.rs` and `abi/src/image/tests.rs` (a file packed for another MAJOR, MINOR or a higher
+patch is `E_CONTRACT`; the runtime's own version, a lower patch and none load), `loader/tests/service_versions.rs` and the
+runtime-abi classifier (`classify.test.ts`: a patch bump alone is `none`; a MINOR move with no declared change is `breaking`). The
+packed fixtures take their version from the build, so the assembly tests rebuild and see the new version. The minimal set for a
+version-only change:
+
+- `core/runtime:test` and `core/runtime:test-assembly` (the rows above);
+- `runtime-abi:check` (class `none`, `additive` or `breaking`);
+- the boot tests, `core/runtime-boot-tests:*`, and `gate-device-check-basic` (the runtime still boots and reports its version).
+
+Proposal, as data only: split `runtime/core/module.toml` out of `image` into a new area `runtime-manifest` in `runtime-areas.json`:
+`globs: ["runtime/core/module.toml"]`, `tests: ["core/runtime-boot-tests:*"]`, `dependents: ["@all"]`. The existing `dependents`
+rule then does the rest: the 81 files run only when the runtime-abi class is `breaking` or cannot be read, and a version-only edit
+is `none`. The one code change is that `runtime-areas.mjs` accepts `@all` in `dependents` (today only in `tests` of `image`); it adds
+no selection rule. Check first that `runtime-abi` reads the manifest's `requires` and optional-import lines (a change there must
+come out `additive` or `breaking`); if it does not, add that to the classifier before the split (a classifier fix, with a case in
+`classify.test.ts`). Without that check an edit of the optional list would pass as `none`.
 
 ### Step 9. Per-target coverage: absence fails the build (decided by Em, 2026-12-13; about 1.5-2 days; high confidence)
 
@@ -521,7 +590,7 @@ In-flight interactions:
 
 1. Declarations go in `sdk/decl/` (concept files, imports per provider, protocol per family); `sdk/sdk.toml` goes away.
 2. Ports become a folder per firmware version, `ports/<dev>-<ver>/<concern>.toml` plus `port.toml`; `.dkport` stays one packed file.
-3. `dk/gen/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
+3. `dk/shared/imports.h` stays as a thin include of the per-provider headers; modules keep including it.
 4. The per-module contract test is a device run in the surface's contract suite, parameterized by module, besides the module's rig
    conformance (answered "yes" to the first option).
 5. B steps 1 to 3 land before 5b; only step 4 waits for it (Em, 2026-12-10). The fixture suites assert the full lifecycle (load,

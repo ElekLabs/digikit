@@ -12,11 +12,13 @@ and the device profiles (`devices/*.toml`).
 | `include/dk/core/` | The module contract: `<dk/core/module.h>` (`dk_module_def`, `dk_module_ctx` and the prototypes of every import), `<dk/core/log.h>`, `<dk/core/mem.h>`, `<dk/core/time.h>` (the runtime services), `<dk/core/trace.h>` (trace marks), `<dk/core/bytes.h>` (big-endian 32-bit access, header only), `<dk/core/text.h>` (bounded text: length, copy, equal, append, concatenate, number text, truncation, size and time text), `<dk/core/path.h>` (join, parent, leaf) and `<dk/core/status.h>` (the `DK_E_*` status codes; generated, do not edit). No device access. | `module.h`, `log.h`, `mem.h`, `time.h`, `trace.h`, `bytes.h`, `text.h`, `path.h` yes; `status.h` no |
 | `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `param.h` (read and write a machine parameter from a `dk_machine_param_on_click` callback), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
 | `include/dk/page/` | Pages: `page.h` (the frame and event of a canvas page, the page flags). | yes |
-| `include/dk/ui/` | The design system in tiers: `metrics/`, `widgets/`, `components/`, `layout/`, `screens/`, `stock/`, and `dk/ui.h` including them (docs/design/design-system.md). | yes |
+| `include/dk/ui/` | The design system in tiers: `metrics/`, `widgets/`, `components/`, `layout/`, `screens/`, `stock/`, and `dk/ui/ui.h` including them (docs/design/design-system.md). | yes |
 | `include/dk/chooser/` | The slot list chooser (`chooser.h`) and its pure functions of row sort order and pool row text (`logic.h`). | yes |
 | `include/dk/settings/` | `page.h`: a saved settings page from a table of fields (bool, int, enum). | yes |
 | `include/dk/sample/` | Sample components: `pool.h` (per-module stereo sample pool), `view.h` (waveform drawing for native pages) and `picker.h` (on-device sample picker for a 16-entry pool). | yes |
-| `include/dk/gen/` | C layouts and constants generated from `sdk/decl` (including `imports.h`, the prototypes of the service imports, and `sample.h`, the word layout of a sample pool entry). Included by the headers above, not by modules. | no |
+| `include/dk/<surface>/gen/` | C layouts and constants generated from `sdk/decl`, in the folder of the surface they belong to: the prototypes of a service's imports (`ui/gen/imports.h`), `machines/gen/machine.h`, `fx/gen/fx.h`, `page/gen/page_consts.h`, `sample/gen/sample.h` (the word layout of a sample pool entry). | no |
+| `include/dk/shared/` | What serves no single surface, all generated: `imports.h` (includes every service's prototypes), `handles.h`, `keys.h`, `limits.h`, `records.h`, `log_kinds.h`. | no |
+| `include/dk/runtime/` | The runtime surface: `query.h` (the query table of a workbench page) and `wire.h` (protobuf wire helpers of its codecs), with the generated imports of the runtime in `gen/`. | yes |
 | `src/` | Compiled SDK sources, in the folders of `include/dk/`: `chooser/chooser.c`, `chooser/logic.c`, `core/text.c`, `core/path.c`, `sample/picker.c`, `settings/field.c`, `settings/page.c`. The packer builds them into one SDK library and links the functions a module calls (`--gc-sections` drops the rest); a module does not list them in its `module.toml`. | yes |
 | `dsp/` | SHARC+ code by concept (`osc/`, `filter/`, `dynamics/`, `delay/`, `util/`, `sample/`). See [dsp/README.md](dsp/README.md). `dsp/contract/` is on the SHARC+ include path and holds the call convention (`call.inc`), the includes generated from `sdk/decl` (`dk_fx.inc`, `dk_machine.inc`, `dk_sample_pool.inc`) and the hand-written `dk_trace.inc` (see Tracing). | yes |
 | `templates/` | Module templates for `mise run module:new`: `machine/`, `fx/`, `tool/`. | yes |
@@ -32,7 +34,7 @@ another component, without cycles.
 - `platform/` is the only layer that declares imports. A component never declares an import: it calls `platform/`.
 - A new concept is a new component folder in `include/dk/`, with `src/<concept>/` for compiled code, `tests/<concept>/` for its host
   test and `dsp/<concept>/` for SHARC+ code. If it needs the device, its imports go in `platform/<name>.h`.
-- Generated files go in `include/dk/gen/`, `dsp/contract/` and `include/dk/core/status.h` only.
+- Generated files go in `include/dk/shared/`, `include/dk/<surface>/gen/`, `dsp/contract/` and `include/dk/core/status.h` only.
 - Names: functions `dk_<area>_<verb>`, types `dk_<thing>`, constants `DK_<AREA>_<NAME>`.
 
 `patchkit gen` writes every generated file. `patchkit gen --check` fails when one is stale
@@ -55,12 +57,19 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `runtime.toml` | `[load]`, `[format]`, `[spans]`. |
 | `services.toml` | `[[core_table]]`, `[[core_pool]]`. |
 | `services/<name>.toml` | the `[[service]]` row of one service. `patchkit gen` writes the file of each service with a manifest (and the rows' callback order); the file of a service with none (`svc-test`) is written by hand. A device record that tests the service lists its file in `sources`. |
-| `records.toml`, `keys.toml`, `limits.toml`, `settings.toml`, `log.toml` | the table of that name. |
+| `records.toml`, `keys.toml`, `limits.toml`, `settings.toml` | the table of that name. |
+| `log.toml` | `[log]`: the flags word of a log event (error and keep bits, level and source shift and mask). The kinds are not here: they are the messages of `sdk/proto/dk/log/*.proto` (below). |
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
 | `imports/order.toml` | `order = [...]`: every import name once, in the order of the runtime's own import tables (generated from it, rebuilt with the runtime). Modules bind imports by name, so the order is not module ABI. A new import is one line at the end. |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
+
+### The log events
+
+The kinds of the runtime's log events are `.proto` files, `sdk/proto/dk/log/*.proto` (plan: [typed log events](../docs/plans/typed-log-events.md)): one message for each kind, its number in `option (dk.log_id)`, its arguments as fields (`uint32`, `int32`, `bool` or an enum), and `//` comments above it as its documentation. A ring record has five words: a field takes a word, and fields with `(dk.bits) = N` share one (low bit first, in declaration order; the word is named by its fields joined with `_`). `GuardKind` is the table of `MACHINE_FAULT`'s guard kinds and any other enum is a set of constants of the Rust `logk` module. A retired number goes into `reserved` in `reserved.proto`; `ids.baseline` lists every kind with its number and a new kind is appended to it (the loader refuses a deleted, renumbered or renamed kind). `dkdecl` reads the files and `patchkit gen` writes `log_kinds.h`, `logk.rs`, `gen_proto/log.ts` and `dklog_kinds.py` from them; it refuses a sixth word, a repeated id, an id that is skipped and not reserved, and an enum value that does not fit its bits. A new kind is a message with the next number plus a line in `ids.baseline`: `mise run gen:modules`, expected: the four files change by that kind. The send and read sides still take positional words (typed senders and TypeScript argument types follow in phases 2 to 4 of the plan).
+
+A branch that adds a kind to `log.toml`'s `[[log.kind]]` carries it across with `node tools/devtools/log-toml-to-proto.mjs --from <its log.toml> --out <dir>` (removed with `sdk-split`, 2026-12-24).
 
 ### Moving a branch that edits the old `sdk/sdk.toml`
 
@@ -78,7 +87,7 @@ With no arguments it converts `sdk/sdk.toml` in place and removes it.
 ## Entry point, services and builder calls
 
 A module defines one constant, `dk_module` (`<dk/core/module.h>`), and reaches the device through named imports. The prototypes of the imports,
-including the builder calls that declare machines and effects, are generated into `include/dk/gen/imports.h` from the `[[import]]` entries of
+including the builder calls that declare machines and effects, are generated into `include/dk/shared/imports.h` from the `[[import]]` entries of
 `sdk/decl`. Each import has a `service`, a `since` (the runtime version that added it) and a `context`; the generated header repeats the last two
 in the comment of each prototype.
 
