@@ -21,6 +21,7 @@
     "runtime/core/tests/diag/fault-trace.device.test.ts": 1,
     "runtime/core/tests/file-write/file-write.device.test.ts": 2,
     "runtime/core/tests/file-write/power-loss-support.ts": 2,
+    "runtime/core/tests/reload/reload-bookkeeping.device.test.ts": 3,
     "runtime/core/tests/reload/reload-fx.device.test.ts": 16,
     "runtime/core/tests/reload/reload.device.test.ts": 4,
     "runtime/core/tests/services/providers.device.test.ts": 2,
