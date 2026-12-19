@@ -218,14 +218,14 @@ static void stock_layouts(void)
     init_root();
     const dk_grid row = dk_knob_grid(0), page = dk_knob_grid(4);
     dk_layout_grid(&root, &row, 3, c);
-    is(&c[0], 0, 0, DK_PARAM_CELL_W, DK_PARAM_CELL_H);
-    is(&c[1], DK_PARAM_CELL_PITCH, 0, 25, 25);
+    is(&c[0], 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H);
+    is(&c[1], DK_PARAM_CELL_PITCH, 0, 25, DK_PARAM_ROW_H);
     is(&c[2], 2 * DK_PARAM_CELL_PITCH, 0, 25,
-       25); /* partly outside the box: kept, cut when drawn */
+       DK_PARAM_ROW_H); /* partly outside the box: kept, cut when drawn */
     dk_layout_grid(&root, &page, 6, c);
-    is(&c[3], 3 * DK_PARAM_CELL_PITCH, 0, 25, 25);
-    is(&c[4], 0, DK_PARAM_ROW_PITCH, 25, 25);
-    is(&c[5], DK_PARAM_CELL_PITCH, DK_PARAM_ROW_PITCH, 25, 25);
+    is(&c[3], 3 * DK_PARAM_CELL_PITCH, 0, 25, DK_PARAM_ROW_H);
+    is(&c[4], 0, DK_PARAM_ROW_PITCH, 25, DK_PARAM_ROW_H);
+    is(&c[5], DK_PARAM_CELL_PITCH, DK_PARAM_ROW_PITCH, 25, DK_PARAM_ROW_H);
     sentinel(c, 1);
     dk_layout_grid(&root, &page, 0, c);
     untouched(&c[0]);
