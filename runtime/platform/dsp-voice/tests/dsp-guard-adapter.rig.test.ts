@@ -110,6 +110,24 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
     }
   });
 
+  it.each(Array.from({ length: 16 }, (_, track) => track))('a machine hears its own knob on track %i', async (track) => {
+    const c = await Contract.open(device, 'clamp', 'cp');
+    const word = (t: number) => 0x100 * (t + 1); // a different word on every track: a wrong track's knob shows
+    try {
+      for (let t = 0; t < 16; t++) {
+        c.rig.use(t);
+        c.rig.setParam('nan_alpha', word(t));
+      }
+      c.rig.select(track);
+      c.rig.setParam('nan_alpha', word(track));
+      const b = await c.note();
+      expect(b.faults).toBe(0);
+      expect(bits(b.samples)).toEqual(bits(b.samples.map(() => word(track) * 2 ** -12)));
+    } finally {
+      await c.rig.close();
+    }
+  });
+
   it('a declared wider range lets it through to the guard', async () => {
     const c = await Contract.open(device, 'clamp', 'cp');
     try {

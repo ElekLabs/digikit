@@ -144,6 +144,18 @@ describe('core/dsp-voice runtime guard on the rig', () => {
     expect(y).toEqual(RAMP);
   });
 
+  it.each(Array.from({ length: 16 }, (_, track) => track))('all eight knobs of track %i reach the routine, clamped', async (track) => {
+    const rig = clean();
+    rig.setType(track, TYPE);
+    rig.ranges({ 1: [0x1000, 0x2000] });
+    const words = (t: number) => Array.from({ length: 8 }, (_, j) => 0x100 * (j + 1) + t); // a different word on every knob of every track
+    for (let t = 0; t < 16; t++) rig.knobs(t, words(t));
+    rig.arm(track);
+    const [, out] = await rig.step(track);
+    expect(out.reads.seen).toEqual(words(track).map((w, j) => (j === 1 ? 0x1000 : w)));
+    expect(out.reads.g![6], 'the knobs the clamp changed').toBe(0b10);
+  });
+
   it('a NaN block is zeroed, the voice ends and the fault is counted', async () => {
     const rig = new GuardRig('nan_legacy', '_gn_render');
     rig.setType(0, TYPE);

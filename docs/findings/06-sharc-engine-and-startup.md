@@ -5384,7 +5384,7 @@ DT2 `dt2-sample-trig` with the one-sample card, Sample machine, no hook:
 So for the Sample machine the CFADE word has no effect on the output at any value in its range, including
 the flag-raising ones. Other machine types (slot type bits differ) and the flag's reader are untested **[O]**.
 
-**[D]** The hooked routine can read the word. DSP memory holds the frame copy at `0x2558dc` (512 short words
+**[D]** The hooked routine can read the word. DSP memory holds the frame copy at `0x2558dc` (**[C]** 512 32-bit words, so 1,024 short words, not 512: finding 189,
 copied at `0x1c2c79` each block), so track 0 `+0xde` is the short word at `0x2559ba` (track `t`: `+0x60*t`).
 Variant `--param-word 0x2559ba`: gain = 1.0 + word/32768 (`R0 = DM(0x2559ba) (sw)`, `float`, times 2^-15, plus
 1.0; 12 more instructions than the constant-gain routine, 201.8 per block). With the poke: word 0 gives the
