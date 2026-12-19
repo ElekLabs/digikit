@@ -57,6 +57,7 @@ for (const device of selected) {
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
+      // sharc: measures the level and harmonics of the machine's voice on the PCM
       dsp: 'sharc',
       safety: { policy: 'off' },
     }).fresh();

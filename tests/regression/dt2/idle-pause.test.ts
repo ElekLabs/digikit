@@ -45,6 +45,7 @@ describe.each([
   { device: 'dt2', firmware: '1.17' },
   { device: 'dn2', firmware: '1.12' },
 ] as const)('idle gate on $device $firmware', ({ device, firmware }) => {
+  // sharc: the subject is the idle gate of the SHARC engine itself (engine semantics, no firmware DSP call)
   const h = withSession({ device, firmware, dsp: 'sharc', restart: false });
 
   // Firmware only: the two ColdFire words of the port (`cf.project.value.transport_word.first` and `.second`) are what the firmware keeps for "the sequencer

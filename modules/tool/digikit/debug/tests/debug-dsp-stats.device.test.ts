@@ -106,4 +106,5 @@ async function expectDspStats(rt: TestRuntime): Promise<void> {
   await session.expectNoFault('DSP stats');
 }
 
+// sharc: the DSP produces the stats pages and the call counts (link acknowledges window 3, never produces it)
 runtimeTests('PROFILE_DSP counts one call per block for a machine and an effect, stops and clears', expectDspStats, { dsp: 'sharc' });

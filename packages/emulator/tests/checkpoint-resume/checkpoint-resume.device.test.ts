@@ -49,6 +49,7 @@ async function advance(
   throw new Error('no save point in 40 chunks');
 }
 
+// sharc: a checkpoint resumes the running pair; the test compares the PCM hash after the resume
 cardRigs('checkpoint resume', { dsp: 'sharc', roots: RT, symbols: [...CARD_SYMBOLS], hold: true }, (h) => {
   test('a checkpoint resumes the running pair on the same card', async () => {
     const mod = h.mod('test/sine', 'm0');

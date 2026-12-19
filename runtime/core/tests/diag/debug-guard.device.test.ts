@@ -27,6 +27,7 @@ const HINT = { sine: 7, nan: 8, dn2: 5 };
 const FAULT_LIMIT = 8;
 
 
+// sharc: the guard counts faults of DSP code and the test reads the PCM windows of the guarded module
 cardRigs('debug guard', { dsp: 'sharc', full: true, uploads: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
   test(
     'the guard zeroes a faulting machine, switches its type off after 8 faults and the output stays finite',

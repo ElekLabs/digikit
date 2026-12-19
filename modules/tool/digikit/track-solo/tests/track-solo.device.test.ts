@@ -33,6 +33,7 @@ const DRAINED = { drained: true } as const;
 /** The devices the module is packed for (its `ports` line). */
 const PORTS = [...fs.readFileSync(path.join(import.meta.dirname, '../module.toml'), 'utf8').match(/^ports = \[(.*)\]$/m)![1]!.matchAll(/"([a-z0-9]+)-[0-9.]+"/g)].map((m) => m[1]!);
 
+// sharc: asserts which tracks sound, on the PCM
 cardRigs('track solo: a soloed track is the only one that sounds', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d) && PORTS.includes(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('NO + TRIG 2 solos track 2, the same keys restore track 1, and unloading the module restores it', async () => {
     const rt: TestRuntime = await h.load('track-solo', { modules: [SINE, SOLO], selection: [SINE, SOLO].map((id) => moduleStorePath(h.device, id)) });

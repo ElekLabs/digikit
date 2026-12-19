@@ -31,6 +31,7 @@ describeOn('dt2', `${device.toUpperCase()} ${FIRMWARE[device]} reply record in f
       firmware: FIRMWARE[device],
       binary: daemonBinary(device),
       ...liveSessionFiles(device, 'cached'),
+      // sharc: the subject is the DSP reply record in flight, which only a running DSP sends
       dsp: 'sharc',
       runDir,
       scope: 'reply record in flight',

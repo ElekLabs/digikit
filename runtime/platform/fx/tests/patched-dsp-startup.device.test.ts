@@ -34,6 +34,7 @@ describeOn('dt2', 'DT2 1.17 changed-DSP startup and cached restore', () => {
       throw new Error('prepare raw cold.state before running the changed-DSP startup proof');
     fs.mkdirSync(runDir, { recursive: true });
   }
+  // sharc: the proof reads words the DSP wrote at startup (dsp.peek_word)
   const handle = withSession({ runDir, binary, device: 'dt2', firmware: '1.17', dsp: 'sharc', restart: false });
 
   test('boots the patched DSP and restores its initialized ready pair', async () => {

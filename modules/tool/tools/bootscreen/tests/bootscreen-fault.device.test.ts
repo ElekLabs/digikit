@@ -12,6 +12,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 // (the module's code runs on the intro task, after the module is live), the reset chain in bootscreen-safe that a card with the counter of two failed boots is safe mode.
 cardRigs(
   'boot screen fault halts',
+  // sharc: the halt report of a fault in the intro callback differs on link (finding 190), not a DSP state
   { dsp: 'sharc', relaxFs: true, roots: RT, symbols: CARD_SYMBOLS, faults: true, deliverExceptions: true },
   (h) => {
     test(

@@ -162,6 +162,7 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('voice hang');
 }
 
+// sharc, the three cases with a DSP hang or fault: the subject is DSP code that stops or faults (it makes no DSP call; link runs no DSP code, so nothing would stop)
 runtimeTests('an effect that stops the DSP gives safe mode and names the module, site and step', expectFxHang, { dsp: 'sharc',
 });
 runtimeTests('effect faults are logged with the module as source and are no stop', expectFxFaultEvents, { dsp: 'sharc' });

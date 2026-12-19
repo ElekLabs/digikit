@@ -37,6 +37,7 @@ async function playsANote(h: CardRig) {
   expect(best, 'the machine makes sound').toBeGreaterThan(0.01);
 }
 
+// sharc: asserts the PCM peak of the note
 cardRigs('introblank note', { dsp: 'sharc', relaxFs: true, roots: IB, symbols: CARD_SYMBOLS }, (h) => {
   test(
     'after the early end the boot is complete: a note plays and the DSP runs',

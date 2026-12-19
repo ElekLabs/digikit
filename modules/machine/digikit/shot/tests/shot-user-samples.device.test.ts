@@ -550,5 +550,6 @@ runtimeTests(
       }
     }
   },
+  // sharc: tone and level of user samples on the PCM, and DSP row words (dsp.peek)
   { dsp: 'sharc', devices: ['dt2'] },
 );
