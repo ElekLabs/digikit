@@ -165,4 +165,9 @@ order = [
     "dk_ui_progress_close",
     "dk_sequencer_page",
     "dk_sequencer_position",
+    "dk_param_text",
+    "dk_param_cell_draw_picture",
+    "dk_param_cell_draw",
+    "dk_param_row_draw",
+    "dk_param_page_draw",
 ]

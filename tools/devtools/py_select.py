@@ -76,6 +76,7 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (
             "runtime/core/build/package.dko.json",
             "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
+            "runtime/apps/ui-components/build/ui-components.dko.json",
             "packages/patchkit-module/src/syspkg.rs",
         ),
         (

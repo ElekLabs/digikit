@@ -141,6 +141,16 @@
         "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
     },
+    "ui-components": {
+      "globs": [
+        "runtime/core/src/rs/src/package/ui_components.rs"
+      ],
+      "tests": [
+        "design-stories-components-tests:*",
+        "digikit/mantra-key-capture-tests:*"
+      ],
+      "note": "the package's import table hands out the C drawing of the UI components (runtime/apps/ui-components): the design-stories viewer draws the contract stories through the imports on each device; the mantra key-capture test opens the page that draws the parameter row"
+    },
     "runtime-memory": {
       "globs": [
         "runtime/core/memory.toml",

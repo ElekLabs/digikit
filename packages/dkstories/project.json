@@ -11,6 +11,7 @@
         "{projectRoot}/{src,cli,preview}/**/*",
         "{projectRoot}/{build.rs,Cargo.toml}",
         "{workspaceRoot}/sdk/stories/**/*",
+        "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/design/**/*",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",

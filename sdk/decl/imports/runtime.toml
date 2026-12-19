@@ -502,3 +502,58 @@ context = "any"
 sig = "u32 (u32 clear, u32 set)"
 doc = "The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>."
 
+
+[[import]]
+name = "dk_param_text"
+service = "runtime"
+since = "0.19.1"
+context = "ui"
+sig = "void (const void *c, i32 y, const char *text)"
+doc = "Draw `text` centred across the box `c` at row `y`, cut to the whole characters that fit (`DK_PARAM_TEXT_MAX` = 31 characters are looked at); NULL draws nothing. Prototype in <dk/ui/components/param_row.h>; the drawing is the system package's (runtime/apps/ui-components/src/param_row.c)."
+params = { c = "the box", y = "the text's top row", text = "the text, NUL-terminated; NULL draws nothing" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw_picture"
+service = "runtime"
+since = "0.19.1"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *picture, const void *picture_arg, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c` with a knob picture of the caller's own (`picture`, called with the knob box and `picture_arg`) in place of the cell's glyph and the default knob. A `style` that was not made by `dk_param_row_style_stock` (its `size` or `version` differs) is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", picture = "draws the knob box; NULL for the glyph or the default knob", picture_arg = "passed to picture", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw"
+service = "runtime"
+since = "0.19.1"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c`: the knob picture, the label (the value text while selected) and the highlight. Refuses a `style` that was not made by `dk_param_row_style_stock` like `dk_param_cell_draw_picture`. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_row_draw"
+service = "runtime"
+since = "0.19.1"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *style)"
+doc = "Draw `n` parameter cells in a row across `c`, in the boxes of the knob grid. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the row's box; cell k starts at k * DK_PARAM_CELL_PITCH", cells = "n cells", n = "the number of cells", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_page_draw"
+service = "runtime"
+since = "0.19.1"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *page, const void *style)"
+doc = "Draw a parameter page in its box `c`: `cols * rows` cells row by row (the stock 4 x 2), the first `n` from `cells` and the rest as the empty placeholder. A `page` or `style` that was not made by its `_stock` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/param_page.h>."
+params = { c = "the page's box", cells = "the cells of the page", n = "the number of cells; cells past cols * rows are not drawn", knob = "the default knob of a cell with no glyph; NULL for none", page = "the grid; NULL for the stock one", style = "the measurements of a cell; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"

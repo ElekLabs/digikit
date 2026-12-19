@@ -176,6 +176,11 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_param_text", own super::ui_components::dk_param_text),
+    ("dk_param_cell_draw_picture", own super::ui_components::dk_param_cell_draw_picture),
+    ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
+    ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
+    ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
 }
 
 const _: () = assert!(

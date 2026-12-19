@@ -3,7 +3,12 @@
    providers do; its text is a fake font (a filled box of 6 x 6 per character, advance 6). */
 #include <assert.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <dk/ui/components/param_page.h>
 #include <dk/ui/components/param_row.h>
+#include <dk/ui/widgets/encoder.h>
 
 enum { W = 99, H = 53 };
 static unsigned char px[H][W], want[H][W];
@@ -341,6 +346,58 @@ int main(void)
         p.state = DK_CELL_NORMAL;
         clear();
         dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H), &p, 0, 0);
+    }
+
+    /* a style made by the stock constructor and changed in a field is honoured: the text sits where `text_y` puts it */
+    {
+        dk_param_row_style custom = dk_param_row_style_stock();
+        dk_param_cell m = dk_param_cell_make("AB", 0, 0, 0, 127);
+        custom.text_y = 2;
+        clear();
+        dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H), &m, 0, &custom);
+        assert(px[2][11] == 1);
+    }
+
+    /* the style crosses into the system package, which checks its size and version on every call: a style not made by the constructor (here all zero) is refused loudly, not drawn with
+       garbage. The hosted build aborts; a child process shows it. */
+    {
+        pid_t child = fork();
+        int status = 0;
+        assert(child >= 0);
+        if (child == 0) {
+            dk_param_row_style bad;
+            dk_param_cell m = dk_param_cell_make("AB", 0, 0, 0, 127);
+            memset(&bad, 0, sizeof bad);
+            dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H), &m, 0, &bad);
+            _exit(0);
+        }
+        assert(waitpid(child, &status, 0) == child);
+        assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
+
+    /* the page's grid is checked the same way, and a grid made by the constructor draws its cells where its fields say */
+    {
+        dk_param_page_style one = dk_param_page_style_stock();
+        dk_param_cell m = dk_param_cell_make("AB", 0, 0, 0, 127);
+        pid_t child;
+        int status = 0;
+        one.cols = 1;
+        one.rows = 1;
+        one.x = 0;
+        one.y = 0;
+        clear();
+        dk_param_page_draw(&c, &m, 1, 0, &one, 0);
+        assert(px[DK_PARAM_TEXT_Y][6] == 1); /* the label of the one cell, at the page origin */
+        child = fork();
+        assert(child >= 0);
+        if (child == 0) {
+            dk_param_page_style bad;
+            memset(&bad, 0, sizeof bad);
+            dk_param_page_draw(&c, &m, 1, 0, &bad, 0);
+            _exit(0);
+        }
+        assert(waitpid(child, &status, 0) == child);
+        assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
     }
     return 0;
 }
