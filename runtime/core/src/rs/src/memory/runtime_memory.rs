@@ -19,6 +19,7 @@ use super::guarded_block::{End, GuardedBlock};
 use super::refusal::MemoryRefusal;
 use super::source::{Block, MemorySource, Span};
 use core::ptr::{addr_of, addr_of_mut};
+use core::sync::atomic::{AtomicU32, Ordering};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::{DkrtBootInfo, ARENA_BYTES};
 
@@ -36,6 +37,8 @@ pub struct RuntimeMemory<S: MemorySource> {
     package: GuardedBlock,
     broken: u32,
     relay: GuardedBlock,
+    /// 1 once the firmware's operator new zeroes every block it gives (`guarantee_zeroed_allocations`); read by the hook at operator new's exit (`new_exit`).
+    zero_new: AtomicU32,
     source: S,
 }
 
@@ -57,9 +60,22 @@ pub(crate) unsafe fn boot_memory() -> &'static mut DeviceMemory {
     &mut *addr_of_mut!(DKRT_MEM)
 }
 
+/// Does the firmware's operator new zero what it gives? Read by the hook at its exit (`new_exit`) while a claim holds `&mut` of the cell: it reads the one atomic word through a raw
+/// pointer, never a reference to the cell.
+pub(super) unsafe fn zeroes_new_allocations() -> bool {
+    (*addr_of!((*addr_of!(DKRT_MEM)).zero_new)).load(Ordering::SeqCst) != 0
+}
+
 impl<S: MemorySource> RuntimeMemory<S> {
     pub(crate) const fn new(source: S) -> RuntimeMemory<S> {
-        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0, relay: GuardedBlock::EMPTY, source }
+        RuntimeMemory {
+            arena: GuardedBlock::EMPTY,
+            package: GuardedBlock::EMPTY,
+            broken: 0,
+            relay: GuardedBlock::EMPTY,
+            zero_new: AtomicU32::new(0),
+            source,
+        }
     }
 
     /// Take `source` as the one to claim from. Before the arena's claim only: the source of a claimed memory stays.
@@ -75,7 +91,18 @@ impl<S: MemorySource> RuntimeMemory<S> {
         if self.is_claimed() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
-        let span = Self::fit(&mut self.source, Block::Arena, GuardedBlock::span(ARENA_BYTES as u32))?;
+        // from here on the runtime changes which block each stock allocation gets: stock must find every block zeroed, as its boot's one clear left them (finding 218)
+        self.guarantee_zeroed_allocations();
+        let fit = Self::fit(
+            &mut self.source,
+            Block::Arena,
+            GuardedBlock::span(ARENA_BYTES as u32),
+        );
+        // a source that gave nothing changed no layout: the memory stays as stock (any other refusal followed a block the source did take)
+        if fit == Err(MemoryRefusal::NoBlock) {
+            self.zero_new.store(0, Ordering::SeqCst);
+        }
+        let span = fit?;
         crate::boot::info().memory_on_heap = 1;
         let arena = GuardedBlock::within(span.base, ARENA_BYTES as u32);
         arena.seal();
@@ -83,10 +110,24 @@ impl<S: MemorySource> RuntimeMemory<S> {
         Ok(())
     }
 
+    /// From now on every block the firmware's operator new gives reads zero over the size asked (the hook at its exit, `new_exit`). Before this call the memory is exactly stock.
+    /// Repeating it changes nothing; only an arena claim that took no block switches it off again.
+    pub(crate) fn guarantee_zeroed_allocations(&self) {
+        self.zero_new.store(1, Ordering::SeqCst);
+    }
+
+    #[cfg(test)]
+    pub(super) fn zeroes_allocations(&self) -> bool {
+        self.zero_new.load(Ordering::SeqCst) != 0
+    }
+
     /// Claim the package block for a package that needs `need` bytes placed, once per boot: the source is asked for `need` rounded up to 16 bytes with the two guards, and the
     /// block is what it gave between them (the heap gives the rounded need). A refusal leaves the package block empty and the arena as it is. The
     /// block's length is published here, in the one place that sets it: the cell (this struct) and `DkrtBootInfo.package_block_bytes`, which the capacity report reads.
-    pub(crate) unsafe fn claim_package(&mut self, need: u32) -> Result<&GuardedBlock, MemoryRefusal> {
+    pub(crate) unsafe fn claim_package(
+        &mut self,
+        need: u32,
+    ) -> Result<&GuardedBlock, MemoryRefusal> {
         if !self.package.base().is_null() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
