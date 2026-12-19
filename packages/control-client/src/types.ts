@@ -270,3 +270,9 @@ export interface PcProbeReport {
     }[];
   }[];
 }
+
+/** The series of `mem.cf.sample`: one entry per read, the longword at each address (null when unmapped). */
+export interface MemSampleResult {
+  addrs: number[];
+  samples: { at: number; values: (number | null)[] }[];
+}

@@ -86,7 +86,11 @@ fn the_debug_info_level_does_not_name_the_unit() {
     let want = metadata(&rewrite(&plain, &pkg()));
     assert_eq!(metadata(&rewrite(&lines, &pkg())), want);
     assert_eq!(metadata(&rewrite(&joined, &pkg())), want);
-    assert!(rewrite(&lines, &pkg()).iter().any(|a| a == "debuginfo=line-tables-only"));
+    assert!(
+        rewrite(&lines, &pkg())
+            .iter()
+            .any(|a| a == "debuginfo=line-tables-only")
+    );
 }
 
 #[test]

@@ -38,6 +38,9 @@ static void begin(void)
     owner_other = 0;
     claim_result = 0;
     logs = 0;
+    position_result = 0;
+    position_step = 0;
+    page_result = 0;
     assert(mantra_start(ctx) == DK_OK);
 }
 
@@ -342,6 +345,34 @@ get_state_lists_the_driven_tracks_and_preview_gives_the_length_also_for_an_off_t
     assert(mantra_preview(ctx, &request, &preview) == DK_E_RANGE);
 }
 
+/* While the transport is stopped the Workbench's "Now" and previews start at the first pass, as the device page and the trig keys do. */
+static void while_stopped_now_and_the_preview_start_at_the_first_pass(void)
+{
+    begin();
+    const int32_t values[1] = {4};
+    mantra_SetTrackReply set_reply;
+    assert(set(1, 1, "gravity", values, 1, track_revision(1), &set_reply) == DK_OK);
+    pass_fn(0, 7u << 4 | 1u);
+    pass_fn(0, 8u << 4 | 1u);
+    mantra_GetStateRequest state_request;
+    memset(&state_request, 0, sizeof state_request);
+    mantra_GetStateReply state;
+    memset(&state, 0, sizeof state);
+    assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
+    assert(state.driven[0].heard && state.driven[0].pass == 8 && "playing: the pass heard");
+    position_result = DK_E_STATE;
+    memset(&state, 0, sizeof state);
+    assert(mantra_get_state(ctx, &state_request, &state) == DK_OK);
+    assert(state.driven[0].heard && state.driven[0].pass == 0 && "stopped: the first pass");
+    mantra_PreviewRequest request = {.track = 1, .passes = 4};
+    mantra_PreviewReply preview;
+    memset(&preview, 0, sizeof preview);
+    assert(mantra_preview(ctx, &request, &preview) == DK_OK && preview.available);
+    assert(preview.first_pass == 0 && "the preview starts at pass 0");
+    assert(memcmp(preview.masks[0].steps, state.driven[0].mask, GENERATOR_MASK_BYTES) == 0 &&
+           "mask 0 is the one \"Now\" shows: the first pass's");
+}
+
 int main(void)
 {
     get_tracks_pages_by_eight_with_the_revision_and_the_first_track_of_the_next_page();
@@ -354,5 +385,6 @@ int main(void)
     a_short_value_list_keeps_the_values_the_track_stored_for_that_generator();
     a_request_with_no_generator_only_turns_the_track_on_or_off();
     get_state_lists_the_driven_tracks_and_preview_gives_the_length_also_for_an_off_track();
+    while_stopped_now_and_the_preview_start_at_the_first_pass();
     return 0;
 }

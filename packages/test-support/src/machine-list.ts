@@ -102,3 +102,26 @@ export async function readMachineListState(
 
 /** The confirm bar is up (a YES commits a new type): the cursor is on a type other than the one the list opened with. */
 export const confirming = (s: MachineListState): boolean => s.type !== s.openType;
+
+/** The chooser of the SRC (or SYN) page on a device whose chooser is `machine_list` of `[ui.views]`: where its cursor is in the view object (`[ui.machine_chooser]`). */
+export interface MachineChooserFacts {
+  /** The longword at view + this is the row under the cursor. */
+  cursorOff: number;
+}
+
+/** The chooser facts from a parsed device file; undefined when it has no `[ui.machine_chooser]` table. */
+export function machineChooserFactsOf(
+  file: { ui?: Record<string, unknown> },
+  where = 'device file',
+): MachineChooserFacts | undefined {
+  const t = file.ui?.machine_chooser as Record<string, unknown> | undefined;
+  if (!t) return undefined;
+  const w = `${where} [ui.machine_chooser]`;
+  return { cursorOff: num(t, 'cursor_off', w) };
+}
+
+/** The chooser facts of `device`; undefined: its device file does not give them. */
+export function machineChooserFacts(device: Device): MachineChooserFacts | undefined {
+  const { name: file, file: parsed } = deviceFile(device);
+  return machineChooserFactsOf(parsed, file);
+}
