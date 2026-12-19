@@ -122,7 +122,8 @@ static int32_t init(dk_module_ctx *ctx)
     dk_fx_page_add_param(p, "Amount 3", "AMT3", DK_PERCENT, 0.0f, 1.0f, 0.5f);
     dk_param *band = dk_fx_page_add_param(p, "Band", "BAND", DK_PERCENT, 0.0f, 127.0f / BAND_STEPS, 0.5f);
     dk_fx_param_set_glyph(band, &dk_glyph_fx_smash_band);
-    dk_fx_set_routes(fx, DK_ROUTE_MASTER | DK_ROUTE_SEND, DK_ROUTE_MASTER);
+    /* the master only: the chain has two send rows, and freefx and tube take them */
+    dk_fx_set_routes(fx, DK_ROUTE_MASTER, DK_ROUTE_MASTER);
     dk_fx_set_mix(fx, 127);
     /* without core/ui a click on FX1 does nothing: the effect plays as before */
     dk_preset_list_init(ctx, &preset_list);

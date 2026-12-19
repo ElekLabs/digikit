@@ -6,7 +6,7 @@ category = "fx"
 type = "fx"
 author = "alexdorfler"
 status = "experimental"
-summary = "Three effect slots in a row for the master or a send: clippers, fuzz, rectifiers, sine folding, flanger, ring modulator and filters, on the whole signal or one of three bands."
+summary = "Three effect slots in a row for the master: clippers, fuzz, rectifiers, sine folding, flanger, ring modulator and filters, on the whole signal or one of three bands."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12"]
 requires = []
@@ -28,7 +28,7 @@ id = "smash"
 "machines.page_rows" = 0
 "core.arena" = 436
 "fx.param_rows" = 8
-"fx.send_rows" = 1
+"fx.send_rows" = 0
 "fx.cost" = 11070
 
 [uses.dn2]

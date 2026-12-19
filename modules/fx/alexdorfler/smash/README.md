@@ -1,6 +1,6 @@
 # Smash
 
-Three effect slots in a row for the Digitakt II master or a send, on the whole signal or on one of three bands.
+Three effect slots in a row for the Digitakt II master, on the whole signal or on one of three bands.
 
 | Knob | Name | What it does |
 | --- | --- | --- |
@@ -23,6 +23,6 @@ Three effect slots in a row for the Digitakt II master or a send, on the whole s
 | LPF, BPF, HPF | state-variable filter, 20 Hz to 20 kHz, each with Q 0.5, 3 or 10 |
 
 A DC blocker follows the slots. When the effect is switched on it passes the input for two blocks (1.3 ms) while it clears its delay lines.
-It needs the fx service 0.10.1.
+It needs the fx service 0.10.1. It runs on the master only: the device has two send rows for module effects, which freefx and tube take.
 
 The formulas are in `tests/gen_ref.py` in float64; `tests/rig/smash.toml` holds the DSP routine to them, 26 cases, to 3e-4 or better.
