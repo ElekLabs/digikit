@@ -650,6 +650,12 @@ pub mod page {
     // cf.page.fn.source_turn: no sig yet
 
     unsafe extern "C" {
+        /// The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.
+        #[link_name = "cf.page.fn.view_page"]
+        pub fn view_page(track_ref: *const u8) -> u32;
+    }
+
+    unsafe extern "C" {
         /// The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe).
         #[link_name = "cf.page.fn.view_track"]
         pub fn view_track(track_ref: *const u8) -> u32;

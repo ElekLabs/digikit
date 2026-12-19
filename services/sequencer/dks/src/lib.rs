@@ -9,7 +9,9 @@ mod gen_exports;
 pub mod hooks;
 pub mod passes;
 pub mod pattern;
+pub mod steps;
 pub mod transport;
+pub mod view_page;
 
 pub use passes::Owner;
 

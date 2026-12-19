@@ -3,16 +3,20 @@ service = "sequencer"
 version = "0.16.3"
 
 [[import]]
-name = "dk_sequencer_edit_trigs"
-sig = "i32 (dk_sequencer *, u32, const dk_trig_edit *)"
-
-[[import]]
 name = "dk_sequencer_on_pass"
 sig = "i32 (dk_sequencer *, sequencer_pass_fn, void *)"
 
 [[import]]
 name = "dk_sequencer_open"
 sig = "i32 (dk_module_ctx *, dk_sequencer **)"
+
+[[import]]
+name = "dk_sequencer_page"
+sig = "i32 (dk_sequencer *)"
+
+[[import]]
+name = "dk_sequencer_position"
+sig = "i32 (dk_sequencer *, u32, u32 *)"
 
 [[import]]
 name = "dk_sequencer_shape_claim"
@@ -37,7 +41,3 @@ sig = "i32 (dk_sequencer *, u32, u32 *)"
 [[import]]
 name = "dk_sequencer_track_owner"
 sig = "i32 (dk_sequencer *, u32, u32 *)"
-
-[[import]]
-name = "dk_sequencer_trigs"
-sig = "i32 (dk_sequencer *, u32, dk_trig_state *)"

@@ -80,6 +80,8 @@ mod reload_state;
 mod reset;
 mod restore;
 mod run_loop;
+mod sampler;
+pub use sampler::Sampler;
 mod runtime_figures;
 mod runtime_report;
 mod scenario_run;

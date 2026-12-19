@@ -14,7 +14,7 @@ import { playBars } from '@digi/regression/runtime/sequencer-song.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
- * What only the firmware shows about the trig edit of the sequencer service (finding 212, docs/plans/sequencer-change.md 12.10): the firmware's own setters, called from the UI task through the service, put
+ * What only the firmware shows about the trig edit of the sequencer service (finding 213, docs/plans/sequencer-change.md 12.10): the firmware's own setters, called from the UI task through the service, put
  * the trigs in the pattern the tick reads, mute and clear as the finding says, the key LEDs show them, a project saved and loaded keeps them, and an edit made again calls no setter. The fixture
  * `test/sequencer-trig-edit` makes the edit in the UI task on a request (SysEx 0x0c) and reports it (0x0d); the owner's rules, the masks and the steps that change are unit tests of the crate and of the file.
  * The pattern data is read from the guest: the record the tick reads for a track starts at `pattern_ptr + track * track_record_size`, and the flag word of a step is the u16 at `2 * step`
@@ -279,7 +279,7 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     };
     await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
     await attempt('boot', 14, { set: [14] }, 0);
-    // another pattern: PTN then a trig key, the switch queued at the end of the pattern. An edit made while it is queued lands in the record the tick reads then (the selected pattern and that record agree: finding 212 section 10).
+    // another pattern: PTN then a trig key, the switch queued at the end of the pattern. An edit made while it is queued lands in the record the tick reads then (the selected pattern and that record agree: finding 213 section 10).
     await rt.ui.tap('PTN', { until: { state: () => ledValue(led('PTN')), done: (v) => v !== OFF, what: 'PTN lit' } });
     await rt.ui.tap('TRIG 2', { until: { state: () => ledValue(led('TRIG 2')), done: (v) => v !== OFF, what: 'TRIG 2 lit' } });
     await playBars(rt, 2);

@@ -1,4 +1,4 @@
-//! `StepFlags`: the flag word of a step (the u16 the record starts a step's data with, finding 205 section 5b, finding 212 sections 3 and 7), and what the service reads from it.
+//! `StepFlags`: the flag word of a step (the u16 the record starts a step's data with, finding 205 section 5b, finding 213 sections 3 and 7), and what the service reads from it.
 //!
 //! Bit 0 is the trig. The bits 0x80, 0x100, 0x200 and 0x400 are the step's own trig-on values and 0x800, 0x1000, 0x2000 and 0x4000 their override bits. The firmware's mute setter leaves the trig on, the four own bits off and the four
 //! override bits on; a trig placed on the panel carries own bits (0x381) and no override. Only what the setter writes is "muted" here.

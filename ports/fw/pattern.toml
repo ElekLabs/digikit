@@ -1,9 +1,9 @@
-# pattern: the pattern objects of the project and the per-step trig setters (finding 212)
+# pattern: the pattern objects of the project and the per-step trig setters (finding 213)
 # Names follow <cpu>.<subsystem>.<kind>.<name>; was = former names, for reading older docs, never resolved (docs/design/firmware-decls.md).
 
 # The Track objects live in the project: pattern `n` is at `Project + 0x43d0 + n * 0x954` (DT2 1.17; DN2 1.12 `+ 0x4414`, ST 1.42 `+ 0x3394`, stride 0x680), and track `t` is the Track at `pattern + 0x70 + t * 0x84`
 # (ST `pattern + (t + 1) * 0x70`). The service calls the firmware's two accessors instead of knowing those numbers. A Track's data pointer (`Value<track_t>`, +0x10) is the pattern record the tick reads for the track
-# when the pattern is the one that plays (finding 212 section 3).
+# when the pattern is the one that plays (finding 213 section 3).
 [[fn]]
 name = "cf.pattern.fn.current_pattern"
 cpu = "cf"

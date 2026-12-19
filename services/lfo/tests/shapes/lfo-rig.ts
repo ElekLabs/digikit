@@ -1,11 +1,12 @@
-import { type Device, encoder as encoderCode, pollUntil, word } from '@digi/test-support';
+import { type Device, encoder as encoderCode, pollUntil, word, wordBase } from '@digi/test-support';
+import { INSNS_PER_MS } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { REDRAW, SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
-import { crossings, swing, type Sample } from './lfo-fit.ts';
+import { crossings, samplesOfSeries, swing, type Sample } from './lfo-fit.ts';
 import { errorText } from '@digi/error-text';
 
 export * from './lfo-fit.ts';
@@ -297,14 +298,17 @@ export class LfoRig {
     return sph * 0xa4cb80;
   }
 
-  /** `count` reads of live word `index` of voice slot `slot`, `gapMs` of emulated time apart, with the emulated time of each. */
+  /**
+   * `count` reads of live word `index` of voice slot `slot`, `gapMs` of emulated time apart, with the emulated time of each. The emulator takes the reads inside its own run (`mem.cf.sample`) and
+   * answers once, so the spacing is its time and no host round trip sits between two reads.
+   */
   async sample(index: number, count: number, gapMs: number, slot = 0): Promise<Sample[]> {
-    const out: Sample[] = [];
-    for (let n = 0; n < count; n++) {
-      out.push({ v: await this.live(index, slot), t: await this.rt.clock.now() });
-      await this.rt.ui.wait({ ms: gapMs, why: SAMPLING });
-    }
-    return out;
+    const { lfo_frame, lfo_frame_stride, lfo_frame_words } = deviceProfile(this.device).fx;
+    if (index < DEST_MIN || index >= DEST_MIN + lfo_frame_words)
+      throw new Error(`live word ${index} is not in the DSP frame (indices ${DEST_MIN} to ${DEST_MIN + lfo_frame_words - 1})`);
+    const address = lfo_frame + lfo_frame_stride * slot + 2 * (index - DEST_MIN);
+    const series = await this.session.client.memSample([wordBase(address)], Math.round(gapMs * INSNS_PER_MS), count);
+    return samplesOfSeries(series.samples, address, INSNS_PER_MS);
   }
 
   /**

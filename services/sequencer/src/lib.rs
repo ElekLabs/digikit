@@ -15,6 +15,7 @@
 //! - [`track_length::TrackLength`]: how many steps a track plays before it wraps, by the firmware's rule, over [`pattern_fields::PatternFields`] (the firmware's pattern fields, a seam).
 //! - [`pattern_record::pattern_in_use`] and [`pattern_record::Layout`]: which of the firmware's two pattern records a track plays, and how its four fields are read (a byte at a time; plain code over numbers and bytes).
 //! - [`tracks_facet::TracksFacet`]: the device's track count, one impl a device from its profile; the owner is generic over it. [`trig_look::TrigLook`]: the device's LED values of the trig keys, one impl a device.
+//! - [`playhead::Playhead`]: the step a track plays now, as the mask indexes it, over [`current_steps::CurrentSteps`] (the firmware's counter), [`track_length::TrackLength`] and [`transport::Transport`]; [`view_page::ViewPage`]: the page of 16 steps the trig keys show (the project settings' one value, a seam).
 //! - [`sequencer::Sequencer`]: the owner of the service (it holds the claims and is the only writer of the mask).
 #![no_std]
 #[cfg(test)]
@@ -23,6 +24,7 @@ extern crate std;
 #[cfg(test)]
 pub(crate) static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub mod change;
+pub mod current_steps;
 pub mod led_write;
 pub mod mask_bits;
 pub mod pass_clock;
@@ -31,6 +33,7 @@ pub mod pass_number;
 pub mod pattern_fields;
 pub mod pattern_record;
 pub mod pattern_trigs;
+pub mod playhead;
 pub mod sequencer;
 pub mod shape_log;
 pub mod silence;
@@ -49,8 +52,10 @@ pub mod trig_led;
 pub mod trig_look;
 pub mod trig_pipeline;
 pub mod verdict;
+pub mod view_page;
 
 pub use change::Change;
+pub use current_steps::CurrentSteps;
 pub use led_write::LedWrite;
 pub use pass_clock::PassClock;
 pub use pass_counters::PassCounters;
@@ -58,6 +63,7 @@ pub use pass_number::PassNumber;
 pub use pattern_fields::{PatternFields, StepTrigs, TrackFields};
 pub use pattern_record::{pattern_in_use, Bytes, Layout};
 pub use pattern_trigs::{PatternTrigs, TrackTrigs};
+pub use playhead::Playhead;
 pub use sequencer::Sequencer;
 pub use shape_log::ShapeLog;
 pub use silence::Silence;
@@ -75,3 +81,4 @@ pub use trig_led::TrigLed;
 pub use trig_look::{Dn2TrigLook, Dt2TrigLook, StTrigLook, TrigLook};
 pub use trig_pipeline::TrigPipeline;
 pub use verdict::Verdict;
+pub use view_page::ViewPage;

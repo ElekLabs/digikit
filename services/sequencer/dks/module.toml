@@ -48,6 +48,12 @@ devices = ["dt2"]
 seq_pass_counter = "cf.sequencer.value.pass_counter"
 # The firmware's transport test (ports/fw/project.toml `cf.project.fn.transport_state`, `u32 ()`), called by `FirmwareTransport` of `src/transport.rs` in the UI task: 0 stopped, 1 playing, 2 paused.
 seq_transport_state = "cf.project.fn.transport_state"
+# The trig keys' page (`FirmwareViewPage` of `src/view_page.rs`, UI task): the project singleton, its settings and the settings' page word (ports/fw/project.toml, page.toml).
+seq_project_singleton = "cf.project.fn.singleton"
+seq_project_settings = "cf.project.fn.settings"
+seq_view_page = "cf.page.fn.view_page"
+# The firmware's per-track current step (`FirmwareSteps` of `src/steps.rs`, a `u8` for each track).
+seq_current_step = "cf.sequencer.value.current_step"
 
 # The firmware's live pattern (read by `FirmwarePattern` of `src/pattern.rs` in a task, for `dk_sequencer_track_length`): the pattern pointer variable, the track record size and the four field offsets. The offsets are numbers; the port file gives each as the address of its extern.
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
@@ -58,7 +64,7 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
-# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 212): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
 seq_edit_project = "cf.project.fn.singleton"
 seq_current_pattern = "cf.pattern.fn.current_pattern"
 seq_pattern_track = "cf.pattern.fn.pattern_track"
@@ -76,6 +82,12 @@ devices = ["dn2"]
 [object.externs]
 seq_pass_counter = "cf.sequencer.value.pass_counter"
 seq_transport_state = "cf.project.fn.transport_state"
+# The trig keys' page (`FirmwareViewPage` of `src/view_page.rs`, UI task): the project singleton, its settings and the settings' page word (ports/fw/project.toml, page.toml).
+seq_project_singleton = "cf.project.fn.singleton"
+seq_project_settings = "cf.project.fn.settings"
+seq_view_page = "cf.page.fn.view_page"
+# The firmware's per-track current step (`FirmwareSteps` of `src/steps.rs`, a `u8` for each track).
+seq_current_step = "cf.sequencer.value.current_step"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
 seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
@@ -85,7 +97,7 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
-# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 212): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
 seq_edit_project = "cf.project.fn.singleton"
 seq_current_pattern = "cf.pattern.fn.current_pattern"
 seq_pattern_track = "cf.pattern.fn.pattern_track"
@@ -103,6 +115,12 @@ devices = ["st"]
 [object.externs]
 seq_pass_counter = "cf.sequencer.value.pass_counter"
 seq_transport_state = "cf.project.fn.transport_state"
+# The trig keys' page (`FirmwareViewPage` of `src/view_page.rs`, UI task): the project singleton, its settings and the settings' page word (ports/fw/project.toml, page.toml).
+seq_project_singleton = "cf.project.fn.singleton"
+seq_project_settings = "cf.project.fn.settings"
+seq_view_page = "cf.page.fn.view_page"
+# The firmware's per-track current step (`FirmwareSteps` of `src/steps.rs`, a `u8` for each track).
+seq_current_step = "cf.sequencer.value.current_step"
 
 seq_pattern_ptr = "cf.sequencer.value.pattern_ptr"
 seq_previous_pattern_ptr = "cf.sequencer.value.previous_pattern_ptr"
@@ -112,7 +130,7 @@ seq_track_length_offset = "cf.sequencer.value.track_length_offset"
 seq_step_list_offset = "cf.sequencer.value.step_list_offset"
 seq_pattern_length_offset = "cf.sequencer.value.pattern_length_offset"
 seq_pattern_mode_offset = "cf.sequencer.value.pattern_mode_offset"
-# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 212): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
+# The trig edit (`FirmwareTrigs` of `src/pattern/trigs.rs`, UI task, finding 213): the project singleton, the selected pattern and its track object, and the firmware's per-step setters (ports/fw/pattern.toml).
 seq_edit_project = "cf.project.fn.singleton"
 seq_current_pattern = "cf.pattern.fn.current_pattern"
 seq_pattern_track = "cf.pattern.fn.pattern_track"

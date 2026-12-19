@@ -1,6 +1,6 @@
 //! `TrigEdit`: the steps of one track to set, to clear and to mute: three sets of 128 steps (bit `s` is step `s`, the order of the 16-byte masks of the step masks). Pure: no firmware, no state.
 //!
-//! What each means in the pattern (finding 212 sections 3 and 7): a *set* step gets a trig that takes the track's defaults (a muted trig is unmuted and keeps its notes and locks); a *clear* step loses its trig, its notes and its locks; a *mute* step keeps all
+//! What each means in the pattern (finding 213 sections 3 and 7): a *set* step gets a trig that takes the track's defaults (a muted trig is unmuted and keeps its notes and locks); a *clear* step loses its trig, its notes and its locks; a *mute* step keeps all
 //! of them and does not sound. The edit refuses a step in two sets and, once the track's length is known, a step at or past it ([`TrigEdit::within`]). [`TrigEdit::changing`] drops the steps that would change nothing, so
 //! an edit made twice does nothing the second time.
 use crate::mask_bits;

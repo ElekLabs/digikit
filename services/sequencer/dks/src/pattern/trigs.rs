@@ -1,6 +1,6 @@
 //! `FirmwareTrigs`: the trigs of a track as the service file reads and changes them (`PatternTrigs`).
 //!
-//! Reading is the flag words of the record the track plays (`pattern::live::trigs`, a byte at a time). Changing goes through the firmware's per-step setters (`cf.pattern.fn.set_trig` and `mute_trig`, finding 212
+//! Reading is the flag words of the record the track plays (`pattern::live::trigs`, a byte at a time). Changing goes through the firmware's per-step setters (`cf.pattern.fn.set_trig` and `mute_trig`, finding 213
 //! section 3), which take the track's `Track` object: the project singleton, its selected pattern (`cf.pattern.fn.current_pattern`) and the track of that (`cf.pattern.fn.pattern_track`). The object's data pointer (`Value<track_t>`, +0x10,
 //! the same on all three devices) is the pattern record the setters write. It is compared with the record the tick reads for the track ([`FirmwareTrigs::target`]) once, before an edit makes its first call, and the same object goes to every call, so a Track object of a pattern that
 //! does not play is never written and an edit never spans two patterns. The externs are the aliases of `[object.externs]` in `module.toml`; the calls run in the UI task. A host build has no firmware: it reads and writes nothing (`E_NOT_FOUND`).

@@ -325,6 +325,10 @@ multi_choice = 0x40206df4
 # MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DN2 stack after FUNC + SRC with `dk:dev --keys` **[D]** (no VIEW_CHANGED trace on DN2 yet).
 machine_list = 0x401dfde8
 
+# The cursor of the machine chooser (MachineSelectionView, `machine_list` above): the row under it is the longword at view + `cursor_off`, a row index that DOWN and UP move at once (a row that is no choice, such as a separator, is skipped: one press may move it by two). Read from a dump of the view object after DOWN and UP in a test session **[D]** (DT2 with the dyn-dsp-hang fixture installed, DN2 on a plain card).
+[ui.machine_chooser]
+cursor_off = 0x1a4
+
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
 [patch]

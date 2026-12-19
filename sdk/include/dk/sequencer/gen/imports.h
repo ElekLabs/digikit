@@ -154,6 +154,43 @@ int32_t dk_sequencer_track_owner(dk_sequencer *seq, uint32_t track, uint32_t *ow
 int32_t dk_sequencer_track_length(dk_sequencer *seq, uint32_t track, uint32_t *len);
 
 /**
+ * The page of 16 steps that the firmware's trig keys show, from 0: the keys show steps 16 * page to
+ * 16 * page + 15 of the selected track, and the page moves with the firmware's PAGE and arrow keys
+ * in grid recording. One value for all tracks, kept in the project's settings (not in a view), so
+ * it stays when the track changes (the firmware sets it to 0 when the new track has fewer pages);
+ * it is read each call. It can stand past the end of a track that was shortened until a key or a
+ * track change brings it back. The firmware does not make it follow the playhead. Returns the page
+ * (0 or more), or a negative status: DK_E_BUSY (no project yet, or the service is not running or is
+ * busy: call again), DK_E_NOT_FOUND (the device's port has no such value: it does not change),
+ * DK_E_CONTRACT (`seq` is not a handle `dk_sequencer_open` gave out). `since` is provisional until
+ * release.
+ *
+ * @param seq
+ * @since sequencer 0.16.3
+ * @note Context: ui.
+ */
+int32_t dk_sequencer_page(dk_sequencer *seq);
+
+/**
+ * The step `track` plays now: `*step` is 0 to the track's length - 1, as `dk_sequencer_shape_mask`
+ * indexes it (with a step list the position in the list). While the transport is paused it is the
+ * step the track stands on. Returns 0, DK_E_STATE (the transport is stopped: the next start plays
+ * step 0 of the first pass, whose mask is the one published for pass 0), DK_E_RANGE (a track at or
+ * above the device's voice-track count, or a pattern being rebuilt: ask again), DK_E_BUSY (the
+ * service is not running or is busy, or no pattern is live now: call again), DK_E_NOT_FOUND (the
+ * device's port has no such field: it does not change), DK_E_CONTRACT (null `step`, or `seq` is not
+ * a handle `dk_sequencer_open` gave out); `*step` is untouched on an error. `since` is provisional
+ * until release.
+ *
+ * @param seq
+ * @param track
+ * @param step
+ * @since sequencer 0.16.3
+ * @note Context: ui.
+ */
+int32_t dk_sequencer_position(dk_sequencer *seq, uint32_t track, uint32_t *step);
+
+/**
  * Read the trigs of `track` in the pattern it plays now: `out->trig` has bit `s % 8` of byte `s /
  * 8` set for each step `s` (0 to 127) that carries a trig, `out->muted` the same for the trigs that
  * are muted (a muted trig keeps its notes and locks and does not sound; the grid shows it as a
@@ -196,7 +233,7 @@ int32_t dk_sequencer_trigs(dk_sequencer *seq, uint32_t track, dk_trig_state *out
  * for a deliberate action of the user, made in the UI task (a key action; a module's pass callback
  * is fine for a few steps), one track per call, and never on a timer or every pass. While the
  * transport plays, the tick interrupt reads a step without a lock: a muted step that a step mask
- * rests never reaches the builder, and the other cases are in docs/findings/212. All checks come
+ * rests never reaches the builder, and the other cases are in docs/findings/213. All checks come
  * first and a refused edit changes nothing. Returns 0, DK_E_RANGE (a track at or above the device's
  * voice-track count, or a step at or past the smaller of two lengths: the track's length as
  * `dk_sequencer_track_length` reports it (what the pass plays, a step list included), and the

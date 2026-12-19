@@ -134,6 +134,14 @@ impl Applied {
                     }
                 }
             }
+            // the range the turn of the row steps by, and the curve of its role on this device: a device or role without feel data refuses the module (`patchkit gen` refuses it
+            // first), before a row is written
+            if steps
+                .set(k, min as i32, max as i32, core.device_id(), role)
+                .is_err()
+            {
+                return E_FORMAT;
+            }
             // the table row, with the registry row of core/rows as its second column (published last)
             let row =
                 dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
@@ -144,8 +152,6 @@ impl Applied {
             {
                 return e;
             }
-            // the range the turn of the row steps by
-            steps.set(k, min as i32, max as i32, core.device_id(), role);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {

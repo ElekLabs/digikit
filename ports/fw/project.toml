@@ -21,7 +21,7 @@ rule.dt2 = { kind = "cf_func", hash = "0b9b326582c946a5c61e402ed2d03bc4", offset
 rule.dn2 = { kind = "cf_func", hash = "0b9b326582c946a5c61e402ed2d03bc4", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "0b9b326582c946a5c61e402ed2d03bc4", ordinal = 0, offset = 0x0, len = 4, mark = "O" }
 mark = "D"
-users = ["core/runtime"]
+users = ["core/runtime", "core/services/sequencer"]
 doc = "`ProjectSettings *f(Project *)`: project + 0x30. Pass it to `cf.page.fn.view_track` to get the selected track."
 
 [[fn]]
@@ -49,6 +49,17 @@ rule.st = { kind = "cf_func", hash = "54deb7456141c1db15b19223126a2f54", offset 
 mark = "D"
 users = ["core/runtime", "core/services/sequencer"]
 doc = "The Project singleton getter `Project *f(void)`; its code differs per image. core/runtime reads it for the machine-change watch."
+
+[[value]]
+name = "cf.project.value.project_ptr"
+cpu = "cf"
+rule.dt2 = { kind = "cf_literal", hash = "ec70a039cd46fc8071a7e84112decfb1", offset = 0xa, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "e722721313b9899418dac1e1d039205c", offset = 0xa, len = 4 }
+rule.st = { kind = "cf_literal", hash = "54deb7456141c1db15b19223126a2f54", offset = 0xa, len = 4 }
+mark = "D"
+users = ["tests/regression"]
+codegen = false
+doc = "The variable that holds the Project singleton (`Project *`; the operand of the `tst.l` that `cf.project.fn.singleton` starts with): DT2 1.17 0x44f370a0, DN2 1.12 0x446488d0, ST 1.42 0x444e23f4. Its settings are at +0x30 (`cf.project.fn.settings`). Finding 212 reads the pattern page through it on the emulator."
 
 [[fn]]
 name = "cf.project.fn.track_type"
