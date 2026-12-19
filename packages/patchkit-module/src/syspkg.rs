@@ -381,6 +381,11 @@ pub fn save_firmware(
 
 /// Write `bytes` to `path` through a temp file in the same folder that is renamed into place, so a reader sees the old file or the new
 /// one, never an empty or partial file.
+#[cfg(target_arch = "wasm32")]
+fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let (staged, _) = stage_output(path, bytes)?;

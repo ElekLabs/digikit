@@ -408,7 +408,7 @@ def build_package_card(folder: Path, device: str) -> str:
         if r.returncode:
             raise HarnessError(f"plusdrive build: {r.stderr}{r.stdout}")
         stored = subprocess.run(
-            [PLUSDRIVE, "store", "ls", tmp, "--device", device, "--cat", f"digikit/{SYSTEM_PACKAGE_STORE_PATH}"],
+            [PLUSDRIVE, "store", "ls", tmp, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
             cwd=ROOT, capture_output=True, timeout=120,
         )  # fmt: skip
         why = package_mismatch(
