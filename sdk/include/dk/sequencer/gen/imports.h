@@ -205,7 +205,7 @@ int32_t dk_sequencer_position(dk_sequencer *seq, uint32_t track, uint32_t *step)
  * @param seq
  * @param track
  * @param out
- * @since sequencer 0.16.3
+ * @since sequencer 0.16.4
  * @note Context: any.
  */
 int32_t dk_sequencer_trigs(dk_sequencer *seq, uint32_t track, dk_trig_state *out);
@@ -250,7 +250,7 @@ int32_t dk_sequencer_trigs(dk_sequencer *seq, uint32_t track, dk_trig_state *out
  * @param seq
  * @param track
  * @param edit
- * @since sequencer 0.16.3
+ * @since sequencer 0.16.4
  * @note Context: ui.
  */
 int32_t dk_sequencer_edit_trigs(dk_sequencer *seq, uint32_t track, const dk_trig_edit *edit);
