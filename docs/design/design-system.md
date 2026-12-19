@@ -192,7 +192,7 @@ The pattern behind these calls is section 12. A sub-canvas (`dk_canvas_sub(paren
 | `inset.h` | `dk_layout_inset` | padding: a box in from each edge |
 | `align.h` | `dk_layout_place` (`dk_align_h`, `dk_align_v`), `dk_layout_place_at` (`dk_place`) | a child of w x h at left/centre/right, top/middle/bottom, or at a centre, edge or corner |
 | `grid.h` | `dk_layout_grid`, `dk_layout_grid_cell` (`dk_grid`) | the one rule for a grid of equal cells: columns, cell size and pitch across and down, from the top-left pixel of the box |
-| `knob_grid.h` | `dk_knob_grid` | the stock knob page's `dk_grid`: 25 x 26 cell boxes (`DK_PARAM_ROW_H`: the stock cell of `DK_PARAM_CELL_H` = 25 rows and one more for the highlight, so descenders of the value text sit inside it; positions stay on `DK_PARAM_CELL_H`; finding 203 section 7 [C]) at pitch 26 across and 27 down (constants of `dk/ui/metrics/knob_grid.h`, the one source) |
+| `knob_grid.h` | `dk_knob_grid` | the stock knob page's `dk_grid`: 25 x 26 cell boxes (`DK_PARAM_ROW_H`: the stock cell of `DK_PARAM_LAYOUT_H` = 25 rows and one more for the highlight, so descenders of the value text sit inside it; positions stay on `DK_PARAM_LAYOUT_H`; finding 203 section 7 [C]) at pitch 26 across and 27 down (constants of `dk/ui/metrics/knob_grid.h`, the one source) |
 | `list_area.h` | `dk_layout_list_area` | list area and a 5 pixel scrollbar strip at the right edge, 1 pixel apart |
 | `list_rows.h` | `dk_layout_list_rows`, `dk_layout_list_visible` | the rows of a list at a pitch (stock settings 13, the default; stock compact 8) |
 | `strips.h` | `dk_layout_strips` | title strip (7 rows and a separator), body, hint strip (8 rows, digikit choice) |

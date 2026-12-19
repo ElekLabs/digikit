@@ -2,12 +2,12 @@
 #include <dk/ui/ui.h>
 #include "../stories.h"
 
-/* the row of cells centred in the screen by the stock cell (DK_PARAM_CELL_H), in a box of DK_PARAM_ROW_H rows from the same top row: the box of `n` cells at the knob grid's pitch */
+/* the row of cells centred in the screen by the stock cell (DK_PARAM_LAYOUT_H), in a box of DK_PARAM_ROW_H rows from the same top row: the box of `n` cells at the knob grid's pitch */
 static dk_sub_canvas row_box(const dk_canvas *c, int32_t n)
 {
     const dk_sub_canvas at =
         dk_layout_place(c, n * DK_PARAM_CELL_PITCH - (DK_PARAM_CELL_PITCH - DK_PARAM_CELL_W),
-                        DK_PARAM_CELL_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+                        DK_PARAM_LAYOUT_H, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
     return dk_canvas_sub(c, at.x, at.y, (int32_t)at.canvas.width, DK_PARAM_ROW_H);
 }
 
