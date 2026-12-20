@@ -386,7 +386,7 @@ export const nonCellDevicePrefixes = (root = ROOT, keep = null) =>
     });
 
 /** The daemon part of the cache key of a device test that does not run patchkit itself: the files of `names` without the test-key exclusions. */
-const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) => {
+const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra, list) => {
   const bare = withoutPgo(inputs);
   const excluded = [
     ...TEST_KEY_EXCLUDED,
@@ -403,7 +403,7 @@ const daemonRecord = (inputs, names, closure, root, patchkitOnly, keep, extra) =
       closure,
       gen: genRecord(inputs.gen),
       // Everything the build had except the PGO profile and its flags (`withoutPgo`), and except the scripts that only make profiles.
-      recipe: hashed(repoFiles(root, GUEST_RECIPE_FILES).map((n) => [n, join(root, n)])),
+      recipe: hashed(repoFiles(root, GUEST_RECIPE_FILES, list).map((n) => [n, join(root, n)])),
       rustc: bare.rustc,
       // the guest is the engine: the lock slice of the build key (the daemon's) narrows to the engine's closure
       flags:
@@ -431,24 +431,30 @@ export const guestKeyOf = (
   inputs,
   names,
   closure,
-  { root = ROOT, patchkitOnly = [], keep = null, versions = null } = {},
+  { root = ROOT, patchkitOnly = [], keep = null, versions = null, list = gitNames } = {},
 ) =>
-  daemonRecord(inputs, names, closure, root, patchkitOnly, keep, {
-    kind: 'guest',
-    versions: versions ?? contractVersions(root),
-  });
+  daemonRecord(
+    inputs,
+    names,
+    closure,
+    root,
+    patchkitOnly,
+    keep,
+    { kind: 'guest', versions: versions ?? contractVersions(root) },
+    list,
+  );
 
 /**
  * The build key of the daemon of a device: the whole of its build, PGO profile and flags included, and the key of the core library the build loads
  * (`coreKey`). The guest key holds all of it but the PGO profile and its flags, so a retrain leaves every device test alone and changes this key. Only the
  * guard set of device runs follows it (dist/bytes/daemon-build-<device>.key): a retrain reruns that set, which proves the new binary still boots and plays.
  */
-export const buildKeyOf = (inputs, root = ROOT, coreKey = '') =>
+export const buildKeyOf = (inputs, root = ROOT, coreKey = '', list = gitNames) =>
   sha256Text(
     canonical({
       version: 1,
       kind: 'build',
-      recipe: hashed(repoFiles(root, RECIPE_FILES).map((n) => [n, join(root, n)])),
+      recipe: hashed(repoFiles(root, RECIPE_FILES, list).map((n) => [n, join(root, n)])),
       profdata: inputs.profdata ? sha256File(inputs.profdata) : null,
       rustc: inputs.rustc,
       flags: inputs.flags,
