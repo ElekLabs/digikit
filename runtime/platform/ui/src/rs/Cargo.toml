@@ -1,0 +1,23 @@
+[package]
+name = "dkrt-ui"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "core/ui as one Rust object: the one pool of module views and the C seams over it. The rules are the crate dkrt-ui-views"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+dkrt-input-keys = { path = "../../../input/keys" }
+dkrt-ui-views = { path = "../../views" }
+
+# This crate sits inside the repository's cargo workspace tree but is built on its own (`patchkit build`).
+[workspace]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+lto = false
+codegen-units = 1
+debug = false

@@ -23,6 +23,7 @@
         "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
         "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
         "{workspaceRoot}/runtime/core/tests/storage/contract.toml",

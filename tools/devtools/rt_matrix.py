@@ -425,6 +425,10 @@ class Cell:
         cmd += [
             "--device",
             self.device,
+            "--dsp",
+            "sharc",
+            "--why",
+            "rt_matrix measures DSP audio and SHARC work",
             "--keys",
             "wait:300",
             "--json",

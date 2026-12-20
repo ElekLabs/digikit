@@ -10,6 +10,8 @@ pub struct Event {
     pub control: u32,
     pub delta: i32,
     pub coarse: bool,
+    /// FUNC is held (core/input's capture), which the firmware's event does not say.
+    pub func: bool,
 }
 
 /// 0 lets the stock edit run (one native PARAM edit), 1 consumes the event. A LOCAL binding calls the content's input callback with the page state and invalidates the view;
@@ -46,7 +48,7 @@ pub fn turn_page<S: Surface>(
             content.input(
                 page,
                 &state,
-                &InputEvent::encoder(b[1], event.delta, event.coarse),
+                &InputEvent::encoder(b[1], event.delta, event.coarse, event.func),
             );
             view.invalidate();
             return 1;

@@ -15,12 +15,10 @@
      LINE_GAP) /* line 4: one row is left empty below the state */
 
 static dk_ui *ui;
-static dk_ui_view *view;
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
     canvas->text(canvas, MARGIN, TITLE_Y, "PROJECT");
     uint32_t slot = 0;
     uint8_t name[PROJECT_NAME_BYTES];
@@ -39,31 +37,16 @@ static void draw(void *arg, const dk_canvas *canvas)
                  (int32_t)canvas->height - GLYPH_H - 1, exit_text);
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
-{
-    (void)arg;
-    if ((flags & DK_UI_KEY_DOWN) && k == DK_KEY_NO)
-        dk_ui_view_close(view);
-    return 1;
-}
-
-static void closed(void *arg)
-{
-    (void)arg;
-    view = 0;
-}
-
 void project_screen_init(dk_ui *ui_handle)
 {
     ui = ui_handle;
-    view = 0;
 }
 
 void project_screen_open(void *arg)
 {
     (void)arg;
-    if (view || !ui)
+    if (!ui)
         return;
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
-    view = dk_ui_view_open(ui, &desc);
+    const dk_ui_view_desc desc = {.size = sizeof desc, .id = "project", .draw = draw};
+    dk_ui_view_open(ui, &desc);
 }

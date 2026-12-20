@@ -10,7 +10,7 @@ import { landOnPage, storedKnobWord, viewChanged, viewWatch, type ViewWatch } fr
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { emulatorClock, encoder, waitClock } from '@digi/test-support';
+import { emulatorClock, encoder, scheduledTurns, waitClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // A click on SHOT's SMP encoder (B on the Syntakt) opens the sample pool list, as on the Digitakt II and Digitone II (shot-picker.device.test.ts). The click is the machines
@@ -39,7 +39,6 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       // The store holds one file and no pool entry names it: the pool is empty.
@@ -119,6 +118,16 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       await ui.tap('YES', tap);
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 8000, message: 'SMP follows the picked slot (finding 178: dk_param_set on st)' });
       expect(await top(), 'the picker closed to the page').toBe(base.object);
+
+      // YES on a filled slot selects it: a turn moves SMP off slot 1 (the stock filter swallows the first counts, finding 201: turn until it moves, then read it back),
+      // the click opens the list on that slot, the cursor goes to slot 1 and YES selects it. Nothing loads; SMP is slot 1 again and the page is back.
+      const moved = (await scheduledTurns(session, rt.clock).turnUntilMoved(smpEnc, smpOf)).value;
+      expect(moved, 'the turn moved SMP off slot 1').not.toBe(1);
+      await ui.tap(smpPush, { holdMs: 40, until: opened });
+      for (let i = 0; i < Math.abs(moved - 1); i++) await ui.tap(moved > 1 ? 'UP' : 'DOWN', tap);
+      await ui.tap('YES', { holdMs: 40, until: closed });
+      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'YES on the filled slot 1 selects it' });
+      expect(await top(), 'selecting closed the whole flow to the page').toBe(base.object);
     });
     for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);
     await session.expectNoFault('SMP click on the Syntakt');

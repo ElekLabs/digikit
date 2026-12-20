@@ -249,6 +249,15 @@ pub mod mem {
         #[link_name = "cf.mem.fn.new"]
         pub fn new(size: u32) -> *mut u8;
     }
+
+    unsafe extern "C" {
+        /// The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).
+        #[link_name = "cf.mem.site.heap.desc_lit"]
+        pub static HEAP_DESC_LIT: u8;
+    }
+
+    /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
+    pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
 
 pub mod menu {
@@ -650,6 +659,12 @@ pub mod page {
     // cf.page.fn.source_turn: no sig yet
 
     unsafe extern "C" {
+        /// The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.
+        #[link_name = "cf.page.fn.view_page"]
+        pub fn view_page(track_ref: *const u8) -> u32;
+    }
+
+    unsafe extern "C" {
         /// The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe).
         #[link_name = "cf.page.fn.view_track"]
         pub fn view_track(track_ref: *const u8) -> u32;
@@ -705,6 +720,32 @@ pub mod param {
         /// The descriptor row (60 bytes) of that parameter: mirror index 66, range 0..0x7f00, default 0x5000.
         #[link_name = "cf.param.data.descriptor_table.master_sidechain_filter"]
         pub static DESCRIPTOR_TABLE_MASTER_SIDECHAIN_FILTER: u8;
+    }
+}
+
+pub mod pattern {
+    unsafe extern "C" {
+        /// `Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.current_pattern"]
+        pub fn current_pattern(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.
+        #[link_name = "cf.pattern.fn.mute_trig"]
+        pub fn mute_trig(track: u32, step: i32, mute: u32);
+    }
+
+    unsafe extern "C" {
+        /// `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.pattern_track"]
+        pub fn pattern_track(pattern: u32, track: i32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.set_trig"]
+        pub fn set_trig(track: u32, step: i32, on: u32);
     }
 }
 

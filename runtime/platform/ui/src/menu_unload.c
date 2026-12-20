@@ -1,7 +1,7 @@
 /* The menus of an unloading owner (menu_unload.h). The table and its rules are in menu_owners.c (host-tested); these are the calls it makes on the menu objects. */
 #include <stddef.h>
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "dk_fw_mem.h"
 #include "dk_fw_string.h"
 #include "fw_block.h"
@@ -25,6 +25,14 @@ static ui_menu_owners g_menu_owners;
 static int g_menu_cap_told;
 static int g_menu_leak_told;
 static int g_menu_stuck_told;
+
+uintptr_t ui_menu_unload_owner_of(const void *menu)
+{
+    const dk_ui_menu *m = (const dk_ui_menu *)menu;
+    if (m && m->kind == K_PANEL && m->owner)
+        m = m->owner;
+    return ui_menu_owners_owner_of(&g_menu_owners, m);
+}
 
 /* A menu cannot be recorded because the table is full: said once, as the other menu events are. */
 static void menu_cap_tell(uintptr_t owner)

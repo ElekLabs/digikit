@@ -6,6 +6,7 @@
 #define DK_UI_TICK_H
 #include <stdint.h>
 #include <dk/platform/ui.h>
+#include "owner_call.h"
 
 #define UI_TICKS 4u
 /* Longest period; a longer one is cut. */
@@ -81,7 +82,7 @@ static inline uint32_t ui_ticks_remove_owner(ui_ticks *ts, uintptr_t owner)
     return n;
 }
 
-/* Call every timer that is due at clock value `now`. A callback may set or remove timers, its own included. Returns the timers left. */
+/* Call every timer that is due at clock value `now`, each as its owner (owner_call.h). A callback may set or remove timers, its own included. Returns the timers left. */
 static inline uint32_t ui_ticks_run(ui_ticks *ts, uint32_t now, uint32_t per_s)
 {
     uint32_t i;
@@ -94,8 +95,11 @@ static inline uint32_t ui_ticks_run(ui_ticks *ts, uint32_t now, uint32_t per_s)
         if (need == 0)
             need = 1;
         if (now - t->last >= need) {
+            uint32_t as;
             t->last = now;
+            as = ui_owner_enter(t->owner); /* the callback runs as the module that set the timer */
             t->fn(t->ctx);
+            ui_owner_leave(as);
         }
     }
     return ui_ticks_active(ts);

@@ -14,23 +14,7 @@ pub const COLLECT_BYTES: u32 = 1650;
 pub const RECORD_BYTES: u32 = 212;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
-pub const ACTION_DEF_BYTES: u32 = 40;
-pub const ACTION_DEF_ID: u32 = 4;
-pub const ACTION_DEF_LABEL: u32 = 8;
-pub const ACTION_DEF_KIND: u32 = 12;
-pub const ACTION_DEF_MIN: u32 = 16;
-pub const ACTION_DEF_MAX: u32 = 20;
-pub const ACTION_DEF_ON: u32 = 24;
-pub const ACTION_DEF_OFF: u32 = 28;
-pub const ACTION_DEF_SET: u32 = 32;
-pub const ACTION_DEF_ARG: u32 = 36;
-pub const KEY_BINDING_DEF_BYTES: u32 = 12;
-pub const KEY_BINDING_DEF_ACTION: u32 = 4;
-pub const KEY_BINDING_DEF_HOLD: u32 = 8;
-pub const KEY_BINDING_DEF_PRESS: u32 = 10;
-pub const MODULE_ACTIONS: u32 = 16;
-pub const MODULE_KEY_BINDINGS: u32 = 8;
-pub const VIEW_SHORTCUTS: u32 = 4;
+pub const MODULE_AUTHOR_BYTES: u32 = 16;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
@@ -397,7 +381,56 @@ pub const RESOURCES: [(u32, &str); 8] = [
     (RES_FX_SLOTS, "fx_slots"),
 ];
 
-/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/gen/fx_consts.h>).
+/// The type of a module (`[module] type`): what it contributes. Declared in `[[limits.format.module_type]]` of sdk/decl.
+pub mod module_type {
+    /// a machine: sound-generating voices with a page.
+    pub const MACHINE: u8 = 1;
+    /// an effect with its own FX page.
+    pub const FX: u8 = 2;
+    /// a pack of LFO shapes.
+    pub const LFO_SHAPE: u8 = 3;
+    /// a run-time module without machines or effects.
+    pub const TOOL: u8 = 4;
+    /// a raw module: its own init and nothing the store describes.
+    pub const RAW: u8 = 5;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 5] = [
+        ("machine", MACHINE),
+        ("fx", FX),
+        ("lfo-shape", LFO_SHAPE),
+        ("tool", TOOL),
+        ("raw", RAW),
+    ];
+}
+/// The display group of a module (`[module] category`). Declared in `[[limits.format.module_category]]` of sdk/decl.
+pub mod category {
+    /// no group of its own.
+    pub const OTHER: u8 = 0;
+    /// machines.
+    pub const MACHINES: u8 = 1;
+    /// effects.
+    pub const FX: u8 = 2;
+    /// LFO shapes.
+    pub const LFO: u8 = 3;
+    /// tools.
+    pub const TOOLS: u8 = 4;
+    /// the runtime's own modules.
+    pub const CORE: u8 = 5;
+    /// modules of the reserved `test/` namespace (fixtures and checks).
+    pub const TEST: u8 = 6;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 7] = [
+        ("other", OTHER),
+        ("machines", MACHINES),
+        ("fx", FX),
+        ("lfo", LFO),
+        ("tools", TOOLS),
+        ("core", CORE),
+        ("test", TEST),
+    ];
+}
+
+/// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).
 pub mod fx {
     pub const DK_FX_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;
@@ -431,7 +464,7 @@ pub mod fx {
     pub const DK_FX_DESC_WORDS: u32 = 6;
 }
 
-/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/gen/machine_consts.h>).
+/// The `[machine]` contract of sdk/sdk.toml (the numbers of <dk/machines/gen/machine_consts.h>).
 pub mod machine {
     pub const DK_MACHINE_V1: u32 = 1;
     pub const DK_BLOCK: u32 = 32;

@@ -1,7 +1,7 @@
 /* The rows of a menu and their firmware items (menu.h). A row is one of an action, a submenu, a text, a toggle and a value; its item is a stock MenuItem whose std::functions keep
    two words (the menu and the row number) in the function's own storage: no heap per row. The row data lives in an array of the menu that a refill rewrites. */
 #include <stddef.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <dk/platform/ui.h>
 #include "dk_ui_core.h"
 #include "dk_fw_mem.h"
@@ -11,6 +11,8 @@
 #include "fw_operands.h"
 #include "label.h"
 #include "menu.h"
+#include "menu_unload.h"
+#include "owner_call.h"
 #include "std_fn.h"
 
 #define LIST_ROWS 8
@@ -206,6 +208,14 @@ static void list_focus_main(dk_ui_menu *m)
         dk_fw_menu_popout_set_active(m->owner->obj, m->owner->obj);
 }
 
+/* A row's callback of the module, called as the owner of the menu (owner_call.h). */
+static void call_row(dk_ui_menu *m, const row *r, int32_t arg)
+{
+    uint32_t as = ui_owner_enter(ui_menu_unload_owner_of(m));
+    r->fn(r->ctx, arg);
+    ui_owner_leave(as);
+}
+
 static void run_row(dk_ui_menu *m, int i)
 {
     if (!m || i < 0 || i >= m->n)
@@ -216,7 +226,7 @@ static void run_row(dk_ui_menu *m, int i)
     switch (r.kind) {
     case R_ACTION:
         if (r.fn)
-            r.fn(r.ctx, r.arg);
+            call_row(m, &r, r.arg);
         break;
     case R_SUBMENU:
         ui_menu_open(r.sub);
@@ -227,7 +237,7 @@ static void run_row(dk_ui_menu *m, int i)
             *r.value = v;
             value_changed(m);
             if (r.fn)
-                r.fn(r.ctx, v);
+                call_row(m, &r, v);
         }
         break;
     default:
@@ -251,7 +261,7 @@ static void adjust_row(dk_ui_menu *m, int i, int delta)
     *r.value = v;
     value_changed(m);
     if (r.fn)
-        r.fn(r.ctx, v);
+        call_row(m, &r, v);
 }
 
 static void draw_row(dk_ui_menu *m, int i, uint8_t *canvas, int x, int y)

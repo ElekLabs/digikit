@@ -28,14 +28,14 @@ dsp = "sn"
 [uses.dt2]
 "machines.param_rows" = 1
 "machines.page_rows" = 0
-"core.arena" = 204
-"machines.voice_cost" = 1798
+"core.arena" = 208
+"machines.voice_cost" = 1752
 
 [uses.dn2]
 "machines.param_rows" = 1
 "machines.page_rows" = 1
-"core.arena" = 300
-"machines.voice_cost" = 1964
+"core.arena" = 304
+"machines.voice_cost" = 1920
 
 [[object]]
 path = "build/sine-cf.dko.json"

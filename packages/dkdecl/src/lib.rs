@@ -2,5 +2,7 @@
 
 pub mod chunk;
 mod decl;
+mod log_schema;
 
-pub use decl::{DIR, Decl, IMPORT_ORDER};
+pub use decl::{DIR, Decl, IMPORT_ORDER, PROTO_DIR};
+pub use log_schema::{LogKind, LogSchema};

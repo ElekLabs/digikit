@@ -1273,11 +1273,16 @@ dependencies = [
 [[package]]
 name = "dkcontrols"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkdecl"
 version = "0.1.0"
 dependencies = [
+ "prost-reflect",
+ "protox",
  "serde",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -1344,6 +1349,9 @@ dependencies = [
 [[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-lifecycle"
@@ -1363,6 +1371,10 @@ dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
 ]
+
+[[package]]
+name = "dkrt-menu-list"
+version = "0.1.0"
 
 [[package]]
 name = "dkrt-sdk"
@@ -1506,6 +1518,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-ui-views"
+version = "0.1.0"
+dependencies = [
+ "dkrt-input-keys",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dksample"
 version = "0.1.0"
 
@@ -1538,6 +1558,8 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkrt-input-keys",
+ "dkrt-sdk",
+ "dkrt-ui-views",
 ]
 
 [[package]]

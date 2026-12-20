@@ -1,4 +1,4 @@
-//! Host fake of `<dk/platform/ui.h>` and the ui calls of `<dk/gen/imports.h>`. The `dk_ui_*` functions below keep a model of menus, the view stack,
+//! Host fake of `<dk/platform/ui.h>` and the ui calls of `<dk/shared/imports.h>`. The `dk_ui_*` functions below keep a model of menus, the view stack,
 //! the open dialog and the toasts. `driver` acts like the user on that model.
 //! The model is per thread; `session()` serialises tests, because the C code under test has statics.
 pub mod driver;
@@ -13,6 +13,7 @@ mod model;
 mod tick;
 mod toast;
 mod ui_token;
+mod views_pool;
 
 pub use caps::*;
 pub use dialog::*;

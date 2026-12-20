@@ -1,8 +1,9 @@
-import { readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
+import { emulatorSetHas, readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import fs from 'node:fs';
 import { expect } from 'vitest';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
@@ -110,6 +111,6 @@ export function designStoriesTest(section: string): void {
     await rt.ui.tap('NO', { until: { state: report, done: (r: Report) => r.open === 0, what: 'NO closing the view' } });
     await session.expectNoFault('the stories on the real canvas');
   },
-  { dsp: 'zero' },
+  { dsp: 'zero', devices: devicesOf((device) => emulatorSetHas(device, 'core/ui')) },
   );
 }

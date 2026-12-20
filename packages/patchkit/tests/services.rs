@@ -135,7 +135,7 @@ fn listing_and_staging_follow_both_kinds_of_transitive_service_need() {
         relay.join("src/c/user.c"),
         format!(
             r#"#include <dk/core/module.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 uint32_t local_ping_value(void);
 uint32_t chain_relay_ping(void)
 {{

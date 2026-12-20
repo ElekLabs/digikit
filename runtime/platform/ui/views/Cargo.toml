@@ -1,0 +1,13 @@
+[package]
+name = "dkrt-ui-views"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The pool of module screens of core/ui: the slots, the handles and cookies, the rules of a view's life, and the C seams of view_pool.h. No firmware and no static; the object crate (../src/rs) owns the one pool, host tests run here"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkrt-input-keys = { path = "../../input/keys" }
+dkrt-sdk = { path = "../../../core/sdk" }

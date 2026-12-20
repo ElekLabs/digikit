@@ -62,6 +62,30 @@ impl Engine {
         Ok(self.start_job(JobKind::Until(until), wall_limit, json!({}), "run_until"))
     }
 
+    /// `mem.cf.sample`: read the longwords at `addrs` `count` times, `every` base-rate instructions apart, the first read now. A job
+    /// already running is refused.
+    pub fn start_sampling(
+        &mut self,
+        addrs: Vec<u32>,
+        every: u64,
+        count: u64,
+        wall_limit: Option<f64>,
+    ) -> EngineResult<Ticket> {
+        let start = self
+            .runtime
+            .as_ref()
+            .ok_or_else(EngineError::no_firmware)?
+            .elapsed_emulated();
+        self.refuse_when_running()?;
+        let sampler = Sampler::new(addrs, every, count, start).map_err(EngineError::bad_params)?;
+        Ok(self.start_job(
+            JobKind::Sample(sampler),
+            wall_limit,
+            json!({}),
+            "mem.cf.sample",
+        ))
+    }
+
     fn refuse_when_running(&self) -> EngineResult<()> {
         match self.job_info() {
             Some((label, seconds)) => Err(EngineError::new(
@@ -91,13 +115,16 @@ impl Engine {
                 "wall-clock timeout",
             ))));
         }
+        if let Some(JobKind::Sample(_)) = self.job.as_ref().map(|j| &j.kind) {
+            return self.sample_progress();
+        }
         let done = |reached: bool| reached.then(|| JobProgress::Done(Ok(json!({}))));
         match &job.kind {
             JobKind::Steps { end } => done(icount >= *end),
             JobKind::Until(Until::Elapsed(n)) => done(runtime.elapsed_emulated() >= *n),
             JobKind::Until(Until::Icount(n)) => done(icount >= *n),
             JobKind::Until(Until::Frames(n)) => done(frames(runtime) >= *n),
-            JobKind::Checkpoint(_) => None,
+            JobKind::Sample(_) | JobKind::Checkpoint(_) => None,
             JobKind::Boot { cache, limit } => {
                 if runtime.status().ready {
                     self.boot_resets = 0;
@@ -124,6 +151,22 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// A sampling job: take the read that is due, and finish with the series after the last one.
+    fn sample_progress(&mut self) -> Option<JobProgress> {
+        let runtime = self.runtime.as_mut()?;
+        let elapsed = runtime.elapsed_emulated();
+        let Some(JobKind::Sample(sampler)) = self.job.as_mut().map(|j| &mut j.kind) else {
+            return None;
+        };
+        if sampler.due(elapsed) {
+            let values = sampler.addrs().iter().map(|a| runtime.peek32(*a)).collect();
+            sampler.take(elapsed, values);
+        }
+        sampler
+            .done()
+            .then(|| JobProgress::Done(Ok(sampler.result())))
     }
 
     /// End the active job with `result`: merge the report the load started with, install its flash receipt and report that a firmware

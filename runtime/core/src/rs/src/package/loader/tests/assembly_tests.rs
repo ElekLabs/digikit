@@ -751,7 +751,8 @@ impl Images for Card {
             return OK;
         }
         let table = table_of(f);
-        let keys = crate::package::collect::KeysCopy::from_bytes(&table).unwrap();
+        let keys =
+            crate::package::collect::KeysCopy::from_bytes(&table, be(f, dkheader::H_ROLE)).unwrap();
         let base = init - be(f, dkheader::H_INIT);
         let at = |off: u32| (base + off) as usize as *const u8;
         let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
@@ -3468,7 +3469,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
         for (s, declare) in services.iter().filter(|(s, _)| dev.packs(s.nx)) {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
-            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))
+            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file), 1)
                 .unwrap()
                 .decl;
             let pf = port_file(*dev);
@@ -3788,7 +3789,7 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 
 /// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
-fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
+fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
     let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
@@ -3812,7 +3813,11 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     (
         since,
         rt("version") & !255,
-        [rt("service_registration"), rt("resident_query")],
+        [
+            rt("service_registration"),
+            rt("resident_query"),
+            rt("module_exports"),
+        ],
     )
 }
 
@@ -3823,7 +3828,7 @@ fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
     table: u32,
-    floors: [u32; 2],
+    floors: [u32; 3],
 ) -> Option<String> {
     let word = be(f, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
     let want = import_names(f)
@@ -3877,6 +3882,22 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
                 "{} {}: the runtime refuses a module the packer wrote (E_CONTRACT)",
                 dev.name,
                 m.leaf
+            );
+        }
+        // the service files (`.dks`) of the runtime carry the same word, and the loader refuses the file of another MINOR (flipping a bit of the minor moves no major)
+        for s in SERVICES.iter().filter(|s| s.nx.starts_with("core/")) {
+            let word = be(&packed(*dev, s.leaf, "dks", s.nx), dkheader::H_RUNTIME);
+            assert!(
+                crate::state::runtime_accepts(word),
+                "{} {}: the runtime refuses a service the packer wrote (E_CONTRACT)",
+                dev.name,
+                s.leaf
+            );
+            assert!(
+                !crate::state::runtime_accepts(dkrt_sdk::RUNTIME_VERSION ^ 0x100),
+                "{} {}: the loader takes the file of another MINOR",
+                dev.name,
+                s.leaf
             );
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
@@ -4081,7 +4102,7 @@ fn a_module_whose_scratch_does_not_fit_is_refused_with_e_nomem_before_init_and_l
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
             let f = without_dsp(*dev, &SINE);
-            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f)).unwrap();
+            let keys = crate::package::collect::KeysCopy::from_bytes(&table_of(&f), 0).unwrap();
             // the machines service's share of the block, in the 16-byte units the services share it in
             let scratch = crate::package::handlers::test_seams::CollectionSize::of(&keys)
                 .bytes()

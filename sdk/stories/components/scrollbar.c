@@ -1,5 +1,5 @@
 /* Stories of the scrollbar component (<dk/ui/components/scrollbar.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 /* a list screen: the title strip, the list beside its scrollbar in the body, the hint strip; the bar shows the second page of ten rows */

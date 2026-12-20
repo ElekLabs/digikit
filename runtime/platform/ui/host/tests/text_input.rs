@@ -19,6 +19,9 @@ extern "C" {
     fn ti_pushed_serial() -> u32;
     fn ti_pushes() -> c_int;
     fn ti_done_calls(tag: c_int) -> c_int;
+    fn ti_done_seen(tag: c_int) -> u32;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
     fn ti_done_text(tag: c_int) -> *const c_char;
     fn ti_pushed_initial() -> *const c_char;
     fn ti_initial(initial: *const c_char, has_initial: c_int, max_len: u32, out: *mut c_char);
@@ -284,5 +287,20 @@ fn a_deferred_push_that_fails_frees_the_input() {
         assert_eq!(ti_done_calls(0), 0);
         ti_set_push_result(0);
         assert_eq!(ti_open(1, 0, 8), 0);
+    }
+}
+
+/// `done` runs as the module that asked for the input: the runtime names it the running source during the call, and the source that ran before is back after it.
+#[test]
+fn done_runs_as_the_asker_and_the_earlier_source_is_back() {
+    let _g = fresh();
+    unsafe {
+        assert_eq!(ti_open(4, 0, 8), 0); // the owner key 4: record 3, source 4
+        rt_set_source(2);
+        yes("KICK");
+        assert_eq!(ti_done_calls(0), 1);
+        assert_eq!(ti_done_seen(0), 4);
+        assert_eq!(rt_source(), 2);
+        rt_set_source(0);
     }
 }
