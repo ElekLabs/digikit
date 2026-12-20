@@ -47,6 +47,7 @@ Emulator, DT2 1.17, cold boot from reset, no DSP, the `device` patch set, with a
 - First project load after a restart (`lfo-shape-project`): one pause of 1,479 ms, 751 ms of it zeroing the five blocks above (about 728 ms without it), over the 1,000 ms stall limit of the device tests. A second pause is 927 ms, 138 ms of it zeroing about 5 MB in 850 blocks.
 - The later loads make about 89,000 small allocations, with a median of about 100 instructions per hook call, and 1,028 blocks of about 4 KB at 5,194 instructions each.
 - Rename and save of a project (`project`, rename pause allowed up to 2,000 ms): 2,538 ms with every block zeroed (1,304 ms of it in the hook, the same five blocks), 1,261 ms with the limit above.
+- With the limit (`lfo-shape-project`, DT2, same instrumentation): the five-block pause is 729 ms with no zeroing (was 1,479 ms); the next pause is 995 ms, 149 ms of it zeroing 5.3 MB in 920 blocks, 5 ms under the 1,000 ms stall limit (it was 927 ms in the earlier run; the allocation counts differ between runs). A faster clear of the small blocks is the first thing to try if that margin is lost.
 - Not done: a clear of 16 bytes or more per step (`movem`). The zeroing that remains is the small blocks, where the call overhead of about 100 instructions dominates; the gain in the 927 ms pause would be under 10 %.
 
 ## On the device **[D]** (Digitakt II, OS 1.17, 2026-12-19)
