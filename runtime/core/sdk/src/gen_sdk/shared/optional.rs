@@ -54,7 +54,7 @@ macro_rules! optional_links {
                 pub fn dk_sdhc_large_open(ctx: *mut u8, out: *mut *mut u8) -> i32;
                 pub fn dk_sdhc_large_ctl(sl: *mut u8, key: u32, val: u32) -> u32;
                 pub fn dk_ui_message(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
-                pub fn dk_ui_view_set_input(view: *mut u8, input: Option<UiViewInputFn>);
+                pub fn dk_ui_view_toggle(ui: *mut u8, desc: *const u8) -> *mut u8;
                 pub fn dk_ui_popup_open(ui: *mut u8, text: *const u8) -> *mut u8;
                 pub fn dk_ui_popup_close(popup: *mut u8);
                 pub fn dk_ui_progress_open(ui: *mut u8, title: *const u8) -> *mut u8;
@@ -105,7 +105,7 @@ macro_rules! optional_links {
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_open as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_sdhc_large_ctl as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_message as *const () },
-                if cfg!(test) { core::ptr::null() } else { dk_ui_view_set_input as *const () },
+                if cfg!(test) { core::ptr::null() } else { dk_ui_view_toggle as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_popup_open as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_popup_close as *const () },
                 if cfg!(test) { core::ptr::null() } else { dk_ui_progress_open as *const () },
@@ -167,7 +167,7 @@ macro_rules! optional_imports {
                 pub unsafe extern "C" fn dk_sdhc_large_open(_a0: *mut u8, _a1: *mut *mut u8) -> i32 { crate::loader::stub_missing("core/sdhc-large"); -73 as _ }
                 pub unsafe extern "C" fn dk_sdhc_large_ctl(_a0: *mut u8, _a1: u32, _a2: u32) -> u32 { 0 as _ }
                 pub unsafe extern "C" fn dk_ui_message(_a0: *mut u8, _a1: *const u8, _a2: *const u8) -> i32 { -1 as _ }
-                pub unsafe extern "C" fn dk_ui_view_set_input(_a0: *mut u8, _a1: Option<UiViewInputFn>) { }
+                pub unsafe extern "C" fn dk_ui_view_toggle(_a0: *mut u8, _a1: *const u8) -> *mut u8 { 0 as _ }
                 pub unsafe extern "C" fn dk_ui_popup_open(_a0: *mut u8, _a1: *const u8) -> *mut u8 { 0 as _ }
                 pub unsafe extern "C" fn dk_ui_popup_close(_a0: *mut u8) { }
                 pub unsafe extern "C" fn dk_ui_progress_open(_a0: *mut u8, _a1: *const u8) -> *mut u8 { 0 as _ }
@@ -219,7 +219,7 @@ macro_rules! optional_imports {
                     ("dk_sdhc_large_open", addresses[38] as usize, absent::dk_sdhc_large_open as usize, "core/sdhc-large"),
                     ("dk_sdhc_large_ctl", addresses[39] as usize, absent::dk_sdhc_large_ctl as usize, "core/sdhc-large"),
                     ("dk_ui_message", addresses[40] as usize, absent::dk_ui_message as usize, "core/ui"),
-                    ("dk_ui_view_set_input", addresses[41] as usize, absent::dk_ui_view_set_input as usize, "core/ui"),
+                    ("dk_ui_view_toggle", addresses[41] as usize, absent::dk_ui_view_toggle as usize, "core/ui"),
                     ("dk_ui_popup_open", addresses[42] as usize, absent::dk_ui_popup_open as usize, "core/ui"),
                     ("dk_ui_popup_close", addresses[43] as usize, absent::dk_ui_popup_close as usize, "core/ui"),
                     ("dk_ui_progress_open", addresses[44] as usize, absent::dk_ui_progress_open as usize, "core/ui"),

@@ -6,7 +6,7 @@ A tool fixture (`.dkm`, loaded from the card, no DSP) that draws the stories of 
 
 The stories are the C sources of the host runner (`packages/dkstories`): a section compiles only the contract story files `sdk/stories/<tier>/<component>.contract.c`, `<tier>/contracts.c`, `run.c` and `gather.c` (listed in its `module.toml`, kept equal to the files by `check-stories`): one source, no copy. The view clears the screen, draws a contract story (`dk_story_section`: the stories marked as the contract of a component) in a box (`dk_canvas_sub`) at (25, 11) where the golden has the machines page canvas (99 x 53) and writes `n/N name` in the strip above it (rows 0 to 7). A screen story (`DK_STORY_SCREEN`, for a component that places itself on the screen) is drawn on the view's whole canvas with no label, and compared over the whole screen. The fixture's SETTINGS row is **STORIES**.
 
-Keys: RIGHT and DOWN show the next story, LEFT and UP the previous one (they wrap), NO closes the view. Any encoder steps the stories too (a clockwise turn forward, counter-clockwise back): the view takes keys and turns through the one `input` callback (`dk_ui_view_set_input`, `dk_input_event`).
+Keys: RIGHT and DOWN show the next story, LEFT and UP the previous one (they wrap), NO closes the view. Any encoder steps the stories too (a clockwise turn forward, counter-clockwise back): the view takes keys and turns through the desc's one `input` callback (`dk_input_event`).
 
 ## Look at it
 

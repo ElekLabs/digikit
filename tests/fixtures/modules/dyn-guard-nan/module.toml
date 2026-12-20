@@ -38,9 +38,9 @@ place = "dsp.l2"
 [uses.dt2]
 "machines.param_rows" = 1
 "machines.page_rows" = 0
-"core.arena" = 204
+"core.arena" = 208
 
 [uses.dn2]
 "machines.param_rows" = 1
 "machines.page_rows" = 1
-"core.arena" = 300
+"core.arena" = 304

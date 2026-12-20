@@ -13,6 +13,7 @@
 #include "fw_view.h"
 #include "menu.h"
 #include "menu_unload.h"
+#include "owner_call.h"
 #include "owner_unload.h"
 
 void ui_menu_invalidate(dk_ui_menu *m)
@@ -116,8 +117,11 @@ void ui_menu_refill(dk_ui_menu *m, int top)
     dk_fw_menu_clear_items(m->obj);
     m->n = 0;
     m->filling = 1;
-    if (m->d->fill)
+    if (m->d->fill) {
+        uint32_t as = ui_owner_enter(ui_menu_unload_owner_of(m));
         m->d->fill(m, m->d->arg);
+        ui_owner_leave(as);
+    }
     m->filling = 0;
     if (m->n == 0 && m->kind == K_LIST)
         ui_menu_add_item(

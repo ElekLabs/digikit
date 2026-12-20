@@ -12,7 +12,9 @@ enum {
     KEY_INPUT_W_CLAIM,
     KEY_INPUT_W_ROUTE_SET,
     KEY_INPUT_W_UNWIND,
-    KEY_INPUT_WORDS = 9
+    KEY_INPUT_W_CAPTURE, /* one receiver word per firmware key index: 0 while the key is up */
+    KEY_INPUT_W_CAPTURE_LEN,
+    KEY_INPUT_WORDS = 11
 };
 
 /* The route function core/ui gives core/input (once, with `key_input_start`): `route(cookie, code, flags)`. */
@@ -24,5 +26,6 @@ void key_input_start(key_input_route route);
 int32_t key_input_new_down(void *fw, uint32_t code, uint32_t flags);
 void key_input_claim(void *fw, uint32_t code, uint32_t cookie);
 void key_input_unwind(void *fw, uint32_t cookie, int call);
+int32_t key_input_down(void *fw, uint32_t key);
 
 #endif

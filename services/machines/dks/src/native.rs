@@ -15,7 +15,7 @@ use dkrt_svc_machines::native_page::{
     Event, InputEvent, NativePage, State, Stock, Surface, View, FONT_LARGE, INPUT_EVENT_BYTES,
     STATE_BYTES,
 };
-use dkrt_svc_rt::Outside;
+use dkrt_svc_rt::{ImportCore, Outside};
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
 const VIEW_PAGE: usize = 0x90;
@@ -477,6 +477,8 @@ pub unsafe fn turn(view: *const u8, ev: *const u8) -> u32 {
         control: word(ev, EV_CONTROL),
         delta: word(ev, EV_DELTA) as i32,
         coarse: *ev.add(EV_COARSE) != 0,
+        // the firmware's event has no FUNC bit: core/input's capture says whether FUNC is down
+        func: dkrt_svc_machines::key_capture::func_held(&ImportCore),
     };
     turn_page(&page, &v, &event, &mut FwContent)
 }

@@ -12,6 +12,9 @@ extern "C" {
     fn ds_drop_owner(owner: usize) -> c_int;
     fn ds_calls(tag: c_int) -> c_int;
     fn ds_last_answer(tag: c_int) -> i32;
+    fn ds_seen(tag: c_int) -> u32;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
 }
 
 #[test]
@@ -64,5 +67,20 @@ fn an_unload_of_the_owner_while_its_dialog_is_open_drops_its_answer_function() {
         assert_eq!(ds_calls(0), 0, "the unloaded module's code is not called");
         assert_eq!(ds_is_open(), 0);
         assert_eq!(ds_drop_owner(3), 0, "nothing open: nothing to drop");
+    }
+}
+
+/// The answer runs as the module that asked: the runtime names it the running source during `done`, and the source that ran before is back after it.
+#[test]
+fn the_answer_runs_as_the_asker_and_the_earlier_source_is_back() {
+    let _g = session();
+    unsafe {
+        ds_reset();
+        assert_eq!(ds_begin(1, 6, 0), 0); // the owner key 6: record 5, source 6
+        rt_set_source(2);
+        assert_eq!(ds_answer(1), 1);
+        assert_eq!(ds_seen(0), 6);
+        assert_eq!(rt_source(), 2);
+        rt_set_source(0);
     }
 }

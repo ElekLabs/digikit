@@ -51,6 +51,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             keys(sdk),
         ),
         file(
+            "input",
+            "input",
+            "The input events a module gets (`[input]`): kinds, flag bits, the level encoder's control and the numbers of the view pool; the names of <dk/input/gen/input_consts.h> without `DK_`.",
+            input(sdk),
+        ),
+        file(
             "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
@@ -85,6 +91,7 @@ fn barrel() -> String {
         ("pub ", "keys", SHARED, "keys"),
         ("pub ", "limits", SHARED, "limits"),
         ("pub ", "load", SHARED, "load"),
+        ("pub ", "input", "input", "input"),
         ("pub ", "logk", SHARED, "logk"),
         ("", "optional", SHARED, "optional"),
         ("pub ", "proto", SHARED, "proto"),
@@ -191,6 +198,22 @@ fn keys(sdk: &Sdk) -> String {
     let mut s = String::from("pub const NONE: u32 = 0;\n");
     for (i, n) in sdk.keys.order.iter().enumerate() {
         let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
+    }
+    s
+}
+
+/// The input event constants (`[input] consts`), named as in the C header without the `DK_` prefix.
+fn input(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for c in &sdk.input.consts {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("an [input] name starts with DK_");
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/// {d}");
+        }
+        let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
     }
     s
 }

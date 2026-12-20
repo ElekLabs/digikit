@@ -29,11 +29,15 @@ id = "b"
 # The record block `init` commits: the register section header (16 bytes) and two records (12 bytes each).
 [uses.dt2]
 "core.arena" = 40
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 
 [uses.dn2]
 "core.arena" = 40
 
 # C, built by `patchkit build`; the runtime loads it from the card store.
+"machines.param_rows" = 0
+"machines.page_rows" = 0
 [[object]]
 path = "build/local-count-user-b.dko.json"
 sources = ["src/module.c"]

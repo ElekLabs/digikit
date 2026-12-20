@@ -115,6 +115,7 @@ impl Stock for Firmware {
 pub struct Module {
     pub states: Vec<State>,
     pub events: Vec<(u32, u32, i32, bool)>, // (state track, control, delta, coarse)
+    pub flags: Vec<u32>,                    // the flags word of each event
     pub rects: Vec<[i32; 5]>,
 }
 impl Content<Clip> for Module {
@@ -129,6 +130,7 @@ impl Content<Clip> for Module {
         let word = |i: usize| u32::from_be_bytes(b[4 * i..4 * i + 4].try_into().unwrap());
         self.events
             .push((s.track(), word(1), word(3) as i32, word(4) != 0));
+        self.flags.push(word(2));
     }
 }
 

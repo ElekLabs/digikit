@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import io
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -11,7 +11,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-from tools import python_env  # noqa: E402
 from tools.devtools import agent_guard  # noqa: E402
 
 BLOCKED = [
@@ -69,16 +68,13 @@ def test_allowed(cmd: str) -> None:
     assert agent_guard.check(cmd, ROOT) is None
 
 
-def run_hook(stdin: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "tools.devtools.agent_guard"],
-        input=stdin,
-        capture_output=True,
-        text=True,
-        cwd=ROOT,
-        env=python_env(),
-        check=False,
-    )
+def run_hook(
+    stdin: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, str]:
+    """The hook's main over a stdin text: its exit status and stderr, in this process."""
+    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    code = agent_guard.main()
+    return code, capsys.readouterr().err
 
 
 def event(command: str, tool: str = "Bash") -> str:
@@ -87,16 +83,16 @@ def event(command: str, tool: str = "Bash") -> str:
     )
 
 
-def test_main_blocks_with_exit_2() -> None:
-    r = run_hook(event("sleep 600"))
-    assert r.returncode == 2
-    assert "agent_guard" in r.stderr
+def test_main_blocks_with_exit_2(monkeypatch, capsys) -> None:
+    code, err = run_hook(event("sleep 600"), monkeypatch, capsys)
+    assert code == 2
+    assert "agent_guard" in err
 
 
-def test_main_passes() -> None:
-    assert run_hook(event("DIGI_GUARD=off sleep 600")).returncode == 0
-    assert run_hook(event("sleep 600", tool="Read")).returncode == 0
-    assert run_hook("not json").returncode == 0
+def test_main_passes(monkeypatch, capsys) -> None:
+    assert run_hook(event("DIGI_GUARD=off sleep 600"), monkeypatch, capsys)[0] == 0
+    assert run_hook(event("sleep 600", tool="Read"), monkeypatch, capsys)[0] == 0
+    assert run_hook("not json", monkeypatch, capsys)[0] == 0
 
 
 @pytest.mark.parametrize(

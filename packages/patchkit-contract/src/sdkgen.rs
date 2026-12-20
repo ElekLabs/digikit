@@ -59,10 +59,16 @@ pub const C_MACHINE_VIEW_OUT: &str = "sdk/include/dk/machines/gen/machine.h";
 pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 /// The generated C header of the service imports (`[[import]]` with `service`): it includes the header of each service (`imports/`), relative to the repository root.
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
+/// The constants of `[input] consts`: the public header.
+pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
 pub const C_LIMITS_OUT: &str = "sdk/include/dk/shared/limits.h";
+/// The generated C lookups of the module type and category words, relative to the repository root.
+pub const C_MODULE_WORDS_OUT: &str = "sdk/include/dk/shared/module_words.h";
+/// The module types and categories with their words, for the TypeScript clients.
+pub const TS_MODULE_WORDS_OUT: &str = "packages/dk-session/src/gen_module_words.ts";
 /// The generated C header of the status codes (`DK_E_*`), relative to the repository root.
 pub const C_STATUS_OUT: &str = "sdk/include/dk/core/status.h";
 /// The generated C header of the record kinds, relative to the repository root.
@@ -113,6 +119,7 @@ const TS_WIDTH: usize = 120;
 struct Sdk {
     runtime: Runtime,
     keys: KeysToml,
+    input: InputToml,
     machine: Machine,
     fx: Fx,
     log: Log,
@@ -501,6 +508,7 @@ struct FormatLimits {
     record_bytes: u32,
     record_ui_bytes: u32,
     record_align: u32,
+    module_author_bytes: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -514,6 +522,101 @@ struct FormatLimits {
     service_patches_max: u32,
     slots_max: u32,
     info_max: u32,
+    module_type: Vec<IdentityName>,
+    module_category: Vec<IdentityName>,
+}
+/// One value of an `IDENTITY` enum (`[[limits.format.module_type]]`, `[[limits.format.module_category]]`): the manifest string, the number in the entry, a doc.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdentityName {
+    pub name: String,
+    pub value: u8,
+    /// What a person reads: the filter bar and the tall block of the menu.
+    pub word: String,
+    /// The short form of a compact row: 1 to `IDENTITY_TAG_MAX` printable characters.
+    pub tag: String,
+    pub doc: String,
+}
+/// The longest `tag`: a compact row's last column.
+const IDENTITY_TAG_MAX: usize = 4;
+
+/// Checks the words of both `IDENTITY` enums (printable, tags short, no value or name twice).
+fn check_identity(sdk: &Sdk) -> Result<()> {
+    let f = &sdk.limits.format;
+    for (what, list) in [("module_type", &f.module_type), ("module_category", &f.module_category)] {
+        for (i, v) in list.iter().enumerate() {
+            let printable = |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
+            if !printable(&v.word) || !printable(&v.tag) || v.tag.len() > IDENTITY_TAG_MAX {
+                return Err(err!(
+                    "{SOURCE}: {what} {}: word and tag are printable text and the tag has at most {IDENTITY_TAG_MAX} characters",
+                    v.name
+                ));
+            }
+            if list[..i].iter().any(|o| o.name == v.name || o.value == v.value) {
+                return Err(err!("{SOURCE}: {what} {} repeats a name or a value", v.name));
+            }
+        }
+    }
+    Ok(())
+}
+/// The constant name of an `IDENTITY` value: its manifest name in capitals, `-` as `_` (`lfo-shape` is `LFO_SHAPE`).
+fn identity_const(n: &str) -> String {
+    n.to_uppercase().replace('-', "_")
+}
+/// The Rust modules `module_type` and `category` of dkheader: a `u8` constant for each value and `NAMES`, the manifest strings with their values.
+fn identity_mods(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (m, doc, list) in [
+        (
+            "module_type",
+            "The type of a module (`[module] type`): what it contributes. Declared in `[[limits.format.module_type]]` of sdk/decl.",
+            &sdk.limits.format.module_type,
+        ),
+        (
+            "category",
+            "The display group of a module (`[module] category`). Declared in `[[limits.format.module_category]]` of sdk/decl.",
+            &sdk.limits.format.module_category,
+        ),
+    ] {
+        let _ = writeln!(s, "/// {doc}\npub mod {m} {{");
+        for v in list {
+            let _ = writeln!(s, "    /// {}.", v.doc);
+            let _ = writeln!(s, "    pub const {}: u8 = {};", identity_const(&v.name), v.value);
+        }
+        let _ = writeln!(s, "    /// The manifest string and the value of every one, in file order.");
+        let _ = writeln!(s, "    pub const NAMES: [(&str, u8); {}] = [", list.len());
+        for v in list {
+            let _ = writeln!(s, "        (\"{}\", {}),", v.name, identity_const(&v.name));
+        }
+        s.push_str("    ];\n");
+        let _ = writeln!(
+            s,
+            "    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).\n    pub const ROWS: [(&str, u8, &str, &str); {}] = [",
+            list.len()
+        );
+        for v in list {
+            let _ = writeln!(
+                s,
+                "        (\"{}\", {}, \"{}\", \"{}\"),",
+                v.name,
+                identity_const(&v.name),
+                v.word,
+                v.tag
+            );
+        }
+        s.push_str("    ];\n");
+        s.push_str(
+            "    /// The row of `value` in [`ROWS`], or none for a value that is not declared.\n    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {\n        ROWS.iter().find(|r| r.1 == value)\n    }\n",
+        );
+        s.push_str(
+            "    /// The word of `value`.\n    pub fn word(value: u8) -> Option<&'static str> {\n        row(value).map(|r| r.2)\n    }\n",
+        );
+        s.push_str(
+            "    /// The short tag of `value`.\n    pub fn tag(value: u8) -> Option<&'static str> {\n        row(value).map(|r| r.3)\n    }\n",
+        );
+        s.push_str("}\n");
+    }
+    s
 }
 /// The value of a `[format] consts` entry (the header offsets), 0 if it is missing.
 fn header_const(sdk: &Sdk, name: &str) -> u32 {
@@ -542,6 +645,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_BYTES", f.record_bytes),
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
+        ("MODULE_AUTHOR_BYTES", f.module_author_bytes),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -834,6 +938,8 @@ fn rust_limits(sdk: &Sdk) -> String {
     s.push('\n');
     s.push_str(&records_consts(sdk, ""));
     s.push('\n');
+    s.push_str(&identity_mods(sdk));
+    s.push('\n');
     s.push_str(&contract_mod(
         "fx",
         "DK_FX",
@@ -959,6 +1065,13 @@ fn page_knobs_of(sdk: &Sdk) -> usize {
 /// `DK_PAGE_KNOBS` of the `sdk/decl` this crate was built with.
 pub fn page_knobs() -> usize {
     page_knobs_of(&sdk_embedded())
+}
+
+/// `[input]`: the numbers of the input events a module gets (kinds, flag bits, the level encoder, the view pool).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InputToml {
+    consts: Vec<MachineConst>,
 }
 
 /// `[keys]`: the logical key names in the order of their numbers.
@@ -1098,7 +1211,7 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
-    /// The runtime version that first accepts a content module with exports.
+    /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
@@ -1171,7 +1284,7 @@ pub fn processor_part_runtime() -> u32 {
         .expect("sdk/decl [runtime] processor_part")
 }
 
-/// Minimum runtime for a content module that has exports.
+/// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
         .expect("sdk/decl [runtime] module_exports")
@@ -1766,10 +1879,73 @@ fn limits_h(sdk: &Sdk) -> String {
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
+    let f = &sdk.limits.format;
+    for (p, list) in [
+        ("MODULE_TYPE", &f.module_type),
+        ("MODULE_CATEGORY", &f.module_category),
+    ] {
+        for v in list {
+            let _ = writeln!(s, "#define DK_{p}_{} {}", identity_const(&v.name), v.value);
+        }
+    }
     for (n, v) in shortcut_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");
+    s
+}
+
+/// `sdk/include/dk/shared/module_words.h`: the words of the module types and categories as lookups. A value that is not declared gives `"?"`.
+fn module_words_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
+    );
+    let f = &sdk.limits.format;
+    for (m, list) in [("type", &f.module_type), ("category", &f.module_category)] {
+        let c = m.to_uppercase();
+        for (what, field) in [("word", 0), ("tag", 1)] {
+            let _ = writeln!(
+                s,
+                "\n/* The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
+            );
+            for v in list {
+                let text = if field == 0 { &v.word } else { &v.tag };
+                let _ = writeln!(
+                    s,
+                    "    case DK_MODULE_{c}_{}:\n        return \"{text}\";",
+                    identity_const(&v.name)
+                );
+            }
+            s.push_str("    default:\n        return \"?\";\n    }\n}\n");
+        }
+    }
+    s.push_str("\n#endif /* DK_MODULE_WORDS_H */\n");
+    s
+}
+
+/// `packages/dk-session/src/gen_module_words.ts`: the module types and categories with their words, as Prettier prints them.
+fn ts_module_words(sdk: &Sdk) -> String {
+    let mut s = format!("// {HEADER}\n\n");
+    let f = &sdk.limits.format;
+    for (m, list) in [("MODULE_TYPES", &f.module_type), ("MODULE_CATEGORIES", &f.module_category)] {
+        let _ = writeln!(
+            s,
+            "/** The declared values, in display and sort order. */\nexport const {m} = ["
+        );
+        for v in list {
+            let _ = writeln!(
+                s,
+                "  {{ name: {}, value: {}, word: {}, tag: {} }},",
+                ts_str(&v.name),
+                v.value,
+                ts_str(&v.word),
+                ts_str(&v.tag)
+            );
+        }
+        s.push_str("] as const;\n\n");
+    }
+    s.truncate(s.trim_end().len());
+    s.push('\n');
     s
 }
 
@@ -2912,6 +3088,25 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
+fn input_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n/* sdk/include/dk/input/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
+    );
+    for c in &sdk.input.consts {
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/* {d} */");
+        }
+        if c.value < 0x8000 {
+            let _ = writeln!(s, "#define {} {}u", c.name, c.value);
+        } else {
+            let _ = writeln!(s, "#define {} {:#x}u", c.name, c.value);
+        }
+    }
+    s.push_str("\n#endif /* DK_GEN_INPUT_CONSTS_H */\n");
+    s
+}
+
 /// The folder of `sdk/decl/` that holds one file for each service.
 const SERVICES_DIR: &str = "services";
 
@@ -2967,6 +3162,7 @@ pub fn render(
 ) -> Result<Vec<(String, String)>> {
     let text = &with_generated_service_rows(text, services)?;
     let sdk = with_services(parse(text)?, services)?;
+    check_identity(&sdk)?;
     let mut out = vec![
         (PY_OUT.to_string(), python(&sdk)?),
         (INC_OUT.to_string(), machine_inc(&sdk)),
@@ -2974,6 +3170,8 @@ pub fn render(
         (C_MACHINE_OUT.to_string(), machine_consts_h(&sdk)),
         (C_FX_OUT.to_string(), fx_consts_h(&sdk)),
         (C_LIMITS_OUT.to_string(), limits_h(&sdk)),
+        (C_MODULE_WORDS_OUT.to_string(), module_words_h(&sdk)),
+        (TS_MODULE_WORDS_OUT.to_string(), ts_module_words(&sdk)),
         (C_STATUS_OUT.to_string(), status_h(&sdk)),
         (C_SAMPLE_OUT.to_string(), sample_h(&sdk)?),
         (SAMPLE_INC_OUT.to_string(), sample_inc(&sdk)?),
@@ -2985,6 +3183,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
+        (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
         (C_LOG_KINDS_OUT.to_string(), log_kinds_h(&sdk)),
         (RULES_RS_OUT.to_string(), rules_rs(&sdk)?),
@@ -2995,6 +3194,9 @@ pub fn render(
     out.extend(proto::files(&sdk));
     Ok(out)
 }
+
+/// (constant name, value, doc) of one `IDENTITY` enum value.
+pub(crate) type IdentityRow = (String, u8, String);
 
 /// What the runtime's ABI spec (`abigen`) takes from `sdk/decl`: the load result codes, the CAPACITY kinds and the module limit (`modules`).
 pub(crate) struct AbiInputs {
@@ -3013,6 +3215,16 @@ pub(crate) struct AbiInputs {
     /// `[limits.max] selection_paths`: the paths a saved selection holds in all (`SEL_CEIL`).
     pub(crate) selection_paths: u64,
     pub(crate) provider_max: u64,
+    /// (constant name, value, doc) of `[[limits.format.module_type]]`.
+    pub(crate) module_types: Vec<IdentityRow>,
+    /// (constant name, value, doc) of `[[limits.format.module_category]]`.
+    pub(crate) module_categories: Vec<IdentityRow>,
+}
+
+fn identity_rows(list: &[IdentityName]) -> Vec<IdentityRow> {
+    list.iter()
+        .map(|v| (identity_const(&v.name), v.value, v.doc.clone()))
+        .collect()
 }
 
 /// `AbiInputs` of a `sdk/decl` text.
@@ -3061,6 +3273,8 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
         sel_v1_paths: sdk.limits.format.sel_v1_paths as u64,
         selection_paths: sdk.limits.max.selection_paths,
         provider_max: sdk.limits.format.provider_max as u64,
+        module_types: identity_rows(&sdk.limits.format.module_type),
+        module_categories: identity_rows(&sdk.limits.format.module_category),
     })
 }
 
