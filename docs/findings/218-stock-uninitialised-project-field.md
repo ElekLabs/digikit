@@ -19,6 +19,10 @@ A hook at the one exit of operator new (`cf.mem.hook.new.exit`, site `cf.mem.sit
 
 Only the requested size is zeroed (the buddy's slack beyond it is not part of any object).
 
+### A request above a quarter of the heap is not zeroed
+
+`RuntimeMemory` holds one word, the largest request to zero (0: off, the memory is stock), and the hook reads it. At the arena claim `RuntimeMemory` sets it to a quarter of the heap: the descriptor's block count (+0x14, anchor `cf.mem.site.heap.desc_lit`, read by `platform::fw_heap_bytes`) times 16, divided by 4; 8 MiB on the Digitakt II and Digitone II (32 MiB), 4 MiB on the Syntakt (16 MiB). When the descriptor cannot be read the word is the largest number, so every block is zeroed. A request that is larger rounds up to at least half of the heap, so one place in the heap can hold it: no claim of the runtime can move such a block, and stock itself reuses that place dirty several times in one load (below), so a stock object cannot meet memory it did not already meet. Rule and tests: `memory/zero_limit.rs`.
+
 ## Allocator facts (DT2 1.17 and DN2 1.12 **[V]**, read by two agents, the second against the image bytes; ST 1.42 **[D]**, same function hash)
 
 Descriptor (DT2 `0x402b45ac`, DN2 `0x4029f0dc`, ST `0x402d5324`): +0 init, +4 base, +8 bitmap, +0xc the free-list heads (one i32 block index per order, -1 empty), +0x10 highest order (DT2/DN2 0x15, ST 0x14), +0x14 count of 16-byte blocks, +0x18 live count. The bitmap has one bit per block, set on the last block of an allocated chunk. A free chunk holds a node at its start (checksum, previous, next index) and its size in blocks in its last word. operator new takes the heap mutex, rounds, finds a free chunk of the order or splits a larger one, sets the bitmap bit, releases the mutex and returns the block at `0x4011eb0c`; the common exit is `0x4011eb1e` (`movem.l (sp),{d2-d7 a2-a6}; lea 0x2c(sp),sp; rts`), reached with d0 = the block, or 0 when none, and the requested size at 0x30(sp).
@@ -34,8 +38,16 @@ Emulator, DT2 1.17, cold boot from reset, no DSP, the `device` patch set, with a
 
 - 3,538 allocations come before the switch-on and are left as stock. Large blocks cost about 1.25 instructions per byte, and a call about 100 instructions besides.
 - At 250 MHz and one instruction per cycle (an assumption; memory stalls add to it) that is about 56 ms over the boot and 5 ms for opening SAMPLING. The time on the device was not measured.
-- The largest block seen is the 1,491,968 bytes that stock takes late in its boot. A project load or save was not triggered: by the same rate the 14.5 MB of an old-format project would cost about 75 ms.
+- The largest block seen at boot is the 1,491,968 bytes that stock takes late in its boot.
+- **[C]** An earlier version of this finding said that only an old-format project reaches the large blocks. The first project load after a restart does too: stock takes five blocks one after another, 12,842,036, 2 x 12,837,908, 14,521,364 and 14,521,876 bytes (the chain of old storage versions), in one main-loop pause. Zeroing them cost about 1.25 instructions per byte, not 75 ms but about 750 ms in that pause.
 - Project+0xd4 reads 0 before and after SAMPLING. With the hook off, the SAMPLING device test fails (black screen); with it on, the page draws.
+
+## Cost of zeroing large blocks **[D]** (emulator, DT2 1.17, 132,000 instructions per ms, 2026-12-20)
+
+- First project load after a restart (`lfo-shape-project`): one pause of 1,479 ms, 751 ms of it zeroing the five blocks above (about 728 ms without it), over the 1,000 ms stall limit of the device tests. A second pause is 927 ms, 138 ms of it zeroing about 5 MB in 850 blocks.
+- The later loads make about 89,000 small allocations, with a median of about 100 instructions per hook call, and 1,028 blocks of about 4 KB at 5,194 instructions each.
+- Rename and save of a project (`project`, rename pause allowed up to 2,000 ms): 2,538 ms with every block zeroed (1,304 ms of it in the hook, the same five blocks), 1,261 ms with the limit above.
+- Not done: a clear of 16 bytes or more per step (`movem`). The zeroing that remains is the small blocks, where the call overhead of about 100 instructions dominates; the gain in the 927 ms pause would be under 10 %.
 
 ## On the device **[D]** (Digitakt II, OS 1.17, 2026-12-19)
 
