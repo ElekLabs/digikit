@@ -181,16 +181,11 @@ impl KeyBindings {
             .any(|b| b.owner != 0 && !b.disabled && u32::from(b.keys.hold()) == key)
     }
 
-    /// Whether `held(key)` is true for any key of an enabled binding (its hold key or a key of its press range): a chord is in progress.
-    pub fn any_held(&self, held: impl Fn(u32) -> bool) -> bool {
-        self.items.iter().any(|b| {
-            b.owner != 0
-                && !b.disabled
-                && (held(u32::from(b.keys.hold()))
-                    || (0..u32::from(b.keys.press().count()))
-                        .filter_map(|i| b.keys.press().key(i))
-                        .any(|k| held(u32::from(k))))
-        })
+    /// Whether `held(key)` is true for the hold key of an enabled binding: a chord is in progress. A chord is anchored by its hold key, never by a press key (the firmware does not always send the release of one).
+    pub fn hold_down(&self, held: impl Fn(u32) -> bool) -> bool {
+        self.items
+            .iter()
+            .any(|b| b.owner != 0 && !b.disabled && held(u32::from(b.keys.hold())))
     }
 
     /// Whether any enabled binding, of any scope, is completed by `pressed` while `held(key)` is true for its hold key: the cheap question before the page on top is asked.

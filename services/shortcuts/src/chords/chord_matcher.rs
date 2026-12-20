@@ -69,11 +69,12 @@ impl ChordMatcher {
         }
     }
 
-    /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue. The press of a key that is held already is a new down whose
-    /// release never came (a skipped event), and it starts again from the true state, as core/input does with its entry (docs/plans/shortcuts.md 8.5a).
+    /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue.
     ///
-    /// A press that begins a chord (a hold key of a binding, with no answer kept) asks `ask` once for the page on top, and the chord keeps that answer until all its keys are up: the scope of a chord is the page
-    /// that was on top when its first key went down. A key that no binding waits for asks nothing. `rule` says, for the kept page, which bindings may fire at a press that completes one (`Precedence`).
+    /// A hold key that goes down with no other hold key down begins a chord and asks `ask` once for the page on top; the chord keeps that answer until all its hold keys are up: the scope of a chord is the page
+    /// that was on top when its hold key went down. A key that no binding waits for asks nothing. A chord is anchored by its hold key alone: the firmware does not always send the release of a key (a stock view
+    /// that the press opened can take it), so a press key that is down in the state from before neither keeps the scope of an earlier chord nor begins one. `rule` says, for the kept page, which bindings may fire
+    /// at a press that completes one (`Precedence`).
     pub fn press(
         &mut self,
         key: u32,
@@ -81,8 +82,9 @@ impl ChordMatcher {
         ask: impl FnOnce() -> Option<TopPage>,
         rule: impl FnOnce(Option<TopPage>) -> Precedence,
     ) -> (Verdict, Fires) {
-        if self.held.is_held(key) {
-            // a skipped release: this key starts again from the true state
+        let mut others = self.held;
+        others.release(key);
+        if table.starts(key) && !table.hold_down(|k| others.is_held(k)) {
             self.scope.end();
         }
         self.held.press(key);
@@ -124,7 +126,7 @@ impl ChordMatcher {
     pub fn release(&mut self, key: u32, table: &KeyBindings) -> Option<Fire> {
         self.held.release(key);
         let held = self.held;
-        if !table.any_held(|k| held.is_held(k)) {
+        if !table.hold_down(|k| held.is_held(k)) {
             self.scope.end();
         }
         let b = self.active(table).copied()?;

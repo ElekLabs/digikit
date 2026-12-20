@@ -129,3 +129,58 @@ fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
     m.press(TRK, &t, page, rule);
     assert_eq!(asked.get(), 2, "all keys up ended the chord");
 }
+
+#[test]
+fn a_hold_key_begins_a_new_chord_even_when_a_press_key_of_the_chord_before_never_came_up() {
+    use core::cell::Cell;
+    use dkrt_sdk::module_owner::ModuleOwner;
+    use dkrt_svc_shortcuts::page::TopPage;
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
+    let asked = Cell::new(0);
+    let page = || {
+        asked.set(asked.get() + 1);
+        Some(TopPage::new(
+            ModuleOwner::from_id(1).unwrap(),
+            7,
+            0,
+            0,
+            false,
+        ))
+    };
+    let rule = |_| Precedence::global_only();
+    let mut m = ChordMatcher::new();
+    m.press(TRK, &t, page, rule);
+    m.press(TRIG1, &t, page, rule);
+    // the firmware sends no release of the press key (a view that the press opened took it); the hold key comes up
+    m.release(TRK, &t);
+    m.press(TRK, &t, page, rule);
+    assert_eq!(asked.get(), 2, "the second chord asks for its own page");
+}
+
+#[test]
+fn a_press_key_that_is_down_again_does_not_ask_for_the_page_a_second_time() {
+    use core::cell::Cell;
+    use dkrt_sdk::module_owner::ModuleOwner;
+    use dkrt_svc_shortcuts::page::TopPage;
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
+    let asked = Cell::new(0);
+    let page = || {
+        asked.set(asked.get() + 1);
+        Some(TopPage::new(
+            ModuleOwner::from_id(1).unwrap(),
+            7,
+            0,
+            0,
+            false,
+        ))
+    };
+    let rule = |_| Precedence::global_only();
+    let mut m = ChordMatcher::new();
+    m.press(TRK, &t, page, rule);
+    m.press(TRIG1, &t, page, rule);
+    // its release never came: the press key goes down again while the hold key is down, as the same chord (a stock view that TRK pushed now covers the page)
+    m.press(TRIG1, &t, page, rule);
+    assert_eq!(asked.get(), 1, "the chord keeps the page it began over");
+}

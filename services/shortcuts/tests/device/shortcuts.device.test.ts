@@ -7,7 +7,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
+import { readSmallRing, ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -39,7 +39,7 @@ async function boot(h: CardRig): Promise<TestRuntime> {
   return rt;
 }
 
-cardRigs('shortcuts: the key hook', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+cardRigs('shortcuts: the key hook', { devices: ['dt2', 'dn2', 'st'], dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('TRK+YES calls on and off and SETTINGS does not get the YES; YES alone does; a trig key under TRK still selects its track', async () => {
     console.info('STEP boot');
     const rt = await boot(h);
@@ -112,7 +112,7 @@ cardRigs('shortcuts: the key hook', { dsp: 'zero', symbols: CARD_SYMBOLS, initia
     await rt.ui.tap('UP', { until: DRAINED, held: 'TRK' });
     const page = await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== main?.view, { ...WITHIN, message: 'the page did not open' });
     await pageHint();
-    await events.next('MOD_LOG', isPage, 3000);
+    try { await events.next('MOD_LOG', isPage, 3000); } catch (e) { console.info('PROBE ring', JSON.stringify((await readSmallRing(rt.session, h.plan)).map((x) => [x.kind, ...x.args.map((a) => (a >>> 0).toString(16))]))); throw e; }
 
     // YES on the page opens a stock message window over it: the page is covered
     await rt.ui.tap('YES', { until: DRAINED });
