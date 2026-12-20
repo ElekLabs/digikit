@@ -13,6 +13,7 @@ mod model;
 mod tick;
 mod toast;
 mod ui_token;
+mod views_pool;
 
 pub use caps::*;
 pub use dialog::*;

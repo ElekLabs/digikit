@@ -59,6 +59,8 @@ pub const C_MACHINE_VIEW_OUT: &str = "sdk/include/dk/machines/gen/machine.h";
 pub const C_FX_VIEW_OUT: &str = "sdk/include/dk/fx/gen/fx.h";
 /// The generated C header of the service imports (`[[import]]` with `service`): it includes the header of each service (`imports/`), relative to the repository root.
 pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
+/// The constants of `[input] consts`: the public header.
+pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -113,6 +115,7 @@ const TS_WIDTH: usize = 120;
 struct Sdk {
     runtime: Runtime,
     keys: KeysToml,
+    input: InputToml,
     machine: Machine,
     fx: Fx,
     log: Log,
@@ -1006,6 +1009,13 @@ fn page_knobs_of(sdk: &Sdk) -> usize {
 /// `DK_PAGE_KNOBS` of the `sdk/decl` this crate was built with.
 pub fn page_knobs() -> usize {
     page_knobs_of(&sdk_embedded())
+}
+
+/// `[input]`: the numbers of the input events a module gets (kinds, flag bits, the level encoder, the view pool).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InputToml {
+    consts: Vec<MachineConst>,
 }
 
 /// `[keys]`: the logical key names in the order of their numbers.
@@ -2968,6 +2978,25 @@ fn page_consts_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
+fn input_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n/* sdk/include/dk/input/gen/input_consts.h -- the kinds and flag bits of an input event, the level encoder's control and the numbers of the view pool (<dk/platform/input_event.h>, <dk/platform/ui.h>). */\n#ifndef DK_GEN_INPUT_CONSTS_H\n#define DK_GEN_INPUT_CONSTS_H\n\n"
+    );
+    for c in &sdk.input.consts {
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/* {d} */");
+        }
+        if c.value < 0x8000 {
+            let _ = writeln!(s, "#define {} {}u", c.name, c.value);
+        } else {
+            let _ = writeln!(s, "#define {} {:#x}u", c.name, c.value);
+        }
+    }
+    s.push_str("\n#endif /* DK_GEN_INPUT_CONSTS_H */\n");
+    s
+}
+
 /// The folder of `sdk/decl/` that holds one file for each service.
 const SERVICES_DIR: &str = "services";
 
@@ -3041,6 +3070,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
+        (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
         (C_LOG_KINDS_OUT.to_string(), log_kinds_h(&sdk)),
         (RULES_RS_OUT.to_string(), rules_rs(&sdk)?),

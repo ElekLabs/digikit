@@ -27,12 +27,16 @@ id = "cfx"
 [uses.dt2]
 "machines.param_rows" = 3
 "machines.page_rows" = 0
-"core.arena" = 800
+"core.arena" = 812
+"fx.param_rows" = 2
+"fx.send_rows" = 1
 
 [uses.dn2]
 "machines.param_rows" = 3
 "machines.page_rows" = 1
-"core.arena" = 896
+"core.arena" = 908
+"fx.param_rows" = 2
+"fx.send_rows" = 1
 
 [[object]]
 path = "build/commit-demo-cf.dko.json"

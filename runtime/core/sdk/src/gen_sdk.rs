@@ -8,6 +8,8 @@ pub mod keys;
 pub mod limits;
 #[path = "gen_sdk/shared/load.rs"]
 pub mod load;
+#[path = "gen_sdk/input/input.rs"]
+pub mod input;
 #[path = "gen_sdk/shared/logk.rs"]
 pub mod logk;
 #[path = "gen_sdk/shared/optional.rs"]
