@@ -459,6 +459,7 @@ struct LimitsSection {
 #[serde(deny_unknown_fields)]
 struct ShortcutLimits {
     action_def_bytes: u32,
+    action_def_bytes_v1: u32,
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
@@ -468,6 +469,7 @@ struct ShortcutLimits {
     action_def_off: u32,
     action_def_set: u32,
     action_def_arg: u32,
+    action_def_scope: u32,
     key_binding_def_bytes: u32,
     key_binding_def_action: u32,
     key_binding_def_hold: u32,
@@ -551,9 +553,17 @@ fn identity_mods(sdk: &Sdk) -> String {
         let _ = writeln!(s, "/// {doc}\npub mod {m} {{");
         for v in list {
             let _ = writeln!(s, "    /// {}.", v.doc);
-            let _ = writeln!(s, "    pub const {}: u8 = {};", identity_const(&v.name), v.value);
+            let _ = writeln!(
+                s,
+                "    pub const {}: u8 = {};",
+                identity_const(&v.name),
+                v.value
+            );
         }
-        let _ = writeln!(s, "    /// The manifest string and the value of every one, in file order.");
+        let _ = writeln!(
+            s,
+            "    /// The manifest string and the value of every one, in file order."
+        );
         let _ = writeln!(s, "    pub const NAMES: [(&str, u8); {}] = [", list.len());
         for v in list {
             let _ = writeln!(s, "        (\"{}\", {}),", v.name, identity_const(&v.name));
@@ -626,6 +636,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
     let s = &sdk.limits.module_shortcuts;
     vec![
         ("ACTION_DEF_BYTES", s.action_def_bytes),
+        ("ACTION_DEF_BYTES_V1", s.action_def_bytes_v1),
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
@@ -635,6 +646,7 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_OFF", s.action_def_off),
         ("ACTION_DEF_SET", s.action_def_set),
         ("ACTION_DEF_ARG", s.action_def_arg),
+        ("ACTION_DEF_SCOPE", s.action_def_scope),
         ("KEY_BINDING_DEF_BYTES", s.key_binding_def_bytes),
         ("KEY_BINDING_DEF_ACTION", s.key_binding_def_action),
         ("KEY_BINDING_DEF_HOLD", s.key_binding_def_hold),

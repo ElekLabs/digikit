@@ -55,6 +55,9 @@ fn a_framework_has_no_identity_and_a_bad_author_is_refused_with_the_module_named
 fn an_unknown_category_is_refused_with_the_module_and_the_allowed_names() {
     let m = info("category = \"machine\"\ntype = \"machine\"\nauthor = \"digikit\"\n");
     let e = identity_of(&m).unwrap_err().to_string();
-    assert!(e.contains("tools/x") && e.contains("module.toml") && e.contains("\"machine\""), "{e}");
+    assert!(
+        e.contains("tools/x") && e.contains("module.toml") && e.contains("\"machine\""),
+        "{e}"
+    );
     assert!(e.contains("machines, fx, lfo, tools, core"), "{e}");
 }

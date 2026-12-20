@@ -19,7 +19,11 @@
 
    `id` is lower-case letters, digits, `-` and `_`, unique in the module (at most DK_MODULE_ACTIONS actions); `label` is 1 to 23 printable characters. A trigger has `on` and may have `off`; a value has `min` less than
    `max` and `set`. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key, 0 to n-1 for a key group, and 0 for a value. `arg` is passed to every callback.
-   `size` is the byte size of the entry and the stride of the array; a later version appends fields and a reader uses what `size` covers. */
+   `size` is the byte size of the entry and the stride of the array; a later version appends fields and a reader uses what `size` covers: an entry built before `scope` (40 bytes) has none and is global.
+
+   A scoped action: `.scope = "mantra-page"` names a page of this module by its view `id`. Its key bindings fire at a press only while that page is open and on top (no stock screen, dialog or overlay over it) and
+   its focused control has no chord for the press (`dk_ui_view_set_chords` of <dk/platform/ui.h>); a page's binding may take the keys of a global one and wins while its page is on top. A modal page lets no
+   page or global binding fire. The scope is checked at the press only: nothing is activated or dropped when the page opens or closes. The page must have an `input` callback. */
 #ifndef DK_PLATFORM_ACTIONS_H
 #define DK_PLATFORM_ACTIONS_H
 #include <stddef.h>
@@ -44,6 +48,8 @@ typedef struct dk_action_def {
     dk_action_trigger_fn *off; /* a trigger: runs on the release (NULL: none) */
     dk_action_value_fn *set;   /* a value: sets it */
     void *arg;                 /* given to every callback (NULL: none) */
+    const char *
+        scope; /* NULL: a global action; else the `id` of a page this module opens (`dk_ui_view_desc.id`): the action's key bindings fire only while that page is on top. Since runtime 0.20.1 */
 } dk_action_def;
 
 /* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl: the same numbers, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`). The ColdFire has 4-byte pointers; a
@@ -60,6 +66,7 @@ _Static_assert(offsetof(dk_action_def, on) == DK_ACTION_DEF_ON, "dk_action_def.o
 _Static_assert(offsetof(dk_action_def, off) == DK_ACTION_DEF_OFF, "dk_action_def.off");
 _Static_assert(offsetof(dk_action_def, set) == DK_ACTION_DEF_SET, "dk_action_def.set");
 _Static_assert(offsetof(dk_action_def, arg) == DK_ACTION_DEF_ARG, "dk_action_def.arg");
+_Static_assert(offsetof(dk_action_def, scope) == DK_ACTION_DEF_SCOPE, "dk_action_def.scope");
 #endif
 
 /* The standard exported names of a module that has actions. */

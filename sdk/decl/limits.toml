@@ -64,7 +64,8 @@ module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (t
                            # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/shared/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
                            # them from the loaded module, and they are no header items. `patchkit pack` reads them from the image by these offsets and the headers `_Static_assert`
                            # the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
-action_def_bytes = 40   # `sizeof(dk_action_def)`: the entry of `dk_module_actions` and its stride
+action_def_bytes = 44   # `sizeof(dk_action_def)`: the entry of `dk_module_actions` and its stride
+action_def_bytes_v1 = 40  # the size of the version 1 entry (before `scope`): the least stride a reader takes; a field past the entry's own `size` reads as null
 action_def_id = 4       # `offsetof(dk_action_def, id)`
 action_def_label = 8    # `offsetof(dk_action_def, label)`
 action_def_kind = 12    # `offsetof(dk_action_def, kind)`
@@ -74,6 +75,7 @@ action_def_on = 24      # `offsetof(dk_action_def, on)`
 action_def_off = 28     # `offsetof(dk_action_def, off)`
 action_def_set = 32     # `offsetof(dk_action_def, set)`
 action_def_arg = 36     # `offsetof(dk_action_def, arg)`
+action_def_scope = 40   # `offsetof(dk_action_def, scope)`: appended after version 1; the `id` of a page of the module, null for a global action
 key_binding_def_bytes = 12   # `sizeof(dk_key_binding_def)`: the entry of `dk_module_key_bindings` and its stride
 key_binding_def_action = 4   # `offsetof(dk_key_binding_def, action)`
 key_binding_def_hold = 8     # `offsetof(dk_key_binding_def, hold)`
