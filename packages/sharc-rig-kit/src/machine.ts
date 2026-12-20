@@ -182,7 +182,11 @@ export class MachineRig {
     if (this.device === 'dt2') q.poke(nw(SLOTS) + 1, b.symbols._dv_unpack_run!);
     for (const p of spec.params)
       // words 2 to 9: the declared range of knob j (min | max << 16; none for a stock knob)
-      if (!p.stock && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff) q.poke(nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16));
+      if (p.voiceKnob !== undefined)
+        // on the stock tune slot: the voice reads the word on its own knob, clamped to the default alone (as the machines service declares it)
+        q.poke(nw(TABLE) + 2 + p.voiceKnob, p.default | (p.default << 16));
+      else if (!p.stock && 0 <= p.lo && p.lo <= p.hi && p.hi <= 0xffff)
+        q.poke(nw(TABLE) + 2 + p.knob, p.lo | (p.hi << 16));
     if (spec.noteOn !== null) {
       // words 16 to 19: note_on pc, state base, stride, clear bytes; word 22: the latched words
       q.poke(nw(TABLE) + 16, b.symbols[spec.noteOn]!);

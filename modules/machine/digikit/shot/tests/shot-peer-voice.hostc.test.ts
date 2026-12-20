@@ -62,6 +62,8 @@ function play(c: RigCase): Trace {
   for (const step of c.step ?? [{}]) {
     for (const [, word, value] of step.pokes ?? []) lines.push(`poke ${word} ${value}`);
     Object.assign(params, step.params ?? {});
+    // a tune word of the DT2 (a semitone for each 256) in the peer voice's own unit of PITCH (3/2048 of a semitone): the same offset
+    if (c.pitch_on_tune && step.params?.pitch !== undefined) params.pitch = 0x4000 + ((step.params.pitch - 0x4000) * 8) / 3;
     lines.push(`params ${order.map((k) => params[k] ?? 0).join(' ')}`);
     if (step.note !== undefined || step.vel !== undefined || first) lines.push(`note ${step.note ?? 60} ${step.vel ?? 100}`);
     first = false;

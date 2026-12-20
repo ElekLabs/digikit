@@ -94,6 +94,8 @@ export interface RigCase {
   playhead_track?: number;
   /** DT2: also render the odd voice of the pair after each block (a stereo machine's right channel) */
   right?: boolean;
+  /** the case gives `pitch` as the stock tune word of the DT2 (a semitone for each 256 around 0x4000); the peer voice reads PITCH in the module's own units (3/2048 of a semitone for each unit) */
+  pitch_on_tune?: boolean;
   pool?: Pool[];
   /** the data symbol of the pool's control sets: after every block the count word of the first entry must be 0 */
   pool_ctl?: string;

@@ -342,8 +342,12 @@ tol = 2
 signed = true
 
 
+# On the DT2 the PITCH parameter rides the stock TUNE knob (knob 0): the voice reads its own word neutral (pinned to the default) and the tune is folded into the pitch, a semitone for
+# each 256. The three cases below give the offsets as that tune word (+12 semitones is 16384 + 3072); the module-word formula (3/2048 of a semitone for each unit) is the DN2's.
+
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch+12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -361,7 +365,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 24576 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 19456 }
 blocks = 8
 
 [[case.check]]
@@ -386,6 +390,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch-12"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -403,7 +408,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 8192 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 13312 }
 blocks = 8
 
 [[case.check]]
@@ -428,6 +433,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note+7,pitch+2.25"
+pitch_on_tune = true
 devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -445,7 +451,7 @@ planes = "ref/pcm-1-2.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 17920 }
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16960 }
 blocks = 8
 
 [[case.check]]
