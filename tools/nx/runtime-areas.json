@@ -423,7 +423,7 @@
         "runtime/platform/ui/module.toml",
         "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
         "runtime/platform/ui/src/ui.c",
-        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,poll,tick_timers}.{c,h}",
+        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,owner_call,open_refused,refusals,poll,tick_timers}.{c,h}",
         "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
       ],
       "tests": [
@@ -451,7 +451,7 @@
     },
     "platform-ui-dialogs": {
       "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,message_text,popup_window,progress_window,progress_range,window_pool,window_life,fw_win_calls,view_detach}.{c,h}"
+        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,answer_queue,message_text,popup_window,progress_window,progress_range,window_pool,window_life,fw_win_calls,view_detach}.{c,h}"
       ],
       "tests": [
         "ui-demo-tests:*",
@@ -474,14 +474,16 @@
     },
     "platform-ui-views": {
       "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,view_slot,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,view_route,view_unwind,view_cookie,key_input}.{c,h}",
-        "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
+        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
+        "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
+        "runtime/platform/ui/views/**",
+        "runtime/platform/ui/src/rs/**"
       ],
       "tests": [
         "ui-views-tests:*",
         "digikit/mantra-key-capture-tests:*"
       ],
-      "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
+      "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only. view_route.c, view_slot.h, view_unwind.c and view_cookie.h are kept deleted paths (the pool moved to the Rust crate in views/, whose object is src/rs/): drop them when the selector classifies deleted files by their base path"
     },
     "platform-lfo-table": {
       "globs": [

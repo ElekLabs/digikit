@@ -9,10 +9,12 @@
 #include "fw_view.h"
 #include "label.h"
 #include "name_view.h"
+#include "open_refused.h"
 #include "owner_unload.h"
 #include "view_detach.h"
 #include "defer_queue.h"
 #include "poll.h"
+#include "refusals.h"
 #include "screen_event.h"
 #include "std_fn.h"
 #include "text_input.h"
@@ -82,7 +84,10 @@ int32_t dk_ui_text_input(dk_ui *ui, const dk_ui_text_input_desc *d)
         g_text.fw = &g_text_fw;
         g_text.defer = ui_defer_queue_get();
     }
-    return ui_text_open(&g_text, owner_of(ui), d, NAME_SCREEN_MAX);
+    int32_t r = ui_text_open(&g_text, owner_of(ui), d, NAME_SCREEN_MAX);
+    if (r != 0)
+        ui_open_refused(owner_of(ui), UI_OPEN_TEXT, r);
+    return r;
 }
 
 void ui_name_view_drop_owner(uintptr_t owner)

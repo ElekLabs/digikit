@@ -45,6 +45,8 @@ static char pushed_initial[16];
 static int opened_events, done_events;
 
 static int unkept_events;
+static uint32_t done_seen[TAGS]; /* the running source inside done (tests/c/owner_runtime.c) */
+uint32_t rt_source(void);
 
 static void f_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a)
 {
@@ -83,6 +85,7 @@ static void on_done(void *arg, const char *text)
 {
     int tag = (int)(intptr_t)arg;
     done_calls[tag]++;
+    done_seen[tag] = rt_source();
     for (int i = 0; i < 16; i++)
         done_text[tag][i] = text[i];
 }
@@ -175,4 +178,8 @@ void ti_defer_poll(void)
 uint32_t ti_defer_pending(void)
 {
     return ui_defer_pending(&defer);
+}
+uint32_t ti_done_seen(int tag)
+{
+    return done_seen[tag];
 }
