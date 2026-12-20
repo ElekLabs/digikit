@@ -154,9 +154,9 @@ def main():
     body = re.search(r"//@loop\n(.*?)//@endloop\n", text, flags=re.S)
     loops = ""
     for i, (_name, code) in enumerate(warps):
-        loop = body.group(1).replace("@I@", str(i))
+        code, _, after = code.partition("//@after\n")
         code, _, post = code.partition("//@post\n")
-        loop = loop.replace("@WARP@\n", code).replace("@POST@\n", post)
+        loop = body.group(1).replace("@WARP@\n", code).replace("@POST@\n", post).replace("@AFTER@\n", after).replace("@I@", str(i))
         pick = re.compile(r"//@if RM\n(.*?)//@fi\n", re.S)
         loop = pick.sub(r"\1" if _name == "RM" else "", loop)
         loops += loop

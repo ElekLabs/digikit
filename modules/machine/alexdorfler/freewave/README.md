@@ -12,7 +12,7 @@ Page 1 is the stock knob page: A stays the stock TUNE, D the firmware's sample s
 | B | TABL | 0 .. 63 | the tables: 8 x oscillator A's + oscillator B's; the display shows both names |
 | C | POS | 0 .. 127 | the place in both tables; moves smoothly through six waves |
 | E | WARP | 0 .. 127 | the amount of the warp on oscillator A |
-| F | MODE | 0 .. 31 | the warp (table below); each group of eight comes again with three detuned voices (UNI) |
+| F | MODE | 0 .. 47 | the warp (table below); each group of eight comes again with three detuned voices (UNI) |
 | G | OSCB | 0 .. 127 | oscillator B: 0 off, 1 .. 63 detuned up to 50 cents, from 64 an interval |
 | H | N/S | 0 .. 127 | 64 nothing, below it noise, above it a sine one octave down |
 
@@ -20,7 +20,7 @@ All six are LFO destinations and take parameter locks.
 
 ## Presets
 
-Press knob B (TABL): a scrolling list of the 40 presets below opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
+Press knob B (TABL): a scrolling list of the 44 presets below opens. YES sets the six controls; the track's FLTR, AMP and LFO pages stay as they are.
 
 | # | Preset | TABL | POS | WARP | MODE | OSCB | N/S |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -64,6 +64,10 @@ Press knob B (TABL): a scrolling list of the 40 presets below opens. YES sets th
 | 37 | RECT GROWL | 56 | 60 | 50 | 22 | 72 | 100 |
 | 38 | SELF ACID | 0 | 51 | 60 | 23 | 0 | 90 |
 | 39 | THIN REED | 1 | 51 | 90 | 24 | 8 | 64 |
+| 40 | STOMP LEAD | 0 | 51 | 70 | 34 | 6 | 64 |
+| 41 | TAPE BASS | 0 | 20 | 90 | 35 | 72 | 110 |
+| 42 | FOLD BELL | 0 | 0 | 40 | 38 | 104 | 64 |
+| 43 | DARK FOLD | 0 | 25 | 30 | 47 | 8 | 90 |
 
 | Table | Waves |
 | --- | --- |
@@ -92,8 +96,18 @@ Press knob B (TABL): a scrolling list of the 40 presets below opens. YES sets th
 | 21 TUBE | a saturation that ends near a square | the amount |
 | 22 RECT | both halves on one side, with gain | 1 to 21 times |
 | 23 PD SELF | A's own output moves its phase | the depth |
+| 32 LPF | a one-pole low-pass, fixed in Hz | 47 Hz to beyond the audible |
+| 33 HPF | a one-pole high-pass, fixed in Hz | 47 Hz to beyond the audible |
+| 34 STOMP | gain up to a knee, then a gentle slope | 1 to 8 times |
+| 35 TAPE | gain into a rounded knee | 1 to 4 times |
+| 36 ZERO SQR | the wave lifted away from 0 into a soft knee: towards a square | the lift |
+| 37 DIODE | a strong saturation, already at the start | the hardness |
+| 38 LIN FOLD | gain into a triangle folder; loud parts are compressed first | 1 to about 2100 times |
+| 39 SINE FOLD | the same into a cosine folder | 1 to about 2100 times |
 
-MODE 8 .. 15 are 0 .. 7 with three voices, 24 .. 31 are 16 .. 23 with three voices.
+MODE 8 .. 15 are 0 .. 7 with three voices, 24 .. 31 are 16 .. 23, 40 .. 47 are 32 .. 39. With three voices the folders fold the voices' mean once, not each voice: that keeps them inside the DSP budget, and sounds a little different from folding each voice.
+
+The curves of all warps but QUANT, FM and RING were fitted to measurements of a reference synth (an offline host, its own test tone in, the output read back); `tests/gen_warps.py` holds them as formulas.
 
 FM and RING use oscillator B also while OSCB is 0: B then runs at A's pitch and is not heard itself.
 

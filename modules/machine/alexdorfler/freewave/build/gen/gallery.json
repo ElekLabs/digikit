@@ -85,7 +85,7 @@
       {
         "default": 0,
         "id": "warp_mode",
-        "max": 7936,
+        "max": 12032,
         "min": 0,
         "name": "Warp Mode",
         "short": "MODE",

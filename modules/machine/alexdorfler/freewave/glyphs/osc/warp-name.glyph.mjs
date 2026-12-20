@@ -3,8 +3,9 @@ import { drawLabel } from '../../../../../../sdk/design/sets/digikit/fonts/label
 
 const WARPS = ['SYNC', 'BEND -', 'BEND +', 'PWM', 'ASYM -', 'QUANT', 'FM', 'RING'];
 const MORE = ['ASYM +', 'FLIP', 'MIRR', 'HARD CLIP', 'SOFT SAT', 'TUBE', 'RECT', 'PD SELF'];
+const LAST = ['LPF', 'HPF', 'STOMP', 'TAPE', 'ZERO SQR', 'DIODE', 'LIN FOLD', 'SINE FOLD'];
 const uni = (names) => [...names, ...names.map((w) => `UNI ${w}`)];
-const NAMES = [...uni(WARPS), ...uni(MORE)];
+const NAMES = [...uni(WARPS), ...uni(MORE), ...uni(LAST)];
 
 /** @type {import('../../../../../../packages/dkglyph/src/glyph.ts').StatesGlyphDef} */
 export default {

@@ -16,9 +16,10 @@
 
 static const char *const table_names[FW_TABLES] = {"BASIC", "RESO",   "VOX",   "ORGAN",
                                                    "FM",    "HOLLOW", "METAL", "FOLD"};
-static const char *const warp_names[FW_WARPS] = {"SYNC", "BEND-", "BEND+", "PWM",  "ASYM-", "QUANT",
-                                                 "FM",   "RING",  "ASYM+", "FLIP", "MIRR",  "HARD",
-                                                 "SOFT", "TUBE",  "RECT",  "SELF"};
+static const char *const warp_names[FW_WARPS] = {
+    "SYNC",  "BEND-", "BEND+", "PWM",  "ASYM-", "QUANT", "FM",    "RING",
+    "ASYM+", "FLIP",  "MIRR",  "HARD", "SOFT",  "TUBE",  "RECT",  "SELF",
+    "LPF",   "HPF",   "STOMP", "TAPE", "ZSQR",  "DIODE", "LFOLD", "SFOLD"};
 /* OSCB 64 .. 127 in eights: the intervals of _fw_intervals in the DSP, in semitones */
 static const char *const intervals[8] = {"-24", "-12", "+5", "+7", "+12", "+19", "+24", "+36"};
 
@@ -49,7 +50,9 @@ static const preset presets[] = {
     {"MIRROR LEAD", {0, 51, 90, 18, 6, 64}},  {"FLIP ORGAN", {27, 60, 40, 17, 96, 64}},
     {"CLIP BASS", {0, 30, 110, 19, 72, 100}}, {"WARM SAW", {0, 51, 40, 28, 8, 64}},
     {"TUBE VOX", {18, 50, 100, 21, 0, 80}},   {"RECT GROWL", {56, 60, 50, 22, 72, 100}},
-    {"SELF ACID", {0, 51, 60, 23, 0, 90}},    {"THIN REED", {1, 51, 90, 24, 8, 64}}};
+    {"SELF ACID", {0, 51, 60, 23, 0, 90}},    {"THIN REED", {1, 51, 90, 24, 8, 64}},
+    {"STOMP LEAD", {0, 51, 70, 34, 6, 64}},   {"TAPE BASS", {0, 20, 90, 35, 72, 110}},
+    {"FOLD BELL", {0, 0, 40, 38, 104, 64}},   {"DARK FOLD", {0, 25, 30, 47, 8, 90}}};
 #define FW_PRESETS (int32_t)(sizeof presets / sizeof presets[0])
 static uint32_t click_track;
 
@@ -129,7 +132,7 @@ static void page_draw(void *arg, const dk_page_frame *f)
     c->text(52, 6, b ? table_names[table % FW_TABLES] : "OFF");
     number(c, 84, 6, pos);
     wave_draw(c, 1, 20, table / FW_TABLES, pos);
-    c->text(70, 17, warp_names[(mode & 7) | (mode & 16) >> 1]);
+    c->text(70, 17, warp_names[(mode & 7) | (mode >> 4) << 3]);
     if (mode & 8)
         c->text(70, 27, "UNI 3");
     c->text(4, 52, "WARP");

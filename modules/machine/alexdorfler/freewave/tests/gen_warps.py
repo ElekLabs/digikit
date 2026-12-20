@@ -12,8 +12,8 @@ import gen  # noqa: E402
 REF = os.path.join(HERE, "rig", "ref")
 BLOCKS, NOTE, POS, TOP = 24, 45, 6502, 32512  # the triangle: no jump of its own
 UNI = (1.0, 1.0072, 0.9931)
-(SYNC, FAST, SLOW, PWM, ASYM_M, QUANT, _FM, _RM, ASYM_P, FLIP, MIRROR, HARD, SOFT, TUBE, RECT, SELF) = range(16)
-NAMES = ["sync", "bend-minus", "bend-plus", "pwm", "asym-minus", "quant", "fm", "ring", "asym-plus", "flip", "mirror", "hard", "soft", "tube", "rect", "self"]
+(SYNC, FAST, SLOW, PWM, ASYM_M, QUANT, _FM, _RM, ASYM_P, FLIP, MIRROR, HARD, SOFT, TUBE, RECT, SELF, LPF, HPF, STOMP, TAPE, ZSQ, DIODE, LFOLD, SFOLD) = range(24)
+NAMES = ["sync", "bend-minus", "bend-plus", "pwm", "asym-minus", "quant", "fm", "ring", "asym-plus", "flip", "mirror", "hard", "soft", "tube", "rect", "self", "lpf", "hpf", "stomp", "tape", "zero-square", "diode", "lin-fold", "sine-fold"]
 
 
 def two(x, m, a, b):
@@ -53,6 +53,21 @@ def shape(warp, w, x, v):
     if warp == TUBE:
         k = 1 - 0.99 * w
         return v / (k + (1 - k) * abs(v))
+    if warp == DIODE:
+        return v / (1 / (19 + 45 * (w**3 + w**4)) + 1.05 * abs(v))
+    if warp in (STOMP, TAPE):
+        g = 1 + (7 if warp == STOMP else 3) * w
+        t = (0.8 if warp == STOMP else 2 / 3) / g
+        knee = 0.8 + (abs(v) - t) * 0.2 / (1 - t) if warp == STOMP else 1 - (1 - abs(v)) ** 2 / (3 * (1 - t) ** 2)
+        return np.sign(v) * min(g * abs(v), knee)
+    if warp == ZSQ:
+        u = min(abs(v) + 0.98 * w, 1.29)
+        return (1 if v >= 0 else -1) * (u - max(u - 0.65, 0) ** 2 / (4 * 0.32))
+    if warp in (LFOLD, SFOLD):
+        c = 25.7 if warp == LFOLD else 9.0
+        z = c * np.log(1 + (1 + 2130 * w**3) * abs(v) / c)
+        y = 1 - 4 * abs((z + 1) / 4 % 1 - 0.5) if warp == LFOLD else (z if z < 1 else np.cos(np.pi / 2 * (z - 1)))
+        return np.sign(v) * y
     return v
 
 
@@ -70,7 +85,8 @@ def voice(warp, word, uni):
     pair = [np.round(gen.level(s, size, harmonics) * 32767) / 32768 for s in gen.frames()[int(pos):int(pos) + 2]]
     wave = np.append(pair[0] + (pair[1] - pair[0]) * (pos - int(pos)), [0, 0])
     wave[size:] = wave[:2]
-    phases, last = [0.0, 0.31, 0.64], [0.0] * 3
+    phases, last, low = [0.0, 0.31, 0.64], [0.0] * 3, [0.0] * 3
+    cut = 1 - np.exp(-2 * np.pi * 2 ** (5.5515 + 9.857 * w) / 48000)
     out, dc, glide = [], 0.0, 0.0
     for _ in range(BLOCKS * 32):
         total = 0.0
@@ -80,7 +96,14 @@ def voice(warp, word, uni):
             at = phase(warp, w, x, last[v]) * size
             i = min(int(at), size)
             last[v] = wave[i] + (wave[i + 1] - wave[i]) * (at - i)
-            total += shape(warp, w, x, last[v])
+            y = last[v] if warp in (LFOLD, SFOLD) else shape(warp, w, x, last[v])
+            if warp in (LPF, HPF):
+                low[v] += (y - low[v]) * cut
+                y = low[v] if warp == LPF else y - low[v]
+            total += y
+        if warp in (LFOLD, SFOLD):
+            n = 3 if uni else 1
+            total = n * shape(warp, w, 0, total / n)
         total = total * (0.56 * 0.85 if uni else 0.85) - dc
         dc += total * 0.0015
         glide += (0.5 * 100 / 127 * 127 * 256 / 32512 - glide) * 0.08
@@ -91,17 +114,17 @@ def voice(warp, word, uni):
 def main():
     os.makedirs(REF, exist_ok=True)
     doc = ["# alexdorfler/freewave on the SHARC-only rig, written by tests/gen_warps.py: each warp against its formula in float64.\n"]
-    cases = [(m, word, False) for m in range(16) if m not in (QUANT, _FM, _RM) for word in (9000, 19000, 24000 if m == SELF else TOP)] + [(SELF, 9000, True), (MIRROR, 19000, True), (TUBE, TOP, True)]
+    cases = [(m, word, False) for m in range(24) if m not in (QUANT, _FM, _RM) for word in (9000, 19000, 24000 if m == SELF else TOP)] + [(SELF, 9000, True), (MIRROR, 19000, True), (TUBE, TOP, True), (SFOLD, 9000, True), (HPF, 19000, True)]
     for m, word, uni in cases:
         name = f"{'uni-' if uni else ''}{NAMES[m]}-{word // 256}"
         voice(m, word, uni).astype("<f4").tofile(os.path.join(REF, name + ".f32"))
-        mode = (m & 7) | (m & 8) << 1 | uni << 3
+        mode = (m & 7) | (m >> 3) << 4 | uni << 3
         doc.append(f'[[case]]\nname = "the warp matches its formula: {name}"\ndevices = ["dt2"]\n[[case.step]]\nnote = {NOTE}\nvel = 127\n'
                    f"params = {{ tables = 0, position = {POS}, warp = {word}, warp_mode = {mode * 256}, osc_b = 0, noise_sub = 16384 }}\nblocks = {BLOCKS}\n"
-                   f'[[case.check]]\nkind = "matches-table"\nfile = "ref/{name}.f32"\natol = {0.005 if m == SELF else 0.001}\n')
-    for m in range(16):
+                   f'[[case.check]]\nkind = "matches-table"\nfile = "ref/{name}.f32"\natol = {0.005 if m == SELF else 0.01 if m in (LFOLD, SFOLD) else 0.001}\n')
+    for m in range(24):
         for uni in (0, 8):
-            mode = (m & 7) | (m & 8) << 1 | uni
+            mode = (m & 7) | (m >> 3) << 4 | uni
             doc.append(f'[[case]]\nname = "{"UNI " if uni else ""}{NAMES[m]}, full warp, all sources: fits the budget"\ndevices = ["dt2"]\n[[case.step]]\nnote = 48\nvel = 127\n'
                        f"params = {{ tables = 2304, position = 23040, warp = {TOP}, warp_mode = {mode * 256}, osc_b = 25600, noise_sub = {TOP} }}\nblocks = 64\n"
                        '[[case.check]]\nkind = "peak"\nblocks = [4, 64]\nmin = 0.05\n[[case.check]]\nkind = "no-clip"\n'
