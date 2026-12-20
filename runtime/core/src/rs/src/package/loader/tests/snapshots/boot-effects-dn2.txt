@@ -9,8 +9,8 @@ installer calls
   flush blk2+0 200
   flush blk2+0 200
   flush blk2+4 196
-  flush blk5+0 116912
-  flush blk5+0 116912
+  flush blk5+0 117224
+  flush blk5+0 117224
   mask
   write 0x4002757c 6
   write 0x400c2636 6
@@ -132,7 +132,7 @@ service rows
 arena blocks
   0x00200000 208 bytes
   0x00300000 2672 bytes
-  0x00500000 116912 bytes
+  0x00500000 117232 bytes
   0x00600000 608 bytes
   0x00800000 58080 bytes
   0x00900000 432 bytes
@@ -151,7 +151,7 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk25+266
-  64 magic 0x444b4358 rec 64 tick blk5+26388
+  64 magic 0x444b4358 rec 64 tick blk5+26630
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
@@ -169,7 +169,7 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x01500000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01700000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01900000 size 1760 fini 0x0190020a
-  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 116912 fini 0x005059fa
+  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 117224 fini 0x00505aec
   65 core/services/fx services/fx.dks version 0xa00 base 0x00800000 size 58068 fini 0x00804152
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00b00000 size 40562 fini 0x00b00f92
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x00e00000 size 8768 fini 0x00e000a8
@@ -198,7 +198,7 @@ service rows
 arena blocks
   0x00200000 208 bytes
   0x00300000 2672 bytes
-  0x00500000 116912 bytes
+  0x00500000 117232 bytes
   0x00600000 608 bytes
   0x00800000 58080 bytes
   0x00900000 432 bytes
@@ -217,7 +217,7 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk25+266
-  64 magic 0x444b4358 rec 64 tick blk5+26388
+  64 magic 0x444b4358 rec 64 tick blk5+26630
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
@@ -235,7 +235,7 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x01e00000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01700000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01900000 size 1760 fini 0x0190020a
-  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 116912 fini 0x005059fa
+  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 117224 fini 0x00505aec
   65 core/services/fx services/fx.dks version 0xa00 base 0x00800000 size 58068 fini 0x00804152
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00b00000 size 40562 fini 0x00b00f92
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x00e00000 size 8768 fini 0x00e000a8
@@ -259,7 +259,7 @@ service rows
 arena blocks
   0x00200000 208 bytes
   0x00300000 2672 bytes
-  0x00500000 116912 bytes
+  0x00500000 117232 bytes
   0x00600000 608 bytes
   0x00800000 58080 bytes
   0x00900000 432 bytes
@@ -277,7 +277,7 @@ contexts and ticks
   1 magic 0x444b4358 rec 1 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk25+266
-  64 magic 0x444b4358 rec 64 tick blk5+26388
+  64 magic 0x444b4358 rec 64 tick blk5+26630
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
@@ -294,7 +294,7 @@ records
   1 test/dyn-fx-gain modules/dyn-fx-gain.dkm version 0x100 base 0x01300000 size 134 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01700000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01900000 size 1760 fini 0x0190020a
-  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 116912 fini 0x005059fa
+  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 117224 fini 0x00505aec
   65 core/services/fx services/fx.dks version 0xa00 base 0x00800000 size 58068 fini 0x00804152
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00b00000 size 40562 fini 0x00b00f92
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x00e00000 size 8768 fini 0x00e000a8
@@ -323,7 +323,7 @@ service rows
 arena blocks
   0x00200000 208 bytes
   0x00300000 2672 bytes
-  0x00500000 116912 bytes
+  0x00500000 117232 bytes
   0x00600000 608 bytes
   0x00800000 58080 bytes
   0x00900000 432 bytes
@@ -342,7 +342,7 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk25+266
-  64 magic 0x444b4358 rec 64 tick blk5+26388
+  64 magic 0x444b4358 rec 64 tick blk5+26630
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
@@ -360,7 +360,7 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02300000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01700000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01900000 size 1760 fini 0x0190020a
-  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 116912 fini 0x005059fa
+  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 117224 fini 0x00505aec
   65 core/services/fx services/fx.dks version 0xa00 base 0x00800000 size 58068 fini 0x00804152
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00b00000 size 40562 fini 0x00b00f92
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x00e00000 size 8768 fini 0x00e000a8
@@ -385,7 +385,7 @@ service rows
 arena blocks
   0x00200000 208 bytes
   0x00300000 2672 bytes
-  0x00500000 116912 bytes
+  0x00500000 117232 bytes
   0x00600000 608 bytes
   0x00800000 58080 bytes
   0x00900000 432 bytes
@@ -403,7 +403,7 @@ contexts and ticks
   1 magic 0x444b4358 rec 1 tick 0
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
-  64 magic 0x444b4358 rec 64 tick blk5+26388
+  64 magic 0x444b4358 rec 64 tick blk5+26630
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
@@ -420,7 +420,7 @@ records
   1 test/dyn-fx-gain modules/dyn-fx-gain.dkm version 0x100 base 0x01300000 size 134 fini 0x00000000
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02300000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01700000 size 60 fini 0x00000000
-  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 116912 fini 0x005059fa
+  64 core/services/machines services/machines.dks version 0xd02 base 0x00500000 size 117224 fini 0x00505aec
   65 core/services/fx services/fx.dks version 0xa00 base 0x00800000 size 58068 fini 0x00804152
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00b00000 size 40562 fini 0x00b00f92
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x00e00000 size 8768 fini 0x00e000a8
