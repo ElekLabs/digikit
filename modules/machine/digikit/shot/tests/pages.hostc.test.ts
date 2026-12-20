@@ -12,7 +12,19 @@ test('pages draw the region over the viewport, cache failed peak fetches per tok
     const root = path.join(module, '../../../..');
     // The page's zoom and scroll are the runtime's dk_sample_viewport_* calls; the one Rust implementation (packages/dkcontrols) is built here under the import names.
     const rust = ['--edition', '2021', '-C', 'opt-level=1', '-C', 'panic=abort', '--out-dir', directory];
-    execFileSync('rustc', [...rust, '--crate-type', 'rlib', '--crate-name', 'dkcontrols', path.join(root, 'packages/dkcontrols/src/lib.rs')]);
+    execFileSync('rustc', [...rust, '--crate-type', 'rlib', '--crate-name', 'dkrt_sdk', path.join(root, 'runtime/core/sdk/src/lib.rs')]);
+    execFileSync('rustc', [
+      ...rust,
+      '--crate-type',
+      'rlib',
+      '--crate-name',
+      'dkcontrols',
+      '--extern',
+      `dkrt_sdk=${path.join(directory, 'libdkrt_sdk.rlib')}`,
+      '-L',
+      directory,
+      path.join(root, 'packages/dkcontrols/src/lib.rs'),
+    ]);
     execFileSync('rustc', [
       ...rust,
       '--crate-type',
