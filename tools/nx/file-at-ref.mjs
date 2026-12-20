@@ -5,14 +5,19 @@ import { spawnSync } from 'node:child_process';
 const MAX_BUFFER = 1 << 30;
 const ABSENT = /exists on disk, but not in|does not exist in/;
 
-/** The file's text at `ref`, or undefined when the path is not there. Any other git failure throws with git's stderr. */
-export const fileAtRef = (root, ref, file) => {
-  const done = spawnSync('git', ['show', `${ref}:${file}`], {
+/** Runs `git show` for `ref:file`; the result has spawnSync's `status`, `stdout`, `stderr` and `error`. */
+const gitShow = (root, ref, file) =>
+  spawnSync('git', ['show', `${ref}:${file}`], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
     env: { ...process.env, LC_ALL: 'C' },
   });
+
+/** The file's text at `ref`, or undefined when the path is not there. Any other git failure throws with git's stderr.
+ * `show` is the effect: a test passes the result git would give. */
+export const fileAtRef = (root, ref, file, show = gitShow) => {
+  const done = show(root, ref, file);
   if (done.status === 0) return done.stdout;
   const stderr = done.stderr ?? '';
   if (done.status !== null && ABSENT.test(stderr)) return undefined;
