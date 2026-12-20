@@ -3,7 +3,7 @@
 use core::ffi::c_void;
 use dkrt_input_keys::KeyFlags;
 use dkrt_ui_views::{
-    KeyDefer, OpenError, SlotCookie, ViewDesc, ViewFirmware, ViewHandle, ViewPool,
+    KeyDefer, OpenError, SlotCookie, TopPage, ViewDesc, ViewFirmware, ViewHandle, ViewPool,
 };
 
 /// The pool behind the pointer a C caller holds.
@@ -92,6 +92,51 @@ pub unsafe extern "C" fn ui_views_toggle(
 pub unsafe extern "C" fn ui_views_close(p: *const ViewPool, handle: usize) {
     if let Some(p) = pool(p) {
         p.close(ViewHandle::from_raw(handle));
+    }
+}
+
+/// Keeps the chord list of the view `handle` (static, `count` entries of `dk_chord`) and its `modal` flag: 0, or the status that refused it (the view keeps what it had).
+///
+/// # Safety
+/// As [`pool`]; `chords` is kept, so it is static module memory.
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_set_chords(
+    p: *const ViewPool,
+    handle: usize,
+    chords: *const u8,
+    count: u32,
+    modal: u32,
+) -> i32 {
+    let Some(p) = pool(p) else {
+        return OpenError::Context.status();
+    };
+    match p.set_chords(ViewHandle::from_raw(handle), chords, count, modal) {
+        Ok(()) => 0,
+        Err(status) => status,
+    }
+}
+
+/// The owner of the view `handle` names; 0 for a handle that is no live view.
+///
+/// # Safety
+/// As [`pool`].
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_owner(p: *const ViewPool, handle: usize) -> usize {
+    pool(p).map_or(0, |p| p.owner_of(ViewHandle::from_raw(handle)))
+}
+
+/// The module page on top of the firmware's view stack: 1 and the answer in `*out`, or 0 and `*out` as it was.
+///
+/// # Safety
+/// As [`pool`]; `out` is writable.
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_top_page(p: *const ViewPool, out: *mut TopPage) -> i32 {
+    match pool(p).and_then(ViewPool::top_page) {
+        Some(page) => {
+            out.write(page);
+            1
+        }
+        None => 0,
     }
 }
 

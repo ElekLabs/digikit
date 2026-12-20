@@ -72,6 +72,10 @@ extern "C" {
     fn vw_trace_len() -> c_int;
     fn vw_trace(i: c_int) -> u32;
     fn vw_defer_fill(n: c_int);
+    fn vw_set_fw_top(view: u32);
+    fn vw_set_chords(h: usize, which: c_int, count: u32, modal: u32) -> i32;
+    fn vw_top_page() -> c_int;
+    fn vw_page(field: c_int) -> u32;
 }
 
 /// The log events the pool asked for, as (kind, owner, a, b).
@@ -2337,4 +2341,214 @@ fn a_view_closed_before_its_push_runs_closed_as_its_own_owner() {
     assert_eq!(unsafe { vw_seen(CLOSE, 5) }, 1);
     assert_eq!(unsafe { rt_source() }, 9);
     unsafe { rt_set_source(0) };
+}
+
+// ---- the module page on top, and the chords of a view ----
+
+const STOCK_VIEW: u32 = 0x9000;
+const OWNER: usize = 3;
+const NO_LIST: u32 = 0;
+const LIST_ONE: u32 = 1;
+const LIST_TWO: u32 = 2;
+/// `field` of `vw_page`.
+const OWNER_OF: c_int = 0;
+const ID_OF: c_int = 1;
+const COUNT_OF: c_int = 2;
+const MODAL_OF: c_int = 3;
+const LIST_OF: c_int = 4;
+
+fn on_top(h: usize) {
+    unsafe { vw_set_fw_top(fw_view(slot(h))) };
+}
+fn page() -> Option<()> {
+    (unsafe { vw_top_page() } != 0).then_some(())
+}
+
+#[test]
+fn the_open_page_that_is_on_top_of_the_firmware_stack_is_the_top_page() {
+    let _g = fresh();
+    let h = unsafe { vw_open_id(OWNER, 0, 0, 7) };
+    on_top(h);
+    assert!(page().is_some());
+    assert_eq!(unsafe { vw_page(OWNER_OF) }, OWNER as u32);
+    assert_eq!(unsafe { vw_page(ID_OF) }, dkheader::name_hash("id7"));
+    assert_eq!(unsafe { vw_page(COUNT_OF) }, 0, "no chords were given");
+    assert_eq!(unsafe { vw_page(MODAL_OF) }, 0);
+}
+
+#[test]
+fn the_page_that_is_not_the_top_of_the_stack_is_no_top_page() {
+    let _g = fresh();
+    let below = open(1, 0, 0);
+    let above = open(2, 0, 1);
+    on_top(above);
+    assert!(page().is_some());
+    assert_eq!(
+        unsafe { vw_page(OWNER_OF) },
+        2,
+        "the one on top, not the older one"
+    );
+    unsafe { vw_set_fw_top(STOCK_VIEW) };
+    assert!(page().is_none(), "a stock view covers both");
+    unsafe { vw_set_fw_top(0) };
+    assert!(page().is_none(), "an empty or unreadable stack has no page");
+    on_top(below);
+    page().unwrap();
+    assert_eq!(
+        unsafe { vw_page(OWNER_OF) },
+        1,
+        "the page below is on top once the one above is not"
+    );
+}
+
+#[test]
+fn an_overlay_or_a_view_with_no_input_is_no_top_page() {
+    let _g = fresh();
+    let overlay = open(1, OVERLAY, 0);
+    on_top(overlay);
+    assert!(page().is_none(), "an overlay passes every key on");
+    let no_input = unsafe { vw_open(1, 0, 1, 0, 1) };
+    on_top(no_input);
+    assert!(page().is_none(), "nothing can be called for a key");
+}
+
+#[test]
+fn a_page_that_is_opening_or_closing_or_gone_is_no_top_page() {
+    let _g = fresh();
+    let a = open(1, 0, 0);
+    unsafe { vw_set_key_mode(1) };
+    unsafe { vw_set_key_down(1) };
+    unsafe { vw_walk(slot(a), NAMED, PRESS) };
+    let opening = unsafe { vw_opened() };
+    unsafe { vw_set_fw_top(fw_view(slot(opening))) };
+    assert!(
+        page().is_none(),
+        "the view that waits for its push is not on the stack"
+    );
+    unsafe { vw_set_key_mode(0) };
+    on_top(a);
+    assert!(page().is_some());
+    unsafe { vw_close(a) };
+    assert!(
+        page().is_none(),
+        "closing: the firmware has not removed it yet"
+    );
+    unsafe { vw_gone(slot(a)) };
+    assert!(page().is_none(), "gone");
+}
+
+#[test]
+fn the_page_of_an_owner_that_unloaded_is_no_top_page() {
+    let _g = fresh();
+    let h = open(OWNER, 0, 0);
+    on_top(h);
+    assert!(page().is_some());
+    unsafe { vw_close_owner(OWNER) };
+    assert!(
+        page().is_none(),
+        "its callbacks are dropped and the view closes"
+    );
+}
+
+#[test]
+fn the_chords_a_view_gave_are_kept_and_the_next_list_replaces_them() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    on_top(h);
+    assert_eq!(unsafe { vw_set_chords(h, 1, 0, 1) }, 0);
+    page().unwrap();
+    assert_eq!(unsafe { vw_page(LIST_OF) }, LIST_ONE);
+    assert_eq!(unsafe { vw_page(COUNT_OF) }, 2);
+    assert_eq!(unsafe { vw_page(MODAL_OF) }, 1);
+    assert_eq!(unsafe { vw_set_chords(h, 2, 0, 0) }, 0);
+    page().unwrap();
+    assert_eq!(
+        (unsafe { vw_page(LIST_OF) }, unsafe { vw_page(COUNT_OF) }),
+        (LIST_TWO, 1)
+    );
+    assert_eq!(unsafe { vw_page(MODAL_OF) }, 0);
+    assert_eq!(
+        unsafe { vw_set_chords(h, 0, 0, 0) },
+        0,
+        "an empty list is a list"
+    );
+    page().unwrap();
+    assert_eq!(
+        (unsafe { vw_page(LIST_OF) }, unsafe { vw_page(COUNT_OF) }),
+        (NO_LIST, 0)
+    );
+}
+
+#[test]
+fn a_view_that_closed_forgets_its_chords_and_the_next_view_of_its_slot_starts_with_none() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    assert_eq!(unsafe { vw_set_chords(h, 1, 0, 1) }, 0);
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    let again = open(1, 0, 1);
+    assert_eq!(slot(again), slot(h), "the same slot");
+    on_top(again);
+    page().unwrap();
+    assert_eq!(
+        (unsafe { vw_page(COUNT_OF) }, unsafe { vw_page(MODAL_OF) }),
+        (0, 0)
+    );
+}
+
+#[test]
+fn a_wrong_chord_list_is_refused_and_the_view_keeps_the_list_it_had() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    on_top(h);
+    assert_eq!(unsafe { vw_set_chords(h, 1, 0, 1) }, 0);
+    for (which, why) in [
+        (3, "no list with a count"),
+        (4, "an odd pointer"),
+        (5, "too many chords"),
+    ] {
+        assert_eq!(
+            unsafe { vw_set_chords(h, which, 3, 0) },
+            dkrt_sdk::E_CONTRACT,
+            "{why}"
+        );
+        page().unwrap();
+        assert_eq!(
+            (unsafe { vw_page(LIST_OF) }, unsafe { vw_page(MODAL_OF) }),
+            (LIST_ONE, 1),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn chords_for_a_handle_that_is_no_open_view_are_refused() {
+    let _g = fresh();
+    let h = open(1, 0, 0);
+    assert_eq!(
+        unsafe { vw_set_chords(0, 1, 0, 0) },
+        dkrt_sdk::E_NOT_FOUND,
+        "no handle"
+    );
+    unsafe { vw_close(h) };
+    unsafe { vw_gone(slot(h)) };
+    assert_eq!(
+        unsafe { vw_set_chords(h, 1, 0, 0) },
+        dkrt_sdk::E_NOT_FOUND,
+        "a handle that is closed"
+    );
+    let reused = open(1, 0, 1);
+    assert_eq!(slot(reused), slot(h));
+    assert_eq!(
+        unsafe { vw_set_chords(h, 1, 0, 0) },
+        dkrt_sdk::E_NOT_FOUND,
+        "a handle of the slot's earlier view"
+    );
+    on_top(reused);
+    page().unwrap();
+    assert_eq!(
+        unsafe { vw_page(COUNT_OF) },
+        0,
+        "the new view was not touched"
+    );
 }

@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <dk/core/status.h>
 #include <dk/platform/ui.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 #include "dk_fw_view.h"
 #include "canvas_fw.h"
 #include "fw_block.h"
@@ -162,10 +164,19 @@ static void fwv_leave(void *fw, uint32_t token)
     ui_owner_leave(token);
 }
 
+/* The view on top of the firmware's view stack: the one walk, `ui_fw_top_view` of the Rust object (src/rs/src/fw_stack.rs), which the runtime's debug read shares. */
+uint32_t ui_fw_top_view(void);
+
+static uint32_t fwv_top_view(void *fw)
+{
+    (void)fw;
+    return ui_fw_top_view();
+}
+
 static const ui_view_fw g_view_fw = {
     0,         fwv_poll_start,     fwv_push,        fwv_close,        fwv_invalidate,
     fwv_emit,  key_input_new_down, key_input_claim, key_input_unwind, key_input_down,
-    fwv_enter, fwv_leave};
+    fwv_enter, fwv_leave,          fwv_top_view};
 
 /* The pool, started by the first open or toggle of any module. */
 static ui_views *ready_pool(void)
@@ -197,6 +208,24 @@ dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *d)
     uintptr_t handle;
     int32_t status = ui_views_toggle(ready_pool(), owner_of(ui), d, &handle);
     return told(ui, status, handle);
+}
+
+int32_t dk_ui_view_set_chords(dk_ui_view *v, const dk_chord *chords, uint32_t count, uint32_t modal)
+{
+    ui_views *pool = ui_views_pool();
+    uintptr_t handle = (uintptr_t)v;
+    int32_t status = ui_views_set_chords(pool, handle, chords, count, modal);
+    if (status) {
+        uintptr_t owner = ui_views_owner(pool, handle);
+        if (owner)
+            ui_open_refused(owner, UI_OPEN_CHORDS, status);
+        else {
+            /* a handle that names no view: nobody to tell once for, and a module that does this has a bug worth every line */
+            uint32_t args[5] = {0, UI_OPEN_CHORDS, (uint32_t)status, 0, 0};
+            dk_log_event(DK_LOG_UI_OPEN_REFUSED, DK_LOG_F_KEEP, args);
+        }
+    }
+    return status;
 }
 
 void dk_ui_view_close(dk_ui_view *v)

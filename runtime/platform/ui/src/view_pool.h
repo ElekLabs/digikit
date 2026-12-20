@@ -44,7 +44,19 @@ typedef struct ui_view_fw {
        call, which gives back what ran before, so calls nest. */
     uint32_t (*enter)(void *fw, uintptr_t owner);
     void (*leave)(void *fw, uint32_t token);
+    /* The view on top of the firmware's view stack, as the word `push` gave for it; 0 when the stack is empty or cannot be read now (the pool then has no page on top). */
+    uint32_t (*top_view)(void *fw);
 } ui_view_fw;
+
+/* The module page on top, as `ui_views_top_page` answers it (the Rust `TopPage`, words of pointer size). `id` is the hash of the desc's `id` text (`dkheader::name_hash`, the number an action's `scope` is
+   named by); `chords` and `chord_count` the list its focused component gave (`dk_ui_view_set_chords`), `modal` 1 when no view or global shortcut may fire while the page is on top. */
+typedef struct ui_top_page {
+    uintptr_t owner;
+    uint32_t id;
+    const void *chords;
+    uint32_t chord_count;
+    uint32_t modal;
+} ui_top_page;
 
 /* The pool's state is private to its owner, the Rust crate `dkrt-ui-views` (runtime/platform/ui/views), whose functions these are: a caller holds a `ui_views` and passes it to the calls below. A pool that was never
    initialised has no firmware table, and every call does nothing. */
@@ -63,6 +75,18 @@ int ui_views_ready(const ui_views *p);
    fails, or if the handle is closed before the push) and the slot is taken. Returns 0 and the handle (never 0) in `*handle`, or the status that refused it (DK_E_CONTRACT for a wrong desc, DK_E_BUSY when no slot is free, the code
    of the poll that could not start, DK_E_NOMEM when the firmware could not make the view), with `*handle` 0. */
 int32_t ui_views_open(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d, uintptr_t *handle);
+
+/* Keep the chords of the view `handle` and its modal flag (`dk_ui_view_set_chords` of <dk/platform/ui.h>): the list is static module memory and the pool keeps the pointer; the next call replaces it and a closed view has none.
+   Returns 0, or DK_E_NOT_FOUND for a handle that is no open view and DK_E_CONTRACT for a null list with a count, an odd pointer or more than 64 chords; the view keeps what it had. */
+int32_t ui_views_set_chords(ui_views *p, uintptr_t handle, const void *chords, uint32_t count,
+                            uint32_t modal);
+
+/* The owner of the view `handle`, 0 for a handle that is no live view. */
+uintptr_t ui_views_owner(const ui_views *p, uintptr_t handle);
+
+/* 1 and the answer in `*out` when a module page is on top of the firmware's view stack: an open view that its module can still be called for (it has an `input`), full screen, whose firmware view is the top of the stack. 0
+   (and `*out` as it was) while the view is opening or closing, after its module unloaded, when a stock view or an overlay covers it, and when the stack cannot be read. */
+int ui_views_top_page(const ui_views *p, ui_top_page *out);
 
 /* Close the view the owner has open with the `id` of `d` (`*handle` is then 0), or open it as ui_views_open does. Returns 0 or the status that refused the open. */
 int32_t ui_views_toggle(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d, uintptr_t *handle);

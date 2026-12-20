@@ -17,6 +17,8 @@ dkrt-ui-views = { path = "../views" }
 dkrt-sdk = { path = "../../../core/sdk" }
 
 [dev-dependencies]
+# the hash of a page's `id`, which the pool gives and an action's `scope` is named by
+dkheader = { path = "../../../../packages/dkheader" }
 
 [build-dependencies]
 cc = "1"
