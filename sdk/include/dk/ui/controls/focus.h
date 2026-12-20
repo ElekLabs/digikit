@@ -107,6 +107,18 @@ typedef struct dk_route {
     int32_t arg1;           /**< the action's second value, else 0 */
 } dk_route;
 
+/** One chord a component acts on, as the Rust `Chord`: a key (`kind` DK_INPUT_KEY, `control` a `dk_key`) or a turn (`kind` DK_INPUT_ENCODER, `control` the encoder 0 to 7), and the
+    flag bits that must be set and clear. With `group` 1 `control` names a key group (the page keys 0 to 5 are the device's `page` key group; a group of TRIG keys, encoder clicks or
+    data encoders) and not one key. The flag bits are the Rust `EventFlags` (down 1, func 2, double 4, repeat 8, tap 16, hold 32, long hold 64): a release is a chord with `clear` = down.
+    The lists pushed with `dk_ui_view_set_chords` are arrays of these. Declared here until the shortcuts session moves it to core/ui's header with the push (part D); nothing builds or reads it yet. */
+typedef struct dk_chord {
+    uint32_t kind;  /**< a `dk_input_kind` */
+    dk_key control; /**< a `dk_key` for a key (or the group's first key); the encoder for a turn */
+    uint32_t group; /**< 0 the exact key, 1 the key group of `control` */
+    uint32_t set;   /**< flag bits that must be set */
+    uint32_t clear; /**< flag bits that must be clear */
+} dk_chord;
+
 /** Make `focus` an empty focus for `view`: writes the size and version and the empty state, and keeps `view`. Safe to repeat. Refused on a null `focus`. */
 void dk_focus_init(dk_focus *focus, dk_ui_view *view);
 

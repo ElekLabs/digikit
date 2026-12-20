@@ -1052,6 +1052,12 @@ const COMPONENT_USER: Fixture = Fixture {
     nx: "test/design-stories-components",
 };
 
+/// A module that drives a parameter page with the focus chain (`dk_focus_*`), which the system package serves as imports: the module needs the runtime that serves them.
+const FOCUS_USER: Fixture = Fixture {
+    leaf: "focus-page",
+    nx: "test/focus-page",
+};
+
 /// A module that keeps one setting and calls `dk_project_status`: a user of the project service file, no DSP section; it knows nothing of projects.
 pub(super) const PROJECT_USER: Fixture = Fixture {
     leaf: "project-user",
@@ -3874,6 +3880,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
             &PROJECT_USER,
             &TRACK_SELECT,
             &COMPONENT_USER,
+            &FOCUS_USER,
         ] {
             let file = packed(*dev, m.leaf, "dkm", m.nx);
             assert_eq!(
@@ -3941,43 +3948,46 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
     }
 }
 
-/// The seam of the UI components: a module that calls them names their imports, the package's table hands out an address for each (the drawing is the package's own function, not
+/// The seam of the package's own imports (the UI components `dk_param_*` and the focus chain `dk_focus_*`): a module that calls them names their imports, the package's table hands out an address for each (the drawing is the package's own function, not
 /// a stub of another module), and the module's runtime word is at least the `since` of those imports, so a runtime that does not serve them refuses the module at load
 /// (E_CONTRACT) and never runs it against an import it lacks.
 #[test]
-fn a_module_that_draws_a_component_needs_the_runtime_that_serves_it_and_the_table_serves_it() {
+fn a_module_that_calls_the_package_needs_the_runtime_that_serves_it_and_the_table_serves_it() {
     let (since, _, _) = sdk_versions();
-    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        let file = packed(*dev, COMPONENT_USER.leaf, "dkm", COMPONENT_USER.nx);
-        let drawn: Vec<String> = import_names(&file)
-            .into_iter()
-            .filter(|n| n.starts_with("dk_param_"))
-            .collect();
-        assert!(
-            !drawn.is_empty(),
-            "{}: the fixture draws no component",
-            dev.name
-        );
-        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
-        for n in &drawn {
+    for (user, prefix) in [(&COMPONENT_USER, "dk_param_"), (&FOCUS_USER, "dk_focus_")] {
+        for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+            let file = packed(*dev, user.leaf, "dkm", user.nx);
+            let drawn: Vec<String> = import_names(&file)
+                .into_iter()
+                .filter(|n| n.starts_with(prefix))
+                .collect();
             assert!(
-                word >= since[n],
-                "{} {n}: the word is below its since",
-                dev.name
+                !drawn.is_empty(),
+                "{} {}: the fixture calls no {prefix}* import",
+                dev.name,
+                user.leaf
             );
-            let entry = crate::package::imports::IMPORTS
-                .0
-                .iter()
-                .find(|i| i.name.starts_with(n.as_bytes()) && i.name[n.len()] == 0)
-                .unwrap_or_else(|| panic!("{} {n}: the table has no entry", dev.name));
-            assert!(
-                !entry.address().is_null(),
-                "{} {n}: the table has no address",
-                dev.name
-            );
+            let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+            for n in &drawn {
+                assert!(
+                    word >= since[n],
+                    "{} {n}: the word is below its since",
+                    dev.name
+                );
+                let entry = crate::package::imports::IMPORTS
+                    .0
+                    .iter()
+                    .find(|i| i.name.starts_with(n.as_bytes()) && i.name[n.len()] == 0)
+                    .unwrap_or_else(|| panic!("{} {n}: the table has no entry", dev.name));
+                assert!(
+                    !entry.address().is_null(),
+                    "{} {n}: the table has no address",
+                    dev.name
+                );
+            }
+            // this runtime meets the need (an older one refuses a need above its own patch: `a_packed_module_needs_the_newest_since...` drifts the word upward to show it)
+            assert!(crate::state::runtime_accepts(word), "{}", dev.name);
         }
-        // this runtime meets the need (an older one refuses a need above its own patch: `a_packed_module_needs_the_newest_since...` drifts the word upward to show it)
-        assert!(crate::state::runtime_accepts(word), "{}", dev.name);
     }
 }
 

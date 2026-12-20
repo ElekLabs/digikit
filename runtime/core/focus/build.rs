@@ -2,6 +2,10 @@
 use std::path::PathBuf;
 
 fn main() {
+    // the C test links into host test binaries only: a cross build of the package (ColdFire) compiles nothing here
+    if std::env::var("TARGET") != std::env::var("HOST") {
+        return;
+    }
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let sdk = root.join("../../../sdk/include");
     let src = root.join("tests/c");

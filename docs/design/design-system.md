@@ -537,7 +537,7 @@ A key the module uses (`key` or `input` returns nonzero) is the module's, as bef
 
 ## 16. Focus (Em's decision, 2026-12-18)
 
-The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is drafted in `sdk/include/dk/ui/controls/focus.h` (not built, for review).
+The focus chain of one view, the standard focus-manager (responder-chain) pattern. It sits under section 15: that section says what each surface does with a key it is offered; this one says who inside a view is offered it first. Branch feat/dk-focus; the Rust owner is `Focus` in `packages/dkcontrols`; the C glue is built for the parameter page component: `sdk/include/dk/ui/controls/focus.h` declares it, the `dkrt-focus` crate (`runtime/core/focus`) is the glue and the system package serves it as the `dk_focus_*` imports.
 
 **Vocabulary.**
 
@@ -571,7 +571,7 @@ The code lives in the system package by default (flashed only if it must work wi
 2. Add components (`add`, `add_text`, `add_cells`: a cells component is declared with its cells, whose ranges are checked then, `FocusError::BadCell`). Capacity is a const generic, 4 places and one text field by default; a fifth fails with `FocusError::Full`, in C a fault.
 3. Set the focus when the view changes it (`set`, `focus_next`, `focus_previous`; wrapping).
 4. In the view's input callback: `focus.route(now, event, seed, cells)`. `HandledBy(id, action)`: act on `action`; `Unhandled`: the module's own handling, and return 0 for what it does not use so the pool continues.
-5. Time is an argument, never a tick to remember: `route` and the draw verbs take the block clock reading (`dk_time_blocks`, 1500 a second) and each knob motion settles itself from the difference of two readings (a settle period is 150 blocks, the stock 100 ms of finding 201). In C the glue reads the clock inside `dk_focus_route` and `dk_focus_peeked_cell`, so a module passes and sees no time, and there is no tick to forget.
+5. Time is an argument, never a tick to remember: `route` and the draw verbs take the block clock reading (`dk_time_blocks`, 1500 a second) and each knob motion settles itself from the difference of two readings (a settle period is 150 blocks, the stock 100 ms of finding 201). In C the glue reads the clock inside `dk_focus_route` and `dk_focus_peeked_cell`, so a module passes and sees no time, and there is no tick to forget. No view `tick` is needed for the end of a peek: the view pool redraws every open view once per UI pass (`ViewPool::poll`), and `draw` calls `dk_focus_peeked_cell`, which reads the clock.
 
 ### The seam to core/ui
 
@@ -583,7 +583,9 @@ The pool must decide a key on its press alone, so the focus tells the pool its s
 
 What is decided here: the focus supplies only the innermost scope (the matcher keeps the one precedence rule of section 15), and `CellPage::with_page_keys(own)` names its one page key exactly. **Size:** one fact, `FOCUS_WORDS` in `focus.rs` (133 words, 532 bytes on a 32-bit target; four places and one text field, a text field lives beside the places). The C header takes it from a generated include, and the `lint` gate (the `focus-words` target) builds the crate for wasm32, where a compile-time assert checks it against the real layout (`tools/nx/check-focus-words.mjs`). The C state adds the view it pushes to (540 bytes on ColdFire).
 
-The dk_input_event `flags` word (section 15, "The event") is still needed before the glue can build a `ControlEvent`. `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
+The `flags` word of `dk_input_event` is built (#1336); the glue maps it and the logical key to a `ControlEvent` (`Control::from_key`, `from_encoder`). `delta` is in encoder counts; `<dk/platform/input_event.h>` says so once.
+
+**Built (dk_focus glue).** Imports `dk_focus_init`, `dk_focus_add_cells`, `dk_focus_route`, `dk_focus_peeked_cell`, `dk_focus_cells_page` (`since` 0.20.1, `sdk/decl/imports/runtime.toml`); the other components follow with their own `dk_focus_add_*`. A refused call (null, a state `dk_focus_init` did not write, a cell that cannot be read or whose range cannot fit its feel) is a warning event of the module and changes nothing. The feel of a stock role comes from the one feel table, now `dkcontrols::feel` (the machine rows use it too). **Not connected:** the chord push to the view pool (`dk_ui_view_set_chords`, the shortcuts session's part D): the focus pushes its chords nowhere yet, and `dk_chord` stays in focus.h until that session moves it. First user: `tests/fixtures/modules/focus-page`.
 
 ### The parameter page component (`CellPage`)
 

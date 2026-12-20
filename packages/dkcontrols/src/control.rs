@@ -28,25 +28,45 @@ pub enum Control {
 /// The keys that can be held: one slot each for [`Control::key_slot`].
 pub const KEY_SLOTS: usize = 9 + 16 + 6 + 8 + 1;
 
+/// The role of each logical key, by key number.
+const BY_KEY: [Control; dkrt_sdk::keys::LEVEL_PUSH as usize + 1] = {
+    use dkrt_sdk::keys as k;
+    let mut table = [Control::Other; k::LEVEL_PUSH as usize + 1];
+    table[k::UP as usize] = Control::Up;
+    table[k::DOWN as usize] = Control::Down;
+    table[k::LEFT as usize] = Control::Left;
+    table[k::RIGHT as usize] = Control::Right;
+    table[k::YES as usize] = Control::Yes;
+    table[k::NO as usize] = Control::No;
+    table[k::FUNC as usize] = Control::Func;
+    table[k::SETTINGS as usize] = Control::Settings;
+    table[k::LEVEL_PUSH as usize] = Control::LevelPush;
+    let mut n = 0;
+    while n < 16 {
+        table[(k::TRIG1 as usize) + n] = Control::Trig(n as u8);
+        n += 1;
+    }
+    n = 0;
+    while n < 6 {
+        table[(k::PAGE_TRIG as usize) + n] = Control::Page(n as u8);
+        n += 1;
+    }
+    n = 0;
+    while n < 8 {
+        table[(k::ENC1 as usize) + n] = Control::EncoderClick(n as u8);
+        n += 1;
+    }
+    table
+};
+
 impl Control {
     /// The role of the logical key `key` (`dk_key` of <dk/shared/keys.h>, `dkrt_sdk::keys`): the page keys are the six parameter page keys, an encoder click is `ENC1` to `ENC8`; a key with no
-    /// role here (and `NONE`) is `Other`.
+    /// role here (and `NONE`) is `Other`. A table, not a `match`: the ColdFire build turns a dense `match` into a jump table inside the code, which the ISA check of `patchkit build` refuses.
     pub const fn from_key(key: u32) -> Control {
-        use dkrt_sdk::keys as k;
-        match key {
-            k::UP => Control::Up,
-            k::DOWN => Control::Down,
-            k::LEFT => Control::Left,
-            k::RIGHT => Control::Right,
-            k::YES => Control::Yes,
-            k::NO => Control::No,
-            k::FUNC => Control::Func,
-            k::SETTINGS => Control::Settings,
-            k::LEVEL_PUSH => Control::LevelPush,
-            k::TRIG1..=k::TRIG16 => Control::Trig((key - k::TRIG1) as u8),
-            k::PAGE_TRIG..=k::MOD => Control::Page((key - k::PAGE_TRIG) as u8),
-            k::ENC1..=k::ENC8 => Control::EncoderClick((key - k::ENC1) as u8),
-            _ => Control::Other,
+        if (key as usize) < BY_KEY.len() {
+            BY_KEY[key as usize]
+        } else {
+            Control::Other
         }
     }
 
