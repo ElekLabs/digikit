@@ -98,6 +98,18 @@ pub unsafe extern "C" fn dkrt_ctx_owner(ctx: usize) -> i32 {
     hooks::ctx_owner(ctx)
 }
 
+/// core/ui is about to call code of the record `owner` (a view's draw, a timer, a dialog's `done`): that module is the running source in the callback phase. Returns what ran before, for `dkrt_owner_leave`.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_owner_enter(owner: u32) -> u32 {
+    crate::module_call::enter_detached(owner as usize)
+}
+
+/// Gives back what `dkrt_owner_enter` returned.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_owner_leave(prev: u32) {
+    crate::module_call::leave_detached(prev);
+}
+
 /// What the running module code is (`dlog::PHASE_*`); 0 outside module code. UI task.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_phase() -> u32 {

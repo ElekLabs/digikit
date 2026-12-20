@@ -138,7 +138,7 @@ name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
 devices = ["dt2", "dn2", "st"]
 
-# A source view that serves every track with one page vector (finding 212): the page count is written live (`SourcePages`), the vector is built with room for the most
+# A source view that serves every track with one page vector (finding 220): the page count is written live (`SourcePages`), the vector is built with room for the most
 # pages a machine has (the capacity patch) and the multi-track edit asks the code of the page for each track.
 [[patch]]
 name = "cf.page.hook.source_pages.capacity"

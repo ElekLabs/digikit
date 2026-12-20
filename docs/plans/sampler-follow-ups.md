@@ -20,8 +20,8 @@ Status: backlog after the SHOT sampler (branch `sdk/dsp-sampler-discovery`), col
 8. **Fixtures** still use `sample_pool_add`.
 9. **Track level difference.** In the emulator track 2 played 9.2 dB louder than track 1 for both stock and SHOT (finding 114): find the cause.
 
-10a. **Loop optimisation by the amp envelope** (parked, 2026-12-18): branch `parked/loop-end-amp-fade` ends a looping voice once the stock amp has released and faded; needs AHD and the Syntakt default amp mode, legato and envelope resets, a measured saving and a rebase after #1220 ([syntakt-pages](syntakt-pages.md), finding [215](../findings/215-stock-amp-envelope-records.md)).
-10b. **Syntakt restart freeze** (open, [216](../findings/216-syntakt-restart-freeze-18-dec.md)) and **background sample loading** ([sample-loading](sample-loading.md), next PR).
+10a. **Loop optimisation by the amp envelope** (parked, 2026-12-18): branch `parked/loop-end-amp-fade` ends a looping voice once the stock amp has released and faded; needs AHD and the Syntakt default amp mode, legato and envelope resets, a measured saving and a rebase after #1220 ([syntakt-pages](syntakt-pages.md), finding [223](../findings/223-stock-amp-envelope-records.md)).
+10b. **Syntakt restart freeze** (open, [224](../findings/224-syntakt-restart-freeze-18-dec.md)) and **background sample loading** ([sample-loading](sample-loading.md), next PR).
 
 ## DN2 hardware
 

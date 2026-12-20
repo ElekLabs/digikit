@@ -35,7 +35,7 @@ E. Not helpful: reordering cf.expansion, splitting the stream, packer depth/nice
 - A + 33 KB feature cut (B): about 35 KB under.
 - Verify statically: scratch copy of devices/syntakt.toml (and the port copy it reads) with main_margin_min = 64, `patchkit apply` the device set to a scratch file,
   check size (patchkit size prints the margin line; verify.rs:115 guard uses the same floor), then run packages/emulator/boot/examples/depack_check.rs
-  with --stage 0x40200000 --base 0x800003fc **[C]** (0x800003ec before; the bootstrap loads at 0x800003fc, [214](214-syntakt-start-and-restart.md)) on the resulting MAIN stream: length and SHA-256 must equal the patched MAIN. For floor 0..64 also check
+  with --stage 0x40200000 --base 0x800003fc **[C]** (0x800003ec before; the bootstrap loads at 0x800003fc, [222](222-syntakt-start-and-restart.md)) on the resulting MAIN stream: length and SHA-256 must equal the patched MAIN. For floor 0..64 also check
   inplace_margin of the final stream equals the floor. No device needed for the proof of the unpack; hardware boot stays [O].
 
 ## 4. Risks

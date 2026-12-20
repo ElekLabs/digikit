@@ -316,7 +316,7 @@ pub fn run_envelope(root: &Path, args: &[String]) -> Result<()> {
     if let Some(dir) = Path::new(out).parent() {
         std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
     }
-    std::fs::write(out, &bytes).map_err(|e| err!("{out}: {e}"))?;
+    write_output(Path::new(out), &bytes).map_err(|e| err!("{out}: {e}"))?;
     println!("{out}: {} bytes", bytes.len());
     Ok(())
 }
@@ -377,6 +377,19 @@ pub fn save_firmware(
         return Err(err!("{}: {}", companion.display(), e.error));
     }
     Ok(Some(companion))
+}
+
+/// Write `bytes` to `path` through a temp file in the same folder that is renamed into place, so a reader sees the old file or the new
+/// one, never an empty or partial file.
+#[cfg(target_arch = "wasm32")]
+fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let (staged, _) = stage_output(path, bytes)?;
+    staged.persist(path).map(|_| ()).map_err(|e| e.error)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -543,7 +556,7 @@ pub fn run(args: &[String]) -> Result<()> {
     if let Some(dir) = std::path::Path::new(out).parent() {
         std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
     }
-    std::fs::write(out, &file).map_err(|e| err!("{out}: {e}"))?;
+    write_output(std::path::Path::new(out), &file).map_err(|e| err!("{out}: {e}"))?;
     println!("{out}: {} bytes, table {major}.{minor}", file.len());
     Ok(())
 }

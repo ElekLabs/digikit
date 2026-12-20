@@ -243,3 +243,9 @@ void ui_canvas_bind(ui_canvas *c, const ui_canvas_fw *fw)
     c->canvas.glyph = c_glyph;
     c->canvas.text_height_in = c_text_height_in;
 }
+
+void ui_canvas_clear(ui_canvas *c)
+{
+    c->canvas.fill_rect(&c->canvas, 0, 0, (int32_t)c->canvas.width - 1,
+                        (int32_t)c->canvas.height - 1, 0);
+}

@@ -23,7 +23,7 @@ pub struct SourcePages<'a> {
 impl<'a> SourcePages<'a> {
     /// The most pages the view can show: the stock page and one for each native page after the first. It is the capacity the view's page vector is built with.
     pub const CAPACITY: u32 = PAGES;
-    /// The code the firmware's multi-track edit takes as "no parameter for this track": it skips the track (finding 212).
+    /// The code the firmware's multi-track edit takes as "no parameter for this track": it skips the track (finding 220).
     pub const SKIP: i32 = 0;
 
     pub fn new(table: &'a PageTable) -> Self {

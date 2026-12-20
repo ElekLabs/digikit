@@ -13,6 +13,9 @@ extern "C" {
     fn sr_key(i: u32) -> usize;
     fn sr_run(key: usize) -> c_int;
     fn sr_calls(tag: c_int) -> c_int;
+    fn sr_seen(tag: c_int) -> u32;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
     fn sr_owner_name(handle: usize, out: *mut c_char) -> c_int;
 }
 
@@ -366,4 +369,18 @@ mod rebuild {
             "no call into a destroyed object"
         );
     }
+}
+
+/// A SETTINGS row opens as the module that added it: the runtime names it the running source during `open`, and the source that ran before is back after it.
+#[test]
+fn a_row_opens_as_its_owner_and_the_earlier_source_is_back() {
+    let _g = session();
+    unsafe { sr_reset() };
+    add(4, "A", 0); // the owner key 4: record 3, source 4
+    let key = unsafe { sr_key(0) };
+    unsafe { rt_set_source(2) };
+    assert_eq!(unsafe { sr_run(key) }, 1);
+    assert_eq!(unsafe { sr_seen(0) }, 4);
+    assert_eq!(unsafe { rt_source() }, 2);
+    unsafe { rt_set_source(0) };
 }

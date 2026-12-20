@@ -38,6 +38,7 @@ devices = ["dt2", "dn2"]
 "core.arena" = 436
 "fx.param_rows" = 4
 "fx.send_rows" = 1
+"fx.cost" = 1170
 
 [uses.dn2]
 "machines.param_rows" = 0
@@ -45,3 +46,4 @@ devices = ["dt2", "dn2"]
 "core.arena" = 436
 "fx.param_rows" = 4
 "fx.send_rows" = 1
+"fx.cost" = 1170

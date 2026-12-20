@@ -3,6 +3,7 @@
 use crate::needs::NEED_PLATFORM;
 use crate::{
     firmware::{BIND_STOCK_MAX, FW_BYTES},
+    identity::IDENTITY_BYTES,
     keys::GROUP_HEAD,
     labels::label_ok,
     package_header::{u16_at, u32_at},
@@ -99,6 +100,11 @@ pub fn write_table(t: &Table, out: &mut [u8]) -> Result<usize, HeaderError> {
                 put32(out, &mut at, x.name);
                 out[at..at + 4].copy_from_slice(&x.text);
                 at += 4;
+            }
+        } else if tg == tag::IDENTITY {
+            if let Some(x) = &t.identity {
+                x.write(&mut out[at..at + IDENTITY_BYTES]);
+                at += IDENTITY_BYTES;
             }
         } else if tg == tag::KINDS {
             for x in t.kinds {

@@ -1,5 +1,0 @@
-# 217: the Digitakt II's LFO DEST controller does not accept SHOT's START
-
-**[D]** Measured once in the emulator by `modules/machine/digikit/shot/tests/wave-fine-words.device.test.ts` (case `lfo`, link DSP, no sound played). On the Digitakt II, setting LFO 1's destination to the index of START by MIDI CC 105 does not take: the DEST controller clamps the index of START (and of END, PLAY and SMP) to 25; values 26 to 31 leave 25. The stock firmware has no LFO on START to show there, so the case skips with a stated reason on that device. The test's own comment names only the Digitakt II; what the Digitone II's controller does with START was not recorded here **[O]**. The audio side's mirror that the LFO tick reads is internal SRAM, which the daemon's poke does not reach (SDRAM only), so the case cannot write the destination around the controller.
-
-Open **[O]**: whether the clamp is a limit of the controller or of the page that shows destinations on the Digitakt II; not read from the image. Related: [200](200-module-parameter-modulation.md) (which parameters can be LFO destinations).

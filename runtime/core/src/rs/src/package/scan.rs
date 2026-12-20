@@ -2,12 +2,17 @@
 //! (accepted by this runtime and device, the needs, loaded), `dkrt_fit` judges a ticked set against the device's limits. The rules are the menu's
 //! of before (docs/plans/what-fits.md); the fit rule and its texts are `dkrt-fit`, the needs are `dkheader`.
 
+use card_providers::CardProviders;
+mod card_providers;
+use crate::package::lifecycle::PlatformSet;
+use crate::package::loader::card_listing::{ListingBuf, CAND_MAX};
+use crate::package::loader::RealImages;
 use crate::package::records;
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::init_once;
 use crate::package::resident::store;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkheader::{needs_of, Bytes};
+use dkheader::{listing_of, Bytes};
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::REC_CEIL;
 use dkrt_fit as fit;
@@ -15,6 +20,8 @@ use dkrt_sdk::*;
 
 /// The files under `modules/` as the store listed them, before the `.dkm` ones are picked.
 static mut LIST: [DkrtStoreEntry; SCAN_MAX] = unsafe { core::mem::zeroed() };
+// the services listing reads into the first entries of `LIST` (`ListingBuf`)
+const _: () = assert!(SCAN_MAX >= CAND_MAX + 1);
 
 /// 512 bytes, 16-byte aligned, in the firmware heap: the block reader's buffer for the header words and the needs. The card DMA fills it,
 /// and module RAM stays free of writes by the firmware (the write watch of the memory audit counts DMA too). Allocated once, on the first read.
@@ -171,6 +178,9 @@ fn same_path(a: &[u8; 64], b: &[u8; 64]) -> bool {
 pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
     init_once();
     let list = addr_of_mut!(LIST) as *mut DkrtStoreEntry;
+    // the services of the card first (the list is reused for the modules): what a need can be met by besides the runtime
+    let providers = CardProviders::read(&mut RealImages, &mut *(list as *mut ListingBuf));
+    let core = PlatformSet::read(&PLATFORM);
     let n = store::list(b"modules/\0".as_ptr(), list, SCAN_MAX as u32);
     if n < 0 {
         return n;
@@ -198,8 +208,11 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
                 size: le.size,
                 held: u32::MAX,
             };
-            if let Ok(nd) = needs_of(&mut f) {
-                fit::set_scan_needs(o, &nd);
+            if let Ok(listing) = listing_of(&mut f) {
+                fit::set_scan_listing(o, &listing);
+                if providers.leaves_unmet(&listing.hard_needs, core.apis()) {
+                    o.flags |= SCAN_NEED_UNMET;
+                }
             }
         }
         count += 1;
@@ -302,4 +315,8 @@ pub unsafe extern "C" fn dkrt_fit(
 }
 
 #[cfg(test)]
+mod card_providers_tests;
+#[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod unmet_tests;

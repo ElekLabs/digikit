@@ -2,7 +2,7 @@
 
 export const PROTO_VERSION = 1;
 /** The runtime release (`[runtime] version`). */
-export const RUNTIME_VERSION = '0.19.1';
+export const RUNTIME_VERSION = '0.20.1';
 export const MAX_CHUNK = 32768;
 export const READ_MAX = 768;
 export const PEEK_MAX = 512;
@@ -28,6 +28,7 @@ export const COLLECT_BYTES = 1650;
 export const RECORD_BYTES = 212;
 export const RECORD_UI_BYTES = 2074;
 export const RECORD_ALIGN = 2;
+export const MODULE_AUTHOR_BYTES = 16;
 export const TABLE_MAGIC = 1145787458;
 export const TABLE_VERSION = 4;
 export const PROVIDER_MAX = 12;

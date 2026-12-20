@@ -9,9 +9,11 @@ mod audit;
 mod claim;
 mod firmware_heap;
 mod guarded_block;
+mod new_exit;
 mod refusal;
 mod runtime_memory;
 mod source;
+mod zero_limit;
 
 #[cfg(test)]
 pub(crate) mod fake_source;
@@ -24,8 +26,8 @@ pub(crate) use firmware_heap::FirmwareHeap;
 #[cfg(test)]
 pub(crate) use guarded_block::GuardedBlock;
 pub(crate) use refusal::MemoryRefusal;
-pub(crate) use runtime_memory::{boot_memory, runtime_memory, MemoryState};
 pub use runtime_memory::RuntimeMemory;
+pub(crate) use runtime_memory::{boot_memory, runtime_memory, MemoryState};
 pub use source::MemorySource;
 #[cfg(test)]
 pub(crate) use source::Span;

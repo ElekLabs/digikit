@@ -66,6 +66,8 @@ const H_REG_SIZE: usize = dkheader::H_REG_SIZE as usize;
 const H_DSP_OFF: usize = dkheader::H_DSP_OFF as usize;
 const H_DSP_SIZE: usize = dkheader::H_DSP_SIZE as usize;
 
+pub(crate) mod card_listing;
+pub(crate) mod cards;
 mod cf_code;
 mod check;
 mod commit;

@@ -38,7 +38,7 @@
     "runtime/platform/plusdrive-write/tests/plusdrive-write-levers.device.test.ts": 3,
     "runtime/platform/plusdrive-write/tests/plusdrive-write-support.ts": 2,
     "runtime/platform/sdhc-large/tests/sdhc-large.device.test.ts": 2,
-    "runtime/platform/ui/tests/ui-demo/ui.device.test.ts": 3,
+    "runtime/platform/ui/tests/ui-demo/ui.device.test.ts": 1,
     "runtime/platform/ui/tests/ui-views/ui-views.device.test.ts": 1,
     "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts": 3,
     "runtime/platform/usb-bulk/tests/usb-bulk.device.test.ts": 22,

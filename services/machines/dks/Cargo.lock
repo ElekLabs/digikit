@@ -5,6 +5,9 @@ version = 4
 [[package]]
 name = "dkcontrols"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkfw"

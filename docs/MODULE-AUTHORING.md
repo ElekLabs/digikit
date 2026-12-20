@@ -903,7 +903,7 @@ The generated files are in `sdk/include/dk/shared/`, `sdk/include/dk/<surface>/g
 | `<dk/core/path.h>` | `dk_path_join` (refuses over 255 bytes), `dk_path_parent`, `dk_path_leaf`. The packer links `sdk/src/core/path.c`. | Modules that handle file paths. |
 | `<dk/machines/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
 | `<dk/fx/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
-| `<dk/platform/input_event.h>` | `dk_input_event`: a key or an encoder turn, the one input event of a tool view (`dk_ui_view_set_input`) and of a canvas page. | Modules with a screen that takes keys or encoders. |
+| `<dk/platform/input_event.h>` | `dk_input_event`: a key or an encoder turn, the one input event of a tool view (the `input` of its `dk_ui_view_desc`) and of a canvas page. | Modules with a screen that takes keys or encoders. |
 | `<dk/page/page.h>` | `dk_page_state` and the page flags of a canvas page (the canvas is `<dk/platform/canvas.h>`). | Modules with a canvas page. |
 | `<dk/page/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
 | `sdk/dsp/contract/dk_machine.inc` | The machine constants and field offsets for assembly. | The machine's `.s`. |

@@ -92,7 +92,7 @@ message PeerEvent {
 
 // The job queue (`dk_job_post`) has no task to run on: its executor (1 stock worker, 2 runtime I/O task) was refused. Logged once per boot; the jobs end with E_NO_EXECUTOR.
 message JobNoExecutor {
-  option (dk.log_id) = 78;
+  option (dk.log_id) = 80;
   uint32 executor = 1;
 }
 
@@ -101,7 +101,7 @@ message JobNoExecutor {
 // was not readable or did not tell the two apart). `reason`: what asked for the restart (1 `dkrt_restart` called by a module or the menu, 2 the host's RESTART command, 3 the mailbox). `seq`: the seq of the marked record (the one the restart wrote).
 // `version`: the runtime version of the boot that settles it. `rsr`: the reset status register as this boot read it (0xffffffff when it could not be read). Both levels are kept (`f_keep`).
 message RestartSettled {
-  option (dk.log_id) = 79;
+  option (dk.log_id) = 81;
   uint32 outcome = 1;
   uint32 reason = 2;
   uint32 seq = 3;

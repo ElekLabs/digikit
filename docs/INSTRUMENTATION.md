@@ -127,7 +127,7 @@ Two instruments for the native ColdFire core, off by default. They extend the wr
 |---|---|
 | `DIGI_WRITE_WATCH=LO-HI[,..]` | report every write into these guest ranges (hex; `LO+LEN` also works; HI exclusive). Alias addresses `0x48000000..0x4fffffff` fold onto DDR, so a range is given once, in the cached view. |
 | `DIGI_WRITE_WATCH_ALLOW_PC=LO-HI[,..]` | stores from these PCs are not reported (the runtime's own code). DMA has no PC and is always reported. |
-| `DIGI_WRITE_WATCH_AFTER=cacr\|ICOUNT` | start reporting at the first CACR write that enables a cache, or at an instruction count. Without it the reset-path RAM clear is reported too. |
+| `DIGI_WRITE_WATCH_AFTER=cacr\|store:HEXADDR\|ICOUNT` | start reporting at the first CACR write that enables a cache, at the first non-zero 32-bit store to HEXADDR (a guest event, such as the runtime recording its package claim), or at an instruction count. Without it the reset-path RAM clear is reported too. |
 | `DIGI_FLUSH_CHECK=1` | the flush check (below). Independent of `DIGI_WRITE_WATCH`. |
 | `DIGI_WRITE_WATCH_OUT=PATH` | JSONL log; default `$DIGI_DIAG_DIR/writewatch.jsonl`, else stderr. The summary goes to `PATH` with the extension `summary.json`. |
 | `DIGI_WRITE_WATCH_LIMIT=N` | log at most N events (default 100000); the counts go on. |

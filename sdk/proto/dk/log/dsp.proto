@@ -99,7 +99,7 @@ message DspSweep {
 // audio host of this device has no playhead source, 2 the track is not one a playhead word names, 3 the track is not the one whose playhead is published, 4 the cursor is past the last frame a playhead word carries. `track`: the track asked about. A peer voice that declares no
 // playhead is reported by the receiver instead (PEER_EVENT code 2).
 message PlayheadRefused {
-  option (dk.log_id) = 75;
+  option (dk.log_id) = 77;
   uint32 cause = 1;
   uint32 track = 2;
 }
@@ -107,7 +107,7 @@ message PlayheadRefused {
 // A peak-window or overview job of the samples service ended (error level when it failed, so the view shows no detail; info when an overview was counted). `kind`: 0 window, 1 overview. `status`: 0 or the error
 // code of the job (a changed file, a failed read). `entry`: the pool index. `columns`: the columns of the job. `cursor`: the next frame the job would have read.
 message PeakJob {
-  option (dk.log_id) = 77;
+  option (dk.log_id) = 79;
   uint32 kind = 1;
   uint32 status = 2;
   uint32 entry = 3;

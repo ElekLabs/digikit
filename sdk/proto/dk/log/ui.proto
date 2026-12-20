@@ -50,10 +50,29 @@ message TextInputDone {
   uint32 owner = 1;
 }
 
+// A reader of core/input's key capture found it absent or too old (`input_keys_info` has no magic, or a version below 2), and answers as if no key were down (logged once by each reader). `reader`: 1 core/ui (the FUNC bit of an encoder turn
+// of a view, and the key walk), 2 the machines service (the FUNC bit of an encoder turn of a native page). `version`: the table's version word, 0 when the magic is not there.
+message KeyCaptureAbsent {
+  option (dk.log_id) = 75;
+  uint32 reader = 1;
+  uint32 version = 2;
+}
+
+// core/ui refused a call that opens something, and told the caller with a return code that modules often ignore. Logged once for each owner and `what` (until the owner unloads).
+// `owner` as above. `what`: 1 `dk_ui_view_open` returned no view, 2 `dk_ui_confirm` (a dialog was open: its `done` is called with 0 on the next UI pass), 3 `dk_ui_choice` (a dialog was open, or no
+// memory: `done` is not called), 4 `dk_ui_text_input`, 5 `dk_ui_tick`. `reason`: the negative DK_E_* code of the call (BUSY: a dialog, a text input or every view slot is in use; NOMEM; CONTRACT),
+// 0 when a call that returns no code was refused for a reason it does not tell.
+message UiOpenRefused {
+  option (dk.log_id) = 76;
+  uint32 owner = 1;
+  uint32 what = 2;
+  uint32 reason = 3;
+}
+
 // A call of the sample viewport (`dk_sample_viewport_*`, <dk/ui/controls/sample_viewport.h>) was refused (error level, once for each cause). `cause`: 1 a null pointer, 2 the state was never given to
 // `dk_sample_viewport_init`, 3 the state was written by a newer layout than this runtime knows. `call`: 1 init, 2 enter, 3 sync, 4 zoom.
 message ViewportRefused {
-  option (dk.log_id) = 80;
+  option (dk.log_id) = 82;
   uint32 cause = 1;
   uint32 call = 2;
 }

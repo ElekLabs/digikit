@@ -58,7 +58,7 @@ independent checks) or **[O]** (open). The second CPU (section 7) is in
 - The self-test screen `FUN_40080646` (0x40081e62) decodes the value: 1 INITB never went high, 2 INITB low during data, 3 INITB low after
   data, 4 DONE never went high. This is Xilinx-style INIT_B/DONE configuration.
 - The bootstrap uses the same peripherals: DSPI 0xFC03C000 (MCR 0x80030c00) at 0x80001252-0x80001286 and an eDMA TCD (0xFC0451E0..0xFC0451FE)
-  that feeds PUSHR 0xFC03C034 from buffer 0x80007af0, at 0x80001076 (file offset 0 = 0x800003fc; **[C]** the addresses of this paragraph were 0x10 low before, see [214](214-syntakt-start-and-restart.md)). That buffer is a double-buffered DSPI command
+  that feeds PUSHR 0xFC03C034 from buffer 0x80007af0, at 0x80001076 (file offset 0 = 0x800003fc; **[C]** the addresses of this paragraph were 0x10 low before, see [222](222-syntakt-start-and-restart.md)). That buffer is a double-buffered DSPI command
   queue (two halves of 0x830 bytes, frames of 0x8000AAAA .. 0x08005555), not data. Its routines have no static caller **[O]**.
 - Section 7 is not read for the FPGA by MAIN. It holds a second bitstream at 0x40041060 that the peer loads through its own DSPI 0xFC03C000
   (finding 136). The peer must therefore receive the exact stock bytes ([finding 151](151-syntakt-section7-pack.md)).

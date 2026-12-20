@@ -7,12 +7,16 @@
 static ui_dialog_slot slot;
 static int calls[4];
 static int32_t last_answer[4];
+static uint32_t seen[4]; /* the running source inside done (tests/c/owner_runtime.c) */
+uint32_t rt_source(void);
+void rt_set_source(uint32_t s);
 
 static void done(void *arg, int32_t answer)
 {
     int tag = (int)(intptr_t)arg;
     calls[tag]++;
     last_answer[tag] = answer;
+    seen[tag] = rt_source();
 }
 
 void ds_reset(void)
@@ -52,4 +56,8 @@ int ds_calls(int tag)
 int32_t ds_last_answer(int tag)
 {
     return last_answer[tag];
+}
+uint32_t ds_seen(int tag)
+{
+    return seen[tag];
 }
