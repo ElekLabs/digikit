@@ -659,6 +659,7 @@ pub unsafe fn selected_sound() -> Option<(u32, u32)> {
 /// `dkrt_view_stack::top_view`, shared with core/ui; this adds the DDR check on each word.
 pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     use dkfw::view::BRAIN;
+    use dkrt_view_stack::Words;
 
     let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
     if slot == 0 {
