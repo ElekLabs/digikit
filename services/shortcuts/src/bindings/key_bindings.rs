@@ -2,6 +2,7 @@
 //! its binding; a later binding that clashes with it (the same hold key, a shared press key) stays in the table but disabled, so `unbind(owner)` of the first owner lets the next one
 //! take over.
 use super::BindingLayers;
+use crate::chords::Precedence;
 use crate::key_pair::KeyPair;
 use crate::key_range::KeyRange;
 use dkrt_abi::module_callback::ModuleCallback;
@@ -27,6 +28,8 @@ pub struct Binding {
     /// `on` and `off` of the shortcut: they get the index of the press key in the binding's range (0 for a single key) and run as their module (`ModuleCallback::call`). Both belong to `owner`.
     pub on: Option<ModuleCallback>,
     pub off: Option<ModuleCallback>,
+    /// The hash of the id of the page the binding is for (the action's `scope`); 0 for a global binding.
+    pub scope: u32,
     /// The action's id hash (`name_hash` of the id in the module's `[[shortcut]]`): for a later list and for overrides.
     pub action: u32,
     /// NUL padded: for a later list and help page.
@@ -42,6 +45,7 @@ impl Binding {
             inactive: false,
             on: None,
             off: None,
+            scope: 0,
             action: 0,
             label: [0; LABEL_BYTES],
         }
@@ -93,12 +97,13 @@ impl KeyBindings {
         KeyPair::new(hold as u8, press)
     }
 
-    /// The enabled binding whose keys clash with `keys`, as the index.
-    fn keeper(&self, keys: KeyPair) -> Option<usize> {
+    /// The enabled binding that keeps keys that clash with `keys` in the scope of `owner` and `scope`, as the index: the global scope is one for all modules, a page's scope is its module's.
+    fn keeper(&self, keys: KeyPair, owner: u8, scope: u32) -> Option<usize> {
         let mut i = 0;
         while i < MAX_BINDINGS {
             let b = &self.items[i];
-            if b.owner != 0 && !b.disabled && b.keys.clashes(&keys) {
+            let same_scope = b.scope == scope && (scope == 0 || b.owner == owner);
+            if b.owner != 0 && !b.disabled && same_scope && b.keys.clashes(&keys) {
                 return Some(i);
             }
             i += 1;
@@ -106,12 +111,20 @@ impl KeyBindings {
         None
     }
 
+    /// Whether the binding at `index` is for a page and takes keys of an enabled global binding: while its page is on top it wins them.
+    pub fn shadows_global(&self, index: usize) -> bool {
+        let Some(b) = self.get(index).filter(|b| b.scope != 0 && !b.disabled) else {
+            return false;
+        };
+        self.keeper(b.keys, b.owner, 0).is_some()
+    }
+
     /// Add a binding (`b.owner` is not 0). The first owner of clashing keys keeps them: a later binding that clashes is added disabled.
     pub fn bind(&mut self, b: Binding) -> Added {
         let keeper = if b.inactive {
             None
         } else {
-            self.keeper(b.keys)
+            self.keeper(b.keys, b.owner, b.scope)
         };
         let mut i = 0;
         while i < MAX_BINDINGS {
@@ -151,8 +164,9 @@ impl KeyBindings {
         i = 0;
         while i < MAX_BINDINGS {
             if self.items[i].owner != 0 && self.items[i].disabled && !self.items[i].inactive {
-                let keys = self.items[i].keys;
-                if self.keeper(keys).is_none() {
+                let (keys, owner, scope) =
+                    (self.items[i].keys, self.items[i].owner, self.items[i].scope);
+                if self.keeper(keys, owner, scope).is_none() {
                     self.items[i].disabled = false;
                 }
             }
@@ -160,17 +174,41 @@ impl KeyBindings {
         }
     }
 
-    /// The enabled binding that `pressed` completes while `held(key)` is true for its hold key: the index into the table and the index of `pressed` in the binding's range.
-    pub fn completed(&self, pressed: u32, held: impl Fn(u32) -> bool) -> Option<(usize, u32)> {
+    /// Whether any enabled binding, of any scope, is completed by `pressed` while `held(key)` is true for its hold key: the cheap question before the page on top is asked.
+    pub fn completes(&self, pressed: u32, held: impl Fn(u32) -> bool) -> bool {
         let mut i = 0;
         while i < MAX_BINDINGS {
             let b = &self.items[i];
-            if b.owner != 0 && !b.disabled {
-                if let Some(index) = b.keys.completed_by(pressed, &held) {
-                    return Some((i, index));
-                }
+            if b.owner != 0 && !b.disabled && b.keys.completed_by(pressed, &held).is_some() {
+                return true;
             }
             i += 1;
+        }
+        false
+    }
+
+    /// The enabled binding that `pressed` completes while `held(key)` is true for its hold key, as `rule` orders them (the page's bindings, then the global ones; none at all when `rule` is silent): the index into the
+    /// table and the index of `pressed` in the binding's range.
+    pub fn completed(
+        &self,
+        pressed: u32,
+        held: impl Fn(u32) -> bool,
+        rule: &Precedence,
+    ) -> Option<(usize, u32)> {
+        if rule.is_silent() {
+            return None;
+        }
+        for tier in Precedence::ORDER {
+            let mut i = 0;
+            while i < MAX_BINDINGS {
+                let b = &self.items[i];
+                if b.owner != 0 && !b.disabled && rule.tier(b.owner, b.scope) == Some(tier) {
+                    if let Some(index) = b.keys.completed_by(pressed, &held) {
+                        return Some((i, index));
+                    }
+                }
+                i += 1;
+            }
         }
         None
     }

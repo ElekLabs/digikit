@@ -4,7 +4,7 @@
 //! never see them, so a combination like [TRK]+[YES] does not also act as YES. The hold key is never swallowed (the stock firmware needs [TRK] itself). `on` runs with the index of
 //! the press key in the range when the binding completes, and again for each further press of a key of the range while the hold key stays down (after the `off` of the earlier
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
-use super::KeyState;
+use super::{KeyState, Precedence};
 use crate::bindings::{Binding, KeyBindings};
 use dkrt_abi::module_callback::ModuleCallback;
 
@@ -67,11 +67,23 @@ impl ChordMatcher {
 
     /// The logical key `key` went down as a new press (a repeat never reaches here): the verdict, and the calls to queue. The press of a key that is held already is a new down whose
     /// release never came (a skipped event), and it starts again from the true state, as core/input does with its entry (docs/plans/shortcuts.md 8.5a).
-    pub fn press(&mut self, key: u32, table: &KeyBindings) -> (Verdict, Fires) {
+    ///
+    /// `rule` is asked for the press once, and only when some binding could complete (the cheap path asks nothing: no key event that no binding is waiting for reaches core/ui): it says which bindings may
+    /// fire (`Precedence`).
+    pub fn press(
+        &mut self,
+        key: u32,
+        table: &KeyBindings,
+        rule: impl FnOnce() -> Precedence,
+    ) -> (Verdict, Fires) {
         self.held.press(key);
         let held = self.held;
+        if !table.completes(key, |k| held.is_held(k)) {
+            return (Verdict::Pass, Fires::NONE);
+        }
+        let rule = rule();
         // another binding of the same hold key does not start while one is active; a press of the active binding's range fires it again
-        if let Some((i, index)) = table.completed(key, |k| held.is_held(k)) {
+        if let Some((i, index)) = table.completed(key, |k| held.is_held(k), &rule) {
             if self.active == NONE || self.active == i + 1 {
                 if let Some(b) = table.get(i).copied() {
                     let mut fires = Fires::NONE;

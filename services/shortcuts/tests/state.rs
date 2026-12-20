@@ -7,7 +7,7 @@ use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{ConsumerId, Provider, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_svc_shortcuts::bindings::{Added, Binding, KeyBindings, MAX_BINDINGS};
-use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState};
+use dkrt_svc_shortcuts::chords::{KeyFlags, KeyState, Precedence};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::shortcuts::Verdict;
@@ -86,14 +86,14 @@ fn detach(s: &mut Shortcuts, owner: u8) {
 
 /// One key event and the UI pass after it; the verdict. (`event` below does not run the pass.)
 fn key(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    let v = s.on_key(p, code, flags);
+    let v = s.on_key(p, code, flags, Precedence::global_only);
     pass(s, tick_phase::EARLY);
     v
 }
 
 /// One key event only: the module's calls wait for the UI pass.
 fn event(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    s.on_key(p, code, flags)
+    s.on_key(p, code, flags, Precedence::global_only)
 }
 
 #[test]
@@ -124,10 +124,14 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
     assert_eq!(t.bind(binding(2, [TRK, OTHER], &mut log)), Added::Enabled);
     assert_eq!(t.count(), 3);
     let held = |k: u32| k == u32::from(TRK);
-    let (i, _) = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!(t.get(i).unwrap().owner, 1);
     t.unbind(1);
-    let (i, _) = t.completed(u32::from(YES), held).unwrap();
+    let (i, _) = t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!(
         t.get(i).unwrap().owner,
         2,
@@ -140,7 +144,9 @@ fn the_first_owner_of_a_key_pair_keeps_its_binding_and_a_later_one_takes_over_wh
         .is_some_and(|f| f.address() == on_b as *const () as usize));
     t.unbind(2);
     assert_eq!(t.count(), 0);
-    assert!(t.completed(u32::from(YES), held).is_none());
+    assert!(t
+        .completed(u32::from(YES), held, &Precedence::global_only())
+        .is_none());
 }
 
 #[test]
@@ -148,9 +154,15 @@ fn a_binding_needs_its_first_key_held_and_a_full_table_refuses() {
     let mut log = Log::new();
     let mut t = KeyBindings::new();
     t.bind(binding(1, [TRK, YES], &mut log));
-    assert!(t.completed(u32::from(YES), |_| false).is_none());
     assert!(t
-        .completed(u32::from(OTHER), |k| k == u32::from(TRK))
+        .completed(u32::from(YES), |_| false, &Precedence::global_only())
+        .is_none());
+    assert!(t
+        .completed(
+            u32::from(OTHER),
+            |k| k == u32::from(TRK),
+            &Precedence::global_only()
+        )
         .is_none());
     assert_eq!(t.count_of(1), 1);
     for i in 1..MAX_BINDINGS {
@@ -198,9 +210,9 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
     let mut s = Shortcuts::new();
     s.bindings_mut().bind(binding(7, [TRK, YES], &mut log));
     let core = loaded_core();
-    s.on_key(&p, C_TRK, 0);
-    s.on_key(&p, C_YES, 0);
-    s.on_key(&p, C_YES, RELEASE);
+    s.on_key(&p, C_TRK, 0, Precedence::global_only);
+    s.on_key(&p, C_YES, 0, Precedence::global_only);
+    s.on_key(&p, C_YES, RELEASE, Precedence::global_only);
     assert!(log.is_empty(), "the key hook runs no module code");
     Ticker::tick(&mut s, &core, tick_phase::EARLY);
     assert_eq!(*log, ["on0", "off0"]);
@@ -216,9 +228,9 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
 
 /// The key pair of the binding of `owner`, pressed and released, and the UI pass over `core`.
 fn press_and_release(s: &mut Shortcuts, p: &DeviceProfile, core: &FakeCore) {
-    s.on_key(p, C_TRK, 0);
-    s.on_key(p, C_YES, 0);
-    s.on_key(p, C_YES, RELEASE);
+    s.on_key(p, C_TRK, 0, Precedence::global_only);
+    s.on_key(p, C_YES, 0, Precedence::global_only);
+    s.on_key(p, C_YES, RELEASE, Precedence::global_only);
     Ticker::tick(s, core, tick_phase::EARLY);
 }
 
@@ -708,7 +720,9 @@ fn a_group_and_a_single_key_of_it_clash_and_the_first_owner_keeps_the_keys() {
     // a group counts as one binding of its owner
     assert_eq!(t.count_of(1), 1);
     let held = |k: u32| k == u32::from(TRK);
-    let (i, index) = t.completed(u32::from(TRIG1 + 2), held).unwrap();
+    let (i, index) = t
+        .completed(u32::from(TRIG1 + 2), held, &Precedence::global_only())
+        .unwrap();
     assert_eq!((t.get(i).unwrap().owner, index), (1, 2));
 }
 
