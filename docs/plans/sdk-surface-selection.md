@@ -155,7 +155,67 @@ today's paths, names the intended surface of any new generated file in its PR te
 `dk/ui/` and the layout check fails a stray file; the infrastructure side owns the layout, generator and check, the design-system side owns
 what is in the `ui` surface.
 
-## 8. Open questions for Em
+## 8. UI surface
+
+The first surface to get a written selection rule, because its contract is the only one that already has a host-side proof. This section says
+what is in it, what pins it and which device runs each change needs. The mapping from file to rule is the next item of
+[the test-infrastructure handover](../handovers/HANDOVER-2026-12-20-test-infrastructure.md), not part of this note. What does not exist on
+`main` yet is marked "coming with PR ...".
+
+**Files of the surface**
+
+- The SDK headers: `sdk/include/dk/ui/{components,widgets,layout,metrics}/` (they are one contract: a component draws with a widget inside a
+  layout using metrics), with `controls/`, `screens/`, `stock/` and the generated `gen/`; and `ui.h` in `dk/ui/`.
+- The stories: `sdk/stories/` (`widgets/`, `components/`, `layout/`, `scenarios/`, `host/`, the `*.c` runner) and its goldens
+  `sdk/stories/golden/{dt2,dn2,st}/`.
+- The system-package part `runtime/apps/ui-components`, with the parameter-page move: coming with PR (branch `param-page-package`, no PR yet).
+- The canvas providers, the two implementations of one canvas. On the device, `runtime/platform/ui/src/canvas_fw.c` and `canvas_map.c`
+  (the firmware's own `dk_canvas`). On the host, `packages/dkstories` (the reference canvas the goldens are rendered on).
+- The behaviours: `packages/dkcontrols` (focus, parameter page, cells, chords) and its unit tests.
+
+**Contract (what pins the surface)**
+
+- `mise run stories:check`: renders every story per device on the host reference canvas and compares it with
+  `sdk/stories/golden/{dt2,dn2,st}`. It is the host test target `@digi/dkstories:test-host`, so `test:changed` and the gate run it.
+- The `dkcontrols` unit tests (`packages/dkcontrols`).
+- Host key-script stories (keys into a view, frames out): coming with PR (not on `main`).
+
+Caution on the word "unchanged". "Goldens unchanged" means the goldens were re-rendered from the changed code and compared, that is,
+`stories:check` passed on the PR head. It does not mean the golden files are untouched in the diff: a change that has to move pixels
+regenerates goldens (`stories:update`) and is a changed contract (rule 2). A diff with golden files and a passing check is the normal case
+of a changed contract; a diff without golden files and a passing check is an unchanged one.
+
+**Device check of the provider.** The two viewer test projects draw the same stories with the firmware's `dk_canvas` and compare frames with
+the goldens, on dt2, dn2 and st:
+
+- `design-stories-widgets-tests` (`tests/fixtures/modules/design-stories-widgets/tests/zero/`, module `test/design-stories-widgets`);
+- `design-stories-components-tests` (`tests/fixtures/modules/design-stories-components/tests/zero/`, module `test/design-stories-components`).
+
+Their sources are `sdk/stories/**`, the goldens, `sdk/decl/imports/ui.toml` and the shared viewer. About 12 minutes for both on the three devices.
+
+**Rules**
+
+1. **Unchanged contract: no device run.** The stories were re-rendered and equal (`stories:check` passes, no golden changed), and the
+   `dkcontrols` tests pass. The surface's selection is its host tests.
+2. **Changed contract, or changed provider or part: the surface's own suite.** A golden changed (a metric, a component, a layout), or
+   `canvas_fw.c`, `canvas_map.c`, the reference canvas or `runtime/apps/ui-components` changed: run the two viewer projects on dt2, dn2 and st
+   and nothing else. The device must draw what the host drew.
+3. **A seam change keeps its own device test.** A change to the imports (`sdk/decl/imports/ui.toml`), to a view's lifetime (the view pool)
+   or to firmware key routing is not covered by the viewers; it selects the device test of that seam (`ui-views`, `ui-demo`, `native-page`,
+   `settings-page`, the module that owns the view), as for a service today.
+
+**Over-selection today.** The surface has no mapping, so a change in it reaches the wide classes of section 1:
+
+| PR | Change | Device runs printed | What rule 1 or 2 would select |
+| --- | --- | --- | --- |
+| #1324 | selected cell highlight covers descenders (a metric; 69 goldens re-rendered) | the full boot set (device proof: `test-device--dn2`, `smoke`, `test-conformance` over four projects, 64 Nx tasks, 711 s) | rule 2: the two viewers on three devices (about 12 min) |
+| the parameter-page move (`param-page-package`, no PR yet) | the page's code moves into `runtime/apps/ui-components` | 40 (count reported by the lane, not yet in a PR body) | rule 2 for the part, rule 3 for the view's lifetime if it changes |
+| #1315 | refuse parameters beyond the device's knobs (machines service, not a UI change) | 45 | outside this surface; shown because the printed set came from the declaration text, not from a surface |
+
+#1316 (the `dkcontrols` focus core and parameter page) printed 31 primary-device runs, 81 Nx tasks, about 55 minutes: its seam part (views,
+scrolling text identity) is rule 3, the rest rule 1.
+
+## 9. Open questions for Em
 
 1. Rust consumers import `dkrt_abi::<surface>` and `dkrt_sdk::<area>` (confirmed by 31); the scan keys on those crate-and-module paths. Settled.
 2. Should font metrics and key tables go to `dk/shared/` (wide) until pinned, or be pinned first by new tests?
