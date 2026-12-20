@@ -1,6 +1,6 @@
 # Sequencer stage 2, Change: trig shaping
 
-Status: revised for Em, 2026-12-12 (branch `plan/rhythm-generators`): the first module is now `mantra`, with pluggable generators (section 1.1). The first draft merged as #1105. Em's decisions of 2026-12-12 are folded in. Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Static evidence only: `fw.py` on DT2 1.17, DN2 1.12, Syntakt 1.42; nothing was run. Marks: **[D]** read once, **[O]** open (finding 196 convention).
+Status (2026-12-20): M1 and the mantra steps of section 12 are built and merged, except Freeze (12.10, waits for the page API of docs/plans/shortcuts.md step 3); the order and what waits on what are in 12.7. M2 (edits), the owner screen and user generators are later (section 9, 12.6). History: the first draft merged as #1105; Em's decisions of 2026-12-12 made `mantra` the first module (section 1.1). Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Marks: **[D]** read once, **[O]** open (finding 196 convention).
 
 ## 1. Goal and design
 
@@ -171,6 +171,8 @@ Order decided by Em (M1 revised 2026-12-12):
 | **Later** | | | | |
 | 9 | **Bake**: write the resolved result into the recorded trigs and release the rule. Fixed offsets bake exactly; per-pass gates (probability, every Nth) either freeze one outcome or map onto the firmware's own trig conditions where an equivalent exists, checked per device. Needs a pattern-write path, probably through the project service, so it is its own milestone | keep a shaped result | low until the write path is read | own milestone |
 | 10 | **Owner screen**: a sequencer screen to choose, per track, which module owns it (none, mantra, a later module), over `TrackOwners::owner` | user control of combination | medium | follow-up |
+
+**Status (2026-12-20):** steps 1 to 5 are done (M1 and the workbench page; see 12.7). Step 9 became mantra's Freeze (12.10): the service half is merged. Steps 6, 7, 8 and 10 are not started and wait for a module that needs them.
 
 M1 is small: about 200 lines of service code, about 300 lines of module C and generated SDK calls; the device run is the long pole. M2 waits for a module that needs edits. M1 has high confidence on DT2 and DN2. **Confidence for the edit site is low-to-medium** until step 6: the call site and the exit join are verified by reading, but the idx rule and the Syntakt layout are open.
 
@@ -363,12 +365,21 @@ A **Freeze** writes what mantra plays into the track's real trigs and turns mant
 
 ### 12.7 Order
 
-1. 12.1 track length: merged (#1155). 12.2 alongside: done (2026-12-16), with the first part of 12.9 (generators in `generators/<name>/`).
-2. The key-handling steps the editor waits on (docs/plans/shortcuts.md section 8.13): step 1, key capture (merged, #1189); step 2a, action and key-binding tables (merged, #1212); step 2b, the service binds from the tables (PR #1222); step 2c, key capture in Rust (PR #1230); then step 3, view-scoped tables, and step 4, opt-in pass-through, the encoder hook and mantra's page using them.
-3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview. The first part of 12.9 is done. Done 2026-12-16: the per-track storage, `mantra.proto` with the preview (12.8a, device side). Next: the SolidJS workbench page on those queries, which touches no keys. Only the device page waits for steps 3 and 4 of item 2.
-4. 12.5 the effective pattern on the LEDs.
-5. 12.10 bake.
-6. 12.6 later, planned separately.
+Done:
+
+1. 12.1 track length (#1155; Syntakt #1257), 12.2 the generated descriptor header and the first part of 12.9, generators in `generators/<name>/` (#1262).
+2. 12.8a settings per track and the workbench page (#1270).
+3. 12.5 the rested steps on the trig keys, and the first pass of every start shaped (#1291).
+4. 12.8 the device knob page, with `dk_sequencer_page` and `dk_sequencer_position` (#1319).
+5. 12.10, service half: `dk_sequencer_trigs` and `dk_sequencer_edit_trigs` (#1323).
+
+Next:
+
+6. **12.10 Freeze in mantra:** FUNC held with the On cell turned left mutes the rested trigs (`TrigEdit::mute_rested`) and turns mantra off for the track. It waits for the page API of docs/plans/shortcuts.md step 3 (the FUNC bit on an encoder turn), which also converts `mantra_page.c` and stops a plain trig under the page.
+7. Mantra moves to `dk_focus` and to the design system's components in the system package, when those land (docs/design/design-system.md section 16); the page's input code is one file.
+8. Em's hardware check (docs/HARDWARE-CHECKS.md, "Mantra, generative rests").
+
+Later, not planned: 12.6 user generators (parked by Em, 2026-12-16); M2 edits, Syntakt edits and the owner screen (section 9).
 
 Related: docs/plans/shortcuts.md 8.17 (actions and binders) describes how mantra's generator parameters become value or choice actions later; docs/design/domain-model.md (draft, Syntakt/machines session) is related.
 
