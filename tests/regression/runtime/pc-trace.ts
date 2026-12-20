@@ -9,13 +9,15 @@ export interface TraceHit {
   task: number | null;
   ipl: number;
   words: (number | null)[];
+  /** The longs at SP at the hit (the `stack` of the probe): at a function's first instruction the return address, then its arguments. */
+  stack: (number | null)[];
 }
 
 /** The probe spec of `pcProbeSet`: `keep` hits per PC, and every PC with the guest longs to read at each hit. */
 export interface TraceSpec {
   taskPtr: number;
   keep: number;
-  probes: { pc: number; label: string; words?: number[] }[];
+  probes: { pc: number; label: string; words?: number[]; stack?: number }[];
 }
 
 const num = (s: string | null): number | null => (s === null ? null : Number(s));
@@ -26,7 +28,12 @@ export async function armTrace(session: Session, spec: TraceSpec): Promise<void>
   await session.client.pcProbeSet({
     task_ptr: spec.taskPtr,
     keep: spec.keep,
-    probes: spec.probes.map((p) => ({ pc: p.pc, label: p.label, ...(p.words ? { words: p.words } : {}) })),
+    probes: spec.probes.map((p) => ({
+      pc: p.pc,
+      label: p.label,
+      ...(p.words ? { words: p.words } : {}),
+      ...(p.stack ? { stack: p.stack } : {}),
+    })),
   });
 }
 
@@ -49,7 +56,14 @@ export async function readTrace(
     if (!allowTruncated && p.hits.length !== p.count)
       throw new Error(`probe ${p.label}: kept ${p.hits.length} of ${p.count} hits; raise keep or shorten the run`);
     for (const h of p.hits)
-      hits.push({ label: p.label, icount: h.icount, task: num(h.task), ipl: h.ipl, words: h.words.map(num) });
+      hits.push({
+        label: p.label,
+        icount: h.icount,
+        task: num(h.task),
+        ipl: h.ipl,
+        words: h.words.map(num),
+        stack: h.stack.map(num),
+      });
   }
   hits.sort((a, b) => a.icount - b.icount);
   return { hits, counts, byTask };

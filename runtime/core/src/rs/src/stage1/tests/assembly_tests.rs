@@ -216,7 +216,7 @@ mod package_block {
     }
 
     /// A heap device: the arena claimed at "boot" from a heap block at `ARENA_AT`, then stage 1 with a placer whose heap answers `package_at` (0: no block). `then` sees the
-    /// result while the claim is up. The heap is a 1 MiB block of host RAM at `HEAP`.
+    /// result while the claim is up. The heap is a 2 MiB block of host RAM at `HEAP`: the arena (512 KiB, to `AT`) and a package of up to 1.5 MiB (the system package is over 512 KiB).
     fn heap_placed<R>(
         file: &[u8],
         package_at: u32,
@@ -230,8 +230,7 @@ mod package_block {
         use crate::test_lock::LOCK;
         const HEAP: u32 = 0x5000_0000;
         let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        // room for the arena and a package of about 1 MiB (the buddy heap's class above 512 KiB): the built package grows with the parts linked into it
-        let heap = Ram::at(HEAP, 2 << 20);
+        let heap = Ram::at(HEAP, 1 << 21);
         let card = card_with(file);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {

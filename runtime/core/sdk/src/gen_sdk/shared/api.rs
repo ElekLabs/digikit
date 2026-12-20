@@ -37,8 +37,11 @@ pub use sequencer::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
+/// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
+pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
+
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 168] = [
+pub const IMPORT_NAMES: [&str; 170] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -194,7 +197,7 @@ pub const IMPORT_NAMES: [&str; 168] = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
-    "dk_ui_view_set_input",
+    "dk_ui_view_toggle",
     "dk_ui_popup_open",
     "dk_ui_popup_close",
     "dk_ui_progress_open",
@@ -202,6 +205,8 @@ pub const IMPORT_NAMES: [&str; 168] = [
     "dk_ui_progress_close",
     "dk_sequencer_page",
     "dk_sequencer_position",
+    "dk_sequencer_trigs",
+    "dk_sequencer_edit_trigs",
     "dk_param_text",
     "dk_param_cell_draw_picture",
     "dk_param_cell_draw",
@@ -288,7 +293,7 @@ pub const BUILTIN_NAMES: [&str; 74] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 47] = [
+pub const PROVIDED: [(&str, &str); 49] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -336,4 +341,6 @@ pub const PROVIDED: [(&str, &str); 47] = [
     ("sequencer", "dk_sequencer_track_length"),
     ("sequencer", "dk_sequencer_page"),
     ("sequencer", "dk_sequencer_position"),
+    ("sequencer", "dk_sequencer_trigs"),
+    ("sequencer", "dk_sequencer_edit_trigs"),
 ];

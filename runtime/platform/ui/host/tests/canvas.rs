@@ -9,6 +9,7 @@ extern "C" {
     fn cv_height() -> u32;
     fn cv_text(x: c_int, y: c_int, s: *const c_char);
     fn cv_fill(x0: c_int, y0: c_int, x1: c_int, y1: c_int, c: c_int);
+    fn cv_clear();
     fn cv_invert(x0: c_int, y0: c_int, x1: c_int, y1: c_int);
     fn cv_frame(x0: c_int, y0: c_int, x1: c_int, y1: c_int, c: c_int);
     fn cv_text_width(s: *const c_char) -> c_int;
@@ -88,6 +89,14 @@ fn fill_is_clipped_and_takes_its_corners_in_any_order() {
     unsafe { cv_fill(200, 0, 300, 10, 1) }; // outside
     unsafe { cv_fill(-5, -5, -1, 3, 1) }; // outside
     assert_eq!(log(), ["F 5 2 10 20 1", "F 0 0 127 63 0"]);
+}
+
+#[test]
+fn clearing_paints_the_whole_screen_off_in_one_call() {
+    let _g = session();
+    unsafe { cv_begin(0) };
+    unsafe { cv_clear() };
+    assert_eq!(log(), ["F 0 0 127 63 0"]);
 }
 
 #[test]

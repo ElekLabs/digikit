@@ -249,6 +249,9 @@ pub mod mem {
         #[link_name = "cf.mem.fn.new"]
         pub fn new(size: u32) -> *mut u8;
     }
+
+    /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
+    pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
 
 pub mod menu {
@@ -711,6 +714,32 @@ pub mod param {
         /// The descriptor row (60 bytes) of that parameter: mirror index 66, range 0..0x7f00, default 0x5000.
         #[link_name = "cf.param.data.descriptor_table.master_sidechain_filter"]
         pub static DESCRIPTOR_TABLE_MASTER_SIDECHAIN_FILTER: u8;
+    }
+}
+
+pub mod pattern {
+    unsafe extern "C" {
+        /// `Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.current_pattern"]
+        pub fn current_pattern(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.
+        #[link_name = "cf.pattern.fn.mute_trig"]
+        pub fn mute_trig(track: u32, step: i32, mute: u32);
+    }
+
+    unsafe extern "C" {
+        /// `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.pattern_track"]
+        pub fn pattern_track(pattern: u32, track: i32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.set_trig"]
+        pub fn set_trig(track: u32, step: i32, on: u32);
     }
 }
 

@@ -11,6 +11,7 @@ fn turn_dispatch() {
         control,
         delta,
         coarse,
+        func: false,
     };
     assert_eq!(
         turn(&t, &v, &ev(8, 1, false), &mut m),
@@ -34,5 +35,26 @@ fn turn_dispatch() {
         turn(&t, &other, &ev(1, 1, false), &mut m),
         0,
         "not a native page"
+    );
+}
+
+#[test]
+fn a_turn_with_func_held_gives_the_content_the_func_bit() {
+    let t = table(0, 1);
+    let v = FakeView::new();
+    let mut m = Module::default();
+    for func in [false, true] {
+        let ev = Event {
+            control: 1,
+            delta: 1,
+            coarse: false,
+            func,
+        };
+        assert_eq!(turn(&t, &v, &ev, &mut m), 1);
+    }
+    assert_eq!(
+        m.flags,
+        [0, dkrt_sdk::input::INPUT_FLAG_FUNC],
+        "FUNC bit only while FUNC is held"
     );
 }

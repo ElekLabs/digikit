@@ -1,5 +1,7 @@
-/// The flags word of a stock key event (finding 202 section 1, **[V]**, identical on all three devices). The word is the one a
-/// future `dk_input_event.flags` carries: bit 0 down, 1 FUNC held, 2 double, 3 repeat, 4 tap, 5 hold, 6 long hold. A release without tap (another key went down, or the
+use dkrt_sdk::input;
+
+/// The flags word of a stock key event (finding 202 section 1, **[V]**, identical on all three devices). The word is the one
+/// `dk_input_event.flags` carries (`<dk/platform/input_event.h>`; the bits are declared once, in `[input]` of sdk/decl): bit 0 down, 1 FUNC held, 2 double, 3 repeat, 4 tap, 5 hold, 6 long hold. A release without tap (another key went down, or the
 /// encoder was turned) must not act: behaviours test [`tap`](EventFlags::tap), not "not down".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EventFlags {
@@ -7,13 +9,13 @@ pub struct EventFlags {
 }
 
 impl EventFlags {
-    pub const DOWN: u8 = 1 << 0;
-    pub const FUNC: u8 = 1 << 1;
-    pub const DOUBLE: u8 = 1 << 2;
-    pub const REPEAT: u8 = 1 << 3;
-    pub const TAP: u8 = 1 << 4;
-    pub const HOLD: u8 = 1 << 5;
-    pub const LONG_HOLD: u8 = 1 << 6;
+    pub const DOWN: u8 = input::INPUT_FLAG_DOWN as u8;
+    pub const FUNC: u8 = input::INPUT_FLAG_FUNC as u8;
+    pub const DOUBLE: u8 = input::INPUT_FLAG_DOUBLE as u8;
+    pub const REPEAT: u8 = input::INPUT_FLAG_REPEAT as u8;
+    pub const TAP: u8 = input::INPUT_FLAG_TAP as u8;
+    pub const HOLD: u8 = input::INPUT_FLAG_HOLD as u8;
+    pub const LONG_HOLD: u8 = input::INPUT_FLAG_LONG_HOLD as u8;
 
     pub const fn from_bits(bits: u8) -> EventFlags {
         EventFlags { bits }

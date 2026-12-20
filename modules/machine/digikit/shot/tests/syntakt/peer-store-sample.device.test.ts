@@ -53,6 +53,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
+      // cold: reads the peer's memory (the stored sample's frames), which the link model does not keep
       dsp: 'cold',
       safety: { policy: 'off' },
       cards: { async cardImage() {

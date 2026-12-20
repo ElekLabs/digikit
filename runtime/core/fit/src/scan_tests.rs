@@ -145,3 +145,27 @@ fn a_claim_of_a_ticked_module_is_taken_before_the_others_are_judged() {
     );
     assert_eq!(text(&o.rows[1].reason), "MACH 1 > 0 FREE");
 }
+
+#[test]
+fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
+    use dkheader::{category, module_type, Identity};
+    let mut needs = Needs::default();
+    needs.arena = 4096;
+    let identity = Identity::new(module_type::LFO_SHAPE, category::LFO, "tom").unwrap();
+    let mut e = entry(0, 0, 0);
+    set_scan_listing(
+        &mut e,
+        &Listing {
+            needs,
+            identity,
+            version: 0x0001_0203,
+            hard_needs: Default::default(),
+        },
+    );
+    assert_eq!(e.flags & SCAN_NEEDS, SCAN_NEEDS);
+    assert_eq!(e.need_arena, 4096);
+    assert_eq!(
+        (e.version, e.kind, e.category, text(&e.author)),
+        (0x0001_0203, module_type::LFO_SHAPE, category::LFO, "tom")
+    );
+}

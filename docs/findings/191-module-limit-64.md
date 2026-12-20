@@ -32,5 +32,5 @@ Branch `feat/module-limit-64`, stacked on the records reflash (#999). Marks: **[
 ## Open
 
 - The +Drive card builder and the test card record still write the 8-path head only.
-- The menu's module list holds `DKRT_SCAN_MAX` (32) files.
+- The menu's module list holds `DKRT_SCAN_MAX` files: 32 here, 128 since the module identity header entry (twice the 64 selectable records; the card may hold more modules than can be ticked).
 - Device runs: see the PR text.

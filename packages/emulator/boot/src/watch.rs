@@ -65,6 +65,9 @@ pub enum After {
     /// The first CACR write that enables a cache.
     Cacr,
     Icount(u64),
+    /// The first non-zero 32-bit store to this address: an event of the guest itself (the runtime
+    /// recording its claim of a block in its memory cell), not a time.
+    Store(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -183,9 +186,15 @@ impl WatchConfig {
         if let Some(v) = non_empty(std::env::var("DIGI_WRITE_WATCH_AFTER")) {
             cfg.after = if v == "cacr" {
                 After::Cacr
+            } else if let Some(a) = v.strip_prefix("store:") {
+                After::Store(
+                    u32::from_str_radix(a.trim_start_matches("0x"), 16).map_err(|_| {
+                        format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `store:HEXADDR`")
+                    })?,
+                )
             } else {
                 After::Icount(v.parse().map_err(|_| {
-                    format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `cacr` or an instruction count")
+                    format!("DIGI_WRITE_WATCH_AFTER: {v:?} is not `cacr`, `store:HEXADDR` or an instruction count")
                 })?)
             };
         }
@@ -570,6 +579,11 @@ impl Watch {
 
     pub(crate) fn store(&mut self, pc: u32, addr: u32, size: u8, value: u32, icount: u64) {
         self.tick(icount);
+        if !self.started
+            && matches!(self.cfg.after, After::Store(a) if a == addr && size == 4 && value != 0)
+        {
+            self.started = true;
+        }
         if self.started && !self.stacks.is_empty() {
             self.stack_store(pc, addr, size, icount);
         }
@@ -742,6 +756,7 @@ impl Watch {
                 After::Cacr => v & (CACR_IEC | CACR_DEC) != 0,
                 After::Icount(n) => icount >= n,
                 After::Start => true,
+                After::Store(_) => false,
             }
         {
             self.started = true;
@@ -968,6 +983,25 @@ mod tests {
         w.store(0x4700_0040, 0x4700_0000, 4, 1, 1);
         assert_eq!(w.totals().0, 0);
         w.store(0x4000_0040, 0x4700_0000, 4, 1, 2);
+        assert_eq!(w.totals().0, 1);
+    }
+
+    #[test]
+    fn after_store_starts_at_the_claim_and_then_reports_a_foreign_write() {
+        let mut w = Watch::new(WatchConfig {
+            ranges: vec![(0x4700_0000, 0x4700_1000)],
+            allow_pc: vec![(0x4000_0000, 0x4000_0100)],
+            after: After::Store(0x4600_0010),
+            ..WatchConfig::default()
+        });
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 1); // stock use before the claim
+        w.store(0x4000_0010, 0x4600_0010, 4, 0, 2); // a zero store is not the claim
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 3);
+        assert_eq!(w.totals().0, 0);
+        w.store(0x4000_0010, 0x4600_0010, 4, 0x4700_0000, 4); // the claim
+        w.store(0x4000_0020, 0x4700_0000, 4, 1, 5); // the runtime: allowed
+        assert_eq!(w.totals().0, 0);
+        w.store(0x4300_0000, 0x4700_0000, 4, 1, 6); // a foreign write after the claim
         assert_eq!(w.totals().0, 1);
     }
 

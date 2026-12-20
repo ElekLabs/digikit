@@ -23,7 +23,7 @@ export interface DevArgs {
   panel: boolean;
   /** `--test FILE`: run one device test file against the kept daemon of the device (a debugging path). */
   test?: string;
-  /** `--dsp`: the emulator's DSP mode; absent means the default (`DEFAULT_DSP`, `link`) on a device with a DSP. */
+  /** `--dsp`: the emulator's DSP mode; absent means the default (`DEFAULT_DSP`, `link`) on a device with a DSP (SHARC or peer CPU). */
   dsp?: EmulatorDsp;
   /** `--why`: the reason for `--dsp sharc`. */
   why?: string;
@@ -35,7 +35,7 @@ export const USAGE = `usage: dk:dev TARGET [--device dn2[,dt2]] [--keys FILE|TEX
 TARGET is a patch set of devices/<device>.toml (emulator) or module ids separated by commas: a core module of the emulator set means this runtime, any other module goes on
 the card and is selected at boot. --keys is a script of tap:KEY, wait:MS, wait:EVENT, turn:ENC:BY and shot:NAME (each with *N), or a JSON list. --json prints the report as JSON. With a preset, --keys runs after the keys that open its view.
 --dsp sets the emulator's DSP mode; the default is link (no DSP code runs: no sound, no DSP crash, no DSP timing). sharc runs the real DSP, about three cores, and needs --why TEXT:
-audio or PCM, a word the DSP writes, or a crash or timing of DSP code. zero has no DSP at all. --test runs the vitest of one device test file (path from the repository root) against the kept daemon of the device, which it starts the first time; a debugging path, a gate always starts a fresh daemon.`;
+audio or PCM, a word the DSP writes, or a crash or timing of DSP code. zero has no DSP at all. On the Syntakt (a peer-CPU DSP) link and zero answer its mailbox without the peer program and sharc runs the peer program itself. --test runs the vitest of one device test file (path from the repository root) against the kept daemon of the device, which it starts the first time; a debugging path, a gate always starts a fresh daemon.`;
 
 /** Read the command line of `dk:dev`; throws a usage error. */
 export function parseDevArgs(argv: string[]): DevArgs {

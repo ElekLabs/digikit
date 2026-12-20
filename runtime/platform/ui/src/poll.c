@@ -26,9 +26,11 @@ int ui_poll_start(void)
 
 static void ui_poll(void)
 {
-    uint32_t timers = ui_tick_run();
+    uint32_t per_s,
+        now = ui_tick_clock(&per_s); /* one reading per pass, for the timers and the page timers */
+    uint32_t timers = ui_tick_run(now, per_s);
     ui_defer_queue_run();
-    ui_module_views_poll();
+    ui_module_views_poll(now, per_s);
     ui_settings_list_pass();
     ui_menu_unload_sweep();
     ui_dialog_windows_pass();
