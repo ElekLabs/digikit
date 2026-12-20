@@ -1,6 +1,7 @@
 // The TIA decision (tools/nx/tia) over fakes: what a change reaches in the coverage map, and what the map cannot vouch for.
 import { describe, expect, it } from 'vitest';
 import { hitLines, parseDiff } from '../tia/diff-parse.ts';
+import { executedFanOut } from '../tia/fanout.ts';
 import { decide, markDerived } from '../tia/select.ts';
 import { runShadow } from '../tia/shadow.ts';
 import { typeOnlyChange } from '../tia/type-strip.ts';
@@ -291,5 +292,19 @@ describe('runShadow', () => {
     });
     expect(lines[0]).toContain('FAILED: git broke');
     expect(rec).toEqual({ mode: 'shadow', status: 'error', error: 'git broke' });
+  });
+});
+
+describe('executedFanOut', () => {
+  it('treats a coverage entry without lines as no lines, and keeps its run known', () => {
+    const e = {
+      test: 'menu a case',
+      device: 'dn2',
+      commit: 'c1',
+      files: { 'a.rs': { sha256: 'h' }, 'b.rs': { sha256: 'h', lines: [3] } },
+    };
+    const { byFile, runs } = executedFanOut([e]);
+    expect([...byFile.keys()]).toEqual(['b.rs']);
+    expect([...runs]).toEqual(['dn2/menu']);
   });
 });

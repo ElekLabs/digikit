@@ -89,7 +89,8 @@ export const executedFanOut = (
   for (const e of entries) {
     const run = runOfEntry(e);
     runs.add(run);
-    for (const [file, { lines }] of Object.entries(e.files)) {
+    for (const [file, entry] of Object.entries(e.files)) {
+      const lines = entry.lines ?? [];
       if (lines.length === 0) continue;
       if (!byFile.has(file)) byFile.set(file, new Set());
       byFile.get(file)?.add(run);
