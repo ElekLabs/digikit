@@ -86,14 +86,14 @@ fn detach(s: &mut Shortcuts, owner: u8) {
 
 /// One key event and the UI pass after it; the verdict. (`event` below does not run the pass.)
 fn key(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    let v = s.on_key(p, code, flags, Precedence::global_only);
+    let v = s.on_key(p, code, flags, || None, |_| Precedence::global_only());
     pass(s, tick_phase::EARLY);
     v
 }
 
 /// One key event only: the module's calls wait for the UI pass.
 fn event(s: &mut Shortcuts, p: &DeviceProfile, code: u32, flags: u32) -> Verdict {
-    s.on_key(p, code, flags, Precedence::global_only)
+    s.on_key(p, code, flags, || None, |_| Precedence::global_only())
 }
 
 #[test]
@@ -210,9 +210,9 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
     let mut s = Shortcuts::new();
     s.bindings_mut().bind(binding(7, [TRK, YES], &mut log));
     let core = loaded_core();
-    s.on_key(&p, C_TRK, 0, Precedence::global_only);
-    s.on_key(&p, C_YES, 0, Precedence::global_only);
-    s.on_key(&p, C_YES, RELEASE, Precedence::global_only);
+    s.on_key(&p, C_TRK, 0, || None, |_| Precedence::global_only());
+    s.on_key(&p, C_YES, 0, || None, |_| Precedence::global_only());
+    s.on_key(&p, C_YES, RELEASE, || None, |_| Precedence::global_only());
     assert!(log.is_empty(), "the key hook runs no module code");
     Ticker::tick(&mut s, &core, tick_phase::EARLY);
     assert_eq!(*log, ["on0", "off0"]);
@@ -228,9 +228,9 @@ fn the_ui_pass_runs_each_callback_through_the_core_as_the_owner_of_its_binding()
 
 /// The key pair of the binding of `owner`, pressed and released, and the UI pass over `core`.
 fn press_and_release(s: &mut Shortcuts, p: &DeviceProfile, core: &FakeCore) {
-    s.on_key(p, C_TRK, 0, Precedence::global_only);
-    s.on_key(p, C_YES, 0, Precedence::global_only);
-    s.on_key(p, C_YES, RELEASE, Precedence::global_only);
+    s.on_key(p, C_TRK, 0, || None, |_| Precedence::global_only());
+    s.on_key(p, C_YES, 0, || None, |_| Precedence::global_only());
+    s.on_key(p, C_YES, RELEASE, || None, |_| Precedence::global_only());
     Ticker::tick(s, core, tick_phase::EARLY);
 }
 

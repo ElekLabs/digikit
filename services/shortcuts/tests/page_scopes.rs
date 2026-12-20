@@ -270,22 +270,82 @@ fn a_group_chord_takes_every_key_of_the_group() {
 }
 
 #[test]
-fn core_ui_is_asked_once_for_a_press_that_could_complete_a_binding_and_never_otherwise() {
+fn core_ui_is_asked_once_when_a_chord_starts_and_never_for_a_key_no_binding_waits_for() {
     let (p, core, mut s) = both();
     FakeRoutine::answer(page_on_top(2, false, &[]));
     key(&mut s, &p, &core, YES, 0);
     key(&mut s, &p, &core, YES, KeyFlags::RELEASE);
     assert_eq!(FakeRoutine::asked(), 0, "no binding waits for YES");
     key(&mut s, &p, &core, TRK, 0);
-    assert_eq!(FakeRoutine::asked(), 0, "TRK alone completes nothing");
-    key(&mut s, &p, &core, PAGE, 0);
     assert_eq!(
         FakeRoutine::asked(),
         1,
-        "two bindings could complete: asked once"
+        "TRK holds a binding: the chord starts"
     );
+    key(&mut s, &p, &core, PAGE, 0);
+    key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
+    key(&mut s, &p, &core, PAGE, 0);
+    assert_eq!(FakeRoutine::asked(), 1, "the chord keeps its answer");
     key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
     assert_eq!(FakeRoutine::asked(), 1, "a release asks nothing");
+    key(&mut s, &p, &core, TRK, KeyFlags::RELEASE);
+    key(&mut s, &p, &core, TRK, 0);
+    assert_eq!(
+        FakeRoutine::asked(),
+        2,
+        "all keys were up: a new chord asks again"
+    );
+}
+
+#[test]
+fn a_page_shortcut_still_fires_when_the_hold_key_covered_the_page() {
+    // on the device the held key (TRK, FUNC) passes to the firmware, which pushes a stock view over the page
+    let (p, core, mut s) = both();
+    core.module_calls.borrow_mut().clear();
+    FakeRoutine::answer(page_on_top(2, false, &[]));
+    key(&mut s, &p, &core, TRK, 0);
+    FakeRoutine::answer(None);
+    let verdict = key(&mut s, &p, &core, PAGE, 0);
+    key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
+    key(&mut s, &p, &core, TRK, KeyFlags::RELEASE);
+    assert_eq!(verdict, Verdict::Swallow);
+    let ran: Vec<u32> = core
+        .module_calls
+        .borrow()
+        .iter()
+        .map(|c| c.1 as u32)
+        .filter(|a| a % 0x100 == 0)
+        .collect();
+    assert_eq!(ran, [PAGE_ON], "the page was on top when TRK went down");
+    assert_eq!(
+        FakeRoutine::asked(),
+        0,
+        "the answer of the chord start was kept"
+    );
+}
+
+#[test]
+fn a_page_that_opens_while_the_hold_key_is_held_does_not_take_the_chord() {
+    let (p, core, mut s) = both();
+    core.module_calls.borrow_mut().clear();
+    FakeRoutine::answer(None);
+    key(&mut s, &p, &core, TRK, 0);
+    FakeRoutine::answer(page_on_top(2, false, &[]));
+    key(&mut s, &p, &core, PAGE, 0);
+    key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
+    key(&mut s, &p, &core, TRK, KeyFlags::RELEASE);
+    let ran: Vec<u32> = core
+        .module_calls
+        .borrow()
+        .iter()
+        .map(|c| c.1 as u32)
+        .filter(|a| a % 0x100 == 0)
+        .collect();
+    assert_eq!(
+        ran,
+        [GLOBAL_ON],
+        "the chord started on no page: the global shortcut"
+    );
 }
 
 #[test]

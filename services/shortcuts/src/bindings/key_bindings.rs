@@ -174,6 +174,25 @@ impl KeyBindings {
         }
     }
 
+    /// Whether an enabled binding has `key` as its hold key: a press of it can begin a chord.
+    pub fn starts(&self, key: u32) -> bool {
+        self.items
+            .iter()
+            .any(|b| b.owner != 0 && !b.disabled && u32::from(b.keys.hold()) == key)
+    }
+
+    /// Whether `held(key)` is true for any key of an enabled binding (its hold key or a key of its press range): a chord is in progress.
+    pub fn any_held(&self, held: impl Fn(u32) -> bool) -> bool {
+        self.items.iter().any(|b| {
+            b.owner != 0
+                && !b.disabled
+                && (held(u32::from(b.keys.hold()))
+                    || (0..u32::from(b.keys.press().count()))
+                        .filter_map(|i| b.keys.press().key(i))
+                        .any(|k| held(u32::from(k))))
+        })
+    }
+
     /// Whether any enabled binding, of any scope, is completed by `pressed` while `held(key)` is true for its hold key: the cheap question before the page on top is asked.
     pub fn completes(&self, pressed: u32, held: impl Fn(u32) -> bool) -> bool {
         let mut i = 0;
