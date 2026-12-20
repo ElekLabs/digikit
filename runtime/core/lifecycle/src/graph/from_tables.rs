@@ -108,9 +108,27 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
         }
         _ => return Err(bad),
     }
-    // a platform need (`NEEDS` bit 1) names a capability of the image, never a service: only `core_apis` (the platform set) can meet it. A hard one that the image lacks is
-    // `Unmet` for its package, one the image has at an older version `Incompatible`; a soft one is dropped.
-    for need in keys.platform_needs() {
+    Ok(with_needs(
+        node,
+        keys.platform_needs(),
+        keys.needs(),
+        core_apis,
+    ))
+}
+
+/// `node` with the needs of a header table: the platform capability needs, then the service needs.
+///
+/// A platform need (`NEEDS` bit 1) names a capability of the image, never a service: only `core_apis` (the platform set) can meet it. A hard one that the image lacks is
+/// `Unmet` for its package, one the image has at an older version `Incompatible`; a soft one is dropped. A service need on an API of the core leaves no edge (a hard one
+/// of a newer version than the API's is `Incompatible`); every other need is a need of the graph.
+fn with_needs(
+    mut node: Node,
+    platform_needs: impl Iterator<Item = dkheader::Need>,
+    needs: impl Iterator<Item = dkheader::Need>,
+    core_apis: &[Api],
+) -> Node {
+    let id = node.id();
+    for need in platform_needs {
         match core_apis.iter().find(|a| a.name() == need.service) {
             Some(a) if core_meets(a.version(), need.min_version) => {}
             Some(_) if need.hard => node.set_defect(Refusal::Incompatible {
@@ -124,7 +142,7 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
             _ => {}
         }
     }
-    for need in keys.needs() {
+    for need in needs {
         let core = core_apis.iter().find(|a| a.name() == need.service);
         match core {
             Some(a) if core_meets(a.version(), need.min_version) => continue,
@@ -145,7 +163,36 @@ fn node_of(id: PackageId, bytes: &[u8], core_apis: &[Api]) -> Result<Node, Refus
         };
         node = node.needing(n);
     }
-    Ok(node)
+    node
+}
+
+impl PackageGraph {
+    /// Whether a module whose header lists the hard needs `services` and `platform` can come up next to the services `providers` (name hashes: the files that are on the card
+    /// or loaded) and the capabilities of the core: the planner's own check (`from_tables` and `bring_up_order` over a graph of the module and its providers), for a module
+    /// whose table is not at hand (the menu reads only its needs). A provider is judged by its name: a file's own version is not read, so a service on the card that is too
+    /// old for a need is not told apart here (it is `Incompatible` at the boot). `Err` is the planner's refusal; a need nothing provides is [`Refusal::Unmet`].
+    pub fn check_needs(
+        services: &[dkheader::Need],
+        platform: &[dkheader::Need],
+        providers: &[u32],
+        core_apis: &[Api],
+    ) -> Result<(), Refusal> {
+        let module = PackageId(0);
+        let mut nodes = [Node::new(module); MAX_PACKAGES];
+        nodes[0] = with_needs(
+            Node::new(module),
+            platform.iter().copied(),
+            services.iter().copied(),
+            core_apis,
+        );
+        let n = providers.len().min(MAX_PACKAGES - 1);
+        for (i, name) in providers[..n].iter().enumerate() {
+            nodes[i + 1] = Node::new(PackageId(i as u8 + 1)).providing(Api::new(*name, 0));
+        }
+        let g = PackageGraph::from_nodes(&nodes[..n + 1])?;
+        g.bring_up_order(&[module], &crate::LiveSet::new())
+            .map(|_| ())
+    }
 }
 
 #[cfg(test)]

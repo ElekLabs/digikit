@@ -84,6 +84,8 @@ NameView (`0x40118260`). **[V]** unless marked.
 
 ## 6. What digikit sees today
 
+**[C]** Now `dk_input_event.flags` carries these bits (`DK_INPUT_FLAG_*`, design-system section 15 "The event"); the paragraph below describes the state before it.
+
 Through #1189 a view's `input` gets `dk_input_event` with `pressed` only (`ui_view_call_key`, `runtime/platform/ui/src/view_pool.c` on milestone A). Repeats arrive as further presses; FUNC, tap, hold and double are not exposed. **[D]**, from our code; not re-read by the second agent (those files are not in the main tree). The firmware side supports it: the repeat bit is in the raw flags. Consequence: `dk_input_event` needs a `flags` word mirroring the firmware bits above, from `[input.key_flags]`, so no module reads the raw device word. A release without tap (another key went down, or the encoder was turned) must not act.
 
 ## 7. Consequences for the design system's interaction layer

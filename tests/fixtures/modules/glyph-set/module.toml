@@ -51,13 +51,13 @@ place = "dsp.l2"
 [uses.dt2]
 "machines.param_rows" = 30
 "machines.page_rows" = 0
-"core.arena" = 3796
+"core.arena" = 3916
 "fx.param_rows" = 15
 "fx.send_rows" = 0
 
 [uses.dn2]
 "machines.param_rows" = 30
 "machines.page_rows" = 5
-"core.arena" = 4276
+"core.arena" = 4396
 "fx.param_rows" = 15
 "fx.send_rows" = 0

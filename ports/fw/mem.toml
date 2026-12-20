@@ -26,11 +26,12 @@ doc = "operator new and its free (the 32 MiB buddy allocator, finding 01): void 
 [[site]]
 name = "cf.mem.site.heap.desc_lit"
 was = ["cf.mem.site.heap_desc_lit", "health.heap.desc_lit"]
+bind = "static"
 cpu = "cf"
 rule = { kind = "cf_func", hash = "0dcb1d56c454607ae1698e4eeff299e7", offset = 0x1e, len = 4 }
 mark = "D"
-users = ["core/health"]
-doc = "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics."
+users = ["core/health", "core/runtime"]
+doc = "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size)."
 
 [[site]]
 name = "cf.mem.site.heap.lock_lit"
@@ -58,3 +59,22 @@ rule = { kind = "cf_func", hash = "0dcb1d56c454607ae1698e4eeff299e7", offset = 0
 mark = "D"
 users = ["core/health"]
 doc = "The 4-byte literal at +0x92 of operator new (`lea unlock,a5`): the address of the firmware's mutex unlock function. core/health calls it to release the heap mutex."
+
+[[site]]
+name = "cf.mem.site.new.exit"
+cpu = "cf"
+rule = { kind = "cf_func", hash = "0dcb1d56c454607ae1698e4eeff299e7", offset = 0x1ca, len = 8 }
+mark = "D"
+users = ["core/platform"]
+doc = "The common exit of operator new, `movem.l (SP),{D2-D7 A2-A6}; lea (0x2c,SP),SP; rts`: D0 = the block, or 0 when the heap has none (the allocator has released its mutex), and the requested size is the argument at 0x30(SP). The same code on all four images (the function's hash)."
+
+[[hook]]
+name = "cf.mem.hook.new.exit"
+site = "cf.mem.site.new.exit"
+cpu = "cf"
+mode = "before"
+regs = { in = ["d0"], clobbers = ["ccr"] }
+handler = { sig = "void (u8 *block, u32 size)", args = ["d0", "sp+48"] }
+mark = "D"
+users = ["core/platform"]
+doc = "Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex."

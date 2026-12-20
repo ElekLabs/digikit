@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
-import { hasDsp, type Device } from '../firmware-inputs.ts';
+import { hasDsp, hasPeerAudio, type Device } from '../firmware-inputs.ts';
 import { DEFAULT_DSP, type EmulatorDsp } from '../emulator/dsp-mode.ts';
 import { rigPlan } from '../emulator/devices.ts';
 import { emptyBaselineCoupled, type DspMode } from '../session-policy.ts';
@@ -46,7 +46,7 @@ export interface RunOptions {
   boot?: boolean;
   /** `--require-fresh`: refuse, before anything is built or changed, when a daemon already answers in the run directory (the caller must own the daemon it starts). */
   requireFresh?: boolean;
-  /** `--dsp`: the DSP mode; absent is `DEFAULT_DSP` on a device with a DSP (a device without one boots cold whatever is asked). */
+  /** `--dsp`: the DSP mode; absent is `DEFAULT_DSP`; a device with no DSP of any kind refuses it and boots cold. */
   dsp?: EmulatorDsp;
   /** `--why`: the reason given for `--dsp sharc`, kept in the report. */
   why?: string;
@@ -78,9 +78,9 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const t0 = io.now();
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
-  if (options.dsp && !hasDsp(request.device))
-    throw new Error(`--dsp ${options.dsp}: ${request.device} has no DSP mode to choose yet; it boots cold`);
-  // the mode asked for, else the default; the rig's rule makes a device without a DSP boot cold
+  if (options.dsp && !hasDsp(request.device) && !hasPeerAudio(request.device))
+    throw new Error(`--dsp ${options.dsp}: ${request.device} has no DSP; it boots cold`);
+  // the mode asked for, else the default; `rigPlan` is the one mapping (a peer-CPU device runs `sharc` as its peer program, `cold`)
   const dsp = rigPlan(request.device, { dsp: options.dsp }).dsp ?? DEFAULT_DSP;
   io.log(`${request.device}: DSP ${dsp}${options.why ? ` (${options.why})` : ''}`);
   const runDir = io.runDirFor(request, dsp);

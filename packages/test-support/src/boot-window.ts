@@ -311,6 +311,15 @@ export async function readTopMenuSelected(read: ReadMemory, facts: ViewStackFact
   return readWord(read)(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected'));
 }
 
+/** The row under the cursor of the side panel of the top view (the `right` list of a MenuWithPopoutSideBarsView menu; layout from ports/fw/menu.toml). The top view must be such a menu; throws on an empty stack. */
+export async function readTopMenuPanelSelected(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  const [top] = await readViewStack(read, facts);
+  if (!top) throw new Error('the view stack is empty');
+  const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
+  const right = menuField('cf.menu.struct.MenuWithPopoutSideBarsView', 'right');
+  return readWord(read)(menu + right + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected'));
+}
+
 /** Is the bottom view of the firmware's view stack the MainScreenView (the main screen is reached; overlays may sit above it)? undefined when a read fails: read again. */
 export async function readMainAtBottom(read: ReadMemory, facts: BootWindowFacts): Promise<boolean | undefined> {
   try {

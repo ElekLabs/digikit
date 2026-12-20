@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import subprocess
 import time
 from pathlib import Path
 
@@ -52,7 +51,9 @@ def make_repo(tmp_path: Path) -> Path:
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (
+        repo / ".git"
+    ).mkdir()  # the store lives in the git directory; nothing here runs git
     return repo
 
 

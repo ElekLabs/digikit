@@ -7,6 +7,8 @@
 #include "dk_fw_text.h"
 #include "fw_view.h"
 #include "menu.h"
+#include "menu_unload.h"
+#include "owner_call.h"
 
 /* The key ids of the firmware's key events (the id at +0xc of the event): the device's `[input.keys]` (YES, LEVEL_PUSH as the second YES, NO, RIGHT) and `[input.key_flags]`, in the per-device object src/keys/<dev>.s. */
 extern const uint32_t dk_ui_view_keys[6];
@@ -83,10 +85,21 @@ static void open_panel(dk_ui_menu *m)
     dk_fw_menu_clear_items(pm->obj);
     pm->n = 0;
     pm->filling = 1;
+    uint32_t as = ui_owner_enter(ui_menu_unload_owner_of(m));
     m->d->panel(pm, row_, m->d->arg);
+    ui_owner_leave(as);
     pm->filling = 0;
     if (pm->n > 0)
         dk_fw_menu_popout_set_active(obj, pm->obj);
+}
+
+/* The module's `back` of the descriptor, as its owner. */
+static int run_back(dk_ui_menu *m)
+{
+    uint32_t as = ui_owner_enter(ui_menu_unload_owner_of(m));
+    int r = m->d->back(m->d->arg);
+    ui_owner_leave(as);
+    return r;
 }
 
 /* Keys of a list. Everything not handled here goes to the stock handler (focus moves, cursor, NO closes). */
@@ -97,7 +110,7 @@ static uint32_t list_key(uint8_t *view, uint8_t *ev)
     MenuWithPopoutSideBarsView *p = (MenuWithPopoutSideBarsView *)obj;
     uint32_t id = read_u32(ev + 0xc), fl = read_u32(ev + 0x10);
     if (m && m->d && p->active == (uint32_t)obj) {
-        if (id == KEY_NO && (fl & KEYFL_RELEASE) && m->d->back && m->d->back(m->d->arg) == 1)
+        if (id == KEY_NO && (fl & KEYFL_RELEASE) && m->d->back && run_back(m) == 1)
             return 1;
         /* only the hidden item: YES and RIGHT have nothing to act on or open; every other key (NO, the cursor keys, an unknown one) is the stock handler's */
         if (m->n == 0 && (id == KEY_YES || id == KEY_YES2 || id == KEY_RIGHT))
@@ -177,8 +190,11 @@ static void toggle_check(dk_ui_menu *m, int row_)
 {
     int on = !ui_checked(m, row_);
     ui_check(m, row_, on);
-    if (m->d->check)
+    if (m->d->check) {
+        uint32_t as = ui_owner_enter(ui_menu_unload_owner_of(m));
         m->d->check(m->d->arg, row_, on);
+        ui_owner_leave(as);
+    }
 }
 
 void dk_ui_menu_check(dk_ui_menu *list, int32_t row, int32_t on)

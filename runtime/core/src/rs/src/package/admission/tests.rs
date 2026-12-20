@@ -95,6 +95,7 @@ const KEEP: Table<'static> = Table {
     service_imports: &[],
     payloads: &[],
     labels: &[],
+    identity: None,
 };
 
 #[test]

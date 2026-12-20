@@ -62,31 +62,26 @@ const dk_glyph dk_glyph_widget_switch = {.w = 17, .h = 17, .frame_count = 1, .fr
 /* ---- the fake view pool: the callbacks of the open view, which the driver calls as the pool does ---- */
 static int selected_track;
 static dk_ui_view_desc view_desc;
-static dk_ui_view_input_fn *view_input;
+static fake_input_fn *view_input;
 static int view_is_open;
-static uint32_t view_opens, view_closes;
+static uint32_t view_opens, view_toggles;
 static int view_token;
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc)
 {
     (void)ui;
+    assert(desc->size == sizeof *desc && desc->id && desc->draw);
     view_desc = *desc;
-    view_input = 0;
+    view_input = desc->input;
     view_is_open = 1;
     ++view_opens;
     return (dk_ui_view *)&view_token;
 }
-void dk_ui_view_set_input(dk_ui_view *view, dk_ui_view_input_fn *input)
+/* Closing, toggling and the default of NO are the pool's, proved in runtime/platform/ui/host/tests/views.rs; the fake records the toggle and opens. */
+dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *desc)
 {
-    assert(view == (dk_ui_view *)&view_token);
-    view_input = input;
-}
-void dk_ui_view_close(dk_ui_view *view)
-{
-    assert(view == (dk_ui_view *)&view_token);
-    ++view_closes;
-    view_is_open = 0;
-    view_desc.closed(view_desc.arg);
+    ++view_toggles;
+    return dk_ui_view_open(ui, desc);
 }
 int32_t dk_selected_track(void)
 {
@@ -115,7 +110,7 @@ static void begin(void)
     pass_fn = 0;
     selected_track = 0;
     view_is_open = 0;
-    view_opens = view_closes = 0;
+    view_opens = view_toggles = 0;
     assert(mantra_start((dk_module_ctx *)1) == DK_OK);
     mantra_page_init(ui_token);
     mantra_page_open(0, 0);
@@ -196,13 +191,12 @@ static uint32_t filled_boxes(void)
     return n;
 }
 
-static void the_shortcut_opens_the_page_and_closes_it(void)
+static void the_shortcut_toggles_the_page(void)
 {
     begin();
+    assert(view_toggles == 1 && "the shortcut opens it by toggle");
     mantra_page_open(0, 0);
-    assert(!view_is_open && view_closes == 1 && "the shortcut again closes it");
-    mantra_page_open(0, 0);
-    assert(view_is_open && view_opens == 2);
+    assert(view_toggles == 2 && "and each press toggles again");
 }
 
 static void the_page_shows_the_selected_track(void)
@@ -236,12 +230,11 @@ static void the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used(void)
     assert(key(DK_KEY_YES, 1) == 0 && key(DK_KEY_YES, 0) == 0 && !stored(0).on &&
            "YES is not used: one way to do it");
 }
-static void no_closes_the_page(void)
+static void no_is_not_used(void)
 {
     begin();
-    assert(key(DK_KEY_NO, 1) == 1);
-    assert(!view_is_open && view_closes == 1);
-    assert(key(DK_KEY_NO, 0) == 1 && "the release of NO is its own");
+    assert(key(DK_KEY_NO, 1) == 0 && key(DK_KEY_NO, 0) == 0 &&
+           "NO is the pool's: the page leaves it");
 }
 
 static void a_turn_writes_the_setting_of_a_track_that_is_off(void)
@@ -417,7 +410,7 @@ static void with_no_project_nothing_is_edited(void)
     selected_track = 20;
     frame();
     assert(fake_has_text(&canvas, "NO TRACK") && "a track the device lacks");
-    assert(key(DK_KEY_NO, 1) == 1 && !view_is_open && "NO still closes it");
+    assert(key(DK_KEY_NO, 1) == 0 && "NO is still left to the pool");
 }
 
 static void a_track_another_module_owns_says_so_and_can_be_edited(void)
@@ -569,10 +562,10 @@ static void a_key_the_page_does_not_use_goes_on(void)
 
 int main(void)
 {
-    the_shortcut_opens_the_page_and_closes_it();
+    the_shortcut_toggles_the_page();
     the_page_shows_the_selected_track();
     the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used();
-    no_closes_the_page();
+    no_is_not_used();
     a_turn_writes_the_setting_of_a_track_that_is_off();
     a_turn_stores_only_the_turned_value();
     a_turn_on_a_track_that_is_on_publishes_at_once();

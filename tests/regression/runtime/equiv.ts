@@ -63,6 +63,8 @@ export interface Equiv {
   sine?: SineLimits;
 }
 
+/** DSP blocks the start of a note may move: the main loop reads the key on its next pass. Measured over 36 notes on three builds (docs/TESTING.md "PCM pins"). */
+const ONSET_BLOCKS = 4;
 const PIN_FRAMES = 12000; // stereo frames a new PCM pin covers from the onset (0.25 s)
 const PRESS_OFFSET = 44_000; // ColdFire instructions after the block boundary (a block is 88 000)
 const NOTE_FRAMES = 1500; // 1 s of audio, captured from the trig on
@@ -177,6 +179,7 @@ export function defineEquiv(scenarios: Equiv[]): void {
               channels: 2,
               windowFrames: PIN_FRAMES,
               block: deviceBlockFrames(device), // the onset moves by whole device blocks (docs/TESTING.md "PCM pins")
+              onsetBlocks: ONSET_BLOCKS,
               outDir: run.artifacts,
             });
             const problems = sc.sine ? sineProblems(got.fp, sc.sine) : [];
