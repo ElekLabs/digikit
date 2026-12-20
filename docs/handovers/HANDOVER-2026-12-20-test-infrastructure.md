@@ -5,7 +5,6 @@ Follows [the 2026-12-17 handover](HANDOVER-2026-12-17-test-infrastructure.md), w
 ## What changed (merged)
 
 - **Selection, false dependencies removed:**
-  - device data selected per table (#1296, see below);
   - lockfiles keyed per project's own dependency slice (#1309): an app-only crate bump selects no device runs instead of 19 plus 240;
   - `fx-live` out of the card cache key (#1312): 170 runs → 2;
   - the runtime version in one place (#1320, view-pool session): a version bump selects 11 test files instead of 82.
@@ -46,7 +45,7 @@ Follows [the 2026-12-17 handover](HANDOVER-2026-12-17-test-infrastructure.md), w
 
 | Item | Next step |
 | --- | --- |
-| #1296 (impact analysis in TS, device data per table, placed size) | Being merged with main; its title was over 100 characters; re-queue with Em's OK |
+| Device data selected per table | Split out of #1296 (which keeps impact analysis in TS and `patchkit size` placed bytes) and parked on branch `chore/test-tooling-cleanups`: its review found false greens (views used by iteration or computed names, incomplete reader detection). Make it fail safe (wide whenever unsure) before it returns |
 | SDK surface selection mapping | Build the surface → users → tests mapping on #1317's layout ([plan](../plans/sdk-surface-selection.md)) |
 | Fresh coverage map | One full gate with coverage at a recent head, then read the shadow numbers and switch narrowing on |
 | Impact analysis on harness code | Host coverage of foundation helpers per device test (#1322 changed 27 Syntakt targets, the gate selected 3) |
