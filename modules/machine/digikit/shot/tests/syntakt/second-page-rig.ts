@@ -11,6 +11,7 @@ import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { emulatorClock, pollUntil, waitClock, word } from '@digi/test-support';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { grid } from '@digi/regression/runtime/glyph-screen.ts';
+import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { enc, overlayAt } from './overlay-screen.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
@@ -82,6 +83,11 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
     const setup = trackSetup(dk, events, {
       ready: { clock: rt.clock, withinMs: 30_000 },
       runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+    });
+    // A known sound first: the factory project's track 3 carries a random LFO on the SMP word, which moves the entry the voice plays every ~250 ms, so the voice sometimes plays entry 1 while the
+    // page shows entry 0 and draws no line (measured: stored SMP 0, the peer's playhead word named entry 1). INIT TRACK SOUND clears the LFOs; the machine change below sets SHOT's defaults.
+    await withViewObserver(dk, events, async (base, generation) => {
+      await initTrackSounds(rt, device, viewWatch(dk, generation), base, tracks);
     });
     for (const track of tracks) await setup.setMachine(track - 1, assigned.args[1]!);
     await withViewObserver(dk, events, async (base, generation) => {
