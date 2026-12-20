@@ -8,8 +8,8 @@
 #include <dk/core/log.h>
 #include <dk/core/module.h>
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/imports.h>
+#include <dk/shared/log_kinds.h>
 
 static dk_sequencer *seq;
 static int32_t last_result = DK_E_BUSY;

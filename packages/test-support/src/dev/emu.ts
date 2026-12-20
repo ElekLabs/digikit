@@ -1,19 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { supervisor } from '@digi/control-client';
+import { supervisor, RpcError } from '@digi/control-client';
 import { fileHashHex, type LogKindName } from '@digi/dk-session';
 import { reloadModules } from '@digi/workbench-core/modules/dktransfer.ts';
-import { type Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { emulatorRead } from '../device/boot-window-emulator.ts';
 import type { Session } from '../device/session.ts';
-import { readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
+import { readTopMenu, readViewStack, viewStackFacts, type StackView } from '../boot-window.ts';
 import { emulatorDk } from '../rig/waits.ts';
 import { withWaitApi } from '../rig/wait-api.ts';
 import type { DspMode } from '../session-policy.ts';
 import type { StepEmu } from './steps.ts';
 import { retryBusy } from './busy.ts';
 import { readArena, type ArenaFigures } from './arena.ts';
-import { RpcError } from '@digi/control-client';
 
 /** The report of the daemon's `dev.reload` (docs/CONTROL.md): the runtime's byte swap. */
 export interface DevReloadReport {
@@ -102,6 +101,10 @@ export function devEmuOf(session: Session, dsp: DspMode): DevEmu {
         return status;
       }),
     stack: (): Promise<StackView[]> => (facts ? readViewStack(read, facts) : Promise.resolve([])),
+    menu: () => {
+      if (!facts) throw new Error(`${device} has no [ui] facts`);
+      return readTopMenu(read, facts);
+    },
     frame: () => session.frameBytes(),
     async waitEvent(kind, withinMs) {
       const events = await rt.listen();

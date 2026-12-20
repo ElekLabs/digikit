@@ -53,6 +53,55 @@ The other 88 DURATION rows (WALL-class helpers and rows that already named a sig
 
 (Uses count the rows below that call the helper.)
 
+## Batch 1: the shared helpers (waits-b1)
+
+Status of the "Shared helpers" rows. Rows below keep the line numbers of the audit; a converted row is in the list here, not renumbered.
+
+| Helper | Status |
+| --- | --- |
+| `until: { drained: true }` | `rt.ui` takes `{ view: NAME }` (the top view of the stack is that class, and not the one that was on top before the input; `[ui.views]` of the device files), `{ stack: fn }`, `{ event }` and `{ state }`. Converted in the helper modules: `project-menus.ts` (cursor moves, the item lists, the save and load keys end on the project event), `flows/menu.ts` (cursor moves, ABOUT), `fx-routing-ui.ts` (cursor and choice popup), `machine-list.ts` (cursor press), `sound-init.ts` (cursor moves). Left: `panel-keys.ts` (page keys), `sequencer-song.ts`, `machine-list.ts` (track select and page keys), `sound-init.ts` (track select), `panel-waits.ts` `pickSine`: no state row of the page or the selected track is known. The key's `drained` is no wait of any converted flow. |
+| `viewChange()` / `view: 'changed'` | Removed. Named views in `project-menus.ts`; `topChanged` and `stackChanged` (the top view or the stack changed) where the device file names no class yet: `flows/menu.ts` (the test loads no debug module), `relay-chain`, `track-send-kit`, `project-roundtrip`, `shot-picker` (their batches). |
+| `ui.wait({ ms, why: SETTLE \| REDRAW })` | `project-menus.ts` 22 to 15 fixed waits (the cursor, the item lists and the save and load keys; the command panel of MANAGE PROJECTS, the dialogs after a rename, paste and clear, and the saves without the project service stay). |
+| `stableFrameHash` | `sound-init.ts` (2) and the ui-demo flips converted (a named wait, then the frame once, or a frame that differs from the old view's). The function stays for the 14 test callers of the later batches. |
+| `settledFrame` | Removed: a `shot` step of `dk:dev --keys` takes the frame as it is; the script ends the wait before it with `wait:EVENT`. |
+| `waitPagePopupClosed`, `settleHang` | Out of scope: need a new event. |
+
+## Batch 2: the tests with flaky history (waits-b2)
+
+Rows keep the line numbers of the audit. Converted rows are listed here; the rest stay as classified.
+
+| File | Status |
+| --- | --- |
+| `runtime/core/tests/diag/fault-trace.device.test.ts` | Converted: rows 86 (`events.until('FX_DISABLED')`) and 161 (`events.until('MACHINE_CHANGE')`, from boot). Left: rows 156 to 160, the keys of the voice-hang flow. The chooser SRC with FUNC opens is MachineSelectionView, class `0x401f71fc` on DT2 and `0x401dfde8` on DN2 (measured from the stack after FUNC + SRC; the old `machine_list` values were MachineListView, another view; `{ view: 'machine_list' }` now ends on it in the fault-trace test). It has no Menu: in a zero-DSP probe its cursor was the high byte of the word at view + `0x1a4` (0, 1, 2, 3, 2, 1, 2 over DOWN DOWN DOWN UP UP DOWN) and the first YES set the high byte of view + `0x19c` to 2 while the second YES closed it. In the fault-trace session (DSP link, dyn-dsp-hang installed) DOWN left that byte at 0 for 5 s, so the offsets are not the cursor there: unresolved, needs a dump of the view object in that session. The file stays in the delivery-proxy list. Kept: the two WORKLOAD durations and the READBACKs of the safe boot. |
+| `runtime/core/tests/relay/relay-chain.device.test.ts` | Converted: rows 27 to 47 (named views `settings`, `project_menu`, `project_list`, `moveCursor` to the rows, `closeToMain`) and each RIGHT or LEFT of the focus ends on the `MOD_LOG` row the site logs for the key. The file leaves the delivery-proxy list. Left: rows 77 and 79, the frame that must differ after RIGHT (no state of the command panel's focus is known; needs an event) keeps `stableFrameHash` and stays in the settle list. |
+| `tests/regression/runtime/runtime-menu.ts` row 157 | WORKLOAD, keep: `ringWatch.none` asserts the absence of an event over a window; the window is the assertion. |
+| `tests/regression/runtime/panel-waits.ts` `pickSine` and `runtime/core/tests/diag/fault-trace.device.test.ts` rows 156 to 160 | Converted (33 callers): SRC with FUNC ends on `{ view: 'machine_list' }`; each UP and DOWN on the cursor row of MachineSelectionView (the longword at view + `cursor_off`, `[ui.machine_chooser]` of the DT2 and DN2 device files, read from a dump of the view object after DOWN, UP and YES; the DN2 list skips a row, so a press ends on a row beyond the old one, not on old + 1); the first YES on the confirm word (`confirm_off`, nonzero after YES on a changed row) or the list closed, the second YES on the list leaving the stack. The earlier probe read one byte at +0x1a4 and saw no move; the cursor is the whole longword. The fault-trace test uses `pickSine(runtime, 7, 12)`; the file leaves the delivery-proxy list. |
+| `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | WORKLOAD, open: the sampling gap is the time base of the phase-free fit (`lfo-fit.ts`, thresholds measured at 12 ms spacing over about 1.2 s). A wait on a tick or a phase advance changes the span and the fit, so a redesign (phase read with each sample, the fit against the phase) is a decision for Em, not a wait fix. The wall cost under load (83 reads, 900 s limit) is the open symptom. The LFO shape tests' other rows (redraw, page popup) need new events. |
+
+## Batch 3 and 4 (waits-b34)
+
+Rows keep the audit's line numbers; converted rows are listed here, the rest stay as classified.
+
+| File | Status |
+| --- | --- |
+| `services/machines/tests/roundtrip/project-roundtrip.device.test.ts` | Converted: the save and the load (rows 118 to 128) run the shared project flows (`savePanelProject`, `loadPanelProject`: named views, the dialog chosen from `current_slot_byte`). Left: the panel script of `buildProject` (`drained` keys of the track, page and knob steps: no state of the selected track or the page is known). |
+| `services/fx/tests/send/track-send-kit.device.test.ts` | Converted: the project save (rows 120 to 123). Left: the kit menu keys (no view class of the kit menu is known) and the NEW rows. |
+| `modules/tool/digikit/track-manager/tests/track-manager.device.test.ts` | Converted: SETTINGS (`{ view: 'settings' }`), the cursor to the module row (`moveCursor`), and the YES keys that open the manager and the naming screen and save the name (`ringWatch().tap`: the key ends on VIEW_OPENED, TEXT_INPUT_OPENED, TEXT_INPUT_DONE). Left: TRIG 10 and UP (the module screen's selected track and the edited character are no readable state). |
+| `services/shortcuts/tests/device/shortcuts.device.test.ts` | Open, kept as on main: DN2 project_menu is on top before it accepts NO (a conversion that ended the YES on the project_menu view change timed out on the next NO on DN2 only); find its readiness state (the menu's cursor or list-built word via menu-cursor.ts, or a VIEW_CHANGED-then-state trace). |
+| `modules/tool/digikit/mantra/tests/key-capture/key-capture.device.test.ts` | Converted: the TRK hold and release, PAGE and NO end on the view stack they open or close. Left: PLAY (asserts that nothing happens). |
+| `services/lfo/tests/shapes/lfo-rig.ts` `SAMPLING` | `sample` reads inside the emulator (`mem.cf.sample`, one reply) with the 12 ms emulated spacing the fit is calibrated on; the other rows (`phaseMoves`, `TRIGGER`, `SMOOTH`) stay. |
+
+Left in batches 3 and 4 and why:
+
+- Setup by UI (plan change: set state directly, drive the UI only where it is the subject): `setTrackMachine` replaces `pickSine` in fault-trace and debug-dsp-stats (debug module present). voice-path stays the chooser's per-device test. The other callers (reload, reload-fx, upload-faults, loaded-fx-chain, the fx send and pages tests, kit-persistence, signed-knob, note-capture, sequencer-song `programTrack`, panel-project, equiv, project-menus `sweepMachineList`, machine-own-page, machine-rows-and-source-page, project-roundtrip) run on a paused card rig without the debug module, or are chooser subjects: they need a fixture project with the track set, a mechanism that does not exist yet (open design question).
+
+- Keys with no readable state: the selected track (TRIG n with TRK), the page of the main screen, the kit menu cursor, the module screen's track and character, the transport (PLAY and STOP: `ports/fw/sequencer.toml` has no playing flag; `playBars` is the exact wait after PLAY). A selected-track fact would end the TRIG n rows of about ten files; the stock path is `view_track(settings + 8)` through a vtable slot (finding 119), which needs a new anchor and event.
+- NEW rows (about 230): wait for the typed log events ([typed-log-events](../typed-log-events.md)).
+- Batch 4 beyond the files above: not started.
+- Not device-proven: the heavy slots were held by other sessions for the whole window; the proof is the `test:fresh` over the changed targets (key-capture, track-manager, shortcuts, machines-roundtrip, fx-send route-kit, lfo-shape-output and lfo-shape-project; dn2 and dt2).
+
+`ringWatch().tap` (runtime-menu.ts) is the helper for a key whose result is an event of the runtime's small ring (a runtime without the debug module).
+
 ## Files by number of waits to change
 
 | File | Change | Keep | Helper |

@@ -1,0 +1,70 @@
+// The menu and the screens of modules. One message for each kind of log event (sdk/proto/dk/options.proto: (dk.log_id), (dk.bits)).
+// Written once by tools/devtools/log-toml-to-proto.mjs from sdk/decl/log.toml; the schema is edited here.
+
+syntax = "proto3";
+
+package dk.log;
+
+import "dk/options.proto";
+
+// What a MENU event says the menu did: its `action`, argument 0.
+enum MenuAction {
+  MENU_ACTION_UNSPECIFIED = 0;
+  MENU_SELECT = 1;
+  MENU_RESTART = 2;
+  MENU_DEBUG = 3;
+}
+
+message Menu {
+  option (dk.log_id) = 8;
+  MenuAction action = 1;
+  uint32 arg = 2;
+}
+
+// core/ui, module screens (docs/plans/track-manager.md): a module's full-screen view or overlay was pushed on the firmware's view stack (after the release of the key
+// that asked for it, when a key callback did), and when it left the stack. `owner` is the module's core/ui handle (its record index + 1: what `dk_ui_open` returns;
+// a core module has no context, its handle is the token of `dk_ui_core_handle`), `flags` the DK_UI_VIEW_* flags of the desc (1: overlay), `slot` the pool slot.
+message ViewOpened {
+  option (dk.log_id) = 54;
+  uint32 owner = 1;
+  uint32 flags = 2;
+  uint32 slot = 3;
+}
+
+message ViewClosed {
+  option (dk.log_id) = 55;
+  uint32 owner = 1;
+  uint32 slot = 2;
+}
+
+// the stock naming screen opened for a module by dk_ui_text_input was pushed (after the key release when a key callback asked), and its YES was pressed (`done` is about to be called):
+// `owner` as above, `max_len` the length of the desc.
+message TextInputOpened {
+  option (dk.log_id) = 56;
+  uint32 owner = 1;
+  uint32 max_len = 2;
+}
+
+message TextInputDone {
+  option (dk.log_id) = 57;
+  uint32 owner = 1;
+}
+
+// A reader of core/input's key capture found it absent or too old (`input_keys_info` has no magic, or a version below 2), and answers as if no key were down (logged once by each reader). `reader`: 1 core/ui (the FUNC bit of an encoder turn
+// of a view, and the key walk), 2 the machines service (the FUNC bit of an encoder turn of a native page). `version`: the table's version word, 0 when the magic is not there.
+message KeyCaptureAbsent {
+  option (dk.log_id) = 75;
+  uint32 reader = 1;
+  uint32 version = 2;
+}
+
+// core/ui refused a call that opens something, and told the caller with a return code that modules often ignore. Logged once for each owner and `what` (until the owner unloads).
+// `owner` as above. `what`: 1 `dk_ui_view_open` returned no view, 2 `dk_ui_confirm` (a dialog was open: its `done` is called with 0 on the next UI pass), 3 `dk_ui_choice` (a dialog was open, or no
+// memory: `done` is not called), 4 `dk_ui_text_input`, 5 `dk_ui_tick`. `reason`: the negative DK_E_* code of the call (BUSY: a dialog, a text input or every view slot is in use; NOMEM; CONTRACT),
+// 0 when a call that returns no code was refused for a reason it does not tell.
+message UiOpenRefused {
+  option (dk.log_id) = 76;
+  uint32 owner = 1;
+  uint32 what = 2;
+  uint32 reason = 3;
+}

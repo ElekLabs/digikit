@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { coreLibEnv, repoRoot, type Device } from '../index.ts';
+import { coreLibEnv, repoRoot, type Device } from '../firmware-inputs.ts';
 import type { DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
 
@@ -45,7 +45,7 @@ export function runDirName(request: DevRequest, dsp: DspMode, key: string): stri
 /** Whether the directory name `name` held a kept daemon of this request, whatever its mode and binary key (also the older names without a mode or a key). */
 export function isKeptNameOf(name: string, request: DevRequest): boolean {
   const base = `run-devreload-${request.device}-${slugOf(request)}`;
-  return [base, `${base}-zero`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
+  return [base, `${base}-zero`, `${base}-link`, `${base}-sharc`].some((b) => name === b || name.startsWith(`${b}-b`));
 }
 
 /** Every run directory of this checkout that holds (or held) a daemon of the request, whatever its binary key and mode. Nothing outside `root` is looked at. */
@@ -55,7 +55,7 @@ export function keptRunDirs(request: DevRequest, root: string = devRunsRoot()): 
     .readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && isKeptNameOf(e.name, request))
     .map((e) => path.join(root, e.name))
-    .sort();
+    .toSorted();
 }
 
 const fileIdentity = (file: string | undefined): string => {

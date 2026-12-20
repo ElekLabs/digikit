@@ -44,10 +44,11 @@
     "gcc-wasm-inputs": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src, sdk/dsp and the glyph design root sdk/design, and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
+      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src, sdk/dsp and the glyph design root sdk/design, the module.toml of the module roots (which ids a module may require), and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
       "dependsOn": ["gcc-wasm"],
       "inputs": [
         "{workspaceRoot}/{ports/bindings/inc,ports/bindings/include,runtime/core/include,runtime/platform/ui/include,sdk/include,sdk/src,sdk/dsp,sdk/design}/**/*",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_inputs.mjs",
         "{workspaceRoot}/packages/workbench-core/src/library/wasm/file-bundle.ts",
         { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
@@ -72,14 +73,14 @@
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/dsp/contract/**/*",
         "{workspaceRoot}/sdk/dsp/**/*",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --project packages/patchkit" },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
@@ -99,7 +100,7 @@
     "repo-check": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), and every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
+      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`), and every SDK component header has a story and the font metrics header is current (`tools/nx/check-stories.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
       "inputs": [
         "default",
         "{workspaceRoot}/{modules,runtime,services}/**/*",
@@ -115,7 +116,8 @@
         "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
         "{workspaceRoot}/tools/device/dkproto/*.py",
-        "{workspaceRoot}/tools/nx/{check-gallery,module-manifests}.mjs",
+        "{workspaceRoot}/tools/nx/{check-gallery,check-stories,module-manifests}.mjs",
+        "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
           "dependentTasksOutputFiles": "**/*",
@@ -129,6 +131,7 @@
           "dist/patchkit/patchkit --root . gen --check",
           "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
           "node tools/nx/check-gallery.mjs",
+          "node tools/nx/check-stories.mjs",
           "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
         ],
         "parallel": false,
@@ -201,6 +204,7 @@
       "description": "Fails when an [[import]] of sdk/decl is linked by no packed module and is not in sdk/coverage-allow.toml. Runs after every pack target; not cached (the packs are).",
       "inputs": [
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/sdk/coverage-allow.toml",
         {
           "dependentTasksOutputFiles": "**/*.dkm",
@@ -238,11 +242,11 @@
         "jsToolchain",
         "{workspaceRoot}/tools/nx/wasm.mjs",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/Cargo.toml",
-        "{workspaceRoot}/Cargo.lock",
+        { "runtime": "node tools/nx/cargo-lock-slice.mjs --whole" },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/runtime/core/vectors/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/tools/patchkit/toolchain/**/*",

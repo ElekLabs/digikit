@@ -11,6 +11,21 @@
         "modules": [],
         "patchkitWasm": true,
         "plusdrive": true
+      },
+      {
+        "files": [
+          "tests/menu-browser.device.test.ts"
+        ],
+        "firmwareOnly": "the browser view on the real view stack and screen: it opens, the real components draw into the real canvas, a long name scrolls, YES reaches our key callback ahead of the stock list, NO closes it",
+        "modules": [
+          "digikit/debug"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded as the debug switch that shows the BROWSER row and for the log events the test waits on; its own behaviour is not asserted here"
+          }
+        ]
       }
     ]
   }

@@ -2,15 +2,21 @@
 
 Some checks need a real device, because the emulator cannot show them. Each section lists the steps for one change, what to look for, and what to send back if something fails. Run them in one hardware session at the end of a milestone. Read the hardware warning in [DEVELOPMENT.md](DEVELOPMENT.md) first.
 
-## Mantra, generative rests (Syntakt, at the end of M1)
+## Mantra, generative rests (Digitakt II, Digitone II, Syntakt)
 
-The device tests prove it on the Digitakt II and Digitone II emulations; the Syntakt has no SHARC audio in the emulator, so its sound is checked here. Load `digikit/mantra` with the sequencer, shortcuts and ui modules. Program track 1 with a trig on all 16 steps.
+The device tests prove the rested steps on the Digitakt II and Digitone II emulations. Not proven there: the workbench page against a device, and any sound on the Syntakt. Load `digikit/mantra` with the services it needs and open Mantra in the workbench's sidebar. Program track 1 with a trig on all 16 steps and play.
 
-1. In the Workbench set Track 1 to 1, Generator 1 Gravity, Density 1 to 4, Offset/map 1 to 0. The Syntakt's track length is not read from the firmware (`dk_sequencer_track_length` answers `E_NOT_FOUND` there), so mantra uses 16 steps: keep the track at 16 steps. Play: only steps 1, 5, 9 and 13 sound (from the second pass on).
-2. Raise density to 8, then 16: steps are added in the order of the map; map 1 (offbeat-led) starts on steps 3, 7, 11 and 15.
-3. Choose Spiral, density 4: four hits a pass, one hit moves from pass to pass.
-4. Hold [TRK] and press [PAGE]: the mantra page shows the mask in force; [NO] closes it.
-5. Unload the module (or set Track 1 to 0): all 16 steps sound again.
+1. **Gravity.** Turn track 1 on, choose Gravity, density 4. From the first pass on (also after STOP and PLAY, and after a MIDI stop and continue) only steps 1, 5, 9 and 13 sound, and "Now" on the page shows the same.
+2. **An edit while it plays.** Drag density to 8, then 16: steps are added from the next pass on. The slider ends at the track's length.
+3. **Spiral,** density 4: four hits a pass, and one of them moves from pass to pass. The rows +1, +2 and so on come true as the passes go by.
+4. **Switch to Gravity and back:** each generator still has its own values.
+5. **Track length.** Give the track another length, 12 for example, then on the Digitakt II or Digitone II play only some of its pages. Every step that plays is shaped, and the pattern repeats at the length.
+6. **Turn the track off,** then unload the module: each time all its trigs sound again.
+7. **Saved.** Set two tracks, save the project, load another and come back: the page shows the right settings each time. Restart the device: they are still there.
+8. **On the device,** hold [TRK] and press [PAGE]: mantra's knob page of the selected track opens. Compare it with a stock parameter page (for example [SRC]): the four knob cells sit where the stock page's first row has them, and the row of 16 steps below is in four groups of four, each under its knob. The title says "T3 GRAVITY" (the track and the generator), with TAKEN after it when another module owns the track, or "T3 NO GENERATOR" when this build lacks the stored generator. Knob A is ON (a switch: turn right to switch on, left to switch off, more turning does nothing), B the generator, C and D its first two parameters (the encoders turn them, one step a detent, a larger one when pushed in); the third and fourth parameter are on a second page that [LEFT] and [RIGHT] show (in cells A and B, with the page dots at the right edge). The row of steps is the page the trig keys show: filled box = the step plays, outline = it rests, a bar under a box = the playhead; steps past the track's length are not drawn. Set RECORD on (grid recording) with a track longer than 16 steps and press [PAGE]: the trig keys and the row move to the next page together (the page wraps to the first), and [PAGE] outside grid recording does nothing, as on the stock screens. While the transport is stopped the row shows the first pass and no bar; [PLAY] shows the bar run along the row and the row change with each pass; [STOP] twice shows the first pass again. Turn a knob: that cell shows its value inverted, and the Workbench page shows the same value. [YES] is not used (knob A switches the track on and off; a track that is off can be edited), [NO] closes the page, [TRK] + a trig key selects another track and the page follows. [PLAY], [STOP] and [REC] work with the page open. Not yet true: a plain trig key reaches the stock screen under the page and can change a step (the key rule of docs/design/design-system.md section 15 will stop it at the page).
+9. **The trig keys.** In grid recording (RECORD) with Gravity on: the trigs of steps that gravity rests show another colour (the emulator reads 0x1a on the Digitakt II and Digitone II, 4 on the Syntakt; the colour on the device is not yet seen). Stopped, they show the first pass; change the density and the keys follow at once; PLAY: they show the pass playing; STOP shows the first pass again. A trig with a parameter lock on the selected parameter stays the plain colour (known). Send a photo of the keys stopped and playing.
+
+If something is wrong, send the device, the step, a screenshot of the page and the workbench's log.
 
 ## Sequencer, shortcuts and track-solo (#1069)
 

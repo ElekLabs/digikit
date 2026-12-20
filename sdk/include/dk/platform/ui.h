@@ -1,6 +1,6 @@
 /* <dk/platform/ui.h>: menus, lists and dialogs on the device screen. Hand-written.
    The calls are device-agnostic. core/ui implements them for each device with the firmware's own views. The prototypes of the generated calls are in
-   <dk/gen/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
+   <dk/shared/imports.h> (included here); this header adds the menu descriptor, the flags and the two calls that need typed pointers.
 
    `dk_ui_open(ctx, &ui)` in `init` gives the UI handle, or DK_E_MISSING when core/ui is not in the image: the module then loads and decides whether
    it can run without menus. The calls that make an object or a dialog take the handle first: dk_ui_menu_new, dk_ui_confirm, dk_ui_choice,
@@ -44,13 +44,13 @@
    row's check mark. The encoder changes a value row; changed is called only when the value moves.
    In a list, RIGHT opens the side panel; choosing a panel row closes the panel, then runs the row.
    LEFT or NO closes the panel. NO on a menu goes back. */
-#ifndef DK_UI_H
-#define DK_UI_H
+#ifndef DK_PLATFORM_UI_H
+#define DK_PLATFORM_UI_H
 #include <stdint.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 #include <dk/platform/canvas.h>
 #include <dk/platform/input_event.h>
-#include <dk/gen/keys.h>
+#include <dk/shared/keys.h>
 
 /* Label limits include the terminator. Plain text rows in a list scroll when selected. */
 #define DK_UI_ROW 24
@@ -87,7 +87,7 @@ typedef struct dk_ui_menu_desc {
 dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *desc);
 
 /* A choice of `n` items. `done(arg, index)` gets the index; NO closes the dialog without calling `done`. Returns 0 when shown, a negative code when not
-   (out of memory, or another dialog is open). `title` is cut to DK_UI_ROW - 1 (23) characters and every item to DK_UI_LIST_TEXT - 1 (79); the stock popup shows what fits.
+   (out of memory, or another dialog is open: DK_E_BUSY; `done` is then not called, as for NO). The refusal is logged once (`UI_OPEN_REFUSED`). `title` is cut to DK_UI_ROW - 1 (23) characters and every item to DK_UI_LIST_TEXT - 1 (79); the stock popup shows what fits.
    A tab in an item starts a second column: "NAME\tREST" is drawn with REST at the same pixel column in every item (core/ui pads the shorter NAMEs). Context: ui. Since api 2.11. */
 int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                      dk_ui_choice_fn *done, void *arg);
@@ -96,8 +96,12 @@ int32_t dk_ui_choice(dk_ui *ui, const char *title, const char *const *items, int
 int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, int32_t n,
                         int32_t start, dk_ui_choice_fn *done, void *arg);
 
-/* The other dialogs are in <dk/gen/imports.h>:
+/* The other dialogs are in <dk/shared/imports.h>:
      int32_t dk_ui_confirm(ui, title, text, done, arg)   YES or NO; done(arg, yes) gets 1 for YES, 0 for NO. title and text: up to 80 characters each.
+                                                         While another dialog is open the question is not shown (it could appear long after its moment): it is logged
+                                                         (`UI_OPEN_REFUSED`, once) and `done(arg, 0)` is called on the next UI pass, as the module, so a module that waits
+                                                         for the answer gets "no". Not called when the module unloads first. Returns 0 then; a negative code when that cannot be
+                                                         arranged (no `done`, no memory).
      int32_t dk_ui_message(ui, line1, line2)             the stock Message window: two centred lines (cut to about 25 characters) that the user dismisses with
                                                          YES or NO; no answer. Waits for an open dialog and opens after it (one waits at most).
      int32_t dk_ui_toast(ui, text)                       a short message on the main screen that goes away by itself (hidden while a menu or dialog is open).
@@ -117,46 +121,77 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
      period_ms 0 stops it, also from inside fn; stopping a timer that does not run is not an error. Stop the timer when its screen
      closes: a running timer costs a call per period.
    - Room for 4 timers in the image, shared by all modules. A longer period than 1,000,000 ms is cut.
-   Returns 0 when set or stopped, a negative code when it could not be (fn 0, or the table is full). */
+   Returns 0 when set or stopped, a negative code when it could not be (fn 0, or the table is full); the refusal is logged once (`UI_OPEN_REFUSED`).
+   fn runs as the module that set the timer: what it logs and the service calls that check their caller are the module's. */
 
 /* ---- Module screens ----
-   `dk_ui_view_open(ui, &desc)` opens a screen the module draws. Context: ui. Returns a handle, or NULL when the desc is wrong or the pool is full (room for
-   DK_UI_VIEWS views in the image, shared by all modules).
-   - DK_UI_VIEW_OVERLAY: the view is drawn over the stock screen, and every key goes on to the stock views (`key` is not called). Without the flag the view
-     covers the screen and gets the keys first: `key` returns 1 when it used the key, and 0 to pass it on to the stock view below.
-   - `draw(arg, canvas)` runs for every frame while the view is open (<dk/platform/canvas.h>).
+   `dk_ui_view_open(ui, &desc)` opens a screen the module draws. Context: ui. Returns a handle, or NULL when the desc is refused or the pool is full (room for
+   DK_UI_VIEWS views in the image, shared by all modules); a NULL is logged once for the module (`UI_OPEN_REFUSED`, with DK_E_CONTRACT for a wrong desc and DK_E_BUSY when the pool is full).
+   Every callback of the desc (draw, input, closed, tick) runs as the module: what it logs, the service calls that check their caller and a crash record are the module's.
+   The desc, in this order (the first field is `size`: set it to `sizeof (dk_ui_view_desc)`; a size other than the one this runtime knows is refused, and the pool reads only what `size` covers):
+   - `size`, `id`: the identity of the view. `id` is a NUL-terminated string in module memory (like `arg`: static, never the stack); a desc with no `id` is refused.
+     Opening an `id` that the same module has open gives that view again (nothing new is opened): a module need not remember whether its page is open. A view that is closing
+     does not count. `dk_ui_view_toggle(ui, &desc)` closes the view of this module with this `id` when it is open and opens it when it is not (one key that shows and hides a page); it returns the new view, or NULL when it closed one.
+   - `flags`: DK_UI_VIEW_OVERLAY: the view is drawn over the stock screen and every key goes on to the stock views (`input` is not called). Without the flag the view
+     covers the screen and gets the keys first: `input` returns 1 when it used the key. For a key it returns 0 for, or a view with no `input`, see "A key the view does not use".
+   - `draw(arg, canvas)` runs for every frame while the view is open (<dk/platform/canvas.h>). The canvas of a full-screen view is cleared before `draw`; an overlay's is not (it draws over the stock screen).
+   - `input(arg, event)`: keys and encoder turns, as a `dk_input_event` (<dk/platform/input_event.h>): DK_INPUT_KEY with the logical key (<dk/shared/keys.h>) and `flags`, the firmware's own bits of the
+     event (DK_INPUT_FLAG_DOWN is set for a press and clear for a release; DK_INPUT_FLAG_FUNC, DOUBLE, REPEAT, TAP, HOLD, LONG_HOLD; a repeat is a press with REPEAT, a release that ends a tap has TAP) and
+     no others (a release made up at close has none), or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H, DK_INPUT_ENCODER_LEVEL for the level encoder), the signed encoder counts and the coarse flag
+     (`flags` is DK_INPUT_FLAG_FUNC while FUNC is held, else 0). It returns 1 when it used a key (0 passes it on to the default below); a turn is always used, so it does not edit what the view covers.
+     A full-screen view takes every turn, with or without `input` (without it the turn is dropped); an overlay passes every turn on and gets no events. A key the device gives no name is not passed to the view; it goes on to the stock views below, as stock does.
    - `closed(arg)` runs once, after the view left the screen: after `dk_ui_view_close`, or when the system closed it. It may open a view again.
-   - `dk_ui_view_close` with the handle closes the view. Closing a handle twice, or after `closed`, does nothing. A view is closed for you when its module unloads
-     (without a `closed` call, as the module is gone), so a module with views stays unloadable.
-   - `desc` is copied. `arg` is kept: static or module memory, never the stack. Callbacks run in the UI task and must be short.
-   `key(arg, key, flags)` gets the logical key (<dk/gen/keys.h>) and the event flags: DK_UI_KEY_DOWN is set for a press and clear for a release; the other bits
-   are reserved. A key the device gives no name is not passed to the view and does not act on the stock screen.
-   `dk_ui_view_set_input(view, input)` (runtime 0.18.1) gives the view one callback for keys AND encoder turns: `input(arg, event)` gets a `dk_input_event`
-   (<dk/platform/input_event.h>): DK_INPUT_KEY with the same logical key and press or release as `key`, or DK_INPUT_ENCODER with the encoder (0 = A to 7 = H),
-   the signed detents and the coarse flag. With `input` set the view's `key` is not called. `input` returns 1 when it used a key (0 passes it on, as `key`
-   does); a turn is always used, so it does not edit what the view covers. Without `input` a view gets no turns and they go on to the stock view below, as
-   before. Set it right after `dk_ui_view_open`, in the same callback; NULL takes it away. Not for an overlay: it gets no events.
+   - `arg`: kept, as is `id`: static or module memory, never the stack.
+   - `tick(arg)` and `tick_ms`: the page's own timer. While the view is open `tick` runs about every `tick_ms` milliseconds, in the UI task, as the module (the same accuracy and rules as `dk_ui_tick` above), and
+     stops when the view closes or the module unloads. It uses none of the four timers of `dk_ui_tick`. A desc with a `tick` and a `tick_ms` of 0 is refused; a period over 1,000,000 ms is cut.
+   `dk_ui_view_close` with the handle closes the view. Closing a handle twice, or after `closed`, does nothing. A view is closed for you when its module unloads
+   (without a `closed` call, as the module is gone), so a module with views stays unloadable. `desc` is copied. Callbacks run in the UI task and must be short.
+   A key the view does not use (`input` returned 0 for the press, or the view has no `input`): the pool applies one default by logical key. A press whose callback queued an action (an open or a close, which wait for the release) counts as used.
+   - Stopped (nothing below sees the press, the repeats or the release): the view hears the press only, never a repeat or the release, and a close makes no release for it. TRIG1 to TRIG16, UP, DOWN, LEFT, RIGHT, YES, the encoder pushes and LEVEL_PUSH.
+   - NO closes the view and stops: the close is asked at once, and the press, its repeats and its release are taken (the view hears the press only), so nothing below hears NO: the stock screen under the
+     page would close a menu as well. A view with no `input`, or an `input` that returns 0 for NO, is a page that NO leaves; a view that uses NO (returns nonzero) steps back its own way.
+   - Closes the view and passes on: the parameter page keys (PAGE_TRIG, SRC, FLTR, AMP, FX, MOD) and SETTINGS. The close is asked at once, not at the release, and the key is not claimed, so the stock
+     screen gets both the press and the release: the page key changes the stock page, and SETTINGS reaches an open SETTINGS menu below.
+   - Passes on, to the stock views below: every other key (TRK, FUNC, PLAY, STOP, RECORD, PTN, SONG, PAGE, KEYBOARD, PRESET, TEMPO) and a key with no name. Transport, TRK + TRIG and FUNC combinations work as in stock.
+   A view that is closing (it is still on the stack until the firmware sweeps it) does not call the module: it applies the same default as a view without `input`, so PLAY pressed right after a page key that closed the view reaches the firmware and a TRIG is still stopped; close-and-pass and close-and-stop do not ask for a close again. With two full-screen views open, a page key closes both: the press stays unclaimed, so the walker offers it to the view below, as stock closes every stacked menu. FUNC + NO behaves as NO. An overlay has no default: every key goes on.
+   When core/input's key table is missing or too old, FUNC reads as not held and `KEY_CAPTURE_ABSENT` is logged once.
    A view gets the repeats and the release of every key whose press it took, whichever view is on top when the key comes up, and no release of a key whose press it did not take. When the view
-   closes with a key it took still down, `key` gets that key's release first, marked DK_UI_KEY_SYNTHETIC, while the view is still valid (it opens no view then); the real release that follows is not
-   delivered. A view's `key` (or its `input`) returning 1 for a press takes the key. A view with `input` gets the repeats
-   and releases as DK_INPUT_KEY events; the event has no synthetic mark, a release made up at close is a plain release. */
-#define DK_UI_KEY_DOWN 1u
-#define DK_UI_KEY_SYNTHETIC                                                                        \
-    0x80000000u /* a release the system made up because the view closed with the key down */
-enum {
-    DK_UI_VIEW_OVERLAY = 1,
-};
-#define DK_UI_VIEWS 4
+   closes with a key it took still down, `input` gets that key's release first (with `flags` 0, no bit: it is not a tap), while the view is still valid (it opens no view then); the real release that follows is not
+   delivered. An `input` returning 1 for a press takes the key. */
+/* DK_UI_VIEW_OVERLAY and DK_UI_VIEWS are declared in sdk/decl and generated into <dk/input/gen/input_consts.h> (included by <dk/platform/input_event.h>). */
 
 typedef struct dk_ui_view_desc {
+    uint32_t size;  /* sizeof (dk_ui_view_desc) */
+    const char *id; /* the identity of the view for its module; required */
     uint32_t flags; /* DK_UI_VIEW_* */
-    void (*draw)(void *arg, const dk_canvas *canvas);
-    int32_t (*key)(void *arg, dk_key key, uint32_t flags); /* full screen only; 1 = used */
-    void (*closed)(void *arg);                             /* 0 or a function */
+    void (*draw)(void *arg, const dk_canvas *canvas); /* required */
+    int32_t (*input)(void *arg,
+                     const dk_input_event *event); /* 0 or a function; full screen only; 1 = used */
+    void (*closed)(void *arg);                     /* 0 or a function */
     void *arg;
+    void (*tick)(void *arg); /* 0 or a function: the page's own timer */
+    uint32_t tick_ms;        /* the period of `tick`, above 0 when there is one */
 } dk_ui_view_desc;
 
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
+dk_ui_view *dk_ui_view_toggle(dk_ui *ui, const dk_ui_view_desc *desc);
+
+/* ---- Stock popup and progress windows ----
+   Two more firmware windows (finding 188), pushed like the dialogs, each held by a handle that the caller closes itself: there is no cleanup macro, and a module never frees a window.
+     dk_ui_popup *dk_ui_popup_open(ui, text)       the stock Popup: a short box with `text` (23 characters at most) that closes by itself after the firmware's timeout;
+                                                   NO closes it on the Digitakt II and Digitone II (the stock key handler), on the
+                                                   Syntakt that is open until the device test has shown it; every other key is
+                                                   swallowed while it is open. NULL when out of memory or no handle is free.
+     void dk_ui_popup_close(popup)                 closes it before its timeout. The handle stays valid until the firmware has removed the window, however it closed (timeout, NO or this
+                                                   call), so closing a popup that closed itself is a no-op.
+     dk_ui_progress *dk_ui_progress_open(ui, title) the stock Progress: a box with `title` (23 characters at most) and a bar at 0 of 1. It takes every key and never closes by itself:
+                                                   the owner must close it (a module that forgets leaves the screen blocked until it unloads, which closes it).
+     void dk_ui_progress_set(progress, value, max) the bar shows value / max and the window redraws. value is held to 0..max (below 0 empty, above max full); max < 1 is an
+                                                   empty bar; a max above 1048575 is scaled down with value (same proportion), so nothing overflows.
+     void dk_ui_progress_close(progress)           closes it.
+   Release is close, then the firmware's own sweep runs the window's destructor and frees it (finding 188, section 5); nothing is pushed, popped or closed from a destructor or a detach
+   callback. Room for DK_UI_WINDOWS popups and progress windows together, shared by all modules; a window of a module that unloads is closed. Context: ui. Since runtime 0.18.2. */
+#define DK_UI_WINDOWS 4
 
 /* ---- A row in SETTINGS ----
    `dk_ui_settings_row(ui, text, open, arg)`, in `init` only: adds a row `text` (up to DK_UI_ROW - 1 characters) at the end of the SETTINGS list.
@@ -169,7 +204,8 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc);
    `dk_ui_text_input(ui, &desc)` opens the firmware's own text entry. `done(arg, text)` runs on YES only, with the text as edited (trailing blanks
    removed); NO closes the screen and calls nothing. `title` is the prompt, `initial` the text to start from (NULL: empty; longer than `max_len`: cut).
    `max_len` is 1 to DK_UI_TEXT_INPUT_MAX and must fit the screen. One entry screen at a time. Context: ui.
-   Returns 0 when shown, DK_E_CONTRACT (the desc is wrong) or DK_E_BUSY (a text input is open) or another negative code. */
+   Returns 0 when shown, DK_E_CONTRACT (the desc is wrong) or DK_E_BUSY (a text input is open) or another negative code; a refusal is logged once (`UI_OPEN_REFUSED`).
+   `done` runs as the module. */
 #define DK_UI_TEXT_INPUT_MAX 15
 
 typedef struct dk_ui_text_input_desc {

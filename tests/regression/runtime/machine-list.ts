@@ -1,4 +1,5 @@
-import { type DkSession, type FirmwareView, type RuntimeEvent } from '@digi/dk-session';
+import { type FirmwareView } from '@digi/dk-session';
+import { viewChanged, type ViewWatch } from '@digi/test-support/rig/runtime-views';
 import {
   confirming,
   machineListFacts,
@@ -9,7 +10,6 @@ import {
   word,
 } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
-import type { Until } from './ui.ts';
 import { deviceProfile, portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
@@ -20,42 +20,10 @@ import { stableFrameHash, type Rt } from './panel-waits.ts';
  * never names a device. Needs the debug module's view observer; a device whose file has no table throws before any key is sent.
  */
 
-/** An armed view observer: the generation of its VIEW_CHANGED events and its current snapshot. */
-export interface ViewWatch {
-  generation: number;
-  current(): Promise<FirmwareView>;
-}
-
-/** The watch of the observer that `withViewObserver` armed (`generation` is its second callback argument). */
-export function viewWatch(dk: Pick<DkSession, 'viewObserver'>, generation: number): ViewWatch {
-  return {
-    generation,
-    async current() {
-      const snapshot = (await dk.viewObserver())?.snapshot;
-      if (!snapshot) throw new Error('the view observer has no snapshot');
-      return snapshot;
-    },
-  };
-}
-
-/** VIEW_CHANGED of this watch's generation whose arguments (old view, view, old class, class) satisfy `match`. */
-export function viewChanged(
-  watch: Pick<ViewWatch, 'generation'>,
-  match: (a: { oldView: number; view: number; oldClass: number; classId: number }) => boolean = () => true,
-  withinMs = 5000,
-): Until {
-  return {
-    event: 'VIEW_CHANGED',
-    withinMs,
-    match: (e: RuntimeEvent) => {
-      const [oldView, view, oldClass, classId, generation] = e.args as [number, number, number, number, number];
-      return generation === watch.generation && match({ oldView, view, oldClass, classId });
-    },
-  };
-}
+export { viewChanged, viewWatch, type ViewWatch } from '@digi/test-support/rig/runtime-views';
 
 function factsOf(rt: Rt): MachineListFacts {
-  const device = rt.session.options.device as Device;
+  const device = rt.session.options.device;
   const facts = machineListFacts(device);
   if (!facts) throw new Error(`${device} has no [ui.machine_list] facts in its device file`);
   return facts;
@@ -113,11 +81,20 @@ export async function openMachineList(
   if (opened.track !== track)
     throw new Error(`the machine list edits track ${opened.track}, not the selected track ${track}`);
 
+  /** One cursor key. The list does not wrap, so a key at the end of the list moves nothing and is not sent (`undefined`); else the press ends on the row it moves to, with the type that row has. */
   const press = async (key: string): Promise<number | undefined> => {
-    const { type } = await state();
-    await rt.ui.tap(key, { until: { drained: true } });
-    const after = (await state()).type;
-    return after === type ? undefined : after;
+    const was = await state();
+    const next = was.selected + (key === facts.nextKey ? 1 : -1);
+    if (next < 0 || next >= was.rows) return undefined;
+    await rt.ui.tap(key, {
+      until: {
+        state,
+        done: (s: MachineListState) => s.selected === next && s.type !== was.type,
+        what: `the machine list cursor is on row ${next}`,
+        withinMs: 5000,
+      },
+    });
+    return (await state()).type;
   };
   const closed = (key: string) =>
     rt.ui.tap(key, { until: viewChanged(watch, (c) => c.oldView === view && c.view !== view) });

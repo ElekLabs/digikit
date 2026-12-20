@@ -9,7 +9,7 @@ use dkrt_svc_sequencer::silence::MASK_BITS;
 use dkrt_svc_sequencer::step_masks::MASK_BYTES;
 use dkrt_svc_sequencer::{
     Dn2Tracks, Dt2Tracks, PatternFields, Silence, StTracks, StepMasks, TrackFields, TracksFacet,
-    TrigBuild,
+    TrigBuild, TrigLook,
 };
 use dkrt_test_support::contract::{locked, Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Provided, Recipe, RowBuilder};
@@ -26,7 +26,9 @@ mod stubs;
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 // the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
-pub use file::{builder, device_tracks, passes, pattern, Owner, DK_SVC_OWNER};
+pub use file::{
+    builder, device_tracks, passes, pattern, steps, transport, view_page, Owner, DK_SVC_OWNER,
+};
 
 /// The owner as the service file builds it.
 type Sequencer = Owner;
@@ -34,9 +36,10 @@ type Sequencer = Owner;
 type Owned<T> = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses, T>;
 /// The device this file is built for.
 type Device = device_tracks::DeviceTracks;
+type Look = device_tracks::DeviceTrigLook;
 
-/// The silence mask is one static per process: the tests take turns.
-static TURN: Mutex<()> = Mutex::new(());
+/// The statics of the service are one set per process: the tests take turns, with the file's own tests (one lock for both).
+use file::builder::tests::TURN;
 
 /// The parts the file adopts: none. `T` is the device's tracks: the file builds for one, the contract runs the owner over each.
 struct SequencerRecipe<T = file::device_tracks::DeviceTracks>(std::marker::PhantomData<T>);
@@ -377,4 +380,54 @@ fn a_mask_for_a_track_the_module_does_not_own_is_refused() {
         assert_eq!(ANSWER.load(Ordering::SeqCst), E_CLAIMED);
         assert!(StepMasks::admits(&lc.core, 1, 1, 5));
     });
+}
+
+/// The grid's LED write as the relay hands it to the hook: D3 the track, D5 the step, the layer and the value on the site's stack. Returns the relay word and the value word afterwards.
+fn led_write(track: u32, step: u32, layer: u32, value: u32) -> (u32, u32) {
+    let mut f = vec![0u32; FRAME_BYTES / 4];
+    f[3] = track;
+    f[5] = step;
+    f.extend([0, layer, value]);
+    // SAFETY: the buffer is the frame of an LED write, with the loop's two stack words
+    let word = unsafe { file::hooks::grid_trig_led(f.as_mut_ptr(), 0) };
+    (word, *f.last().unwrap())
+}
+
+/// The hook answers `CONTINUE` always: the tail makes the setter call. It writes the device's rested value into the value word for a plain trig of a rested step and for nothing else, and a track with no mask keeps the stock values (the service's stop clears every mask: `Sequencer::stop`, tested in `sequencer/tests.rs`).
+#[test]
+fn the_grid_hook_recolours_only_a_plain_trig_on_a_rested_step() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let (plain, rested) = (Look::plain(), Look::rested());
+    // host build: the pass counter reads 0, so the mask for pass 0 is the one that rules
+    let mut mask = [0u8; MASK_BYTES];
+    mask[0] = 1;
+    let core = FakeCore::new();
+    StepMasks::publish(&core, 1, 0, mask, 0);
+    assert_eq!(
+        led_write(1, 5, 2, plain),
+        (CONTINUE, rested),
+        "a rested plain trig"
+    );
+    assert_eq!(
+        led_write(1, 0, 2, plain),
+        (CONTINUE, plain),
+        "a step the mask plays"
+    );
+    assert_eq!(
+        led_write(1, 5, 3, plain),
+        (CONTINUE, plain),
+        "another layer"
+    );
+    assert_eq!(led_write(1, 5, 2, 0x41), (CONTINUE, 0x41), "a muted trig");
+    assert_eq!(
+        led_write(2, 5, 2, plain),
+        (CONTINUE, plain),
+        "a track nobody shapes"
+    );
+    StepMasks::clear_all(&core);
+    assert_eq!(
+        led_write(1, 5, 2, plain),
+        (CONTINUE, plain),
+        "no mask: stock"
+    );
 }

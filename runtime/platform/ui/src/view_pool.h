@@ -12,10 +12,9 @@
 #define DK_UI_VIEW_POOL_H
 #include <stdint.h>
 #include <dk/platform/ui.h>
-#include <dk/gen/keys.h>
-#include <dk/gen/log_kinds.h>
+#include <dk/shared/keys.h>
+#include <dk/shared/log_kinds.h>
 #include "key_defer.h"
-#include "view_cookie.h"
 
 /* What the pool asks of the firmware. `fw` is passed back to each call. */
 typedef struct ui_view_fw {
@@ -30,7 +29,7 @@ typedef struct ui_view_fw {
     void (*close)(void *fw, uint32_t view);
     /* Ask for a redraw of the view. */
     void (*invalidate)(void *fw, uint32_t view);
-    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/gen/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
+    /* A log event (`DK_LOG_VIEW_OPENED` or `DK_LOG_VIEW_CLOSED` of <dk/shared/log_kinds.h>) with its flags (always `DK_LOG_F_KEEP`), the owner handle and two words. */
     void (*emit)(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a, uint32_t b);
     /* The key capture of core/input (docs/plans/shortcuts.md 8.5), which routes every key event to the receiver of its press. `key_new_down`: is the event being walked, `code`/`flags`, a press that
        nobody has taken? A view uses only those. `key_claim`: the view with `cookie` took the new down `code` (valid during that walk only). `key_unwind`: the view of `cookie` lost its keys: with
@@ -38,17 +37,35 @@ typedef struct ui_view_fw {
     int32_t (*key_new_down)(void *fw, uint32_t code, uint32_t flags);
     void (*key_claim)(void *fw, uint32_t code, uint32_t cookie);
     void (*key_unwind)(void *fw, uint32_t cookie, int call);
+    /* Is the logical key `key` (<dk/shared/keys.h>) physically down now? A question to core/input's capture table, which sees every key event; the pool asks it for FUNC when an encoder turn
+       comes, because the firmware's encoder event has no FUNC bit. 0 for a key the device has not, or when core/input has no table (logged once, `KEY_CAPTURE_ABSENT`). */
+    int32_t (*key_down)(void *fw, uint32_t key);
+    /* Run the callbacks of a module as that module (owner_call.h): `enter` before each call of a view's draw, input, closed or tick, with the owner key of the view; it gives a token that `leave` takes after the
+       call, which gives back what ran before, so calls nest. */
+    uint32_t (*enter)(void *fw, uintptr_t owner);
+    void (*leave)(void *fw, uint32_t token);
 } ui_view_fw;
 
-/* The pool's state is private to the pool's own files (view_slot.h): a caller holds a `ui_views` and passes it to the calls below. */
+/* The pool's state is private to its owner, the Rust crate `dkrt-ui-views` (runtime/platform/ui/views), whose functions these are: a caller holds a `ui_views` and passes it to the calls below. A pool that was never
+   initialised has no firmware table, and every call does nothing. */
 typedef struct ui_views ui_views;
+
+/* The one pool of the image (runtime/platform/ui/src/rs). */
+ui_views *ui_views_pool(void);
 
 void ui_views_init(ui_views *p, const ui_view_fw *fw, ui_defer *defer);
 
-/* Open a view for `owner`. In a key callback (a press) the view is opened when the key is released: the handle is valid at once (`closed` runs if the push then
-   fails, or if the handle is closed before the push) and the slot is taken. The handle (never 0), or 0 when the desc is wrong (no desc, no draw, unknown flags) or no slot is free or the firmware
-   could not make the view. */
-uintptr_t ui_views_open(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d);
+/* 1 when `ui_views_init` has given the pool its firmware table. */
+int ui_views_ready(const ui_views *p);
+
+/* Open a view for `owner`, or find the one the owner has open with the same `id` (one that is closing does not count). The desc is read as far as its `size` says: a `size` below the version 1 desc or above the one the runtime
+   knows, no `id`, no draw, an unknown flag or a `tick` with no period is refused. In a key callback (a press) the view is opened when the key is released: the handle is valid at once (`closed` runs if the push then
+   fails, or if the handle is closed before the push) and the slot is taken. Returns 0 and the handle (never 0) in `*handle`, or the status that refused it (DK_E_CONTRACT for a wrong desc, DK_E_BUSY when no slot is free, the code
+   of the poll that could not start, DK_E_NOMEM when the firmware could not make the view), with `*handle` 0. */
+int32_t ui_views_open(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d, uintptr_t *handle);
+
+/* Close the view the owner has open with the `id` of `d` (`*handle` is then 0), or open it as ui_views_open does. Returns 0 or the status that refused the open. */
+int32_t ui_views_toggle(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d, uintptr_t *handle);
 
 /* Ask for the close of an open view; in a key callback (a press) it happens when the key is released. No effect on a handle that is closed or not valid. `closed` of the desc runs later, from ui_views_gone. */
 void ui_views_close(ui_views *p, uintptr_t handle);
@@ -56,38 +73,43 @@ void ui_views_close(ui_views *p, uintptr_t handle);
 /* The owner unloads: close each of its views and call nothing of its desc any more (not draw, key or closed). Returns how many were closed. */
 uint32_t ui_views_close_owner(ui_views *p, uintptr_t owner);
 
-/* The input callback of the view of `handle` (0 takes it away). No effect on a handle that is closed or not valid, or on an overlay (it gets no events). */
-void ui_views_set_input(ui_views *p, uintptr_t handle, dk_ui_view_input_fn *input);
-
 /* Firmware to pool. draw: the view is on screen this frame. */
 void ui_views_draw(ui_views *p, uint32_t slot, const dk_canvas *c);
 
+/* 1 when the view of `slot` is an overlay: core/ui clears the canvas of any other view before `draw`. */
+int ui_views_is_overlay(const ui_views *p, uint32_t slot);
+
 /* Firmware to pool: the stock walker offers the key event of the view. Only a new down (a press without the repeat flag, `key_new_down`) is taken or passed here: the ups and the repeats of a key go
    to the receiver of its press (core/input), so every other event gives 0. Returns 1 when the new down is used and must not go on to the views below, 0 when it passes on. An overlay
-   passes every key on. A full-screen view takes every new down that it does not pass on itself: a key without a logical name, or a view without `key`, or one that is closing, is taken without a call,
-   so no key acts on the stock screen that the view covers. A taken key is claimed for the view (`key_claim`): its up and repeats come back through ui_views_route. */
+   passes every key on. A closing full-screen view takes every new down without a call. An open one gives a key with a name to the module (`input`); a key the module uses, or whose callback queued an
+   action, is taken. Any other key follows the key default (views/src/key_default.rs): TRIG1 to TRIG16, the arrows, YES, the encoder pushes and LEVEL_PUSH are taken, NO closes the view at once and is taken, a parameter page key and SETTINGS
+   close the view at once and pass on, every other key and a key without a name pass on. A key the module used is claimed for the view (`key_claim`): its up and repeats come back through ui_views_route. A key that is only stopped, or taken by a closing view, is claimed for nobody (a cookie that names no slot): its up and repeats are consumed with no call. A key that passes on
+   is not claimed, so the stock views get its press and its release. */
 int ui_views_key(ui_views *p, uint32_t slot, uint32_t code, uint32_t flags);
 
-/* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (view_route.c). A cookie of a slot that is free or was reused is stale: the event is dropped with no
-   call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. */
+/* core/input to pool: an event of a key that the view `cookie` took, whatever view is on top (views/src/view_pool/route.rs). A cookie of a slot that is free or was reused is stale: the event is dropped with no
+   call. Otherwise the module's `key` gets it (a release that an action of the press waits for is not given, as ui_defer_released says). Always 1: the event is consumed. A cookie that names no slot (a stopped key) is consumed with no call. The module's `input` gets `flags` as the firmware's bits of the event (bits 0 to 6 of `flags`, KeyFlags::event_bits), `key` the word as it is. */
 int ui_views_route(ui_views *p, uint32_t cookie, uint32_t code, uint32_t flags);
 
-/* Firmware to pool: an encoder turn (`encoder` 0 to 7, `delta` detents, `coarse` the coarse flag). Returns 1 when the turn is used and must not go on to the views
-   below: a full-screen view that has an input callback takes every turn (it calls it), and one that is closing takes it without a call; 0 for an overlay and for
-   an open view without a callback, so those turns pass on as they did before the callback existed. */
+/* Firmware to pool: an encoder turn (`encoder` 0 to 7; 8 is the level encoder, the firmware's encoder 9; the event it gives has no flag bit, `delta` detents, `coarse` the coarse flag). Returns 1 when the turn is used and must not go on to the views
+   below: a full-screen view takes every turn (it calls the input callback when it has one, and a closing view takes it without a call); 0 for an overlay and for a view that waits for its push. */
 int ui_views_encoder(ui_views *p, uint32_t slot, uint32_t encoder, int32_t delta, uint32_t coarse);
 
-/* Firmware to pool: the view left the stack (view_unwind.c). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
+/* Firmware to pool: the view left the stack (views/src/view_pool/gone.rs). The keys the view still holds get a synthetic up while the slot is still its own; then the slot is free and `closed` of the desc runs
    (unless the owner is gone). */
 void ui_views_gone(ui_views *p, uint32_t slot);
 
-/* Once per UI pass while any view is open: asks the firmware to redraw each open view, as the firmware draws only after a request. */
-void ui_views_poll(const ui_views *p);
+/* Once per UI pass while any view is open, with the clock reading `now` of the pass (`per_s` units make a second, as in tick.h): runs the `tick` of each open view that is due, as its owner, then asks the firmware
+   to redraw each open view, as the firmware draws only after a request. */
+void ui_views_poll(const ui_views *p, uint32_t now, uint32_t per_s);
 
 /* Views that are OPEN or CLOSING. */
 uint32_t ui_views_used(const ui_views *p);
 
-/* The logical key for a panel code, or DK_KEY_NONE for a code that has no name. Defined in panel_keys.c (the host test has its own). */
+/* The logical key for a panel code, or DK_KEY_NONE for a code that has no name. Defined in panel_keys.c (the host test has its own); the pool calls it. */
 dk_key ui_key_of_code(uint32_t code);
+
+/* The panel code of a logical key on this device (the key map itself, not its reverse), 0 when the device has no such key. */
+uint32_t ui_code_of_key(dk_key key);
 
 #endif

@@ -242,7 +242,7 @@ function peerFrames(profile, deviceFile, fail) {
   if (isr === undefined || !(frames > 0))
     fail('the profile has no peer.* metrics or no frames: record it with --cpu peer');
   const frameInsn = (ips * audio.frame_samples) / audio.sample_rate;
-  const rows = (profile.raw ?? []).filter((r) => r.series === 'peer_pc').sort((a, b) => b.count - a.count);
+  const rows = (profile.raw ?? []).filter((r) => r.series === 'peer_pc').toSorted((a, b) => b.count - a.count);
   return {
     frames,
     frame_instructions: frameInsn,

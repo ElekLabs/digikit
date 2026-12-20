@@ -14,7 +14,7 @@ function mount() {
   render(
     () => (
       <>
-        <button class="title-toggle" onClick={() => setOpen(!open())} />
+        <button class="title-toggle" aria-label="Toggle navigation" onClick={() => setOpen(!open())} />
         <Navigation
           open={open()}
           page="run"

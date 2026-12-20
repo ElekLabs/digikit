@@ -239,7 +239,7 @@ const USAGE: &str = "usage: patchkit addr --map FILE... [--loads FILE] [--load I
   ADDR is hex (0x...) or decimal, optionally CPU:ADDR (sharc:0xb80010). --stdin reads one ADDR per line.
   --loads is a JSON load table {\"modules\":[{\"id\":NAME,\"base\":N}]}; --load adds one module (hex base).
   --snapshot gives the raw bytes of a runtime symbol (DKRT_INDEX, DKRT_ENTRY<k>, DKRT_HOST_DIR, DKRT_DSP_RANGES, dyndsp_info) as read from the emulator or device; the load table is decoded from them
-  with the map's loader header. --format reads lists the symbols and byte counts to read (a read with host_id is a package static: its address is the entry of that id in DKRT_HOST_DIR, which is read before it); --format loads prints the decoded load table.
+  with the map's loader header. --format expected lists what a complete snapshot holds (the package statics only if its host directory publishes them); --format reads lists the symbols and byte counts to read (a read with host_id is a package static: its address is the entry of that id in DKRT_HOST_DIR, which is read before it); --format loads prints the decoded load table.
   --dsp-base sets where the DSP image of a loaded module starts (hex software PC); `sharc` names of the module need it.
   --ret names a return address (the address minus 2).";
 
@@ -331,8 +331,23 @@ pub fn run(rest: &[String]) -> Result<()> {
         addrs.extend(b.lines().filter(|l| !l.trim().is_empty()).map(String::from));
     }
     let text = format == "text";
-    if !["json", "text", "reads", "loads"].contains(&format.as_str()) {
-        return Err(Error(format!("--format json|text|reads|loads\n{USAGE}")));
+    if !["json", "text", "reads", "expected", "loads"].contains(&format.as_str()) {
+        return Err(Error(format!(
+            "--format json|text|reads|expected|loads\n{USAGE}"
+        )));
+    }
+    if format == "expected" {
+        let l = dkaddrmap::loader_of(&maps).ok_or_else(|| {
+            Error(
+                "no map describes the load table (a ship map from `patchkit apply --addrmap` does)"
+                    .into(),
+            )
+        })?;
+        println!(
+            "{}",
+            serde_json::json!(l.expected(&snapshot).map_err(Error)?)
+        );
+        return Ok(());
     }
     if format == "reads" {
         let l = dkaddrmap::loader_of(&maps).ok_or_else(|| {

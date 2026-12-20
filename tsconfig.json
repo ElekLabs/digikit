@@ -7,10 +7,12 @@
     { "path": "./modules/tsconfig.workbench-panels.json" },
     { "path": "./packages/control-client" },
     { "path": "./packages/devices" },
+    { "path": "./packages/error-text" },
     { "path": "./packages/dk-session" },
     { "path": "./packages/dkbs" },
     { "path": "./packages/dkglyph" },
     { "path": "./packages/module-ui" },
+    { "path": "./packages/module-ui/ui" },
     { "path": "./packages/runtime-abi" },
     { "path": "./packages/sdkdocs" },
     { "path": "./packages/sharc-rig-kit" },
@@ -20,6 +22,7 @@
     { "path": "./packages/wire" },
     { "path": "./packages/workbench-core" },
     { "path": "./sdk/tests/dsp" },
+    { "path": "./tsconfig.tools.json" },
     { "path": "./tests/module-pages" },
     { "path": "./tests/regression" }
   ]

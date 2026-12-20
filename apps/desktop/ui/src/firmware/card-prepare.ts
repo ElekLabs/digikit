@@ -9,6 +9,7 @@ import type { FirmwareHost, LibraryHost } from '@digi/workbench-core/host/host.t
 import type { CardRequest, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
+import { errorText } from '@digi/error-text';
 
 export interface CardPrepareDeps {
   firmware: Pick<FirmwareHost, 'identity'>;
@@ -63,10 +64,7 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
       );
       return cardRequest(card);
     } catch (e) {
-      deps.log(
-        'The card was not prepared before its first boot; its install runs after the boot',
-        e instanceof Error ? e.message : String(e),
-      );
+      deps.log('The card was not prepared before its first boot; its install runs after the boot', errorText(e));
       return undefined;
     }
   };

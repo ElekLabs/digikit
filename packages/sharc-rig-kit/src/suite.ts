@@ -15,7 +15,7 @@ export function rigSuite(testsDir: string): void {
   const dir = path.join(testsDir, 'rig');
   for (const name of readdirSync(dir)
     .filter((f) => f.endsWith('.toml'))
-    .sort()) {
+    .toSorted()) {
     const file = path.join(dir, name);
     if (process.env.DIGI_RIG_REPORT === '1') {
       it(`${module} ${name}: report`, async () => {

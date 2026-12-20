@@ -161,7 +161,7 @@ async function discovery(
       await session.client.inputButton(session.key('TRIG 1'), true);
       await expectPollEmulated(
         session,
-        async () => ((await session.client.call('pcm.tap', { action: 'report' })) as { samples: number }).samples,
+        async () => (await session.client.call<{ samples: number }>('pcm.tap', { action: 'report' })).samples,
         (value) => expect(value).toBeGreaterThanOrEqual(96000),
         { emulatedMs: 60000, intervalMs: 250 },
       );
@@ -409,7 +409,7 @@ async function discovery(
     record(out, 'executed', executed);
     await observe('final-state');
   }
-  return { out, rootTitle: shared.rootTitle! };
+  return { out, rootTitle: shared.rootTitle };
 }
 
 /** Pool state of one project slot: map index, block record, DSP slot record and the first 64 PCM bytes. */

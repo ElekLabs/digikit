@@ -9,12 +9,13 @@ use crate::parking::Parking;
 use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
 use crate::slots::Slots;
 use crate::steps::Steps;
+use crate::validate::PARAM_ROLE_AT;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
-    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, SERVICE_ACTION, SERVICE_MACHINE,
-    SERVICE_PAGE, SERVICE_PARAM,
+    KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION,
+    SERVICE_MACHINE, SERVICE_PAGE, SERVICE_PARAM,
 };
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
@@ -92,7 +93,10 @@ impl Applied {
         let mut codes = [0u32; MAX_PARAM];
         let mut rows = [0usize; MAX_PARAM]; // the file's parameter i sits in row rows[i]
         let mut np = 0usize;
-        for body in consumer.records(SERVICE_PARAM, KIND_PARAM) {
+        for body in consumer
+            .records(SERVICE_PARAM, KIND_PARAM)
+            .chain(consumer.records(SERVICE_PARAM, KIND_PARAM_V2))
+        {
             let b = body.as_ptr();
             // the first free row of the table: the strings of the row are the service's buffers of that place, so the place is chosen before the row is written
             let first = s.params.first();
@@ -117,6 +121,27 @@ impl Applied {
                 rd32(b.add(16)),
                 rd32(b.add(20)),
             );
+            // the role whose feel the turn follows: stored in the record (`KIND_PARAM_V2`); a record written before it names none, and its role is the first role that copies the stock row
+            let mut role = 0u32;
+            if body.len() > PARAM_ROLE_AT {
+                role = rd32(b.add(PARAM_ROLE_AT));
+            } else {
+                let mut i = 6u32;
+                while i > 0 {
+                    i -= 1;
+                    if iw(inf, w::P_TPL + i as usize) == tpl {
+                        role = i;
+                    }
+                }
+            }
+            // the range the turn of the row steps by, and the curve of its role on this device: a device or role without feel data refuses the module (`patchkit gen` refuses it
+            // first), before a row is written
+            if steps
+                .set(k, min as i32, max as i32, core.device_id(), role)
+                .is_err()
+            {
+                return E_FORMAT;
+            }
             // the table row, with the registry row of core/rows as its second column (published last)
             let row =
                 dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
@@ -127,8 +152,6 @@ impl Applied {
             {
                 return e;
             }
-            // the range the turn of the row steps by
-            steps.set(k, min as i32, max as i32);
             // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {

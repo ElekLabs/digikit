@@ -14,7 +14,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
   const ranked = createMemo(() =>
     props.capture.rows
       .filter(({ calls, maxBlock }) => calls > 0 || maxBlock > 0)
-      .sort((a, b) => b.meanBlock - a.meanBlock || a.row - b.row),
+      .toSorted((a, b) => b.meanBlock - a.meanBlock || a.row - b.row),
   );
   const scale = createMemo(() => ranked().reduce((max, row) => Math.max(max, row.maxBlock, row.meanBlock), 0));
 
@@ -29,6 +29,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
         </span>
       </header>
       <Show when={ranked().length} fallback={<p class="dsp-blocks-empty">No active DSP dispatch slots</p>}>
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table scrolls in this region: keyboard users scroll it only if it takes focus */}
         <div class="dsp-blocks-scroll" role="region" aria-label="Ranked dispatch slots" tabIndex={0}>
           <table
             class="dsp-blocks-table"
@@ -37,7 +38,7 @@ export default function DspBlocks(props: { capture: DspBlockCapture }) {
             <thead>
               <tr>
                 <th scope="col">Dispatch slot</th>
-                <th scope="col">
+                <th scope="col" aria-label={`Cost per block in ${props.capture.unit}`}>
                   <div class="dsp-blocks-axis">
                     <span>0</span>
                     <span>

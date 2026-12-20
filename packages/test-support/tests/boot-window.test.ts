@@ -18,6 +18,7 @@ const facts: BootWindowFacts = {
   listNextOff: 0,
   listPrevOff: 4,
   nodeViewOff: 8,
+  views: {},
   title: 'FILE SYSTEM OK',
   mainVptr: 0xe0,
   confirmVptr: 0xc0,
@@ -183,6 +184,7 @@ test('bootWindowFactsOf: no [ui.boot_window] means no boot window; a missing fac
     listNextOff: 14,
     listPrevOff: 4,
     nodeViewOff: 5,
+    views: {},
     title: 'T',
     mainVptr: 10,
     confirmVptr: 6,
@@ -382,8 +384,28 @@ test('viewStackFactsOf: the view stack needs the six [ui] facts and no [ui.boot_
     listNextOff: 0,
     listPrevOff: 4,
     nodeViewOff: 8,
+    views: {},
   });
   assert.equal(viewStackFactsOf({}), undefined);
   assert.equal(viewStackFactsOf({ ui: { view_manager_off: 2 } }), undefined);
   assert.throws(() => viewStackFactsOf({ ui: { brain_ptr: 1 } }), /view_manager_off/);
+});
+
+test('viewStackFactsOf: the named views are [ui.views] and the machine list class by reference; a name in both is refused', () => {
+  const ui = { brain_ptr: 1, view_manager_off: 2, list_off: 3, list_next_off: 0, list_prev_off: 4, node_view_off: 8 };
+  assert.deepEqual(
+    viewStackFactsOf({ ui: { ...ui, views: { settings: 0x10 }, machine_list: { vptr: 0x20 } } })?.views,
+    {
+      settings: 0x10,
+      machine_list: 0x20,
+    },
+  );
+  assert.throws(
+    () => viewStackFactsOf({ ui: { ...ui, views: { machine_list: 0x10 }, machine_list: { vptr: 0x20 } } }),
+    /machine_list is in \[ui.views\] and \[ui.machine_list\]/,
+  );
+  assert.throws(
+    () => viewStackFactsOf({ ui: { ...ui, views: { settings: -1 } } }),
+    /settings must be a non-negative integer/,
+  );
 });

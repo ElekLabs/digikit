@@ -36,6 +36,7 @@ import type { DspBlockCapture } from '@digi/workbench-core/profile/dsp-blocks.ts
 import type { FrozenTrace } from './span-recording';
 import { sampledPcs, type Hotspot } from './hotspots';
 import { createCaptureCapabilities, type CaptureCapabilities } from './capabilities';
+import { errorText } from '@digi/error-text';
 
 /** The part of the session the pane uses. */
 export type ProfileSession = Pick<
@@ -164,13 +165,12 @@ const KINDS: Record<LibraryModule['group'], OwnerKind> = {
   Services: 'tool',
 };
 
-const asFault = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 const METHOD_NOT_FOUND = -32601;
 
 /** The daemon answered "method not found" or "built without ..." (a feature compiled out), not another error. */
 export const isBuiltWithout = (e: unknown): boolean =>
-  (e as { code?: number } | null)?.code === METHOD_NOT_FOUND || /built without|method not found/i.test(asFault(e));
+  (typeof e === 'object' && e !== null && 'code' in e && e.code === METHOD_NOT_FOUND) ||
+  /built without|method not found/i.test(errorText(e));
 
 /** What the emulator's instruction profiles could not give: methods the daemon lacks, other errors, no DSP. */
 interface ProfileFaults {
@@ -180,7 +180,7 @@ interface ProfileFaults {
 
 function addFault(f: ProfileFaults, method: string, e: unknown): void {
   if (isBuiltWithout(e)) f.without.push(method);
-  else f.other.push(`${method}: ${asFault(e)}`);
+  else f.other.push(`${method}: ${errorText(e)}`);
 }
 
 function noteOf(f: ProfileFaults): string | undefined {
@@ -451,7 +451,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         maps: inputs.maps,
         loads: inputs.loads,
         top: 40,
-      }) as typeof report;
+      });
     }
     return dspView(report, modules, headroom);
   }
@@ -484,7 +484,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       try {
         capture.trace = await s.profileTrace(traceGeneration);
       } catch (error) {
-        capture.traceError = asFault(error);
+        capture.traceError = errorText(error);
       }
     }
     return capture;
@@ -537,7 +537,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         try {
           r.dspBlocks = await dspBlocks.live(s, !!deps.rpc);
         } catch (error) {
-          r.dspBlockNote = `Live DSP costs unavailable · ${asFault(error)}`;
+          r.dspBlockNote = `Live DSP costs unavailable · ${errorText(error)}`;
         }
       }
       r.traceSupported = all.traceVersion === 1;
@@ -661,7 +661,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         for (const src of Object.values(active)) await src.reset();
       } catch (e) {
         captureImage = undefined;
-        instructionNote = asFault(e);
+        instructionNote = errorText(e);
       }
     },
 

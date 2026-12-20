@@ -113,7 +113,7 @@ doc = "Machine and voice rows the runtime's tables have: the most run-time machi
 name = "DEV_KEYS"
 type = "usize"
 value = 64
-doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/gen/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
+doc = "The logical keys of a device: DkrtDevice.key_codes has this many entries, indexed by the key's number (dk_key of sdk/include/dk/shared/keys.h; entry 0 is DK_KEY_NONE). `patchkit gen` refuses more key names."
 
 [[const]]
 name = "DEV_MAGIC"
@@ -400,8 +400,8 @@ doc = "Store leases (dkrt_store_lease) that can be live at once, RAM only: a reb
 [[const]]
 name = "SCAN_MAX"
 type = "usize"
-value = 32
-doc = "Entries of a dkrt_scan and rows of a dkrt_fit."
+value = 128
+doc = "Entries of a dkrt_scan and rows of a dkrt_fit. Twice the module records (BOOT_ROWS): the card may hold more modules than can be selected, and the list shows them all."
 
 [[const]]
 name = "SCAN_CLAIMS"
@@ -438,6 +438,18 @@ name = "SCAN_TRACE"
 type = "u32"
 value = 16
 doc = "DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it."
+
+[[const]]
+name = "SCAN_NEED_UNMET"
+type = "u32"
+value = 32
+doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set."
+
+[[const]]
+name = "SCAN_AUTHOR"
+type = "usize"
+value = 16
+doc = "Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time)."
 
 [[const]]
 name = "FIT_LINE"
@@ -709,7 +721,7 @@ fields = [
 
 [[struct]]
 name = "DkrtScan"
-doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields and the claims are valid when SCAN_NEEDS is set."
+doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set."
 derive = ["Clone", "Copy"]
 fields = [
     "u8 path[64] // store path, NUL-terminated, for example modules/dyn-demo.dkm",
@@ -723,6 +735,11 @@ fields = [
     "u32 need_dsp_align",
     "u32 claims_n // valid entries of claims",
     "DkrtClaim claims[SCAN_CLAIMS] // the module's claims on counted pools (its USES, the voice and effect rows of its DSP section)",
+    "u32 version // the module's version, major << 16 | minor << 8 | patch (the file header's word); valid when SCAN_NEEDS is set",
+    "u8 kind // SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set",
+    "u8 category // SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type)",
+    "u8 author[SCAN_AUTHOR] // the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set",
+    "u8 pad[2] // 0: the struct is a multiple of 4 bytes",
 ]
 
 [[struct]]
@@ -898,6 +915,18 @@ at = "api"
 name = "dkrt_ctx_owner"
 sig = "i32 dkrt_ctx_owner(usize ctx)"
 doc = "The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file."
+at = "api"
+
+[[fn]]
+name = "dkrt_owner_enter"
+sig = "u32 dkrt_owner_enter(u32 owner)"
+doc = "Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task."
+at = "api"
+
+[[fn]]
+name = "dkrt_owner_leave"
+sig = "void dkrt_owner_leave(u32 prev)"
+doc = "Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with."
 at = "api"
 
 [[fn]]

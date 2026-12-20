@@ -20,6 +20,8 @@ test('pages draw the region, cache failed peak fetches per token and show the zo
         path.join(module, '../../../../sdk/include'),
         '-I',
         path.join(module, 'src'),
+        '-I',
+        path.join(module, 'tests/stub'),
         path.join(module, 'tests/pages-host.c'),
         path.join(module, 'src/pages.c'),
         path.join(module, 'src/sample_view.c'),

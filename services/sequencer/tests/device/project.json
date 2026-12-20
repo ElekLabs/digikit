@@ -37,6 +37,30 @@
       },
       {
         "files": [
+          "sequencer-leds.device.test.ts"
+        ],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "zero",
+        "modules": [
+          "test/sequencer-mask",
+          "core/services/sequencer"
+        ],
+        "firmwareOnly": "the colour of the trig keys that the grid's step loop sets, read from the panel LEDs: the relay site in the view's draw, the registers and stack words the hook reads, and the setter's value reaching the panel; the decision and the masks are unit tests of the crate"
+      },
+      {
+        "files": [
+          "sequencer-trig-edit.device.test.ts"
+        ],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "zero",
+        "modules": [
+          "test/sequencer-trig-edit",
+          "core/services/sequencer"
+        ],
+        "firmwareOnly": "the firmware's own per-step setters called from the UI task through the service: the trigs reach the pattern the tick reads, the mute and the clear as the finding says, the key LEDs, the saved project and an edit while playing; the owner's rules, the masks and the steps that change are unit tests of the crate and of the file"
+      },
+      {
+        "files": [
           "sequencer-audio.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },

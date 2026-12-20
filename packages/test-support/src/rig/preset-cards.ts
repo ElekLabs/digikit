@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import type { RuntimeBaseline } from '../device/session.ts';
 import { record } from './artifacts.ts';
 import { seededCard, serviceEntries } from '../card/card-builder.ts';
-import { plusdriveBinary } from '../card/card-store.ts';
+import { plusdriveBinary } from '../card/plusdrive-binary.ts';
 import { dropsService } from './fx-service-drop.ts';
 import { moduleArtifact } from './module-artifact.ts';
 import { seedSettingsCard } from '../card/settings-record.ts';
@@ -43,6 +43,7 @@ export async function presetBaselines(
       } catch (error) {
         throw new Error(
           `the cards need prepared ${id} and the prebuilt native plusdrive card builder; ${String(error)}`,
+          { cause: error },
         );
       }
     });

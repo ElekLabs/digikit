@@ -7,7 +7,7 @@
  * packages/patchkit/src/peer_voice.rs; a patchkit test reads the numbers below from this file).
  * Big-endian words: an 88-byte header and the position-independent ColdFire code, which starts at
  * the first byte after it. Both entry offsets are even bytes inside the code. The desc words are
- * those of the module's dk_machine_desc (<dk/gen/machine.h>).
+ * those of the module's dk_machine_desc (<dk/machines/gen/machine.h>).
  *
  * Version 2 adds the sample pool of the voice (SampleStore, peer/pool.h): `pool_entries` records of
  * dk_sample_pool_entry (<dk/sample/pool.h>, 32 bytes each) at byte `pool_offset` inside the state of

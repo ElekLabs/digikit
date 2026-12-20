@@ -2,28 +2,29 @@
 // gallery/icon.svg (line art on a 48 grid; apps/web/tests/icons.test.ts checks what an icon may contain).
 import { siteDevices } from '../firmware/site-policy';
 import { parse } from 'smol-toml';
+import { RUNTIME_VERSION } from '@digi/dk-session/gen_proto';
 import type { DeviceId } from '@digi/workbench-core/data/device-profiles.ts';
 import { isShipped } from './shipped.mjs';
 import type { Category } from './module-labels';
 
-const manifests = import.meta.glob('../../../../{modules,runtime,services}/**/module.toml', {
+const manifests = import.meta.glob<string>('../../../../{modules,runtime,services}/**/module.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
-const icons = import.meta.glob('../../../../{modules,runtime,services}/**/gallery/icon.svg', {
+});
+const icons = import.meta.glob<string>('../../../../{modules,runtime,services}/**/gallery/icon.svg', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 // `patchkit gen` writes build/gen/gallery.json for a module with typed sections ([[machine]], [[param]]): the
 // machines it adds and their parameters, per device. Committed; apps/web/tests/gallery.test.ts checks the shape.
-const galleries = import.meta.glob('../../../../{modules,runtime,services}/**/build/gen/gallery.json', {
+const galleries = import.meta.glob<string>('../../../../{modules,runtime,services}/**/build/gen/gallery.json', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 export { CATEGORY_LABEL, DEVICE_SHORT, type Category } from './module-labels';
 
@@ -97,6 +98,7 @@ type Manifest = {
     id: string;
     name: string;
     version: string;
+    role?: string;
     author?: string;
     category: Category;
     status: string;
@@ -111,7 +113,7 @@ type Manifest = {
 };
 
 // The devices the site names, in registry order (site-policy.ts): the gallery's device lists and filters follow it, not the modules' `[targets]`.
-const order = siteDevices() as readonly DeviceId[];
+const order = siteDevices();
 
 export const modules: ModuleInfo[] = Object.entries(manifests)
   .map(([path, text]) => {
@@ -122,7 +124,8 @@ export const modules: ModuleInfo[] = Object.entries(manifests)
     return {
       id: m.id,
       name: m.name,
-      version: m.version,
+      // The runtime's version is declared once, in sdk/decl (`[runtime] version`), and reaches the site through the generated constants.
+      version: m.role === 'runtime' ? RUNTIME_VERSION : m.version,
       author: m.author ?? '',
       dir,
       category: m.category,
@@ -138,7 +141,7 @@ export const modules: ModuleInfo[] = Object.entries(manifests)
       shipped: isShipped(parse(text), dir),
     };
   })
-  .sort((a, b) => a.id.localeCompare(b.id));
+  .toSorted((a, b) => a.id.localeCompare(b.id));
 
 /** The modules the home page shows and the Transfer page installs: the run-time content modules the site ships. */
 const CATEGORY_ORDER: Category[] = ['machines', 'fx', 'tools'];
@@ -148,7 +151,7 @@ const categoryRank = (c: Category) => {
 };
 export const shippedModules = modules
   .filter((m) => m.shipped)
-  .sort(
+  .toSorted(
     (a, b) =>
       categoryRank(a.category) - categoryRank(b.category) ||
       a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),

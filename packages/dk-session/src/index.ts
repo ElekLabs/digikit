@@ -1,5 +1,7 @@
 export * from './bytes.ts';
 export * from './dkupload-core.ts';
+export * from './dk-error.ts';
+export * from './fmt-version.ts';
 export * from './pools.ts';
 export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
@@ -44,6 +46,7 @@ export {
 } from './parameter-observer.ts';
 export {
   ViewObserverUnsupported,
+  armViewObserver,
   withViewObserver,
   type FirmwareView,
   type ViewObserverState,
@@ -59,6 +62,7 @@ export * from './setup.ts';
 export * from './waits.ts';
 export * from './stall-counter.ts';
 export * from './emu-clock.ts';
+export * from './emulated-ms.ts';
 export * from './progress-guard.ts';
 export * from './bulk.ts';
 export {

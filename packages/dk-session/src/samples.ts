@@ -7,12 +7,14 @@
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
 import { concat } from './bytes.ts';
-import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';
 import type { RpcPort } from './rpcfiles.ts';
 import { SlotSamples } from './slot-samples.ts';
+import { errorText } from '@digi/error-text';
 
 export type SamplesKind = 'stock-rpc' | 'digikit' | 'stock-slots';
 export { sampleLocations, resolveSamplePath, type SampleLocation, type SamplePathIntent } from './sample-locations.ts';
@@ -223,7 +225,7 @@ const join = (folder: string, name: string) => {
 /** A failure of one file names the file; the user's cancel passes as it is (`isCancelled` reads its kind). */
 function namedFailure(path: string, e: unknown): unknown {
   if ((e as { kind?: string } | null)?.kind === 'cancelled') return e;
-  const msg = e instanceof Error ? e.message : String(e);
+  const msg = errorText(e);
   return new Error(`${path}: ${msg}`, { cause: e });
 }
 /** The top of the device is not a folder to delete. */
@@ -434,7 +436,7 @@ class StoreSamples implements SamplesBackend {
     const dirs = inside
       .filter(isFolderEntry)
       .map((e) => e.path)
-      .sort((a, b) => b.split('/').length - a.split('/').length);
+      .toSorted((a, b) => b.split('/').length - a.split('/').length);
     // a folder with files is only implied by their paths, so it vanishes with its last file: "not in the store" means gone
     const del = async (path: string) => {
       try {
@@ -640,7 +642,7 @@ class BulkSamples implements SamplesBackend {
       if (e instanceof BulkDeviceError || (e as { kind?: string } | null)?.kind === 'cancelled' || opts.signal?.aborted)
         throw e;
       this.failed = true;
-      const reason = e instanceof Error ? e.message : String(e);
+      const reason = errorText(e);
       this.onFallback?.(reason);
       this.note(
         `USB bulk link failed (${reason}); the rest of this run goes over ${this.base.kind === 'digikit' ? 'SysEx' : 'MidiRpc'}`,

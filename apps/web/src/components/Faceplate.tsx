@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
-import { panels, type Panel as PanelData } from '@digi/workbench-core/data/faceplates.ts';
+import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import { siteDeviceNamesText, siteFaceplateIds, siteOffers } from '../firmware/site-policy';
 
 import {
@@ -21,6 +21,7 @@ import { benchRequested, runBench } from '../runtime/bench';
 import { devEnabled } from '../dev';
 import { identify } from '@digi/workbench-core/patch/identify.ts';
 import { handoffStore, takeHandoff } from '../patch/handoff';
+import { errorText } from '@digi/error-text';
 import './faceplate.css';
 
 /** What the emulator page says for a firmware of a device the site does not offer. */
@@ -74,7 +75,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
   let runtimeReady: Promise<EmulatorRuntime | undefined> | undefined;
   let live: LivePanelApi | undefined;
   let firmwareFile: File | undefined;
-  const panel = () => panels[device()] as PanelData;
+  const panel = () => panels[device()];
   const clearCanvas = () => live?.clear();
   const update = (event: RuntimeUpdate) => {
     if (event.type === 'error') {
@@ -197,7 +198,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
       if (firmwareFile === file) {
         setPaused(true);
         setLoaded(false);
-        setStatus(error instanceof Error ? error.message : String(error));
+        setStatus(errorText(error));
       }
     } finally {
       if (!kept) coupledSink?.close();
@@ -220,9 +221,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
         if (item.device && Object.hasOwn(panels, item.device)) setDevice(item.device);
         void choose(new File([item.bytes], item.name));
       })
-      .catch((error) =>
-        setStatus(`Could not read the patched firmware: ${error instanceof Error ? error.message : String(error)}`),
-      );
+      .catch((error) => setStatus(`Could not read the patched firmware: ${errorText(error)}`));
   });
   const exportDiagnostics = async () => {
     try {
@@ -374,6 +373,7 @@ function Panel(props: { runtime?: EmulatorRuntime }) {
               OS {accepted(device()).join(' or ')}, stock or patched with digikit. Download stock firmware from
               Elektron's support site.
             </span>
+            {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- Solid spells htmlFor `for` (solid/no-react-specific-props forbids htmlFor); #emu-file is the input */}
             <label class="btn primary" for="emu-file">
               Choose file
             </label>

@@ -3,13 +3,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DkSession, hasCap, readSettingsRecord, type DkTransport } from '@digi/dk-session';
 import { CAP, CMD, SERVICE_CMD, STATUS } from '@digi/dk-session/gen_proto';
-import { profileOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import { latestFirmware, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 
 const dev = runtimeDeviceIds[0]!;
 const fixture = {
   dev,
   state: 'runtime',
-  os: profileOf(dev).firmware.at(-1)!.version,
+  os: latestFirmware(dev).version,
   flashMs: 0,
   goneMs: 0,
   sent: 0,
@@ -107,7 +107,7 @@ describe.each([
     const { dk, sent } = await runtime(modules);
     const info = await dk.info();
     const names = Object.keys(CAP) as Cap[];
-    expect(Object.keys(COMMANDS).sort()).toEqual([...names].sort());
+    expect(Object.keys(COMMANDS).toSorted()).toEqual([...names].toSorted());
     expect(hasCap(info, 'LOG')).toBe(modules.includes('digikit/debug'));
     for (const name of names) {
       for (const cmd of COMMANDS[name]) {

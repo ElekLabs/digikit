@@ -3,6 +3,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { Button, ErrorLine, Select, SettingRow, SettingsMessage } from '@digi/module-ui/ui';
 import type { Host } from '@digi/workbench-core/host/host.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the row offers; `wb pgo train` validates the choice. */
 const TARGETS = [
@@ -34,7 +35,7 @@ export default function PgoTrainingSetting(props: { host: Pick<Host, 'pgo'> }) {
           : { ok: false, text: `Training the ${chosen} PGO profile failed (exit ${status}).` },
       );
     } catch (error) {
-      setResult({ ok: false, text: error instanceof Error ? error.message : String(error) });
+      setResult({ ok: false, text: errorText(error) });
     } finally {
       setRunning(false);
     }

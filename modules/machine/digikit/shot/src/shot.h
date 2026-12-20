@@ -2,14 +2,20 @@
 #ifndef SHOT_H
 #define SHOT_H
 #include <dk/core/module.h>
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/platform/param.h>
 #include <dk/sample/pool.h>
 #include <dk/sample/view.h>
-#include <dk/page/widgets.h>
+#include <dk/ui/widgets/slot.h>
+#include <dk/ui/widgets/tune.h>
+#include <dk/ui/widgets/zoom.h>
 #include <dk/platform/ui.h>
 #include "shot_params.h"
 #include "sample_view.h"
+
+/* The fraction dot of the controls page's tune cell (pages.c), a lit pixel from the top left of the tune knob box (17 x 17, DK_PARAM_KNOB_W/H): the one place the page draws it
+   and the tests read it. */
+enum { SHOT_TUNE_DOT_X = 1, SHOT_TUNE_DOT_Y = 15 };
 
 extern sample_view shot_samples; /* the pool view of both pages (module.c) */
 

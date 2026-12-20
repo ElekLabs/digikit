@@ -41,11 +41,13 @@ members = [
     "packages/dkupload",
     "packages/dkmidi",
     "packages/dkbulk",
+    "packages/dkstories",
     "packages/dksample",
     # the digikit runtime's SDK (no_std): its tests run on the host
     "runtime/core/sdk",
     "runtime/core/abi",
     "runtime/core/fit",
+    "runtime/core/menu-list",
     "runtime/core/link",
     "runtime/core/lifecycle",
     "runtime/core/tables",
@@ -54,6 +56,8 @@ members = [
     "runtime/core/test-support",
     # the key capture of core/input (no_std, host-tested); its object crate is runtime/platform/input/src/rs
     "runtime/platform/input/keys",
+    # the pool of module views of core/ui (no_std, host-tested through runtime/platform/ui/host); its object crate is runtime/platform/ui/src/rs
+    "runtime/platform/ui/views",
     # every service is a folder: the crates of services/ and of the test services, and the rules crate that names them (generated)
     "services/*",
     "tests/fixtures/services/*",

@@ -4,6 +4,7 @@ import { parse as parseToml } from 'smol-toml';
 import { repoRoot, type Device } from './firmware-inputs.ts';
 import type { Clock } from './emulated-clock.ts';
 import { readWord, type ReadMemory } from './guest-memory.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The boot window (docs/TESTING.md "The boot window"): a device whose firmware ends its boot with a ConfirmWindow (a title and "PRESS Y/N TO CLOSE") has it on top of the view stack.
@@ -26,6 +27,10 @@ export interface ViewStackFacts {
   listPrevOff: number;
   /** The offset of the View pointer in a list node. */
   nodeViewOff: number;
+  /** The named views of `[ui.views]`: name to class (the vtable word a view stores at +0, the `classId` of a VIEW_CHANGED). A device with a machine list also has `machine_list`, the class of `[ui.machine_list]`. */
+  views: Readonly<Record<string, number>>;
+  /** The address of the current project's slot, a signed byte (-1: none). */
+  currentSlotByte?: number;
 }
 
 export interface BootWindowFacts extends ViewStackFacts {
@@ -85,7 +90,7 @@ export function viewStackFactsOf(
   where = 'device file',
 ): ViewStackFacts | undefined {
   const ui = file.ui;
-  if (!ui || ui.brain_ptr === undefined) return undefined;
+  if (ui?.brain_ptr === undefined) return undefined;
   const u = `${where} [ui]`;
   return {
     brainPtr: num(ui, 'brain_ptr', u),
@@ -94,7 +99,23 @@ export function viewStackFactsOf(
     listNextOff: num(ui, 'list_next_off', u),
     listPrevOff: num(ui, 'list_prev_off', u),
     nodeViewOff: num(ui, 'node_view_off', u),
+    views: viewClassesOf(ui, u),
+    ...(ui.current_slot_byte === undefined ? {} : { currentSlotByte: num(ui, 'current_slot_byte', u) }),
   };
+}
+
+/** The `[ui.views]` table, and the machine list's class by reference to `[ui.machine_list]` (one value, not a copy). */
+function viewClassesOf(ui: Record<string, unknown>, where: string): Record<string, number> {
+  const views: Record<string, number> = {};
+  const table = (ui.views ?? {}) as Record<string, unknown>;
+  for (const name of Object.keys(table)) views[name] = num(table, name, `${where}.views`);
+  const list = ui.machine_list as Record<string, unknown> | undefined;
+  if (list) {
+    if (views.machine_list !== undefined)
+      throw new Error(`${where}: machine_list is in [ui.views] and [ui.machine_list]`);
+    views.machine_list = num(list, 'vptr', `${where}.machine_list`);
+  }
+  return views;
 }
 
 /** The facts from the parsed device file; undefined when it has no `[ui.boot_window]` table (the device has no boot window). */
@@ -150,6 +171,17 @@ export function viewStackFacts(device: Device): ViewStackFacts | undefined {
   return facts;
 }
 
+/** The class of the view `name` of `device` (`[ui.views]`). A name the device file does not give throws: no key is sent on a guess. */
+export function viewClassOf(device: Device, name: string): number {
+  const facts = viewStackFacts(device);
+  const classId = facts?.views[name];
+  if (classId === undefined)
+    throw new Error(
+      `${device} has no view "${name}" in [ui.views] of its device file (${Object.keys(facts?.views ?? {}).join(', ') || 'none'})`,
+    );
+  return classId;
+}
+
 /** The boot window facts of `device`, read from its `devices/*.toml`; undefined: the device has no boot window. */
 export function bootWindowFacts(device: Device): BootWindowFacts | undefined {
   if (factsCache.has(device)) return factsCache.get(device);
@@ -203,7 +235,7 @@ export async function readTopView(read: ReadMemory, facts: BootWindowFacts): Pro
       titleBytes: await read(title, Math.max(facts.title.length + 1, 40)),
     });
   } catch (error) {
-    return { kind: 'unknown', why: error instanceof Error ? error.message : String(error) };
+    return { kind: 'unknown', why: errorText(error) };
   }
 }
 
@@ -249,15 +281,43 @@ function menuField(struct: string, field: string): number {
   return f.off;
 }
 
-/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
-export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+/** The stock menu on top of the view stack (such as SETTINGS): its item count and selected row (`Menu +0x10`). Throws on an empty stack. */
+export async function readTopMenu(
+  read: ReadMemory,
+  facts: ViewStackFacts,
+): Promise<{ items: number; selected: number }> {
   const [top] = await readViewStack(read, facts);
   if (!top) throw new Error('the view stack is empty');
   const word = readWord(read);
   const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
   const begin = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_begin'));
   const end = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_end'));
-  return (end - begin) / MENU_ITEM_BYTES;
+  return {
+    items: (end - begin) / MENU_ITEM_BYTES,
+    selected: await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected')),
+  };
+}
+
+/** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
+export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  return (await readTopMenu(read, facts)).items;
+}
+
+/** The row under the cursor of the top view's stock menu (`selected` of the Menu object: the row index in the item vector). The top view must be a stock menu; throws on an empty stack. */
+export async function readTopMenuSelected(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  const [top] = await readViewStack(read, facts);
+  if (!top) throw new Error('the view stack is empty');
+  const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
+  return readWord(read)(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected'));
+}
+
+/** The row under the cursor of the side panel of the top view (the `right` list of a MenuWithPopoutSideBarsView menu; layout from ports/fw/menu.toml). The top view must be such a menu; throws on an empty stack. */
+export async function readTopMenuPanelSelected(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
+  const [top] = await readViewStack(read, facts);
+  if (!top) throw new Error('the view stack is empty');
+  const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
+  const right = menuField('cf.menu.struct.MenuWithPopoutSideBarsView', 'right');
+  return readWord(read)(menu + right + menuField('cf.menu.struct.CompactVerticalMenuView', 'selected'));
 }
 
 /** Is the bottom view of the firmware's view stack the MainScreenView (the main screen is reached; overlays may sit above it)? undefined when a read fails: read again. */

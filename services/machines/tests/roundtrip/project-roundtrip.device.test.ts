@@ -1,10 +1,11 @@
 import path from 'node:path';
+import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { expect, test } from 'vitest';
 import { pollUntil, type Device } from '@digi/test-support';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { pickSine, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -47,7 +48,6 @@ const DT2_MACHINES = [
   { track: 2, machine: 'test/sine:sine', hint: 8 },
 ];
 const DT2_TYPES = ['test/dyn-dn2:dyn_pluck', 'test/sine:sine'];
-const SAVE = 'emulated time for the firmware to write or read the project slot (no event, view change or flag shows its end)';
 const LOCK_TURN = 11;
 const SOUND_LOCK_TURN = 2; // sine has one parameter (level)
 const SCENARIOS: Scenario[] = [
@@ -113,21 +113,9 @@ async function buildProject(
   await rt.ui.tap('RECORD', { until: { drained: true } });
 }
 
-async function saveProject(rt: Rt, device: Device) {
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
-  await rt.ui.tap('YES', { until: viewChange('slot list or name editor') }); // slot 001
-  // The save runs for a few seconds after YES with no view change, log event or memory flag to wait on (the firmware writes the slot sector by sector from its own task): a fixed emulated time.
-  if (device === 'dn2') await rt.ui.tap('YES', { until: { ms: 3500, why: SAVE } }); // the name, save
-  else await rt.ui.wait({ ms: 3500, why: SAVE });
-}
-
-async function loadProject(rt: Rt) {
-  const { session } = rt;
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
-  await rt.ui.tap('YES', { until: { ms: 6000, why: SAVE } }); // the load of the project: no event either
-  await session.expectNoFault('project loaded');
-}
+// the save and the load are the shared project flows (no project service here: the write and the read end on a fixed emulated time, as no event, view change or flag shows it)
+const saveProject = (rt: Rt) => savePanelProject(rt).then(() => undefined);
+const loadProject = (rt: Rt) => loadPanelProject(rt).then(() => undefined);
 
 for (const sc of SCENARIOS) {
   describeOn(sc.device, `${sc.device.toUpperCase()} ${FIRMWARE[sc.device]} ${sc.name}`, () => {
@@ -191,14 +179,14 @@ for (const sc of SCENARIOS) {
         if (step === 0) {
           machines = sc.machines.map((m) => ({ ...m, type: known[m.machine]! }));
           types = sc.types.map((t) => known[t]!);
-          await saveProject(rt, device);
+          await saveProject(rt);
           const baseOverlay = await exportOverlay('base');
           baseSlots = slotSectors(baseOverlay);
           for (const s of baseSlots.keys()) touched.add(s);
           baseCardAfter = cardAfter(card, baseOverlay, path.join(kit.artifacts, `${sc.name}-base.after`));
           await buildProject(rt, device, machines);
         } else await loadProject(rt);
-        await saveProject(rt, device);
+        await saveProject(rt);
         const overlay = await exportOverlay('save');
         const slots = slotSectors(overlay);
         for (const s of slots.keys()) touched.add(s);

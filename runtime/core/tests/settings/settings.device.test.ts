@@ -155,7 +155,7 @@ for (const device of DEVICES) {
       const ci2 = await cardInfo(session, kit.plan);
       expect([ci.stateName, ci2.stateName, ci2.claims]).toEqual(['ours', 'ours', 0]);
       expect(w, 'copy A only: no header pair was claimed').toEqual([s.setA]);
-      const after = await kit.after('blank', session.cardPath!);
+      const after = await kit.after('blank', session.cardPath);
       expect(decodeSettings(sectorOf(after, s.setA))?.entries[0]?.[0], 'the key in copy A on the card').toBe(ROUTE);
     });
   });

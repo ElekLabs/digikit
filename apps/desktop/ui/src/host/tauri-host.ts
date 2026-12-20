@@ -137,10 +137,12 @@ export function createTauriHost(): Host {
       resetSlot: () => read(invoke('workspace_reset_slot')),
       createUnsavedHardware: (device, port) => read(invoke('workspace_create_unsaved_hardware', { device, port })),
       addEmulator: async (root, firmware, runtime, dsp) => {
-        const added = (await invoke('workspace_add_emulator', { root, firmware, runtime, dsp })) as {
-          device: string;
-          emulator: unknown;
-        };
+        const added = await invoke<{ device: string; emulator: unknown }>('workspace_add_emulator', {
+          root,
+          firmware,
+          runtime,
+          dsp,
+        });
         return { device: added.device, emulator: readWorkspaceEmulator(added.emulator) };
       },
       replaceCard: async (root, firmware, runtime, dsp, kind, input) =>

@@ -5,7 +5,8 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import type { EmuRpcCall } from '@digi/dk-session';
 import { supervisor } from '@digi/control-client';
-import { button, type Device } from '../index.ts';
+import { button } from '../keys.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { Session, type RuntimeBaseline } from './session.ts';
 import { aggregate } from '../rig/aggregate-error.ts';
 import { fileTemp } from '../rig/file-temp.ts';
@@ -354,7 +355,7 @@ export function runtimeRig(
     const tag = `case-${++cases}`;
     if (watch && prepared) await watch.endCase(runtime.session, prepared.plan);
     await resolved.evidence.caseEnd?.(runtime, tag);
-    if (host.coverage) await host.coverage!.endCase(runtime.session);
+    if (host.coverage) await host.coverage.endCase(runtime.session);
   };
   const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
     if (!current) throw new Error(`${scope}: the rig is not prepared`);
@@ -461,7 +462,7 @@ export function runtimeRig(
       try {
         const dk = emulatorDk(session);
         cancelPending = () => dk.cancelPending();
-        return withWaitApi({ session, dk, close: () => rig.close() });
+        return withWaitApi({ session, dk, close: () => rig.close() }, undefined, { observer: true });
       } catch (err) {
         session.keepDiagnostics();
         await rig.close().catch(() => undefined);

@@ -1,8 +1,23 @@
 #include "shot.h"
+#include <dk_glyphs.h>
+#include <dk/ui/layout/inset.h>
+#include <dk/ui/layout/knob_grid.h>
+#include <dk/ui/layout/split.h>
 
 /* UI-only state. The existing START/END words continue through native editing;
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
+enum {
+    LABEL_ROW =
+        47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
+    PLOT_GAP = 1,
+    ZOOM_ROWS = 9,
+    PLOT_ROWS = LABEL_ROW - ZOOM_ROWS - PLOT_GAP, /* the plot's rows (6 above it free) */
+    ZOOM_CENTRE_X =
+        67, /* the zoom readout is an odd box centred on this column of the canvas (the stock rounding of the centred pair) */
+    ZOOM_W = 49,
+    ZOOM_X = ZOOM_CENTRE_X - ZOOM_W / 2
+};
 #define ZOOM_STEPS_MAX 128    /* 16 doublings */
 static int32_t page_zoom[16]; /* per track step index z: ratio 2^(z/8), one detent = one step */
 static uint32_t last_start[16], last_end[16]; /* words seen at the last draw */
@@ -31,9 +46,7 @@ static void text_centered(const dk_canvas *canvas, int centre2, int y, const cha
     canvas->text(canvas, left, y, s);
 }
 
-/* Canvas row between the value row (the 6-row text box at y 41 covers rows 41..46) and the label row (y 47 covers rows 47..52). */
-#define MARK_ROW 47
-
+/* The underline sits on the label row, just under the value row (the 6-row text box at y 41 covers rows 41..46). */
 static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned value, int underline)
 {
     char text[12];
@@ -47,7 +60,7 @@ static void page_number(const dk_canvas *canvas, int centre2, int y, unsigned va
     if (underline) {
         int w = text_width(at);
         int left = (centre2 - (w ? w - 1 : 0)) / 2;
-        canvas->fill_rect(canvas, left, MARK_ROW, left + w - 1, MARK_ROW, 1);
+        canvas->fill_rect(canvas, left, LABEL_ROW, left + w - 1, LABEL_ROW, 1);
     }
 }
 
@@ -74,12 +87,49 @@ static void region_values(const dk_canvas *c, const dk_page_state *f, int end_ac
     page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
 }
 
-static unsigned sample_visual(int ready, int status)
+static dk_slot_state sample_visual(int ready, int status)
 {
-    return ready == 0                   ? DK_WIDGET_SAMPLE_READY
-           : status == DK_SAMPLE_UNUSED ? DK_WIDGET_SAMPLE_EMPTY
-           : status < 0                 ? DK_WIDGET_SAMPLE_MISSING
-                                        : DK_WIDGET_SAMPLE_LOADING;
+    return ready == 0                   ? DK_SLOT_READY
+           : status == DK_SAMPLE_UNUSED ? DK_SLOT_EMPTY
+           : status < 0                 ? DK_SLOT_MISSING
+                                        : DK_SLOT_LOADING;
+}
+
+/* The overlay canvas holds the stock knob grid (finding 203 section 7): cell k is a box of `dk_layout_knob_grid`, the first one column left of the canvas. The glyphs this page
+   replaces sit in their stock sprite places inside those boxes (measured, in columns and rows from the cell's box), and the rows they clear are the sprite rows of a cell. */
+enum {
+    GRID_LEFT = -1, /* the grid's first column, from the canvas's left */
+    CELL_PLAY =
+        1, /* the cells whose stock glyphs are replaced: the first (A), PLAY (B) and SLOT (D) */
+    CELL_SLOT = 3,
+    TUNE_X = DK_PARAM_KNOB_X, /* the tune knob: the stock knob box of its cell */
+    TUNE_CLEAR_X =
+        1, /* the columns each replaced glyph clears, from its cell's box (cell widths less the columns kept) */
+    TUNE_CLEAR_W = DK_PARAM_CELL_W - 2,
+    PLAY_X = 4, /* the loop mark's left column and centre row in its cell (measured) */
+    PLAY_Y = 7,
+    PLAY_CLEAR_X = -1,
+    PLAY_CLEAR_W = DK_PARAM_CELL_W - 1,
+    SLOT_X = -1, /* the slot sprite, one column left of its cell's box */
+    SLOT_CLEAR_X = -1,
+    SLOT_CLEAR_W = DK_PARAM_CELL_W - 2,
+    CLEAR_ROWS =
+        DK_PARAM_TEXT_Y + 1 /* the rows a replaced glyph clears: down to the label's first row */
+};
+
+/* The box of `cell`'s sprite rows at columns x..x+w-1 of the cell's box, made from the grid that holds the cell: a column left of the cell (x = -1) lies in the grid, where the
+   cell's own box would cut it. */
+static dk_sub_canvas cell_area(const dk_canvas *grid, const dk_sub_canvas *cell, int x, int w,
+                               int h)
+{
+    return dk_canvas_sub(grid, cell->x + x, cell->y, w, h);
+}
+
+/* Clears the sprite rows of `cell` at columns x..x+w-1 of the cell's box. */
+static void clear_cell(const dk_canvas *grid, const dk_sub_canvas *cell, int x, int w)
+{
+    dk_sub_canvas area = cell_area(grid, cell, x, w, CLEAR_ROWS);
+    area.canvas.fill_rect(&area.canvas, 0, 0, w - 1, CLEAR_ROWS - 1, 0);
 }
 
 void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
@@ -90,51 +140,34 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
+    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
+    dk_sub_canvas grid = dk_layout_inset(c, GRID_LEFT, 0, 0, 0);
+    dk_sub_canvas cell[CELL_SLOT + 1];
+    dk_layout_knob_grid(&grid.canvas, 0, CELL_SLOT + 1, cell);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
        encoders and the separate physical LEV fader stay untouched. */
-    c->fill_rect(c, 0, 0, 22, 19, 0);
-    /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
-    dk_page_tune(c, 0, 0,
-                 ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH]);
-    c->fill_rect(c, 24, 0, 47, 19, 0);
-    dk_sample_view_play_glyph(c, 29, 7, unit(f->word_values[SHOT_P_PLAY]));
-    c->fill_rect(c, 76, 0, 98, 19, 0);
-    int status = ready == 0 ? DK_SAMPLE_READY : sample_view_status(&shot_samples, slot);
-    dk_page_sample(c, 76, 0, slot, sample_visual(ready, status));
-}
-
-/* "x" + ratio: one decimal below 10 (x1.4), none from 10 (x512), xMAX above 9999. 5 characters at most. */
-static void zoom_number(const dk_canvas *c, int centre2, int y, unsigned ratio)
-{
-    char text[6];
-    unsigned tenths = (ratio * 10u + 128u) / 256u;
-    text[0] = 'x';
-    if (tenths < 100) {
-        text[1] = (char)('0' + tenths / 10);
-        text[2] = '.';
-        text[3] = (char)('0' + tenths % 10);
-        text[4] = 0;
-    } else {
-        unsigned value = (ratio + 128u) / 256u;
-        if (value > 9999) {
-            text[1] = 'M';
-            text[2] = 'A';
-            text[3] = 'X';
-            text[4] = 0;
-        } else {
-            char *at = text + sizeof(text) - 1;
-            *at = 0;
-            do {
-                *--at = (char)('0' + value % 10);
-                value /= 10;
-            } while (value);
-            char *out = text + 1;
-            while (*at)
-                *out++ = *at++;
-            *out = 0;
-        }
+    clear_cell(&grid.canvas, &cell[0], TUNE_CLEAR_X, TUNE_CLEAR_W);
+    {
+        dk_sub_canvas tune_box =
+            dk_canvas_sub(&cell[0].canvas, TUNE_X, 0, DK_PARAM_KNOB_W, DK_PARAM_KNOB_H);
+        /* the service reports the step of the word (eighths of a semitone for each unit): the module has no device check */
+        int eighths = ((int)unit(f->word_values[SHOT_P_PITCH]) - 64) * f->word_steps[SHOT_P_PITCH];
+        dk_tune_draw(&tune_box.canvas, DK_PLACE_CENTER, &dk_glyph_widget_tune, eighths);
+        /* a pitch between whole semitones is marked by a dot in the bottom-left corner of the knob box, outside its ring (digikit's own: the stock tune knob draws none) */
+        if (eighths % 8)
+            tune_box.canvas.fill_rect(&tune_box.canvas, SHOT_TUNE_DOT_X, SHOT_TUNE_DOT_Y,
+                                      SHOT_TUNE_DOT_X, SHOT_TUNE_DOT_Y, 1);
     }
-    text_centered(c, centre2, y, text);
+    clear_cell(&grid.canvas, &cell[CELL_PLAY], PLAY_CLEAR_X, PLAY_CLEAR_W);
+    dk_sample_view_play_glyph(&cell[CELL_PLAY].canvas, PLAY_X, PLAY_Y,
+                              unit(f->word_values[SHOT_P_PLAY]));
+    clear_cell(&grid.canvas, &cell[CELL_SLOT], SLOT_CLEAR_X, SLOT_CLEAR_W);
+    {
+        dk_sub_canvas slot_box =
+            cell_area(&grid.canvas, &cell[CELL_SLOT], SLOT_X, DK_SLOT_WIDTH, DK_SLOT_HEIGHT);
+        dk_slot_draw(&slot_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_slot, slot,
+                     sample_visual(ready, status), 0);
+    }
 }
 
 /* Q8 ratio of zoom step z: 2^(z/8). */
@@ -230,8 +263,14 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     dk_sample_view_draw_detail(c, plot, frames, first, span, peaks, bins, window, count, prev,
                                pfirst, pspan, pcols, start_frame, end_frame, 2048);
     region_values(c, f, focus_end[f->track]);
-    c->text(c, 58, 47, "ZOOM");
-    zoom_number(c, 135, 41, ratio);
+    {
+        /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
+        const int32_t sizes[2] = {PLOT_ROWS, ZOOM_ROWS};
+        dk_sub_canvas part[2];
+        dk_layout_rows_sized(c, 2, PLOT_GAP, sizes, part);
+        dk_sub_canvas zoom_box = dk_canvas_sub(&part[1].canvas, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
+        dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
+    }
 }
 
 void shot_range_input(const dk_input_event *event, const dk_page_state *state)

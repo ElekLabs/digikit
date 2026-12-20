@@ -1,6 +1,6 @@
 # digikit service shape: services, device facets and components
 
-Status: parked (Em, 2026-12-16) until an independent review ([questions](../plans/service-shape-migration.md#11-independent-review)); it is a proposal, so do not reshape a service to it yet. Nothing here is built unless marked **[today]**.
+Status: replaced by [the extensible architecture plan](../plans/extensible-architecture.md) (Em, 2026-12-17), whose Phase 0 deletes this file once the rules worth keeping have moved. Do not reshape a service to it. Nothing here is built unless marked **[today]**.
 
 How this relates. This document is the normative reference for what every service looks like: its crate and file layout, its device facets and port seams (the rules for one path on every device), its framework pieces, the pattern catalogue, the other component kinds, and how each is enforced. [domain-model.md](domain-model.md) stays the why: the problems, the layers, the parts of a service, the order of moves (Part C), the test strategy and the decisions. It cites the sections here for what a service looks like; this document cites its Part C moves (M1, M2, L2, S2 and so on). It absorbs and replaces the former `device-facets.md`, whose rules, enforcement rules and decisions now live in section 2. Section 10 lists the changes this document asked of domain-model.md; they are applied there.
 
@@ -256,7 +256,7 @@ What it leaves open: `PassCounters::pass` returns 0 when the port lacks the valu
 - "The device cannot do this" is a capability in device data (`[capabilities]`), not an absent function. `devdata.rs` `validate` cross-checks capabilities with tables already (`dsp = "peer"` needs `[container] cf2`).
 - The facet returns a typed `Unsupported` for it: `Err(Unsupported::Feature(Cap))` in Rust, one documented SDK status at the C boundary (R4). Never a neutral value, never an `Option` that means nothing.
 - A module that needs a capability is checked per (module, device) at build. One checker takes the module's declared needs (capabilities and imports) and each device's profile and port, and refuses the pair with a message naming both. It generalises `needs_device`, `needed_when`, a service's `[targets]`, and "a module id in a patch set that the library lacks is an error". A `[[fx]]` content module on st fails only at load today; under this rule the packer refuses it.
-- If an unsupported path is reached at run time anyway (an old module on a new image), it logs an error-level event naming the facet and capability (a `sdk/decl/log.toml` record) and shows a visible indication. It never succeeds silently.
+- If an unsupported path is reached at run time anyway (an old module on a new image), it logs an error-level event naming the facet and capability (a `sdk/proto/dk/log` kind) and shows a visible indication. It never succeeds silently.
 - **`call_if_bound` goes.** An anchor a facet or seam needs is required for that device's build: a port that lacks it fails `patchkit gen` or the service bind, naming anchor and device. Optional anchors stay only for features that are themselves optional and declared in the module, as `cf.lfo.hook.wave_name3` is (`services/lfo/dks/src/lib.rs:13-24`).
 - Unknown device ids: the profile lookup returns a `Result` and the caller fails at start.
 
@@ -722,8 +722,8 @@ What exists [today]:
 - One entry: `const dk_module_def dk_module` with `init`, `fini`, `tick`, `menu`, all optional (`sdk/include/dk/core/module.h:47-56`).
 - Three ways to declare content:
   - **Builder calls** in `init`: `dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param` (`sdk/templates/machine/src/module.c:9-11`). A refused call returns a placeholder and the first error is kept (`services/rows/src/builder.rs:51,59-78`).
-  - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/gen/records.h:35-38`).
-  - **Const tables** read from the header: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
+  - **Typed records**: `dk_lfo_shape_add(ctx, bytes, len)`, a generated inline over `dk_record_add` (`sdk/include/dk/shared/records.h:35-38`).
+  - **Const tables** read through the module's exports: `dk_module_actions[]`, `dk_module_key_bindings[]` (`modules/tool/digikit/track-solo/src/c/track_solo.c:28-43`).
 - One callback shape: `void (*)(void *arg, uint32_t index)` (`runtime/core/abi/src/core_api.rs:19`), fired by the core only.
 - Imports carry a context (`context="init"`) and a `since` version (`sdk/decl/imports/sequencer.toml`).
 - Templates per kind: `sdk/templates/{machine,fx,lfo-shape,tool}`.
@@ -893,7 +893,7 @@ module unload              core -> Provider::detach -> Shape::retire for each sl
 **(b) What modules see (interface A).**
 
 - In `module.toml`: `type = "lfo-shape"` and `[[record]] kind = "lfo_shape"`.
-- In C: `dk_lfo_shape_add(ctx, bytes, len)` and `DK_RECORD_SERVICE_LFO_SHAPE`, `DK_RECORD_KIND_LFO_SHAPE`, `DK_RECORD_LEN_LFO_SHAPE` (`sdk/include/dk/gen/records.h:12-14,35-38`).
+- In C: `dk_lfo_shape_add(ctx, bytes, len)` and `DK_RECORD_SERVICE_LFO_SHAPE`, `DK_RECORD_KIND_LFO_SHAPE`, `DK_RECORD_LEN_LFO_SHAPE` (`sdk/include/dk/shared/records.h:12-14,35-38`).
 - No handle, no callback, no provided import: there is no `sdk/decl/imports/lfo.toml`.
 
 **(c) What other services may see (the service surface, decision 8).** `services/lfo/dks/surface.toml`: `service = "lfo"`, `version = "0.9.0"`, one record, no function. Nothing imports it. It grows only when a real consumer needs a function.

@@ -38,6 +38,7 @@ import type { Staged } from './staged';
 import type { SessionView } from './view';
 import type { WorkingCopy } from './working-copy';
 import type { Writer } from './writer';
+import { errorText } from '@digi/error-text';
 
 /** The id of a new workspace: one plain folder name (the host names the working folder by it). */
 const newWorkspaceId = () => `ws-${crypto.randomUUID()}`;
@@ -91,7 +92,7 @@ export function createEffects(deps: EffectsDeps) {
   const { host, document, workspaces, emulator, device, writer, view, workingCopy } = deps;
 
   const logFailure = (text: string, e: unknown) => {
-    deps.logJob({ group: 'library', level: 'error', text, detail: e instanceof Error ? e.message : String(e) });
+    deps.logJob({ group: 'library', level: 'error', text, detail: errorText(e) });
     markReported(e);
   };
 

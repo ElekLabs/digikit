@@ -60,9 +60,13 @@ function addr(tools: Tools, args: string[]): string {
   return r.stdout;
 }
 
-/** What the recorder had to read: patchkit's own list for the ship map. A snapshot that lacks one of them would decode a wrong table, so it is an error. */
+/** What the recorder had to read: patchkit's own list for the ship map and this snapshot (`--format expected`: a core-only boot has no system package, so its statics are not in the list). A snapshot that lacks one of them would decode a wrong table, so it is an error. */
 function checkSnapshot(tools: Tools, shipMap: string, snapshot: Record<string, string>): void {
-  const reads = JSON.parse(addr(tools, ['--map', shipMap, '--format', 'reads'])) as { symbol: string; len: number }[];
+  const flags = Object.entries(snapshot).flatMap(([symbol, hex]) => ['--snapshot', `${symbol}=${hex}`]);
+  const reads = JSON.parse(addr(tools, ['--map', shipMap, ...flags, '--format', 'expected'])) as {
+    symbol: string;
+    len: number;
+  }[];
   for (const r of reads)
     if ((snapshot[r.symbol]?.length ?? -1) !== r.len * 2)
       throw new Error(
@@ -107,7 +111,7 @@ export function functionsOf(shipMap: string, moduleMaps: Map<string, string>): M
           .filter(isFunction)
           .map((e) => e.name),
       ),
-    ].sort();
+    ].toSorted();
   found.set(RUNTIME_MODULE, names(shipMap));
   for (const [id, file] of moduleMaps) if (fs.existsSync(file)) found.set(id, names(file));
   return found;
@@ -169,8 +173,8 @@ export function resolveCase({ file, raw }: RawFile, tools: Tools): Resolution {
       device: raw.device,
       file: raw.file,
       test: raw.test,
-      hit: new Map([...hit].map(([m, names]) => [m, names.sort()])),
-      insns: new Map([...offsets].map(([m, set]) => [m, [...set].sort((a, b) => a - b)])),
+      hit: new Map([...hit].map(([m, names]) => [m, names.toSorted()])),
+      insns: new Map([...offsets].map(([m, set]) => [m, [...set].toSorted((a, b) => a - b)])),
       cold: raw.start_used === 'cold',
       startUsed: raw.start_used,
       lostGenerations,

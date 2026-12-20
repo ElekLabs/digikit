@@ -25,7 +25,7 @@ export function readProfiles(dirs: string[], tools: Tools): Profiles {
     ships.set(rf.raw.image.syx_sha256.slice(0, 8), path.join(path.dirname(rf.file), rf.raw.image.ship_map));
     const into = totals.get(c.device) ?? totals.set(c.device, new Map()).get(c.device)!;
     for (const [module, names] of functionsOf(path.join(path.dirname(rf.file), rf.raw.image.ship_map), moduleMaps))
-      into.set(module, [...new Set([...(into.get(module) ?? []), ...names])].sort());
+      into.set(module, [...new Set([...(into.get(module) ?? []), ...names])].toSorted());
   }
   return { cases, totals, ships };
 }

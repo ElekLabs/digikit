@@ -3,8 +3,8 @@ use super::*;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::RecordSink;
 use dkrt_sdk::records::{
-    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM,
-    LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM,
+    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE, KIND_PARAM_V2,
+    LEN_ACTION, LEN_MACHINE, LEN_NATIVE_PAGE, LEN_NATIVE_PAGE_V2, LEN_PAGE, LEN_PARAM_V2,
     SERVICE_ACTION, SERVICE_MACHINE, SERVICE_NATIVE_PAGE, SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE,
     SERVICE_PARAM,
 };
@@ -15,7 +15,7 @@ use dkrt_svc_rows::builder::len_of;
 
 /// The (min, max) knob units a row template allows (`typed.rs glyph_info`); None for an unknown row template.
 pub(super) fn row_range(g: u32) -> Option<(i32, i32)> {
-    if g == 0 || g == 1 || g == 2 {
+    if g == 0 || g == 1 || g == 2 || g == ROW_SLOT {
         Some((0, 127))
     } else if g == 3 {
         Some((0, 1))
@@ -61,7 +61,18 @@ impl Plan {
 
 /// The role value of `dk_machine_param_set_role` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
 const ROLE_TUNE: u32 = 1;
-const ROW_TUNE: u32 = 4;
+/// The sample slot row template (`ROW_SLOT`) stores in the stock row of `ROW_ENCODER` and differs only in the feel of its turn.
+pub use dkrt_sdk::rows::ROW_SLOT;
+use dkrt_sdk::rows::{ROW_ENCODER, ROW_TUNE};
+
+/// The role (`DK_ROW_*`) whose feel the turn of parameter `q` follows: its row template, `DK_ROW_TUNE` for a parameter lowered onto the stock tune slot.
+pub fn feel_role(q: &CParam, p: &Profile) -> u32 {
+    if on_tune_slot(q, p) {
+        ROW_TUNE
+    } else {
+        q.row
+    }
+}
 
 /// Is parameter `q` lowered onto the device's tune slot? A tune-role parameter is when the machine page has a stock TUNE knob (the device data's `tune_slot`, seen as a stock tune
 /// row in `tune_code`); on any other device it is an ordinary knob. Key on the profile, never on the device.
@@ -132,7 +143,7 @@ pub fn lower(
                     return Err(E_FORMAT); // a canvas page binds params, it adds none
                 }
                 if word >= p.nslots as usize || word >= KNOBS {
-                    return Err(E_FORMAT); // more params than the device has knob positions
+                    return Err(E_PARAM_FULL); // more words than the device has knob positions (`param_slots` of its device file)
                 }
                 plan.file[i] = plan.nfile as u8;
                 plan.of_file[plan.nfile] = i as u8;
@@ -158,7 +169,7 @@ pub fn lower(
         let q = &b.params[i];
         // a parameter on the tune slot is the stock TUNE row: its range and template are the row's
         let tune = on_tune_slot(q, p);
-        let row = if tune { ROW_TUNE } else { q.row };
+        let row = feel_role(q, p);
         let (gmin, gmax) = match row_range(row) {
             Some(r) => r,
             None => return Err(E_FORMAT),
@@ -171,8 +182,9 @@ pub fn lower(
         } else {
             (q.min, q.max)
         };
-        let tpl = p.tpl[row as usize];
-        o.head(SERVICE_PARAM, KIND_PARAM, LEN_PARAM as usize);
+        // the stock row it copies for storage: a slot stores like an encoder
+        let tpl = p.tpl[if row == ROW_SLOT { ROW_ENCODER } else { row } as usize];
+        o.head(SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2 as usize);
         o.p32(k as u32);
         o.p32(tpl);
         o.p32(p.slot_base + plan.pos[i] as u32);
@@ -181,6 +193,7 @@ pub fn lower(
         o.p32(q.def.clamp(qmin, qmax) as u32);
         o.text(&q.name, 32);
         o.text(&q.short, 16);
+        o.p32(row);
         k += 1;
     }
     // MACHINE, then the knob page of each (page devices)

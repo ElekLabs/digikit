@@ -3,6 +3,7 @@
 import { parse as parseToml } from 'smol-toml';
 import type { MidiMap } from '@digi/devices';
 import type { ExpectedEffectRoute } from './effects.ts';
+import { errorText } from '@digi/error-text';
 
 export const STEPS_SCHEMA = 'dk.steps/1';
 
@@ -95,9 +96,9 @@ function argsOf(file: string, v: unknown): Args {
 export function parseStepFile(text: string, file: string): StepFile {
   let doc: Record<string, unknown>;
   try {
-    doc = parseToml(text) as Record<string, unknown>;
+    doc = parseToml(text);
   } catch (e) {
-    throw new Error(`${file}: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`${file}: ${errorText(e)}`, { cause: e });
   }
   if (doc.schema !== STEPS_SCHEMA) throw new Error(`${file}: schema must be "${STEPS_SCHEMA}"`);
   for (const k of Object.keys(doc))
@@ -146,7 +147,8 @@ export function parseInlineSteps(text: string): StepDef[] {
           : { action: 'turn', encoder: arg.slice(0, at), by: Number(arg.slice(at + 1)) };
       if (!Number.isInteger(step.by)) throw new Error(`key script: cannot read ${token0} (turn:ENC:BY)`);
     } else if (kind === 'shot' && arg) step = { action: 'shot', name: arg };
-    else throw new Error(`key script: cannot read ${token0} (tap:KEY wait:MS turn:ENC:BY shot:NAME)`);
+    else if (kind === 'menu' && arg === 'last') step = { action: 'menu-last' };
+    else throw new Error(`key script: cannot read ${token0} (tap:KEY wait:MS turn:ENC:BY shot:NAME menu:last)`);
     if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`key script: bad repeat in ${token0}`);
     for (let i = 0; i < repeat; i++) out.push({ ...step });
   }
@@ -281,7 +283,8 @@ function resolveOne(s: Record<string, unknown> & { action: string }, ctx: Resolv
       let nrpn: readonly unknown[] | undefined;
       if (s.param !== undefined) nrpn = paramOf(s, ctx, where).nrpn;
       else if (Array.isArray(s.nrpn)) nrpn = s.nrpn;
-      if (!nrpn) throw new Error(`${where}: ${s.param ?? 'the step'} has no NRPN on this device`);
+      if (!nrpn)
+        throw new Error(`${where}: ${typeof s.param === 'string' ? s.param : 'the step'} has no NRPN on this device`);
       const value14 =
         s.value14 !== undefined
           ? int(s.value14, 'value14', 0, 16383, where)

@@ -13,6 +13,7 @@ export default function SavedSpanSummary(props: { spans?: SpanSummary; label?: s
       </p>
       <Show when={props.spans} fallback={<p class="span-breakdown-status">This capture has no recorded spans.</p>}>
         {(spans) => (
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table scrolls in this region: keyboard users scroll it only if it takes focus
           <div class="span-breakdown-scroll" role="region" aria-label="Saved spans" tabIndex={0}>
             <table class="span-breakdown-table">
               <thead>

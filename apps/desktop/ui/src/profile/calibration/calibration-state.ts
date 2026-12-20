@@ -14,14 +14,13 @@ import {
   tableRows,
   type CalibrationDoc,
   type CaptureSet,
-  type CalProfileDoc,
   type Side,
 } from '@digi/workbench-core/profile/calibration-view.ts';
 import { selectCalCases } from '@digi/workbench-core/calibration/calprofile.ts';
 import type { Capture } from '@digi/workbench-core/calibration/runner.ts';
 import type { Calibrator } from './calibration-backend';
+import { errorText } from '@digi/error-text';
 
-const asText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const other = (s: Side): Side => (s === 'emu' ? 'dev' : 'emu');
 
 export interface CalibrationStateDeps {
@@ -41,7 +40,7 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
     try {
       return { list: calibrator.profiles(), error: '' };
     } catch (e) {
-      return { list: [], error: asText(e) };
+      return { list: [], error: errorText(e) };
     }
   });
   const [chosen, chooseProfile] = createSignal('');
@@ -70,8 +69,8 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
   const rows = createMemo(() =>
     tableRows(
       {
-        emu: sets().emu?.captures as CalProfileDoc[] | undefined,
-        dev: sets().dev?.captures as CalProfileDoc[] | undefined,
+        emu: sets().emu?.captures,
+        dev: sets().dev?.captures,
       },
       fit(),
     ),
@@ -181,7 +180,7 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
       else if (out.stopped) setNotes((n) => [...n, `stopped, ${out.captures.length} captures kept`]);
       else if (out.captures.length === 0) setError('nothing was captured: every case was skipped');
     } catch (e) {
-      setError(asText(e));
+      setError(errorText(e));
     } finally {
       setRun(false);
       setStopping(false);
@@ -201,7 +200,7 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
     try {
       return readCaptureSet(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() }))));
     } catch (e) {
-      setError(asText(e));
+      setError(errorText(e));
       return undefined;
     }
   };
@@ -212,7 +211,7 @@ export function createCalibrationState(deps: CalibrationStateDeps) {
       setError('');
     } catch (e) {
       setFit(undefined);
-      setError(asText(e));
+      setError(errorText(e));
     }
   };
   const load = async (list: FileList | null | undefined) => {

@@ -1,6 +1,6 @@
 # sdkdocs
 
-Documentation of the SDK's public C headers (`sdk/include/dk/**/*.h`, hand-written and generated under `dk/gen`), built from their comments. It
+Documentation of the SDK's public C headers (`sdk/include/dk/**/*.h`, hand-written, and generated under `dk/shared` and `dk/<surface>/gen`), built from their comments. It
 parses with `web-tree-sitter` and the `tree-sitter-c` grammar (WASM: no clang, doxygen or compiler needed, so it runs in CI) and reads Doxygen
 blocks with `comment-parser`.
 
@@ -17,8 +17,8 @@ Output in `dist/sdk-docs/`:
 - `llms.txt`: the pages with a one-line summary each, as llmstxt.org describes. `llms-full.txt`: every page's body in one file, with names left plain
   (no links, no breadcrumb), because relative links cannot resolve inside one file.
 
-Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `gen`; `dk` for the headers directly
-in it); `tier` (the folder under the area, when there is one: `gen/imports` is area `gen`, tier `imports`); `order` (a folder index: the folder's place in path order; a
+Front matter on every page places it in the site's menu: `title`; `area` (the first folder under `dk/`: `platform`, `core`, `shared`; `dk` for the headers directly
+in it); `tier` (the folder under the area, when there is one: `ui/gen` is area `ui`, tier `gen`); `order` (a folder index: the folder's place in path order; a
 header: its place in its folder; the root page: 0); `kind` (`header`, `index` for a folder index, `overview` for the root page). The root page has no area. `llms.txt` and `llms-full.txt` carry none.
 
 Pages are built as mdast trees and written with `remark-stringify`, so escaping is the library's. An anchor is the heading's slug from `github-slugger`
@@ -29,7 +29,13 @@ Cross-links: a known SDK name links to its page and anchor with a relative path 
 backticked name), in parameter, member and return text, and in `@see` (shown as a "See also" list). A signature sits in a code block, which cannot hold
 links, so the SDK types it mentions are linked on a `Types:` line under it. A symbol never links to itself, `@code` blocks and unknown names stay as written.
 
-The run checks every generated relative link with `remark-validate-links` through `unified-engine` (which makes it check headings in other files) and exits
+Screenshots: a component header (`dk/ui/<tier>/<component>.h`) shows its stories (`packages/dkstories`) from the story manifest (`dist/stories/manifest.json`, the
+`@digi/dkstories:manifest` target; the `docs` target depends on it): the contract story's golden under the title, then a "Gallery" of the component's other stories, showcase first, each
+with its caption. A Doxygen `@image html <story-name> "caption"` in a header comment places that story's image after the comment's text instead (the story then leaves the gallery; a name
+the manifest does not have fails the run). Images are the goldens scaled 4x with nearest-neighbour sampling (`@napi-rs/canvas`) into `assets/<story>.png`; the devices' goldens are compared byte for byte, and
+when they differ the page shows one image per device side by side (`assets/<story>-<device>.png`; the first device of devices/*.toml is the default). `llms-full.txt` has the captions as text, no images.
+
+The run checks every generated relative link with `remark-validate-links` (images included) through `unified-engine` (which makes it check headings in other files) and exits
 non-zero on a broken one; it prints the page, cross-link and broken-link counts.
 
 ## What it reads

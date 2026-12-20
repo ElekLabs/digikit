@@ -46,9 +46,8 @@ test('the options of dk:dev: a target and its flags, or one preset', () => {
   for (const bad of [
     [],
     ['a', 'b'],
-    ['--menu', '--ui-demo'],
+    ['--menu', '--module', 'x'],
     ['--menu', 'x'],
-    ['--menu', '--keys', 'tap:A'],
     ['x', '--no-panel'],
     ['x', '--stop', '--watch'],
     ['--menu', '--device', 'dn2,dt2'],
@@ -81,10 +80,16 @@ test('a module preview: an alias or the exact id, a runtime kind, its dependenci
     assert.equal(id, 'example/preview');
     assert.deepEqual(preset.request, { target: 'emulator', store: ['example/preview*'], trace: false });
   }
-  for (const kind of ['framework', 'raw'])
+  for (const kind of ['framework', 'lfo-shape'])
     assert.throws(
-      () => modulePreset('preview', 'dn2', sets, manifests(m('example/preview', kind))),
-      /runtime machine, fx or service/,
+      () =>
+        modulePreset(
+          'preview',
+          'dn2',
+          sets,
+          manifests(m('core/base', 'framework'), m('example/preview', kind, ['core/base'])),
+        ),
+      /machine, fx, service or tool/,
     );
   const missing = manifests(
     m('core/base', 'framework'),
@@ -108,6 +113,11 @@ test("a machine preview opens its source row, with the device's stock rows; any 
     ).length,
     5,
   );
+  for (const kind of ['tool', 'raw'])
+    assert.match(
+      modulePreset('preview', 'dn2', sets, lib(kind)).preset.keys,
+      /menu:last,tap:YES,wait:600,shot:module$/,
+    );
   assert.match(
     modulePreset('preview', 'dn2', sets, lib('fx')).preset.keys,
     /tap:DOWN\*3,tap:YES,wait:600,shot:module$/,
@@ -130,7 +140,7 @@ function deps(): {
   const quit: string[] = [];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-cli-'));
   const lib = manifests(m('core/base', 'framework'), m('example/voice', 'machine', ['core/base']));
-  const emu = fakeEmu({ dsp: 'sharc' });
+  const emu = fakeEmu({ dsp: 'link' });
   const io = {
     manifest: (id: string) => lib.get(id)!,
     patchSets: () => sets,
@@ -174,11 +184,11 @@ test('a call prints the report, as text or as JSON per device', async () => {
   const t = deps();
   const shots = path.join(os.tmpdir(), 'digi-cli-shots');
   assert.equal(await main(['example/voice', '--device', 'dn2', '--out', shots, '--keys', 'wait:5'], t.d), 0);
-  assert.match(t.out[0]!, /^dn2: DSP sharc \(auto\); boot \(no kept daemon\)/);
+  assert.match(t.out[0]!, /^dn2: DSP link; boot \(no kept daemon\)/);
   const j = deps();
   assert.equal(await main(['example/voice', '--json', '--keys', 'wait:5', '--out', shots], j.d), 0);
   const report = JSON.parse(j.out[0]!);
-  assert.deepEqual([report.device, report.path, report.dsp, report.steps[0].step], ['dn2', 'boot', 'sharc', 'wait:5']);
+  assert.deepEqual([report.device, report.path, report.dsp, report.steps[0].step], ['dn2', 'boot', 'link', 'wait:5']);
 });
 
 test('--stop ends the kept daemons of the target and names those it stopped', async () => {

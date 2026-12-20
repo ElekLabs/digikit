@@ -50,7 +50,7 @@ export function filesUnder(dir) {
     }
   };
   if (existsSync(dir)) walk(dir);
-  return out.sort(byParts);
+  return out.toSorted(byParts);
 }
 
 function safeIsFile(p) {

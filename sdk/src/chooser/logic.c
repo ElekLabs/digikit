@@ -1,4 +1,6 @@
 #include <dk/chooser/logic.h>
+#include <dk/core/path.h>
+#include <dk/core/status.h>
 #include <dk/core/text.h>
 #include <dk/sample/pool.h>
 
@@ -43,6 +45,58 @@ int dk_chooser_row_insert(dk_chooser_row *rows, uint8_t *idx, int *n, int cap,
         idx[j] = idx[j - 1];
     idx[j] = (uint8_t)slot;
     return 1;
+}
+
+int dk_chooser_split(const char *path, char *dir, uint32_t dir_cap, char *leaf, uint32_t leaf_cap)
+{
+    const char *l = dk_path_leaf(path);
+    uint32_t n = dk_text_len(path), ln = dk_text_len(l), dn = n - ln, i;
+    if (!n)
+        return 0;
+    if (dn)
+        dn--; /* the '/' between */
+    if (dn + 1 > dir_cap)
+        return 0;
+    for (i = 0; i < dn; i++)
+        dir[i] = path[i];
+    dir[dn] = 0;
+    if (ln + 1 > leaf_cap)
+        ln = 0;
+    for (i = 0; i < ln; i++)
+        leaf[i] = l[i];
+    leaf[ln] = 0;
+    return 1;
+}
+
+int dk_chooser_row_find(const dk_chooser_row *rows, const uint8_t *idx, int n, const char *name)
+{
+    int at, i;
+    if (!name[0])
+        return -1;
+    for (at = 0; at < n; at++) {
+        const dk_chooser_row *r = &rows[idx[at]];
+        if (r->dir)
+            continue;
+        for (i = 0; r->name[i] == name[i]; i++)
+            if (!name[i])
+                return at;
+    }
+    return -1;
+}
+
+int dk_chooser_dir_gone(int code)
+{
+    return code == DK_E_NOT_FOUND;
+}
+
+int dk_sample_pool_selectable(int status)
+{
+    return status == DK_SAMPLE_QUEUED || status == DK_SAMPLE_LOADING || status == DK_SAMPLE_READY;
+}
+
+int dk_sample_pool_replaceable(int status)
+{
+    return status != DK_SAMPLE_UNUSED;
 }
 
 typedef struct err_text {

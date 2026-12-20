@@ -15,6 +15,7 @@ import type { StaleUpdate } from '@digi/workbench-core/transfer/stale-update.ts'
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { targetKindOf } from '../../workspace/workspace-decisions';
 import type { TargetRun } from './target';
+import { errorText } from '@digi/error-text';
 
 /** The card against the library, for one device: what the app's transfer backend gives (`transfer/stale-update.ts`). */
 export interface CardModules {
@@ -64,7 +65,7 @@ export function createStaleModules(deps: {
           group: 'library',
           level: 'warn',
           text: "The card's stale modules could not be checked",
-          detail: e instanceof Error ? e.message : String(e),
+          detail: errorText(e),
         });
     }
   }
@@ -88,7 +89,7 @@ export function createStaleModules(deps: {
                 group: 'library',
                 level: 'warn',
                 text: "The modules' load codes could not be read",
-                detail: e instanceof Error ? e.message : String(e),
+                detail: errorText(e),
               });
           },
         );

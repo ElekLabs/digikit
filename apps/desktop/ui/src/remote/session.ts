@@ -4,6 +4,7 @@ import { DkError, type DkSession, type RemoteState } from '@digi/dk-session';
 import { writing } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { isNoRuntime } from '@digi/workbench-core/modules/backend.ts';
 import { failureLine } from '@digi/workbench-core/transfer/wait-core.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The message under the faceplate for the state of digikit/remote (or for the error that asking for it gave). `listed` tells whether MODULES lists
@@ -19,7 +20,7 @@ export function remoteNotice(state: RemoteState | undefined, error?: unknown, li
     }
     return error.message;
   }
-  if (error) return String(error);
+  if (error) return errorText(error);
   if (!state) return 'Reading the state of digikit/remote…';
   if (!state.enabled)
     return 'digikit/remote is off. Select it in SETTINGS > DIGIKIT > MODULES, then restart the device.';
@@ -43,7 +44,7 @@ export const stateProbeKey = (
 ): string =>
   `${target}\n${(loaded ?? [])
     .map((m) => `${m.name}@${m.version ?? 0}:${m.cf_base ?? 0}`)
-    .sort()
+    .toSorted()
     .join(',')}`;
 
 /**

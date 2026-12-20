@@ -1,0 +1,68 @@
+# DIGIKIT menu on the device: build plan
+
+Status: 2026-12-19. Step 1 is PR #1286 (open), step 2 is PR #1294 (open), step 3 is in progress (lane `menu-browser`). Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign"; Em's answers are recorded below.
+
+Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, stock firmware lists). It calls `dkrt_scan` / `dkrt_fit` and shows `NAME KIND SIZE`. Until step 1, kind is inferred from pool claims (`kind_text`). The approved screens are the `menu_proposed` stories (`sdk/stories/scenarios/menu_proposed.c`). The stock wrapper is retired only after an A/B (LOOK = pixels and geometry, BEHAVIOUR = key-script traces).
+
+## 1. Goal and out of scope
+
+Goal: MODULES becomes our own list: stock preset-browser layout (tall selected block with scrolling name, status word at the left and kind tag at the right; compact rows with check, name and short tag), a LEFT panel (SORT, FILTER, later SEARCH), a multi-select FILTER check list, a filter bar at the foot, INFO as label/value rows, and APPLY n CHANGES? kept.
+
+Out of scope: tags ([module-tags](module-tags.md), later), icons, services as rows, SEARCH, ABOUT/HEALTH/MEMORY restyle (stay stock text pages), stock dialogs (stay stock until their own A/B), Syntakt.
+
+## 2. Decisions (Em)
+
+- **Kind source (2026-12-17).** A header IDENTITY entry (type, category, author, version) written by `patchkit pack` from `module.toml`; kind, category and author are read from it, not inferred. The menu shows and filters by category (one table: category to tag and words); type stays internal for runtime and loader. Proposal, not a decision: old files fall back to inference for one release.
+- **Category dictionary (option a).** The category table lives in `sdk/decl` and is generated for Rust, C and TS.
+- **Services are dependencies, not rows (2026-12-17).** A service is never listed and SERVICE leaves the filter. A module whose hard service need is unmet is hidden from the MODULES list, from the scan's `SCAN_NEED_UNMET` flag and only when the services listing is complete (#1286); there is no NEEDS SERVICE status word. A service present on the card counts as available. Open follow-up: an "unknown" service status needs an ABI change.
+- **Sort keys:** NAME, KIND, LOADED (no SIZE).
+- **Layout (2026-12-17):** the stock preset-browser layout, no bank or slot. Selected block: big name (scrolls, a digikit choice; stock hard-cuts), status word at the top left (LOADED, LOAD, UNLOAD pending, NEEDS UPDATE, TOO BIG), short right-aligned text kind tag (SYN, FX, TOOL, LFO; icons are out of scope). Compact rows: check, name (cut; only the selected block scrolls), short tag. Size is not in the list; it is on INFO.
+- **Filter:** multi-select check list, active filter shown by the bar at the foot; hidden pending rows stay pending and count in APPLY n CHANGES? (the bar shows `+n HIDDEN`).
+- **Loading:** check list with APPLY n CHANGES? kept; the RIGHT panel keeps LOAD/UNLOAD for one immediate action.
+- **Capacity:** measured through the existing fit rule (`runtime/core/fit`: `fits_now` / `take` over CAPACITY pools, the set checked with the other ticked modules): one owner, no duplicate.
+- **Scan cap: 128** (replaces the old cap of 32).
+- **List model location (option b, 2026-12-19):** the list model links inside the system package with a small hand-written header; the screen moves to Rust once components are package imports.
+- **NEEDS UPDATE** status: later, from the stale-module check.
+
+## 3. Owners
+
+| Owner | State | Verbs | Home |
+| --- | --- | --- | --- |
+| Module catalogue | One entry per module: id, kind, category, author, version, size, needs, compat, loaded, unmet-service flag, fit verdict | refresh, entry(i), fits(i) | runtime (extend `dkrt_scan` / `dkrt_fit`; Rust) |
+| Selection set | ticked rows, pending changes, saved selection | toggle, count_changes, apply, drop | menu app (`g_sel_of`, `changes` today); keep, isolate |
+| Module list model | filter mask, sort key, visible index map, cursor | set_filter, set_sort, rebuild, hidden_pending_count, visible(i) | system package (option b), pure functions over the catalogue |
+| Browser view | scroll state, drawn via `dk_browser_list`, `dk_selection_block`, `dk_scroll_text` | draw, advance(ms) | menu app on `dk_ui_view_open` |
+| Panels | left/right panel state, filter check list | open, navigate, choose | SDK `side_panel`, `check_list`; menu supplies items |
+| Key router | the section 15 table of the design-system plan | route(event) | view pool (Rust, shortcuts session); menu supplies `input` |
+
+The list model is plain code with effects passed in, so host tests run it over a fake catalogue.
+
+## 4. Steps
+
+1. **Catalogue gets kind, category, author, unmet flag, fit text** (#1286: module IDENTITY, scan, CardListing; runtime stays 0.19.0). Unit: scan entries over fixture headers; integration: a packed module round trip. Old menu reads it. Device: `menu` and `fits-*` stay green.
+2. **List model and selection set** (#1294): filter, sort, hidden-pending count, empty-result decision, apply over fakes; unit tests in the `dkui-host` suite. The old stock list renders from the model (behaviour-preserving, with the cap lift). Device: `menu`, `apply-live`.
+3. **Browser view** on our components, next to the stock list: rows, tall block, status words, scrolling name, check marks (built in lane `menu-browser`; the model `Browser` is linked into the system package, keys and the level encoder go through dkcontrols' `ListCursor`). The BROWSER row of the MODULES side panel, shown only on a card with the debug module, is a debug switch and not a setting; it goes away in step 5, when ours replaces the stock list after the A/B. Host: the stories become goldens for real menu data. Integration: the view opens, draws and closes without leaking. Device: new `menu-browser` test on dn2.
+4. **LEFT panel, FILTER check list, filter bar, empty message** in the same view. Device: one `menu-filter` test (dn2): filter FX, see the bar, check a hidden row, press NO, confirm says N changes.
+5. **INFO rows, A/B, switch over, delete the wrapper path.** INFO as label/value rows with fit text. Run the A/B (section 5); delete the stock MODULES list code if both match or each break is written down. Device: `menu`, `fits-*`, `apply-live` re-pinned (frame hashes in `runtime/apps/digikit-menu/tests/menu.toml` change), dt2 and dn2.
+6. **Key routing hookup** (section 6), when the view pool lands.
+
+Device runs are batched once at the end of steps 3 to 5, with an estimate to Em first; steps 1 and 2 need only the existing menu device checks.
+
+## 5. A/B and wrapper retirement
+
+Same content and the same key script on the emulator, stock MODULES list against ours, both shown in `ui-demo`. LOOK: pixel diff plus geometry (row y, text x, panel edges); the expected differences are deliberate (tall block, filter bar, scrolling names). BEHAVIOUR: action and selection traces for YES toggle, RIGHT panel, NO with pending, refusals. The stock confirm and popup wrappers stay (dialogs retire last; our dialog components follow the dialog rule in the design-system plan).
+
+## 6. Key routing
+
+Per the section 15 table the menu is a full list page: every turn used or not; arrows, YES, NO, level push, LEFT/RIGHT for panels consumed; transport, TRK+TRIG, FUNC, TEMPO pass; plain TRIG unused is stopped. Steps 1 to 5 work without the new rules, since the page already receives `dk_input_event`. The turn rule, unused-TRIG stop and release-pairing on close depend on the shortcuts session's Rust view pool. The interactive side-panel overlay is not a view type yet, so the panel draws inside the page.
+
+## 7. Notes for the chooser screen (#1298)
+
+#1298 changed `sdk/include/dk/chooser/chooser.h` (optional `selectable`, `start`; new `dk_chooser_browse`), `chooser/logic.h` (pure helpers), `sdk/src/chooser` and `sdk/src/sample/picker.c`. Keep these behaviours when the `dk_ui_menu` replacement takes over this screen: YES on a filled pool slot selects it; RIGHT gives REPLACE/CLEAR/INFO; the browser opens at the slot's file; the cursor is set after a late listing (`settle()` in `chooser.c`); the host fake clamps like the real menu. Only digikit/shot uses the picker.
+
+## 8. Risks and open items
+
+- Riskiest is step 3: the first full screen drawn by our components inside a firmware-managed view. Unknowns: view lifetime, redraw triggers, the scroll timer (no tick beyond `dk_poll`).
+- The catalogue grows in the resident runtime (limited memory in `core`; the scan table will hold 128 entries (#1286, in flight; `DKRT_SCAN_MAX` is 32 on main)).
+- Order inside a kind: by name (Em, 2026-12-19).
+- Open: an "unknown" service status needs an ABI change.

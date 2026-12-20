@@ -11,6 +11,7 @@ mod firmware;
 #[rustfmt::skip]
 mod gen_limits;
 mod hooks;
+mod identity;
 mod inferred_needs;
 mod keys;
 mod labels;
@@ -21,7 +22,6 @@ pub mod peer_voice;
 mod record_tail;
 mod records;
 mod resources;
-mod shortcuts_table;
 pub mod table;
 #[cfg(test)]
 mod table_fixtures;
@@ -36,7 +36,8 @@ pub use firmware::*;
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
 pub use hooks::*;
-pub use inferred_needs::{arena_block, needs_of, Needs};
+pub use identity::{category_of, type_of, Identity, AUTHOR_BYTES, IDENTITY_BYTES};
+pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, Needs};
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
 pub use name_hash::{name_hash, name_hash_bytes};
@@ -45,10 +46,6 @@ pub use package_header::PackageHeader;
 pub use record_tail::{imports_ui, record_block_bytes, record_tail, RecordTail, UI_IMPORT};
 pub use records::{KindDecl, Payload, MAX_PAYLOADS, PAYLOAD_BYTES};
 pub use resources::{aggregate, limit_kind, limit_src, scale_src, Resource, RESOURCE_BYTES};
-pub use shortcuts_table::{
-    action_kind, ActionItem, KeyBindingItem, ShortcutsTable, ACTION_BYTES, ACTION_LABEL_BYTES,
-    KEY_BINDING_BYTES,
-};
 pub use table::{table_size, tag, HeaderError, Table, H_KEYS_OFF, H_KEYS_SIZE};
 pub use table_write::{keys_size, set_payload_offsets, write_keys, write_table};
 pub use tail_recipe::*;

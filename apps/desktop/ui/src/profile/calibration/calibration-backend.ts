@@ -106,7 +106,7 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
       );
     },
     async fit(emu, dev) {
-      return (await deps.prof()).calibrateFit(fitRequest(emu, dev)) as CalibrationDoc;
+      return (await deps.prof()).calibrateFit(fitRequest(emu, dev));
     },
   };
 }

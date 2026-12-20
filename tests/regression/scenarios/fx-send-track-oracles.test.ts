@@ -21,7 +21,7 @@ function sf(name: string, metric: string): number {
 function ordered(names: string[], key: string, metric: (name: string) => number) {
   const got = names
     .map((name) => ({ name, value: raw(rendered, name, key), metric: metric(name) }))
-    .sort((a, b) => a.value - b.value);
+    .toSorted((a, b) => a.value - b.value);
   expect(new Set(got.map((r) => r.value)).size, JSON.stringify(got)).toBe(got.length);
   expect(
     got.every((r) => Number.isFinite(r.metric)),
@@ -354,7 +354,7 @@ const feedback = ['sf-del-fb-d50', 'sf-del-ref', 'sf-del-fb-u20', 'sf-del-fb-u50
 oracle('test_delay_feedback_orders_the_repeats', feedback, () => {
   const got = ordered(feedback, 'fx[35]', (name) => sf(name, 'db_per_repeat'));
   const steps = got.map((r) => r.metric);
-  expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  expect(steps).toEqual([...steps].toSorted((a, b) => a - b));
   expect(steps[0]).toBeLessThan(-6);
   expect(steps.at(-1)).toBeGreaterThan(0);
   expect(row('sf-del-fb-u50').analysis.basic.peak).toBeLessThanOrEqual(1);

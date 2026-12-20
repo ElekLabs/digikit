@@ -21,6 +21,7 @@ import { CAP, LOG_KIND, LOG_LEVELS } from '@digi/dk-session/gen_proto';
 import type { LogInput, Origin } from '@digi/workbench-core/log/log-entry.ts';
 import type { LogNames } from '@digi/dk-session/log-names';
 import { hasLogcfg } from './log-level-core.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the follower needs of a protocol session (a `DkSession` with `followSession`, or a fake). */
 export interface FollowSession {
@@ -83,7 +84,10 @@ export interface FollowOptions {
 export const FROZEN_MS = 5000;
 export const POLL_MS = 1000;
 /** Is the window on screen? A hidden window (minimized, on another desktop) asks nothing of the device. */
-export const windowShown = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+export const windowShown = (): boolean => {
+  if (typeof document === 'undefined') return true;
+  return document.visibilityState !== 'hidden';
+};
 /**
  * Is there a runtime log to ask the emulator for? Not while its firmware boots: the guest answers LOG only once its main screen is up
  * (the status's `main_ui_reached`, the FW_READY of the runtime events), so a cold boot (a minute under load) would read as a frozen device.
@@ -319,7 +323,7 @@ export class LogFollower {
       why = names.unavailable();
     } catch (e) {
       if (isCancelled(e)) throw e;
-      why = `the load table could not be read (${e instanceof Error ? e.message : String(e)})`;
+      why = `the load table could not be read (${errorText(e)})`;
     }
     if (why && why !== this.lastNamesNote) this.say(`${this.o.origin}: names unavailable: ${why}`);
     this.lastNamesNote = why ?? '';
@@ -339,7 +343,7 @@ export class LogFollower {
     this.modulesDue = false;
     const list = await this.aux(() => s.modules());
     if (list) for (const m of list) this.names.set(m.index + 1, m.name);
-    const names = [...this.names].sort(([a], [b]) => a - b).map(([, name]) => name);
+    const names = [...this.names].toSorted(([a], [b]) => a - b).map(([, name]) => name);
     if (names.join('\n') === this.listed) return;
     this.listed = names.join('\n');
     this.namesDue = true; // the modules sit at other addresses now

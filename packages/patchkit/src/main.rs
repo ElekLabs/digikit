@@ -101,10 +101,12 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          export packs the folder without build/ deterministically (default out/patch/<id>-<version>.dkmod; a module with workbench/index.tsx also
                                          packs its page bundle, dist/module-pages/<id>/index.js or --page); import checks every sha256 and refuses author core, type framework and a known
                                          id without --replace (default target: the first PATCHKIT_MODULES folder); read prints the package as JSON
-  workbench-ts MODDIR [--write|--check]  the TypeScript settings file MODDIR/workbench/gen/settings.ts from MODDIR/workbench.toml, and from
-                                         MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js and .d.ts and <name>.methods there
-                                         (needs node): printed, written (--write; refuses a removed or reordered method), or checked
-                                         (--check: exit 1 and the paths when missing or different). A module with neither has nothing to do.
+  workbench-ts MODDIR [--write|--check]  the files MODDIR/workbench/gen/ holds: settings.ts and workbench_descriptor.h from MODDIR/workbench.toml,
+                                         generators.ts and the C of the generators (<name>_params.h, <name>_generator.c, generators_table.c) from
+                                         MODDIR/generators/*/generator.toml, and from MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js
+                                         and .d.ts and <name>.methods (needs node): their paths printed, written (--write; refuses a removed or
+                                         reordered method), or checked (--check: exit 1 and the paths when missing or different). A module with
+                                         none of them has nothing to do.
                                          --tree DIR: every module under DIR only.
   objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]
                                          do two objects hold the same code up to names, order and addresses? (proof for moves of Rust items;
@@ -125,7 +127,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   objects publish [--push] [--remote NAME] [OBJECT.dko.json...]
                                          add the core objects of the committed sidecars to the objects store (dry run without --push)
   objects fetch [OBJECT.dko.json...]     make the object files equal to the store's build of their sidecars
-  lines MODULE... --out DIR              the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
+  lines MODULE... [--device D] --out DIR | lines --plan PLAN... --out DIR   the source lines of the module's Rust code (module-relative address ranges; a build with line tables that must match the object on disk): DIR/<id>.lines.json
   dko show FILE.dko.json [--relocs]      arch, toolchain record, sections, symbols and relocations of an object
   dko isa-digest FILE.dko.json           the ISA check record the object's bytes need (toolchain.isa_check)
   dko isa-check FILE...                  ColdFire V4e ISA check of .dko.json (cf), ELF objects and ar archives
@@ -819,6 +821,7 @@ plan.json {}",
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
                 workbench: None,
+                known_manifests: vec![],
             };
             let packed = patchkit::pack::pack_module(&lib, id, &opts)?;
             let service = packed.dkm.role == patchkit::dkm::ROLE_SERVICE;

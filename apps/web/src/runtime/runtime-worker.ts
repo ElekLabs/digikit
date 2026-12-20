@@ -2,6 +2,7 @@
 
 import { hostMetrics, pcmMetrics } from '@digi/workbench-core/runtime/runtime-metrics.ts';
 import { LinkClient } from '@digi/workbench-core/sab-link.ts';
+import { errorText } from '@digi/error-text';
 const metrics = hostMetrics('wasm_abi');
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
@@ -233,10 +234,10 @@ async function handle(data: Message) {
     wasm = await core();
     if (!data.bytes) return reject(data, 'firmware bytes are missing');
     const bytes = new Uint8Array(data.bytes);
-    const pointer = wasm!.digi_alloc(bytes.length) as number;
+    const pointer = wasm.digi_alloc(bytes.length) as number;
     if (pointer === 0 && bytes.length !== 0) return reject(data, 'native allocation failed');
     try {
-      new Uint8Array((wasm!.memory as unknown as WebAssembly.Memory).buffer, pointer, bytes.length).set(bytes);
+      new Uint8Array((wasm.memory as unknown as WebAssembly.Memory).buffer, pointer, bytes.length).set(bytes);
       metrics.reset();
       const snapshot = call('digi_load', pointer, bytes.length);
       metrics.loaded();
@@ -248,7 +249,7 @@ async function handle(data: Message) {
       });
       if (data.id) postMessage({ reply: data.id, value: snapshot });
     } finally {
-      wasm!.digi_dealloc(pointer, bytes.length);
+      wasm.digi_dealloc(pointer, bytes.length);
     }
     return;
   }
@@ -369,7 +370,5 @@ async function handle(data: Message) {
   }
 }
 self.onmessage = ({ data }) => {
-  serial = serial
-    .then(() => handle(data))
-    .catch((error) => reject(data, error instanceof Error ? error.message : String(error)));
+  serial = serial.then(() => handle(data)).catch((error) => reject(data, errorText(error)));
 };

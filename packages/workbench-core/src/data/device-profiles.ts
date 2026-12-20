@@ -9,7 +9,7 @@ const deviceFiles = import.meta.glob('../../../../devices/*.toml', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>;
+});
 
 /** The registry with the Workbench-only facts (project flow, stimulus controllers, panel keys). */
 export const registry = withWorkbenchFacts(deviceRegistry, {
@@ -94,7 +94,7 @@ function profile(id: DeviceId): DeviceProfile {
       ...(f.boot
         ? { main_sha256: f.boot.mainSha256, boot_contract: BOOT_CONTRACT, symbol_profile: SYMBOL_PROFILE }
         : {}),
-    } as FirmwareIdentity;
+    };
   });
   return { name: d.name, short: id, firmware };
 }
@@ -108,6 +108,13 @@ export function profileOf(id: string): DeviceProfile {
   const found = Object.hasOwn(deviceProfiles, id) ? deviceProfiles[id] : undefined;
   if (found === undefined) throw new Error(`no device profile for '${id}'`);
   return found;
+}
+
+/** The newest firmware release the registry lists for a device. */
+export function latestFirmware(id: string): FirmwareIdentity {
+  const newest = profileOf(id).firmware.at(-1);
+  if (newest === undefined) throw new Error(`no firmware listed for '${id}'`);
+  return newest;
 }
 
 /** The DN2 firmware the private ready inputs (dev server, `/__digi-local/`) were captured from; empty when the registry lacks it. */

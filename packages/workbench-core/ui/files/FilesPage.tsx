@@ -26,6 +26,7 @@ import {
   type TreeNode,
 } from '../../src/target-ops/store.ts';
 import { ListRow } from '../transfer/TransferParts.tsx';
+import { errorText } from '@digi/error-text';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
@@ -71,7 +72,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       group: 'target',
       level: 'warn',
       text: `Files: ${what}`,
-      detail: e instanceof Error ? e.message : String(e),
+      detail: errorText(e),
     });
   const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 
@@ -293,7 +294,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = at < 0 ? 0 : Math.min(list.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
-      if (list[next]) select(list[next]!.node.path);
+      if (list[next]) select(list[next].node.path);
     } else if (e.key === 'ArrowRight' && cur?.dir && !open().has(cur.path)) {
       e.preventDefault();
       toggle(cur.path);
@@ -463,7 +464,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
                   <h4>Header</h4>
                   <dl>
                     <Field k="Name" v={h().name} />
-                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : (h().role as string)} />
+                    <Field k="Role" v={typeof h().role === 'number' ? `unknown (${h().role})` : h().role} />
                     <Field k="Version" v={h().version} />
                     <Field k="Needs runtime" v={h().runtime} />
                     <Field k="Trace build" v={h().trace ? 'yes' : 'no'} />
@@ -619,6 +620,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
         <div class="treebox">
           <Show when={snap()} fallback={<p class="empty">{busy() ? 'Reading…' : 'Nothing read yet.'}</p>}>
             <Show when={rows().length} fallback={<p class="empty">The store has no files.</p>}>
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the tree list takes focus and handles its own arrow keys (onKeyDown) */}
               <ul class="rows tree" tabindex="0" aria-label="Card store" onKeyDown={onKey}>
                 <For each={rows()}>
                   {(r) => {

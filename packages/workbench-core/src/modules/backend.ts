@@ -1,9 +1,10 @@
+import { errorText } from '@digi/error-text';
 // Helpers for errors and sizes shared by the Transfer pane and its backend (errors from the native commands and from the TypeScript
 // protocol client). Written without TS-only runtime syntax so node can import it.
 
 /** A readable line for an error from either backend: the status name first, then its meaning. */
 export function errorLine(e: unknown): string {
-  const raw = e instanceof Error ? e.message : String(e);
+  const raw = errorText(e);
   try {
     const j = JSON.parse(raw);
     if (j && typeof j.error === 'string') return j.error;
@@ -18,18 +19,18 @@ const CONTROL_CANCELLED = 10;
 
 /** Whether an error is the user's cancel. */
 export function isCancelled(e: unknown): boolean {
-  const raw = e instanceof Error ? e.message : String(e);
+  const raw = errorText(e);
   return (
     (e as { kind?: string })?.kind === 'cancelled' ||
     (e as { code?: number })?.code === CONTROL_CANCELLED ||
-    /"kind":"cancelled"/.test(raw) ||
+    raw.includes('"kind":"cancelled"') ||
     raw.endsWith(`(code ${CONTROL_CANCELLED})`)
   );
 }
 
 /** Whether an error is "no reply" (the device never answered). */
 export function isTimeout(e: unknown): boolean {
-  const raw = e instanceof Error ? e.message : String(e);
+  const raw = errorText(e);
   return (e as { kind?: string })?.kind === 'timeout' || /"kind":\s*"timeout"/.test(raw);
 }
 

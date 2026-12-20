@@ -77,6 +77,23 @@ fn only_metadata_changes_and_what_names_the_unit_still_counts() {
 }
 
 #[test]
+fn the_debug_info_level_does_not_name_the_unit() {
+    let plain = unit("/x", "h", "1");
+    let mut lines = plain.clone();
+    lines.extend(s(&["-C", "debuginfo=line-tables-only"]));
+    let mut joined = plain.clone();
+    joined.push("-Cdebuginfo=1".into());
+    let want = metadata(&rewrite(&plain, &pkg()));
+    assert_eq!(metadata(&rewrite(&lines, &pkg())), want);
+    assert_eq!(metadata(&rewrite(&joined, &pkg())), want);
+    assert!(
+        rewrite(&lines, &pkg())
+            .iter()
+            .any(|a| a == "debuginfo=line-tables-only")
+    );
+}
+
+#[test]
 fn host_units_and_probes_are_left_alone() {
     let mut host = unit("/x", "h", "1");
     let t = host.iter().position(|a| a == "--target").unwrap();

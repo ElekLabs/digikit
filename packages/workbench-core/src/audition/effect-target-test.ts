@@ -11,7 +11,7 @@ import {
   type ParameterKey,
 } from '@digi/dk-session';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
-import type { CheckTakes } from '../host/target-fixture.ts';
+import type { CheckTakes, TargetRunPublisher } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target.ts';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
@@ -28,9 +28,9 @@ import {
   type TestProjectPlan,
   type TestProjectReport,
 } from './test-project.ts';
-import type { TargetRunPublisher } from '../host/target-fixture.ts';
 import { shapeTargetReport } from './fixture-report.ts';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
+import { errorText } from '@digi/error-text';
 
 /** Where a target test saved its takes and report: always set once the run ends, `error` when saving failed (the folder may still hold part). */
 export interface TargetArtifacts {
@@ -237,7 +237,7 @@ export async function runEffectTargetTest(
                 restoration.observed = current;
               }
             } catch (cause) {
-              restoration.error = cause instanceof Error ? cause.message : String(cause);
+              restoration.error = errorText(cause);
             }
           }
         }
@@ -280,7 +280,7 @@ export async function runEffectTargetTest(
     await projectPanel.close().catch(() => {});
     const { restoration: restored } = project.report;
     if (failure) {
-      const reason = failure instanceof Error ? failure.message : String(failure);
+      const reason = errorText(failure);
       throw restored.outcome === 'fail'
         ? new Error(`${reason} The original project was not restored. ${restored.error}`)
         : failure;
@@ -297,7 +297,7 @@ export async function runEffectTargetTest(
     unbind();
   }
   if (options.publish && identity) {
-    const reason = failure instanceof Error ? failure.message : String(failure);
+    const reason = errorText(failure);
     const report: TargetTestResult & { error?: string } = result ?? {
       ...(measured ?? { schema: 'dk.target-test/1', module: scenario.module, name: scenario.name, steps: [] }),
       outcome: 'fail',
@@ -324,7 +324,7 @@ async function publishRun(
     for (const { name, pcm } of files) await port.publishTake(run, name, pcm);
     await port.publishReport(run, json);
   } catch (cause) {
-    artifacts.error = `Could not save the target test artifacts. ${cause instanceof Error ? cause.message : String(cause)}`;
+    artifacts.error = `Could not save the target test artifacts. ${errorText(cause)}`;
   }
   return artifacts;
 }

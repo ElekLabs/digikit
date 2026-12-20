@@ -39,7 +39,7 @@ export async function packScript(src) {
   try {
     mtime = statSync(file).mtimeMs;
   } catch (e) {
-    throw new Error(`cannot read ${src}: ${e.message}`);
+    throw new Error(`cannot read ${src}: ${e.message}`, { cause: e });
   }
   const mod = await import(`${pathToFileURL(file).href}?v=${mtime}`);
   const { ticks, draw } = mod;
@@ -55,7 +55,7 @@ export async function packScript(src) {
     try {
       await draw(ctx, t);
     } catch (e) {
-      throw new Error(`draw failed at tick ${t}: ${e.message}`);
+      throw new Error(`draw failed at tick ${t}: ${e.message}`, { cause: e });
     }
     ctx.restore();
     frames.push({ bitmap: rgbaToBitmap(ctx.getImageData(0, 0, 128, 64).data), ticks: 1 });
@@ -307,7 +307,7 @@ async function gallery(noOpen) {
           res.end(JSON.stringify(list()));
         } else if (url.startsWith('/example/') && url.endsWith('.dkbs')) {
           const e = examples.get(decodeURIComponent(url.slice(9, -5)));
-          if (!e || !e.bytes.length) {
+          if (!e?.bytes.length) {
             res.statusCode = 404;
             res.end();
           } else {

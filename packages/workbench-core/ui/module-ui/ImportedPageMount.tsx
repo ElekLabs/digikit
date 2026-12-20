@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import type { ModuleChannel } from '@digi/module-ui';
 import type { ImportedPage } from '../../src/module-ui/imported-page-loader.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * The panel of an imported module's page: an element the page's own `mount` renders into. The page carries its own Solid, so it shares no reactive
@@ -14,7 +15,7 @@ export default function ImportedPageMount(props: { page: ImportedPage; channel: 
       // oxlint-disable-next-line solid/reactivity -- the page mounts once with the channel of this panel
       onCleanup(props.page.definition.mount(element, props.channel));
     } catch (e) {
-      setError(`Page ${props.page.definition.id} failed to show. ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Page ${props.page.definition.id} failed to show. ${errorText(e)}`);
     }
   });
   return (

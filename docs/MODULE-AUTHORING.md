@@ -421,7 +421,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
 | `dynamic` | `true` for a machine or an effect. The templates set it. |
 | `ports` | Firmware versions the module names: `["dt2-1.17", "dn2-1.12"]`. |
-| `requires`, `conflicts` | Other module ids. Empty for most content modules. |
+| `requires`, `conflicts` | Other module ids. Empty for most content modules. Each id in `requires` must be a module of the repository: a platform module of the firmware (`category = "core"`, `role = "adapter"`, such as `core/ui`) is written to the file as a platform need that the device checks before it loads the module; any other module only orders the build. An id that is no module is refused when packing, in the native and the browser build alike, naming the module and the id. |
 | `site` | `false` keeps a developer tool off the public site. The desktop workbench still has it. Leave it out for a module meant for users. |
 
 `[targets]` records the test status for each firmware: `untested`, `experimental` or `stable`.
@@ -539,7 +539,7 @@ Setters change the parameter that a call returned:
 | `dk_machine_param_set_latched(prm)` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
 | `dk_machine_param_on_click(prm, fn, arg)` | A click on the knob (press and release, no turn between) calls `fn(arg, track)` in the UI task. `fn` may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
-The row template constants are in `<dk/gen/page_consts.h>`:
+The row template constants are in `<dk/page/gen/page_consts.h>`:
 
 | Row template | Range | Notes |
 | --- | --- | --- |
@@ -549,6 +549,7 @@ The row template constants are in `<dk/gen/page_consts.h>`:
 | `DK_ROW_ONOFF` | 0 .. 1 | on/off switch |
 | `DK_ROW_TUNE` | 4 .. 124 | centre 64, one unit = one semitone |
 | `DK_ROW_PLAY` | 0 .. 3 | REV, REV.L, FWD.L, FWD; the Digitone II has no PLAY row and shows 0 .. 3 |
+| `DK_ROW_SLOT` | 0 .. 127 | a sample slot: looks like `DK_ROW_ENCODER`, turns one slot for about 4 counts with the stock lockout (needs machines 0.13.1) |
 
 Row templates on effect parameters are not supported yet.
 
@@ -583,7 +584,7 @@ An effect is declared in `init` too. This is `modules/fx/digikit/freqshift/src/m
 
 ```c
 #include <dk/core/module.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include "module_ids.h"
 
 static int32_t init(dk_module_ctx *ctx)
@@ -670,9 +671,10 @@ The draw callback is `void draw(void *arg, const dk_canvas *canvas, const dk_pag
 - No flag: the 99 x 53 canvas.
 - LEVEL stays the physical control and needs no binding. `frame->level` gives its value for display.
 
-`<dk/page/widgets.h>` has code-drawn helpers: `dk_page_encoder` (17 x 17), `dk_page_level` (9 x 17), `dk_page_tune` (22 x 17, signed eighths of a
-semitone) and `dk_page_sample` (22 x 17, a sample slot state). Coordinates are top-left canvas pixels. Drawing clips to the canvas. They do not
-clear their background and never edit a parameter. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
+The SDK draws components over the canvas (`<dk/ui/widgets/*.h>`, `<dk/ui/components/*.h>`, `<dk/ui/layout/*.h>` and the measurements in `<dk/ui/metrics/*.h>`, one header each; `<dk/ui/ui.h>` includes them all). They are plain functions with no state of their own: the caller passes the
+canvas as a box and nothing is allocated. Layout makes boxes, components fill the box they are given and take no x or y: split the screen with `dk_layout_strips`, `dk_layout_list_area`, `dk_layout_list_rows`, `dk_layout_grid`, `dk_layout_rows`/`cols` and `dk_layout_inset`, and pass `&box.canvas` to a component. Widgets take a box and a place: `dk_value_glyph_draw(box, DK_PLACE_CENTER, glyph, value, min, max)`. Every component with internal measurements takes a trailing `const dk_<component>_style *` (NULL: the stock style; `dk_<component>_style_stock()` returns it by value to copy and change). The glyph widgets take a glyph of the module's set (`#include <dk_glyphs.h>`, `&dk_glyph_widget_knob`): `dk_value_glyph_draw` (any value glyph), `dk_encoder_draw` (knob, 17 x 17, 0..127), `dk_level_draw` (fader), `dk_tune_draw` (tune ring, signed eighths of a semitone, no number), `dk_slot_draw` (slot icon and number, 22 x 17), `dk_zoom_draw` (zoom icon and "xN"), `dk_choice_icon_draw` (the static icon of the selected option of a list of glyphs) and `dk_indicator_draw` (busy, progress, load, health, LED).
+Drawn components: `dk_title_bar_draw`, `dk_selection_row_draw`, `dk_hint_strip_draw`, `dk_page_dots_draw`, `dk_route_draw`, `dk_value_bar_draw`, `dk_scrollbar_draw`, `dk_param_row_draw`. A box (`dk_canvas_sub`, `<dk/platform/sub_canvas.h>`) is clipped inside its parent. They clear only what their header says
+and never edit a parameter. `mise run stories` shows each component in a showcase and its edge cases. `<dk/sample/view.h>` draws a waveform with its handles (`dk_sample_view_rect_q8`).
 Draw order, clipping and explicit opaque rectangles are the contract. Firmware calls and bitmap layout are internal to the adapter. See
 [native machine pages](design/native-machine-pages.md).
 
@@ -752,7 +754,7 @@ Set `apply = "next-restart"` when the module reads the value at boot. The defaul
 The descriptor uses `[module].name` and the field labels as UTF-8 display text. Each name or label uses 1 to 255 bytes, and the complete
 descriptor fits in 512 bytes.
 
-Include `<dk/gen/imports.h>` and `<workbench_descriptor.h>` in the ColdFire C source. Call
+Include `<dk/shared/imports.h>` and `<workbench_descriptor.h>` in the ColdFire C source. Call
 `dk_workbench_register(ctx, dk_workbench_descriptor, sizeof dk_workbench_descriptor)` during `init` after setup. The import requires
 runtime 0.11.4. The runtime publishes the descriptor once the module is loaded.
 Read the stored bytes with `dk_settings_get` using the declared `id`.
@@ -772,13 +774,21 @@ Typed settings (patchkit generates them; the runtime and Workbench side of versi
 An `integer` also gets `_MIN`, `_MAX`, `_STEP` and `_DEFAULT` and `wb_setting_<id>_get(dk_settings *)`, which returns the default when the value is
 missing or invalid, and `wb_setting_<id>_put(dk_settings *, v)`, which returns `DK_E_SET_VALUE` for an invalid `v`. A `boolean` has the same
 functions with `int`. A `choice` defines `WB_SETTING_<ID>_<LABEL>` constants (label in upper case, other characters as `_`), `_COUNT`, `_DEFAULT` and `uint8_t` accessors.
-Choice labels must turn into distinct, non-empty C names (only letters and digits count; runs of other characters become one `_`); patchkit refuses a label with no letter or digit and two labels or settings that share a C name. Ids must be C identifiers (letters, digits, `-` and `_`, not starting with a digit). The generated header includes `dk/gen/imports.h` and `dk/core/status.h`, so do not include them again for it; it writes no label text into comments.
-`patchkit workbench-ts MODDIR --write` writes `MODDIR/workbench/gen/settings.ts` (the schema and the `Settings` type for the module's page);
-`--check` exits 1 and prints the path when the file is missing or differs.
+Choice labels must turn into distinct, non-empty C names (only letters and digits count; runs of other characters become one `_`); patchkit refuses a label with no letter or digit and two labels or settings that share a C name. Ids must be C identifiers (letters, digits, `-` and `_`, not starting with a digit). The generated header includes `dk/shared/imports.h` and `dk/core/status.h`, so do not include them again for it; it writes no label text into comments.
+`patchkit workbench-ts MODDIR --write` writes `MODDIR/workbench/gen/settings.ts` (the schema and the `Settings` type for the module's page)
+and `MODDIR/workbench/gen/workbench_descriptor.h`, the same header the build generates, so that a host test of the module's C can include it
+(`-I MODDIR/workbench/gen`) over a fake `dk_settings_get` and `dk_settings_put` instead of a hand-written copy; `--check` exits 1 and prints the path
+when a file is missing or differs, or when the folder holds a file patchkit generated (its first line says "Generated by patchkit") and no longer generates, such as the files of a renamed generator; `--write` removes those files and no other (the module's `workbench-ts-check` target).
+
+A module with generators (`generators/<name>/`, today digikit/mantra only: docs/plans/sequencer-change.md 12.9) also gets its `generators.ts` and
+the C that patchkit writes for them (`<name>_params.h`, `<name>_generator.c`, `generators_table.c`) there. The generator convention (the `generate`
+function, `dk_generator_inputs` and the table types of `generators/generator.h`) is mantra's; the discovery and generation are patchkit's and take no
+other module's code, but another module that wants generators writes its own `generator.h` for them.
+The limits of a `generator.toml` have one owner, `packages/patchkit-build/src/build/workbench/generators/limits.rs`: 24 bytes of name and of label (and of a choice), 96 of description, 4 parameters and 16 choices a parameter. patchkit refuses a declaration beyond them, naming the file and the entry, and writes them to `generator_limits.h` for the module's C; a module that sends its declarations through queries checks the sizes of its messages against those macros when it is built.
 
 ### 5.8a Queries
 
-A module can answer read-only queries from its Workbench page (live state, lists, details). Write the schema as one file
+A module can answer queries from its Workbench page (live state, lists, details), and a query may change state (see "A query that changes state" below). Write the schema as one file
 `workbench/<name>.proto` (proto3) with one `service` of methods, `rpc Name(Request) returns (Reply)`. One `.proto` and one `service` per module;
 import `dk/options.proto` for the bounds. A schema may use `uint32`, `int32`, `bool`, enums, `string` and `bytes` with `[(dk.max_len) = N]`,
 nested messages, and `repeated` with `[(dk.max_count) = N]` (scalars packed). Patchkit refuses maps, `oneof`, `optional`, floats, 64-bit
@@ -787,7 +797,7 @@ streaming method.
 
 Patchkit generates the C at build time (the same temporary include directory as `<workbench_descriptor.h>`). Include
 `<workbench_queries.h>`, which holds the structs (`<package>_<Message>`), the enum constants (`<PACKAGE>_<Enum>_<VALUE>`, the enum's nested name joined by `_`), `<package>_<Message>_MAX_SIZE` (lowercase package, e.g. `pm_Project_MAX_SIZE`),
-`DK_WORKBENCH_QUERY_COUNT` and `dk_workbench_queries[]` (`<dk/query.h>`), and write one handler per method. The name is the package, `_`, and the
+`DK_WORKBENCH_QUERY_COUNT` and `dk_workbench_queries[]` (`<dk/runtime/query.h>`), and write one handler per method. The name is the package, `_`, and the
 method name in snake case (`List` in package `pm`: `pm_list`):
 
 ```c
@@ -805,12 +815,29 @@ Budgets, checked when patchkit generates the code: a request is at most 149 byte
 reply structs together at most 1024 bytes (they are on the stack). Patchkit names the method and the sizes when a schema is over; lower a
 `max_len` or `max_count`.
 
+A query that changes state (a method that writes a setting) is written to be safe to repeat, and says so in the schema with protobuf's own option, which patchkit accepts and keeps in the generated TypeScript:
+
+```proto
+rpc SetTrack(SetTrackRequest) returns (SetTrackReply) {
+  option idempotency_level = IDEMPOTENT;
+}
+```
+
+The rules for such a method: the request carries the whole new value (not a step from the old one), so doing it twice gives what doing it once gives; a repeat of a request that already took effect answers as success whatever else
+has happened; and when the page and the device (or a second page) can both write, the request names the revision of the state the page last saw, a write against another revision answers "changed" with the current state and
+writes nothing, and a request that asks for what the state already is answers as success whatever its revision. The revision can be a hash of the stored values, which needs no state of its own and also follows a change
+made by the device or a project switch. Nothing in the runtime or the client sends a request again by itself: the runtime keeps one call in flight for the whole device and runs calls in the order they arrive, a request
+repeated with the same ticket while it is queued or unread is accepted without running twice, and a request with a new ticket answers busy until the earlier call is read or dropped. So only a page that sends a request
+again after a lost or late reply can make a handler run twice, and an old request can run after a newer one only if the page sends it again after the newer one; the revision turns that away. A handler runs in the UI task,
+where `dk_settings_put` is allowed (the project overlay answers `dk_settings_get` for the current project, so a read in a handler sees what the device sees).
+[Mantra](../modules/tool/digikit/mantra/workbench/mantra.proto) is the example.
+
 The device runs one query at a time for all modules: a call answers busy while another call is queued, running or its reply
 unread (an unread reply is dropped after 2 s), and the client asks again. After a `timeout` a retry may get `busy` for up to about 2 s.
 
 Methods are only appended: the method number a call carries is the method's position in the `service`. `patchkit workbench-ts MODDIR --write`
-writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`) and `<name>.methods` (the names in order)
-and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
+writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`; no `protoc`), `<name>.methods` (the names in order) and `workbench_queries.h`
+(the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
 ### 5.9 Module files and `dk_intro_take`
@@ -865,23 +892,23 @@ Limits:
 The packer computes the keys of the machines and effects from the packed name and the ids. They are not in your source.
 
 The SDK headers are generated from `sdk/decl`. Modules include the public headers in `sdk/include/dk/`.
-The generated files are in `sdk/include/dk/gen/`, `sdk/dsp/contract/` and `sdk/include/dk/core/status.h`.
+The generated files are in `sdk/include/dk/shared/`, `sdk/include/dk/<surface>/gen/`, `sdk/dsp/contract/` and `sdk/include/dk/core/status.h`.
 
 | File | What it holds | Who includes it |
 | --- | --- | --- |
-| `<dk/core/module.h>` | `dk_module_def`, the constant `dk_module`, `dk_module_ctx` and the prototypes of every import, including the builder calls (generated `<dk/gen/imports.h>`). | Every module in C. |
+| `<dk/core/module.h>` | `dk_module_def`, the constant `dk_module`, `dk_module_ctx` and the prototypes of every import, including the builder calls (generated `<dk/shared/imports.h>`). | Every module in C. |
 | `<dk/core/bytes.h>` | `dk_bytes_put32`, `dk_bytes_get32`: big-endian 32-bit fields of protocols and files. Header only. | Modules that read or write wire fields. |
 | `<dk/core/text.h>` | Bounded text without a C library: `dk_text_len`, `dk_text_copy`, `dk_text_equal`, `dk_text_append`, `dk_text_cat`, `dk_text_utoa`, `dk_text_itoa`, `dk_text_trunc`, `dk_text_size`, `dk_text_secs`. Every writer takes the buffer size and ends with a NUL. The packer links the source (`sdk/src/core/text.c`) when a module calls one. | Modules that build row text or names. |
 | `<dk/core/path.h>` | `dk_path_join` (refuses over 255 bytes), `dk_path_parent`, `dk_path_leaf`. The packer links `sdk/src/core/path.c`. | Modules that handle file paths. |
-| `<dk/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
-| `<dk/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
-| `<dk/platform/input_event.h>` | `dk_input_event`: a key or an encoder turn, the one input event of a tool view (`dk_ui_view_set_input`) and of a canvas page. | Modules with a screen that takes keys or encoders. |
+| `<dk/machines/gen/machine.h>` | `dk_voice_in`, `dk_machine_desc` and the constants. | The machine's DSP data and C helpers. |
+| `<dk/fx/gen/fx.h>` | `dk_fx_in`, `dk_fx_desc` and the constants. | The effect's DSP data and C helpers. |
+| `<dk/platform/input_event.h>` | `dk_input_event`: a key or an encoder turn, the one input event of a tool view (the `input` of its `dk_ui_view_desc`) and of a canvas page. | Modules with a screen that takes keys or encoders. |
 | `<dk/page/page.h>` | `dk_page_state` and the page flags of a canvas page (the canvas is `<dk/platform/canvas.h>`). | Modules with a canvas page. |
-| `<dk/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
+| `<dk/page/gen/page_consts.h>` | The row templates (`DK_ROW_*`), the display of an effect parameter (`DK_PERCENT`, `DK_BIPOLAR`) and the routes (`DK_ROUTE_*`). | Modules with a glyph or an effect. |
 | `sdk/dsp/contract/dk_machine.inc` | The machine constants and field offsets for assembly. | The machine's `.s`. |
 | `sdk/dsp/contract/dk_fx.inc` | The effect constants and field offsets for assembly. | The effect's `.s`. |
 | `<dk/core/status.h>` | The status codes `DK_E_*` (`[load.status]` in `sdk/decl`): the results of loading and of module calls. | Modules that check a status. |
-| `sdk/include/dk/gen/sample.h` | The word layout of one sample pool entry, `DK_SAMPLE_POOL_*` (`[sample]`). | `<dk/sample/pool.h>`. |
+| `sdk/include/dk/sample/gen/sample.h` | The word layout of one sample pool entry, `DK_SAMPLE_POOL_*` (`[sample]`). | `<dk/sample/pool.h>`. |
 | `sdk/dsp/contract/dk_sample_pool.inc` | The same offsets for assembly. | `sdk/dsp/sample/pool.inc`. |
 
 Do not include `dk_fx.inc` and `dk_machine.inc` in one assembly file. `DK_BLOCK` and `DK_LEVEL_BOUND_BITS` are in both.
@@ -903,7 +930,7 @@ afterward.
 The headers are the reference. This section lists what you need to know before you read them. The machine and effect contracts are the DSP side
 of a module: the routines that the runtime calls.
 
-### 7.1 Machine voice (`<dk/gen/machine.h>`)
+### 7.1 Machine voice (`<dk/machines/gen/machine.h>`)
 
 | Entry | When it runs | Result |
 | --- | --- | --- |
@@ -955,7 +982,7 @@ are shared by all voices. State that differs per voice goes in `state`. The conf
 The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first. Pitch checks: `tests/fixtures/modules/sine/tests/rig/sine.toml` (packages/sharc-rig-kit/README.md "Sound checks").
 
 
-### 7.2 Effect (`<dk/gen/fx.h>`)
+### 7.2 Effect (`<dk/fx/gen/fx.h>`)
 
 | Entry | When it runs | Result |
 | --- | --- | --- |
@@ -1042,7 +1069,7 @@ const dk_module_def dk_module = {.init = init, .tick = tick};
 | `void menu(dk_module_ctx *ctx, dk_ui_menu *menu)` | Optional: the module's settings. The DIGIKIT menu shows SETTINGS... in the side panel of the loaded module and calls it when the user opens it; it adds the rows (`dk_ui_menu_add_text`, `dk_ui_menu_add_action`, ...). The menu is built once and kept, and no module is unloaded at run time, so the `arg` and callbacks of a menu must point at the module's own memory, never at the stack. |
 
 The type is `dk_module_def`; the constant keeps the name `dk_module`, which the packer looks up. `ctx` is only the module context; the user-data pointer of a callback is `arg`. The device is reached through named imports grouped by service
-(`<dk/gen/imports.h>`, generated from `sdk/decl`; the comment of each prototype gives its context and the runtime version that added it):
+(`<dk/shared/imports.h>`, generated from `sdk/decl`; the comment of each prototype gives its context and the runtime version that added it):
 
 - Without a handle: `dk_alloc`, `dk_free`, `dk_log`, `dk_log_event`, `dk_time_blocks`, `dk_host_register`, `dk_module_ctx_device`,
   `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_machine_param_get/set`, `dk_debug_*`.
@@ -1070,7 +1097,7 @@ the entry of a note in its DSP, usually from a parameter (SHOT: SMP, word 0, `wo
 
 A sampler machine can add the on-device sample picker with `<dk/sample/picker.h>`: include the header and call `dk_sample_picker_init(pool, files, ui, settings)` in `init` (with the handles from `dk_sample_pool_open`, `dk_files_open`, `dk_ui_open` and `dk_settings_open`; the picker keeps the 16 paths under the settings keys `pool.0` to `pool.15` and sets them again at the next init) and `dk_sample_picker_fini()` in
 `fini`, and call `dk_sample_picker_open_pool(current, pick, arg)` from the click action of the SMP parameter. The picker shows the 16
-slots; YES on a slot opens the file browser for that slot, and YES on a file loads it there (`dk_sample_pool_set`). `pick(arg, index)` runs after a file was loaded, and the machine sets its SMP value to `index`.
+slots; YES on a slot that holds a sample selects it, YES on an empty slot (or one whose load failed) opens the file browser for that slot, and YES on a file loads it there (`dk_sample_pool_set`); RIGHT on a slot in use gives REPLACE, CLEAR and INFO. `pick(arg, index)` runs after a file was loaded or a slot was selected, and the machine sets its SMP value to `index`.
 `modules/machine/digikit/shot` is the example (design: [sample picker](design/sample-picker.md)). Without `core/ui` the picker does nothing.
 
 A module with saved settings gets its SETTINGS... page from a table of fields with `<dk/settings/page.h>`. A field is a `key`, a `label`, a kind (`DK_SETTINGS_BOOL`, `DK_SETTINGS_INT` or `DK_SETTINGS_ENUM`), a default and for an INT a range (-99 to 999) or for an ENUM the option texts. In `init`, call `dk_settings_page_init(&desc, settings, ui)` with the handles from `dk_settings_open` and `dk_ui_open`; it checks the table (`DK_E_FORMAT` for a bad key, range or label) and loads the stored values. In `dk_module.menu`, call `dk_settings_page_fill(menu)`. A BOOL is a toggle, an INT a value row, and an ENUM a row that shows the option; YES on it opens the stock choice popup on the current option (`dk_ui_choice_at`, runtime 0.13.3; a module that uses the page needs that runtime). Each edit is saved under the field's key as decimal text before `changed(arg, field, value)` runs; a refused save puts the old value back and adds a NOT SAVED row. A field with `DK_SETTINGS_RESTART` adds ON NEXT RESTART. The page builds no menu of its own, so the module stays unloadable and reloadable. Enum options may only be appended: the stored number is the index. The fixture `test/settings-page` is the example; the rules are in the header.
@@ -1096,7 +1123,7 @@ waiting for old work; late results are discarded. Fill/action callbacks should q
 storage. See the [listing design](design/sdk-files.md) and
 the [public boundary fixture](../tests/fixtures/modules/files-proof/src/files-proof.c).
 
-Names a module may import (from `[[import]]` in `sdk/decl`; every one is documented in `<dk/gen/imports.h>`):
+Names a module may import (from `[[import]]` in `sdk/decl`; every one is documented in `<dk/shared/imports.h>`):
 
 | Name | Purpose |
 | --- | --- |
@@ -1311,8 +1338,8 @@ allows a known id. Without `--dir` it uses the first folder of `PATCHKIT_MODULES
 | --- | --- |
 | What a module is, why it is built this way | [MODULES.md](MODULES.md) |
 | Version numbers, imports, log kinds, protocol numbers | `sdk/decl` |
-| Builder calls, headers per layer, tracing | [sdk/README.md](../sdk/README.md), `<dk/gen/imports.h>` |
-| Machine, effect and tool contracts | `<dk/gen/machine.h>`, `<dk/gen/fx.h>`, `<dk/page/page.h>`, `<dk/core/module.h>` |
+| Builder calls, headers per layer, tracing | [sdk/README.md](../sdk/README.md), `<dk/shared/imports.h>` |
+| Machine, effect and tool contracts | `<dk/machines/gen/machine.h>`, `<dk/fx/gen/fx.h>`, `<dk/page/page.h>`, `<dk/core/module.h>` |
 | What differs between the devices | `devices/digitakt-ii.toml`, `devices/digitone-ii.toml`, `.agents/skills/digikit-module/references/devices.md` |
 | Knob and parameter rules | Sections 5.2, 5.3 and 5.7, `docs/findings/02-machines-and-parameters.md` |
 | DSP recipes and assembler traps | `.agents/skills/digikit-module/references/dsp-recipes.md`, `selas-pitfalls.md` |

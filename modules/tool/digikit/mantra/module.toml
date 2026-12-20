@@ -16,18 +16,23 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# A run-time module (`.dkm`), built from C. Policy and UI only: the sequencer service gives the mechanism (track ownership, step masks, the pass clock). `init` registers the lanes
-# of workbench.toml, hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page. The generators (src/c/generators/) are
-# pure functions with host tests (tests/generators.hostc.test.ts).
+# A run-time module (`.dkm`), built from C. Policy and UI only: the sequencer service gives the mechanism (track ownership, step masks, the pass clock). `init` registers the Workbench side (the queries of
+# workbench/mantra.proto), hears the passes of the tracks it drives (`dk_sequencer_on_pass`) and declares the action `mantra` (const tables in the module, bound by the shortcuts service), which opens its page (page_model.c: the cells and the turns, page_view.c: the drawing, mantra_page.c: the view and the input). Each track's
+# settings are one stored value (track_settings.c). The generators (generators/<name>/) are pure functions with host tests (tests/generators.hostc.test.ts); patchkit writes their wrappers and table from the generator.toml files,
+# and the build compiles them with this object.
 [[object]]
 path = "build/mantra.dko.json"
 sources = [
   "src/c/mantra_module.c",
   "src/c/mantra.c",
+  "src/c/driven_track.c",
   "src/c/mantra_page.c",
-  "src/c/lanes.c",
-  "src/c/generators/generators.c",
-  "src/c/generators/spiral.c",
-  "src/c/generators/gravity.c",
+  "src/c/page_model.c",
+  "src/c/page_view.c",
+  "src/c/mantra_queries.c",
+  "src/c/track_settings.c",
+  "src/c/track_value.c",
+  "src/c/name_hash.c",
+  "src/c/generators.c",
 ]
 place = "cf.expansion"

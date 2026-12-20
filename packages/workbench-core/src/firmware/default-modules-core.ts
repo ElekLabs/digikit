@@ -4,6 +4,7 @@
 // before stays selected) and restart once. A failure names the module; the firmware flash itself is not undone.
 
 import { SEL_CEIL } from '@digi/dk-session';
+import { errorText } from '@digi/error-text';
 
 /** What the list shows of a default module. */
 export interface DefaultModuleEntry {
@@ -22,7 +23,7 @@ export function parseUnticked(json: string | null): Unticked {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
     const out: Unticked = {};
     for (const [device, ids] of Object.entries(v))
-      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids as string[];
+      if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) out[device] = ids;
     return out;
   } catch {
     return {};
@@ -89,8 +90,6 @@ export interface DefaultProgress {
 /** The user's cancel; `isCancelled` (modules/backend.ts) knows the kind. */
 const cancelled = (): Error => Object.assign(new Error('cancelled'), { kind: 'cancelled' });
 
-const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 /** Throws `DefaultModuleError` for the first of `ids` that did not build (`failures`, from `DefaultOps.build`) or has no store path. The one check before an install or a card preparation. */
 export function requireBuilt(
   ids: string[],
@@ -144,7 +143,7 @@ export async function installDefaults(
       return await step;
     } catch (e) {
       if ((e as { kind?: string })?.kind === 'cancelled') throw e;
-      throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, reason(e));
+      throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, errorText(e));
     }
   };
   progress({ text: 'Preparing the modules', done: 0, total });

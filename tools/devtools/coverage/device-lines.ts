@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { CoverageCase } from './profiles.ts';
 import { isFunction, type MapEntry } from './map-entry.ts';
 import { fileCoverage, type Coverage } from './lcov.ts';
-import { hitLines, instrumentedLines, lineAt, type LinesFile, type LineSets } from './line-table.ts';
+import { hitLines, instrumentedLines, lineAt, placedCount, type LinesFile, type LineSets } from './line-table.ts';
 
 export interface DeviceLineInputs {
   /** Where `patchkit lines` wrote `<module id with / as ->.lines.json`. */
@@ -28,6 +28,8 @@ export interface DeviceLines {
   perCase: Map<CoverageCase, LineSets>;
   /** Modules some case ran that have no line table: their lines are missing from the report. */
   withoutLines: string[];
+  /** Per module with a table: the instructions the cases ran (summed over cases) and how many of them have a line. A table that places few of them is as good as none. */
+  attribution: Map<string, { ran: number; placed: number }>;
 }
 
 const readJson = <T>(file: string): T | undefined =>
@@ -45,6 +47,7 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
   const coverage: Coverage = new Map();
   const perCase = new Map<CoverageCase, LineSets>();
   const withoutLines = new Set<string>();
+  const attribution = new Map<string, { ran: number; placed: number }>();
   const functions = new Map<string, { entry: MapEntry; file: string; line: number }[]>();
   const functionsOf = (device: string, module: string, table: LinesFile) => {
     const key = `${device}\0${module}`;
@@ -69,6 +72,9 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
         withoutLines.add(module);
         continue;
       }
+      const share = attribution.get(module) ?? attribution.set(module, { ran: 0, placed: 0 }).get(module)!;
+      share.ran += offsets.length;
+      share.placed += placedCount(table, offsets);
       for (const [file, lines] of instrumentedLines(table)) {
         const into = fileCoverage(coverage, file).lines;
         for (const line of lines) if (!into.has(line)) into.set(line, 0);
@@ -87,5 +93,5 @@ export function deviceLines(cases: CoverageCase[], inputs: DeviceLineInputs): De
       }
     }
   }
-  return { coverage, perCase, withoutLines: [...withoutLines].sort() };
+  return { coverage, perCase, withoutLines: [...withoutLines].toSorted(), attribution };
 }

@@ -164,6 +164,7 @@ const [dropHover, setDropHover] = createSignal<string>();
  * it (a checklist), a double click opens a folder, and the text is not selectable. */
 export function ListRow(props: ListRowProps): JSX.Element {
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- a click on the row selects; its button and checkbox are the keyboard path
     <li
       data-key={props.rowKey}
       data-drop={props.dropPath}
@@ -171,11 +172,10 @@ export function ListRow(props: ListRowProps): JSX.Element {
       draggable={props.drag ? true : undefined}
       onDragStart={(e) => props.drag?.(e)}
       onClick={(e) => {
-        if (props.onSelect && !(e.target as Element).closest('input, button')) props.onSelect(e);
+        if (props.onSelect && !e.target.closest('input, button')) props.onSelect(e);
       }}
       onDblClick={(e) => {
-        if (props.folder && !props.folder.disabled && !(e.target as Element).closest('input, button'))
-          props.folder.onOpen();
+        if (props.folder && !props.folder.disabled && !e.target.closest('input, button')) props.folder.onOpen();
       }}
     >
       <Show when={props.phase}>
@@ -381,6 +381,7 @@ function DependencyTooltip(props: {
 export function UpRow(props: { disabled: boolean; onUp: () => void; dropPath?: string; title: string }): JSX.Element {
   return (
     <ul class="rows uprows">
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the Up button inside takes the keyboard; its click bubbles to this row */}
       <li
         class="uprow"
         data-drop={props.dropPath}

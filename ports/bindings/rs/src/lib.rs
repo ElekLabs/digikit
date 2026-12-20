@@ -23,12 +23,6 @@ pub mod draw {
     }
 
     unsafe extern "C" {
-        /// Orders the corners, then calls rect and fill_rect on the same box. The roles of `color` in the second call are not fully read; the stock menu uses it for the selection bar.
-        #[link_name = "cf.draw.fn.invert_rect"]
-        pub fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
-    }
-
-    unsafe extern "C" {
         /// Draws the outline of the rectangle x0, y0 to x1, y1 (four lines) in a Bitmap.
         #[link_name = "cf.draw.fn.rect"]
         pub fn rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32);
@@ -255,6 +249,15 @@ pub mod mem {
         #[link_name = "cf.mem.fn.new"]
         pub fn new(size: u32) -> *mut u8;
     }
+
+    unsafe extern "C" {
+        /// The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).
+        #[link_name = "cf.mem.site.heap.desc_lit"]
+        pub static HEAP_DESC_LIT: u8;
+    }
+
+    /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
+    pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }
 
 pub mod menu {
@@ -656,6 +659,12 @@ pub mod page {
     // cf.page.fn.source_turn: no sig yet
 
     unsafe extern "C" {
+        /// The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.
+        #[link_name = "cf.page.fn.view_page"]
+        pub fn view_page(track_ref: *const u8) -> u32;
+    }
+
+    unsafe extern "C" {
         /// The track of a parameter page: called with the page's reference at view+0x74, it returns the track number (the stock code clamps it to 0 to 15 and uses it as the track index into the project's sound array, FUN_40035cca on the Digitakt II). Same function body on both devices (DT2 0x4004abb8, DN2 0x40046bfe).
         #[link_name = "cf.page.fn.view_track"]
         pub fn view_track(track_ref: *const u8) -> u32;
@@ -711,6 +720,32 @@ pub mod param {
         /// The descriptor row (60 bytes) of that parameter: mirror index 66, range 0..0x7f00, default 0x5000.
         #[link_name = "cf.param.data.descriptor_table.master_sidechain_filter"]
         pub static DESCRIPTOR_TABLE_MASTER_SIDECHAIN_FILTER: u8;
+    }
+}
+
+pub mod pattern {
+    unsafe extern "C" {
+        /// `Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.current_pattern"]
+        pub fn current_pattern(project: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.
+        #[link_name = "cf.pattern.fn.mute_trig"]
+        pub fn mute_trig(track: u32, step: i32, mute: u32);
+    }
+
+    unsafe extern "C" {
+        /// `Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.pattern_track"]
+        pub fn pattern_track(pattern: u32, track: i32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// `void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.
+        #[link_name = "cf.pattern.fn.set_trig"]
+        pub fn set_trig(track: u32, step: i32, on: u32);
     }
 }
 
@@ -823,7 +858,7 @@ pub mod project {
     }
 
     unsafe extern "C" {
-        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147.
+        /// Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass).
         #[link_name = "cf.project.fn.transport_state"]
         pub fn transport_state() -> u32;
     }
@@ -1641,6 +1676,36 @@ pub mod window {
         assert!(core::mem::offset_of!(NameView, allow_empty) == 0x94);
     };
 
+    /// PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1).
+    #[repr(C)]
+    pub struct PopupWindow {
+        pub _pad0: [u8; 96],
+        pub countdown: u32,
+        pub _pad1: [u8; 60],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PopupWindow>() == 0xa0);
+        assert!(core::mem::offset_of!(PopupWindow, countdown) == 0x60);
+    };
+
+    /// ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui).
+    #[repr(C)]
+    pub struct ProgressWindow {
+        pub _pad0: [u8; 108],
+        pub value: u32,
+        pub max: u32,
+        pub indeterminate: u8,
+        pub _pad1: [u8; 19],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ProgressWindow>() == 0x88);
+        assert!(core::mem::offset_of!(ProgressWindow, value) == 0x6c);
+        assert!(core::mem::offset_of!(ProgressWindow, max) == 0x70);
+        assert!(core::mem::offset_of!(ProgressWindow, indeterminate) == 0x74);
+    };
+
     unsafe extern "C" {
         /// `ConfirmWindow(this, title, text, cb, flag)`: `title` and `text` point at COW `std::string`s (each cut to 80 chars; an empty `text` gives one line), `cb` is a `std::function<void(bool)>` that the constructor clones into +0x5c, `flag` is stored at +0x6c (0: the TRIG keys 0x19 to 0x28 are swallowed). The key handler (0x401114f0) closes the window on press of key 10 (YES) and calls cb(true), on key 12 (NO) and calls cb(false); it sets +0x4c to 1 or 2, and every other key is handled (modal). Allocate 0x8c bytes as a make_shared block: 0x10 control block, then the object at +0x10; push with `cf.view.fn.view_controller_push(brain view manager, &sp, 0)` (as the stock call sites that use 0x4011c08a do) or with `cf.view.fn.view_push` on a view that is on the stack. The shared_ptr is {object, control block}; release your own count after the push (`cf.string.fn.shared_ptr.release`). core/ui does the first.
         #[link_name = "cf.window.fn.confirm_ctor"]
@@ -1687,6 +1752,24 @@ pub mod window {
     }
 
     // cf.window.fn.popup_make: no sig yet
+
+    unsafe extern "C" {
+        /// `PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5).
+        #[link_name = "cf.window.fn.popup_text_ctor"]
+        pub fn popup_text_ctor(this: *mut u8, text: *const u32);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager).
+        #[link_name = "cf.window.fn.progress_ctor"]
+        pub fn progress_ctor(this: *mut u8, title: *const u8);
+    }
+
+    unsafe extern "C" {
+        /// `ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt.
+        #[link_name = "cf.window.fn.progress_set"]
+        pub fn progress_set(this: *mut u8, value: i32, max: i32);
+    }
 
     unsafe extern "C" {
         /// Shows a short message on the main screen: if the byte at `UIStates+0x45` is 0, formats `fmt` with vsnprintf into 256 bytes, keeps up to 32 characters in the string at `UIStates+0x48`, sets the timeout at +0x4c and requests a redraw. The text shows for a short time and then goes away; no view is pushed.

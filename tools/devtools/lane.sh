@@ -6,6 +6,8 @@
 #   tools/devtools/lane.sh NAME [BASE]     # prints the lane's path
 #   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #                                          # removes finished lanes (lane-prune.sh)
+#   tools/devtools/lane.sh --idle [--dry-run]
+#                                          # stops the Nx daemon of idle lanes (lane-idle.sh)
 #
 # The lane lives at ../lanes/NAME next to the main tree, on branch lane/NAME.
 # On reuse it is reset to BASE (default: the main tree's current branch) when it
@@ -15,6 +17,11 @@ set -euo pipefail
 if [[ ${1:-} == --prune ]]; then
   shift
   exec "$(dirname "${BASH_SOURCE[0]}")/lane-prune.sh" "$@"
+fi
+
+if [[ ${1:-} == --idle ]]; then
+  shift
+  exec "$(dirname "${BASH_SOURCE[0]}")/lane-idle.sh" "$@"
 fi
 
 name=${1:?usage: tools/devtools/lane.sh NAME [BASE]}

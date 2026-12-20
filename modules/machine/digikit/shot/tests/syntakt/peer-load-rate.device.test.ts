@@ -54,6 +54,7 @@ describeOn('st', 'a long store sample loads into the Syntakt peer at the peer fr
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
+    // cold: measures the peer program's intake rate of the sample load, which the link model does not have
     dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {

@@ -1,4 +1,4 @@
-import { expectNoRefusedCalls } from '@digi/regression/runtime/service-symbols.ts';
+import { expectNoRefusedCalls,serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
@@ -13,11 +13,9 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { peakBetween, peakTone } from '@digi/signal';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
-import type { Device } from '@digi/test-support';
 import { expectedWindow, onset, setSmp, tone, trackApi as sharedTrackApi } from './shot-support.ts';
 import { emulatedClockMs, expectPollEmulated, pollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -208,7 +206,7 @@ async function captureNote(
   during: (clock: PcmClock) => Promise<void>,
 ): Promise<Capture> {
   const tapReport = async () =>
-    (await session.client.call('pcm.tap', { action: 'report' })) as { samples: number; window_rms: number[] };
+    await session.client.call<{ samples: number; window_rms: number[] }>('pcm.tap', { action: 'report' });
   const floats = async () => (await tapReport()).samples;
   await session.client.call('pcm.tap', { action: 'start' });
   await session.client.call('pcm.tap', { action: 'capture', path: file });
@@ -478,9 +476,11 @@ runtimeTests(
       // word 4 of `_dv_params`, the parameter words that core/dsp-voice builds every block and passes to SHOT as R12 (the words SHOT actually
       // reads); the buffer is rewritten only while a voice renders. The stock encoder accelerates by event rate, so the knob is turned in fast
       // bursts, with TRIG 1 held (not on the TUNE slot: see below).
-      const device = session.options.device as Device;
+      const device = session.options.device;
       const tuneSlot = deviceProfile(device).adapter?.machine?.tune_slot;
       const PITCH_OCTAVE = tuneSlot === undefined ? 0x6000 : 0x4000 + 12 * 256;
+      // The octave is asserted within 1 percent, 17 cents; a stock TUNE word has 256 raw units for each semitone (43 raw is 17 cents) and the word of PITCH more, so half of 43.
+      const PITCH_TOLERANCE = 0x15;
       const mem = memory(session);
       const paramsPlan = tablePlan;
       const pitchAddress = planSymbol(paramsPlan, '_dv_params') + 4 * 4; // a byte-alias address; one little-endian word per parameter
@@ -499,7 +499,7 @@ runtimeTests(
       let turned: Awaited<ReturnType<ReturnType<typeof scheduledTurns>['turnTo']>>;
       try {
         await expectPollEmulated(session, readPitch, (value) => expect(value).toBe(0x4000), { emulatedMs: 10000, intervalMs: 100 });
-        turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE);
+        turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE, { tolerance: PITCH_TOLERANCE });
       } finally {
         if (holdTrig) await session.client.inputButton(session.key('TRIG 1'), false);
       }

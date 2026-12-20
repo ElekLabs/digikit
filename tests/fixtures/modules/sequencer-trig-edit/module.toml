@@ -1,0 +1,23 @@
+[module]
+id = "test/sequencer-trig-edit"
+version = "0.1.0"
+name = "Sequencer trig edit"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: edits the trigs of a track through the sequencer service on request (SysEx commands 0x0c and 0x0d): it claims the track, makes the edit in the UI task and reports the result and the trigs read back"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/sequencer-trig-edit`).
+[[object]]
+path = "build/sequencer-trig-edit.dko.json"
+sources = ["src/c/sequencer_trig_edit.c"]
+place = "cf.expansion"

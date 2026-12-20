@@ -67,6 +67,9 @@ const CLI = {
 const NO_NPM = { externalDependencies: [] };
 // A target that runs tools/nx/rust-env.mjs also hashes smol-toml, which that script imports.
 const RUST_ENV_NPM = { externalDependencies: ['smol-toml'] };
+// The slice of Cargo.lock and of the root manifest that the packages see (tools/nx/cargo-lock-slice.mjs): a lock or manifest change that reaches no crate of
+// their closure selects nothing. Replaces the whole Cargo.toml and Cargo.lock as inputs.
+export const lockSlice = (...dirs) => ({ runtime: `node tools/nx/cargo-lock-slice.mjs --dir ${dirs.join(' ')}` });
 const BUILT_KINDS = ['dependencies', 'build-dependencies'];
 const builtInputs = (workspaceRoot, crateRoot, inputs) => [
   ...(inputs ?? [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED]).map((i) =>
@@ -105,8 +108,7 @@ const CRATE_TARGETS = {
       inputs: [
         'source',
         '^production',
-        '{workspaceRoot}/Cargo.toml',
-        '{workspaceRoot}/Cargo.lock',
+        lockSlice('packages/sharc-rig'),
         '{workspaceRoot}/tools/nx/sharc-rig-bin.mjs',
         '{workspaceRoot}/tools/nx/rust-env.mjs',
         '{workspaceRoot}/out/native/shared-core/gen/CORE_FINGERPRINT',
@@ -193,8 +195,7 @@ const CRATE_TARGETS = {
 // together. `daemon-nodsp` uses it too, with DAEMON_NODSP_EXTRA for the files outside the crates (checked against the files cargo read,
 // `node tools/nx/cargo-depfiles.mjs`).
 const DAEMON_BUILD_SOURCES = [
-  '{workspaceRoot}/Cargo.toml',
-  '{workspaceRoot}/Cargo.lock',
+  lockSlice('packages/emulator/control'),
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/packages/emulator/**/*',
@@ -214,6 +215,7 @@ const DAEMON_BUILD_SOURCES = [
   ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
+  '{workspaceRoot}/runtime/core/menu-list/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*-*/**/*.toml',
@@ -230,8 +232,6 @@ const DAEMON_BUILD_SOURCES = [
 // Files outside the crates that the digi-emud build reads (include_str!, build scripts) and what runs it. The crate files come from the
 // project graph (path dependencies of digi-control).
 export const DAEMON_NODSP_EXTRA = [
-  '{workspaceRoot}/Cargo.toml',
-  '{workspaceRoot}/Cargo.lock',
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
@@ -360,6 +360,8 @@ const NO_TESTS = new Set([
   'dk-service-declarations',
   'patchkit-src-id',
   'patchkit-wasm',
+  'dkstories', // its checks are the story goldens (test-host)
+  'dkrt-ui-views', // its tests are host/tests/views.rs of dkui-host, which runs the pool through the C harness
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -376,10 +378,29 @@ const FIXTURE_SOURCE = {
   'dkrt-svc-shortcuts': fixture('shortcut-demo'),
 };
 
+// The variables a build.rs with the `cc` crate watches, for the hosts we build on.
+const CC_HOSTS = [
+  'aarch64-apple-darwin',
+  'x86_64-apple-darwin',
+  'x86_64-unknown-linux-gnu',
+  'aarch64-unknown-linux-gnu',
+];
+const CC_ENV = [
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].flatMap((v) => [
+    v,
+    ...CC_HOSTS.flatMap((t) => [`${v}_${t}`, `${v}_${t.replaceAll('-', '_')}`]),
+  ]),
+  ...['AR', 'ARFLAGS', 'CC', 'CFLAGS'].map((v) => `HOST_${v}`),
+  'CRATE_CC_NO_DEFAULTS',
+  'CC_ENABLE_DEBUG_OUTPUT',
+  'CC_FORCE_DISABLE',
+  'MACOSX_DEPLOYMENT_TARGET',
+].map((env) => ({ env }));
+
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
-  coldfire: [],
+  coldfire: [{ env: 'CF_NATIVE_DIR' }], // build.rs: a developer's kernels directory
   periph: [
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_wire.h', // sample_pool_ack tests: `include_str!`, the Rust constants against the C ones
     '{workspaceRoot}/runtime/platform/sample-pool/src/cf/pool_alloc.h',
@@ -389,12 +410,13 @@ export const HERMETIC = {
   dkports: [],
   dkprof: [],
   dkheader: [],
-  dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml'],
+  dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml', '{workspaceRoot}/sdk/proto/**/*.proto'], // build.rs embeds both
   dkchain: ['{workspaceRoot}/devices/*.toml'],
   dksharc: [],
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
+  'dkrt-menu-list': ['{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_browser.h'], // a test compares the header's DKM_INPUT_* values
   'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
@@ -410,6 +432,8 @@ export const HERMETIC = {
     ...FIXTURE_SOURCE['dkrt-svc-machines'],
     '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
     '{workspaceRoot}/tests/fixtures/records/lowered.golden',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas conformance: the case table and the contract text, `#[path]` and `include_str!`
+    '{workspaceRoot}/sdk/include/dk/platform/input_event.h', // input_event tests: the header against the Rust layout
   ],
   'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
   'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
@@ -421,11 +445,11 @@ export const HERMETIC = {
   ],
   'dkrt-svc-samples': [],
   'dkrt-svc-rows': [],
-  'dkrt-svc-bitmap': [],
+  'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
   'dkrt-abi': [],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
-  'dkrt-test-support': [],
+  'dkrt-test-support': CC_ENV,
   // build.rs compiles tests/c/*.c against these headers and sources.
   'dkui-host': [
     '{workspaceRoot}/sdk/include/**/*',
@@ -434,6 +458,8 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/platform/ui/{include,src}/**/*',
     '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
     '{workspaceRoot}/ports/bindings/include/**/*',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas_conformance: the case table and the contract text, `include_str!`
+    ...CC_ENV,
   ],
   'sharc-fast-wasm': [],
   dkaudio: [],
@@ -459,6 +485,12 @@ export const ARTIFACT_TESTS = {
   coldfire: 'binary(native_kernels)', // out/sections
   periph: 'binary(replay_smoke)', // out/mmio-trace
   'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
+};
+
+// The packed module an artifact test reads (the producing project and its file): the test depends on the pack and holds the file as an input, so
+// it runs after the pack and a new pack selects it.
+const ARTIFACT_PACKS = {
+  'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
 };
 
 // Cargo features a crate's `rust-tests` builds with, for test code that is gated on them (`#[cfg(all(test, feature = ...))]`, a `tests/*.rs` file
@@ -554,7 +586,7 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
     seen.add(name);
     pathDepNames(workspaceRoot, dep, seen, kinds);
   }
-  return [...seen].sort();
+  return [...seen].toSorted();
 };
 
 // `rust-tests` of a standalone crate: a crate with its own `[workspace]` and Cargo.lock inside a module directory (the
@@ -576,7 +608,7 @@ export const standaloneRustTests = (workspaceRoot, root) => {
     inputs: [
       // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
       // explicit list below is the crate's cargo closure.
-      ...rustInputs(workspaceRoot, false),
+      ...rustInputs(workspaceRoot, [], false),
       { input: 'production', projects: pathDepNames(workspaceRoot, root) },
       '{workspaceRoot}/tools/nx/rust-env.mjs',
       ...rustEnvInputs(read(workspaceRoot, 'mise.toml').tools.rust),
@@ -588,50 +620,80 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   };
 };
 
-const rustInputs = (workspaceRoot, upstream = true) => {
+const rustInputs = (workspaceRoot, dirs, upstream = true) => {
   const inputs = [
     'source',
     ...(upstream ? ['^production'] : []),
-    '{workspaceRoot}/Cargo.toml',
-    '{workspaceRoot}/Cargo.lock',
+    ...(dirs.length ? [lockSlice(...dirs)] : []), // a standalone crate is its own workspace: its Cargo.lock is a project file
     RUST_ENV_NPM,
   ];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
   return inputs;
 };
 
+// HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
+export const CLIPPY_INCOMPLETE = {
+  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
+  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
+  'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
+  'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+  'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
+};
+/** Whether `rust-clippy` of the crate is cached: a hermetic crate whose clippy build completes. */
+export const clippyCached = (name) => name in HERMETIC && !(name in CLIPPY_INCOMPLETE);
+
+// The extra files and variables of a cached crate and of its path dependencies: one set for the cache key and for cargo-depfiles.mjs.
+export const declaredReads = (workspaceRoot, crateRoot, name) => {
+  const own = (n) => HERMETIC[n] ?? LIB_TESTS[n]?.inputs ?? [];
+  // a dependency's `!` exclusions apply to its own globs only
+  const dependencies = pathDepNames(workspaceRoot, crateRoot)
+    .flatMap(own)
+    .filter((e) => typeof e !== 'string' || !e.startsWith('!'));
+  return [...new Set([...own(name), ...dependencies])];
+};
+
+// The variables every cached cargo target declares.
+export const ENV_INPUTS = [
+  'RUSTFLAGS',
+  'CARGO_ENCODED_RUSTFLAGS',
+  'CARGO_BUILD_TARGET',
+  'RUSTC_WRAPPER',
+  'RUSTC_WORKSPACE_WRAPPER',
+];
+
 // What a cargo build or test reads besides the sources: the compiler, the release profile and the flag variables.
 const rustEnvInputs = (rust) => [
   { runtime: `rustup run ${rust} rustc -vV` },
   { runtime: 'node tools/nx/cargo-profile-env.mjs' },
   '{workspaceRoot}/tools/nx/cargo-profile-env.mjs',
-  { env: 'RUSTFLAGS' },
-  { env: 'CARGO_ENCODED_RUSTFLAGS' },
-  { env: 'CARGO_BUILD_TARGET' },
-  { env: 'RUSTC_WRAPPER' },
-  { env: 'RUSTC_WORKSPACE_WRAPPER' },
+  ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
 export const createNodesV2 = [
   'Cargo.toml',
   (files, _opts, ctx) =>
     files.map((f) => {
-      const inputs = rustInputs(ctx.workspaceRoot);
+      const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
+      const rootOf = new Map(
+        workspaceMembers(ctx.workspaceRoot).map((r) => [
+          read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name,
+          r,
+        ]),
+      );
+      const reads = (name) => declaredReads(ctx.workspaceRoot, rootOf.get(name), name);
       const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
-      const hermeticInputs = [
+      const hermeticInputs = (name) => [
         'source',
         '^production',
-        '{workspaceRoot}/Cargo.toml',
-        '{workspaceRoot}/Cargo.lock',
+        lockSlice(rootOf.get(name)),
         NO_NPM,
         ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
         ...rustEnvInputs(rust),
-        { env: 'RUST_TEST_THREADS' },
       ];
       const cachedTests = (name, command, extra = [], env) => ({
         executor: 'nx:run-commands',
         cache: true,
-        inputs: [...hermeticInputs, ...extra],
+        inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
         outputs: [],
         options: { command, cwd: '.', ...(env && { env }) },
       });
@@ -641,21 +703,21 @@ export const createNodesV2 = [
               name,
               `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
                 ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
-              }`,
-              HERMETIC[name],
+              } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+              reads(name),
             )
           : name in LIB_TESTS
             ? cachedTests(
                 name,
-                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests`,
-                LIB_TESTS[name].inputs,
+                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+                reads(name),
                 LIB_TESTS[name].env,
               )
             : {
                 executor: 'nx:run-commands',
                 cache: false,
                 inputs: [
-                  ...inputs,
+                  ...inputsOf(name),
                   '{workspaceRoot}/tools/nx/rust-env.mjs',
                   ...(COMPILE_SOURCE[name] ?? []),
                   ...(FIXTURE_SOURCE[name] ?? []),
@@ -670,7 +732,7 @@ export const createNodesV2 = [
         executor: 'nx:run-commands',
         cache: false,
         inputs: [
-          ...inputs,
+          ...inputsOf(name),
           '{workspaceRoot}/tools/nx/rust-env.mjs',
           ...(COMPILE_SOURCE[name] ?? []),
           ...(FIXTURE_SOURCE[name] ?? []),
@@ -689,7 +751,15 @@ export const createNodesV2 = [
       const artifactTests = (name) => ({
         executor: 'nx:run-commands',
         cache: false,
-        inputs: [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...HERMETIC[name]],
+        ...(ARTIFACT_PACKS[name] && { dependsOn: [{ projects: [ARTIFACT_PACKS[name].project], target: 'pack' }] }),
+        inputs: [
+          ...inputsOf(name),
+          '{workspaceRoot}/tools/nx/rust-env.mjs',
+          ...HERMETIC[name],
+          ...(ARTIFACT_PACKS[name]
+            ? [{ dependentTasksOutputFiles: ARTIFACT_PACKS[name].file, transitive: false }]
+            : []),
+        ],
         options: {
           command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
           cwd: '.',
@@ -697,15 +767,23 @@ export const createNodesV2 = [
       });
       // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
       // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
-      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too. Uncached: cargo keeps its own
-      // check cache in the target dir, and a hit here would have to name every file a crate reads by `include_str!` and `build.rs`
-      // (`cargo-depfiles.mjs` checks that for the cached test targets only). The crates that link the generated core and the desktop
-      // (system GUI libraries) carry the tag `rust-local`: CI has neither (gate.mjs).
+      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too.
+      // Cached for the HERMETIC crates: cargo-depfiles.mjs proves their reads. The others read firmware, the generated core or out/ data at
+      // run time. The crates that link the generated core and the desktop carry the tag `rust-local`: CI has neither (gate.mjs).
       const rustClippy = (name) => ({
         executor: 'nx:run-commands',
-        cache: false,
+        cache: clippyCached(name),
         parallelism: true,
-        inputs: [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        inputs: clippyCached(name)
+          ? [
+              ...hermeticInputs(name),
+              ...reads(name),
+              '{workspaceRoot}/tools/nx/clippy.mjs',
+              '{workspaceRoot}/tools/nx/rust-env.mjs',
+              { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
+            ]
+          : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+        outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });
       const projects = {};
@@ -734,8 +812,7 @@ export const createNodesV2 = [
                   ...(CLI[name].cache
                     ? [
                         ...(COMPILE_SOURCE[name] ?? []),
-                        '{workspaceRoot}/Cargo.toml',
-                        '{workspaceRoot}/Cargo.lock',
+                        lockSlice(root),
                         '{workspaceRoot}/.cargo/**/*',
                         '{workspaceRoot}/rust-toolchain*',
                         ...rustEnvInputs(read(ctx.workspaceRoot, 'mise.toml').tools.rust),

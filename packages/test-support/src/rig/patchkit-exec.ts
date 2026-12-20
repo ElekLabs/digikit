@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 
 const exec = promisify(execFile);
 const root = repoRoot();
@@ -47,8 +47,10 @@ export function describeToolFailure(
       : error.signal
         ? `killed by ${error.signal} after ${seconds} s`
         : `exited ${String(error.code)} after ${seconds} s`;
-  const tail = String(error.stderr || error.stdout || error.message || '')
-    .trim()
+  const tail = [error.stderr, error.stdout, error.message]
+    .map((t) => (typeof t === 'string' ? t : Buffer.isBuffer(t) ? t.toString() : ''))
+    .find((t) => t !== '')
+    ?.trim()
     .slice(-800);
   return `${path.basename(command)} ${args.join(' ')}: ${how}${tail ? `: ${tail}` : ''}`;
 }

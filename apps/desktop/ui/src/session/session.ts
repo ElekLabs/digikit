@@ -6,10 +6,9 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { isEmpty, type DspReportSource, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
-import type { JobLogger, JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
+import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../emulator/firmware';
-import type { JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import {
   lastSeenText,
   slowPrompt,
@@ -44,6 +43,7 @@ import { createSessionView, NOTICE } from './view';
 import type { NoticeAction, Notices } from '../notices/notices';
 import { createWorkingCopy } from './working-copy';
 import { createWriter } from './writer';
+import { errorText } from '@digi/error-text';
 
 export interface SessionDeps {
   host: WorkspaceHost;
@@ -363,10 +363,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
       try {
         return await deps.pickFirmware(firmware.source()?.path ?? null);
       } catch (e) {
-        deps.notices.post(
-          { tone: 'error', text: `Choosing firmware failed. ${e instanceof Error ? e.message : String(e)}` },
-          e,
-        );
+        deps.notices.post({ tone: 'error', text: `Choosing firmware failed. ${errorText(e)}` }, e);
         return null;
       }
     },

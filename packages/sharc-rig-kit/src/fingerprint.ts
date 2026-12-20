@@ -176,7 +176,7 @@ function ranges(n: number, moved: (i: number) => boolean, max = 3): [number, num
   for (let i = 0; i < n; i++)
     if (moved(i)) {
       const last = out.at(-1);
-      if (last && last[1] === i - 1) last[1] = i;
+      if (last?.[1] === i - 1) last[1] = i;
       else out.push([i, i]);
     }
   return out.slice(0, max);

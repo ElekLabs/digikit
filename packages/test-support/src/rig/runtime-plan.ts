@@ -6,8 +6,8 @@ import {
   repoRoot,
   resolveInputs,
   validatePreparedRuntimeImage,
-  word,
-} from '../index.ts';
+} from '../firmware-inputs.ts';
+import { word } from '../session-memory.ts';
 import type { Session, SessionOptions } from '../device/session.ts';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from '../emulator/devices.ts';
@@ -72,7 +72,7 @@ export function validateRuntimePlan(
 ): void {
   const identity = session.loadResult.runtime;
   // Cache hits report plain IDs in root order; misses report tags in dependency order.
-  const moduleIds = (modules: string[]) => modules.map((module) => module.split('@', 1)[0]).sort();
+  const moduleIds = (modules: string[]) => modules.map((module) => module.split('@', 1)[0]).toSorted();
   const prepared = session.preparedRuntimeImage;
   if (prepared) {
     if (

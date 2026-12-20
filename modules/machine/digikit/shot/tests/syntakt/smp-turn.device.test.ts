@@ -7,7 +7,6 @@ import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { storeSampleCard } from '../store-sample-card.ts';
 import { landOnPage, storedKnobWord, viewWatch, type ViewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { pollUntil, scheduledTurns } from '@digi/test-support';
@@ -39,7 +38,6 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
     lifecycle: 'fresh',
     image: { kind: 'daemon' },
     fresh: true,
-    dsp: 'cold',
     safety: { policy: 'off' },
     cards: { async cardImage() {
       const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack });
@@ -80,37 +78,34 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       const start = await settledGlyph(rt, glyph, 'the page opened');
       expect(found(start, glyph).map((h) => h.frame), 'the glyph shows slot 0').toEqual([0]);
       const turns = scheduledTurns(session, rt.clock);
-      await turns.burst(smpEnc, 1, 1);
-      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'a turn of +1 on SMP moves it to slot 1' });
+      // the stock filter (finding 201) swallows the first counts after rest and after each step: turn until a step comes through
+      expect((await turns.turnUntilMoved(smpEnc, smpOf)).value, 'a turn of +1 on SMP moves it to slot 1').toBe(1);
       // the cell repaints after the turn: the glyph's frame is the slot number
       await pollUntil(rt.clock, () => grid(session), (screen) => found(screen, glyph).some((h) => h.frame === 1), {
         withinMs: 10_000,
         intervalMs: 250,
         message: () => 'the glyph of SMP shows frame 1 after a turn of +1',
       });
-      await turns.burst(smpEnc, 1, -1);
-      await pollEmulated(session, smpOf, (n) => n === 0, { emulatedMs: 4000, message: 'a turn of -1 on SMP moves it back to slot 0' });
-      await turns.burst(smpEnc, 1, 1);
-      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 4000, message: 'slot 1 again' });
-      // a turn with a step key held is a p-lock the stock page records: the service leaves it to the page, so the base slot stays where it was. The step key is the selected
-      // track's own TRIG key: on the Syntakt the TRIG keys also select the track, so another track's key would move the page off SHOT and prove nothing.
+      expect((await turns.turnUntilMoved(smpEnc, smpOf, -4)).value, 'a turn of -1 on SMP moves it back to slot 0').toBe(0);
+      expect((await turns.turnUntilMoved(smpEnc, smpOf)).value, 'slot 1 again').toBe(1);
+      // a turn with a step key held is the stock page's: the service leaves it alone and stock's sound-parameter setter writes the live word and records the p-lock (finding 202;
+      // with no sequencer running nothing restores the word). The step key is the selected track's own TRIG key: on the Syntakt the TRIG keys also select the track, so another
+      // track's key would move the page off SHOT and prove nothing. The turn moves the word by the stock step of one slot, from where the free turns left it.
       const stepKey = session.key(`TRIG ${SHOT_TRACK}`);
       await session.client.inputButton(stepKey, true);
-      await turns.burst(smpEnc, 1, 1);
+      expect((await turns.turnUntilMoved(smpEnc, smpOf)).value, 'a turn under a step key moves the live slot by the stock step').toBe(2);
       await session.client.inputButton(stepKey, false);
-      await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 1500, message: 'the base slot stays 1 after a turn under a step key' });
-      expect(await smpOf(), 'a p-lock turn leaves the base slot at 1').toBe(1);
+      expect(await smpOf(), 'the release leaves the live slot where the held turn put it').toBe(2);
       // TUNE is on the page once: SHOT's pitch parameter is mapped onto the stock TUNE knob (position tune_slot), not shown beside it. The stock knob's word is the
       // pitch the peer folds into the note, and a turn of it moves the knob the page draws (device data decides the position, never the device name).
       const tuneGlyph = glyphById(glyphSet(), 'widget/tune');
-      const tunePosition = profile.adapter!.peer_audio!.tune_slot!;
+      const tunePosition = profile.adapter!.peer_audio!.tune_slot;
       const tuneEnc = `ENC ${'ABCDEFGH'[tunePosition]}`;
       const tuneOf = async () => (await storedKnobWord(rt, device, SHOT_TRACK, tunePosition)) >> 8;
       const places = (screen: boolean[][]) => new Set(found(screen, tuneGlyph).map((h) => `${h.x},${h.y}`)).size;
       expect(places(await grid(session)), 'one pitch knob on the page').toBe(1);
       const tune0 = await tuneOf();
-      await turns.burst(tuneEnc, 1, 1);
-      await pollEmulated(session, tuneOf, (n) => n === tune0 + 1, { emulatedMs: 4000, message: 'a turn of the stock TUNE knob moves its word, which the peer folds into SHOT\'s pitch' });
+      expect((await turns.turnUntilMoved(tuneEnc, tuneOf)).value, 'a turn of the stock TUNE knob moves its word, which the peer folds into SHOT\'s pitch').toBe(tune0 + 1);
       await pollUntil(rt.clock, () => grid(session), (screen) => places(screen) === 1, {
         withinMs: 10_000,
         intervalMs: 250,
@@ -118,7 +113,7 @@ describeOn('st', 'SHOT SMP turn on the Syntakt', () => {
       });
       // a trigger leaves the slot where the turns put it
       await ui.tap(`TRIG ${SHOT_TRACK}`, tap);
-      expect(await smpOf(), 'the trigger leaves the stored slot at 1').toBe(1);
+      expect(await smpOf(), 'the trigger leaves the stored slot where the turns put it').toBe(2);
     });
     await session.expectNoFault('SMP turn on the Syntakt');
   });

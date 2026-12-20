@@ -139,6 +139,7 @@
         "{workspaceRoot}/packages/runtime-abi/src/service-surface.ts",
         "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/sdk/proto/**/*.proto",
         "{workspaceRoot}/services/*/dks/module.toml",
         "{workspaceRoot}/services/*/dks/surface.toml",
         { "externalDependencies": [] }
@@ -242,6 +243,15 @@
       },
       "description": "The key of every device-test half names the test file, the sources its record lists and the files its test imports (read independently of the import reader that builds the key); the devices a record declares are the ones the test source pins; the test-source exclusions of nx.json and of subjectInputs are the ones the rule derives (reads the resolved project graph)."
     },
+    "focus-words": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node tools/nx/check-focus-words.mjs",
+        "cwd": "."
+      },
+      "description": "The size of the C dk_focus state is FOCUS_WORDS of packages/dkcontrols/src/focus.rs: the generated focus_words.h follows it, and the crate builds for wasm32 where the 32-bit size of Focus is asserted (a 64-bit host build cannot see it). Not cached: it runs cargo."
+    },
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -283,6 +293,7 @@
         "{workspaceRoot}/tools/nx/*.{mjs,json}",
         "{workspaceRoot}/tools/nx/tests/*",
         "!{workspaceRoot}/tools/nx/tests/*.md",
+        "{workspaceRoot}/tools/nx/tia/*.mjs",
         "{workspaceRoot}/tools/nx/status/*.mjs",
         "{workspaceRoot}/tools/nx/gate-history/*.mjs",
         "{workspaceRoot}/tools/devtools/emu-slot.mjs",
@@ -300,7 +311,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists, and every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once)."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "windows-paths", "layercheck"],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "device-keys", "runtime-areas", "port-users", "focus-words", "windows-paths", "layercheck", { "projects": ["@digi/web"], "target": "sync" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -317,6 +328,7 @@
         "{workspaceRoot}/**/*.vue",
         "{workspaceRoot}/**/*.svelte",
         "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/config/lint-warnings-baseline.json",
         "{workspaceRoot}/**/tsconfig*.json",
         "jsToolchain",
         "jsLintTooling"

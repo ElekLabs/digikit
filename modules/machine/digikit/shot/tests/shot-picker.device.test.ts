@@ -9,13 +9,15 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
-import { viewChange } from '@digi/regression/runtime/panel-waits.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
 
 // DT2 1.17: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
-// YES on a slot, a folder and a file loads the file into that pool slot and sets SMP; a held TRIG refuses SMP but the file still loads; NO goes back
+// YES on an empty slot, a folder and a file loads the file into that pool slot and sets SMP; YES on a filled slot selects it (no load); RIGHT, REPLACE opens the
+// browser on that slot's file; a held TRIG refuses SMP but the file still loads; NO goes back
 // one level; a press with a turn opens no list. The picker logic (order, levels, cursor) is tested once, in runtime/platform/ui/host/tests/picker.rs;
 // this test is the only one that runs the real hooks (the page click, `smp_pick`, the keys). State comes from the pool API (`sample_pool_status`) and
 // SMP (word 0 of `_dv_params`); only which view is on top is read as a screen hash. It cannot run on zero DSP: shot's DSP part is part of its pack, and without a DSP the load fails with E_DSP_XFER (-35).
@@ -38,11 +40,12 @@ runtimeTests(
       const sample = await Sample.create(Uint8Array.from(readFileSync(path.join(repoRoot(), 'apps/web/public/dksample.wasm'))));
       const backend = openSamples('stock-rpc', { session: dk, hashOf: (data) => sample.hash(data) });
       await backend.mkdir(FOLDER);
-      for (const [name, tones] of [
-        ['K1.wav', [440, 660]],
-        ['K2.wav', [330, 495]],
+      // K2 is shorter than K1: the frames of a slot tell which of the two it holds.
+      for (const [name, seconds, tones] of [
+        ['K1.wav', 3, [440, 660]],
+        ['K2.wav', 2, [330, 495]],
       ] as const) {
-        const file = prepareUpload(sample, name, wav(3, [...tones]));
+        const file = prepareUpload(sample, name, wav(seconds, [...tones]));
         await backend.put(FOLDER, file);
         expect((await backend.verify(FOLDER, file)).ok, `${name} verifies on the card`).toBe(true);
       }
@@ -50,7 +53,7 @@ runtimeTests(
       // Navigation only: the browser lists folders first, then names without case (row 0 is "..").
       const rank = (e: { name: string; kind: string }) => [e.kind === 'folder' ? 0 : 1, e.name.toLowerCase()] as const;
       const order = async (dir: string) =>
-        (await backend.list(dir)).sort((a, b) => {
+        (await backend.list(dir)).toSorted((a, b) => {
           const [ka, na] = rank(a);
           const [kb, nb] = rank(b);
           return ka - kb || (na < nb ? -1 : na > nb ? 1 : 0);
@@ -61,7 +64,7 @@ runtimeTests(
       const fileRow = (name: string) => 1 + inFolder.findIndex((e) => e.name === name);
       expect(folderRow).toBeGreaterThan(0);
       expect(fileRow('K1')).toBeGreaterThan(0);
-      expect(fileRow('K2')).toBeGreaterThan(0);
+      expect(fileRow('K2')).toBeGreaterThan(1);
       const move = async (key: 'UP' | 'DOWN', n: number) => {
         for (let i = 0; i < n; i++) await ui.tap(key);
       };
@@ -95,12 +98,14 @@ runtimeTests(
         }
         await ui.settle(1500);
       };
-      /** Click SMP, cursor to `slot`, YES (the browser opens in the root, or in the folder an earlier load left it in), then the file `name` of KICKS
-       * with YES. `hold` keeps TRIG 1 down for that last YES. Returns the hash of the browser inside KICKS. */
-      const loadSlot = async (slot: number, name: string, inRoot: boolean, hold = false) => {
+      /** Click SMP, cursor to `slot`, YES on an empty slot or RIGHT, REPLACE on a filled one (the browser opens in the root, or in the folder an earlier load left it
+       * in, or in the folder of the file the slot holds), then the file `name` of KICKS with YES. `hold` keeps TRIG 1 down for that last YES. Returns the hash of the
+       * browser inside KICKS. */
+      const loadSlot = async (slot: number, name: string, inRoot: boolean, hold = false, replace = false) => {
         await ui.tap('PUSH D', 600);
         await move('UP', 20);
         await move('DOWN', slot);
+        if (replace) await ui.tap('RIGHT', 600);
         await ui.tap('YES', 1500);
         if (inRoot) {
           await move('UP', root.length + 3);
@@ -153,8 +158,24 @@ runtimeTests(
       await ui.settle(1500);
       expect(await smp(), 'closing the list changed nothing').toBe(1);
 
-      // YES on a filled slot replaces it.
-      await loadSlot(0, 'K2', false);
+      // YES on a filled slot selects it: SMP changes, the page is back, nothing loads again.
+      const before1 = await api.status(1);
+      const pageStack = await runtime.ui.stack();
+      await ui.tap('PUSH D', 600);
+      await move('UP', 20);
+      await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the list closes on YES' } });
+      expect(await smp(), 'YES on the filled slot 0 selected it').toBe(0);
+      expect((await runtime.ui.stack()).length, 'the list is closed: the page is back').toBe(pageStack.length);
+      expect((await api.status(0)).token, 'selecting loaded nothing').toBe(ready0.token);
+      expect((await api.status(1)).token, 'slot 1 is untouched').toBe(before1.token);
+      await ui.tap('PUSH D', 600);
+      await move('UP', 20);
+      await move('DOWN', 1);
+      await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the list closes on YES' } });
+      expect(await smp(), 'YES on the filled slot 1 selected it').toBe(1);
+
+      // RIGHT, REPLACE on a filled slot opens the browser on its file; the new file replaces it.
+      await loadSlot(0, 'K2', false, false, true);
       let replaced = await api.status(0);
       for (let i = 0; i < 100 && !(replaced.state === 3 && replaced.token !== ready0.token); i++) {
         await ui.settle(200);
@@ -163,12 +184,27 @@ runtimeTests(
       expect(replaced.state, 'slot 0 is READY again').toBe(3);
       expect(replaced.token, 'slot 0 holds a new file').not.toBe(ready0.token);
       expect(await smp(), 'SMP is slot 0').toBe(0);
+      expect(replaced.frames, 'K2 is shorter than K1').toBeLessThan(ready0.frames);
+
+      // REPLACE on slot 0, which now holds K2 (row 2 of KICKS, not the first row): the cursor is on K2, so YES at once loads K2 again.
+      await ui.tap('PUSH D', 600);
+      await move('UP', 20);
+      await ui.tap('RIGHT', 600);
+      await ui.tap('YES', 1500);
+      await ui.tap('YES', 300);
+      const again = await pollEmulated(session, () => api.status(0), (st) => st.state === 3 && st.token !== replaced.token, {
+        emulatedMs: 20_000,
+        message: 'YES on the opened browser reloads slot 0',
+      });
+      expect(again.token, 'YES on the opened browser loaded a file: the cursor was on a file').not.toBe(replaced.token);
+      expect(again.frames, 'the cursor was on K2, the file slot 0 holds').toBe(replaced.frames);
 
       // NO goes back one level: KICKS, the root, the slot list, the page. Nothing is picked.
       await ui.tap('PUSH D', 600);
       const list0 = await view();
       await move('UP', 20);
-      await ui.tap('YES', 1500); // slot 0: the browser, in KICKS
+      await ui.tap('RIGHT', 600);
+      await ui.tap('YES', 1500); // REPLACE on slot 0: the browser, in KICKS
       const inKicks = await view();
       await ui.tap('NO', 1000);
       const atRoot = await view();
@@ -183,7 +219,7 @@ runtimeTests(
       expect(await smp(), 'NO changed nothing').toBe(0);
 
       // A held TRIG refuses the SMP write (E_HELD): the file still loads into slot 1, SMP stays 0.
-      await loadSlot(1, 'K1', true, true); // the NO chain above left the browser in the root
+      await loadSlot(1, 'K1', false, true, true); // REPLACE on slot 1: the browser opens in KICKS, on K2
       const held = await api.settle(1);
       expect(held.token, 'the file loaded into slot 1 although SMP was refused').not.toBe(ready1.token);
       for (let i = 0; i < 4; i++) await ui.tap('NO', 200); // the list may still be open when the chord did not reach it
@@ -213,16 +249,18 @@ runtimeTests(
       await loadSlot(2, 'JUNK', false);
       // The message opens when the queued load ends in its error: the stack grows, and the slot's state is the error.
       await runtime.ui.wait(
-        { view: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
-        stackBefore,
+        { stack: (now) => now.length > stackBefore.length, withinMs: 30_000, what: 'the load error message is on the view stack' },
+        { stack: stackBefore },
       );
       expect((await api.status(2)).state, 'slot 2 ends in a load error').toBeLessThan(0);
       const message = await view();
-      await runtime.ui.tap('NO', { until: viewChange('the message closes on NO') });
+      await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'the message closes on NO' } });
       const closed = await view();
       expect(message, 'a message was open and NO closed it').not.toBe(closed);
       // Absence: the sticky error is spent, so the stack does not change again within three seconds of emulated time.
-      await expect(runtime.ui.wait({ view: 'changed', withinMs: 3000, what: 'a message that does not come again' })).rejects.toThrow();
+      await expect(
+        runtime.ui.wait({ stack: stackChanged, withinMs: 3000, what: 'a message that does not come again' }),
+      ).rejects.toThrow();
       expect(await view(), 'the message does not come again').toBe(closed);
 
       for (const m of await dk.modules()) expect(m.faults, `${m.name} faults`).toBe(0);

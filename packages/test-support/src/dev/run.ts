@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { StepDef } from '@digi/workbench-core/calibration/steps.ts';
-import type { Device } from '../index.ts';
-import { dspModeOf } from '../emulator/dsp-mode.ts';
+import { hasDsp, hasPeerAudio, type Device } from '../firmware-inputs.ts';
+import { DEFAULT_DSP, type EmulatorDsp } from '../emulator/dsp-mode.ts';
 import { rigPlan } from '../emulator/devices.ts';
 import { emptyBaselineCoupled, type DspMode } from '../session-policy.ts';
 import type { ModuleManifest } from '../emulator/module-manifests.ts';
@@ -46,6 +46,10 @@ export interface RunOptions {
   boot?: boolean;
   /** `--require-fresh`: refuse, before anything is built or changed, when a daemon already answers in the run directory (the caller must own the daemon it starts). */
   requireFresh?: boolean;
+  /** `--dsp`: the DSP mode; absent is `DEFAULT_DSP`; a device with no DSP of any kind refuses it and boots cold. */
+  dsp?: EmulatorDsp;
+  /** `--why`: the reason given for `--dsp sharc`, kept in the report. */
+  why?: string;
   /** The key script (steps of `--keys`). */
   steps: StepDef[];
   /** Where `shot` steps write `<out>/<device>/NAME.png`. */
@@ -74,10 +78,11 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const t0 = io.now();
   const resolved = resolveTarget(request.target, io.patchSets(request.device), io.manifest, io.closure);
   const store = request.store;
-  // the rig's rule: a device without a SHARC DSP boots cold whatever the modules ask
-  const asked = dspModeOf({ patchSet: resolved.patchSet, modules: resolved.cardModules, store }, io.manifest);
-  const dsp = rigPlan(request.device, { dsp: asked }).dsp ?? asked;
-  io.log(`${request.device}: auto DSP ${dsp}`);
+  if (options.dsp && !hasDsp(request.device) && !hasPeerAudio(request.device))
+    throw new Error(`--dsp ${options.dsp}: ${request.device} has no DSP; it boots cold`);
+  // the mode asked for, else the default; `rigPlan` is the one mapping (a peer-CPU device runs `sharc` as its peer program, `cold`)
+  const dsp = rigPlan(request.device, { dsp: options.dsp }).dsp ?? DEFAULT_DSP;
+  io.log(`${request.device}: DSP ${dsp}${options.why ? ` (${options.why})` : ''}`);
   const runDir = io.runDirFor(request, dsp);
   if (options.requireFresh && (await io.answers(runDir)))
     throw new Error(`a daemon already answers in ${runDir}; it is not this call's, so --require-fresh stops here`);
@@ -141,6 +146,7 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
     return {
       device: request.device,
       dsp,
+      ...(options.why ? { why: options.why } : {}),
       target: request.target,
       runDir,
       path: outcome!.path,

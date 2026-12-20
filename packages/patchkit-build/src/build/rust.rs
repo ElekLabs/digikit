@@ -19,6 +19,10 @@ use std::path::{Component, Path, PathBuf};
 const CF_HELPERS: &str = include_str!("cf_rust_helpers.s");
 
 /// Emitted into the object, so identical on every machine: no source paths in panic locations.
+/// Names the line-table target dir beside the shipped one (`<target>-lines<N>`); raise it when what a line-table unit is built with changes (the
+/// wrapper's metadata did, in 2: units from before keep symbol hashes that no shipped object has).
+const LINES_GENERATION: u32 = 2;
+
 const RUSTFLAGS_EXTRA: &str = "-Zlocation-detail=none -Zfmt-debug=none";
 const CARGO_ARGS: [&str; 3] = [
     "-Zbuild-std=core,compiler_builtins",
@@ -450,7 +454,7 @@ fn build_staticlib(
     // a build with line tables has its own target dir: the objects of the shipped build stay as they are
     let tdir = if lines.is_some() {
         let mut d = target_dir(env).into_os_string();
-        d.push("-lines");
+        d.push(format!("-lines{LINES_GENERATION}"));
         let d = PathBuf::from(d);
         clone_target_dir(&target_dir(env), &d)?;
         d

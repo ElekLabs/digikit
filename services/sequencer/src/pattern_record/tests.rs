@@ -69,6 +69,28 @@ fn a_word_keeps_its_sign() {
     assert_eq!(LAYOUT.fields::<Fake>(PATTERN, 0).pattern_length, -16);
 }
 
+#[test]
+fn a_trig_is_bit_0_of_the_steps_flag_word_in_the_tracks_own_record() {
+    Fake::clear();
+    // track 2 of an odd record size, read a byte at a time (track 1 starts at an odd address)
+    let odd = PATTERN + 2 * 0x499;
+    assert_eq!(odd % 2, 0);
+    Fake::put(odd + 2 * 5, &[0x00, 0x01]);
+    Fake::put(odd + 2 * 6, &[0x00, 0x04]); // bit 2 (mute-like) is not a trig
+    Fake::put(odd + 2 * 7, &[0x01, 0x00]); // a high byte bit is not either
+    Fake::put(odd + 2 * 127, &[0x08, 0x81]);
+    assert!(LAYOUT.has_trig::<Fake>(PATTERN, 2, 5));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 6));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 7));
+    assert!(LAYOUT.has_trig::<Fake>(PATTERN, 2, 127));
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 4));
+    assert!(
+        !LAYOUT.has_trig::<Fake>(PATTERN, 1, 5),
+        "another track's record"
+    );
+    assert!(!LAYOUT.has_trig::<Fake>(PATTERN, 2, 128), "past the table");
+}
+
 mod pattern_in_use {
     use super::super::pattern_in_use;
     use dkrt_sdk::E_BUSY;
@@ -108,4 +130,28 @@ mod pattern_in_use {
         assert_eq!(pattern_in_use(-1, 0, PREVIOUS), Err(E_BUSY));
         assert_eq!(pattern_in_use(0, 0, PREVIOUS), Err(E_BUSY));
     }
+}
+
+#[test]
+fn the_trigs_and_the_muted_trigs_come_from_the_flag_words_of_the_track() {
+    Fake::clear();
+    let record = PATTERN + 2 * 0x499;
+    let word = |step: usize, flags: u16| Fake::put(record + 2 * step, &flags.to_be_bytes());
+    // every word starts empty: the fake's unset bytes read as 0xee, which would be a trig
+    for step in 0..128 {
+        word(step, 0);
+    }
+    word(0, 0x0381); // a trig from the panel: sounds
+    word(5, 0x7801); // a muted trig: the trig bit, the four override bits, none of the four own bits
+    word(6, 0x7981); // an override on and an own bit on: not muted
+    word(127, 0x0001); // a bare trig
+    word(7, 0x7800); // overrides without a trig: no trig, not muted
+    let t = LAYOUT.trigs::<Fake>(PATTERN, 2);
+    let set = |steps: &[u32]| {
+        steps
+            .iter()
+            .fold(crate::StepSet::default(), |all, &s| all.with(s))
+    };
+    assert_eq!(t.trigs(), set(&[0, 5, 6, 127]));
+    assert_eq!(t.muted(), set(&[5]));
 }

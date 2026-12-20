@@ -34,7 +34,7 @@ export function patchkitTools(instance: WebAssembly.Instance): PatchkitInstance 
     const ptrs = bytes.map((b) => x.pk_alloc(b.length));
     try {
       const flat = bytes.flatMap((b, i) => {
-        new Uint8Array(x.memory.buffer, ptrs[i]!, b.length).set(b);
+        new Uint8Array(x.memory.buffer, ptrs[i], b.length).set(b);
         return [ptrs[i]!, b.length];
       });
       if ((x[fn] as (...a: number[]) => number)(...flat) !== 0)

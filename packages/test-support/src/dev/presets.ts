@@ -1,5 +1,5 @@
 import { closureOf, type ModuleManifest } from '../emulator/module-manifests.ts';
-import type { Device } from '../index.ts';
+import type { Device } from '../firmware-inputs.ts';
 import { BASE_PATCH_SET, type DevRequest } from './request.ts';
 
 /** A named view of the device: what to load, the keys that open it and the frame to take. */
@@ -10,26 +10,21 @@ export interface Preset {
   only?: Device;
 }
 
-/** DOWN presses from the top of SETTINGS to the row: the DIGIKIT row of the system package is the ninth, a content module's demo row follows it. */
-const settingsKeys = (downs: number, shot: string) =>
-  `tap:NO,tap:SETTINGS,wait:400,tap:DOWN*${downs},tap:YES,wait:600,shot:${shot}`;
+/** The keys that open SETTINGS, go down to a row (`DOWN*N` presses, or `menu:last`, the last row read from the menu state), open it and take a frame. */
+const settingsKeys = (to: string, shot: string) => `tap:NO,tap:SETTINGS,wait:400,${to},tap:YES,wait:600,shot:${shot}`;
 
 /** The real DIGIKIT menu of the system package. */
 export const MENU_PRESET: Preset = {
   request: { target: BASE_PATCH_SET, store: [], trace: false },
-  keys: settingsKeys(8, 'digikit-menu'),
-  only: 'dn2',
-};
-
-/** The SDK UI component demo: `test/ui-demo` has its own SETTINGS row. */
-export const UI_DEMO_PRESET: Preset = {
-  request: { target: BASE_PATCH_SET, store: ['test/ui-demo*'], trace: false },
-  keys: settingsKeys(9, 'ui-demo'),
+  keys: settingsKeys('tap:DOWN*8', 'digikit-menu'),
   only: 'dn2',
 };
 
 /** The module kinds the faceplate preview can show. */
 const RUNTIME_KINDS = ['machine', 'fx', 'service'];
+
+/** Tool kinds: a module with its own SETTINGS row (`dk_ui_settings_row`), opened from the list. */
+const TOOL_KINDS = ['tool', 'raw'];
 
 /** Stock machine rows to step through from the first one to the preview's row, per device (the stock rows differ). */
 const MACHINE_ROWS: Record<string, number> = { dt2: 7, dn2: 5 };
@@ -46,13 +41,13 @@ export function resolveModuleId(
   if (manifests.has(name)) return name;
   const matches = [...manifests.keys()].filter((id) => id.split('/').pop() === name);
   if (matches.length === 1) return matches[0]!;
-  if (matches.length > 1) throw new Error(`ambiguous module ${JSON.stringify(name)}: ${matches.sort().join(', ')}`);
+  if (matches.length > 1) throw new Error(`ambiguous module ${JSON.stringify(name)}: ${matches.toSorted().join(', ')}`);
   throw new Error(`unknown module ${JSON.stringify(name)}`);
 }
 
 /**
- * The preview of one runtime module: it goes on the card of the `emulator` image and is selected at boot. A machine is opened on its source row (the first machine
- * follows the stock rows of the device), anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
+ * The preview of one module: it goes on the card of the `emulator` image and is selected at boot. A machine is opened on its source row (the first machine
+ * follows the stock rows of the device), a tool on its own SETTINGS row (the last: the firmware appends a module's row at the end of the list), anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
  */
 export function modulePreset(
   name: string,
@@ -67,13 +62,13 @@ export function modulePreset(
     return found;
   };
   const kind = read(id).type;
-  if (!kind || !RUNTIME_KINDS.includes(kind))
-    throw new Error(`${id}: dk:module needs a runtime machine, fx or service (got ${JSON.stringify(kind)})`);
+  if (!kind || ![...RUNTIME_KINDS, ...TOOL_KINDS].includes(kind))
+    throw new Error(`${id}: dk:module needs a machine, fx, service or tool (got ${JSON.stringify(kind)})`);
   const available = new Set(closureOf(patchSets[BASE_PATCH_SET] ?? [], read));
   const missing = closureOf([id], read).filter((m) => m !== id && !available.has(m));
   if (missing.length)
     throw new Error(
-      `${id}: dependencies absent from ${device} ${BASE_PATCH_SET} patch set: ${missing.sort().join(', ')}`,
+      `${id}: dependencies absent from ${device} ${BASE_PATCH_SET} patch set: ${missing.toSorted().join(', ')}`,
     );
   const wait = { wait_ms: 80 };
   const keys =
@@ -90,6 +85,8 @@ export function modulePreset(
           { wait_ms: 300 },
           { shot: 'module' },
         ])
-      : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,shot:module';
+      : TOOL_KINDS.includes(kind)
+        ? settingsKeys('menu:last', 'module')
+        : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,shot:module';
   return { id, preset: { request: { target: BASE_PATCH_SET, store: [`${id}*`], trace: false }, keys } };
 }

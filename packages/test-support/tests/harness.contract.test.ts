@@ -8,8 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
 import { EventTimeout, poolOf } from '@digi/dk-session';
-import { RpcError } from '@digi/control-client';
-import { supervisor } from '@digi/control-client';
+import { RpcError, supervisor } from '@digi/control-client';
 import { spawnDaemon } from '@digi/control-client/daemon';
 import { FakeDaemon } from '../src/fakes/fake-daemon.ts';
 import { MS, word } from '../src/index.ts';
@@ -86,7 +85,9 @@ test('press and turn: a chord holds all but the last key, taps the last and rele
   const session = await attach();
   await session.press(['FUNC', 'PLAY']);
   assert.deepEqual(
-    daemon.calls.filter((c) => c.method.startsWith('input.')).map((c) => `${c.method}:${c.params.down ?? ''}`),
+    daemon.calls
+      .filter((c) => c.method.startsWith('input.'))
+      .map((c) => `${c.method}:${c.params.down === undefined ? '' : c.params.down === true}`),
     ['input.button:true', 'input.tap:', 'input.button:false'],
   );
   await session.turn('ENC A', -1);

@@ -38,7 +38,10 @@ test('waits while the build runs, shows the progress text, then gives the compil
 
 test('no build running and no toolchain: the error says to run wb:compiler', async () => {
   const { provider, log } = setup({ buildEnds: 0 });
-  await assert.rejects(provider(), (e: unknown) => e instanceof CompileError && /mise run wb:compiler/.test(e.message));
+  await assert.rejects(
+    provider(),
+    (e: unknown) => e instanceof CompileError && e.message.includes('mise run wb:compiler'),
+  );
   assert.equal(log.slept, 0);
 });
 

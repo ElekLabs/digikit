@@ -4,8 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDevices } from '@digi/devices/node';
 import { acceptancePortFiles } from '@digi/devices/ports';
-import { cardCacheRoot, repoRoot, type Device } from '../index.ts';
-import { plusdriveBinary } from './card-store.ts';
+import { cardCacheRoot } from '../session-policy.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
+import { plusdriveBinary } from './plusdrive-binary.ts';
 import { systemPackageFile } from './system-package.ts';
 
 /**
@@ -37,7 +38,7 @@ export function folderSha(root: string): { name: string; sha: string }[] {
         sha: e.isDirectory() ? 'dir' : fileSha(file),
       };
     })
-    .sort((a, b) => (a.name < b.name ? -1 : 1));
+    .toSorted((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 /** The sha256 (hex) of a file, read once per path, size and mtime. */
@@ -65,26 +66,28 @@ function canonical(value: unknown): string {
     const raw = (this as Record<string, unknown>)[key];
     if (raw instanceof Uint8Array) return { bytes: createHash('sha256').update(raw).digest('hex'), length: raw.length };
     if (v && typeof v === 'object' && !Array.isArray(v))
-      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)));
+      return Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)));
     return v;
   });
 }
 
 /** Card cache inputs include the plusdrive binary, the system package, device data and the firmware port data of the card's own device. */
-function toolIdentity(device: Device): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
+function toolIdentity(
+  device: Device,
+  root: string,
+): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
   const profiles: Record<string, string> = {};
-  const root = repoRoot();
   const files = [
     ...fs
       .readdirSync(path.join(root, 'devices'))
       .filter((n) => n.endsWith('.toml'))
-      .sort()
+      .toSorted()
       .map((n) => `devices/${n}`),
     ...acceptancePortFiles(loadDevices(path.join(root, 'devices')), root, device),
   ];
   for (const name of files) profiles[name] = fileSha(path.join(root, name));
   // the package every card carries: a changed package re-keys every card, so no snapshot of the old one is found
-  const pkg = systemPackageFile();
+  const pkg = systemPackageFile(root);
   return {
     plusdrive: fileSha(plusdriveBinary()),
     systemPackage: fs.existsSync(pkg) ? fileSha(pkg) : 'absent',
@@ -94,7 +97,7 @@ function toolIdentity(device: Device): { plusdrive: string; systemPackage: strin
 
 /**
  * The TypeScript files that build card specs and seed card files: the shared builder, this file, the card record and store, the rigs that make the
- * specs (`card-rig`, `fx-session`, `fx-live`) and the helpers they use to lay out the card (services, plan, overlay, device data).
+ * specs (`card-rig`, `fx-session`) and the helpers they use to lay out the card (services, plan, overlay, device data).
  */
 const BUILDER_SOURCES = [
   '../../../workbench-core/src/node/card-image.ts',
@@ -106,7 +109,6 @@ const BUILDER_SOURCES = [
   'live-card.ts',
   '../../../../tests/regression/runtime/card-rig.ts',
   '../../../../tests/regression/runtime/fx-session.ts',
-  '../../../../tests/regression/runtime/fx-live.ts',
   '../rig/service-files.ts',
   'system-package.ts',
   '../../../../tests/regression/runtime/service-symbols.ts',
@@ -133,11 +135,11 @@ export function sourcesHash(dir: string, names: readonly string[]): string {
 
 let builderHash: string | undefined;
 
-/** The key of a card: `spec` is JSON-like, with each input file given as its sha256 (`fileSha`) and bytes as `Uint8Array`. */
-export function cardKey(device: Device, spec: unknown): string {
+/** The key of a card: `spec` is JSON-like, with each input file given as its sha256 (`fileSha`) and bytes as `Uint8Array`. `root` is the repository whose tools, profiles and system package count. */
+export function cardKey(device: Device, spec: unknown, root: string = repoRoot()): string {
   builderHash ??= sourcesHash(path.dirname(fileURLToPath(import.meta.url)), BUILDER_SOURCES);
   return createHash('sha256')
-    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(device), builders: builderHash }))
+    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(device, root), builders: builderHash }))
     .digest('hex')
     .slice(0, 32);
 }
@@ -185,7 +187,8 @@ export function writeIdFile(idFile: string, key: string): void {
     } catch {
       throw error;
     }
-    if (existing !== key) throw new Error(`${idFile} holds a different key (${existing}) than ${key}`);
+    if (existing !== key)
+      throw new Error(`${idFile} holds a different key (${existing}) than ${key}`, { cause: error });
   }
 }
 

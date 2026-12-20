@@ -6,7 +6,8 @@ import { BulkFrames, SysExReplyLink, sendWithZlp, type BulkLink } from './bulk.t
 import type { BulkCandidate, BulkOpener } from './bulk-select.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
-import { INSNS_PER_MS, emulatedClock, steppedClock, type EmuStatus } from './emu-clock.ts';
+import { emulatedClock, steppedClock, type EmuStatus } from './emu-clock.ts';
+import { INSNS_PER_MS } from './emulated-ms.ts';
 import { deadline } from './deadline.ts';
 import type { Clock } from './waits.ts';
 

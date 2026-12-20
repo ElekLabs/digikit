@@ -1,11 +1,13 @@
-import { type Device, encoder as encoderCode, pollUntil, word } from '@digi/test-support';
+import { type Device, encoder as encoderCode, pollUntil, word, wordBase } from '@digi/test-support';
+import { INSNS_PER_MS } from '@digi/dk-session';
 import { expect } from 'vitest';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { REDRAW, SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { sendCc, sendNote, sendNoteOff } from '@digi/regression/runtime/midi.ts';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
-import { crossings, swing, type Sample } from './lfo-fit.ts';
+import { crossings, samplesOfSeries, swing, type Sample } from './lfo-fit.ts';
+import { errorText } from '@digi/error-text';
 
 export * from './lfo-fit.ts';
 
@@ -126,8 +128,12 @@ export class LfoRig {
   async open(): Promise<void> {
     if (this.opened) return;
     this.opened = true;
+    this.pageKeyAt = await this.rt.clock.now();
     await this.rt.ui.tap('MOD', { until: { ms: 300, why: REDRAW } });
   }
+
+  /** The emulated time of the MOD key that opened the page (the title bar shows the page popup for a while after it: `waitPagePopupClosed`). */
+  pageKeyAt = 0;
 
   /**
    * Forget that the MOD page is open: call it after anything that leaves the MOD page, such as a project save or load (the SETTINGS taps of `savePanelProject` and `loadPanelProject` leave it),
@@ -178,7 +184,7 @@ export class LfoRig {
         );
       } catch (e) {
         png = await captureRemoteOled(this.rt.session, 'lfo-turn-fail');
-        throw new Error(`${e instanceof Error ? e.message : String(e)} (screen ${png})`);
+        throw new Error(`${errorText(e)} (screen ${png})`, { cause: e });
       }
     }
     let smooth = -1;
@@ -220,8 +226,7 @@ export class LfoRig {
           `Sound word first ${hex(first)}, last ${hex(seen)}; emulated time ${now} ms; mainloop_hits ${hits}; ` +
           `CC channel 1, track 1 factory channel ${midi?.track_channels[0] ?? 'unknown'}; ` +
           `sound base ${hex(this.soundBase)} (kit_ptr ${hex(fx.kit_ptr)}); ` +
-          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`,
-      );
+          `not available: firmware MIDI receive count or input queue, active track (no address in devices/ or ports/fw); poll: ${String(err)}`, { cause: err });
     }
     let last = -1;
     await pollUntil(
@@ -293,14 +298,17 @@ export class LfoRig {
     return sph * 0xa4cb80;
   }
 
-  /** `count` reads of live word `index` of voice slot `slot`, `gapMs` of emulated time apart, with the emulated time of each. */
+  /**
+   * `count` reads of live word `index` of voice slot `slot`, `gapMs` of emulated time apart, with the emulated time of each. The emulator takes the reads inside its own run (`mem.cf.sample`) and
+   * answers once, so the spacing is its time and no host round trip sits between two reads.
+   */
   async sample(index: number, count: number, gapMs: number, slot = 0): Promise<Sample[]> {
-    const out: Sample[] = [];
-    for (let n = 0; n < count; n++) {
-      out.push({ v: await this.live(index, slot), t: await this.rt.clock.now() });
-      await this.rt.ui.wait({ ms: gapMs, why: SAMPLING });
-    }
-    return out;
+    const { lfo_frame, lfo_frame_stride, lfo_frame_words } = deviceProfile(this.device).fx;
+    if (index < DEST_MIN || index >= DEST_MIN + lfo_frame_words)
+      throw new Error(`live word ${index} is not in the DSP frame (indices ${DEST_MIN} to ${DEST_MIN + lfo_frame_words - 1})`);
+    const address = lfo_frame + lfo_frame_stride * slot + 2 * (index - DEST_MIN);
+    const series = await this.session.client.memSample([wordBase(address)], Math.round(gapMs * INSNS_PER_MS), count);
+    return samplesOfSeries(series.samples, address, INSNS_PER_MS);
   }
 
   /**

@@ -84,3 +84,43 @@
 #define PA_DYN_TYPE_FIRST 64
 // [adapter.peer_audio]
 #define PA_DYN_TYPE_LAST 71
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_WIRE_VERSION 1146110217
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CHUNK_FRAMES 224
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_VOICE_RANGES 8
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_WRITE_RENDERER 5
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_ACTIVATE_RENDERER 6
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_RETIRE_RENDERER 7
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_VOICE_WRITE 10
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_VOICE_INSTALL 11
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_VOICE_RETIRE 13
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_VOICE_COUNT 14
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_POOL_RESERVE 15
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_POOL_WRITE 16
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_POOL_PUBLISH 17
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_POOL_CLEAR 18
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_POOL_FREE 19
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_CMD_STATS 20
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_REPLY_OK 0
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_REPLY_INVALID -1
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_REPLY_IN_USE -2
+// peer wire (packages/patchkit-gen/src/peer_wire.rs)
+#define PA_REPLY_NO_SPACE -3

@@ -51,7 +51,7 @@ export const rowKey = (r: TransferRow): string => r.id ?? r.path;
 /** The "On device" list: every file on the card (library modules that are on it, then files the library does not have), by path. */
 export function onDevice(view: TransferView): TransferRow[] {
   const mine = view.modules.filter((r) => r.on_card !== 'no');
-  return [...mine, ...view.card_only].sort((a, b) => a.path.localeCompare(b.path));
+  return [...mine, ...view.card_only].toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The "On your computer" list: the library modules in their groups (test modules behind the toggle). */
@@ -149,7 +149,8 @@ export function serviceRefusalText(r: ServiceRefusal): string {
       return r.fw
         ? `${r.module} not installed. It needs the ${r.service} service, which needs the port file for this firmware version (${r.fw}), and this workbench has none for it. Nothing was uploaded for ${r.module}.`
         : `${r.module} not installed. It needs the ${r.service} service, which needs the port file for the firmware on your device, and the device does not report its firmware: flash a newer digikit firmware from the Firmware page. Nothing was uploaded for ${r.module}.`;
-    default:
+    case 'missing':
+    case 'unknown-hash':
       return `${r.module} not installed. It needs the ${r.service} service, which this workbench does not have.`;
   }
 }
@@ -321,7 +322,7 @@ export const DONE_ON_CARD = 'On the card. Select it in MODULES on the device, th
 
 /** The fit warning of a row, or ''. */
 export function warningText(r: TransferRow): string {
-  return r.warnings && r.warnings.length ? r.warnings.join('; ') : '';
+  return r.warnings?.length ? r.warnings.join('; ') : '';
 }
 
 /** A small label after a row's name: `tone` colours it (`ok` green, `warn` amber, `dim` grey); `title` is its tooltip. */
@@ -679,10 +680,10 @@ export function onDeviceWithPending(view: TransferView, p: Progress | undefined,
       file_size: m.bytes,
       on_card: 'no',
       loaded: false,
-    } as TransferRow);
+    });
     have.add(m.path);
   }
-  return rows.sort((a, b) => a.path.localeCompare(b.path));
+  return rows.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The verified map after more events: a `verify` event sets its path. */

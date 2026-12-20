@@ -55,7 +55,7 @@ test('a kept daemon is found whatever its key or mode, and only for this device,
     fs.writeFileSync(path.join(root, 'run-devreload-dn2-test_ui-demo-file'), '');
     assert.deepEqual(
       keptRunDirs(req(), root).map((d) => path.basename(d)),
-      [...mine].sort(),
+      [...mine].toSorted(),
     );
     assert.equal(isKeptNameOf(others[0]!, req()), false);
     assert.deepEqual(keptRunDirs(req(), path.join(root, 'missing')), []);

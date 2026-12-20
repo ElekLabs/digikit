@@ -65,6 +65,7 @@ export default function ProjectList(props: {
         <ul class="pm-rows">
           <For each={items()}>
             {(item) => (
+              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the project button inside takes the keyboard; its click bubbles to the row
               <li classList={{ sel: props.selected === item.slot }} onClick={() => props.onSelect(item.slot)}>
                 <input
                   type="checkbox"

@@ -29,6 +29,7 @@ import {
 } from '../../packages/workbench-core/src/reference/dt2-stock-sample-reader.ts';
 import { emulatorAudio, listAudioInputs, usbAudio } from './reference_capture.ts';
 import { prepareProject } from './reference_project.ts';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 export const referenceUsage = `wb audio reference prepare --out DIR
 wb audio reference prepare-project --emu [--firmware FILE] [--scratch-project NAME] --out DIR
@@ -43,7 +44,6 @@ The reference case defaults to ${spec.id} (or pass --case ${spec.id}).`;
 const schema = 'dk.audio-reference/1';
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const json = (v: unknown) => JSON.stringify(v, null, 2);
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const hexWord = (raw: number) => `0x${(raw & 0xffff).toString(16).padStart(4, '0')}`;
 
 interface ReferenceOptions {
@@ -110,7 +110,7 @@ function prepare(dir: string) {
 function makeTarget(link: ReferenceLink, map: MidiMap, emu: EmuRpcCall | undefined, devices: Registry) {
   const { session } = link;
   const clock = session.clock;
-  const panelKeys = devices.get(spec.port.split('-')[0]!).panelKeys;
+  const panelKeys = devices.get(spec.port.split('-')[0] ?? spec.port).panelKeys;
   const remoteInput = Input.remote(session, clock, {
     button: (key) => (typeof key === 'number' ? key : panelKeys.code(key)),
     encoder: (key) => {
@@ -139,13 +139,14 @@ function makeTarget(link: ReferenceLink, map: MidiMap, emu: EmuRpcCall | undefin
 
 function verifyFirmware(info: { port: string; fw_id?: string | null }, devices: Registry) {
   const [device, version] = spec.port.split('-');
+  if (version === undefined) throw new Error(`The port ${spec.port} names no firmware version.`);
   if (info.port !== device && info.port !== spec.port) throw new Error(`Expected ${spec.port}, reported ${info.port}.`);
   const record = devices.get(info.port);
   const firmware = captureFirmwareIdentity(info.fw_id ?? '', record.firmware);
   const sha256 = firmware.stock_firmware_sha256;
   if (!sha256 || !record.firmware.some((f) => f.version === version && f.sha256 === sha256))
     throw new Error(`The target did not identify the stock ${spec.port} firmware hash.`);
-  return { record, firmware: { ...firmware, stock_firmware_sha256: sha256 }, version: version! };
+  return { record, firmware: { ...firmware, stock_firmware_sha256: sha256 }, version };
 }
 
 async function observeBeforeCapture(
@@ -247,7 +248,7 @@ async function run(command: Command) {
     try {
       measurements = measureDelay(waves.get('dry')!, waves.get('delay')!);
     } catch (e) {
-      error = message(e);
+      error = errorText(e);
     }
     const passed = measurements?.passed ?? false;
     const report = {
@@ -333,7 +334,7 @@ export async function referenceCommand(args: Command) {
           const link = await args.connectReady();
           try {
             const { record } = verifyFirmware(await link.session.info(), args.devices);
-            if (record.storage?.samples !== 'stock-rpc')
+            if (!record.storage?.samples.includes('stock-rpc'))
               throw new Error('The target has no stock +Drive sample backend.');
             const backend = await args.openUploadBackend(link.session);
             return { backend, close: () => link.close() };
@@ -366,7 +367,7 @@ export async function referenceCommand(args: Command) {
     if (action === 'compare' && paths.length === 2) return compare(paths, args.opts.format);
     throw new Error(referenceUsage);
   } catch (e) {
-    console.error(`wb: ${message(e)}`);
+    console.error(`wb: ${errorText(e)}`);
     return 1;
   }
 }

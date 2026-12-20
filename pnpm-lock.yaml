@@ -217,6 +217,9 @@ importers:
       '@digi/dk-session':
         specifier: workspace:*
         version: link:../../packages/dk-session
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../../packages/error-text
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../../packages/module-ui
@@ -287,6 +290,9 @@ importers:
       '@digi/dkbs':
         specifier: workspace:*
         version: link:../../packages/dkbs
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../../packages/error-text
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../../packages/module-ui
@@ -334,6 +340,21 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  modules/tool/digikit/mantra/workbench:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@digi/module-ui':
+        specifier: workspace:*
+        version: link:../../../../../packages/module-ui
+      '@digi/wire':
+        specifier: workspace:*
+        version: link:../../../../../packages/wire
+      solid-js:
+        specifier: 1.9.15
+        version: 1.9.15
+
   modules/tool/digikit/project-manager/workbench:
     dependencies:
       '@bufbuild/protobuf':
@@ -363,6 +384,9 @@ importers:
 
   packages/devices:
     dependencies:
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
       smol-toml:
         specifier: 1.9.0
         version: 1.9.0
@@ -378,6 +402,10 @@ importers:
         version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
 
   packages/dk-session:
+    dependencies:
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
     devDependencies:
       '@types/node':
         specifier: 22.15.0
@@ -390,6 +418,10 @@ importers:
         version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
 
   packages/dkbs:
+    dependencies:
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
     devDependencies:
       '@napi-rs/canvas':
         specifier: 1.1.0
@@ -425,6 +457,33 @@ importers:
       vite:
         specifier: 8.3.1
         version: 8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
+
+  packages/dkstories:
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.0
+        version: 22.15.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: 8.3.1
+        version: 8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
+
+  packages/error-text:
+    devDependencies:
+      '@types/node':
+        specifier: 22.15.0
+        version: 22.15.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
       vitest:
         specifier: 5.1.0
         version: 5.1.0(@types/node@22.15.0)(@vitest/coverage-v8@5.1.0)(happy-dom@21.0.4)(vite@8.3.1(@types/node@22.15.0)(esbuild@0.28.2)(jiti@2.6.1)(yaml@2.9.1))
@@ -478,6 +537,9 @@ importers:
 
   packages/sdkdocs:
     dependencies:
+      '@napi-rs/canvas':
+        specifier: 1.1.0
+        version: 1.1.0
       comment-parser:
         specifier: 1.4.11
         version: 1.4.11
@@ -521,6 +583,9 @@ importers:
 
   packages/sharc-rig-kit:
     dependencies:
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
       '@digi/signal':
         specifier: workspace:*
         version: link:../signal
@@ -577,6 +642,9 @@ importers:
       '@digi/dk-session':
         specifier: workspace:*
         version: link:../dk-session
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
       '@digi/target':
         specifier: workspace:*
         version: link:../target
@@ -636,6 +704,9 @@ importers:
       '@digi/dkglyph':
         specifier: workspace:*
         version: link:../dkglyph
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../error-text
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../module-ui
@@ -691,6 +762,9 @@ importers:
       '@digi/dk-session':
         specifier: workspace:*
         version: link:../../packages/dk-session
+      '@digi/error-text':
+        specifier: workspace:*
+        version: link:../../packages/error-text
       '@digi/module-ui':
         specifier: workspace:*
         version: link:../../packages/module-ui

@@ -37,3 +37,15 @@ export function resolveSdkLink({ fromId, url, ids, base }) {
     throw new Error(`SDK docs: ${fromId}.md links to ${url}, which is not a page in the SDK tree`);
   return `${sdkHref(base, id)}${anchor ? `#${anchor}` : ''}`;
 }
+
+/**
+ * Resolves a relative image path of page `fromId` (the story screenshots, `assets/<name>.png` under the SDK tree) to the URL of the static
+ * file the site serves as it is (`pages/docs/sdk/assets/`): absolute, so Astro leaves it alone and never converts or resizes it. Undefined
+ * for a URL that is not a relative path; throws when it leaves the tree.
+ */
+export function resolveSdkAsset({ fromId, url, base }) {
+  if (/^([a-z][a-z0-9+.-]*:|[/#])/i.test(url)) return undefined;
+  const target = path.posix.join(path.posix.dirname(fromId), url);
+  if (target.startsWith('..')) throw new Error(`SDK docs: ${fromId}.md uses ${url}, which leaves the SDK tree`);
+  return `${base.replace(/\/?$/, '/')}docs/sdk/${target}`;
+}

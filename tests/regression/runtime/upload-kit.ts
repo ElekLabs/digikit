@@ -152,7 +152,7 @@ export function uploadTests(
             );
             const outside = [...written]
               .filter((s) => !(first <= s && s < end) && s < firmwareFirst)
-              .sort((a, b) => a - b);
+              .toSorted((a, b) => a - b);
             expect(
               outside.map((s) => `0x${s.toString(16)}`),
               'card writes: the module store range and the firmware project sectors',
@@ -207,6 +207,8 @@ export async function roundtrip(rig: CardRig, all: Files): Promise<void> {
   const syx = resolveInputs(rig.device, FIRMWARE[rig.device]).syx;
   const build = await run(plusdriveBinary(), ['build', folder, '-o', built, '--device', rig.device, '--syx', syx]);
   expect(build.code, build.stderr.slice(-200)).toBe(0);
-  const names = (await storeList(built, rig.device)).entries.map((e) => e.path).sort();
-  expect(names, '+Drive round trip: the next card build holds the uploaded files').toEqual(Object.keys(files).sort());
+  const names = (await storeList(built, rig.device)).entries.map((e) => e.path).toSorted();
+  expect(names, '+Drive round trip: the next card build holds the uploaded files').toEqual(
+    Object.keys(files).toSorted(),
+  );
 }

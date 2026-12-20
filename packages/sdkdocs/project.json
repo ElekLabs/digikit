@@ -16,11 +16,15 @@
     "docs": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "SDK documentation from the public headers: Markdown per header, llms.txt and llms-full.txt in dist/sdk-docs.",
+      "description": "SDK documentation from the public headers: Markdown per header with the story screenshots, llms.txt and llms-full.txt in dist/sdk-docs.",
       "inputs": [
         "{workspaceRoot}/sdk/include/**/*.h",
         "{projectRoot}/{src,cli}/**/*",
         "{projectRoot}/package.json",
+        "{workspaceRoot}/sdk/stories/golden/**/*",
+        {
+          "dependentTasksOutputFiles": "dist/stories/**/*"
+        },
         {
           "externalDependencies": ["web-tree-sitter", "tree-sitter-c"]
         }
@@ -29,7 +33,13 @@
       "options": {
         "command": "node packages/sdkdocs/cli/sdkdocs.mjs",
         "cwd": "."
-      }
+      },
+      "dependsOn": [
+        {
+          "projects": ["@digi/dkstories"],
+          "target": "manifest"
+        }
+      ]
     },
     "docs-check": {
       "executor": "nx:run-commands",

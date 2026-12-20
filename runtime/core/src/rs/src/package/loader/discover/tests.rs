@@ -24,8 +24,7 @@ const KEEP: Table<'static> = Table {
     service_imports: &[],
     payloads: &[],
     labels: &[],
-    actions: &[],
-    key_bindings: &[],
+    identity: None,
 };
 
 /// A role `role` file with `table` as it is.

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { connect } from '@digi/control-client';
-import { BackstopError, supervisor, type Supervisor } from '@digi/control-client';
+import { connect, BackstopError, supervisor, type Supervisor } from '@digi/control-client';
 import { readSocket } from '@digi/control-client/daemon';
 import { tryLock } from '../emulator/run-claim.ts';
 import type { PlanDigest } from './card.ts';
@@ -171,6 +170,7 @@ export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Pro
   } catch (error) {
     throw new Error(
       `could not stop the daemon (pid ${pid}) in ${runDir}: ${(error as Error).message}; it was left running`,
+      { cause: error },
     );
   }
   try {

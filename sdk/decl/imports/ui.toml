@@ -88,12 +88,12 @@ absent = "-1"
 [[import]]
 name = "dk_ui_view_open"
 service = "ui"
-since = "0.18.1"
+since = "0.20.0"
 context = "ui"
 sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
-doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). Closed for the module when it unloads."
+doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). Opening the `id` of a view that this module has open gives that view. Closed for the module when it unloads."
 params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
-returns = "the view handle; NULL when desc is NULL, has no draw or has unknown flags, the 4 views of the image (DK_UI_VIEWS) are open, the UI poll could not be started, or the view could not be made"
+returns = "the view handle (the open one for an `id` that is open); NULL when desc is NULL, its `size` is not the size this runtime knows, it has no `id` or no draw, has unknown flags, has `tick` with a `tick_ms` of 0, the 4 views of the image (DK_UI_VIEWS) are open, the UI poll could not be started, or the view could not be made (logged once as UI_OPEN_REFUSED)"
 kind = "helper"
 requires = "core/ui"
 absent = "0"
@@ -110,14 +110,17 @@ requires = "core/ui"
 absent = "void"
 
 [[import]]
-name = "dk_ui_view_set_input"
+name = "dk_ui_view_toggle"
 service = "ui"
-since = "0.18.1"
+since = "0.20.0"
 context = "ui"
-sig = "void (dk_ui_view *view, ui_view_input_fn input)"
-doc = "Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away."
+sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
+doc = "Close the screen of this module with the `id` of the desc when it is open, else open it as `dk_ui_view_open` does (declared in <dk/platform/ui.h>, which also has the typed prototype): one key that shows and hides a page."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
+returns = "the new view when it opened one; NULL when it closed the open one, and also when the desc is wrong or the view could not be opened (refused as `dk_ui_view_open` is, and logged)"
+kind = "helper"
 requires = "core/ui"
-absent = "void"
+absent = "0"
 
 [[import]]
 name = "dk_ui_text_input"
@@ -138,7 +141,7 @@ absent = "-1"
 # module's `init`. `ui`: the UI task, which includes init, fini, tick, menu and the callbacks that run there. `io-step`: only inside an I/O step.
 # `any`: any task, never an interrupt. `isr`: also from an interrupt handler. A handle type (`dk_module_ctx`, `dk_settings`, ...) is opaque: the runtime or
 # the provider module gives it out in `init`. The prototypes of the imports that have `service` and no `kind` are written into
-# sdk/include/dk/gen/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
+# sdk/include/dk/shared/imports.h. An import with `requires` binds to a stub when its provider is not in the image: `absent = "missing"` makes
 # the stub return DK_E_MISSING.
 
 [[import]]
@@ -300,3 +303,52 @@ returns = "0 when shown or waiting; -1 when memory runs out with no dialog open,
 requires = "core/ui"
 absent = "-1"
 
+[[import]]
+name = "dk_ui_popup_open"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "dk_ui_popup *(dk_ui *ui, const char *text)"
+doc = "Show `text` (cut to 23 characters) on the stock Popup window: a short transient box over the screen that the firmware closes by itself after its timeout; every key is swallowed while it is open. NO closes it at once on the Digitakt II and Digitone II (the stock key handler, read from the firmware); on the Syntakt its key handler is a different match and NO closing it is open until the device test has shown it. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). The handle stays valid until the popup has closed, however it closed; `dk_ui_popup_close` on it then does nothing. Closed for the module when it unloads."
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_popup_close"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_popup *popup)"
+doc = "Close a popup opened with `dk_ui_popup_open` before its timeout. The firmware removes it in its next sweep. A handle that is closed already, or one whose popup timed out, does nothing."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_progress_open"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "dk_ui_progress *(dk_ui *ui, const char *title)"
+doc = "Show the stock Progress window titled `title` (cut to 23 characters), a box with a bar at 0 of 1; it takes every key and never closes by itself, so the module must call `dk_ui_progress_close`. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). Closed for the module when it unloads."
+requires = "core/ui"
+absent = "0"
+
+[[import]]
+name = "dk_ui_progress_set"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_progress *progress, i32 value, i32 max)"
+doc = "Set the bar of a progress window to `value` of `max` and redraw it: it fills value / max of its width. `value` is held to 0..`max` (a negative value is an empty bar, one above `max` a full bar); a `max` below 1 gives an empty bar whatever `value` is; a `max` above 1048575 is scaled down with `value` (the bar keeps its proportion to the pixel), so no `value` overflows the firmware's arithmetic. A handle that is closed already does nothing."
+requires = "core/ui"
+absent = "void"
+
+[[import]]
+name = "dk_ui_progress_close"
+service = "ui"
+since = "0.18.2"
+context = "ui"
+sig = "void (dk_ui_progress *progress)"
+doc = "Close a progress window opened with `dk_ui_progress_open`. The firmware removes it in its next sweep. A handle that is closed already does nothing."
+requires = "core/ui"
+absent = "void"

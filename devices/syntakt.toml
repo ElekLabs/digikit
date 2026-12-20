@@ -83,6 +83,11 @@ bits = 16
 byte_order = "big"
 apply = "restart"
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The Brain pointer global (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). 1.42 evidence: the Brain getter 0x4016e044 tests it
 # (`tst.l` at +8), allocates 0xf0 bytes and stores the pointer there. The view stack offsets are those of the Digitakt II: the manager getter (0x40008392) returns Brain + 0x40, and the
 # controller push (0x40100d86) walks the list from controller + 0x14 (the sentinel), takes each node's next at +0 and its View pointer at +8. The top view is the node before the sentinel.
@@ -103,6 +108,36 @@ node_view_off = 8
 # type of the row the cursor is on (0x1cc, written by stock_select 0x4002f2ae), the type when the list opened (0x1b4: the confirm bar shows while they differ), the track (0x200).
 # Keys by name of the key table: the key handler vfunc_2 (0x4002fdf0) steps by -1 on key id 14 and +1 on 15 (wire codes 40 UP and 30 DOWN through the decoder table 0x401d7a48), commits on id 12
 # (YES, finding 153) and reverts on 13 (NO). How the list opens (`open_key` pressed with `open_held` down, on the selected track) is **[O]**: the same gesture as the other devices' SRC page.
+# The named views of this device (`[ui.views]`, see devices/digitone-ii.toml); the machine list is `[ui.machine_list]` below. Classes read from the 1.42 firmware database (`fw.py sql` on the vtables); sound_menu and confirm were then seen in the Syntakt tests **[D]**.
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list.
+# **[D]** resolved statically on the 1.42 image against DT2 1.17 (finding 181), the same address as the workbench's project-flow facts (packages/workbench-core/src/data/device-facts/project-flow.toml); not yet read on a device.
+current_slot_byte = 0x40653441
+
+[ui.views]
+# The project flow views (the workbench's project-flow facts hold the same classes). **[D]** resolved statically on the 1.42 image against DT2 1.17 (finding 181), not yet seen on the Syntakt stack.
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start.
+help_bubble = 0x402374f0
+# The SETTINGS menu.
+settings = 0x401d0db0
+# ProjectMenuView, the PROJECT menu of SETTINGS (the View sub-object of a menu).
+project_menu = 0x401d0c64
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save).
+project_list = 0x401d07c4
+# NameView, the name editor of a project slot.
+name_editor = 0x40241510
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself.
+popup = 0x4024182c
+# SoundMenuView, the SOUND menu (FUNC + SOUND): the View sub-object of the menu (vtable with offset_to_top -56, like the other stock menus). Seen as the class of a VIEW_CHANGED in the peer-store-sample test on Syntakt **[D]**.
+sound_menu = 0x401d28a8
+# ConfirmWindow, a YES/NO question (CLEAR TRACK SOUND?). The peer-store-sample test waits for it on Syntakt **[D]**.
+confirm = 0x40240cb4
+# The views the ui-demo and design-stories tests wait for, derived from the 1.42 RTTI (`fw.py class NAME -i st-1.42`): the class is the vtable + 8 of the object's first vtable, as on the other devices. **[D]** read from the image, **[O]** seen on the stack after the first Syntakt run of those tests. help_bubble, settings (DiddySettingsMenu) and popup above agree with this reading.
+# VerticalMenuView, the stock menu of the ui-demo module menu (the View sub-object, vtable offset -56).
+vertical_menu = 0x40241ce8
+# MessageWindow and MultiChoiceWindow, the stock message and choice (PopupWindow is `popup` above).
+message = 0x40241270
+multi_choice = 0x4024138c
+
 [ui.machine_list]
 vptr = 0x401c7760
 type_off = 0x1cc
@@ -288,6 +323,52 @@ pan = 0xd5
 onoff = 0xd5
 tune = 0x9e
 play = 0xd5
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Syntakt (finding 201 section 3): continuous 0 .. 127 are B, TUNE A with factors 1 and 12. Its copies 0xd5 (onoff, play) are class B rows and no stock Syntakt row is the
+# sample slot, but the roles keep the feel of their kind: the stepped kinds (onoff, play) take D and the slot X3, as on the other devices. That is a decision, not a firmware fact: the
+# seven config lambdas are byte-identical on all three images, and the Syntakt has D rows (71) of its own.
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 12
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
 # (docs/findings/173-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword

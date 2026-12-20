@@ -107,10 +107,10 @@ test('the first call boots a kept daemon on the card of the plan and records wha
   assert.equal(report.path, 'boot');
   assert.equal(report.reason, 'no kept daemon');
   assert.equal(report.startedDaemon, true);
-  assert.equal(report.dsp, 'zero');
+  assert.equal(report.dsp, 'link');
   assert.deepEqual(
     w.boots.map((b) => [b.patchSet, b.cardImage, b.dsp]),
-    [['emulator', '/card.img', 'zero']],
+    [['emulator', '/card.img', 'link']],
   );
   assert.deepEqual(
     w.patchkit.map((a) => a[0]),
@@ -120,10 +120,7 @@ test('the first call boots a kept daemon on the card of the plan and records wha
   assert.deepEqual(Object.keys(readState(w.boots[0]!.runDir)!.card.modules), ['modules/tool/test-ui-demo.dkm']);
   assert.ok(w.running!.calls.includes('detach'));
   assert.equal(w.unlocked, 1);
-  assert.match(
-    describe(report),
-    /^dn2: DSP zero \(auto\); boot \(no kept daemon\)\n {4}rebuilt nothing; daemon started;/,
-  );
+  assert.match(describe(report), /^dn2: DSP link; boot \(no kept daemon\)/);
 });
 
 test('a second call finds the daemon and reloads the changed module without a boot', async () => {
@@ -186,14 +183,18 @@ test('a runtime that changed is a byte swap of the kept daemon, with the swap in
   assert.equal(w.boots.length, 1);
 });
 
-test('the mode follows the manifests, and a daemon in another mode is an error', async () => {
+test('a reload path the tool does not know is shown in the report text', async () => {
   const w = world();
-  const report = await runDevice(request({ target: 'test/sine' }), options(), w.io);
-  assert.equal(report.dsp, 'sharc');
-  assert.equal(w.boots[0]!.dsp, 'sharc');
+  const report = await runDevice(request(), options(), w.io);
+  Reflect.set(report, 'path', 'later'); // a newer daemon's answer
+  assert.match(describe(report), /; later unknown result later/);
+});
+
+test('a daemon in another mode than the run directory names is an error', async () => {
+  const w = world();
   w.running = fakeEmu({ dsp: 'zero' });
-  await assert.rejects(runDevice(request({ target: 'test/sine' }), options(), w.io), /expected DSP sharc/);
-  assert.equal(w.unlocked, 2);
+  await assert.rejects(runDevice(request(), options(), w.io), /expected DSP link/);
+  assert.equal(w.unlocked, 1);
   assert.ok(w.running.calls.includes('detach'));
 });
 

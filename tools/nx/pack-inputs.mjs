@@ -41,7 +41,7 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
     }
   };
   for (const source of sources) visit(source);
-  return [...found].sort().map((file) => `{workspaceRoot}/${file}`);
+  return [...found].toSorted().map((file) => `{workspaceRoot}/${file}`);
 };
 
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
@@ -158,6 +158,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
       if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
     }
+    // A module with generators (`generators/<name>/`): patchkit makes their wrappers and table from the generator.toml files and compiles each
+    // `generate.c` into its wrapper, with `generators/` on the include path (packages/patchkit-build/src/build/mod.rs `cf_include_dirs`).
+    if (globSync('generators/*/generator.toml', { cwd: join(workspaceRoot, dirname(module.file)) }).length)
+      paths.add(`{workspaceRoot}/${dirname(module.file)}/generators/**/*`);
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);
@@ -176,9 +180,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       }
   }
   return [
-    { input: BUILD_SOURCES, projects: [...projects].sort() },
-    ...[...paths].sort(),
-    ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].sort(), privateOnly),
+    { input: BUILD_SOURCES, projects: [...projects].toSorted() },
+    ...[...paths].toSorted(),
+    ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].toSorted(), privateOnly),
     // No build reads a test source, Markdown or project file (an edit of one re-keys no pack, object build or conformance task).
     ...NOT_BUILD_INPUTS,
   ];

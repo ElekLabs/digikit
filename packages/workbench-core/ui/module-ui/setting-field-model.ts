@@ -43,8 +43,8 @@ export function createSettingFieldModel(setting: Setting, settings: DynamicSetti
         return;
       }
       setRefused(false);
-      setSaved({ value: next.value as AnySettingValue, unset: next.unset });
-      setDraft((next.value as AnySettingValue) ?? defaultValue(setting));
+      setSaved({ value: next.value, unset: next.unset });
+      setDraft(next.value ?? defaultValue(setting));
       setEdited(false);
     } finally {
       setBusy(false);

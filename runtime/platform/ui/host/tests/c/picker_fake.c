@@ -40,7 +40,7 @@ int32_t dk_files_list(dk_files *f, uint32_t root, const char *path, dk_files_eve
     if (root != DK_FILES_SAMPLES)
         return -1;
     strcpy(fl.dir, path);
-    fl.n = fl.read = fl.finished = 0;
+    fl.n = fl.read = fl.finished = fl.poll_error = 0;
     fl.notify = notify;
     if (fl.list_result < 0)
         return fl.list_result;
@@ -147,7 +147,8 @@ void pf_reset(void)
     g_watching = 0;
     memset(g_need, 0, sizeof g_need);
     memset(g_tries, 0, sizeof g_tries);
-    g_cur = g_slot = g_n = g_more = g_state = g_err = g_ticking = g_info_at = 0;
+    g_cur = g_slot = g_n = g_more = g_state = g_err = g_ticking = g_info_at = g_seek = 0;
+    g_focus[0] = 0;
     g_ticket = 0;
     g_dir[0] = 0;
     g_pick = 0;

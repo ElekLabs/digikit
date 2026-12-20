@@ -53,7 +53,7 @@ async function expectStoreAfterFault(
   check(
     `${label}: the next upload works and commits`,
     status === 0 && isDeepStrictEqual(ours(listing(after.files)), listing(files)),
-    `${status} ${Object.keys(after.files).sort().join()} ${after.head}`,
+    `${status} ${Object.keys(after.files).toSorted().join()} ${after.head}`,
   );
 }
 
@@ -256,7 +256,7 @@ uploadTests(
     const during = await play('during');
     check(
       'the module was uploaded during the note',
-      [...listed].sort().join() === ['modules/m0.dkm', 'modules/up.dkm'].join(),
+      [...listed].toSorted().join() === ['modules/m0.dkm', 'modules/up.dkm'].join(),
       listed.join(),
     );
     check('the note is audible', peak(alone.pcm) > 0.01, `peak ${peak(alone.pcm).toFixed(3)}`);
@@ -270,7 +270,7 @@ uploadTests(
     );
     const { first, limit, selA, selB } = rig.store;
     const extra = [...during.written].filter((s) => !alone.written.has(s));
-    const stray = extra.filter((s) => !(first <= s && s < first + limit + 1)).sort((a, b) => a - b);
+    const stray = extra.filter((s) => !(first <= s && s < first + limit + 1)).toSorted((a, b) => a - b);
     check(
       'the card writes the upload added are store sectors only (header copies, data, table; no selection sector)',
       extra.length > 0 && stray.length === 0 && !extra.includes(selA) && !extra.includes(selB),

@@ -229,7 +229,7 @@ A module page is `<module dir>/workbench/index.tsx` with `export default defineP
 **Build a page that matches digikit from the components of `@digi/module-ui/ui`.** A page a module ships itself imports components from `@digi/module-ui/ui` (`packages/module-ui/ui/`), the ones Settings, Transfer, Files and Firmware use, and builds its own layout on them. The package exports components and their prop types only (one explicit export map, no deep paths). The classes (`dku-`) and tokens (`--dku-`) behind them are private: a page never styles or reads them, and they change without notice. Never borrow the classes of another page (`.transfer-page`, `.rows`, `.rtag`, `.act`) either: they are that page's internals. A component brings its own stylesheet, and the page bundle inlines it. The app's own spacing and type scale (`--sp-*`, `--t-*`, `workbench-core/ui/styles/page-scale.css`) is the app's, not part of the contract: a module page writes its own values.
 
 - Layout: `SettingsGroup` (a titled card with an optional note, badge and footer), `SettingsSubhead`, `SettingRow` (label and description left, controls right), `SettingValue` (a read-only value), `SettingsList` (the rows of a group as `<li>`), `SettingsMessage` (a full-width note or error row).
-- Controls, typed props that extend the native element's: `Button` (`variant` `default`, `primary`, `danger`; `size` `default`, `small`; `disabled`), `Switch`, `Select`, `TextInput` (`narrow` for a number).
+- Controls, typed props that extend the native element's: `Button` (`variant` `default`, `primary`, `danger`; `size` `default`, `small`; `disabled`), `Switch`, `Select`, `Slider` (a whole number within `min` and `max`: a native range input with its value beside it; keyboard and label as the native control), `TextInput` (`narrow` for a number).
 - Status: `StatusChip` (tones `ok`, `bad`, `warn`, `neutral`, `muted`), `ErrorLine` (a short failure with a Details disclosure), `PathText` (takes `copy` and `fileManager`; the workbench's `FilePath` fills both).
 - Colours come from the host's palette tokens (`--ink`, `--panel-2`, `--line-2`, `--action`). The key caps of the shortcut hints (`KeyCap`) and the clipboard and file-manager helpers are the app's, in `workbench-core`.
 
@@ -328,6 +328,8 @@ Test runs print compact output by default; read a failed task with `node tools/n
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 node tools/nx/overlap.mjs --gated SHA   # does what landed on main since a gated head overlap the branch? the device tasks to re-prove, or none (docs/TESTING.md "Re-proving after main moves")
+mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
+mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the basic device check
@@ -544,7 +546,7 @@ On runtime 0.11.4 with the matching Boot screen module, **Animation** lets you s
 
 Use [Retiring idle lane builds](LANES.md#retiring-idle-lane-builds) to see
 which linked worktrees' Cargo output can be discarded without removing the worktrees.
-Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling.
+Use [Removing finished lanes](LANES.md#removing-finished-lanes) (`tools/devtools/lane.sh --prune --dry-run`) to delete lanes that are merged, clean, idle and unused. [Disk hygiene of kept lanes](LANES.md#disk-hygiene-of-kept-lanes) (`--prune` sweep, `--trim-idle`, stray `target/`) and [Run directories and stores in `out/`](LANES.md#run-directories-and-stores-in-out) (`clean:runs -- --runs-days N`, `DIGI_SNAPSHOT_MAX_GB`) keep the disk from filling. [Stopping idle Nx daemons](LANES.md#stopping-idle-nx-daemons) (`tools/devtools/lane.sh --idle`) frees the memory of lanes nobody uses.
 
 ## Glyphs
 
@@ -553,6 +555,12 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 ## SDK documentation
 
 `mise run sdk:docs` builds Markdown pages (one per public header), `llms.txt` and `llms-full.txt` from the comments of `sdk/include/dk/**/*.h` into `dist/sdk-docs`; `mise run sdk:docs:check` lists undocumented symbols and `@param` names that match no parameter (it fails on the latter and on parse errors, and reports what the extractor skipped: macros, data declarations, `#else` branches). It needs no compiler: the headers are parsed with tree-sitter. Details and the comment conventions it reads: [packages/sdkdocs/README.md](../packages/sdkdocs/README.md). `mise run sdk:docs:view` shows the pages as the site's Docs section ("On the site" in that README).
+
+### Fonts and stories
+
+The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
+
+The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates the data files `font_metrics.h` includes (`sdk/include/dk/ui/metrics/font_*.inc`, numbers only), the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device (`mise run dk:stories` opens it in a browser faceplate on the emulator) ([README](../tests/fixtures/modules/design-stories/README.md)). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
 
 ## Runtime interface contract
 
@@ -568,13 +576,14 @@ From the repository root after [setup](#setup), with the [DN2 firmware](#firmwar
 
 ```sh
 mise run dk:menu       # the real SETTINGS > DIGIKIT menu
-mise run dk:ui-demo    # the SDK UI controls fixture
+mise run dk:stories    # the SDK component stories drawn by the firmware (design-stories viewer)
+mise run dk:ui-demo    # the SDK UI controls fixture and the firmware components
 mise run dk:module pluck  # a runtime module: its machine page (a machine) or DIGIKIT MODULES, selected on its card
 ```
 
-Each command is a preset of `dk:dev` ([TESTING.md](TESTING.md#fast-iteration-dkdev-and-reload)): it builds what changed, starts or reloads a kept DN2 emulator, navigates to SETTINGS > DIGIKIT, and opens a local browser faceplate with its live display and controls (`--no-panel` leaves the browser out). The command prints the exact panel URL. `dk:menu` uses the `emulator` patch set and the DIGIKIT menu of the system package; `dk:ui-demo` adds the `test/ui-demo` content module (a SETTINGS row of its own, `dk_ui_settings_row`) to the card of the same patch set. These two previews automatically use zero DSP, so they have no audio.
+Each command is a preset of `dk:dev` ([TESTING.md](TESTING.md#fast-iteration-dkdev-and-reload)): it builds what changed, starts or reloads a kept DN2 emulator, navigates to SETTINGS > DIGIKIT, and opens a local browser faceplate with its live display and controls (`--no-panel` leaves the browser out). The command prints the exact panel URL. `dk:menu` uses the `emulator` patch set and the DIGIKIT menu of the system package; `dk:ui-demo` adds the `test/ui-demo` content module (a SETTINGS row of its own, `dk_ui_settings_row`) to the card of the same patch set. These two previews run on DSP mode `link` (no DSP code runs), so they have no audio.
 
-`dk:module` accepts a full module id or a unique leaf alias (for example, `pluck`). It packs the module with its DSP, saves its selection for boot, and uses the `emulator` runtime patch set. A machine opens on its source row, anything else in DIGIKIT, MODULES. The DSP mode follows the module closure (a ColdFire-only service runs with zero DSP; machines and effects select the SHARC peer and have audio). Its dependencies must already be provided by that patch set. Add `--device dt2` for Digitakt II (with its firmware available); DN2 is the default.
+`dk:module` accepts a full module id or a unique leaf alias (for example, `pluck`). It packs the module with its DSP, saves its selection for boot, and uses the `emulator` runtime patch set. A machine opens on its source row, anything else in DIGIKIT, MODULES. It runs on DSP mode `link`, a machine or effect included, so there is no audio and its DSP code does not run; use `--dsp sharc --why TEXT` when that matters, or the workbench to listen. Its dependencies must already be provided by that patch set. Add `--device dt2` for Digitakt II (with its firmware available); DN2 is the default.
 
 On each invocation `dk:module` runs the generic `dk:dev` path with `--store 'ID*'`. A second call finds the kept daemon: the same module is reloaded by the runtime itself when its file changed (the new `.dkm` goes on the card and `RELOAD` swaps the module, with no boot), and anything else that changed (another module, the selection, a service) boots. To restore the initial selected card after changing selection live, stop and restart the daemon. `mise run dk:module ID --stop` stops only that module's kept daemons for the chosen device, without packing or opening the browser. A kept daemon also ends itself after 20 minutes with no request.
 

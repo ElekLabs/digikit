@@ -17,11 +17,30 @@
       "{workspaceRoot}/{devices,ports}/**/*",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
-      "{workspaceRoot}/Cargo.toml",
-      "{workspaceRoot}/Cargo.lock"
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools" }
     ]
   },
   "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "description": "tsc over the tools TypeScript and the vitest configs (tsconfig.tools.json). The inputs list the package sources the tools import; tsc is the only check of the tools files.",
+      "cache": true,
+      "outputs": [],
+      "inputs": [
+        "{workspaceRoot}/tools/**/*.ts",
+        "{workspaceRoot}/vitest*.config.ts",
+        "{workspaceRoot}/tsconfig.tools.json",
+        "{workspaceRoot}/tsconfig.base.json",
+        "{workspaceRoot}/packages/*/src/**/*.{ts,tsx}",
+        "{workspaceRoot}/packages/*/ui/**/*.{ts,tsx}",
+        "{workspaceRoot}/packages/*/testing/**/*.ts",
+        "jsToolchain"
+      ],
+      "options": {
+        "command": "pnpm exec tsc -p tsconfig.tools.json",
+        "cwd": "."
+      }
+    },
     "python-checks": {
       "executor": "nx:run-commands",
       "description": "ruff, ruff format, mypy and gen-check on changes to tools, tests, modules, sdk, devices, Python and Cargo manifests, and the patchkit, dkheader, control and plusdrive packages. Nx affected ignores negated inputs, so the inputs list the directories.",

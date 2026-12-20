@@ -18,7 +18,7 @@ const FLOW_BASE = ['digikit/debug', 'digikit/remote'] as const;
 export function projectCarrier(rows: readonly TransferRow[]): { ok: true; id: string } | { ok: false; error: string } {
   const carriers = rows
     .filter((row) => row.id && row.group !== 'Services' && row.services?.some((s) => s.stem === PROJECT_SERVICE))
-    .sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id! < b.id! ? -1 : 1));
+    .toSorted((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id! < b.id! ? -1 : 1));
   const id = carriers[0]?.id;
   return id ? { ok: true, id } : { ok: false, error: 'No module in the library brings in the project service.' };
 }

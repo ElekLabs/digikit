@@ -13,16 +13,16 @@ import { test } from 'vitest';
 
 const KiB = 1024;
 const pool = (id: string, limit: number, used: number, largest: number): PoolEntry => ({
-  owner: poolHash(id.split('.')[0]!),
-  name: poolHash(id.split('.')[1]!),
+  owner: poolHash(id.split('.')[0]),
+  name: poolHash(id.split('.')[1]),
   limit,
   used,
   largest,
   limitKind: 2,
 });
 const claim = (id: string, units: number) => ({
-  owner: poolHash(id.split('.')[0]!),
-  pool: poolHash(id.split('.')[1]!),
+  owner: poolHash(id.split('.')[0]),
+  pool: poolHash(id.split('.')[1]),
   units,
 });
 const skip = !existsSync(WASM);

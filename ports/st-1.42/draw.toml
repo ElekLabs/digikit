@@ -31,16 +31,6 @@ mark = "D"
 rule = "fw/draw:cf_func"
 
 [[anchor]]
-name = "cf.draw.fn.invert_rect"
-cpu = "cf"
-kind = "code"
-addr = 0x400f80c8
-len = 4
-sha256 = "8c532fe588d875e129a1fbdda2d83ead4577a118ea3f1fad8d75b63983c1d9bc"
-mark = "D"
-rule = "fw/draw:cf_func"
-
-[[anchor]]
 name = "cf.draw.fn.rect"
 cpu = "cf"
 kind = "code"

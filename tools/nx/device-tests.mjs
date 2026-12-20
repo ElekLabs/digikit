@@ -8,6 +8,7 @@ import { checkPatchSets, patchSetsOf } from './device-tables.mjs';
 import { EMULATOR_DSP_MODES, isEmulatorDsp } from '../../packages/test-support/src/emulator/dsp-mode.ts';
 import { buildKeyInputs, guardRuns } from './build-guard.mjs';
 import { packAliasesTarget } from './module-build.mjs';
+import { isProverFile, proverRuns } from './foundations.mjs';
 import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
   declaredArtifacts,
@@ -249,7 +250,7 @@ export const declaredPatchSets = (recs, opts = {}, patchkitLive = false) =>
   opts.narrow && !patchkitLive ? recordPatchSets(recs) : '*';
 
 // The sets the records name (default emulator), whatever the key holds: the boot choice of `patchSetOf`, which a `*` guard must not decide.
-export const recordPatchSets = (recs) => [...new Set(recs.flatMap(patchSetsOf))].sort().join(',');
+export const recordPatchSets = (recs) => [...new Set(recs.flatMap(patchSetsOf))].toSorted().join(',');
 
 export const checkRecordsCover = (root, recs, deviceTests) => {
   const listed = new Set(recs.flatMap((rec) => rec.files ?? []));
@@ -365,6 +366,8 @@ const fileTargets = (
   const build = (list, recList = recs, siblingTests = [], suffix, stripOut) =>
     deviceParts(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
+      // a prover (the basic device check and the canary run it) holds every foundation: a foundation edit reruns it (foundations.mjs `proverRuns`)
+      ...(list.some((t) => opts.proves?.(t)) ? { foundations: undefined, proverFoundations: opts.foundations } : {}),
       narrow: true,
       siblingTests,
       stripName: stripName(suffix),
@@ -545,6 +548,7 @@ export const testOnlyNodes = (
   foundations,
 ) => {
   const modulesUnderTestDefined = new Set();
+  const provers = proverRuns(workspaceRoot);
   for (const [file, config] of testOwners) {
     const root = dirname(file);
     const tests = globSync('**/*.device.test.ts', { cwd: join(workspaceRoot, root) })
@@ -553,7 +557,7 @@ export const testOnlyNodes = (
           !t.endsWith('.manual.device.test.ts') &&
           !testOwners.some(([pf]) => dirname(pf).startsWith(root + '/') && join(root, t).startsWith(dirname(pf) + '/')),
       )
-      .sort();
+      .toSorted();
     if (!tests.length) continue;
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
@@ -579,7 +583,7 @@ export const testOnlyNodes = (
     const moduleUnderTestRoots = Object.fromEntries(
       (config.implicitDependencies ?? [])
         .filter((id) => byId.has(id))
-        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].sort() }])
+        .map((id) => [id, { manifest: byId.get(id).manifest, devices: [...(imageModules.get(id) ?? [])].toSorted() }])
         .filter(([id, { manifest, devices }]) => (coreBuilds.has(id) && devices.length) || packed(id, manifest))
         .map(([id, { manifest, devices }]) => [id, { devices, pack: packed(id, manifest) }]),
     );
@@ -613,6 +617,7 @@ export const testOnlyNodes = (
         services: serviceLeaves(byId),
         serviceIds: services,
         foundations: foundations(),
+        proves: (test) => isProverFile(provers, config.name, test),
         base: workspaceRoot,
         buildGuard: (run) => guard.has(`${config.name}:${run}`),
       },

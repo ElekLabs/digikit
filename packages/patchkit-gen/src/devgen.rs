@@ -17,6 +17,7 @@
 //!   `[adapter.sample_pool]` (slot floor and the reserved DDR range; docs/design/sample-api-1.5.md 2.3). Only those names.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
 //! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
+//! - `rust-peer-wire`: the wire's numbers (`peer_wire.rs`) as the Rust module of the emulator's peer wire model; `header-peer-audio` carries the same numbers as `PA_WIRE_*`, `PA_CMD_*` and `PA_REPLY_*`.
 //! - `sharc-sample-pool`: `#define SP_DDR_BASE_NW32` and `SP_DDR_PAGES` for the sample pool's SHARC+ receiver, one file per device that owns a
 //!   DDR range (a device that borrows the stock pool gets no file), from the same fields (docs/design/dn2-sample-pool.md 2.7).
 //!
@@ -622,7 +623,21 @@ struct ProfileF {
     slots: Vec<u64>,
     /// encoder, fader, pan, onoff, tune, play
     templates: [u64; 6],
+    /// The feel of each stock row a template names (`[modules.feel]`), by row code.
+    feel: Vec<FeelRowF>,
 }
+
+/// The turn rule of one role: its class, the factors of the counts and the module words of one stock unit.
+#[derive(Debug)]
+struct FeelRowF {
+    class: patchkit_module::feel_model::FeelClass,
+    mult: i64,
+    coarse_mult: i64,
+    word_scale: i64,
+}
+/// The roles a module parameter's feel is chosen by, in the order of the `DK_ROW_*` values: the templates of `PROFILE_GLYPHS`, then the sample slot (it stores through the
+/// `encoder` template).
+const FEEL_ROLES: [&str; 7] = ["encoder", "fader", "pan", "onoff", "tune", "play", "slot"];
 /// The glyph templates a profile carries, in the order of the runtime's `Profile::tpl` (`dk_glyph` names of `[modules.templates]`).
 const PROFILE_GLYPHS: [&str; 6] = ["encoder", "fader", "pan", "onoff", "tune", "play"];
 /// The most knob positions a profile carries (`dk_machine` params per machine).
@@ -655,6 +670,7 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             None => return Err(err!("{short}: [modules.templates] has no `{g}`")),
         };
     }
+    let feel = feel_rows(short, m)?;
     Ok(ProfileF {
         knobs: kn.count as u64,
         slot_base: kn.slot_base as u64,
@@ -678,7 +694,60 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
         }),
         slots: m.param_slots.iter().map(|&x| x as u64).collect(),
         templates,
+        feel,
     })
+}
+
+/// The feel of every role a module parameter can take (`[modules.feel.roles]`), one entry for each `FEEL_ROLES` name, in that order (the order of the `DK_ROW_*` values). A
+/// device with module parameters has to give each role an entry and each entry an existing class; a name that is no role is refused.
+fn feel_rows(short: &str, m: &crate::typed::DeviceModel) -> Result<Vec<FeelRowF>> {
+    if m.frame.is_none() {
+        return Ok(vec![]);
+    }
+    let Some(f) = &m.feel else {
+        return Err(err!("{short}: [modules.feel] is missing"));
+    };
+    feel_roles(short, f)
+}
+
+/// The rows of a device's `[modules.feel]`, one for each role, or the first thing wrong with it.
+fn feel_roles(short: &str, f: &patchkit_module::feel_model::FeelModel) -> Result<Vec<FeelRowF>> {
+    for name in f.roles.keys() {
+        if !FEEL_ROLES.contains(&name.as_str()) {
+            return Err(err!(
+                "{short}: [modules.feel.roles.{name}] is not a role ({})",
+                FEEL_ROLES.join(", ")
+            ));
+        }
+    }
+    let mut rows: Vec<FeelRowF> = vec![];
+    for role in FEEL_ROLES {
+        let Some(row) = f.roles.get(role) else {
+            return Err(err!("{short}: [modules.feel.roles.{role}] is missing"));
+        };
+        let Some(class) = patchkit_module::feel_model::stock_class(&row.class) else {
+            return Err(err!(
+                "{short}: [modules.feel.roles.{role}] names class `{}`, which is no stock class (A, B, D, X3)",
+                row.class
+            ));
+        };
+        if [row.mult, row.coarse_mult, row.word_scale]
+            .iter()
+            .any(|v| i32::try_from(*v).is_err())
+            || row.word_scale < 1
+        {
+            return Err(err!(
+                "{short}: [modules.feel.roles.{role}] mult, coarse_mult and word_scale need 32-bit numbers, word_scale 1 or more"
+            ));
+        }
+        rows.push(FeelRowF {
+            class,
+            mult: row.mult,
+            coarse_mult: row.coarse_mult,
+            word_scale: row.word_scale,
+        });
+    }
+    Ok(rows)
 }
 /// A device's effect page facts (all 0 / empty on a device without run-time effect pages).
 #[derive(Debug, Default)]
@@ -2629,12 +2698,12 @@ fn block_cycles(clock_hz: u64, blocks_per_second: u64) -> Option<u64> {
     (blocks_per_second != 0).then(|| (clock_hz + blocks_per_second / 2) / blocks_per_second)
 }
 
-/// `sdk/include/dk/gen/keys.h`: the logical key names of the device files (`[input.keys]`) as `dk_key` numbers. A module names a key with these and holds no
+/// `sdk/include/dk/shared/keys.h`: the logical key names of the device files (`[input.keys]`) as `dk_key` numbers. A module names a key with these and holds no
 /// panel code; the profile and `dkrt_dev` map the number to the device's code. `DK_KEY_NONE` is 0 and a name that a device lacks maps to 0 there.
 pub fn keys_h(facts: &Facts) -> Result<String> {
     let names = facts.key_names()?;
     let mut s = format!(
-        "/* {NOTE_SDK} */\n/* sdk/include/dk/gen/keys.h -- the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/* A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
+        "/* {NOTE_SDK} */\n/* sdk/include/dk/shared/keys.h -- the logical keys: panel key names of the device files ([input.keys]), numbered in the order below. */\n#ifndef DK_GEN_KEYS_H\n#define DK_GEN_KEYS_H\n\n#include <stdint.h>\n\n/* A logical key: DK_KEY_NONE or a DK_KEY_* number. */\ntypedef uint32_t dk_key;\n\n#define DK_KEY_NONE 0\n"
     );
     for (i, n) in names.iter().enumerate() {
         let _ = writeln!(s, "#define DK_KEY_{n} {}", i + 1);
@@ -2833,7 +2902,7 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/gen/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
         crate::sdkgen::KEY_GROUP_BASE
     );
     let mut names = vec![];
@@ -3010,6 +3079,43 @@ fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     }
     format!(
         "// {module}: {NOTE}.\n// The firmware key id of encoder A's push for each device ([input.click] first_encoder of the device files); B to H follow.\n\nuse super::ClickIds;\n\n/// Every device file's click ids.\npub(super) static DEVICES: [ClickIds; {n}] = [\n{body}];\n"
+    )
+}
+
+/// The machines service's turn table: for each device the feel of every role of a module parameter (`[modules.feel.roles]`), in the order of the `DK_ROW_*` values.
+fn rust_feel_rows(module: &str, facts: &Facts, devs: &[&String]) -> String {
+    let part = |p: patchkit_module::feel_model::FeelPart| {
+        format!("({}, {}, {}, {})", p.accel, p.divisor, p.step, p.x256)
+    };
+    let mut body = String::new();
+    let mut n = 0;
+    for dev in devs {
+        let e = &facts.docs[*dev];
+        if e.profile.feel.is_empty() {
+            continue;
+        }
+        let _ = writeln!(
+            body,
+            "    FeelDevice {{\n        device: {},\n        rows: &[",
+            e.digikit.id
+        );
+        for r in &e.profile.feel {
+            let _ = writeln!(
+                body,
+                "            FeelRow {{\n                nolock: {},\n                normal: {},\n                coarse: {},\n                mult: {},\n                coarse_mult: {},\n                word_scale: {},\n            }},",
+                r.class.nolock,
+                part(r.class.normal),
+                part(r.class.coarse),
+                r.mult,
+                r.coarse_mult,
+                r.word_scale
+            );
+        }
+        body.push_str("        ],\n    },\n");
+        n += 1;
+    }
+    format!(
+        "// {module}: {NOTE}.\n// How a turn steps a module parameter, by its role, for each device ([modules.feel.roles] of the device files, docs/findings/201-stock-encoder-filter.md).\n\nuse super::{{FeelDevice, FeelRow}};\n\n/// Every device file's feel rows, one for each role in the order of the `DK_ROW_*` values.\npub(super) static DEVICES: [FeelDevice; {n}] = [\n{body}];\n"
     )
 }
 
@@ -3425,6 +3531,14 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 out.push((g.path.clone(), rust_click_ids(module, facts, &devs)));
             }
+            "rust-feel-rows" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-feel-rows` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), rust_feel_rows(module, facts, &devs)));
+            }
             "rust-profiles" => {
                 if g.path.contains("{dev}") {
                     return Err(err!(
@@ -3526,9 +3640,28 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 let text = if g.kind == "gas-peer-audio" {
                     gas(module, dev, &constants, None)
                 } else {
-                    sharc(module, dev, &constants, None)
+                    // the header carries the wire numbers too (`wire.h` takes them from here); the assembler needs none of them
+                    let mut all = constants;
+                    all.extend(
+                        crate::peer_wire::defines()
+                            .into_iter()
+                            .map(|(name, value)| C {
+                                name,
+                                value,
+                                note: "peer wire (packages/patchkit-gen/src/peer_wire.rs)",
+                            }),
+                    );
+                    sharc(module, dev, &all, None)
                 };
                 out.push((g.path.clone(), text));
+            }
+            "rust-peer-wire" => {
+                if g.path.contains("{dev}") {
+                    return Err(err!(
+                        "{module}: a `rust-peer-wire` gen is one file for all devices"
+                    ));
+                }
+                out.push((g.path.clone(), crate::peer_wire::rust(module, NOTE)));
             }
             "gas-card-guard" => {
                 if !g.path.contains("{dev}") {
@@ -3847,6 +3980,50 @@ mod guard_tests {
         );
         assert_eq!((v["CG_FIRST_2"], v["CG_END_2"], v["CG_WHO_7"]), (0, 0, 0));
         assert_eq!(v.len(), 1 + 3 * GUARD_MAX);
+    }
+}
+
+#[cfg(test)]
+mod feel_tests {
+    use super::*;
+    use patchkit_module::feel_model::FeelModel;
+
+    const ALL: [&str; 7] = ["encoder", "fader", "pan", "onoff", "tune", "play", "slot"];
+
+    fn model(roles: &[&str], extra: &str) -> FeelModel {
+        let mut t = String::new();
+        for r in roles {
+            t += &format!("[roles.{r}]\nclass = \"B\"\nmult = 1\ncoarse_mult = 4\n");
+        }
+        t += extra;
+        toml::from_str(&t).unwrap()
+    }
+
+    #[test]
+    fn a_device_has_to_map_every_role() {
+        assert_eq!(feel_roles("x", &model(&ALL, "")).unwrap().len(), 7);
+        let err = feel_roles("x", &model(&ALL[..6], "")).unwrap_err();
+        assert!(err.to_string().contains("roles.slot] is missing"), "{err}");
+    }
+
+    #[test]
+    fn a_name_that_is_no_role_or_no_class_is_refused() {
+        let extra = "[roles.knob]\nclass = \"B\"\nmult = 1\ncoarse_mult = 4\n";
+        let err = feel_roles("x", &model(&ALL, extra)).unwrap_err();
+        assert!(
+            err.to_string().contains("roles.knob] is not a role"),
+            "{err}"
+        );
+        let mut m = model(&ALL, "");
+        m.roles.get_mut("pan").unwrap().class = "Q".into();
+        let err = feel_roles("x", &m).unwrap_err();
+        assert!(err.to_string().contains("class `Q`"), "{err}");
+    }
+
+    #[test]
+    fn the_word_scale_defaults_to_one() {
+        let rows = feel_roles("x", &model(&ALL, "")).unwrap();
+        assert!(rows.iter().all(|r| r.word_scale == 1));
     }
 }
 

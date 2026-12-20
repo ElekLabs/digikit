@@ -30,7 +30,7 @@ async function freePort(): Promise<number> {
 
 export interface HostCall {
   cmd: string;
-  args: any;
+  args: unknown;
 }
 
 export class PreviewPage {
@@ -50,7 +50,7 @@ export class PreviewPage {
     return this.tab.cdp;
   }
 
-  eval<T = any>(js: string): Promise<T> {
+  eval<T = unknown>(js: string): Promise<T> {
     return evaluate(this.tab.cdp, js);
   }
 

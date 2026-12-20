@@ -15,7 +15,7 @@ use dkrt_svc_machines::native_page::{
     Event, InputEvent, NativePage, State, Stock, Surface, View, FONT_LARGE, INPUT_EVENT_BYTES,
     STATE_BYTES,
 };
-use dkrt_svc_rt::Outside;
+use dkrt_svc_rt::{ImportCore, Outside};
 
 /// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
 const VIEW_PAGE: usize = 0x90;
@@ -79,8 +79,9 @@ mod fwcall {
     }
     pub const BLIT: super::BlitFn = dkfw::draw::blit;
     pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
-        call_if_bound(dkfw::draw::invert_rect as usize, (), || {
-            dkfw::draw::invert_rect(bitmap, x0, y0, x1, y1, -1)
+        // the plain invert is the fill routine with colour -1; `cf.draw.fn.invert_rect` also skips the four corners (finding 203 section 4)
+        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
+            dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
         })
     }
     /// The large ROM font's data, or null where the firmware has none (the anchor links 0).
@@ -91,15 +92,20 @@ mod fwcall {
     unsafe fn font_height(font: *const u8) -> i32 {
         core::ptr::read_volatile(font.add(6) as *const u16) as i32
     }
-    /// The glyph box height of the native font: the font object is a wrapper with the FontData at +4 (the firmware's own height routine reads it so).
-    pub unsafe fn native_font_height() -> i32 {
+    /// The FontData of the native font: the font object (`NATIVE_FONT_OPERAND`, what the draw call takes) is a wrapper with the FontData at +4 (the firmware's own height
+    /// routine reads it so); null where there is none. The width routine takes the FontData, not the wrapper.
+    unsafe fn native_font_data() -> *mut u8 {
         let wrapper = core::ptr::read_volatile(
             core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
         ) as *const u8;
         if wrapper.is_null() {
-            return 0;
+            return core::ptr::null_mut();
         }
-        let data = core::ptr::read_volatile(wrapper.add(4) as *const u32) as *const u8;
+        core::ptr::read_volatile(wrapper.add(4) as *const u32) as *mut u8
+    }
+    /// The glyph box height of the native font.
+    pub unsafe fn native_font_height() -> i32 {
+        let data = native_font_data();
         if data.is_null() {
             return 0;
         }
@@ -129,10 +135,11 @@ mod fwcall {
         let font = if large && !large_font().is_null() {
             large_font()
         } else {
-            core::ptr::read_volatile(
-                core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
-            ) as *mut u8
+            native_font_data()
         };
+        if font.is_null() {
+            return 0;
+        }
         call_if_bound(dkfw::string::std_string_ctor as usize, 0, || {
             call_if_bound(dkfw::string::std_string_dtor as usize, 0, || {
                 call_if_bound(dkfw::text::width as usize, 0, || {
@@ -470,6 +477,8 @@ pub unsafe fn turn(view: *const u8, ev: *const u8) -> u32 {
         control: word(ev, EV_CONTROL),
         delta: word(ev, EV_DELTA) as i32,
         coarse: *ev.add(EV_COARSE) != 0,
+        // the firmware's event has no FUNC bit: core/input's capture says whether FUNC is down
+        func: dkrt_svc_machines::key_capture::func_held(&ImportCore),
     };
     turn_page(&page, &v, &event, &mut FwContent)
 }

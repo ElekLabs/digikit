@@ -4,7 +4,10 @@
 // - narrow key: only the bytes the test loads (the image hashes and the daemon key of its device, the packs it loads) plus the reads its
 //   imports need, without the files of the other devices (every device test file, and the `test-conformance` cell).
 // A narrow key holds only the artifacts the test loads, its own test files and setup (`ownFiles`), its records' `sources`,
-// its import closure and DRIVER_SUBJECT_FILES.
+// its import closure and DRIVER_SUBJECT_FILES. The closure includes the files under the driver roots (DRIVER_ROOTS: dk-session, test-support,
+// control-client) that the test imports, file by file: an edit of one re-keys the tests that import it, not every test. Two sets of files are
+// not in a key: a foundation (foundations.mjs: more than `fanOutLimit` device test files import it; the checks of the gate hold it) and the
+// foundation-proving device runs, the one exception: they hold every foundation (`proverRuns`, device-tests.mjs `fileTargets`).
 // Builds key on sources, tests key on what they run: no narrow key holds a source file of the project or its module under test.
 // Python tool inputs: the import closure (py-imports.mjs) of the `.py` tools a record lists in its `sources`. A test that
 // runs a new Python tool must list it there.
@@ -108,7 +111,7 @@ export const narrowBytes = (recs) => [
   DAEMON_TEST_KEY,
   PROFILE_DIGESTS,
   'dist/bytes/images-{device}-roots.sha256',
-  ...[...new Set(recs.flatMap(patchSetsOf))].sort().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
+  ...[...new Set(recs.flatMap(patchSetsOf))].toSorted().map((set) => `dist/bytes/images-{device}-set-${set}.sha256`),
 ];
 // `python`: the record lists Python tools in `sources`. A shared read with `readers` is an input of a key whose import closure holds a
 // reader, of a key that runs patchkit live (unless the read has `live: false`) and, with `python: true`, of a key that runs Python tools.
@@ -171,6 +174,8 @@ export const DEVICE_COMMON = [
   { env: 'SHARC_FAST_FALLBACK_REGIONS_2' },
   { env: 'SHARC_FAST_AUTO' },
   { env: 'UPDATE_GOLDENS' },
+  // the salt of `mise run test:fresh` (tools/nx/fresh-proof.mjs): a fresh proof of the named device runs, never set in a gate run
+  { env: 'DIGI_FRESH_PROOF' },
   '{workspaceRoot}/config/emulator.json',
 ];
 // Full set: what the run consumes is the built bytes (the image hashes, the packs, the tool binaries), not the sources
@@ -307,7 +312,7 @@ export const declaredArtifacts = (recs, uploadable, opts = {}) => {
     ...declaredPackIds(recs, uploadable, opts),
     ...(opts.modulesUnderTest ?? []).filter((id) => opts.moduleUnderTestRoots?.[id]?.pack),
   ];
-  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
+  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].toSorted();
   return [
     ...leaves.map((leaf) => `pack:${leaf}`),
     ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : []),
@@ -338,7 +343,7 @@ const nestedProjectDirs = (root, base) =>
   globSync('**/project.json', { cwd: join(base, root), exclude: (path) => basename(path) === 'node_modules' })
     .map((f) => dirname(f))
     .filter((d) => d !== '.')
-    .sort();
+    .toSorted();
 
 // What a test-only project hashes of a module module under test that is built into the image: the named input `moduleUnderTestFiles` of the module under test
 // (`{ input: MODULE_UNDER_TEST_FILES, projects: [id] }`, like `buildSources`), its files without the directories its objects are built from
@@ -360,7 +365,7 @@ export const moduleUnderTestFilesInput = (root, base = '.') => {
         ...['src', 'include', 'fit', 'sdk', 'build', ...(withTests ? [] : ['tests'])].map(
           (d) => `!{projectRoot}/${d}/**`,
         ),
-        ...[...new Set(nested)].sort().map((d) => `!{projectRoot}/${d}/**`),
+        ...[...new Set(nested)].toSorted().map((d) => `!{projectRoot}/${d}/**`),
         ...notBuildFiles('{projectRoot}'),
         // the Nx project file of the module under test: a target edit changes the task's own hash, no test reads the file
         '!{projectRoot}/project.json',
@@ -389,8 +394,8 @@ export const serviceLeaves = (byId) =>
 export const serviceIds = (byId) =>
   new Set([...byId].filter(([, { manifest }]) => manifest.role === 'service').map(([id]) => id));
 
-// The code a device test drives the device with. Its own host tests cover it: the narrow key leaves it out;
-// full keys (the all-modules conformance variants) keep it. Exception: DRIVER_SUBJECT_FILES.
+// The code a device test drives the device with. A narrow key holds the files of it that the test imports (the import closure), the
+// foundations apart (foundations.mjs). DRIVER_SUBJECT_FILES and the folders below stay in every key, reached by an import or not.
 export { DRIVER_ROOTS, driverSubjectsOf };
 // Files under the driver roots that stay in every key (narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.
@@ -417,16 +422,6 @@ export const DRIVER_SUBJECT_DIRS = ['packages/dk-session/src/gen_proto/'];
 export const HARNESS_DIRS = ['emulator', 'rig', 'device', 'card', 'safety', 'guest'].map(
   (dir) => `packages/test-support/src/${dir}/`,
 );
-// `imports` in the form of importInputs (`{workspaceRoot}/<path>`) without the files of DRIVER_ROOTS, except DRIVER_SUBJECT_FILES and HARNESS_DIRS.
-export const withoutDriver = (imports) =>
-  imports.filter(
-    (p) =>
-      DRIVER_SUBJECT_FILES.some((f) => p === `{workspaceRoot}/${f}`) ||
-      DRIVER_SUBJECT_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
-      HARNESS_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
-      !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
-  );
-
 // The TypeScript a key holds as its type-stripped build (`device-js`, tools/nx/device-js.mjs), not as sources: every `.ts` file of the import closure
 // except a test file, which is what the run executes and stays a source. An edit that leaves the JavaScript alone (a type, a comment, formatting) moves no key.
 export const isStripped = (path) => /\.tsx?$/.test(path) && !isTestFileName(path);
@@ -500,7 +495,7 @@ export const deviceInputs = (
   const patchkitWasm =
     imports.some((file) => PATCHKIT_WASM_USERS.includes(file)) ||
     (placesPacks && imports.some((file) => PATCHKIT_WASM_DECODER.includes(file)));
-  // the files the records name in `sources`; driver files named there follow the same rule as the imports
+  // the files the records name in `sources`
   const sources = [...new Set(recs.flatMap((rec) => (rec.sources ?? []).map((s) => `{workspaceRoot}/${s}`)))];
   const driverless = !!opts.narrow;
   const own = driverless ? (opts.own ?? ownFiles(root, opts.base)) : null;
@@ -508,9 +503,9 @@ export const deviceInputs = (
   // a test whose closure imports the card cache hashes the plusdrive binary and the builder sources into every card key
   const cardCache = imports.includes(CARD_CACHE_USER);
   const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
-  // the imports the key holds: the driver packages only a full key keeps are out; the TypeScript among them is held by its stripped build
+  // the imports the key holds: the whole import closure, the driver packages included; the TypeScript among them is held by its stripped build
   // A foundation (foundations.mjs) is held by the checks of the gate, not by a device run (the final filter below takes it from the other lists).
-  const held = driverless ? withoutDriver(imports).filter((p) => !opts.foundations?.has(p)) : imports;
+  const held = driverless ? imports.filter((p) => !opts.foundations?.has(p)) : imports;
   const stripping = !!opts.stripOut;
   const stripped = held.filter((p) => stripping && isStripped(p)).map((p) => p.slice('{workspaceRoot}/'.length));
   const inputs = [
@@ -606,11 +601,17 @@ export const deviceInputs = (
       ? (opts.own ?? ownFiles(root, opts.base))
       : [BUILD_SOURCES, ...builtSourceExclusions(root, opts.base)]),
     ...held.filter((p) => !stripping || !isStripped(p)),
+    // a prover holds every foundation, the ones its closure does not import included (`proverFoundations`: foundations.mjs `proverRuns`)
+    ...[...(opts.proverFoundations ?? [])].filter((p) => !imports.includes(p)),
     ...outputFiles(stripping ? [].concat(opts.stripOut) : []),
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),
-    ...(driverless ? withoutDriver(sources) : sources),
-    ...(driverless ? driverSubjectsOf(recs, opts.base).map(workspaceFile) : []),
+    ...sources,
+    ...(driverless
+      ? driverSubjectsOf(recs, opts.base)
+          .map(workspaceFile)
+          .filter((p) => !held.includes(p))
+      : []),
     ...(seeds.length ? pythonInputs(seeds) : []),
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),

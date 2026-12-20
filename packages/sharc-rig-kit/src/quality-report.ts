@@ -10,6 +10,7 @@ import { ROOT, rigBinary } from './rig.ts';
 import { runRigFile, type RigCaseEvidence } from './soundcheck.ts';
 import { moduleDir } from './spec.ts';
 import { patchkitBinary } from './toolchain.ts';
+import { errorText } from '@digi/error-text';
 
 type ComparisonLinks = ReturnType<typeof audioComparisonLinks>;
 const extensions = { json: 'json', markdown: 'md', html: 'html' };
@@ -39,7 +40,6 @@ export interface QualityReport {
 }
 
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function writeQualityReport(
   module: string,
@@ -75,9 +75,10 @@ export async function writeQualityReport(
     dir = path.join(moduleDir(module), 'tests/rig');
     names = readdirSync(dir)
       .filter((name) => name.endsWith('.toml'))
-      .sort();
+      .toSorted();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') report.diagnostics.push(message(error));
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      report.diagnostics.push(errorText(error));
   }
   if (dir && names.length === 0)
     report.diagnostics.push(`No declarative TOML rig cases found in ${path.relative(ROOT, dir)}.`);
@@ -90,7 +91,7 @@ export async function writeQualityReport(
       try {
         report.provenance[field] = sha256(binary());
       } catch (error) {
-        report.diagnostics.push(message(error));
+        report.diagnostics.push(errorText(error));
       }
     }
     for (const name of names) {
@@ -102,7 +103,7 @@ export async function writeQualityReport(
         await runRigFile(module, file, { onCase: (evidence) => entry.cases.push(evidence) });
         if (entry.cases.length === 0) entry.message = 'The file declares no rig cases.';
       } catch (error) {
-        entry.message = message(error);
+        entry.message = errorText(error);
       }
     }
   }
@@ -115,7 +116,7 @@ export async function writeQualityReport(
       report.comparisons.push(audioComparisonLinks(file, out, media));
     } catch (error) {
       (report.mediaDiagnostics ??= []).push(
-        `Comparison ${file}: ${message(error).replace(/\.$/, '')}. Restore the saved file or regenerate its comparison.`,
+        `Comparison ${file}: ${errorText(error).replace(/\.$/, '')}. Restore the saved file or regenerate its comparison.`,
       );
     }
   }

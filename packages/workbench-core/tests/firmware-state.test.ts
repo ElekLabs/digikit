@@ -21,13 +21,11 @@ const fake = vi.hoisted(() => {
     patchSets,
     firmware: [],
   });
-  return {
-    chosen: 'nohw',
-    records: {
-      nohw: record('nohw', 'Nohardware', {}),
-      locked: record('locked', 'Sitelocked', { device: ['core/x'] }),
-    } as Record<string, ReturnType<typeof record>>,
+  const records: Record<string, ReturnType<typeof record>> = {
+    nohw: record('nohw', 'Nohardware', {}),
+    locked: record('locked', 'Sitelocked', { device: ['core/x'] }),
   };
+  return { chosen: 'nohw', records };
 });
 vi.mock('../src/patch/identify.ts', () => ({ identify: () => ({ device: fake.chosen }) }));
 vi.mock('../src/data/device-profiles.ts', async (importOriginal) => {

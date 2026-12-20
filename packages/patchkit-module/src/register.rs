@@ -8,6 +8,7 @@
 //! 0x00 u32 magic "DKRG"   0x04 u32 version = 2   0x08 u32 device (1 dt2, 2 dn2)   0x0c u32 record count
 //! 0x10 records, each: u32 service hash (`name_hash` of the service that owns the kind), u16 local kind, u16 length (bytes, a multiple of 4, this header included), then
 //!   kind 1 PARAM   (0x50): u32 index, template, slot; i32 min, max, default; name[32]; short[16]
+//!   kind 7 PARAM_V2 (0x54): the same, then u32 role (`DK_ROW_*`, the feel the turn follows); the packer writes this kind, a file of the first kind has no role
 //!   kind 2 MACHINE (0x6c): u32 key, clone_of, position, own_dsp, level; i32 knobs[8]; name[24]; short[24]
 //!   kind 3 PAGE    (0x60): u32 type, knobs[8], level; name[24]; title[24]            (Digitone II)
 //!   kind 5 ACTION  (0x10): u32 param (the index of a PARAM record of the same file), image offset of the click callback `void fn(u32 track)`
@@ -34,10 +35,11 @@ pub const HEADER: usize = 16;
 /// The record kinds and their lengths come from `[[service.record]]` of the service manifests (`dkheader`, written by `patchkit gen`).
 pub use dkheader::{
     KIND_ACTION, KIND_EFFECT, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PAGE,
-    KIND_PARAM, SERVICE_ACTION, SERVICE_EFFECT, SERVICE_MACHINE, SERVICE_NATIVE_PAGE,
-    SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE, SERVICE_PARAM,
+    KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION, SERVICE_EFFECT, SERVICE_MACHINE,
+    SERVICE_NATIVE_PAGE, SERVICE_NATIVE_PAGE_V2, SERVICE_PAGE, SERVICE_PARAM,
 };
 pub const LEN_PARAM: usize = dkheader::LEN_PARAM as usize;
+pub const LEN_PARAM_V2: usize = dkheader::LEN_PARAM_V2 as usize;
 pub const LEN_MACHINE: usize = dkheader::LEN_MACHINE as usize;
 pub const LEN_PAGE: usize = dkheader::LEN_PAGE as usize;
 pub const LEN_EFFECT: usize = dkheader::LEN_EFFECT as usize;
@@ -121,6 +123,8 @@ pub struct Param {
     pub default: i32,
     pub name: String,
     pub short: String,
+    /// The row template whose feel the turn follows (`DK_ROW_*`); `None` for a record of the first kind, which has none.
+    pub role: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -450,6 +454,7 @@ impl Register {
                 default: p.default as i32,
                 name: p.name.clone(),
                 short: p.short.clone(),
+                role: Some(p.role),
             });
         }
         for m in &r.machines {
@@ -745,7 +750,10 @@ impl Register {
                 + self.native_pages.len()) as u32,
         );
         for p in &self.params {
-            put_head(&mut o, SERVICE_PARAM, KIND_PARAM, LEN_PARAM);
+            match p.role {
+                Some(_) => put_head(&mut o, SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2),
+                None => put_head(&mut o, SERVICE_PARAM, KIND_PARAM, LEN_PARAM),
+            }
             p32(&mut o, p.index);
             p32(&mut o, p.template);
             p32(&mut o, p.slot);
@@ -754,6 +762,9 @@ impl Register {
             p32(&mut o, p.default as u32);
             put_text(&mut o, &p.name, PARAM_NAME);
             put_text(&mut o, &p.short, PARAM_SHORT);
+            if let Some(role) = p.role {
+                p32(&mut o, role);
+            }
         }
         for &(param, off) in &self.actions {
             put_head(&mut o, SERVICE_ACTION, KIND_ACTION, LEN_ACTION);
@@ -864,7 +875,8 @@ impl Register {
             let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
             let rec = at + 8;
             match (service, kind, len) {
-                (SERVICE_PARAM, KIND_PARAM, LEN_PARAM) => reg.params.push(Param {
+                (SERVICE_PARAM, KIND_PARAM, LEN_PARAM)
+                | (SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2) => reg.params.push(Param {
                     index: g(rec)?,
                     template: g(rec + 4)?,
                     slot: g(rec + 8)?,
@@ -873,6 +885,11 @@ impl Register {
                     default: g(rec + 20)? as i32,
                     name: txt(rec + 24, PARAM_NAME)?,
                     short: txt(rec + 24 + PARAM_NAME, PARAM_SHORT)?,
+                    role: if kind == KIND_PARAM_V2 {
+                        Some(g(rec + 24 + PARAM_NAME + PARAM_SHORT)?)
+                    } else {
+                        None
+                    },
                 }),
                 (SERVICE_ACTION, KIND_ACTION, LEN_ACTION) => {
                     reg.actions.push((g(rec)?, g(rec + 4)?))
@@ -1000,6 +1017,7 @@ mod tests {
                 max: 0x7f00,
                 default: 0x4000,
                 name: "Decay".into(),
+                role: Some(0),
                 short: "DECAY".into(),
             }],
             actions: vec![],
@@ -1180,7 +1198,7 @@ mod tests {
     fn encode_parse_round_trip() {
         let r = sample();
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE);
         assert_eq!(Register::parse(&b).unwrap(), r);
     }
 
@@ -1188,7 +1206,7 @@ mod tests {
     fn page_round_trip() {
         let r = with_page();
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE + LEN_PAGE);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE + LEN_PAGE);
         assert_eq!(Register::parse(&b).unwrap(), r);
         let mut bad = with_page();
         bad.pages[0].type_no = 17;
@@ -1234,7 +1252,7 @@ mod tests {
         let mut r = sample();
         r.effects.push(effect());
         let b = r.encode();
-        assert_eq!(b.len(), HEADER + LEN_PARAM + LEN_MACHINE + LEN_EFFECT);
+        assert_eq!(b.len(), HEADER + LEN_PARAM_V2 + LEN_MACHINE + LEN_EFFECT);
         assert_eq!(Register::parse(&b).unwrap(), r);
         // the manifest's view of it
         let d = crate::typed::FxDef {
@@ -1385,7 +1403,7 @@ mod tests {
             &b[HEADER..HEADER + 8],
             &[
                 dkheader::name_hash("machines").to_be_bytes(),
-                [0, KIND_PARAM as u8, 0, LEN_PARAM as u8]
+                [0, KIND_PARAM_V2 as u8, 0, LEN_PARAM_V2 as u8]
             ]
             .concat()[..]
         );

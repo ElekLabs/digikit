@@ -96,7 +96,7 @@ test('the amount shown is the high byte of the cell halfword of the send index',
 const knob = (daemon: Awaited<ReturnType<typeof withKit>>['daemon']) =>
   daemon.on.set('input.turn', (p) => {
     const word = daemon.words.get(0x2118)!;
-    daemon.words.set(0x2118, ((word & 0xffff0000) | ((((word & 0xffff) >> 8) + p.detents) << 8)) >>> 0);
+    daemon.words.set(0x2118, ((word & 0xffff0000) | ((((word & 0xffff) >> 8) + Number(p.detents)) << 8)) >>> 0);
   });
 
 test('setAmount turns in fast bursts while the error is large, then one detent at a time, and stops on the wanted amount', async () => {

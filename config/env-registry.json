@@ -253,6 +253,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Directory: a coupled session compares the SHARC+ replies with the DSP link responder on every frame and writes shadow-PID-N.json and a .dkls stream for the link_replay example"
   },
+  "DIGI_PEER_WIRE_LOG": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Directory: a peer-CPU device running its real peer program writes every mailbox exchange (command, arguments, data words, answer) as one line to PID-EPOCH.exch; periph/tests/peer_wire_replay.rs replays out/peer-wire/*.exch into the link model"
+  },
   "DIGI_LINK_SHADOW_PROBE": {
    "owner": "rust:packages/emulator",
    "purpose": "With DIGI_LINK_SHADOW: after the runtime's code channel has been idle, inject refusal cases (writes past a window, a window without a registry, a bad check word) into the tail so the SHARC+ and the responder both answer them"
@@ -360,6 +364,10 @@
   "DIGI_FLUSH_CHECK": {
    "owner": "rust:packages/emulator",
    "purpose": "1 turns on the emulator cache-flush check; patchkit proof runs set it with DIGI_WRITE_WATCH"
+  },
+  "DIGI_FRESH_PROOF": {
+   "owner": "ts:tools/nx",
+   "purpose": "Salt that mise run test:fresh sets so the named device runs get a new cache key and run for real; an input of every device key, never set otherwise."
   },
   "DIGI_FW_EMU_SOCKET": {
    "owner": "python:tools/emulator",
@@ -695,7 +703,7 @@
   },
   "DIGI_WRITE_WATCH_AFTER": {
    "owner": "rust:packages/emulator",
-   "purpose": "Start of write-watch reporting: cacr (first cache enable) or an instruction count (default from start)."
+   "purpose": "Start of write-watch reporting: cacr (first cache enable), store:HEXADDR (first non-zero 32-bit store to that address) or an instruction count (default from start)."
   },
   "DIGI_WRITE_WATCH_ALLOW_PC": {
    "owner": "rust:packages/emulator",

@@ -1,104 +1,130 @@
-/* mantra_page: see mantra_page.h. Layout for 128 x 64 in the stock font: one block of two rows for each driven track (a line of text, a row of the first 16 steps). `draw` runs for every
- * frame, so the page reads the lanes and the mask in force each time and follows the passes with no key. */
+/* mantra_page: see mantra_page.h. The page keeps the view and two numbers: the page of parameters and the cell that was turned last (it shows its value). Everything else is read in each frame and in each
+ * input: the selected track, its setting, its owner, its length, the page of steps the trig keys show, the step playing and the steps in force. Input is the part that will change with the key and turn rules
+ * (the flags word, the control as a role, the size and id of the view): it is all in `input` below. */
 #include "mantra_page.h"
 
-#include "generators/generators.h"
-#include "lanes.h"
-#include "mantra.h"
+#include <dk_glyphs.h>
 
-#define MARGIN 2
-#define BLOCK_H 15
-#define TEXT_H 6
-#define CELL_W 7
-#define CELL_H 6
-#define SHOWN_STEPS 16u
+#include "generators.h"
+#include "mantra.h"
+#include "page_model.h"
+#include "page_view.h"
+#include "track_settings.h"
 
 static dk_ui *ui;
-static dk_ui_view *view;
+static uint32_t page;
+static uint32_t turned = PAGE_VIEW_NO_CELL;
 
-static void put_number(char *out, uint32_t value)
+/* What one frame or one input is made from: the selected track and what the module knows of it. */
+typedef struct frame {
+    page_input in;
+    track_setting setting;
+    uint32_t revision;
+} frame;
+
+/* The revision is read before the setting, so a change in between makes the write that follows stale and it writes nothing. */
+static void gather(frame *f)
 {
-    char digits[11];
-    uint32_t n = 0;
-    do {
-        digits[n++] = (char)('0' + value % 10u);
-        value /= 10u;
-    } while (value > 0 && n < sizeof digits);
-    while (n > 0)
-        *out++ = digits[--n];
-    *out = 0;
+    const int32_t track = dk_selected_track();
+    f->in = (page_input){.generators = dk_generators,
+                         .generator_count = dk_generators_count,
+                         .track = -1,
+                         .page = page};
+    if (track < 0 || (uint32_t)track >= mantra_track_count())
+        return;
+    f->revision = track_settings_track_revision((uint32_t)track);
+    track_settings_read((uint32_t)track, &f->setting);
+    f->in.track = track;
+    f->in.setting = &f->setting;
+    f->in.taken = (mantra_blocked() >> track) & 1u;
+    f->in.length = mantra_track_length((uint32_t)track);
+    f->in.steps_page = mantra_pattern_page();
+    f->in.position = mantra_position((uint32_t)track);
 }
 
-/* "T3 gravity D4" */
-static void describe(char out[24], const lane *l)
+/* The steps that play: what mantra says plays now on a driven track, every step when it does not drive the track. */
+static void steps_in_force(const frame *f, uint8_t mask[GENERATOR_MASK_BYTES])
 {
-    char number[11];
-    uint32_t at = 0;
-    out[at++] = 'T';
-    put_number(number, l->track + 1u);
-    for (const char *c = number; *c; ++c)
-        out[at++] = *c;
-    out[at++] = ' ';
-    const generator *g = generators_find(l->generator);
-    for (const char *c = g ? g->name : "?"; *c && at < 14; ++c)
-        out[at++] = *c;
-    out[at++] = ' ';
-    out[at++] = 'D';
-    put_number(number, l->params.density);
-    for (const char *c = number; *c; ++c)
-        out[at++] = *c;
-    out[at] = 0;
+    uint32_t pass;
+    generators_all_steps(mask);
+    if (f->in.track >= 0 && ((mantra_driven() >> f->in.track) & 1u))
+        (void)mantra_now((uint32_t)f->in.track, &pass, mask);
 }
 
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
-    uint32_t tracks = (uint32_t)dk_device_track_count();
-    int32_t y = 0;
-    uint32_t shown = 0;
-    for (uint32_t i = 0; i < LANES; ++i) {
-        lane l = lanes_read(i, tracks);
-        if (l.track == LANE_OFF || !(mantra_driven() >> l.track & 1u))
-            continue;
-        char text[24];
-        describe(text, &l);
-        canvas->text(canvas, MARGIN, y, text);
-        uint8_t mask[GENERATOR_MASK_BYTES];
-        mantra_mask(l.track, mask);
-        for (uint32_t s = 0; s < SHOWN_STEPS; ++s) {
-            int32_t x = MARGIN + (int32_t)(s * CELL_W);
-            int32_t top = y + TEXT_H + 1;
-            if ((mask[s >> 3] >> (s & 7)) & 1u)
-                canvas->fill_rect(canvas, x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
-            else
-                canvas->frame_rect(canvas, x, top, x + CELL_W - 2, top + CELL_H - 2, 1);
-        }
-        y += BLOCK_H;
-        ++shown;
-    }
-    if (shown == 0)
-        canvas->text(canvas, MARGIN, 0, "NO LANE DRIVES A TRACK");
+    frame f;
+    page_model model;
+    uint8_t mask[GENERATOR_MASK_BYTES];
+    gather(&f);
+    page_model_make(&model, &f.in);
+    steps_in_force(&f, mask);
+    page_view_draw(canvas, &model, mask, turned, &dk_glyph_widget_knob, &dk_glyph_widget_switch);
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
+/* Writes the track's setting. The module's own tick (mantra_sync, in each UI pass) claims the track and publishes its masks: a view callback runs as the UI module, which the sequencer service refuses a claim from. A stale revision writes nothing: the next frame shows what the store holds. */
+static void write(const frame *f, const page_edit *edit)
 {
-    (void)arg;
-    if ((flags & DK_UI_KEY_DOWN) && k == DK_KEY_NO)
-        dk_ui_view_close(view);
+    track_set_result result;
+    const uint32_t track = (uint32_t)f->in.track;
+    if (edit->generator && edit->has_value)
+        (void)track_settings_set_param(track, edit->on, edit->generator, edit->param, edit->value,
+                                       f->revision, &result);
+    else if (edit->generator)
+        (void)track_settings_set(track, edit->on, edit->generator, 0, 0, f->revision, &result);
+    else
+        (void)track_settings_set_on(track, edit->on, f->revision, &result);
+}
+
+static void turn(uint32_t encoder, int32_t delta, uint32_t coarse)
+{
+    frame f;
+    page_edit edit;
+    if (encoder < PAGE_CELLS)
+        turned = encoder;
+    gather(&f);
+    if (page_model_turn(&edit, &f.in, encoder, delta, coarse))
+        write(&f, &edit);
+}
+
+/* LEFT and RIGHT move between the pages of parameters when there is more than one; otherwise the key is not used. */
+static int32_t step_page(int32_t direction)
+{
+    frame f;
+    page_model model;
+    gather(&f);
+    page_model_make(&model, &f.in);
+    if (model.pages < 2u)
+        return 0;
+    page = page_model_step(&model, direction);
+    turned = PAGE_VIEW_NO_CELL;
     return 1;
 }
 
-static void closed(void *arg)
+/* A key. LEFT and RIGHT with a second page of parameters to show are used on the press; their release is theirs too (the view gets only the releases of the presses it took). Every other key is not
+ * used, so the pool's defaults apply: NO leaves the page, and PAGE, PLAY, STOP, REC and TRK + trig go on to the firmware (PAGE and the arrows of a track with one page move the pattern page the trig keys show,
+ * when the firmware gets them: see the README). YES and the trig keys are stopped by the pool. */
+static int32_t key(uint32_t code, uint32_t flags)
+{
+    if (code == DK_KEY_LEFT || code == DK_KEY_RIGHT)
+        return (flags & DK_INPUT_FLAG_DOWN) ? step_page(code == DK_KEY_LEFT ? -1 : 1) : 1;
+    return 0;
+}
+
+static int32_t input(void *arg, const dk_input_event *event)
 {
     (void)arg;
-    view = 0;
+    if (event->kind == DK_INPUT_KEY)
+        return key(event->control, event->flags);
+    if (event->kind == DK_INPUT_ENCODER)
+        turn(event->control, event->delta, event->coarse);
+    return 1;
 }
 
 void mantra_page_init(dk_ui *ui_handle)
 {
     ui = ui_handle;
-    view = 0;
 }
 
 void mantra_page_open(void *arg, uint32_t index)
@@ -107,10 +133,9 @@ void mantra_page_open(void *arg, uint32_t index)
     (void)index;
     if (!ui)
         return;
-    if (view) {
-        dk_ui_view_close(view);
-        return;
-    }
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
-    view = dk_ui_view_open(ui, &desc);
+    const dk_ui_view_desc desc = {
+        .size = sizeof desc, .id = "mantra", .draw = draw, .input = input};
+    page = 0;
+    turned = PAGE_VIEW_NO_CELL;
+    (void)dk_ui_view_toggle(ui, &desc);
 }

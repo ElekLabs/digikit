@@ -22,6 +22,7 @@ import { manifestDevices, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
 import { CompileError, type CompilerProvider, type ModuleCompiler } from './module-compiler.ts';
 import type { Group } from '../modules/module-path.ts';
+import { errorText } from '@digi/error-text';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
 export interface LibraryTarget {
@@ -292,7 +293,7 @@ export function createLibrary({
         try {
           info = dkmod.read(bytes);
         } catch (e) {
-          throw new Error(`${name} is not a valid .dkmod: ${e instanceof Error ? e.message : String(e)}`);
+          throw new Error(`${name} is not a valid .dkmod: ${errorText(e)}`, { cause: e });
         }
         imported = {
           kind: 'dkmod',

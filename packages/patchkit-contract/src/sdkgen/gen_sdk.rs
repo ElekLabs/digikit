@@ -1,66 +1,111 @@
-//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/decl` that the runtime's SDK crate holds.
-//! The barrel holds the `mod` lines and the exports only.
+//! `runtime/core/sdk/src/gen_sdk.rs` and the files of `gen_sdk/`: one file for each concept of `sdk/decl` that the runtime's SDK crate holds, in the folder of
+//! its surface (`surface.rs`): `gen_sdk/shared/` for what serves none, `gen_sdk/<surface>/` for the imports of a provider, the sample pool and the settings.
+//! The barrel holds the `mod` lines (each with the `path` of its file, so a module keeps its name `gen_sdk::<concept>`) and the exports only.
 
 mod api;
 mod optional;
 
+use super::surface::{self, SHARED};
 use super::*;
 
-/// The folder of the generated modules, relative to the repository root.
-const DIR: &str = "runtime/core/sdk/src/gen_sdk";
+/// The barrel, relative to the repository root.
+const BARREL: &str = "runtime/core/sdk/src/gen_sdk.rs";
 
-/// One generated file of the folder: the header comment, the module doc (`//!`, when there is one) and the body.
-fn file(name: &str, doc: &str, body: String) -> (String, String) {
+/// One generated file of the folder of `surface`: the header comment, the module doc (`//!`, when there is one) and the body.
+fn file(surface: &str, name: &str, doc: &str, body: String) -> (String, String) {
     let mut s = format!("// {HEADER}\n\n");
     if !doc.is_empty() {
         let _ = writeln!(s, "//! {doc}\n");
     }
     s.push_str(&body);
-    (format!("{DIR}/{name}.rs"), s)
+    (format!("{}/{name}.rs", surface::rust_dir(surface)), s)
 }
 
 /// The generated Rust files of the SDK crate: the barrel `gen_sdk.rs` and one file for each concept (path relative to the repository root, text).
 pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
     let mut out = vec![
-        file("runtime_version", "", runtime_version(sdk)),
-        file("logk", "", logk(sdk)),
+        file(SHARED, "runtime_version", "", runtime_version(sdk)),
+        file(SHARED, "logk", "", logk(sdk)),
         file(
+            SHARED,
             "limits",
             "Format and table limits (`[limits.max]` and `DK_PAGE_KNOBS`): array sizes of the runtime.",
             limits(sdk),
         ),
         file(
+            SHARED,
+            "rows",
+            "The row templates of a module parameter (`DK_ROW_*` of `[page] consts`): the role of a parameter, and the number of roles.",
+            rows(sdk),
+        ),
+        file(
+            SHARED,
             "records",
             "The record kinds of the `register` section and the resources of `uses` (`[records]`).",
             records_consts(sdk, ""),
         ),
         file(
+            SHARED,
             "keys",
-            "The logical keys (`[keys] order`), numbered as `dk_key` of <dk/gen/keys.h> is: `NONE` is 0, the names follow from 1.",
+            "The logical keys (`[keys] order`), numbered as `dk_key` of <dk/shared/keys.h> is: `NONE` is 0, the names follow from 1.",
             keys(sdk),
         ),
         file(
+            "input",
+            "input",
+            "The input events a module gets (`[input]`): kinds, flag bits, the level encoder's control and the numbers of the view pool; the names of <dk/input/gen/input_consts.h> without `DK_`.",
+            input(sdk),
+        ),
+        file(
+            "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
             sample_pool(sdk),
         ),
         file(
+            "shortcuts",
+            "shortcuts",
+            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.",
+            shortcuts(sdk),
+        ),
+        file(
+            "settings",
             "settings",
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
             settings(sdk),
         ),
-        file("proto", "", proto_consts(sdk, "", "i32")),
-        file("load", "", load(sdk)),
-        file("optional", "", optional::source(sdk)?),
+        file(SHARED, "proto", "", proto_consts(sdk, "", "i32")),
+        file(SHARED, "load", "", load(sdk)),
+        file(SHARED, "optional", "", optional::source(sdk)?),
     ];
     out.extend(api::files(sdk)?);
-    out.push((
-        format!("{DIR}.rs"),
-        format!(
-            "// {HEADER}\n\npub mod api;\npub mod keys;\npub mod limits;\npub mod load;\npub mod logk;\nmod optional;\npub mod proto;\npub mod records;\nmod runtime_version;\npub mod sample_pool;\npub mod settings;\n\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n"
-        ),
-    ));
+    out.push((BARREL.to_string(), barrel()));
     Ok(out)
+}
+
+/// The barrel: a module for each file, named as the concept (`gen_sdk::keys`), loaded from the folder of its surface.
+fn barrel() -> String {
+    let mut s = format!("// {HEADER}\n\n");
+    for (vis, name, surface, file) in [
+        ("pub ", "api", SHARED, "api"),
+        ("pub ", "keys", SHARED, "keys"),
+        ("pub ", "limits", SHARED, "limits"),
+        ("pub ", "load", SHARED, "load"),
+        ("pub ", "input", "input", "input"),
+        ("pub ", "logk", SHARED, "logk"),
+        ("", "optional", SHARED, "optional"),
+        ("pub ", "proto", SHARED, "proto"),
+        ("pub ", "records", SHARED, "records"),
+        ("pub ", "rows", SHARED, "rows"),
+        ("", "runtime_version", SHARED, "runtime_version"),
+        ("pub ", "sample_pool", "sample", "sample_pool"),
+        ("pub ", "settings", "settings", "settings"),
+        ("pub ", "shortcuts", "shortcuts", "shortcuts"),
+    ] {
+        let _ = writeln!(s, "#[path = \"gen_sdk/{surface}/{file}.rs\"]\n{vis}mod {name};");
+    }
+    s.push_str("\npub use optional::OPTIONAL_COUNT;\npub use runtime_version::RUNTIME_VERSION;\n");
+    s
 }
 
 /// The version of the runtime's contract (`[runtime] version`).
@@ -124,11 +169,51 @@ fn limits(sdk: &Sdk) -> String {
     s
 }
 
+/// The row templates (`DK_ROW_*`, numbered from 0 in the order of the declaration) and their count, the one owner of the role limit: the machines service's feel table
+/// asserts its length against `ROW_COUNT`, and a parameter record's role is checked against it.
+fn rows(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    let mut count = 0;
+    for c in &sdk.page.consts {
+        let Some(name) = c.name.strip_prefix("DK_ROW_") else {
+            continue;
+        };
+        assert_eq!(
+            c.value, count,
+            "the DK_ROW_* values are 0, 1, 2 ... in order"
+        );
+        let _ = writeln!(s, "pub const ROW_{name}: u32 = {};", c.value);
+        count += 1;
+    }
+    let _ = writeln!(
+        s,
+        "/// The number of row templates: roles are `0 .. ROW_COUNT`."
+    );
+    let _ = writeln!(s, "pub const ROW_COUNT: usize = {count};");
+    s
+}
+
 /// The logical key numbers (`[keys] order`).
 fn keys(sdk: &Sdk) -> String {
     let mut s = String::from("pub const NONE: u32 = 0;\n");
     for (i, n) in sdk.keys.order.iter().enumerate() {
         let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
+    }
+    s
+}
+
+/// The input event constants (`[input] consts`), named as in the C header without the `DK_` prefix.
+fn input(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for c in &sdk.input.consts {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("an [input] name starts with DK_");
+        if let Some(d) = &c.doc {
+            let _ = writeln!(s, "/// {d}");
+        }
+        let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
     }
     s
 }
@@ -175,5 +260,27 @@ fn load(sdk: &Sdk) -> String {
     for (n, st) in by_value(&states_of(sdk)) {
         let _ = writeln!(s, "pub const STATE_{n}: u8 = {st};");
     }
+    s
+}
+
+/// The shortcut tables' layout and limits (`[limits.module_shortcuts]`): `u32` byte offsets and counts, the label size and the action kinds.
+fn shortcuts(sdk: &Sdk) -> String {
+    let m = &sdk.limits.module_shortcuts;
+    let mut s = String::new();
+    for (n, v) in shortcut_limits(sdk)
+        .into_iter()
+        .filter(|(n, _)| *n != "ACTION_LABEL_BYTES" && !n.starts_with("ACTION_KIND_"))
+    {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    let _ = writeln!(
+        s,
+        "/// Bytes of an action's label field: 1 to 23 characters and the NUL."
+    );
+    let _ = writeln!(s, "pub const ACTION_LABEL_BYTES: usize = {};", m.action_label_bytes);
+    s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
+    let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
+    let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);
+    s.push_str("}\n");
     s
 }

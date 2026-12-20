@@ -1,7 +1,7 @@
 #ifndef PEER_VOICE_FIXTURE_H
 #define PEER_VOICE_FIXTURE_H
 
-#include <dk/gen/machine.h>
+#include <dk/machines/gen/machine.h>
 #include <dk/host/sample_store.h> /* dk_voice_pool */
 #include <dk/sample/pool.h>
 #include <stddef.h>

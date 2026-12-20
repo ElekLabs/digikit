@@ -66,7 +66,7 @@ test('the first compile starts a worker with the tools, patchkit and the inputs;
   assert.equal(workers.made.length, 1);
   const [init, ...compiles] = workers.made[0]!.posted.map((p) => p.message as CompileRequest);
   assert.equal(init!.type, 'init');
-  assert.deepEqual(Object.keys((init as Extract<CompileRequest, { type: 'init' }>).tools).sort(), [
+  assert.deepEqual(Object.keys((init as Extract<CompileRequest, { type: 'init' }>).tools).toSorted(), [
     'as',
     'cc1',
     'ld',

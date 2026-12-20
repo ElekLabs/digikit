@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "jsPlugins": ["eslint-plugin-solid"],
+  "plugins": ["oxc", "typescript", "unicorn", "import"],
   "categories": {
     "correctness": "error"
   },
@@ -8,7 +9,7 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "arguments": false } }],
     "typescript/await-thenable": "error",
-    "typescript/no-base-to-string": "off",
+    "typescript/no-base-to-string": "error",
     "typescript/no-meaningless-void-operator": "off",
     "typescript/no-misused-spread": "off",
     "typescript/no-redundant-type-constituents": "error",
@@ -17,6 +18,25 @@
     "typescript/require-array-sort-compare": "off",
     "typescript/restrict-template-expressions": "off",
     "typescript/unbound-method": "off",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "import/no-duplicates": "error",
+    "import/no-cycle": "error",
+    "typescript/prefer-optional-chain": "error",
+    "typescript/prefer-includes": "error",
+    "eslint/no-useless-concat": "error",
+    "unicorn/no-array-sort": "error",
+    "eslint/preserve-caught-error": "error",
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
+    "typescript/no-unsafe-assignment": "warn",
+    "typescript/no-unsafe-member-access": "warn",
+    "typescript/no-unsafe-call": "warn",
+    "typescript/no-unsafe-return": "warn",
+    "typescript/no-unsafe-argument": "warn",
+    "typescript/no-unnecessary-condition": "warn",
+    "typescript/prefer-nullish-coalescing": "warn",
+    "eslint/no-shadow": "warn",
     "solid/jsx-no-duplicate-props": "error",
     "solid/jsx-no-undef": "error",
     "solid/jsx-uses-vars": "error",
@@ -36,6 +56,49 @@
     "solid/imports": "error"
   },
   "overrides": [
+    {
+      "files": ["**/*.tsx"],
+      "plugins": ["jsx-a11y"],
+      "rules": {
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/control-has-associated-label": "error",
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/interactive-supports-focus": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/prefer-tag-over-role": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx,mjs}", "**/tests/**/*.{ts,tsx,mjs}"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/no-focused-tests": "error",
+        "vitest/no-disabled-tests": "error",
+        "vitest/no-conditional-expect": "warn",
+        "vitest/expect-expect": "off",
+        "vitest/no-conditional-tests": "off",
+        "vitest/no-standalone-expect": "off",
+        "vitest/require-mock-type-parameters": "off",
+        "vitest/require-to-throw-message": "off",
+        "vitest/valid-describe-callback": "off",
+        "vitest/valid-expect": "off",
+        "vitest/valid-title": "off"
+      }
+    },
+    {
+      "files": ["**/*.{mjs,js,cjs}"],
+      "rules": {
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-argument": "off"
+      }
+    },
     {
       "files": ["apps/desktop/ui/src/**/*.{ts,tsx}", "packages/workbench-core/{src,ui}/**/*.{ts,tsx}"],
       "rules": {

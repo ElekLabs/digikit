@@ -7,6 +7,7 @@ import {
   type TargetStep,
   type TargetTake,
 } from './target-scenario.ts';
+import { errorText } from '@digi/error-text';
 
 type Evidence = Record<string, unknown>;
 
@@ -124,7 +125,7 @@ export async function runTargetTest(
       }
     } catch (error) {
       report.outcome = 'fail';
-      report.error = error instanceof Error ? error.message : String(error);
+      report.error = errorText(error);
       result.outcome = 'fail';
     }
     result.steps.push(report);

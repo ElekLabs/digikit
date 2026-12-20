@@ -20,6 +20,7 @@ import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts
 import type { LibrarySource } from './library-source.ts';
 import type { CompilerProvider } from './module-compiler.ts';
 import { transferLibrarySource } from './transfer-source.ts';
+import { errorText } from '@digi/error-text';
 
 export interface ModulesTransferDeps {
   /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
@@ -246,7 +247,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
               try {
                 return (await compiler?.()) ? undefined : 'the module compiler is not available in this app';
               } catch (e) {
-                return e instanceof Error ? e.message : String(e);
+                return errorText(e);
               }
             });
             if (reason) {

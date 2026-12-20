@@ -2,13 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseInlineSteps, type StepDef } from '@digi/workbench-core/calibration/steps.ts';
 import type { Clock } from '../emulated-clock.ts';
-import { pollUntil } from '../emulated-clock.ts';
 import { oledPng } from '../oled-png.ts';
 import type { StackView } from '../boot-window.ts';
 import type { Key } from '../scheduled-turns.ts';
 import type { Until } from '../rig/ui.ts';
 
-/** A key script: the steps of `--keys`, from a JSON list or the inline syntax (`tap:KEY`, `wait:MS`, `turn:ENC:BY`, `shot:NAME`, `*N`, `#` comments). */
+/** A key script: the steps of `--keys`, from a JSON list or the inline syntax (`tap:KEY`, `wait:MS`, `turn:ENC:BY`, `shot:NAME`, `menu:last`, `*N`, `#` comments). */
 export function parseKeys(text: string): StepDef[] {
   const trimmed = text.trim();
   if (!trimmed.startsWith('[')) return parseInlineSteps(text);
@@ -27,6 +26,7 @@ export function parseKeys(text: string): StepDef[] {
     if (typeof s.wait_ms === 'number') return { action: 'wait', ms: s.wait_ms };
     if (s.turn !== undefined) return { action: 'turn', encoder: s.turn, by: typeof s.by === 'number' ? s.by : 1 };
     if (typeof s.shot === 'string') return { action: 'shot', name: s.shot };
+    if (s.menu === 'last') return { action: 'menu-last' };
     throw new Error(`key script step ${i + 1}: cannot read ${JSON.stringify(raw)}`);
   });
 }
@@ -47,13 +47,15 @@ export function loadKeys(keys: string | undefined): StepDef[] {
 export interface StepEmu {
   readonly clock: Clock;
   readonly ui: {
-    tap(key: Key, opts: { until: Until; held?: Key }): Promise<void>;
-    hold(key: Key, down: boolean, until: Until): Promise<void>;
-    turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void>;
-    wait(until: Until): Promise<void>;
+    tap<T>(key: Key, opts: { until: Until<T>; held?: Key }): Promise<void>;
+    hold<T>(key: Key, down: boolean, until: Until<T>): Promise<void>;
+    turn<T>(encoder: Key, detents: number, opts: { until: Until<T> }): Promise<void>;
+    wait<T>(until: Until<T>): Promise<void>;
   };
   /** The firmware's view stack, top view first; empty when the device has no facts. */
   stack(): Promise<StackView[]>;
+  /** The stock menu on top of the view stack: its item count and selected row. */
+  menu(): Promise<{ items: number; selected: number }>;
   /** The OLED as its 1024 decoded bytes. */
   frame(): Promise<Uint8Array>;
   /** Wait for a runtime event of this kind (`wait:EVENT`). */
@@ -72,6 +74,8 @@ export interface ObservedStep {
 }
 
 const hex = (n: number) => n.toString(16);
+/** A step field as text: names and numbers as they are, anything else as JSON. */
+const shown = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : JSON.stringify(v));
 export const stackText = (stack: StackView[]): string[] =>
   stack.map((v) => `${hex(v.view)}:${hex(v.vptr)}${v.opaque ? '*' : ''}`);
 
@@ -83,42 +87,19 @@ const frameHash = (frame: Uint8Array): string => {
 
 /** The firmware has applied an input once the inputs are drained; a view change (a SETTINGS press, a modal) is seen by the stack in the report, not waited for. */
 const DRAINED: Until = { drained: true };
-/** Emulated ms between two reads of the frame that must agree before a shot is taken. */
-const SETTLE_POLL_MS = 60;
-/** A frame that still changes after this much emulated time is taken as it is. */
-const SETTLE_LIMIT_MS = 3000;
-
-/** The frame once two reads `SETTLE_POLL_MS` apart agree (an animation or a redraw after an input has finished), or after the limit. */
-export async function settledFrame(emu: Pick<StepEmu, 'clock' | 'frame'>): Promise<Uint8Array> {
-  let last: Uint8Array | undefined;
-  try {
-    return await pollUntil(
-      emu.clock,
-      async () => {
-        const now = await emu.frame();
-        const same = last !== undefined && Buffer.compare(last, now) === 0;
-        last = now;
-        return { now, same };
-      },
-      (r) => r.same,
-      { withinMs: SETTLE_LIMIT_MS, intervalMs: SETTLE_POLL_MS, message: 'frame settles' },
-    ).then((r) => r.now);
-  } catch {
-    return last ?? emu.frame();
-  }
-}
-
 const label = (s: StepDef): string => {
   switch (s.action) {
     case 'key':
-      return s.held !== undefined ? `tap:${String(s.held)}+${String(s.key)}` : `tap:${String(s.key)}`;
+      return s.held !== undefined ? `tap:${shown(s.held)}+${String(s.key)}` : `tap:${String(s.key)}`;
     case 'down':
     case 'up':
       return `${s.action}:${String(s.key)}`;
     case 'turn':
       return `turn:${String(s.encoder)}:${String(s.by)}`;
     case 'wait':
-      return s.event !== undefined ? `wait:${String(s.event)}` : `wait:${String(s.ms)}`;
+      return s.event !== undefined ? `wait:${shown(s.event)}` : `wait:${String(s.ms)}`;
+    case 'menu-last':
+      return 'menu:last';
     default:
       return `shot:${String(s.name)}`;
   }
@@ -126,8 +107,27 @@ const label = (s: StepDef): string => {
 
 /**
  * Play a key script from the main screen: inputs wait for the firmware to take them (`drained`), `wait:EVENT` for a runtime event, `wait:MS` is the explicit
- * emulated-time escape, and `shot:NAME` writes `NAME.png` (4x) of the frame once it has settled. Returns what the firmware showed after each step.
+ * emulated-time escape, and `shot:NAME` writes `NAME.png` (4x) of the frame as it is: the script ends the wait before it, with `wait:EVENT` (such as `wait:VIEW_CHANGED` after the key that opens a view), as a test does. Returns what the firmware showed after each step.
  */
+/**
+ * Moves the selection of the top menu to its last row (a module's own SETTINGS row is appended last). The menu stops at its
+ * ends, so each DOWN advances the selection by one: at most `items - 1` presses. A press that does not advance the selection
+ * (a dropped key, or a top view that is not a stock menu) throws instead of pressing again.
+ */
+async function toLastRow(emu: StepEmu): Promise<void> {
+  let m = await emu.menu();
+  for (let presses = 0; m.selected < m.items - 1; presses++) {
+    if (presses >= m.items) throw new Error(`menu:last: no last row after ${presses} DOWN presses (${m.items} rows)`);
+    await emu.ui.tap('DOWN', { until: DRAINED });
+    const next = await emu.menu();
+    if (next.selected <= m.selected)
+      throw new Error(
+        `menu:last: DOWN did not move the selection (row ${m.selected} of ${m.items}); is the top view a menu?`,
+      );
+    m = next;
+  }
+}
+
 export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): Promise<ObservedStep[]> {
   const observed: ObservedStep[] = [];
   for (const s of steps) {
@@ -136,10 +136,11 @@ export async function runSteps(emu: StepEmu, steps: StepDef[], outDir: string): 
     if (s.action === 'key') await emu.ui.tap(s.key as Key, { until: DRAINED, held: s.held as Key | undefined });
     else if (s.action === 'down' || s.action === 'up') await emu.ui.hold(s.key as Key, s.action === 'down', DRAINED);
     else if (s.action === 'turn') await emu.ui.turn(s.encoder as Key, s.by as number, { until: DRAINED });
-    else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(String(s.event), 10_000);
+    else if (s.action === 'wait' && s.event !== undefined) await emu.waitEvent(shown(s.event), 10_000);
     else if (s.action === 'wait') await emu.ui.wait({ ms: s.ms as number, why: 'key script wait:MS' });
+    else if (s.action === 'menu-last') await toLastRow(emu);
     else if (s.action === 'shot') {
-      frame = await settledFrame(emu);
+      frame = await emu.frame();
       fs.mkdirSync(outDir, { recursive: true });
       shot = path.join(outDir, `${String(s.name)}.png`);
       fs.writeFileSync(shot, oledPng(frame));

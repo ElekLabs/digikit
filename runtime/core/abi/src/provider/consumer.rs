@@ -29,27 +29,31 @@ enum Source<'a> {
 pub struct Consumer<'a> {
     id: ConsumerId,
     base: u32,
+    size: u32,
     source: Source<'a>,
 }
 
 impl<'a> Consumer<'a> {
-    /// A consumer over a borrowed record list (a host test; its image base is 0).
+    /// A consumer over a borrowed record list (a host test; its image base is 0 and its image is empty).
     pub fn new(id: ConsumerId, records: Records<'a>) -> Consumer<'a> {
         Consumer {
             id,
             base: 0,
+            size: 0,
             source: Source::Slice(records),
         }
     }
 
-    /// A consumer over the validated `register` section `reg` of the module record `id - 1`, loaded at `base`; a null `reg` is a module with no records.
+    /// A consumer over the validated `register` section `reg` of the module record `id - 1`, loaded at `base`, whose image and bss are `size` bytes from there; a null `reg` is a
+    /// module with no records.
     ///
     /// # Safety
     /// `reg` is null or a section that the registry walker has checked, readable for `'a`.
-    pub unsafe fn of_section(id: ConsumerId, reg: *const u8, base: u32) -> Consumer<'a> {
+    pub unsafe fn of_section(id: ConsumerId, reg: *const u8, base: u32, size: u32) -> Consumer<'a> {
         Consumer {
             id,
             base,
+            size,
             source: Source::Section(reg, core::marker::PhantomData),
         }
     }
@@ -61,6 +65,11 @@ impl<'a> Consumer<'a> {
     /// The address the consumer's image is loaded at (callback addresses in its records are offsets from it).
     pub fn base(&self) -> u32 {
         self.base
+    }
+
+    /// The addresses of the consumer's image and its bss, half open (`base..base + size`; the end stops at the top of the address space).
+    pub fn image(&self) -> core::ops::Range<u32> {
+        self.base..self.base.saturating_add(self.size)
     }
 
     /// The bodies of the records of the local `kind` of `service` (its `name_hash`), in file order. A kind number is local to its service: the same number of another

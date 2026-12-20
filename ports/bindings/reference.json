@@ -190,68 +190,6 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x40114954",
-            "len": 4
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x40114c34",
-            "len": 4
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x401132c0",
-            "len": 4
-          }
-        ],
-        "st-1.42": [
-          {
-            "addr": "0x400f80c8",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_draw_invert_rect",
-        "rust": "dkfw::draw::invert_rect"
-      },
-      "cpu": "cf",
-      "doc": "Orders the corners, then calls rect and fill_rect on the same box. The roles of `color` in the second call are not fully read; the stock menu uses it for the selection bar.",
-      "file": "devices/fw/draw.toml",
-      "kind": "fn",
-      "mark": "D",
-      "name": "cf.draw.fn.invert_rect",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        },
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "void (u8 *bitmap, i32 x0, i32 y0, i32 x1, i32 y1, i32 color)",
-      "subsystem": "draw",
-      "users": [
-        "core/ui",
-        "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
             "addr": "0x40114626",
             "len": 4
           }
@@ -6819,6 +6757,64 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x401201b2"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40120492"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011eb1e"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4010389a"
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_mem_new_exit_hook",
+        "gas": "dk_fw_mem_new_exit_hook",
+        "rust": "dkfw::mem::NewExitHook"
+      },
+      "cpu": "cf",
+      "doc": "Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.",
+      "file": "devices/fw/mem.toml",
+      "handler": {
+        "args": [
+          "d0",
+          "sp+48"
+        ],
+        "sig": "void (u8 *block, u32 size)"
+      },
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.mem.hook.new.exit",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": [
+          "d0"
+        ]
+      },
+      "sig": "void (u8 *block, u32 size)",
+      "site": "cf.mem.site.new.exit",
+      "subsystem": "mem",
+      "users": [
+        "core/platform"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40120006",
             "len": 4
           }
@@ -6842,8 +6838,13 @@
           }
         ]
       },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_mem_heap_desc_lit",
+        "rust": "dkfw::mem::HEAP_DESC_LIT"
+      },
       "cpu": "cf",
-      "doc": "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics.",
+      "doc": "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).",
       "file": "devices/fw/mem.toml",
       "kind": "site",
       "mark": "D",
@@ -6867,7 +6868,8 @@
       },
       "subsystem": "mem",
       "users": [
-        "core/health"
+        "core/health",
+        "core/runtime"
       ],
       "was": [
         "cf.mem.site.heap_desc_lit",
@@ -7050,6 +7052,62 @@
         "cf.mem.site.heap_unlock_lit",
         "health.heap.unlock_lit"
       ]
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x401201b2",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40120492",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011eb1e",
+            "len": 8
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4010389a",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The common exit of operator new, `movem.l (SP),{D2-D7 A2-A6}; lea (0x2c,SP),SP; rts`: D0 = the block, or 0 when the heap has none (the allocator has released its mutex), and the requested size is the argument at 0x30(SP). The same code on all four images (the function's hash).",
+      "file": "devices/fw/mem.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.mem.site.new.exit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 458
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 458
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 458
+        }
+      },
+      "subsystem": "mem",
+      "users": [
+        "core/platform"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -10232,6 +10290,67 @@
       "subsystem": "page",
       "users": [
         "core/runtime"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40046d9e",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40046d9e",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4004ad58",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40020172",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_view_page",
+        "rust": "dkfw::page::view_page"
+      },
+      "cpu": "cf",
+      "doc": "The page of 16 steps the trig keys show: called with the project's settings (`cf.project.fn.settings` of the project, the same argument as `cf.page.fn.view_track`), it calls the settings object's virtual getter (vtable +0x28) for its value record (settings + 0x10, as the pattern page test reads it), and returns the word at +0x18 of that record, 0 when the getter gives null (`FUN_4004ad58` on DT2 1.17, 0x40046d9e on DN2 1.12, 0x40020172 on ST 1.42; the same function body on all three; disassembly checked on ST 1.42 and DN2 1.11). One value for all tracks. Finding 212.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.view_page",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (const u8 *track_ref)",
+      "subsystem": "page",
+      "users": [
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -15798,6 +15917,250 @@
     },
     {
       "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4003efa8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4003efa8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400428ea",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40019000",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_current_pattern",
+        "rust": "dkfw::pattern::current_pattern"
+      },
+      "cpu": "cf",
+      "doc": "`Pattern *f(Project *)`: the pattern the sequencer has selected (the project plus the selected pattern index, clamped to 0..127, times the pattern stride, plus the offset of the first). DT2 1.17 0x400428ea, DN2 1.12 0x4003efa8, ST 1.42 0x40019000. The selected pattern is not always the one that plays (a queued switch). Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.current_pattern",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u32 project)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400548c8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400548c8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40059a00",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40029faa",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_mute_trig",
+        "rust": "dkfw::pattern::mute_trig"
+      },
+      "cpu": "cf",
+      "doc": "`void f(Track *, int step, bool mute)`: with a non-zero flag, the step's trig bit on, its four trig-on bits (0x80, 0x100, 0x200, 0x400) off and the four override bits (0x800 to 0x4000) on: a muted trig that keeps its notes and locks. Flag 0: nothing. Ignores a step at or past the track's length. UI task. DT2 1.17 0x40059a00, DN2 1.12 0x400548c8, ST 1.42 0x40029faa. Finding 212 section 3 and 7.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.mute_trig",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u32 track, i32 step, u32 mute)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4003b2ea",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4003b2ea",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4003f304",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40015fae",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_pattern_track",
+        "rust": "dkfw::pattern::pattern_track"
+      },
+      "cpu": "cf",
+      "doc": "`Track *f(Pattern *, int track)`: the Track object of a pattern, the track clamped to 0..15 (ST 0..12). DT2 1.17 0x4003f304, DN2 1.12 0x4003b2ea, ST 1.42 0x40015fae. Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.pattern_track",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u32 pattern, i32 track)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40054850",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40054850",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40059988",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40029f32",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_pattern_set_trig",
+        "rust": "dkfw::pattern::set_trig"
+      },
+      "cpu": "cf",
+      "doc": "`void f(Track *, int step, bool on)`: the trig bit of a step on or off, then the four override bits cleared, through the flag-word setter and its notices. On: the step gets a trig with the track's defaults. Off: its note list is freed, its flag bits reset and its locks cleared. A step at or past the track's length and a Track with no data are ignored (no result). UI task. DT2 1.17 0x40059988, DN2 1.12 0x40054850, ST 1.42 0x40029f32 (the same body; its hash differs by the length function's address). Finding 212 section 3.",
+      "file": "devices/fw/pattern.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.pattern.fn.set_trig",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u32 track, i32 step, u32 on)",
+      "subsystem": "pattern",
+      "users": [
+        "core/services/sequencer"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "st-1.42": [
           {
             "addr": "0x401181ec",
@@ -16366,7 +16729,8 @@
       "sig": "u32 (u32 project)",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -16428,7 +16792,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": [
         "cf.project.fn.get",
@@ -16531,7 +16896,7 @@
         "rust": "dkfw::project::transport_state"
       },
       "cpu": "cf",
-      "doc": "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147.",
+      "doc": "Both sequencer play words ORed (the firmware's own test): 0 stopped, 1 playing, 2 paused, 3 mixed. Finding 147. core/services/sequencer calls it from the UI task for the trig-key LEDs (stopped keys show the first pass).",
       "file": "devices/fw/project.toml",
       "kind": "fn",
       "mark": "D",
@@ -16556,7 +16921,8 @@
       "sig": "u32 ()",
       "subsystem": "project",
       "users": [
-        "core/runtime"
+        "core/runtime",
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -18677,6 +19043,52 @@
       "subsystem": "samples",
       "users": [
         "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4006ad2a"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4006ad2a"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40070384"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4003f154"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2",
+        "st"
+      ],
+      "doc": "The LED write of a step key in the grid's step loop (finding 205 section 1), reached about 30 times a second for each programmed trig of the page in grid recording, in the view's draw, in the UI task at interrupt level 0 on all three devices (a PC probe with the task pointer on this site and on the key walker, finding 205 section 5c: [V]). The hook may replace the value word (word 1 of the stack, the setter's last argument) of a plain trig that the track's step mask rests (layer 2, or layer 3 when the step's trig bit is set, as a lock without a trig writes layer 3 with the same value); the tail then pushes the words and calls the setter as the stock code does. No other caller of the setter reaches the site.",
+      "file": "devices/fw/sequencer.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.sequencer.hook.grid_trig_led",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.sequencer.site.grid_trig_led",
+      "subsystem": "sequencer",
+      "users": [
+        "core/services/sequencer"
       ],
       "was": []
     },
@@ -24103,6 +24515,189 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x4011a85c",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011ab3c",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401191c8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400fdfc8",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_window_popup_text_ctor",
+        "rust": "dkfw::window::popup_text_ctor"
+      },
+      "cpu": "cf",
+      "doc": "`PopupWindow(this, text)` with the stock defaults (the `PopupWindow(this, 0, text, 0, 1, f1, f2)` constructor with two empty `std::function`s; the 36 stock call sites of a plain popup use it, DT2 0x401191c8, DN2 0x4011ab3c, ST 0x400fdfc8): `text` points at a COW `std::string` that the helper copies (the caller destroys its own afterwards). The window is 0xa0 bytes (`cf.window.struct.PopupWindow`), shows the text in the stock popup box, closes itself when its countdown ends (tick slot 11) or on key 12 (NO), and swallows every other key while it is open. Allocate it as a make_shared block (0x10 control block, object at +0x10) and push it as the other windows (finding 188, 2.1 and 5).",
+      "file": "devices/fw/window.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.window.fn.popup_text_ctor",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *this, const u32 *text)",
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4011ad58",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011b038",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401196c4",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400fe4c4",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_window_progress_ctor",
+        "rust": "dkfw::window::progress_ctor"
+      },
+      "cpu": "cf",
+      "doc": "`ProgressWindow(this, title)` (OverlayWindow base, 0x88 bytes; DT2 0x401196c4, DN2 0x4011b038, ST 0x400fe4c4): `title` is a C string that the constructor copies into a `std::string` at +0x7c (a null title leaves it empty); the window grows to the title width plus 0x14. It is modal (key slot 2 returns 1 for every key) and never closes by itself, so only `cf.view` close (slot 10) removes it: the owner must close it. Starts determinate at 0 of 1 (`cf.window.struct.ProgressWindow`). Allocate it as a make_shared block (0x10 control block, object at +0x10); finding 188, 5.1 (either block shape is accepted by the manager).",
+      "file": "devices/fw/window.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.window.fn.progress_ctor",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *this, const char *title)",
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4011acbe",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011af9e",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011962a",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400fe42a",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_window_progress_set",
+        "rust": "dkfw::window::progress_set"
+      },
+      "cpu": "cf",
+      "doc": "`ProgressWindow::set(this, value, max)` (DT2 0x4011962a, DN2 0x4011af9e, ST 0x400fe42a): under the window's lock writes `value` to +0x6c and `max` to +0x70 and asks for a redraw. The bar fills `value / max` of its width (nothing when `max` is below 1; a value above `max` fills it). It takes the window lock (RTOS mutex): call it from a task, not an interrupt.",
+      "file": "devices/fw/window.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.window.fn.progress_set",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *this, i32 value, i32 max)",
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400562e6",
             "len": 4
           }
@@ -24703,6 +25298,68 @@
       "mark": "D",
       "name": "cf.window.struct.NameView",
       "size": 160,
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "PopupWindow",
+        "gas": "PopupWindow_size",
+        "rust": "PopupWindow"
+      },
+      "cpu": "cf",
+      "doc": "PopupWindow (View at +0), 0xa0 bytes; the make_shared block is 0xb0. countdown: the ticks left until the tick handler (slot 11) closes it and runs the callback at +0x74 (the constructor stores the stock timeout, `FUN_4005aa8e() / 2` times the repeat count 1).",
+      "fields": [
+        {
+          "name": "countdown",
+          "off": 96,
+          "type": "u32"
+        }
+      ],
+      "file": "devices/fw/window.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.window.struct.PopupWindow",
+      "size": 160,
+      "subsystem": "window",
+      "users": [
+        "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "ProgressWindow",
+        "gas": "ProgressWindow_size",
+        "rust": "ProgressWindow"
+      },
+      "cpu": "cf",
+      "doc": "ProgressWindow (OverlayWindow base), 0x88 bytes; the make_shared block is 0x98. value and max: what `progress_set` writes (the bar is value / max of the width). indeterminate: nonzero draws no bar and the tick handler (slot 11) animates the window instead (not used by core/ui).",
+      "fields": [
+        {
+          "name": "value",
+          "off": 108,
+          "type": "u32"
+        },
+        {
+          "name": "max",
+          "off": 112,
+          "type": "u32"
+        },
+        {
+          "name": "indeterminate",
+          "off": 116,
+          "type": "u8"
+        }
+      ],
+      "file": "devices/fw/window.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.window.struct.ProgressWindow",
+      "size": 136,
       "subsystem": "window",
       "users": [
         "core/ui"
@@ -30398,7 +31055,7 @@
   ],
   "subsystems": [
     {
-      "count": 5,
+      "count": 4,
       "cpu": "cf",
       "file": "devices/fw/draw.toml",
       "meaning": "pixels, rectangles, bitmaps, the screen",
@@ -30440,7 +31097,7 @@
       "name": "machine"
     },
     {
-      "count": 6,
+      "count": 8,
       "cpu": "cf",
       "file": "devices/fw/mem.toml",
       "meaning": "heap, operator new and free",
@@ -30461,7 +31118,7 @@
       "name": "midi"
     },
     {
-      "count": 39,
+      "count": 40,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",
@@ -30473,6 +31130,13 @@
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
       "name": "param"
+    },
+    {
+      "count": 4,
+      "cpu": "cf",
+      "file": "devices/fw/pattern.toml",
+      "meaning": "the pattern objects of the project: the current pattern, a track's object and its per-step trig setters",
+      "name": "pattern"
     },
     {
       "count": 10,
@@ -30503,7 +31167,7 @@
       "name": "samples"
     },
     {
-      "count": 1,
+      "count": 2,
       "cpu": "cf",
       "file": "devices/fw/sequencer.toml",
       "meaning": "the step sequencer: trig builders, event allocation and scheduling, transport, pattern activation, the per-tick handler",
@@ -30552,7 +31216,7 @@
       "name": "view"
     },
     {
-      "count": 16,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/window.toml",
       "meaning": "popups and dialogs",

@@ -9,6 +9,8 @@ pub trait ModuleFiles {
     fn read(&self, rel: &str) -> Option<Vec<u8>>;
     /// The names of the files directly in the folder `dir` (not the folders), sorted.
     fn names(&self, dir: &str) -> Vec<String>;
+    /// The names of the folders directly in the folder `dir`, sorted.
+    fn folders(&self, dir: &str) -> Vec<String>;
     /// How an error names the file at `rel`.
     fn describe(&self, rel: &str) -> String;
 }
@@ -27,6 +29,18 @@ impl ModuleFiles for DirFiles<'_> {
             .flatten()
             .flatten()
             .filter(|e| e.path().is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn folders(&self, dir: &str) -> Vec<String> {
+        let mut out: Vec<String> = std::fs::read_dir(self.0.join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_dir())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         out.sort();
@@ -56,6 +70,17 @@ impl ModuleFiles for MapFiles<'_> {
             .collect()
     }
 
+    fn folders(&self, dir: &str) -> Vec<String> {
+        let prefix = format!("{}/", dir.trim_end_matches('/'));
+        let folders: std::collections::BTreeSet<&str> = self
+            .0
+            .keys()
+            .filter_map(|p| p.strip_prefix(&prefix))
+            .filter_map(|rest| rest.split_once('/').map(|(folder, _)| folder))
+            .collect();
+        folders.into_iter().map(str::to_owned).collect()
+    }
+
     fn describe(&self, rel: &str) -> String {
         rel.to_owned()
     }
@@ -77,6 +102,7 @@ mod tests {
         .collect();
         let m = MapFiles(&files);
         assert_eq!(m.names("workbench"), ["a.proto"]);
+        assert_eq!(m.folders("workbench"), ["gen"]);
         assert_eq!(m.read("workbench.toml"), Some(b"z".to_vec()));
         assert_eq!(m.read("nothing"), None);
     }

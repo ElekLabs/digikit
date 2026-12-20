@@ -115,7 +115,7 @@ class Build {
     const globals = new Set(await this.symbols(lib, ['-g', '--defined-only']));
     const roots = [
       ...new Set([...(await this.symbols(merged, ['-u'])), ...named].filter((n) => globals.has(n))),
-    ].sort();
+    ].toSorted();
     if (!roots.length) return merged;
     await this.run('ld', [
       '-r',
@@ -178,7 +178,7 @@ class Build {
         const before = new Set(await this.symbols(merged, ['-g', '--defined-only']));
         await this.run('ld', ['-r', '-o', `${tmp}/helpers.o`, merged, LIBGCC]);
         const after = await this.symbols(`${tmp}/helpers.o`, ['-g', '--defined-only']);
-        const added = [...new Set(after)].filter((n) => !before.has(n)).sort();
+        const added = [...new Set(after)].filter((n) => !before.has(n)).toSorted();
         // not in place: objcopy's temporary file needs mkstemp, which WASI lacks
         await this.run('objcopy', [
           '--remove-section=.eh_frame',
@@ -195,6 +195,15 @@ class Build {
 
 function textFiles(tree: BuildTree, dir: string, pattern: RegExp): string[] {
   return tree.list(dir).filter((p) => pattern.test(p));
+}
+
+/** The `module.toml` of the repository's modules (the inputs hold them below their repository paths): what a pack reads of the modules a module may require. */
+function knownManifests(tree: BuildTree): string[] {
+  const roots = ['modules', 'runtime', 'services'].map((r) => `${ROOT}/${r}/`);
+  return tree
+    .list(ROOT)
+    .filter((p) => p.endsWith('/module.toml') && roots.some((r) => p.startsWith(r)))
+    .map((p) => dec.decode(tree.get(p)));
 }
 
 /** The SHARC+ include files by name, in the order of the native include path (a name found first wins). */
@@ -266,10 +275,12 @@ export async function buildDkm({
       tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
     // the glyph data of a module that includes `dk_glyphs.h`: the header and source are inputs of the C like module_ids.h
     const glyphs = await glyphData(patchkit, tree, moddir, files);
+    // the generators' shared header and the `generate.c` files their generated wrappers include (the native build adds the folder the same way)
+    const generatorDirs = [...files.keys()].some((p) => p.startsWith('generators/')) ? [`${moddir}/generators`] : [];
     // the generated query and glyph sources are compiled with the first ColdFire object that has a C source (two would define them twice)
     let queryTaken: boolean = false;
     let glyphsTaken: boolean = false;
-    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).sort();
+    const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).toSorted();
     const dkos: Record<string, string> = {};
     for (const o of objectsOf(manifest)) {
       if (o.sources.length === 0) {
@@ -285,16 +296,16 @@ export async function buildDkm({
         build.log.push(`patchkit sharc ${o.path}`);
       } else {
         const takesQueries: boolean =
-          !queryTaken && workbench?.query_source != null && o.sources.some((s) => s.endsWith('.c'));
+          !queryTaken && (workbench?.sources.length ?? 0) > 0 && o.sources.some((s) => s.endsWith('.c'));
         queryTaken ||= takesQueries;
         const takesGlyphs: boolean = glyphs !== null && !glyphsTaken && o.sources.some((s) => s.endsWith('.c'));
         glyphsTaken ||= takesGlyphs;
         const elf = await build.protoElf(
           [
             ...o.sources.map((s) => `${moddir}/${s}`),
-            ...(takesQueries ? [`${moddir}/build/gen/${workbench!.query_source}`] : []),
+            ...(takesQueries ? workbench!.sources.map((s) => `${moddir}/build/gen/${s}`) : []),
           ],
-          [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
+          [`${moddir}/build/gen`, `${moddir}/src`, ...generatorDirs, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
           sdkSources,
           takesGlyphs ? { source: `${moddir}/build/gen/${GLYPH_SOURCE}`, names: glyphs!.names } : undefined,
         );
@@ -305,6 +316,7 @@ export async function buildDkm({
     const { dkm, addrmap } = patchkit.pack(
       {
         ports: [],
+        known: knownManifests(tree),
         modules: [
           {
             manifest,

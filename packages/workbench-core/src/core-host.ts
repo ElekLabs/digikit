@@ -9,6 +9,8 @@
 //
 // Only erasable TypeScript (it also runs under Node's type stripping).
 
+import { errorText } from '@digi/error-text';
+
 export interface KernelStats {
   compiled: number;
   compileMs: number;
@@ -18,12 +20,67 @@ export interface KernelStats {
   runs: number;
 }
 
+/** A wasm export the core calls: numbers in, a number (or nothing) out. */
+type WasmFn = (...args: number[]) => unknown;
+
+/** The exports of the core module that this host and its sessions call (the ABI of `digi_*`); `call` reaches the rest by name. */
+export interface CoreExports {
+  memory: WebAssembly.Memory;
+  digi_alloc(len: number): number;
+  digi_dealloc(ptr: number, len: number): number;
+  digi_result_ptr(): number;
+  digi_result_len(): number;
+  digi_helper_exec: WebAssembly.ImportValue;
+  digi_pcm_take(): number;
+  digi_pcm_ptr(): number;
+  digi_dsp_reply(tx: number, len: number, rx: number): number;
+  digi_dsp_link(ptr: number, len: number): number;
+  digi_dsp_render(): number;
+  /** Absent in a core without the AOT kernels. */
+  digi_sharc_aot_blocks?(): number;
+}
+
+/** The core's exports as `CoreExports`, checked once where the instance is made: a missing or mistyped export fails here, by name. */
+function coreExports(raw: WebAssembly.Exports): CoreExports {
+  const fn = (name: string) => {
+    const f = raw[name];
+    if (typeof f !== 'function') throw new Error(`${name}: the core has no such export`);
+    return (...args: number[]): number => Number(Reflect.apply(f, undefined, args));
+  };
+  const memory = raw.memory;
+  if (!(memory instanceof WebAssembly.Memory)) throw new Error('memory: the core exports no memory');
+  const helper = raw.digi_helper_exec;
+  if (typeof helper !== 'function') throw new Error('digi_helper_exec: the core has no such export');
+  const out: CoreExports = {
+    memory,
+    digi_alloc: fn('digi_alloc'),
+    digi_dealloc: fn('digi_dealloc'),
+    digi_result_ptr: fn('digi_result_ptr'),
+    digi_result_len: fn('digi_result_len'),
+    digi_helper_exec: helper,
+    digi_pcm_take: fn('digi_pcm_take'),
+    digi_pcm_ptr: fn('digi_pcm_ptr'),
+    digi_dsp_reply: fn('digi_dsp_reply'),
+    digi_dsp_link: fn('digi_dsp_link'),
+    digi_dsp_render: fn('digi_dsp_render'),
+  };
+  if (typeof raw.digi_sharc_aot_blocks === 'function') out.digi_sharc_aot_blocks = fn('digi_sharc_aot_blocks');
+  return out;
+}
+
+/** The fields of a JSON result: the core answers an object, or the call fails. */
+export function recordOf(value: unknown, what: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error(`${what}: the result is not an object`);
+  return Object.fromEntries(Object.entries(value));
+}
+
 export interface Core {
-  exports: Record<string, any>;
+  exports: CoreExports;
   memory(): ArrayBuffer;
   kernels: KernelStats;
   /** Run an ABI function that leaves a JSON result (`digi_result_ptr`). */
-  call(name: string, ...args: number[]): any;
+  call(name: string, ...args: number[]): Record<string, unknown>;
   /** Copy bytes into the core; returns the pointer (free with `core.free`). */
   put(bytes: Uint8Array): number;
   free(ptr: number, len: number): void;
@@ -31,13 +88,17 @@ export interface Core {
 
 export async function instantiateCore(
   wasm: BufferSource | Response | Promise<Response> | WebAssembly.Module,
-  extra: Record<string, (...a: number[]) => any> = {},
+  extra: Record<string, WasmFn> = {},
 ): Promise<Core> {
   const kernels: KernelStats = { compiled: 0, compileMs: 0, firstRunMs: 0, wasmBytes: 0, runs: 0 };
   const table: ((ctx: number, st: number) => number)[] = [];
   const ran: number[] = [];
-  let exports: Record<string, any> = {};
-  const memory = () => (exports.memory as WebAssembly.Memory).buffer;
+  let ready: CoreExports | undefined;
+  const exports = () => {
+    if (!ready) throw new Error('the core is not instantiated yet');
+    return ready;
+  };
+  const memory = () => exports().memory.buffer;
   const env = {
     host_wasm_compile(ptr: number, len: number): number {
       const bytes = new Uint8Array(memory(), ptr, len).slice();
@@ -45,7 +106,7 @@ export async function instantiateCore(
       try {
         const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), {
           // `helper` is `helper_exec` for the kernels that call it (a wasm-to-wasm import).
-          env: { memory: exports.memory, helper: exports.digi_helper_exec },
+          env: { memory: exports().memory, helper: exports().digi_helper_exec },
         });
         table.push(instance.exports.k0 as (ctx: number, st: number) => number);
       } catch {
@@ -85,33 +146,37 @@ export async function instantiateCore(
   if (wasm instanceof WebAssembly.Module) {
     instance = await WebAssembly.instantiate(wasm, { env });
   } else if (wasm instanceof ArrayBuffer || ArrayBuffer.isView(wasm)) {
-    instance = (await WebAssembly.instantiate(wasm as BufferSource, { env })).instance;
+    instance = (await WebAssembly.instantiate(wasm, { env })).instance;
   } else {
-    instance = (await WebAssembly.instantiateStreaming(wasm as Response | Promise<Response>, { env })).instance;
+    instance = (await WebAssembly.instantiateStreaming(wasm, { env })).instance;
   }
-  exports = instance.exports as Record<string, any>;
+  const checked = coreExports(instance.exports);
+  ready = checked;
   const core: Core = {
-    exports,
+    exports: checked,
     memory,
     kernels,
     call(name, ...args) {
-      const code = exports[name](...args) as number;
-      const value = JSON.parse(
-        new TextDecoder().decode(
-          new Uint8Array(memory(), exports.digi_result_ptr() as number, exports.digi_result_len() as number),
+      const fn = instance.exports[name];
+      if (typeof fn !== 'function') throw new Error(`${name}: the core has no such export`);
+      const code = Number(Reflect.apply(fn, undefined, args));
+      const value = recordOf(
+        JSON.parse(
+          new TextDecoder().decode(new Uint8Array(memory(), checked.digi_result_ptr(), checked.digi_result_len())),
         ),
+        name,
       );
-      if (code !== 0 || value.error) throw new Error(`${name}: ${value.error ?? code}`);
-      return value.snapshot ?? value;
+      if (code !== 0 || value.error) throw new Error(`${name}: ${value.error ? errorText(value.error) : code}`);
+      return value.snapshot === undefined || value.snapshot === null ? value : recordOf(value.snapshot, name);
     },
     put(bytes) {
-      const ptr = exports.digi_alloc(bytes.length) as number;
+      const ptr = checked.digi_alloc(bytes.length);
       if (!ptr && bytes.length) throw new Error('digi_alloc failed');
       new Uint8Array(memory(), ptr, bytes.length).set(bytes);
       return ptr;
     },
     free(ptr, len) {
-      exports.digi_dealloc(ptr, len);
+      checked.digi_dealloc(ptr, len);
     },
   };
   return core;

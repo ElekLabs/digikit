@@ -1273,11 +1273,16 @@ dependencies = [
 [[package]]
 name = "dkcontrols"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkdecl"
 version = "0.1.0"
 dependencies = [
+ "prost-reflect",
+ "protox",
  "serde",
  "toml 0.9.12+spec-1.1.0",
 ]
@@ -1344,6 +1349,9 @@ dependencies = [
 [[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-lifecycle"
@@ -1361,6 +1369,15 @@ name = "dkrt-link"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-menu-list"
+version = "0.1.0"
+dependencies = [
+ "dkcontrols",
+ "dkheader",
  "dkrt-sdk",
 ]
 
@@ -1506,6 +1523,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-ui-views"
+version = "0.1.0"
+dependencies = [
+ "dkrt-input-keys",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dksample"
 version = "0.1.0"
 
@@ -1521,11 +1546,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkstories"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-svc-bitmap",
+ "dkrt-svc-machines",
+ "dkrt-test-support",
+ "png 0.18.1",
+ "serde_json",
+]
+
+[[package]]
 name = "dkui-host"
 version = "0.1.0"
 dependencies = [
  "cc",
  "dkrt-input-keys",
+ "dkrt-menu-list",
+ "dkrt-sdk",
+ "dkrt-ui-views",
 ]
 
 [[package]]

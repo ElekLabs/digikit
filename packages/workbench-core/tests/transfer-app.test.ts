@@ -59,7 +59,7 @@ test('selecting a MIDI port opens it once, keeps the choice, and the session is 
   // the emulator's session is another one, whatever the target is
   const emulator = (await app.target.emulatorSession()) as unknown as { key: string };
   assert.equal(emulator.key, 'emulator');
-  assert.notEqual(emulator as unknown, first);
+  assert.notEqual(emulator, first);
   // the same target again does nothing
   await app.target.selectTarget({ kind: 'midi', port: 'Digitakt II' });
   assert.deepEqual(opened, ['Digitakt II', 'emulator']);

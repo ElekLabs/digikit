@@ -12,8 +12,6 @@ void dk_fw_draw_bitmap_clear(uint8_t *bitmap, uint32_t value, uint32_t flags) __
 void dk_fw_draw_blit(uint8_t *dst, uint8_t *src, int32_t x, int32_t y, uint8_t centre) __asm__("cf.draw.fn.blit");
 /* Fills the rectangle x0, y0 to x1, y1 (inclusive, corners in any order, clipped) in a Bitmap with `color`; the screen Bitmap is 0x80 x 0x40, 1 bpp. */
 void dk_fw_draw_fill_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color) __asm__("cf.draw.fn.fill_rect");
-/* Orders the corners, then calls rect and fill_rect on the same box. The roles of `color` in the second call are not fully read; the stock menu uses it for the selection bar. */
-void dk_fw_draw_invert_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color) __asm__("cf.draw.fn.invert_rect");
 /* Draws the outline of the rectangle x0, y0 to x1, y1 (four lines) in a Bitmap. */
 void dk_fw_draw_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t color) __asm__("cf.draw.fn.rect");
 

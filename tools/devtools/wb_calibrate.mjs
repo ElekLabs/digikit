@@ -41,6 +41,7 @@ import { libraryModule, restartDevice } from '../../packages/workbench-core/src/
 import { runId } from '../../packages/workbench-core/src/profile/profile-artifact.ts';
 import { transferCommand } from './wb_transfer.mjs';
 import { loadProf } from './wb_prof.mjs';
+import { errorText } from '../../packages/error-text/src/index.ts';
 
 const dirOf = (root) => path.join(root, 'devices/calibration');
 
@@ -75,7 +76,7 @@ function stepLibrary(root) {
 function moduleCases(root, fail, device) {
   const found = [];
   for (const kind of ['machine', 'fx', 'tool']) {
-    const cases = globSync(`modules/${kind}/*/*/calibration.toml`, { cwd: root }).sort((a, b) => {
+    const cases = globSync(`modules/${kind}/*/*/calibration.toml`, { cwd: root }).toSorted((a, b) => {
       const leafA = path.basename(path.dirname(a));
       const leafB = path.basename(path.dirname(b));
       return leafA === leafB ? a.localeCompare(b) : leafA < leafB ? -1 : 1;
@@ -87,7 +88,7 @@ function moduleCases(root, fail, device) {
       try {
         found.push(parseCalCase(readFileSync(f, 'utf8'), file));
       } catch (e) {
-        fail(e instanceof Error ? e.message : String(e));
+        fail(errorText(e));
       }
     }
   }
@@ -110,7 +111,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
     profile = parseCalProfile(readFileSync(file, 'utf8'), file);
     steps = stepLibrary(root);
   } catch (e) {
-    fail(e instanceof Error ? e.message : String(e));
+    fail(errorText(e));
   }
   const { session } = link;
   // the runtime's INFO names the device by its id (the debug module is needed anyway); the stock Ping can fail on the emulator
@@ -376,7 +377,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       log: (line) => console.error(`calibrate: ${line}`),
     });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     writeIndex(message);
     if (stop.signal.aborted) {
       console.error(`wb: aborted (${message}); ${index.filter((x) => x.file).length} captures kept in ${out}`);

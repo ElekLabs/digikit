@@ -56,11 +56,11 @@ test('select all: none, some or all of the visible rows; a click ticks all, or c
   assert.equal(selectState(keys, new Set(['x', 'y'])), 'none');
   assert.equal(selectState(keys, new Set(['a', 'b', 'c', 'x'])), 'all');
   // a click: none and some tick everything visible; all clears the visible rows
-  assert.deepEqual([...toggleAll(keys, new Set())].sort(), ['a', 'b', 'c']);
-  assert.deepEqual([...toggleAll(keys, new Set(['b']))].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...toggleAll(keys, new Set())].toSorted(), ['a', 'b', 'c']);
+  assert.deepEqual([...toggleAll(keys, new Set(['b']))].toSorted(), ['a', 'b', 'c']);
   assert.deepEqual([...toggleAll(keys, new Set(['a', 'b', 'c']))], []);
   // rows of another folder (not visible) keep their ticks either way
-  assert.deepEqual([...toggleAll(keys, new Set(['x']))].sort(), ['a', 'b', 'c', 'x']);
+  assert.deepEqual([...toggleAll(keys, new Set(['x']))].toSorted(), ['a', 'b', 'c', 'x']);
   assert.deepEqual([...toggleAll(keys, new Set(['a', 'b', 'c', 'x']))], ['x']);
   const ticked = new Set(['a']);
   toggleAll(keys, ticked);
@@ -343,7 +343,7 @@ test('the bar of an upload: the bytes that went, a cancel is not red and not 100
 
 const KEYS = ['a', 'b', 'c', 'd', 'e', 'f'];
 const NONE = { shift: false, mod: false };
-const sorted = (s: { selected: Set<string> }) => [...s.selected].sort();
+const sorted = (s: { selected: Set<string> }) => [...s.selected].toSorted();
 
 test('click: a plain click or Cmd or Ctrl toggles a row; Shift adds the range from the anchor and keeps earlier ticks', () => {
   let s = clickSelect(KEYS, new Set(), undefined, 'b', NONE);
@@ -452,7 +452,7 @@ test('a drag carries the whole selection when it starts on a selected row, else 
   const sel = new Set(['d', 'b']);
   assert.deepEqual(dragKeys(KEYS, sel, 'd'), ['b', 'd'], 'list order');
   assert.deepEqual(dragKeys(KEYS, sel, 'e'), ['e']);
-  assert.deepEqual([...sel].sort(), ['b', 'd'], 'the selection is unchanged');
+  assert.deepEqual([...sel].toSorted(), ['b', 'd'], 'the selection is unchanged');
   assert.deepEqual(dragKeys(KEYS, new Set(), 'a'), ['a']);
 });
 

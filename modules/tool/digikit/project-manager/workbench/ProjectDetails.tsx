@@ -144,6 +144,7 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
                   <For each={[...reply().modules, ...more()]}>
                     {(module) => (
                       <>
+                      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the module button inside takes the keyboard; its click bubbles to the row */}
                       <li class="pm-module" classList={{ sel: open() === module.id }} onClick={() => setOpen((now) => (now === module.id ? undefined : module.id))}>
                         <span class="pm-twisty" aria-hidden="true">
                           {open() === module.id ? '▾' : '▸'}

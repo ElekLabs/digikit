@@ -11,6 +11,35 @@ impl Controller {
         Ok(json!({"addr": addr, "value": value}))
     }
 
+    /// `mem.cf.sample {addrs, every, count, timeout_wall_s?}`: a job that reads the guest longwords at `addrs` `count` times, the first
+    /// read now and then one every `every` base-rate instructions of emulated time (132000 a millisecond), and answers with the series
+    /// `{addrs, samples: [{at, values: [longword | null]}]}` (`at` in the same unit). The reads are taken inside the run, with no round trip
+    /// between them.
+    pub(super) fn rpc_mem_sample(
+        &mut self,
+        p: &Params,
+        reply: &RpcReply,
+    ) -> Result<Option<Value>, RpcError> {
+        if !self.engine.has_runtime() {
+            return no_firmware();
+        }
+        let addrs = p
+            .get("addrs")
+            .and_then(Value::as_array)
+            .ok_or_else(|| RpcError::bad_params("addrs is an array of 32-bit byte addresses"))?
+            .iter()
+            .map(|a| a.as_u64().and_then(|a| u32::try_from(a).ok()))
+            .collect::<Option<Vec<u32>>>()
+            .ok_or_else(|| RpcError::bad_params("addrs is an array of 32-bit byte addresses"))?;
+        let every = p.u64("every")?;
+        let count = p.u64("count")?;
+        let wall = p.opt_f64("timeout_wall_s")?;
+        self.start_job(reply, |engine| {
+            engine.start_sampling(addrs, every, count, wall)
+        })?;
+        Ok(None)
+    }
+
     /// `mem.peer.peek {addr, len}`: bytes of the peer CPU's private memory (its SDRAM or SRAM), read without side effects, as hex.
     pub(super) fn rpc_mem_peer_peek(&mut self, p: &Params) -> RpcResult {
         let addr = u32::try_from(p.u64("addr")?)

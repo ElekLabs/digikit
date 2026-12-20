@@ -1,139 +1,196 @@
-/* mantra: see mantra.h. Statics are private to this file; the page and the module reach them through the verbs only. */
+/* mantra: see mantra.h. The state of each track is in driven_track; this file joins the tracks to the
+ * services and the settings. */
 #include "mantra.h"
 
 #include <dk/core/log.h>
+#include <dk/platform/settings.h>
 
-#include "generators/generators.h"
-#include "lanes.h"
-#include "workbench_descriptor.h"
-
-/* The generator choice of workbench.toml lists the generators of the table. */
-_Static_assert(WB_SETTING_GEN1_COUNT == GENERATORS_COUNT,
-               "the generator choice of workbench.toml and the generator table differ");
-_Static_assert(WB_SETTING_GEN2_COUNT == GENERATORS_COUNT, "as lane 1");
-_Static_assert(WB_SETTING_GEN3_COUNT == GENERATORS_COUNT, "as lane 1");
+#include "driven_track.h"
+#include "generators.h"
+#include "track_settings.h"
 
 #define TRACKS 16u
 #define EVENT_TRACK_BITS 4u
-/* The length of a track on a device whose firmware has no readable track length (the service answers DK_E_NOT_FOUND): one bar of sixteenths. */
+/* The length of a track on a device whose firmware has no readable track length: one bar of sixteenths. */
 #define STEPS_WITHOUT_LENGTH 16u
 
 static dk_sequencer *sequencer;
 static uint32_t track_count;
-static uint32_t driven;
-/* Set once the length call has been refused for good and logged. */
-static uint32_t length_refused;
-/* The mask for the next pass of each driven track, and the one in force. */
-static uint8_t next_mask[TRACKS][GENERATOR_MASK_BYTES];
-static uint8_t mask_now[TRACKS][GENERATOR_MASK_BYTES];
+static driven_track tracks[TRACKS];
+/* Set once the length call is refused for good and logged. */
+static int length_refused;
 
-static void all_steps(uint8_t out[GENERATOR_MASK_BYTES])
+static driven_track *track_at(uint32_t track)
 {
-    for (uint32_t b = 0; b < GENERATOR_MASK_BYTES; ++b)
-        out[b] = 0xff;
+    return track < track_count ? &tracks[track] : 0;
 }
 
-void mantra_init(dk_sequencer *seq, uint32_t tracks)
+int32_t mantra_start(dk_module_ctx *ctx)
 {
-    sequencer = seq;
-    track_count = tracks < TRACKS ? tracks : TRACKS;
-    driven = 0;
+    dk_settings *settings = 0;
+    int32_t r = dk_settings_open(ctx, &settings);
+    if (r != DK_OK)
+        return r;
+    r = dk_sequencer_open(ctx, &sequencer);
+    if (r != DK_OK)
+        return r;
+    const uint32_t device_tracks = (uint32_t)dk_device_track_count();
+    track_count = device_tracks < TRACKS ? device_tracks : TRACKS;
     length_refused = 0;
-    for (uint32_t t = 0; t < TRACKS; ++t) {
-        all_steps(next_mask[t]);
-        all_steps(mask_now[t]);
-    }
+    for (uint32_t t = 0; t < TRACKS; ++t)
+        driven_track_init(&tracks[t], t);
+    track_settings_init(settings, track_count);
+    return dk_sequencer_on_pass(sequencer, mantra_on_pass, 0);
 }
 
-int32_t mantra_drive(uint32_t track)
+/* 1 when the settings make mantra drive `track`: on, with a generator this build has. A track whose generator
+ * is gone plays as programmed. */
+static int wants(uint32_t track, track_setting *s)
 {
-    if (track >= track_count)
-        return DK_E_RANGE;
-    int32_t r = dk_sequencer_shape_claim(sequencer, 1u << track);
-    if (r == DK_OK) {
-        driven |= 1u << track;
-        all_steps(next_mask[track]);
-        all_steps(mask_now[track]);
-    }
-    return r;
+    track_settings_read(track, s);
+    return s->on && s->generator;
 }
 
-void mantra_release(uint32_t track)
+/* The steps `track` plays before it wraps, from the sequencer service. 0 means none now, and the pass is left
+ * to the mask in force. DK_E_BUSY (no pattern is live) and DK_E_RANGE (the pattern is being rebuilt) are
+ * asked again at the next pass. DK_E_NOT_FOUND is a device whose firmware has no readable length: it plays
+ * STEPS_WITHOUT_LENGTH. Any other error (DK_E_CONTRACT: refused for good) is logged once. */
+static uint32_t length_of(uint32_t track)
 {
-    if (track >= TRACKS || !(driven >> track & 1u))
+    uint32_t length = 0;
+    const int32_t r = dk_sequencer_track_length(sequencer, track, &length);
+    if (r == DK_OK)
+        return length <= GENERATOR_MAX_STEPS ? length : 0;
+    if (r == DK_E_NOT_FOUND)
+        return STEPS_WITHOUT_LENGTH;
+    if (r == DK_E_BUSY || r == DK_E_RANGE)
+        return 0;
+    if (!length_refused)
+        dk_log(DK_LOG_WARN, "mantra length refused", (uint32_t)r);
+    length_refused = 1;
+    return 0;
+}
+
+static void sync_track(driven_track *t, uint32_t track)
+{
+    track_setting s;
+    if (!wants(track, &s)) {
+        driven_track_stop(t, sequencer);
         return;
-    (void)dk_sequencer_shape_release(sequencer, track);
-    driven &= ~(1u << track);
-    all_steps(mask_now[track]);
+    }
+    if (!driven_track_is_driven(t) && driven_track_claim(t, sequencer) != DK_OK)
+        return;
+    /* The first mask is the service's for pass 0 of every start, so it is kept current whether or not the
+     * transport runs: the length is asked here in each UI pass for each driven track. */
+    const uint32_t length = length_of(track);
+    if (!length)
+        return;
+    if (driven_track_needs_first(t, &s, length))
+        driven_track_publish_first(t, sequencer, &s, length);
+    if (driven_track_needs_republish(t, &s))
+        driven_track_publish_next(t, sequencer, &s, length);
 }
 
 void mantra_sync(void)
 {
-    uint32_t wanted = lanes_tracks(track_count);
-    for (uint32_t t = 0; t < track_count; ++t) {
-        if ((driven & ~wanted) >> t & 1u)
-            mantra_release(t);
-        else if ((wanted & ~driven) >> t & 1u)
-            (void)mantra_drive(
-                t); /* refused while another module owns the track: tried again at the next sync */
-    }
-}
-
-/* The steps `track` plays before it wraps: the firmware's, from the service. 0 means no answer this pass, and the pass is left to the mask in force: DK_E_BUSY (no pattern is live now) and DK_E_RANGE (the pattern is
- * being rebuilt) are asked again at the next pass; any other error (DK_E_CONTRACT: the call is refused for good) is logged once. DK_E_NOT_FOUND alone is the device's: its firmware has no readable track length, so
- * it plays STEPS_WITHOUT_LENGTH. */
-static uint32_t length_of(uint32_t track)
-{
-    uint32_t length = 0;
-    int32_t r = dk_sequencer_track_length(sequencer, track, &length);
-    switch (r) {
-    case DK_OK:
-        return length;
-    case DK_E_NOT_FOUND:
-        return STEPS_WITHOUT_LENGTH;
-    case DK_E_BUSY:
-    case DK_E_RANGE:
-        return 0;
-    default:
-        if (!length_refused) {
-            length_refused = 1;
-            dk_log(DK_LOG_WARN, "mantra length refused", (uint32_t)r);
-        }
-        return 0;
-    }
+    for (uint32_t track = 0; track < track_count; ++track)
+        sync_track(&tracks[track], track);
 }
 
 void mantra_on_pass(void *arg, uint32_t event)
 {
     (void)arg;
-    uint32_t track = event & ((1u << EVENT_TRACK_BITS) - 1u);
-    uint32_t pass = event >> EVENT_TRACK_BITS;
-    lane l;
-    if (track >= track_count || !(driven >> track & 1u) || !lanes_for_track(track, track_count, &l))
+    const uint32_t track = event & ((1u << EVENT_TRACK_BITS) - 1u);
+    const uint32_t pass = event >> EVENT_TRACK_BITS;
+    driven_track *t = track_at(track);
+    track_setting s;
+    if (!t || !driven_track_is_driven(t) || !wants(track, &s))
         return;
-    const generator *g = generators_find(l.generator);
-    if (!g)
+    const uint32_t length = length_of(track);
+    if (!length)
         return;
-    uint32_t length = length_of(track);
-    if (length < 1u || length > GENERATOR_MAX_STEPS)
-        return;
-    for (uint32_t b = 0; b < GENERATOR_MASK_BYTES; ++b)
-        mask_now[track][b] = next_mask[track][b];
-    generators_mask(g, &l.params, pass + 1u, length, next_mask[track]);
-    (void)dk_sequencer_shape_mask(sequencer, track, pass + 1u, next_mask[track]);
+    driven_track_hear(t, pass);
+    driven_track_publish_next(t, sequencer, &s, length);
 }
 
 uint32_t mantra_driven(void)
 {
-    return driven;
+    uint32_t bits = 0;
+    for (uint32_t track = 0; track < track_count; ++track)
+        bits |= (uint32_t)driven_track_is_driven(&tracks[track]) << track;
+    return bits;
 }
 
-void mantra_mask(uint32_t track, uint8_t out[GENERATOR_MASK_BYTES])
+uint32_t mantra_blocked(void)
 {
-    if (track >= TRACKS || !(driven >> track & 1u)) {
-        all_steps(out);
-        return;
+    uint32_t bits = 0;
+    for (uint32_t track = 0; track < track_count; ++track)
+        bits |= (uint32_t)driven_track_is_blocked(&tracks[track]) << track;
+    return bits;
+}
+
+/* 1 while the transport is stopped: the sequencer has no position then, and the next start plays the first pass. Any other answer (a position, or no pattern now) is not stopped. */
+/* DK_E_STATE is the sequencer's answer for a stopped transport (dk_sequencer_position); any other refusal is not "stopped". */
+static int stopped(uint32_t track)
+{
+    uint32_t step;
+    return dk_sequencer_position(sequencer, track, &step) == DK_E_STATE;
+}
+
+int mantra_now(uint32_t track, uint32_t *pass, uint8_t mask[GENERATOR_MASK_BYTES])
+{
+    const driven_track *t = track_at(track);
+    if (!t) {
+        generators_all_steps(mask);
+        return 0;
     }
-    for (uint32_t b = 0; b < GENERATOR_MASK_BYTES; ++b)
-        out[b] = mask_now[track][b];
+    return driven_track_now(t, stopped(track), pass, mask);
+}
+
+int32_t mantra_position(uint32_t track)
+{
+    uint32_t step;
+    if (!track_at(track) || dk_sequencer_position(sequencer, track, &step) != DK_OK)
+        return -1;
+    return (int32_t)step;
+}
+
+int32_t mantra_pattern_page(void)
+{
+    return dk_sequencer_page(sequencer);
+}
+
+uint32_t mantra_length(uint32_t track)
+{
+    const driven_track *t = track_at(track);
+    return t && driven_track_is_driven(t) ? length_of(track) : 0;
+}
+
+uint32_t mantra_track_length(uint32_t track)
+{
+    return track_at(track) ? length_of(track) : 0;
+}
+
+uint32_t mantra_track_count(void)
+{
+    return track_count;
+}
+
+int32_t mantra_preview_masks(uint32_t track, uint32_t count, uint32_t *first, uint32_t *length,
+                             uint8_t *masks, uint32_t stride)
+{
+    const driven_track *t = track_at(track);
+    track_setting s;
+    if (!t || count < 1u || count > MANTRA_PREVIEW_MAX)
+        return DK_E_RANGE;
+    *length = length_of(track);
+    if (!wants(track, &s))
+        return DK_E_NOT_FOUND;
+    if (!*length)
+        return DK_E_BUSY;
+    const int idle = stopped(track);
+    *first = driven_track_first_pass(t, idle);
+    for (uint32_t i = 0; i < count; ++i)
+        driven_track_preview_mask(t, &s, idle, i, *length, masks + i * stride);
+    return DK_OK;
 }

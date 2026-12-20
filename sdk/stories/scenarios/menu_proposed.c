@@ -1,0 +1,322 @@
+/* Scenarios: the DIGIKIT menu redesign as drafts (menu redesign draft, step 3), for the design session with Em. Screen stories on the whole screen, composed only from the design-system
+   components; the data is fixture data. MODULES is the stock preset browser's layout (finding 210, <dk/ui/components/browser_list.h>) with a check mark, the name and a kind tag in each compact
+   row, and the selected module in the tall block: its status in words at the top left (the row's check), its kind in words at the top right (the row's tag), its name in the large font (scrolling when long). Beside it a LEFT panel
+   with SORT, FILTER and SEARCH, a RIGHT panel with the actions, and digikit's filter bar (the stock has no filter indicator). Em's answers (2026-12-17): only modules are rows (a service is a
+   dependency, and a module with unmet service needs is hidden), the size is on the INFO page only, the filter is a multi-select list, the filter bar stays at the bottom. Each caption names the
+   audit question the story answers (digikit-menu-audit.md section 8). */
+#include <dk/shared/module_words.h>
+#include <dk/ui/ui.h>
+#include "../stories.h"
+#include "menu_screen.h"
+
+enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
+
+/* the kinds of module the fixture card has, as the categories of the one dictionary (sdk/decl `module_category`): the tag each shows at the right of its row and the words each shows at the top
+   right of the tall block come from <dk/shared/module_words.h> */
+typedef enum { KIND_MACHINE, KIND_FX, KIND_TOOL, KIND_LFO_SHAPE, KIND_COUNT } proposed_kind;
+static const uint8_t proposed_kind_category[KIND_COUNT] = {
+    DK_MODULE_CATEGORY_MACHINES, DK_MODULE_CATEGORY_FX, DK_MODULE_CATEGORY_TOOLS,
+    DK_MODULE_CATEGORY_LFO};
+static const char *proposed_kind_word(proposed_kind k)
+{
+    return dk_module_category_word(proposed_kind_category[k]);
+}
+static const char *proposed_kind_tag(proposed_kind k)
+{
+    return dk_module_category_tag(proposed_kind_category[k]);
+}
+
+/* the status of a module in the tall block's top left: a loaded one, a change that is pending, or a module that cannot load; none for a module that is simply not loaded */
+typedef enum {
+    STATUS_NONE,
+    STATUS_LOADED,
+    STATUS_LOAD,
+    STATUS_UNLOAD,
+    STATUS_NEEDS_UPDATE,
+    STATUS_TOO_BIG,
+    STATUS_COUNT
+} proposed_status;
+static const char *const proposed_status_words[STATUS_COUNT] = {
+    0, "LOADED", "WILL LOAD", "WILL UNLOAD", "NEEDS UPDATE", "TOO BIG"};
+
+/* one module of the fixture card (a name is the module's own, the author is on its info page); `checked` is the check of the row, the status says what the check means for the card */
+typedef struct proposed_module {
+    const char *name;
+    proposed_kind kind;
+    uint8_t checked;
+    proposed_status status;
+} proposed_module;
+
+/* every module of the fixture card, in name order within a kind */
+static const proposed_module proposed_all[PROPOSED_ALL] = {
+    {"FM 4OP", KIND_MACHINE, 0, STATUS_NONE},
+    {"SUPERSAW", KIND_MACHINE, 1, STATUS_LOADED},
+    {"WAVETABLE", KIND_MACHINE, 1, STATUS_LOADED},
+    {"CHORUS", KIND_FX, 0, STATUS_NONE},
+    {"DELAY", KIND_FX, 1, STATUS_LOADED},
+    {"REVERB", KIND_FX, 1, STATUS_NEEDS_UPDATE},
+    {"LFO SHAPES", KIND_LFO_SHAPE, 0, STATUS_UNLOAD},
+    {"SEQ LOG", KIND_TOOL, 1, STATUS_LOAD},
+    {"TAG MANAGER", KIND_TOOL, 0, STATUS_TOO_BIG}};
+/* a name wider than its room: the compact row cuts it, and the tall block scrolls it */
+static const proposed_module proposed_long[PROPOSED_LONG] = {
+    {"FM 4OP", KIND_MACHINE, 0, STATUS_NONE},
+    {"THE LONG WAVETABLE SYNTH MACHINE", KIND_MACHINE, 1, STATUS_LOADED},
+    {"REVERB", KIND_FX, 1, STATUS_LOADED}};
+
+/* the modules of `all` of one kind, in order: what a filter on that kind leaves; returns how many */
+static uint32_t proposed_of_kind(proposed_kind kind, proposed_module *out)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < PROPOSED_ALL; i++)
+        if (proposed_all[i].kind == kind)
+            out[n++] = proposed_all[i];
+    return n;
+}
+
+/* the items of a filter panel: `first` (the row that clears), then one row per kind, the kind words of the one table */
+static void proposed_kind_items(const char *first, const char *items[KIND_COUNT + 1])
+{
+    items[0] = first;
+    for (uint32_t k = 0; k < KIND_COUNT; k++)
+        items[k + 1] = proposed_kind_word(k);
+}
+
+/* the browser items of `count` modules: the status and the kind in words for the tall block, the check and the kind tag for the compact row */
+static void proposed_items(const proposed_module *m, uint32_t count, dk_browser_item *item)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        item[i].left = proposed_status_words[m[i].status];
+        item[i].name = m[i].name;
+        item[i].right = proposed_kind_word(m[i].kind);
+        item[i].mark = m[i].checked ? dk_check_list_mark() : 0;
+        item[i].tag = proposed_kind_tag(m[i].kind);
+    }
+}
+
+/* the title bar and the list of `count` modules with the cursor on `cursor`, whose name has scrolled `steps` steps; a bar of `bar_h` rows at the foot takes the room of the list's last rows, so the
+   browser's own bottom rule cuts its lowest row at the bar and none lies under it; both panels closed (their tabs on columns 0 and 127) */
+static void proposed_list(const dk_canvas *c, const proposed_module *m, uint32_t count,
+                          uint32_t cursor, int32_t steps, int32_t bar_h)
+{
+    const dk_browser_list_style style = dk_browser_list_style_checks();
+    const dk_side_panel_view left = {DK_PANEL_SIDE_LEFT, 0, 0, 0, 0, 0, 0};
+    const dk_side_panel_view right = {DK_PANEL_SIDE_RIGHT, 0, 0, 0, 0, 0, 0};
+    dk_browser_item item[PROPOSED_ALL];
+    dk_scroll_text scroll = dk_scroll_text_make();
+    dk_browser_view view = {item, count, cursor, "NO MODULES OF THIS TYPE", &scroll};
+    dk_sub_canvas title, body, list;
+    menu_screen_split(c, &title, &body);
+    list = dk_layout_inset(&body.canvas, DK_PANEL_MAIN_X_WITH_LEFT, 0, DK_PANEL_MAIN_X_WITH_LEFT,
+                           bar_h);
+    proposed_items(m, count, item);
+    dk_scroll_text_wind(&scroll, steps * DK_SCROLL_TEXT_STEP_MS);
+    dk_browser_list_advance(&list.canvas, &view, &scroll, &style);
+    dk_title_bar_draw(&title.canvas, "MODULES", 0);
+    dk_browser_list_draw(&list.canvas, &view, &style);
+    dk_side_panel_draw(c, &left, 0);
+    dk_side_panel_draw(c, &right, 0);
+}
+
+/* the filter bar at the foot of the screen: digikit's own (`FILTER: <value>`), drawn on the scrolling path, so a value wider than its room scrolls as the stock scrolls a long row (finding 209); a value that fits never moves */
+static void proposed_filter_bar(const dk_canvas *c, const char *value)
+{
+    const dk_search_bar_style filter = dk_search_bar_style_filter();
+    dk_sub_canvas bar =
+        dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
+    dk_scroll_text scroll = dk_scroll_text_make();
+    dk_search_bar_advance(&bar.canvas, value, &scroll, &filter);
+    dk_search_bar_draw_scrolling(&bar.canvas, value, &scroll, &filter);
+}
+
+/* MODULES in the browser's layout: the tall block on the cursor module, check, name and kind tag in the rows around it, both panels closed */
+static void menu_proposed_modules(const dk_canvas *c)
+{
+    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
+}
+/* the LEFT panel, in the stock manager's order where it fits (finding 204: SORT, FILTER, SEARCH); FILTER highlighted. The stock VIEW and SEL BANK have no meaning here */
+static void menu_proposed_left_panel(const dk_canvas *c)
+{
+    static const char *const items[] = {"SORT NAME", "FILTER", "SEARCH"};
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 3, 0, 0, 1};
+    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
+    dk_side_panel_draw(c, &panel, 0);
+}
+/* FILTER: a check list in the panel as the stock tag filter is (`<CLEAR>` and values, any number checked); here FX and TOOL */
+static void menu_proposed_filter_multi(const dk_canvas *c)
+{
+    const char *items[KIND_COUNT + 1];
+    static const uint8_t checked[] = {0, 0, 1, 1, 0};
+    proposed_kind_items("<CLEAR>", items);
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 5, checked, 0, 2};
+    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
+    dk_side_panel_draw(c, &panel, 0);
+}
+/* a filter is active: only its rows, and digikit's filter bar at the foot; the list ends above the bar, so its lowest row is cut there as the browser cuts a row at its box's edge */
+static void menu_proposed_filtered(const dk_canvas *c)
+{
+    proposed_module fx[PROPOSED_ALL];
+    proposed_list(c, fx, proposed_of_kind(KIND_FX, fx), 1, 0, DK_SEARCH_BAR_H);
+    proposed_filter_bar(c, proposed_kind_word(KIND_FX));
+}
+/* a filter hides rows that have pending checks: the bar counts them (question 6); NO would still ask APPLY 3 CHANGES? */
+static void menu_proposed_filtered_pending(const dk_canvas *c)
+{
+    proposed_module fx[PROPOSED_ALL];
+    proposed_list(c, fx, proposed_of_kind(KIND_FX, fx), 1, 0, DK_SEARCH_BAR_H);
+    proposed_filter_bar(c, "FX +2 HIDDEN");
+}
+/* a filter with no rows: the browser's empty text (NO MODULES ON CARD is wrong here) and the bar that explains it */
+static void menu_proposed_filtered_empty(const dk_canvas *c)
+{
+    proposed_list(c, 0, 0, 0, 0, DK_SEARCH_BAR_H);
+    proposed_filter_bar(c, proposed_kind_word(KIND_LFO_SHAPE));
+}
+/* a module name wider than its row: the compact row cuts it where the kind tag begins (the tag stays whole) */
+static void menu_proposed_long_name(const dk_canvas *c)
+{
+    proposed_list(c, proposed_long, PROPOSED_LONG, 0, 0, 0);
+}
+/* the same name in the tall block, at the start of its scroll: the stock waits 0.9 s here (finding 209) */
+static void menu_proposed_long_name_start(const dk_canvas *c)
+{
+    proposed_list(c, proposed_long, PROPOSED_LONG, 1, 0, 0);
+}
+/* part-way: one character a step, the kind and status above do not move */
+static void menu_proposed_long_name_mid(const dk_canvas *c)
+{
+    proposed_list(c, proposed_long, PROPOSED_LONG, 1, 13, 0);
+}
+/* at the end of the scroll, where the last of the name shows and it waits before turning back */
+static void menu_proposed_long_name_end(const dk_canvas *c)
+{
+    proposed_list(c, proposed_long, PROPOSED_LONG, 1, 20, 0);
+}
+/* SEARCH (later): the stock search bar at the foot of the list; FN+NO clears it */
+static void menu_proposed_search(const dk_canvas *c)
+{
+    static const proposed_module found[3] = {{"SUPERSAW", KIND_MACHINE, 1, STATUS_LOADED},
+                                             {"REVERB", KIND_FX, 1, STATUS_LOADED},
+                                             {"TAG MANAGER", KIND_TOOL, 0, STATUS_NONE}};
+    proposed_list(c, found, 3, 0, 0, DK_SEARCH_BAR_H);
+    dk_sub_canvas bar =
+        dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
+    dk_search_bar_draw(&bar.canvas, "ER", 0);
+}
+/* the RIGHT panel: the actions of the highlighted module (UNLOAD for a loaded one); the same rows as today */
+static void menu_proposed_actions(const dk_canvas *c)
+{
+    static const char *const items[] = {"UNLOAD", "SETTINGS...", "INFO"};
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_RIGHT, 1, items, 3, 0, 0, 2};
+    proposed_list(c, proposed_all, PROPOSED_ALL, 5, 0, 0);
+    dk_side_panel_draw(c, &panel, 0);
+}
+/* INFO of a module as a page of label and value rows: the facts the header and the scan give, one per row */
+static void menu_proposed_info(const dk_canvas *c)
+{
+    static const char *const labels[7] = {"KIND",  "VERSION", "AUTHOR", "SIZE",
+                                          "NEEDS", "FITS",    "STATUS"};
+    static const char *const values[7] = {"FX", "1.2.0", "DK", "212K", "DK-OSC", "YES", "LOADED"};
+    menu_info_draw(c, "REVERB", labels, values, 7);
+}
+/* HEALTH as value rows: a bar where the figure is a share, a number where it is a size */
+static void menu_proposed_health(const dk_canvas *c)
+{
+    static const char *const labels[7] = {"CPU",      "DSP",  "DSP MAX", "CPU FREE",
+                                          "DSP FREE", "CARD", "STORE"};
+    static const char *const values[7] = {"12%", "41%", "63%", "412K", "96K", "29.7G", "3.4M"};
+    static const uint32_t levels[7] = {12, 41, 63, 0, 0, 0, 0};
+    static const uint32_t maxes[7] = {100, 100, 100, 0, 0, 0, 0};
+    menu_gauge_page_draw(c, "HEALTH", labels, values, levels, maxes, 7);
+}
+/* MEMORY as value rows: one bar per pool, its share beside it */
+static void menu_proposed_memory(const dk_canvas *c)
+{
+    static const char *const labels[6] = {"ARENA", "DSP", "HEAP", "COST", "MODS", "FREE"};
+    static const char *const values[6] = {"37%", "82%", "21%", "44%", "12", "412K"};
+    static const uint32_t levels[6] = {37, 82, 21, 44, 0, 0};
+    static const uint32_t maxes[6] = {100, 100, 100, 100, 0, 0};
+    menu_gauge_page_draw(c, "MEMORY", labels, values, levels, maxes, 6);
+}
+
+/* the DIGIKIT root with the logo centred in the pane under the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
+static void menu_proposed_root(const dk_canvas *c)
+{
+    menu_root_draw(c, dk_story_glyph("brand/logo-medium"));
+}
+/* ABOUT: the digikit logo on the left, in the width of a left panel, and the facts as label and value rows on the right, as the INFO page has them */
+static void menu_proposed_about(const dk_canvas *c)
+{
+    static const char *const labels[5] = {"DIGIKIT", "RUNTIME", "BOOT", "MODULES", "FREE"};
+    static const char *const values[5] = {"0.1.0", "0.18.1", "3 OF 3 OK", "3 LOADED", "412 KB"};
+    const int32_t sizes[2] = {DK_PANEL_LEFT_W, 0};
+    const dk_glyph *logo = dk_story_glyph("brand/logo");
+    dk_sub_canvas head, body, part[2], mark;
+    menu_screen_split(c, &head, &body);
+    dk_title_bar_draw(&head.canvas, "ABOUT", 0);
+    dk_layout_cols_sized(&body.canvas, 2, 0, sizes, part);
+    if (logo) {
+        mark = dk_layout_place(&part[0].canvas, logo->w, logo->h, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
+        if (mark.canvas.glyph)
+            mark.canvas.glyph(&mark.canvas, logo, 0, 0, 0);
+    }
+    menu_info_rows_draw(&part[1].canvas, labels, values, 5);
+}
+
+static const dk_story menu_proposed_stories[] = {
+    {"menu-proposed-modules", menu_proposed_modules, 0,
+     "proposed: MODULES in the stock preset browser's layout: the tall block shows the status in words at the left, the kind at the right and the name; compact rows show check, name and kind tag; modules only, both panels closed (questions 1, 3, 5, 8)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-left-panel", menu_proposed_left_panel, 0,
+     "proposed: LEFT opens the panel with SORT (keys NAME, KIND, LOADED), FILTER and SEARCH in the stock order; FILTER highlighted (question 2)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-filter-multi", menu_proposed_filter_multi, 0,
+     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-filtered", menu_proposed_filtered, 0,
+     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-filtered-pending", menu_proposed_filtered_pending, 0,
+     "proposed: the filter bar counts checks hidden by the filter, which stay pending (question 6)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-filtered-empty", menu_proposed_filtered_empty, 0,
+     "proposed: a filter that matches nothing says so in the browser's empty text, with the bar naming the filter (question 4)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-long-name", menu_proposed_long_name, 0,
+     "proposed: a module name wider than its compact row is cut where the kind tag starts",
+     DK_STORY_SCREEN},
+    {"menu-proposed-long-name-start", menu_proposed_long_name_start, 0,
+     "proposed: the tall block scrolls a name that does not fit (digikit's choice; the stock cuts it): at the start, where it waits 0.9 s (finding 209)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-long-name-mid", menu_proposed_long_name_mid, 0,
+     "proposed: the same block part-way through its scroll; the kind and the status stay where they are",
+     DK_STORY_SCREEN},
+    {"menu-proposed-long-name-end", menu_proposed_long_name_end, 0,
+     "proposed: the same block at the end of its scroll, where it waits before it turns back",
+     DK_STORY_SCREEN},
+    {"menu-proposed-search", menu_proposed_search, 0,
+     "proposed: SEARCH with the stock search bar at the foot of the list (later; question 2)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-actions", menu_proposed_actions, 0,
+     "proposed: the RIGHT panel keeps UNLOAD or LOAD, SETTINGS... and INFO for the cursor module (question 5)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-root", menu_proposed_root, 0,
+     "proposed: the DIGIKIT root with the logo centred in the left pane under the title (a digikit choice; the stock slot is at the foot)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-about", menu_proposed_about, 0,
+     "proposed: ABOUT with the digikit logo on the left (Em 2026-12-17) and label and value rows on the right: versions, boot, modules, free space",
+     DK_STORY_SCREEN},
+    {"menu-proposed-info", menu_proposed_info, 0,
+     "proposed: INFO of a module as label and value rows: kind, version, author, size, needs, fit, status (question 7)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-health", menu_proposed_health, 0,
+     "proposed: HEALTH as value rows with bars for the shares (question 1)", DK_STORY_SCREEN},
+    {"menu-proposed-memory", menu_proposed_memory, 0,
+     "proposed: MEMORY as value rows, one bar per pool (question 1)", DK_STORY_SCREEN},
+};
+
+const dk_story *dk_stories_scenarios_menu_proposed(unsigned *count)
+{
+    *count = (unsigned)(sizeof menu_proposed_stories / sizeof menu_proposed_stories[0]);
+    return menu_proposed_stories;
+}

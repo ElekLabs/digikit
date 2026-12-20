@@ -9,7 +9,7 @@
 // discarded before the next request. Written without TS-only runtime syntax so node can import it.
 import { be32, concat } from './bytes.ts';
 import { deadline } from './deadline.ts';
-import { DkError } from './dkupload-core.ts';
+import { DkError } from './dk-error.ts';
 import { wallClock, type Clock } from './waits.ts';
 import {
   BULK_ALIGN,
@@ -24,6 +24,7 @@ import {
   BULK_REPLY_FLAG,
   BULK_STATUS,
 } from './gen_bulk.ts';
+import { errorText } from '@digi/error-text';
 
 /**
  * `send` writes one whole request frame as USB transfers: when its length is a multiple of the packet size it is followed by a zero-length transfer
@@ -93,7 +94,7 @@ export class SysExReplyLink implements BulkLink {
       return await this.poll();
     } catch (e) {
       this.end = true;
-      throw new BulkFrameError(`the reply poll failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw new BulkFrameError(`the reply poll failed: ${errorText(e)}`);
     }
   }
 

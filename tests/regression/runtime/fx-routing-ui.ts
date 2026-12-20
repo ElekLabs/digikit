@@ -1,7 +1,9 @@
-import { type Device, readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
+import { readTopMenuItems, readViewStack, repoRoot, viewStackFacts, word } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.ts';
 import { REDRAW, type Rt } from './panel-waits.ts';
+import { moveCursor } from './menu-cursor.ts';
+import { stackChanged } from './ui.ts';
 import { rows } from './dsp-state.ts';
 import { shot, withPausedFxProtocol } from './fx-session.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
@@ -34,7 +36,7 @@ export const isRouteTitle = (title: string, id: string): boolean =>
  */
 export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slots: number) {
   const { session } = runtime;
-  const device = session.options.device as Device;
+  const device = session.options.device;
   const facts = viewStackFacts(device);
   if (!facts) throw new Error(`${device} has no [ui] facts`);
   const read = emulatorRead(session);
@@ -52,10 +54,37 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
     });
     return { ...seen!, items: seen!.items.map(plainItem) };
   };
+  /** A key that opens a choice popup: ends on the popup whose title `isTitle` accepts. */
+  const tapForChoice = async (
+    key: string,
+    isTitle: (title: string) => boolean,
+    what: string,
+  ): Promise<ChoiceWindow> => {
+    let seen: ChoiceWindow | undefined;
+    await runtime.ui.tap(key, {
+      until: {
+        state: async () => (seen = await readChoiceWindow(session)),
+        done: (choice?: ChoiceWindow) => choice !== undefined && isTitle(choice.title),
+        withinMs: 10_000,
+        what: `the choice popup ${what}`,
+      },
+    });
+    return { ...seen!, items: seen!.items.map(plainItem) };
+  };
+  /** The cursor of the open choice popup to item `index`: each DOWN ends on the item it moves to. */
+  const moveChoice = async (index: number): Promise<void> => {
+    for (let at = (await readChoiceWindow(session))!.selected; at < index; at++)
+      await runtime.ui.tap('DOWN', {
+        until: {
+          state: async () => (await readChoiceWindow(session))!.selected,
+          done: (n: number) => n === at + 1,
+          withinMs: 5000,
+          what: `the choice cursor is on item ${at + 1}`,
+        },
+      });
+  };
   return {
-    /** From the main screen: SETTINGS, its last row (the FX ROUTING row), YES. The effects popup. */
     open: async () => {
-      // a page of the main screen (an FX page) is left first
       await runtime.ui.tap('NO', { until: { ms: 400, why: REDRAW } });
       mainDepth = await depth();
       await runtime.ui.tap('SETTINGS', {
@@ -66,27 +95,27 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
           what: 'SETTINGS on the view stack',
         },
       });
-      const count = await readTopMenuItems(read, facts);
-      for (let i = 0; i < count; i++) await runtime.ui.tap('UP', { until: { drained: true } });
-      for (let i = 0; i < count - 1; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
-      await runtime.ui.tap('YES', { until: { drained: true } });
-      return waitChoice((title) => title === 'FX ROUTING', 'FX ROUTING');
+      await moveCursor(runtime, (await readTopMenuItems(read, facts)) - 1); // the last row
+      return tapForChoice('YES', (title) => title === 'FX ROUTING', 'FX ROUTING');
     },
-    /** DOWN to `index`, YES: the firmware passes the index to the service, which opens the route popup of that effect. */
     pickEffect: async (index: number, id: string) => {
-      for (let i = 0; i < index; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
-      await runtime.ui.tap('YES', { until: { drained: true } });
-      return waitChoice((title) => isRouteTitle(title, id), `ROUTE of ${id}`);
+      await moveChoice(index);
+      return tapForChoice('YES', (title) => isRouteTitle(title, id), `ROUTE of ${id}`);
     },
-    /** DOWN to `index`, YES: the route is chosen and the popup closes. */
     pickRoute: async (index: number) => {
-      for (let i = 0; i < index; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
-      await runtime.ui.tap('YES', { until: { drained: true } });
+      await moveChoice(index);
+      await runtime.ui.tap('YES', {
+        until: {
+          state: () => readChoiceWindow(session),
+          done: (choice?: ChoiceWindow) => choice === undefined,
+          withinMs: 10_000,
+          what: 'the choice popup closes',
+        },
+      });
     },
-    /** NO out of the popup and the SETTINGS list to the main screen. */
     leave: async () => {
       for (let i = 0; i < 3 && (await depth()) > mainDepth; i++)
-        await runtime.ui.tap('NO', { until: { drained: true } });
+        await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'a view closes on NO' } });
       await runtime.ui.wait({
         state: depth,
         done: (n: number) => n <= mainDepth,

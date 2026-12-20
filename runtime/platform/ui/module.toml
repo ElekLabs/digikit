@@ -27,12 +27,19 @@ needs_device = ["input.keys"]
 # above is the declaration, and every port of this module has core/input too (the `ports` lists of the two modules are equal). The module's one firmware hook is the end of the SETTINGS item list rebuild: it calls the runtime's dkrt_ui_settings_rows, which asks the system package for its rows (the `ui.settings_rows` hook).
 [[object]]
 path = "build/ui.dko.json"
-sources = ["src/std_fn.c", "src/fw_block.c", "src/menu.c", "src/menu_rows.c", "src/menu_list.c", "src/menu_unload.c", "src/dialog_windows.c", "src/tick_timers.c", "src/poll.c", "src/defer_queue.c", "src/settings_list.c", "src/canvas_fw.c", "src/module_views.c", "src/name_view.c", "src/owner_unload.c", "src/settings_rows.c", "src/dialog_slot.c", "src/dialog_queue.c", "src/view_pool.c", "src/view_route.c", "src/view_unwind.c", "src/key_input.c", "src/menu_owners.c", "src/panel_keys.c", "src/key_map.c", "src/key_defer.c", "src/canvas_map.c", "src/text_input.c", "src/shim.s"]
+sources = ["src/std_fn.c", "src/fw_block.c", "src/menu.c", "src/menu_rows.c", "src/menu_list.c", "src/menu_unload.c", "src/dialog_windows.c", "src/tick_timers.c", "src/poll.c", "src/defer_queue.c", "src/settings_list.c", "src/canvas_fw.c", "src/module_views.c", "src/name_view.c", "src/owner_unload.c", "src/owner_call.c", "src/answer_queue.c", "src/open_refused.c", "src/refusals.c", "src/settings_rows.c", "src/dialog_slot.c", "src/dialog_queue.c", "src/window_pool.c", "src/window_life.c", "src/fw_win_calls.c", "src/popup_window.c", "src/progress_window.c", "src/progress_range.c", "src/key_input.c", "src/menu_owners.c", "src/panel_keys.c", "src/key_map.c", "src/key_defer.c", "src/canvas_map.c", "src/text_input.c", "src/shim.s"]
 place = "cf.expansion"
 
 [object.externs]
 _dk_tail = "hook.cf.menu.site.settings_list.tail.tail"
 _dk_dtor_tail = "hook.cf.menu.fn.settings_dtor.tail"
+
+# The pool of module views (view_pool.h): the one pool and its C seams, a Rust object (src/rs, the crate `dkrt-ui`) over the rules of the crate `dkrt-ui-views` (views/). `module_views.c` calls the seams by name
+# and reaches the pool through `ui_views_pool`; the object calls `ui_defer_*` (key_defer.c) and `ui_key_of_code` (panel_keys.c) of the C object above by name.
+[[object]]
+path = "build/views.dko.json"
+sources = ["src/rs/Cargo.toml"]
+place = "cf.expansion"
 
 # Hook before the last step of the rebuild (the selection restore); the displaced instructions run in the tail.
 [[op]]

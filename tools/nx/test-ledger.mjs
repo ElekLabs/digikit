@@ -90,7 +90,7 @@ const loadGraph = (scratch) => {
     targets: node.data.targets ?? {},
     records: node.data.metadata?.runtimeAcceptance ?? [],
   }));
-  const byRoot = [...projects].sort((a, b) => b.root.length - a.root.length);
+  const byRoot = [...projects].toSorted((a, b) => b.root.length - a.root.length);
   // The project with the deepest root that contains `file` (a path relative to the repository root).
   const owner = (file) => byRoot.find((p) => p.root === '' || file === p.root || file.startsWith(`${p.root}/`));
   return { projects, owner };
@@ -103,7 +103,7 @@ const vitestProjects = (config) => {
     const dir = join(ROOT, 'vitest.host');
     return readdirSync(dir)
       .filter((f) => f.endsWith('.json'))
-      .sort()
+      .toSorted()
       .map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')).name);
   }
   return ['stock', 'runtime', 'proofs', 'conformance', 'fx-dn2', 'fx-dt2'];
@@ -542,7 +542,7 @@ export const buildLedger = async ({ compiled = false } = {}) => {
 // ---- output -------------------------------------------------------------------------------------------------------------
 
 export const summaryTable = (ledger) => {
-  const runners = [...new Set(ledger.cases.map((c) => c.runner))].sort();
+  const runners = [...new Set(ledger.cases.map((c) => c.runner))].toSorted();
   const rows = [['level', ...runners, 'total']];
   for (const level of ['test', 'integration', 'e2e', 'unknown']) {
     const row = ledger.summary.byLevel[level];
@@ -565,7 +565,7 @@ export const summaryTable = (ledger) => {
     const key = u.reason.replace(/^[^:]*\.(ts|py|rs): /, '').slice(0, 110);
     reasons.set(key, (reasons.get(key) ?? 0) + 1);
   }
-  const top = [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const top = [...reasons].toSorted((a, b) => b[1] - a[1]).slice(0, 6);
   return [
     `ledger ${ledger.commit.slice(0, 9)}: ${ledger.cases.length} cases, ${ledger.unlisted.length} unlisted, ${ledger.summary.seconds}s`,
     ...lines,
@@ -594,7 +594,7 @@ export const diffLedgers = (oldLedger, newLedger, allow = []) => {
       const key = `${c.project} [${c.runner}]`;
       out.set(key, [...(out.get(key) ?? []), c]);
     }
-    return [...out].sort(([a], [b]) => (a < b ? -1 : 1));
+    return [...out].toSorted(([a], [b]) => (a < b ? -1 : 1));
   };
   const lines = [
     `ledger diff: ${removed.length} removed (${denied.length} not allowed), ${added.length} added, ${moved.length} moved (level, project or target changed)`,
@@ -610,7 +610,7 @@ export const diffLedgers = (oldLedger, newLedger, allow = []) => {
     const key = `${o.level}/${o.target} -> ${c.level}/${c.target}`;
     transitions.set(key, (transitions.get(key) ?? 0) + 1);
   }
-  for (const [key, n] of [...transitions].sort()) lines.push(`moved ${key}: ${n}`);
+  for (const [key, n] of [...transitions].toSorted()) lines.push(`moved ${key}: ${n}`);
   return { lines, denied, removed, added, moved };
 };
 

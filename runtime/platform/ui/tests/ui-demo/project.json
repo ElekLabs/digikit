@@ -10,12 +10,46 @@
         "files": [
           "ui.device.test.ts"
         ],
+        "devices": ["dt2", "dn2", "st"],
         "modules": [
+          "digikit/debug",
           "test/ui-demo"
         ],
-        "sources": ["sdk/decl/imports/ui.toml"]
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its view observer (the VIEW_CHANGED events the test waits on); its own behaviour is not asserted here"
+          }
+        ],
+        "sources": [
+          "sdk/decl/imports/ui.toml"
+        ]
+      },
+      {
+        "files": [
+          "windows.device.test.ts"
+        ],
+        "devices": {
+          "where": "patch_sets.emulator",
+          "contains": "core/ui"
+        },
+        "modules": [
+          "digikit/debug",
+          "test/ui-demo"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its heap reading (free heap before and after the windows); its own behaviour is not asserted here"
+          }
+        ],
+        "sources": [
+          "sdk/decl/imports/ui.toml"
+        ]
       }
     ]
   },
-  "implicitDependencies": ["core/ui"]
+  "implicitDependencies": [
+    "core/ui"
+  ]
 }

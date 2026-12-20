@@ -279,6 +279,11 @@ lfo_frame_words = 41
 send_template = 0x44
 send_indices = [100]
 
+# The display, in pixels: the host reference canvas of sdk/stories draws at this size (docs/design/design-system.md section 8).
+[screen]
+width = 128
+height = 64
+
 # The Brain pointer global (the global that the Brain getter tests; the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). This device has no
 # window that ends its boot, so it has no [ui.boot_window] table and the view stack offsets of the Digitakt II file are not needed here.
 [ui]
@@ -291,6 +296,38 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
+
+# The named views (class = vtable + 8, the `classId` of a VIEW_CHANGED and `StackView.vptr`; `fw.py class NAME`). A test waits for one by name (`rt.ui.tap(key, { until: { view: 'settings' } })`,
+# The current project's slot, a signed byte (-1: none, a project that was never saved; finding 168). The save keys read it: a project with a slot gets the confirmation on FUNC + SETTINGS, one without gets the slot list. **[D]** (the project-flow facts of the workbench, packages/workbench-core/src/data/device-facts/project-flow.toml, hold the same address).
+current_slot_byte = 0x405ce899
+# loader `viewClassOf` in packages/test-support); a name that is not here throws. Marks: **[D]** measured once with the view observer, **[O]** not measured on this device.
+[ui.views]
+# HelpBubbleView: the view the firmware pushes last when it builds the stack at start (the main screen is the bottom view). A VIEW_CHANGED to it ends the build **[D]**.
+help_bubble = 0x402008e8
+# The SETTINGS menu (docs/findings/168-project-flow-observability.md; the workbench's project-flow facts carry the same class).
+settings = 0x401ec864
+# ProjectMenuView, the PROJECT menu of SETTINGS (its YES on a row opens the item's list). The stack holds the View sub-object of a menu (vtable with offset_to_top -56, like the settings menu). Seen on the DN2 stack above the settings menu **[D]**.
+project_menu = 0x401ec718
+# ProjectManager, the project list (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS and FUNC + SETTINGS before the first save): a stock menu, so the View sub-object of the stack. Seen on the DN2 stack above the PROJECT menu and after FUNC + SETTINGS **[D]**.
+project_list = 0x401ec284
+# NameView, the name editor of a project slot. Seen on the DN2 stack **[D]**.
+name_editor = 0x40206f78
+# ConfirmWindow, a YES/NO question (SAVE ALL PATTERNS AND PROJ SETTINGS?). Seen on the DN2 stack **[D]**.
+confirm = 0x4020671c
+# VerticalMenuView, a stock menu (the ui-demo module menu; the View sub-object, vtable offset -56). Seen on the DN2 stack in the ui-demo test **[D]**.
+vertical_menu = 0x40207764
+# MessageWindow, the stock message. Seen on the DN2 stack in the ui-demo test **[D]**.
+message = 0x40206cd8
+# PopupWindow, a short info popup (COPY PROJECT) that closes by itself. Seen on the DN2 stack in the project test **[D]**.
+popup = 0x40207294
+# MultiChoiceWindow, the stock choice popup. Seen on the DN2 stack in the ui-demo test **[D]**.
+multi_choice = 0x40206df4
+# MachineSelectionView, the machine chooser that SRC with FUNC opens (the View sub-object, vtable offset 0; `fw.py class MachineListView` is another view: its class was the earlier value here). Seen as the top of the DN2 stack after FUNC + SRC with `dk:dev --keys` **[D]** (no VIEW_CHANGED trace on DN2 yet).
+machine_list = 0x401dfde8
+
+# The cursor of the machine chooser (MachineSelectionView, `machine_list` above): the row under it is the longword at view + `cursor_off`, a row index that DOWN and UP move at once (a row that is no choice, such as a separator, is skipped: one press may move it by two). Read from a dump of the view object after DOWN and UP in a test session **[D]** (DT2 with the dyn-dsp-hang fixture installed, DN2 on a plain card).
+[ui.machine_chooser]
+cursor_off = 0x1a4
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/<device>-<version>/port.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
@@ -340,7 +377,7 @@ backend = "panel-uart"
 # Logical key names: name = the key's id in the firmware's key events (the id at +0xc of the event): the firmware's key index. It equals the panel code on this
 # device (the decoder tables are the identity, finding 58) and differs on the Syntakt (finding 153); it is not the wire code (channel, bit) that `dk_input_key` injects.
 # The names are the keys of the panel as the firmware labels them (tools/patchkit/pk_harness.py BUTTONS; the groups below arrange the same codes). `patchkit gen` writes the
-# C names (`dk_key`, sdk/include/dk/gen/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
+# C names (`dk_key`, sdk/include/dk/shared/keys.h) and, for each device, the logical name to id map of the profile and of `dkrt_dev`. A name a device lacks maps to 0.
 # Names come from `[keys] order` of sdk/sdk.toml. core/ui needs YES, NO, RIGHT and LEVEL_PUSH (the second YES key, id 49 here) by name.
 [input.keys]
 PAGE_TRIG = 1
@@ -608,6 +645,51 @@ pan = 0x47       # 71 PAN
 onoff = 0xdd     # 221 ATRG
 tune = 0xee      # 238 TUN1
 play = 0xd5      # DN2 has no PLAY row: falls back to the encoder (shows 0 .. 3)
+
+# How a turn of a module's parameter row steps its value: the stock encoder filter (docs/findings/201-stock-encoder-filter.md), whose row configs are
+# the same bytes on every device. The classes (A, B, D, X3: stock row configs, identical on all devices) are defined once in `patchkit-module` (`feel_model.rs`, `stock_class`); a role names one. The feel is chosen by the ROLE of
+# the parameter (`DK_ROW_*` of the SDK: the [modules.templates] names, and `slot`), as stock gives each parameter the config of its kind, not by the stock row the module
+# row copies for its storage. A role gives a class, the factors of the counts of a normal and a coarse event (the stock row template's words +4 and +8) and `word_scale`,
+# the module words of one unit of the stock row's value (a module's word is always unit * 256; the stock sample-slot row holds whole slots, so `slot` is 256).
+# The roles are the same on every device (the lambdas are the same bytes, finding 201 section 2); the stock rows of the device decide which role has a stock row at all.
+# The Digitone II (finding 201 section 3): continuous 0 .. 127 are B, ATRG (the stepped kind) D, TUN1 A with factors 1 and 3. Its stock PLAY copy 0xd5 is a class B row, but PLAY is a
+# stepped kind and takes D as on the Digitakt II; the sample slot takes X3 (the object exists, no row of it was found).
+
+[modules.feel.roles.encoder]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.fader]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.pan]
+class = "B"
+mult = 1
+coarse_mult = 4
+
+[modules.feel.roles.onoff]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.tune]
+class = "A"
+mult = 1
+coarse_mult = 3
+
+[modules.feel.roles.play]
+class = "D"
+mult = 1
+coarse_mult = 8
+
+[modules.feel.roles.slot]
+class = "X3"
+mult = 1
+coarse_mult = 4
+word_scale = 256
 
 # The DSP's copy of the frame holds the word of sound-array slot s of voice v at halfword 0x6d + 0x49 v + (s - 25).
 [modules.frame]

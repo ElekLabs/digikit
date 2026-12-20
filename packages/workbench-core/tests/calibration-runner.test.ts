@@ -158,7 +158,14 @@ test('a case plays its steps once and captures `repeats` times: start, warm up, 
 test('a capture is a dk.profile/1 with the case, the input hash, spans and the DSP header and rows', async () => {
   const f = fake();
   const [c] = await run(f.rig, base + `[[case]]\nid = "stock"\nsteps = "hold"\n`);
-  const p = c!.captures[0]!.profile as Record<string, any>;
+  const p = c!.captures[0]!.profile as {
+    schema: string;
+    run: Record<string, unknown> & { input_sha256: string };
+    dsp: unknown;
+    dsp_rows: unknown;
+    spans: { name: string }[];
+    span_clock_hz: number;
+  };
   assert.equal(p.schema, 'dk.profile/1');
   assert.equal(p.run.case_id, 'stock');
   assert.equal(p.run.target, 'tgt');
@@ -169,7 +176,7 @@ test('a capture is a dk.profile/1 with the case, the input hash, spans and the D
   assert.deepEqual(p.dsp, { unit: 'insn', blocks: 100, max_stock_block_delta: 7, overruns: 0 });
   // rows with no calls are left out; this is how a module-free case reads
   assert.deepEqual(p.dsp_rows, [{ row: 0, kind: 'machine', calls: 0, sum_cycles: 0, max_call: 12, max_block: 13 }]);
-  assert.equal(p.spans[0].name, 'm');
+  assert.equal(p.spans[0]?.name, 'm');
   assert.equal(p.span_clock_hz, 132_000_000);
   // the repeats of a case have one input hash; another case or other args another
   const f2 = fake();
@@ -383,7 +390,7 @@ test('captures are delivered as they finish, and a later failure keeps the earli
   await assert.rejects(
     run(f.rig, text, { onCapture: (c) => void delivered.push(c.file), onCase: (r) => void cases.push(r.id) }),
     (e: Error & { results?: { id: string }[] }) =>
-      /link lost/.test(e.message) && e.results?.map((r) => r.id).join() === 'stock',
+      e.message.includes('link lost') && e.results?.map((r) => r.id).join() === 'stock',
   );
   assert.deepEqual(delivered, ['stock-1.profile.json', 'stock-2.profile.json']);
   assert.deepEqual(cases, ['stock']);
@@ -700,7 +707,7 @@ test('a project machine of a run-time type that is not loaded in this boot, extr
   );
   assert.equal(d.setup[0], '1:0', 'the stock machine is the first SETUP, before any module is loaded');
   assert.ok(!d.setup.some((x) => x.endsWith('refused')));
-  assert.ok(d.log.indexOf('select none') >= 0, 'the extra module was replaced by the stock case selection');
+  assert.ok(d.log.includes('select none'), 'the extra module was replaced by the stock case selection');
   assert.equal(d.types.get(1), 0, 'the track is left on the stock machine');
 });
 

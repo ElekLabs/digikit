@@ -1,4 +1,4 @@
-# Page constants. `patchkit gen` writes `consts` to the public sdk/include/dk/gen/page_consts.h: the row templates (DK_ROW_*), the display of an effect
+# Page constants. `patchkit gen` writes `consts` to the public sdk/include/dk/page/gen/page_consts.h: the row templates (DK_ROW_*), the display of an effect
 # parameter and the routes of an effect, which builders pass to dk_machine_param_set_row, dk_fx_page_add_param and dk_fx_set_routes. `knobs` is
 # DK_PAGE_KNOBS, the encoders on a page: the array length of the register records (`patchkit::register::KNOBS`) and a runtime limit.
 [page]
@@ -10,6 +10,7 @@ consts = [
     { name = "DK_ROW_ONOFF", value = 3, doc = "Row template: an on/off switch, values 0 .. 1." },
     { name = "DK_ROW_TUNE", value = 4, doc = "Row template: a tune knob, values 4 .. 124 (centre 64, one unit = one semitone)." },
     { name = "DK_ROW_PLAY", value = 5, doc = "Row template: a play-mode knob, values 0 .. 3 (REV, REV.L, FWD.L, FWD on the Digitakt II; the Digitone II shows 0 .. 3)." },
+    { name = "DK_ROW_SLOT", value = 6, doc = "Row template: a sample slot, whole slots 0 .. 127. It stores and shows like DK_ROW_ENCODER; the turn steps one slot for about 4 counts, with the lockout of the stock sample-slot row. Needs machines 0.13.1." },
     { name = "DK_ROLE_NONE", value = 0, doc = "Parameter role: none, an ordinary knob (the default)." },
     { name = "DK_ROLE_TUNE", value = 1, doc = "Parameter role: the pitch offset of the machine in semitones around 64. On a device whose machine page has a stock TUNE knob the service maps the parameter onto that knob (no knob of its own; the voice sees the parameter in its declared units: 3/8 of a semitone for each unit, neutral 64; a page frame gives the display step of the word in `word_steps`: 8 eighths of a semitone for each unit on the stock TUNE knob, 3 on the parameter's own knob); elsewhere it is an ordinary knob." },
     { name = "DK_PERCENT", value = 1, doc = "A knob shown as 0 .. 127 (the default)." },

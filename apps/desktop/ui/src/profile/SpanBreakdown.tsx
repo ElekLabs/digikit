@@ -12,6 +12,7 @@ export default function SpanBreakdown(props: { interval?: SpanInterval }) {
       >
         {(interval) => (
           <Show when={interval().rows.length} fallback={<p class="span-breakdown-status">No recorded calls</p>}>
+            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a wide table scrolls in this region: keyboard users scroll it only if it takes focus */}
             <div class="span-breakdown-scroll" role="region" aria-label="Recorded spans" tabIndex={0}>
               <table class="span-breakdown-table" aria-label="Selected interval">
                 <thead>

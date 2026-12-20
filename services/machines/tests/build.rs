@@ -5,7 +5,8 @@ use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
 use dkrt_sdk::records::{
-    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, SERVICE_MACHINE,
+    KIND_ACTION, KIND_MACHINE, KIND_NATIVE_PAGE, KIND_NATIVE_PAGE_V2, KIND_PARAM_V2, LEN_PARAM_V2,
+    SERVICE_MACHINE,
 };
 use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
@@ -411,24 +412,24 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
         count, 4,
         "3 params and 1 machine, no page row on a machine-row device"
     );
-    assert_eq!(buf.len(), 16 + 3 * 0x50 + 0x6c);
+    assert_eq!(buf.len(), 16 + 3 * 0x54 + 0x6c);
     // PARAM 1 (Decay): the encoder row 0xcc, slot = knob position of word 1 = 2, range 0..100, default 80, raw (x 256)
-    let p1 = 16 + 0x50;
+    let p1 = 16 + 0x54;
     assert_eq!(
         rd(&buf, p1),
         SERVICE_MACHINE,
         "every record names its service"
     );
-    assert_eq!((kind(&buf, p1), rd(&buf, p1 + 8)), (1, 1));
+    assert_eq!((kind(&buf, p1), rd(&buf, p1 + 8)), (KIND_PARAM_V2, 1));
     assert_eq!((rd(&buf, p1 + 12), rd(&buf, p1 + 16)), (0xcc, 2));
     assert_eq!(
         (rd(&buf, p1 + 20), rd(&buf, p1 + 24), rd(&buf, p1 + 28)),
         (0, 100 * 256, 80 * 256)
     );
     // PARAM 2 (Play): the play row template's stock row
-    assert_eq!(rd(&buf, 16 + 2 * 0x50 + 12), 0xcb);
+    assert_eq!(rd(&buf, 16 + 2 * 0x54 + 12), 0xcb);
     // MACHINE: key, clone, position 255; knobs: tune on 0, the params on 1, 2 and 4 (B C E), LEV on 7
-    let m = 16 + 3 * 0x50;
+    let m = 16 + 3 * 0x54;
     assert_eq!(
         (kind(&buf, m), rd(&buf, m + 8), rd(&buf, m + 16)),
         (2, KEY, 255),
@@ -484,7 +485,7 @@ fn tuned_lowered(p: &Profile) -> (Vec<u32>, (u32, u32, u32, u32, u32), ([u32; 8]
     let b = tuned();
     let k = keys(&[KEY], (1, 2, 0));
     let (buf, _, plan) = lowered(&b, p, &k, 0x1000);
-    let q = 16 + 0x50;
+    let q = 16 + 0x54;
     let param = (
         rd(&buf, q + 12),
         rd(&buf, q + 16),
@@ -492,7 +493,7 @@ fn tuned_lowered(p: &Profile) -> (Vec<u32>, (u32, u32, u32, u32, u32), ([u32; 8]
         rd(&buf, q + 24),
         rd(&buf, q + 28),
     );
-    let m = 16 + 2 * 0x50;
+    let m = 16 + 2 * 0x54;
     let knobs = (0..8).map(|j| rd(&buf, m + 8 + 20 + 4 * j)).collect();
     (knobs, param, voice_declared(&b, p, &plan, 0))
 }
@@ -566,6 +567,31 @@ fn the_apply_args_give_a_tune_role_param_its_display_step() {
     assert_eq!(apply_args(&b, &no_tune, &plan).tune[1], 3);
 }
 
+/// A sample-slot parameter stores in the stock encoder row and its feel role is the slot (`DK_ROW_SLOT`); a tune-role parameter on the stock TUNE slot follows the tune role; any other
+/// parameter follows its own row.
+#[test]
+fn the_apply_args_name_the_feel_role_of_each_param() {
+    let mut b = Box::new(pools_build());
+    let m = b.add_machine(0, c(b"Slots\0"), c(b"SLOT\0"));
+    let p = b.machine_add_page(m, c(b"Slots\0"), c(b"S\0"));
+    let slot = b.page_add_param(p, c(b"Sample\0"), c(b"SMP\0"), 0);
+    b.param_range(slot, 0, 15);
+    b.param_row(slot, 6);
+    let plain = b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
+    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    b.param_role(pitch, 1);
+    assert_eq!(b.err, 0);
+    let _ = plain;
+    let k = keys(&[KEY], (1, 3, 0));
+    let p = DT2;
+    let (buf, _, _) = lowered(&b, &p, &k, 0x1000);
+    // the slot's PARAM record copies the encoder row (the first record: template at +12)
+    assert_eq!(rd(&buf, 16 + 12), p.tpl[0]);
+    // each PARAM record carries the role after its texts (record head 8 + body offset 72)
+    let role = |k: usize| rd(&buf, 16 + k * LEN_PARAM_V2 as usize + 8 + 72);
+    assert_eq!([role(0), role(1), role(2)], [6, 0, 4]);
+}
+
 fn shot() -> Box<Build> {
     let mut b = Box::new(pools_build());
     let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));
@@ -590,7 +616,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
     let (buf, count, plan) = lowered(&b, &DN2, &keys(&[KEY], (1, 2, 1)), 0x1000);
     // 2 params, 1 machine, 1 page, 1 action, 2 native pages (v2)
     assert_eq!(count, 7);
-    assert_eq!(buf.len(), 16 + 2 * 0x50 + 0x6c + 0x60 + 0x10 + 2 * 0x98);
+    assert_eq!(buf.len(), 16 + 2 * 0x54 + 0x6c + 0x60 + 0x10 + 2 * 0x98);
     // slot = 25 + knob position: word 0 at position 1, word 1 at position 2
     assert_eq!(rd(&buf, 16 + 8 + 8), 25 + 1);
     assert_eq!(
@@ -598,8 +624,8 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
         0xd5,
         "the Digitone II template of the default row"
     );
-    assert_eq!(rd(&buf, 16 + 0x50 + 8 + 8), 25 + 2);
-    let page = 16 + 2 * 0x50 + 0x6c;
+    assert_eq!(rd(&buf, 16 + 0x54 + 8 + 8), 25 + 2);
+    let page = 16 + 2 * 0x54 + 0x6c;
     assert_eq!(kind(&buf, page), 3);
     let act = page + 0x60;
     assert_eq!(
@@ -696,7 +722,7 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     }
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
-    assert_eq!(lower_err(&b, &DT2, &k), Err(E_FORMAT));
+    assert_eq!(lower_err(&b, &DT2, &k), Err(E_PARAM_FULL));
     assert!(lower_err(&b, &DN2, &k).is_ok());
     let mut b = analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
@@ -721,7 +747,7 @@ fn a_second_knob_page_of_a_machine_is_refused_at_the_commit() {
 fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
     let b = sine();
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 1, 1)), 0);
-    let page = 16 + 0x50 + 0x6c;
+    let page = 16 + 0x54 + 0x6c;
     assert_eq!(kind(&buf, page), 3);
     assert_eq!(&buf[page + 8 + 4 * 10..][..5], b"SNE\0\0");
     assert_eq!(&buf[page + 8 + 4 * 10 + 24..][..5], b"Sine\0");
@@ -834,7 +860,7 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     // 2 params, 1 machine, 1 action
     assert_eq!(
         (measured.count, measured.at),
-        (4, 16 + 2 * 0x50 + 0x6c + 0x10)
+        (4, 16 + 2 * 0x54 + 0x6c + 0x10)
     );
     assert_eq!(
         measured.rows, [0; 3],
@@ -847,7 +873,7 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
         OK
     );
     assert_eq!((out.count, out.at, out.rows), (4, measured.at, [1, 2, 0]));
-    let act = 16 + 2 * 0x50 + 0x6c;
+    let act = 16 + 2 * 0x54 + 0x6c;
     assert_eq!(
         (kind(&buf, act), rd(&buf, act + 8), rd(&buf, act + 12)),
         (KIND_ACTION, 1, 0x2000 - 0x1000),
@@ -906,7 +932,7 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
         OK
     );
     // 2 params and 1 machine: the glyph is no record
-    assert_eq!((measured.count, measured.at), (3, 16 + 2 * 0x50 + 0x6c));
+    assert_eq!((measured.count, measured.at), (3, 16 + 2 * 0x54 + 0x6c));
     let mut buf = std::vec![0u8; measured.at];
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     assert_eq!(

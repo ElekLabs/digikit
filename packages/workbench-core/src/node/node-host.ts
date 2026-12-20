@@ -100,7 +100,7 @@ function nodeFs(outDir: string | undefined): FsHost {
         if (meta.isDirectory()) out.push({ name, kind: 'folder', size: 0 });
         else if (meta.isFile()) out.push({ name, kind: 'file', size: meta.size });
       }
-      return out.sort(
+      return out.toSorted(
         (a, b) =>
           Number(a.kind !== 'folder') - Number(b.kind !== 'folder') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
       );
@@ -162,7 +162,7 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
         for (const e of readdirSync(ports))
           if (e.endsWith('.dkport') && e.startsWith(`${device}-`))
             out.push({ path: e, size: statSync(path.join(ports, e)).size });
-      return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      return out.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     },
     async read(device, rel) {
       const dir = deviceDir(device);

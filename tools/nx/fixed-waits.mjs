@@ -11,7 +11,7 @@
 //      `timers/promises` fail outright, no baseline and no comment escape: wait on an event, or ask the owner.
 //   2. Fixed emulated-time settles after an input are counted per file against fixed-waits.baseline.json: `waitClock(`, `advanceLong(`,
 //      `.settle(` and `{ ms: N, why }` (the `ms` form of `ui.wait` / `until`). A rise fails; a fall fails until the smaller baseline is
-//      committed. Bounded state waits (`until: { view | event | state | drained }`, events with `withinMs`) are not counted.
+//      committed. Bounded state waits (`until: { view | stack | event | state | drained }`, events with `withinMs`) are not counted.
 //
 // `node tools/nx/fixed-waits.mjs --write` rewrites the baseline; `--report` prints the counts by helper and the top 20 files.
 import { execFileSync } from 'node:child_process';
@@ -77,7 +77,7 @@ export function scope(files, readText, exists = (p) => files.includes(p)) {
       }
     }
   }
-  return [...set].sort();
+  return [...set].toSorted();
 }
 
 /** `{ wall: [{line}], fixed: [{line, helper}] }` for one file. */
@@ -140,7 +140,7 @@ export function judge(result, baseline) {
     fail = true;
     const at = (result.lines[g.path] ?? []).slice(-(g.now - g.was)).join(',');
     out.push(
-      `${g.path}:${at}: fixed settle ${g.was} -> ${g.now}; wait with \`until: { view: 'changed' }\` or a runtime event (packages/dk-session/src/runtime-events.ts)`,
+      `${g.path}:${at}: fixed settle ${g.was} -> ${g.now}; wait with \`until: { view: NAME }\` (a view of [ui.views] of the device file) or a runtime event (packages/dk-session/src/runtime-events.ts)`,
     );
   }
   for (const s of shrank) {
@@ -176,16 +176,16 @@ function main() {
       );
       process.exit(1);
     }
-    const sorted = Object.fromEntries(Object.entries(result.fixed).sort(([a], [b]) => (a < b ? -1 : 1)));
+    const sorted = Object.fromEntries(Object.entries(result.fixed).toSorted(([a], [b]) => (a < b ? -1 : 1)));
     writeFileSync(BASELINE, JSON.stringify({ fixed: sorted }, null, 2) + '\n');
     console.log('fixed-waits: baseline written');
     return;
   }
   if (args.has('--report')) {
-    for (const [h, n] of Object.entries(result.byHelper).sort((a, b) => b[1] - a[1]))
+    for (const [h, n] of Object.entries(result.byHelper).toSorted((a, b) => b[1] - a[1]))
       console.log(`${String(n).padStart(6)}  ${h}`);
     for (const [p, n] of Object.entries(result.fixed)
-      .sort((a, b) => b[1] - a[1])
+      .toSorted((a, b) => b[1] - a[1])
       .slice(0, 20))
       console.log(`${String(n).padStart(6)}  ${p}`);
   }

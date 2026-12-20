@@ -13,6 +13,7 @@ import {
   type Job,
   type JobGroup,
 } from './jobs-core.ts';
+import { errorText } from '@digi/error-text';
 
 export class JobBusyError extends Error {}
 /** One line a job writes to the app's Log: its start (`<label>…`), a note as it runs, its end (`<label>: done in 0.1 s`, `: failed: <reason>`, `: cancelled`). */
@@ -123,7 +124,7 @@ export function createJobs(log: JobLogger = () => {}) {
       if (!discarded) {
         if (cancelled || opts.stopped?.(e)) line('info', `${label}: cancelled`);
         else {
-          const message = e instanceof Error ? e.message : String(e);
+          const message = errorText(e);
           const [first = ''] = message.split('\n');
           const { reason, detail, data } = opts.failure?.(e) ?? {
             reason: first,

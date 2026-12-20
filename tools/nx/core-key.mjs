@@ -52,7 +52,7 @@ export const localResolution = (meta, root) => {
       const crate = allowed.get(resolved(pkg.manifest_path));
       if (crate === undefined || pkg.source !== null) return null;
       if (!(crate in found)) {
-        found[crate] = [pkg.version, [...node.features].sort()];
+        found[crate] = [pkg.version, [...node.features].toSorted()];
         pending.push(...node.dependencies);
       }
     }
@@ -99,8 +99,8 @@ export const coreSpec = (plan, metadata) => {
  * and content). Sources, generated files, the Cargo resolution, rustc and every other flag stay. A device test follows this key, not the store key, so a
  * retrain leaves it alone.
  */
-export const coreGuestKey = (spec) =>
-  sha256Text(canonical({ version: 1, kind: 'core-guest', key: keyOf(withoutPgo(resolveInputs(spec))) }));
+export const coreGuestKey = (spec, list) =>
+  sha256Text(canonical({ version: 1, kind: 'core-guest', key: keyOf(withoutPgo(resolveInputs(spec, list))) }));
 
 /** The same inputs as they were keyed before the projection (Cargo.lock as a file, no closure flag); undefined for a plan keyed by Cargo.lock already. */
 export const legacySpec = (spec) => {
@@ -131,21 +131,21 @@ const cargoMetadata = (plan) => {
 
 const flag = (args, name) => args[args.indexOf(`--${name}`) + 1];
 
-export const main = (argv, { read = () => readFileSync(0, 'utf8'), metadata = cargoMetadata } = {}) => {
+export const main = (argv, { read = () => readFileSync(0, 'utf8'), metadata = cargoMetadata, list } = {}) => {
   const [cmd, ...args] = argv;
   const plan = JSON.parse(read());
   const spec = coreSpec(plan, () => metadata(plan));
   if (cmd === 'key') {
     const legacy = legacySpec(spec);
     return JSON.stringify({
-      key: keyOf(resolveInputs(spec)),
-      legacy: legacy ? keyOf(resolveInputs(legacy)) : null,
-      guest: coreGuestKey(spec),
+      key: keyOf(resolveInputs(spec, list)),
+      legacy: legacy ? keyOf(resolveInputs(legacy, list)) : null,
+      guest: coreGuestKey(spec, list),
       flags: spec.flags,
     });
   }
   if (cmd === 'audit') {
-    const inputs = resolveInputs(spec);
+    const inputs = resolveInputs(spec, list);
     return JSON.stringify(
       audit(inputs, readFileSync(flag(args, 'depfile'), 'utf8'), flag(args, 'target-dir'), inputs.root),
     );

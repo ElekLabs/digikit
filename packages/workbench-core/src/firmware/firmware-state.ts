@@ -29,6 +29,7 @@ import {
 } from './firmware-core.ts';
 import { runFlash, runRpcFlash } from './firmware-flow.ts';
 import { createFirmwareOps } from './firmware-ops.ts';
+import { errorText } from '@digi/error-text';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
@@ -106,7 +107,7 @@ export function createFirmwareState({
       setPrepared({ kind: 'ready', name, size: bytes.length, p });
     } catch (e) {
       if (mine !== preparing) return;
-      setPrepared({ kind: 'error', name, message: refusalText(e instanceof Error ? e.message : String(e)) });
+      setPrepared({ kind: 'error', name, message: refusalText(errorText(e)) });
     }
   }
 
@@ -162,8 +163,7 @@ export function createFirmwareState({
         const result = await env.emulatorFlash.probe(transfer.target.bindSession());
         if (!running(run()) && target() === t) setDevice(result);
       } catch (e) {
-        if (!running(run()) && target() === t)
-          setDevice({ kind: 'none', why: e instanceof Error ? e.message : String(e) });
+        if (!running(run()) && target() === t) setDevice({ kind: 'none', why: errorText(e) });
       }
       return;
     }
@@ -302,7 +302,7 @@ export function createFirmwareState({
                   },
                 );
               } catch (e) {
-                notePackageFailure(flashed, e instanceof Error ? e.message : String(e));
+                notePackageFailure(flashed, errorText(e));
               }
             }
             setRun(flashed);
@@ -369,7 +369,7 @@ export function createFirmwareState({
           const failed: FlashState = {
             phase: 'failed',
             code: 'send',
-            message: e instanceof Error ? e.message : String(e),
+            message: errorText(e),
           };
           setRun(failed);
           return failed;
@@ -463,7 +463,7 @@ export function createFirmwareState({
       setNotice(where ? `Saved ${where}` : '');
       if (where) env.log({ level: 'info', text: `saved the image: ${where}` });
     } catch (e) {
-      setNotice(`Could not save the file: ${e instanceof Error ? e.message : String(e)}`);
+      setNotice(`Could not save the file: ${errorText(e)}`);
     }
   }
 
@@ -475,7 +475,7 @@ export function createFirmwareState({
     try {
       await open(imageFileName(prep.p), prep.p.device, prep.p.image);
     } catch (e) {
-      setNotice(`Could not pass the file to the emulator: ${e instanceof Error ? e.message : String(e)}`);
+      setNotice(`Could not pass the file to the emulator: ${errorText(e)}`);
     }
   }
 

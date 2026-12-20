@@ -1,6 +1,6 @@
 #include <dk/core/module.h>
 #include <dk_glyphs.h>
-#include <dk/gen/page_consts.h>
+#include <dk/page/gen/page_consts.h>
 #include "module_ids.h"
 
 static int32_t init(dk_module_ctx *ctx)

@@ -142,6 +142,31 @@ mark = "D"
 context = "interrupt"
 doc = "The call of the audio-track trig builder in the vector 121 handler, once per audio track (finding 194 §3). Relay site that consumes the call: a service may answer `Consumed(d0)` to skip the builder, and d0 = 0 drops the trig (the stock code treats a builder result of 0 that way). At the site the handler has pushed the builder's arguments (seven; six on Syntakt) and no return address is on the stack (`SiteFrame::stack_word`). Only the interrupt reaches this call; the other callers of the builder are not relayed."
 
+[[site]]
+name = "cf.sequencer.site.grid_trig_led"
+cpu = "cf"
+devices = ["dt2", "dn2", "st"]
+rule.dt2 = { kind = "cf_func", hash = "ff8ee5fcc05cbec3eaff41c83c371696", offset = 0x716, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "ff8ee5fcc05cbec3eaff41c83c371696", offset = 0x716, len = 6 }
+rule.st = { kind = "cf_func", hash = "12a995f77957765076b7bc9cc3793e88", offset = 0x468, len = 6 }
+users = ["core/services/sequencer"]
+mark = "D"
+codegen = false
+doc = "The LED write shared by the three step loops of `PatternGridView::vfunc_18` (the view's draw of the 16 step keys in grid recording; DT2 1.17 0x40070384, DN2 1.12 0x4006ad2a, Syntakt 1.42 0x4003f154): `move.l d0,-(sp)` (the LED id), `move.l d2,-(sp)` (the LedManager) and `jsr (a6)` (the LED setter; `jsr (a5)` on Syntakt), 6 bytes with no PC-relative operand. At the site the stack holds the loop's layer and value (words 0 and 1), D3 the track and D5 the absolute step. Finding 205 section 1."
+
+[[hook]]
+name = "cf.sequencer.hook.grid_trig_led"
+site = "cf.sequencer.site.grid_trig_led"
+cpu = "cf"
+users = ["core/services/sequencer"]
+mode = "replace"   # a relay hook is a raw hook with a tail: the tail rules require "replace"
+regs = { in = [], clobbers = [] }   # the relay stub saves every register
+relay = true
+devices = ["dt2", "dn2", "st"]
+mark = "D"
+context = "ui"
+doc = "The LED write of a step key in the grid's step loop (finding 205 section 1), reached about 30 times a second for each programmed trig of the page in grid recording, in the view's draw, in the UI task at interrupt level 0 on all three devices (a PC probe with the task pointer on this site and on the key walker, finding 205 section 5c: [V]). The hook may replace the value word (word 1 of the stack, the setter's last argument) of a plain trig that the track's step mask rests (layer 2, or layer 3 when the step's trig bit is set, as a lock without a trig writes layer 3 with the same value); the tail then pushes the words and calls the setter as the stock code does. No other caller of the setter reaches the site."
+
 [[value]]
 name = "cf.sequencer.value.pattern_ptr"
 cpu = "cf"
@@ -195,6 +220,7 @@ codegen = false
 rule.dt2 = { kind = "cf_literal", hash = "be945cd823cc7738ca4b05da88102a03", offset = 0x1c0, len = 4 }
 rule.dn2 = { kind = "cf_literal", hash = "7cd8090c2b9e066bae602e820ea7fdb6", offset = 0x1c0, len = 4 }
 rule.st = { kind = "cf_literal", hash = "c8e30c6737f5f8d08a6649aace34e72e", offset = 0x508, len = 4 }
+users = ["core/services/sequencer"]
 mark = "D"
 doc = "Current step per track (`u8[16]`). DT2 1.17 0x43164fe0, DN2 1.12 0x42c5b964, Syntakt 1.42 0x43bd83fc: the absolute literal in the firmware (RAM variable, found through the literal operand; on Syntakt the one the vector 121 handler hands the builder, `lea (ABS).l,A6`). Finding 194 sections 2 and 14."
 

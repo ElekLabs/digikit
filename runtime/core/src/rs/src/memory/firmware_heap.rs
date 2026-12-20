@@ -2,7 +2,7 @@
 //!
 //! The allocator executes an illegal instruction on a request for 0 bytes and on a free of a pointer it did not give, so this source never asks for 0 and never frees. It returns
 //! NULL when it has no block. The request is rounded up to 16 and 16 bytes longer, and the block is aligned up to 16: the claim does not depend on the allocator's alignment. The block
-//! is `bytes` rounded up to 16 long (the rest of the allocator's block is slack the runtime does not use).
+//! is `bytes` rounded up to 16 long and reads zero (the hook at operator new's exit zeroes it, `new_exit`) (the rest of the allocator's block is slack the runtime does not use).
 
 use super::source::{Block, MemorySource, Span};
 use dkrt_abi::dev_addr::DevAddr;
@@ -42,9 +42,16 @@ impl MemorySource for FirmwareHeap {
             return None;
         }
         let base = (at + 15) & !15;
-        // the heap's memory is whatever its last owner left; the runtime's block must read as the zeroed bss it replaces
-        core::ptr::write_bytes(DevAddr::new(base).ptr::<u8>(), 0, (want - (base - at)) as usize);
-        Some(Span { base: DevAddr::new(base), len: (bytes + 15) & !15 })
+        // the block reads zero: the firmware's operator new zeroes every block it gives once `RuntimeMemory` has switched that on, before its first claim (`new_exit`)
+        Some(Span {
+            base: DevAddr::new(base),
+            len: (bytes + 15) & !15,
+        })
+    }
+
+    /// The heap's size from its allocator descriptor (`platform::fw_heap_bytes`), `None` when the anchor does not point at one.
+    fn heap_bytes(&self) -> Option<u32> {
+        crate::platform::fw_heap_bytes()
     }
 }
 

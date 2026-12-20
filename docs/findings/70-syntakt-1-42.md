@@ -182,6 +182,8 @@ Two counts, with different scope:
 
 The default is now `peer = "coldfire"`: the peer's program runs on a second core and answers by itself ([finding 136](136-syntakt-peer-cpu.md) "Peer CPU model"). The responder below keeps the image stream and IRQ4 #1 in both modes.
 
+The responder with the audio frame clock, and with the peer's mailbox answered by a model, is the Syntakt's `zero` and `link` DSP mode ([209](209-syntakt-link-mode.md)).
+
 - Model: `packages/emulator/periph/src/peer.rs` (state machine, no bus access), wired by `machine/src/board.rs` (channel 29, GPIO) and
   `boot/src/common.rs` `service_peer` (interrupt delivery). It runs no peer code and no FPGA logic: data transport only.
 - Image stream: when MAIN arms eDMA channel 29 (DSPI2 slave PUSHR 0xEC038037), the board runs the major loops at once and feeds the bytes

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device } from '../index.ts';
+import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
 import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';
@@ -103,6 +103,14 @@ const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repo
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
 
+/** The LED index (the byte of `leds.get`) of the panel key `label` of `device`, from its key table `devices/<profile>-leds.toml`. Throws for a key with no LED. */
+export function panelLedIndex(device: Device, label: string): number {
+  const doc = readToml<{ key: { label: string; led?: number }[] }>('devices', `${PROFILES[device]}-leds.toml`);
+  const led = doc.key.find((row) => row.label === label)?.led;
+  if (led === undefined) throw new Error(`${device} has no LED for the key ${label}`);
+  return led;
+}
+
 const portId = (device: Device, firmware: string) => `${device}-${firmware}`;
 
 /** `[port]`, `[limits]` and the regions of the port of `firmware` (its `port.toml`). */
@@ -112,7 +120,7 @@ export const portHead = (device: Device, firmware: string) =>
 /** One concern file of the port (`concern` as `portConcernOf` gives it): its anchors and hooks, read from that one file. A missing file is an error; `optional` gives an empty file. */
 export function portConcern(device: Device, firmware: string, concern: string, optional = false): PortFile {
   const text = ownerConcern(portId(device, firmware), concern, optional);
-  return text === undefined ? {} : (parse(text) as PortFile);
+  return text === undefined ? {} : parse(text);
 }
 
 /** The whole port: the head and every concern file merged, anchors sorted by name. Prefer `portHead` and `portConcern`: they read one file. */
@@ -120,7 +128,7 @@ export function portDeclaration(device: Device, firmware: string): PortFile {
   const whole = parse(ownerText(portId(device, firmware))) as PortFile;
   return {
     region: whole.region ?? [],
-    anchor: [...(whole.anchor ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    anchor: [...(whole.anchor ?? [])].toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   };
 }
 

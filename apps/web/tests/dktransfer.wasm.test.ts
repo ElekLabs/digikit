@@ -55,8 +55,8 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   };
   // the device has 1000 bytes of DSP area, 50 of them in one free piece (a loaded module sits in the rest)
   const pool = (id: string, limit: number, used: number, largest: number) => ({
-    owner: poolHash(id.split('.')[0]!),
-    name: poolHash(id.split('.')[1]!),
+    owner: poolHash(id.split('.')[0]),
+    name: poolHash(id.split('.')[1]),
     limit,
     used,
     largest,
@@ -98,11 +98,11 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   // more than the device has at all: no way out by deselecting
   const huge = (await libraryModule(reader, dkm('test/huge', { machine: 1, dsp: 2000, size: 800 }), needsOf))!;
   assert.match(
-    mergeView(reader, [huge], [], [], cap, {}).modules[0]!.warnings![0],
+    mergeView(reader, [huge], [], [], cap, {}).modules[0].warnings![0],
     /DSP memory .* short; more than this device has/,
   );
   // a capacity without a pool (an older runtime) does not judge it
-  assert.equal(mergeView(reader, library, [], [], [cap[0]!], {}).modules[1].fits, true);
+  assert.equal(mergeView(reader, library, [], [], [cap[0]], {}).modules[1].fits, true);
   const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],

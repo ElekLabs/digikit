@@ -1,5 +1,5 @@
 use crate::char_set::{char_step, BLANK};
-use crate::{Control, ControlEvent, TextAction};
+use crate::{Chord, Control, ControlEvent, EventFlags, TextAction};
 
 /// The name editor (stock NameView, finding 202 section 4, **[V]** unless marked): `N` is the maximum length. Owns the bytes (Latin-1 codes of
 /// [`CHAR_SET_A`](crate::CHAR_SET_A)), the length and the cursor.
@@ -21,6 +21,18 @@ pub struct TextField<const N: usize> {
 }
 
 impl<const N: usize> TextField<N> {
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
+    pub const CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Up, 0, 0),
+        Chord::new(Control::Down, 0, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::Yes, 0, 0),
+        Chord::new(Control::No, 0, 0),
+        Chord::new(Control::Settings, 0, EventFlags::FUNC),
+        Chord::new(Control::Func, 0, 0),
+    ];
+
     const NONEMPTY: () = assert!(N > 0, "a text field needs room for one character");
 
     /// A field holding `initial` (cut to `N`), cursor at 0.
@@ -103,6 +115,8 @@ impl<const N: usize> TextField<N> {
                 self.cursor = (self.cursor + 1).min(self.max_cursor());
                 TextAction::Edited
             }
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            Control::Yes if event.down() => TextAction::Ignored,
             Control::Yes if event.tap() && func => {
                 self.text.copy_within(self.cursor..N - 1, self.cursor + 1);
                 self.text[self.cursor] = BLANK;
@@ -124,12 +138,23 @@ impl<const N: usize> TextField<N> {
                 }
                 TextAction::Edited
             }
+            Control::No if event.down() => TextAction::Ignored,
             Control::No if event.tap() && !func => TextAction::Cancelled,
+            Control::Settings if event.down() && !func => TextAction::Ignored,
             Control::Settings if event.tap() && !func => {
                 self.random_name(seed);
                 TextAction::Edited
             }
             Control::Func if event.first_press() => TextAction::OpenPicker,
+            // the repeats and the release of a key taken on its press are consumed with it
+            Control::Up
+            | Control::Down
+            | Control::Left
+            | Control::Right
+            | Control::Yes
+            | Control::No
+            | Control::Func => TextAction::Ignored,
+            Control::Settings if !func => TextAction::Ignored,
             _ => TextAction::Unhandled,
         }
     }

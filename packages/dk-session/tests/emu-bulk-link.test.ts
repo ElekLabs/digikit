@@ -1,7 +1,7 @@
 // The emulator's bulk link: a candidate only while the guest's USB MIDI port entry is taken over by the adapter, the bus reset once per boot of the guest, the
 // zero-length packet as its own transfer, and whole frames out of the capture.
 import { describe, expect, test } from 'vitest';
-import { INSNS_PER_MS } from '../src/emu-clock.ts';
+import { INSNS_PER_MS } from '../src/emulated-ms.ts';
 import { emulatorClock } from '../src/emu-bulk-link.ts';
 import { EmuBulkLink, EmuOutOnlyLink, bulkReply, bulkRequest, usbPortAddresses } from '../src/index.ts';
 import { BULK_CMD } from '../src/gen_bulk.ts';
@@ -69,7 +69,7 @@ describe('EmuBulkLink', () => {
     await first.send(bulkRequest(BULK_CMD.DATA, 2, new Uint8Array(512 - 12)));
     const ins = d.calls.filter((c) => c.method === 'usb.bulk.in');
     expect(ins.map((c) => c.params.connect)).toEqual([0x4000a000, undefined, undefined]);
-    expect(ins.map((c) => (c.params.bytes ? String(c.params.bytes).length / 2 : 0))).toEqual([12, 512, 0]);
+    expect(ins.map((c) => (typeof c.params.bytes === 'string' ? c.params.bytes.length / 2 : 0))).toEqual([12, 512, 0]);
     expect(ins[2]!.params.zlp, 'the empty transfer is the packet').toBe(true);
     // another link of the same boot does not reset the bus again; a new boot of the guest does
     await new EmuBulkLink(d.call, PORTS).send(bulkRequest(BULK_CMD.INFO, 3));

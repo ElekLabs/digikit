@@ -19,6 +19,7 @@
     "@digi/devices": "workspace:*",
     "@digi/dk-session": "workspace:*",
     "@digi/dkbs": "workspace:*",
+    "@digi/error-text": "workspace:*",
     "@digi/module-ui": "workspace:*",
     "@digi/sdkdocs": "workspace:*",
     "@digi/workbench-core": "workspace:*",

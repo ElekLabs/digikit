@@ -6,11 +6,11 @@ import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test
 import { openSafeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { setTrackMachine } from '@digi/regression/runtime/panel-waits.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { pollEmulated, withEmulatedProbe } from '@digi/regression/runtime/waits.ts';
 import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
 
 const SOURCE_SHIFT = 8;
@@ -79,15 +79,12 @@ async function expectFxHang(runtime: TestRuntime): Promise<void> {
  * A send effect that faults in every block: FX_FAULT and FX_DISABLED, tagged with the module's source, and no stop: the row is switched off, the heartbeat goes on,
  * and the watch declares no stop (and the device does not reset) after more than its stall limit of blocks.
  */
-async function expectFxFaultEvents(runtime: PatchedSession): Promise<void> {
+async function expectFxFaultEvents(runtime: TestRuntime): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
   await installWithDebug(runtime, 'test/dyn-fx-nan');
-  await pollEmulated(session, async () => (await dk.readLog(true)).some((e) => e.kind === LOG_KIND.FX_DISABLED), Boolean, {
-    emulatedMs: 180_000,
-    intervalMs: 2000,
-    message: 'the guard switched the row off',
-  });
+  const events = await runtime.listen({ fromBoot: true }); // the debug module is loaded; the log is read from the boot, so an event before this call is seen
+  await events.until('FX_DISABLED', undefined, { withinMs: 180_000 }); // the guard switched the row off
   const log = await dk.readLog();
   const faults = log.filter((e) => e.kind === LOG_KIND.FX_FAULT);
   const disabled = log.filter((e) => e.kind === LOG_KIND.FX_DISABLED);
@@ -151,23 +148,10 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await expectRuntimeReady(session);
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT']);
   await installWithDebug(runtime, 'test/dyn-dsp-hang');
-  const { ui } = runtime;
-  // input order is the firmware's: each key ends when the firmware took it
-  await ui.tap('SRC', { held: 'FUNC', until: { drained: true } });
-  for (let i = 0; i < 12; i++) await ui.tap('UP', { until: { drained: true } });
-  for (let i = 0; i < 7; i++) await ui.tap('DOWN', { until: { drained: true } });
-  await ui.tap('YES', { until: { drained: true } });
-  await ui.tap('YES', { until: { drained: true } });
-  await pollEmulated(
-    session,
-    async () =>
-      (await withEmulatedProbe(session, (q) => dk.readLog(q))).some(
-        (e) =>
-          e.kind === LOG_KIND.MACHINE_CHANGE && e.args[0] === 0 && (e.args[2] ?? 0) >= 7 && e.args[2] !== 0xffffffff,
-      ),
-    Boolean,
-    { emulatedMs: 180_000, intervalMs: 2000, message: 'the run-time machine is on track 1' },
-  );
+  const events = await runtime.listen({ fromBoot: true });
+  // the run-time machine goes on track 1 through the firmware's own kit commit (the chooser UI is not the subject here)
+  await setTrackMachine(runtime, 1, 'test/dyn-dsp-hang');
+  await events.until('MACHINE_CHANGE', (e) => e.fields.track === 1 && e.fields.new_type !== null && Number(e.fields.new_type) >= 7, { withinMs: 180_000 }); // the run-time machine is on track 1
   await session.client.inputButton(session.key('TRIG 1'), true); // the render hangs on the third block of the note
   await waitForSafeMode(runtime);
   await waitForSafeUi(runtime, plan);

@@ -5,7 +5,7 @@
 //
 //   node tools/devtools/coverage_map.ts [DIR...] [--out DIR]
 //
-// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map`. The map is updated per test:
+// DIR: where the raw files are (default `dist/coverage`, where an Nx run puts them). --out: default `out/coverage-map/<worktree name>` (tools/nx/tia/map-files.mjs: `out/` is shared by the lanes, so each keeps its own map). The map is updated per test:
 // a test this run recorded gets its entry replaced, a test it did not (a failed or partial gate, a cached task that holds no coverage) keeps the
 // entry it had, and an entry is dropped only when its test file no longer exists in the repository. The code of the first boot and init is in a map
 // only when the test's load missed the snapshot (`start_used: cold`); a restored start records what runs after it.
@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { mapDir } from '../nx/tia/map-files.mjs';
 import { CliArgs } from './coverage/cli-args.ts';
 import { deviceLines } from './coverage/device-lines.ts';
 import { ensureLineTables } from './coverage/line-tables.ts';
@@ -21,7 +22,7 @@ import { reportTools } from './coverage/tools.ts';
 
 const root = fs.realpathSync(path.resolve(import.meta.dirname, '../..'));
 const args = new CliArgs(process.argv.slice(2));
-const out = path.resolve(root, args.option('--out', 'out/coverage-map'));
+const out = path.resolve(root, args.option('--out', mapDir(root)));
 const dirs = (args.rest.length ? args.rest : ['dist/coverage']).map((d) => path.resolve(root, d));
 const maps = path.resolve(root, 'dist/modules');
 
@@ -34,6 +35,7 @@ ensureLineTables(
   linesDir,
   cases.flatMap((c) => [...c.insns.keys()].map((module) => ({ module, device: c.device }))),
   maps,
+  [...new Set([...ships.values()].map((f) => path.dirname(f)))],
 );
 const device = deviceLines(cases, {
   linesDir,
@@ -43,12 +45,25 @@ const device = deviceLines(cases, {
       : path.join(maps, dev, `${module.split('/').at(-1)}.addrmap.json`),
 });
 
-// A runtime with no line table (its image's plan is gone: a test that applies its own modules live keeps the plan in a run directory) leaves the resident
-// code out of a test's lines. The entry says so (`incomplete`): a consumer must run such a test, never read its absent files as "does not touch them".
-const noRuntimeLines = new Set(device.withoutLines.filter((m) => m.startsWith('runtime-')));
-if (noRuntimeLines.size)
+// A runtime or module with no line table (a runtime's image plan is gone: a test that applies its own modules live keeps the plan in a run directory; a
+// module the line tool could not read) leaves its code out of a test's lines. The entry says so (`incomplete`): a consumer must run such a test, never read its absent files as "does not touch them".
+const noLines = new Set(device.withoutLines);
+if (noLines.size)
   console.warn(
-    `coverage map: no line table for ${[...noRuntimeLines].join(', ')}: the tests that ran on them are marked incomplete`,
+    `coverage map: no line table for ${[...noLines].join(', ')}: the tests that ran on them are marked incomplete (a runtime: its image plan under dist/bytes/images or runtime/core/build is missing, build the runtime; a module: patchkit lines made no table for it)`,
+  );
+
+// A table that places few of the instructions that ran is as silent as a missing one (the side build of a module reproduced little of its object):
+// say so per module, so a map with a hole in it is not read as a map of untouched code.
+const ranTotal = [...device.attribution.values()].reduce((n, a) => n + a.ran, 0);
+const placedTotal = [...device.attribution.values()].reduce((n, a) => n + a.placed, 0);
+console.log(
+  `coverage map: ${placedTotal} of ${ranTotal} executed instructions have a source line (${ranTotal ? ((100 * placedTotal) / ranTotal).toFixed(1) : '0'}%)`,
+);
+const thin = [...device.attribution].filter(([, a]) => a.ran > 0 && a.placed / a.ran < 0.5);
+if (thin.length)
+  console.warn(
+    `coverage map: under half of the executed instructions have a line in ${thin.map(([m, a]) => `${m} (${Math.round((100 * a.placed) / a.ran)}%)`).join(', ')}: their tables place few sections of the object (\`unmapped_sections\` in the table)`,
   );
 
 const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -70,10 +85,12 @@ const tests = new Map<
 >();
 for (const c of cases) {
   const id = `${c.device}/${idOf(c.file, c.test)}`;
-  const entry =
-    tests.get(id) ??
-    tests.set(id, { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() }).get(id)!;
-  for (const module of c.insns.keys()) if (noRuntimeLines.has(module)) entry.incomplete.add(module);
+  let entry = tests.get(id);
+  if (!entry) {
+    entry = { test: `${c.file} ${c.test}`, device: c.device, lines: new Map(), incomplete: new Set() };
+    tests.set(id, entry);
+  }
+  for (const module of c.insns.keys()) if (noLines.has(module)) entry.incomplete.add(module);
   for (const [file, lines] of device.perCase.get(c) ?? []) {
     const into = entry.lines.get(file) ?? entry.lines.set(file, new Set()).get(file)!;
     for (const line of lines) into.add(line);
@@ -102,9 +119,9 @@ if (stems.size && fs.existsSync(out))
 let written = 0;
 for (const [id, t] of tests) {
   const files: Record<string, { sha256: string; lines: number[] }> = {};
-  for (const [file, lines] of [...t.lines].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, lines] of [...t.lines].toSorted(([a], [b]) => a.localeCompare(b))) {
     const sha256 = hashOf(file);
-    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].sort((a, b) => a - b) };
+    if (sha256 && lines.size) files[file] = { sha256, lines: [...lines].toSorted((a, b) => a - b) };
   }
   const target = path.join(out, `${id}.json`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -114,7 +131,7 @@ for (const [id, t] of tests) {
       test: t.test,
       device: t.device,
       commit,
-      ...(t.incomplete.size ? { incomplete: [...t.incomplete].sort() } : {}),
+      ...(t.incomplete.size ? { incomplete: [...t.incomplete].toSorted() } : {}),
       files,
     }),
   );

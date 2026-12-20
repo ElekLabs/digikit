@@ -46,7 +46,7 @@ const SUFFIX = '.glyph.mjs';
 
 export function glyphFiles(source: FileSource, dir: string, rel = ''): string[] {
   const out: string[] = [];
-  for (const e of (source.entries(join(dir, rel)) ?? []).sort((a, b) =>
+  for (const e of (source.entries(join(dir, rel)) ?? []).toSorted((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   )) {
     const r = rel ? `${rel}/${e.name}` : e.name;
@@ -108,9 +108,9 @@ export async function loadSet(design: DesignRoot, name: string): Promise<LoadedS
   return {
     dir,
     source: design.source,
-    name: String(meta.name ?? name),
-    title: String(meta.title ?? meta.name ?? name),
-    description: String(meta.description ?? ''),
+    name: typeof meta.name === 'string' ? meta.name : name,
+    title: typeof meta.title === 'string' ? meta.title : typeof meta.name === 'string' ? meta.name : name,
+    description: typeof meta.description === 'string' ? meta.description : '',
     isDefault: name === design.defaultSet,
     sizes: design.sizes,
     margins: design.margins,

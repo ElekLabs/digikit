@@ -1,4 +1,4 @@
-use crate::{Control, ControlEvent, DialogAction, DialogStep};
+use crate::{Chord, Control, ControlEvent, DialogAction, DialogStep, EventFlags};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -15,6 +15,46 @@ pub struct DialogResult {
 }
 
 impl DialogResult {
+    /// The chords of a confirm window: YES and NO taps. It swallows every other key, which is its own modality and not listed (design-system.md section 15).
+    pub const CONFIRM_CHORDS: &'static [Chord] = &[
+        Chord::new(Control::Yes, EventFlags::TAP, 0),
+        Chord::new(Control::No, EventFlags::TAP, 0),
+    ];
+
+    /// The chords of a vertical choice (a test walks the key space against the list). FUNC events are the view's, not the window's.
+    pub const VERTICAL_CHOICE_CHORDS: &'static [Chord] = &[
+        Chord::new(
+            Control::Up,
+            EventFlags::DOWN,
+            EventFlags::REPEAT | EventFlags::FUNC,
+        ),
+        Chord::new(
+            Control::Down,
+            EventFlags::DOWN,
+            EventFlags::REPEAT | EventFlags::FUNC,
+        ),
+        Chord::new(Control::Yes, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::LevelPush, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::No, EventFlags::TAP, EventFlags::FUNC),
+    ];
+
+    /// The chords of a horizontal choice.
+    pub const HORIZONTAL_CHOICE_CHORDS: &'static [Chord] = &[
+        Chord::new(
+            Control::Left,
+            EventFlags::DOWN,
+            EventFlags::REPEAT | EventFlags::FUNC,
+        ),
+        Chord::new(
+            Control::Right,
+            EventFlags::DOWN,
+            EventFlags::REPEAT | EventFlags::FUNC,
+        ),
+        Chord::new(Control::Yes, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::LevelPush, EventFlags::TAP, EventFlags::FUNC),
+        Chord::new(Control::No, EventFlags::TAP, EventFlags::FUNC),
+    ];
+
     /// A confirm window. TRIG keys pass on only when `trig_passes` (the ctor flag of the stock window); everything else is swallowed.
     pub const fn confirm(trig_passes: bool) -> DialogResult {
         DialogResult {
@@ -28,6 +68,17 @@ impl DialogResult {
         DialogResult {
             kind: Kind::Choice { count, vertical },
             index: 0,
+        }
+    }
+
+    /// The chords of this window, by its kind.
+    pub const fn chords(&self) -> &'static [Chord] {
+        match self.kind {
+            Kind::Confirm { .. } => Self::CONFIRM_CHORDS,
+            Kind::Choice { vertical: true, .. } => Self::VERTICAL_CHOICE_CHORDS,
+            Kind::Choice {
+                vertical: false, ..
+            } => Self::HORIZONTAL_CHOICE_CHORDS,
         }
     }
 

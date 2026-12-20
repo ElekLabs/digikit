@@ -9,8 +9,13 @@ import { splitlines, violation } from './violation.mjs';
 
 // Files that may name any module: documentation, agent notes and the fixtures.
 const SC_ALLOWED_PREFIXES = ['docs/', '.agents/', 'tests/fixtures/modules/'];
-// The fixed-wait baseline lists file paths, among them module directories.
-const SC_PATH_LISTS = ['tools/nx/fixed-waits.baseline.json'];
+// The ratchets list file paths, among them module directories: the fixed-wait and lint-warning baselines and the ignore list of the
+// device-wait rule.
+const SC_PATH_LISTS = [
+  'tools/nx/fixed-waits.baseline.json',
+  'config/lint-warnings-baseline.json',
+  'tools/lint/rules/device-wait-ends-on-state.yml',
+];
 // Generated lockfiles list every workspace package by path (generated file).
 const SC_GENERATED = ['pnpm-lock.yaml'];
 // Runtime integration acceptance uses shipped modules as fixtures. Only this test and the runtimeAcceptance metadata may name them; runtime implementation may not.
@@ -50,7 +55,7 @@ function trackedFiles(root) {
     }
   };
   walk(root);
-  return out.sort();
+  return out.toSorted();
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -87,7 +92,7 @@ function jsonValueEnd(text, start) {
 function hits(root, mods) {
   const users = mods.map((m) => [m, rel(root, m.dir)]).filter(([m, r]) => r.startsWith('modules/') && !m.mod.host);
   const pats = users.map(([m, d]) => {
-    const names = [...new Set([m.id, d.slice('modules/'.length)])].sort();
+    const names = [...new Set([m.id, d.slice('modules/'.length)])].toSorted();
     return [m, d, new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${names.map(escapeRe).join('|')})(?![\\p{L}\\p{N}_-])`, 'u')];
   });
   const out = [];

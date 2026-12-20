@@ -6,6 +6,9 @@
 //! The handle is the calling module's record + 1 (never 0) as a pointer, as the samples service does. A call that names a handle checks that the module running now is the one the handle
 //! belongs to (`CoreApi::current_source`), so a module cannot set another module's claim.
 use crate::pattern::FirmwarePattern;
+use crate::steps::FirmwareSteps;
+use crate::transport::FirmwareTransport;
+use crate::view_page::FirmwareViewPage;
 use crate::Owner as Sequencer;
 use dkrt_sdk::{api, E_BUSY, E_CONTEXT, E_CONTRACT, E_FORMAT};
 use dkrt_svc_rt::dkrt_abi::core_api::{CoreApi, ModuleFn};
@@ -176,6 +179,27 @@ unsafe fn track_length_call(
     query_call(handle, out, || owner.track_length::<FirmwarePattern>(track))
 }
 
+/// `dk_sequencer_page(seq)`: the page of 16 steps the trig keys show (`Sequencer::page`), or a negative status. A handle `dk_sequencer_open` never gave out is `E_CONTRACT`.
+fn page_call(owner: &Sequencer, handle: *const u8) -> i32 {
+    if u8::try_from(handle as usize).map_or(true, |h| h == 0) {
+        return E_CONTRACT;
+    }
+    match owner.page::<FirmwareViewPage>() {
+        Ok(page) => i32::try_from(page).unwrap_or(i32::MAX),
+        Err(e) => e,
+    }
+}
+
+/// `dk_sequencer_position(seq, track, &step)`: see `Sequencer::position`.
+///
+/// # Safety
+/// `out` is null or a writable `u32`.
+unsafe fn position_call(owner: &Sequencer, handle: *const u8, track: u32, out: *mut u32) -> i32 {
+    query_call(handle, out, || {
+        owner.position::<FirmwarePattern, FirmwareSteps, FirmwareTransport>(track)
+    })
+}
+
 /// `dk_sequencer_on_pass(seq, fn, arg)`: the pass callback of the module the handle belongs to, taken as that module's own (`ModuleCallback::capture`). `E_FORMAT` for no function.
 fn on_pass_call<C: CoreApi>(
     owner: &mut Sequencer,
@@ -252,6 +276,20 @@ pub unsafe extern "C" fn dk_sequencer_track_length(seq: *mut u8, track: u32, out
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sequencer_page(seq: *mut u8) -> i32 {
+    crate::DK_SVC_OWNER
+        .with(|s| page_call(s, seq))
+        .unwrap_or(E_BUSY)
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_sequencer_position(seq: *mut u8, track: u32, out: *mut u32) -> i32 {
+    crate::DK_SVC_OWNER
+        .with(|s| position_call(s, seq, track, out))
+        .unwrap_or(E_BUSY)
+}
+
+#[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_sequencer_on_pass(
     seq: *mut u8,
     f: Option<ModuleFn>,
@@ -271,6 +309,11 @@ const _: api::DkSequencerShapeReleaseFn = dk_sequencer_shape_release;
 const _: api::DkSequencerTrackOwnerFn = dk_sequencer_track_owner;
 const _: api::DkSequencerOnPassFn = dk_sequencer_on_pass;
 const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
+const _: api::DkSequencerPageFn = dk_sequencer_page;
+const _: api::DkSequencerPositionFn = dk_sequencer_position;
+
+mod trigs;
+pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_trigs};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

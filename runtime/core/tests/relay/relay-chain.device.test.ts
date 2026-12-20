@@ -7,7 +7,8 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { stableFrameHash, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { closeToMain, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { stableFrameHash, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { relayCalls } from './relay-calls.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -24,34 +25,35 @@ const SITE = 'cf.menu.site.panel_show.entry';
 const USER = 'test/relay-chain-user';
 const FIRST = 'relay-chain-first';
 const STOP_FROM = 3;
-const DRAINED = { drained: true } as const;
-
-/** SETTINGS, PROJECT, MANAGE PROJECTS (the third item). */
+/** SETTINGS, PROJECT, MANAGE PROJECTS (the third item of each list; the lists do not wrap and keep their cursor, so `moveCursor` goes to the row from wherever it stands). */
 async function openManageProjects(rt: Rt): Promise<void> {
-  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
-  await rt.ui.tap('YES', { until: viewChange('PROJECT menu') });
-  for (let i = 0; i < 2; i++) await rt.ui.tap('UP', { until: DRAINED });
-  for (let i = 0; i < 2; i++) await rt.ui.tap('DOWN', { until: DRAINED });
-  await rt.ui.tap('YES', { until: viewChange('project item list') });
+  await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
+  await moveCursor(rt, 0);
+  await rt.ui.tap('YES', { until: { view: 'project_menu' } });
+  await moveCursor(rt, 2);
+  await rt.ui.tap('YES', { until: { view: 'project_list' } });
 }
 
-/** Leave the menus: NO five times (a NO on the main screen does nothing). */
-async function leaveMenus(rt: Rt): Promise<void> {
-  for (let i = 0; i < 5; i++) await rt.ui.tap('NO', { until: DRAINED });
-}
-
-/** In the open list: `rounds` times RIGHT (the command panel takes the focus) and LEFT (the list takes it back). Each key moves focus through `panel_show`. */
-async function moveFocus(rt: Rt, rounds: number): Promise<void> {
-  for (let i = 0; i < rounds; i++) {
-    await rt.ui.tap('RIGHT', { until: DRAINED });
-    await rt.ui.tap('LEFT', { until: DRAINED });
-  }
-}
+/** Leave the menus: NO until the top view is the idle screen (the help bubble). */
+const leaveMenus = (rt: Rt): Promise<void> => closeToMain(rt);
 
 cardRigs('site relay: a chain at a UI-task site', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE)), dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   /** The calls logged after `after`, once `enough` says the rows have run as often as the test needs (the log is the firmware's event). */
   const callsSince = (rt: TestRuntime, after: number, enough: (c: ReturnType<typeof relayCalls>) => boolean) =>
     pollEmulated(rt.session, async () => relayCalls('relay-', await h.usb(rt, (dk) => dk.readLog()), after), enough, { emulatedMs: 10_000, message: 'the rows of the relay did not run often enough' });
+
+  /** The calls of the first service logged so far: every call of the site is a `MOD_LOG` row of it, the firmware's own event of the key that moved the focus. */
+  const firstCalls = async (rt: TestRuntime) => relayCalls('relay-first', await h.usb(rt, (dk) => dk.readLog())).length;
+
+  /** In the open list: `rounds` times RIGHT (the command panel takes the focus) and LEFT (the list takes it back). Each key moves focus through `panel_show` and ends on the call it logs. */
+  async function moveFocus(rt: Rt & TestRuntime, rounds: number): Promise<void> {
+    for (let i = 0; i < rounds * 2; i++) {
+      const was = await firstCalls(rt);
+      await rt.ui.tap(i % 2 === 0 ? 'RIGHT' : 'LEFT', {
+        until: { state: () => firstCalls(rt), done: (n: number) => n > was, what: 'the site ran for the key (a relay-first row is logged)' },
+      });
+    }
+  }
 
   test('the rows run in callback order, the first ends the chain, a reload of the first keeps its place, and the firmware still acts on the key', async () => {
     const ids = ['digikit/debug', USER];
@@ -75,8 +77,11 @@ cardRigs('site relay: a chain at a UI-task site', { devices: devicesOf((d) => po
     // the screen still changes with the key while the chain ends (the stock panel_show runs through the tail)
     await openManageProjects(rt);
     const before = await stableFrameHash(rt);
-    await rt.ui.tap('RIGHT', { until: DRAINED });
+    const calls = await firstCalls(rt);
+    await rt.ui.tap('RIGHT', { until: { state: () => firstCalls(rt), done: (n: number) => n > calls, what: 'the site ran for RIGHT' } });
     expect(await stableFrameHash(rt), 'RIGHT opens the command panel').not.toBe(before);
+    // NO with the panel focused closes no view, so the list takes the focus back first
+    await rt.ui.tap('LEFT', { until: { state: () => firstCalls(rt), done: (n: number) => n > calls + 1, what: 'the site ran for LEFT' } });
     await leaveMenus(rt);
 
     // a reload of the first service: it comes back in front of the second (callback order), not behind it

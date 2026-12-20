@@ -89,13 +89,18 @@ static uint8_t is_open[DET_MENUS];
 static int value_a = 1, value_b = 3;
 static uint32_t use[DET_MENUS]; /* the strong count of each menu's view */
 
+/* the runtime's running source (tests/c/owner_runtime.c), as each kind of callback saw it: 0 action, 1 changed, 2 fill, 3 back */
+uint32_t rt_source(void);
+static uint32_t seen[4];
 static void det_fill(dk_ui_menu *m, void *arg)
 {
     det.fills++;
+    seen[2] = rt_source();
 }
 static int det_back(void *arg)
 {
     det.backs++;
+    seen[3] = rt_source();
     return 1;
 }
 static const dk_ui_menu_desc det_desc = {
@@ -103,10 +108,12 @@ static const dk_ui_menu_desc det_desc = {
 static void det_action(void *ctx, int32_t arg)
 {
     det.actions++;
+    seen[0] = rt_source();
 }
 static void det_changed(void *ctx, int32_t arg)
 {
     det.changes++;
+    seen[1] = rt_source();
 }
 
 static int index_of(void *menu)
@@ -390,10 +397,6 @@ void dk_fw_draw_fill_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, i
                           int32_t color)
 {
 }
-void dk_fw_draw_invert_rect(uint8_t *bitmap, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
-                            int32_t color)
-{
-}
 uint32_t dk_fw_input_key_down(uint32_t key)
 {
     return 0;
@@ -542,3 +545,9 @@ uint8_t *dk_fw_window_ui_states(void)
 const uint8_t fw_confirm_cb_vt = 0;
 const uint8_t fw_choice_cb_vt = 0;
 const uint8_t fw_name_cb_vt = 0;
+
+/* The running source inside the last callback of `kind` (0 action, 1 changed, 2 fill, 3 back). */
+uint32_t dt_seen(int kind)
+{
+    return seen[kind];
+}

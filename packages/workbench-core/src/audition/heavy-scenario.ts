@@ -86,6 +86,7 @@ async function hintDiscardCurrent<T>(enabled: boolean, run: () => Promise<T>): P
     if (enabled || !(error instanceof Error) || !error.message.startsWith('The device is asking')) throw error;
     throw new Error(
       `${error.message} To discard unsaved changes of the current project on a test device, pass --discard-current.`,
+      { cause: error },
     );
   }
 }

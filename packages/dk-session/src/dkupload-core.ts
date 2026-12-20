@@ -5,7 +5,8 @@
 // Two clients live here. `DkClient` wraps the wasm codec (the web page). `DkSession`, at the end of the file, is pure TypeScript:
 // the same framing and every command of the protocol (INFO, LIST, upload, DELETE, CLEAR, ABORT, MODULES, CAPACITY, READ, VERIFY, SELECT,
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
-import { be32, concat, hexOf } from './bytes.ts';
+import { be32, concat, hexOf, u32 } from './bytes.ts';
+import { DkError, deviceError, statusName } from './dk-error.ts';
 import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
@@ -14,7 +15,6 @@ import { decodeModulesPage, MODULES_FLAG, OLD_MODULES } from './modules-reply.ts
 import {
   CAP as GCAP,
   CMD as GCMD,
-  LOAD_STATUS,
   LOG_KIND,
   MAX_CHUNK,
   PROTO_VERSION,
@@ -22,7 +22,6 @@ import {
   PEEK_MAX,
   SEL_CEIL,
   SERVICE_CMD,
-  STATUS as GSTATUS,
 } from './gen_proto.ts';
 import { parseLoads, parseLoadsPage, type ModuleState } from './loads.ts';
 import type { LoadFailure } from './runtime-log.ts';
@@ -38,6 +37,7 @@ import {
   type ParameterKey,
   type ParameterObserverState,
 } from './parameter-observer.ts';
+import { errorText } from '@digi/error-text';
 
 export interface DkInfo {
   protocol: number;
@@ -161,21 +161,6 @@ export interface DspStats {
     overruns: number;
     rows: DspRow[];
   };
-}
-
-export class DkError extends Error {
-  kind: string;
-  /** The spec's status name (`E_FULL`) for a device error. */
-  status?: string;
-  freeBytes?: number;
-  /** The revision a module settings refusal carried. */
-  revision?: number;
-  constructor(j: { error: string; kind: string; status?: string; free_bytes?: number | null }) {
-    super(j.error);
-    this.kind = j.kind;
-    this.status = j.status;
-    this.freeBytes = j.free_bytes ?? undefined;
-  }
 }
 
 export const CMD = {
@@ -405,7 +390,7 @@ export class DkClient {
           if (raw[6] === seq && (raw[5]! & 0x3f) === cmd) throw e;
           continue;
         }
-        if (r && r.seq === seq && r.cmd === cmd) return r;
+        if (r?.seq === seq && r.cmd === cmd) return r;
       }
     }
     throw new DkError({ error: 'no reply from the device', kind: 'timeout' });
@@ -633,31 +618,6 @@ export function splitMessages(stream: Uint8Array): { messages: Uint8Array[]; res
     at = b + 1;
   }
 }
-
-const STATUS_NAMES = new Map<number, [string, string]>([
-  ...LOAD_STATUS.map(([c, n, t]) => [c, [n, t]] as [number, [string, string]]),
-  ...GSTATUS.map(([c, n, t]) => [c, [n, t]] as [number, [string, string]]),
-]);
-
-/** `E_NOFILE` for -59 (a protocol status wins over a load status with the same number: E_READ is both). */
-export function statusName(code: number): string {
-  return STATUS_NAMES.get(code)?.[0] ?? `status ${code}`;
-}
-
-/** A device status as an error: `what: E_NOFILE (that path is not in the store)`. */
-export function deviceError(what: string, status: number, body?: Uint8Array): DkError {
-  const [name, text] = STATUS_NAMES.get(status) ?? [`status ${status}`, ''];
-  let free: number | undefined;
-  if (name === 'E_FULL' && body && body.length >= 4) free = new DataView(body.buffer, body.byteOffset, 4).getUint32(0);
-  return new DkError({
-    error: `${what}: ${name}${text ? ` (${text})` : ''}`,
-    kind: 'device',
-    status: name,
-    free_bytes: free,
-  });
-}
-
-export const fmtVersion = (packed: number): string => `${packed >>> 16}.${(packed >>> 8) & 255}.${packed & 255}`;
 
 /**
  * The refusal counters of the card write guard (`core/card-guard`; INFO appends them after the card state): requests to the firmware's eMMC block write
@@ -934,7 +894,6 @@ const STORE_COMMANDS = new Set<number>([
 ]);
 export const BUSY_RETRIES = 100;
 
-export const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);
 const u16 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 2).getUint16(0);
 const text = new TextEncoder();
 const cstr = (b: Uint8Array, at: number): [string, number] => {
@@ -1237,7 +1196,7 @@ export class DkSession {
       if (!(failure instanceof DkError && failure.kind === 'cancelled'))
         this.onLink?.(
           false,
-          failure instanceof Error ? failure.message : String(failure),
+          errorText(failure),
           cmd === GCMD.INFO && failure instanceof DkError && failure.kind === 'timeout',
           OPTIONAL_COMMANDS.has(cmd),
         );
@@ -1287,7 +1246,7 @@ export class DkSession {
           }
           if (!raw) break;
           const r = parseReply(raw);
-          if (r && r.seq === seq && r.cmd === cmd) {
+          if (r?.seq === seq && r.cmd === cmd) {
             if (!retryBusy || statusName(r.status) !== 'E_BUSY' || busy >= BUSY_RETRIES) return r;
             // the device's store is in use: the request did nothing; ask again shortly (not a timeout: it does not use up a retry)
             busy++;
@@ -1891,7 +1850,7 @@ export class DkSession {
         if (row >= st.rows) break;
         const kind = row < modules ? 'module' : row < modules + 3 ? 'phase' : 'poll';
         const index = kind === 'module' ? row : kind === 'phase' ? row - modules : row - modules - 3;
-        spans.push({ row, kind: kind as 'module' | 'phase' | 'poll', index, ...r });
+        spans.push({ row, kind: kind, index, ...r });
       }
     }
     return {
@@ -2030,7 +1989,7 @@ export class DkSession {
       }
     }
     const rank = (x: CardLogFile) => (x.kind === 'rolling' ? 0 : 1);
-    return out.sort((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
+    return out.toSorted((x, y) => x.bootSeq - y.bootSeq || rank(x) - rank(y));
   }
   /** Every event of the log. */
   async readLog(quick: Quick = false): Promise<DkLogEvent[]> {
@@ -2147,7 +2106,7 @@ export class DkSession {
         const raw = await abortable(this.t.recv(Math.max(1, left), stop), stop);
         if (!raw) break;
         const r = parseRpcReply(raw);
-        if (r && r[0] === type) return r[1].slice();
+        if (r?.[0] === type) return r[1].slice();
       } while ((left = deadline - Date.now()) > 0);
       throw lost();
     };
@@ -2343,7 +2302,7 @@ export class DkSession {
         if (e instanceof DkError && e.kind === 'cancelled') throw e;
         silent = true;
         if (e instanceof DkError && e.kind === 'device' && e.status === 'E_PROTO') throw e;
-        last = e instanceof Error ? e.message : String(e);
+        last = errorText(e);
         if (e instanceof DkError && e.kind === 'refused') throw e;
       }
       await clock.pause(pollMs);

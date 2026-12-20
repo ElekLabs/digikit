@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
-import { repoRoot } from '../index.ts';
+import { repoRoot } from '../firmware-inputs.ts';
 
 /** The parts of a `module.toml` that the dev loop and the DSP mode read. */
 export interface ModuleManifest {
@@ -38,7 +38,7 @@ function manifestOf(file: string): ModuleManifest | undefined {
     object?: { place?: string }[];
   };
   const m = doc.module ?? {};
-  const id = String(m.id ?? '');
+  const id = typeof m.id === 'string' ? m.id : '';
   if (!id) return undefined;
   return {
     id,

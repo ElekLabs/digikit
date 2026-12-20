@@ -121,6 +121,15 @@ fn param(index: u32, slot: u32, min: i32, max: i32, def: u32, name: &str) -> (u3
     (KIND_PARAM, b)
 }
 
+/// A parameter record of the kind with the role: as `param`, with the range of knob units 0 to 127 and `role` (a `DK_ROW_*` value) after the texts.
+fn param_with_role(index: u32, slot: u32, role: u32) -> (u32, Vec<u8>) {
+    let (_, v1) = param(index, slot, 0, 127 * 256, 0, "SAMPLE");
+    let mut b = std::vec![0u8; LEN_PARAM_V2 as usize - 8];
+    b[..v1.len()].copy_from_slice(&v1);
+    put(&mut b, 72, role);
+    (KIND_PARAM_V2, b)
+}
+
 /// An action record: the parameter (index in the file) whose click runs the callback at image offset `off`.
 fn action(pi: u32, off: u32) -> (u32, Vec<u8>) {
     let mut b = std::vec![0u8; LEN_ACTION as usize - 8];
@@ -175,7 +184,7 @@ fn run_check(core: &FakeCore, step: u32, reg: &[u8]) -> i32 {
 
 /// The consumer of module record `OWNER - 1` over section `reg`, loaded at `BASE`.
 fn consumer(reg: &[u8]) -> Consumer<'_> {
-    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE) }
+    unsafe { Consumer::of_section(ConsumerId::new(OWNER), reg.as_ptr(), BASE, 0) }
 }
 
 /// `Provider::attach` of the owner over section `reg`: 0 or the refusal.
@@ -297,6 +306,33 @@ fn a_table_with_more_rows_than_the_state_has_or_no_table_refuses_the_records_tha
     inf[w::P_DYN_N] = limits::PARAM_ROWS as u32 + 1;
     core.set_rows_info(inf);
     assert_eq!(run_check(&core, check_step::COUNTS, &reg), E_NO_REGISTRY);
+}
+
+/// A sample-slot row loaded from a file keeps its slot feel (finding 201 section 1, class X3 with a word scale of 256: a step of one slot per 4 counts after the dead zone of two events): the role is in the record, not guessed from the
+/// stock row the record copies (a slot copies the encoder row). A record of the first kind has no role and takes the one its template names.
+#[test]
+fn a_slot_row_loaded_from_a_file_turns_like_a_sample_slot() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let turn_of = |rec: (u32, Vec<u8>)| {
+        let core = core();
+        let mut owner = Box::new(Machines::new());
+        assert_eq!(attach(&mut owner, &core, &section(&[rec])), OK);
+        let mut value = 0;
+        (0..8)
+            .map(|_| {
+                let next = unsafe { owner.row_turn(&core, P_DYN0, 4, false, value, 0) }.unwrap();
+                let step = next - value;
+                value = next;
+                step
+            })
+            .collect::<Vec<i32>>()
+    };
+    assert_eq!(
+        turn_of(param_with_role(0, SLOT_BASE, 6)),
+        [0, 0, 256, 0, 0, 0, 0, 256]
+    );
+    let (_, old) = param(0, SLOT_BASE, 0, 127 * 256, 0, "OLD");
+    assert_ne!(turn_of((KIND_PARAM, old)), [0, 0, 256, 0, 0, 0, 0, 256]);
 }
 
 #[test]
@@ -616,6 +652,30 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
         ([0, 0, 0], [0, 0, 0]),
         "the vacant row of the block"
     );
+}
+
+/// A module refused on its second parameter: the first row is written when the refusal comes (`fill_rows` has no undo of its own), and the loader's `remove` after a refused attach
+/// (`attach_inner`: `remove_with`, which calls `detach` on every row) is what gives it back. Row 0 holds a good parameter, row 1 names a role with no feel data on the device.
+#[test]
+fn a_module_refused_on_its_second_parameter_leaves_no_rows_owned_after_the_detach_the_loader_makes()
+{
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = Box::new(Machines::new());
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param_with_role(1, SLOT_BASE + 1, 99),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), E_FORMAT);
+    assert_eq!(
+        owner.reg().params.consumers::<_, 2>(&core),
+        [OWNER, 0],
+        "the refusal itself leaves the earlier row owned: the loader's detach is what frees it"
+    );
+    Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
+    core.tables().vacate(PackageId(OWNER - 1), false);
+    assert_eq!(owner.reg().params.consumers::<_, 2>(&core), [0, 0]);
+    assert_eq!(row_words(&core, P_DYN0), [0, 0, 0]);
 }
 
 #[test]

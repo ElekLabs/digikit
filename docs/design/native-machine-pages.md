@@ -103,7 +103,7 @@ V2 page zero may opt into `DK_PAGE_STOCK_OVERLAY`. The hook lets stock drawing
 finish before calling the bounded overlay renderer; only callback fill rectangles
 are composited. Default V2 and V1 behavior is unchanged. Unknown flags and
 page-one overlays are rejected. The frame ABI stays unchanged. The separate
-`<dk/page/widgets.h>` helpers remain available for modules drawing their own pages;
+`<dk/ui/ui.h>` helpers remain available for modules drawing their own pages;
 Shot declares page zero with `DK_PAGE_STOCK_OVERLAY`: the firmware labels, the
 E/H encoders (START, END) and the LEV fader stay, and the module draws its own
 TUNE, PLAY and SMP glyphs over the A, B and D glyph areas. Page one uses

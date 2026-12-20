@@ -34,6 +34,7 @@ export function conformanceSuite(device: Device): void {
   const modules = runtimeModules.filter((module) => supportsDevice(module, device));
   if (modules.length === 0) {
     // a module without a port for this device (e.g. a DT2-only machine): nothing to load, but the file must hold a test
+    // oxlint-disable-next-line vitest/no-disabled-tests -- a placeholder, not a skipped check: nothing in this run targets the device
     test.skip(`${device}: no module of this run has a ${device} port`, () => {});
     return;
   }

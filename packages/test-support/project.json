@@ -9,7 +9,8 @@
         "hostTests",
         "{workspaceRoot}/vitest.host/test-support.json",
         "^hostTests",
-        "{workspaceRoot}/config/emulator.json"
+        "{workspaceRoot}/config/emulator.json",
+        "{workspaceRoot}/sdk/stories/golden/*/level-max.png"
       ],
       "outputs": [],
       "options": {

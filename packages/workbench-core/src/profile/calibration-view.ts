@@ -11,6 +11,7 @@ import {
 import { parseStepFile, type StepLibrary } from '../calibration/steps.ts';
 import type { Capture } from '../calibration/runner.ts';
 import type { DispatchRow } from '../calibration/effects.ts';
+import { errorText } from '@digi/error-text';
 
 /** A `dk.profile/1` document as the section reads it (the calibration fields only). */
 export interface CalProfileDoc {
@@ -57,7 +58,7 @@ export function loadCalibrationFiles(t: CalFileTexts): CalFiles {
   }
   const found: CalCaseFile[] = Object.entries(t.cases).map(([path, text]) => parseCalCase(text, path));
   const profiles = Object.entries(t.profiles)
-    .sort(([a], [b]) => (baseName(a) < baseName(b) ? -1 : 1))
+    .toSorted(([a], [b]) => (baseName(a) < baseName(b) ? -1 : 1))
     .map(([path, text]) => addModuleCases(parseCalProfile(text, path), found));
   return { profiles, steps };
 }
@@ -158,7 +159,7 @@ export function tableRows(
       }
       return row;
     })
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    .toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /** The rows in runs of one case, for the headings of the table. */
@@ -270,14 +271,14 @@ export function readCaptureSet(files: readonly { name: string; text: string }[])
     try {
       v = JSON.parse(f.text);
     } catch (e) {
-      throw new Error(`${f.name}: not JSON (${e instanceof Error ? e.message : String(e)})`);
+      throw new Error(`${f.name}: not JSON (${errorText(e)})`, { cause: e });
     }
     const o = v as { schema?: string; profile?: string; captures?: unknown };
     if (o?.schema === CAPTURES_SCHEMA) {
       if (!Array.isArray(o.captures)) throw new Error(`${f.name}: ${CAPTURES_SCHEMA} without captures`);
       if (typeof o.profile === 'string') profile = o.profile;
       docs.push(...(o.captures as CalProfileDoc[]));
-    } else if (o?.schema === 'dk.profile/1') docs.push(o as CalProfileDoc);
+    } else if (o?.schema === 'dk.profile/1') docs.push(o);
     else throw new Error(`${f.name}: neither ${CAPTURES_SCHEMA} nor dk.profile/1`);
   }
   for (const d of docs) checkCapture(d, files.length === 1 ? files[0]!.name : files.map((f) => f.name).join(', '));
@@ -414,7 +415,7 @@ const runnable = (profile: CalProfile, skipping?: readonly string[]) =>
 
 /** Whether a case needs a restart: its modules differ from those of the case before it. */
 const modulesChange = (before: readonly string[], modules: readonly string[]): boolean =>
-  [...modules].sort().join('\n') !== [...before].sort().join('\n');
+  [...modules].toSorted().join('\n') !== [...before].toSorted().join('\n');
 
 /**
  * The captures of a run: every case that is not skipped (module-free cases like `stock` and the `rest` cases included) times the repeats.

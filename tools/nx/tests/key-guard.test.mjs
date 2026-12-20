@@ -45,16 +45,21 @@ describe('read audit comparison', () => {
     });
   });
 
-  it('counts driver code and a proxy only when the key holds the proxy, and lists everything else', () => {
+  it('counts a foundation and a proxy only when the key holds the proxy, and lists everything else', () => {
     const audit = {
       reads: ['dist/bytes/images.sha256', 'dist/session-cache/a/b.json', 'runtime/core/memory.toml'],
       modules: ['packages/dk-session/src/bytes.ts', 'packages/dk-session/src/gen_bulk.ts'],
     };
-    const held = { files: [], depOutputs: [], patterns: ['dist/bytes/images-x.sha256'] };
+    const held = {
+      files: [],
+      depOutputs: [],
+      patterns: ['dist/bytes/images-x.sha256'],
+      foundations: new Set(['{workspaceRoot}/packages/dk-session/src/bytes.ts']),
+    };
     expect(uncovered(audit, held)).toMatchObject({
       reads: ['runtime/core/memory.toml'],
       modules: ['packages/dk-session/src/gen_bulk.ts'],
-      excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, driver: { modules: 1 } },
+      excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, foundation: { modules: 1 } },
     });
     expect(uncovered(audit, { files: [], depOutputs: [] }).reads).toContain('dist/bytes/images.sha256');
   });
@@ -121,11 +126,11 @@ describe('per-device proxies', () => {
     const [bare] = CELLS.filter((cell) => !cell.samples);
     const reads = [`${SAMPLES_DIR}/`, `${SAMPLES_DIR}/1-sine220.wav`];
     expect(uncovered({ reads, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
-    expect(uncovered({ reads, modules: [] }, deviceRun(bare.dev)).reads).toEqual([...reads].sort());
+    expect(uncovered({ reads, modules: [] }, deviceRun(bare.dev)).reads).toEqual([...reads].toSorted());
     const own = ['out/regression/sendfx/1-2/report.json', 'out/runs/imported-page-aB3dEf/index.mjs'];
     expect(uncovered({ reads: own, modules: [] }, deviceRun(card.dev)).reads).toEqual([]);
     const generated = ['out/native/x-audio/gen/PROVENANCE.txt', 'out/runs/old-run/log.txt'];
-    expect(uncovered({ reads: generated, modules: [] }, deviceRun(card.dev)).reads).toEqual([...generated].sort());
+    expect(uncovered({ reads: generated, modules: [] }, deviceRun(card.dev)).reads).toEqual([...generated].toSorted());
   });
 
   it('covers the guest key by the test key of the same device only', () => {

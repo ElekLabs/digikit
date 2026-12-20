@@ -442,6 +442,26 @@ impl Snapshot {
         out
     }
 
+    /// The memory words in which two snapshots differ, one line each (`address: this / other`, a missing word as `-`): at most 16 lines.
+    pub fn mem_diff(&self, other: &Snapshot) -> String {
+        let keys: std::collections::BTreeSet<u32> =
+            self.mem.keys().chain(other.mem.keys()).copied().collect();
+        let word = |m: &BTreeMap<u32, u32>, k: u32| {
+            m.get(&k).map_or("-".to_string(), |v| format!("{v:#010x}"))
+        };
+        keys.into_iter()
+            .filter(|k| self.mem.get(k) != other.mem.get(k))
+            .take(16)
+            .map(|k| {
+                format!(
+                    "  {k:#010x}: {} / {}\n",
+                    word(&self.mem, k),
+                    word(&other.mem, k)
+                )
+            })
+            .collect()
+    }
+
     /// The areas in which two snapshots differ: memory, DSP state, settings, the service's state, and what survives an unload on purpose.
     pub fn differing_areas(&self, other: &Snapshot) -> Vec<&'static str> {
         let mut v = Vec::new();
@@ -907,6 +927,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 owner,
                 reg: buf.as_ptr(),
                 base: BASE,
+                size: 0x4000,
             };
             self.at.set("apply");
             self.applied.set(0);
@@ -1954,7 +1975,14 @@ fn leaves_no_residue<S: Subject>(f: &Fixture) {
     );
 
     let l = Lifecycle::<S>::new(f);
-    assert!(l.snapshot() == start, "{}: a fresh start differs", f.name);
+    let fresh = l.snapshot();
+    assert!(
+        fresh == start,
+        "{}: a fresh start differs in {:?}\n{}",
+        f.name,
+        fresh.differing_areas(&start),
+        fresh.mem_diff(&start)
+    );
     assert_eq!(l.load(0, &f.a2), OK, "{}: module a2 is refused", f.name);
     if let Some(live) = f.live {
         live(&l.core);
