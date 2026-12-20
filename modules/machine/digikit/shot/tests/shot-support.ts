@@ -327,8 +327,9 @@ export async function setSmp(
           await events.untilInputTaken(4, took);
           taken++;
         }
-        // the parameter buffer is rewritten on the next render: read until the word moves (a swallowed detent leaves it, the next pass turns again)
-        for (let poll = 0; poll < 50 && (await readWord()) === word; poll++) await waitClock(runtime.clock, 20);
+        // the parameter buffer is rewritten on the next render: read until the word moves, for no longer than before (60 ms: the sample under the held note
+        // ends, and a swallowed detent leaves the word, so the next pass turns again)
+        for (let poll = 0; poll < 3 && (await readWord()) === word; poll++) await waitClock(runtime.clock, 20);
       } else {
         // the stock filter may swallow a detent: turn until the word moves, on the readback and not on a wait
         try {
