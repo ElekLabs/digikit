@@ -11,6 +11,7 @@ mod firmware;
 #[rustfmt::skip]
 mod gen_limits;
 mod hooks;
+mod identity;
 mod inferred_needs;
 mod keys;
 mod labels;
@@ -35,7 +36,8 @@ pub use firmware::*;
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
 pub use hooks::*;
-pub use inferred_needs::{arena_block, needs_of, Needs};
+pub use identity::{category_of, type_of, Identity, AUTHOR_BYTES, IDENTITY_BYTES};
+pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, Needs};
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
 pub use name_hash::{name_hash, name_hash_bytes};

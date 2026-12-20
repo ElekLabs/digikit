@@ -6,7 +6,7 @@
 //! (no padding, so ColdFire gcc and a host agree) and again by the generated size and offset assertions of both languages.
 
 use crate::error::*;
-use crate::sdkgen::{AbiInputs, Sig, Ty, c_args, c_decl, is_ident, parse_fn, rust_fn};
+use crate::sdkgen::{AbiInputs, IdentityRow, Sig, Ty, c_args, c_decl, is_ident, parse_fn, rust_fn};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -398,6 +398,13 @@ fn host_rs(abi: &Abi, ids: &[HostDirToml]) -> String {
     s.push_str("];\n");
     s
 }
+/// The module types and categories of `[limits.format]` as the C constants of the scan entry (the runtime fills `kind` and `category` from the header's own numbers, `dkheader`): (prefix, doc lead, (name, value, doc)).
+fn scan_enums(inputs: &AbiInputs) -> [(&'static str, &'static str, &Vec<IdentityRow>); 2] {
+    [
+        ("SCAN_KIND_", "DkrtScan.kind", &inputs.module_types),
+        ("SCAN_CAT_", "DkrtScan.category", &inputs.module_categories),
+    ]
+}
 /// A const as Rust text: a magic number in hex, the rest in decimal.
 fn const_value(c: &ConstToml) -> String {
     if c.name.ends_with("_MAGIC") {
@@ -538,6 +545,11 @@ fn c_header(abi: &Abi, lays: &[Layout], fns: &[(&FnToml, Sig)], inputs: &AbiInpu
             c.value.to_string()
         };
         let _ = writeln!(s, "#define DKRT_{} {v}", c.name);
+    }
+    for (p, doc, list) in scan_enums(inputs) {
+        for (n, v, d) in list {
+            let _ = writeln!(s, "/* {}: {} */\n#define DKRT_{p}{n} {v}", doc, c_text(d));
+        }
     }
     let _ = writeln!(
         s,

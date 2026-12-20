@@ -28,6 +28,7 @@ export const COLLECT_BYTES = 1650;
 export const RECORD_BYTES = 212;
 export const RECORD_UI_BYTES = 2074;
 export const RECORD_ALIGN = 2;
+export const MODULE_AUTHOR_BYTES = 16;
 export const TABLE_MAGIC = 1145787458;
 export const TABLE_VERSION = 4;
 export const PROVIDER_MAX = 12;

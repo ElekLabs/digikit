@@ -738,3 +738,102 @@ fn a_service_file_takes_no_record() {
     put(&mut f, H_ROLE as usize, 1);
     assert_eq!(of(&f).unwrap().arena, 32 + ARENA_HDR);
 }
+
+#[test]
+fn a_listing_carries_the_declared_identity_and_the_version_of_the_header() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::MACHINE, category::MACHINES, "tom").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    let mut f = dkm(4, 0, &keys[..size], &[]);
+    put(&mut f, H_VERSION as usize, 0x0001_0203);
+    let l = listing_of(&mut &f[..]).unwrap();
+    assert_eq!((l.identity, l.version), (id, 0x0001_0203));
+    assert_eq!(l.needs, of(&f).unwrap());
+}
+
+#[test]
+fn a_listing_of_a_file_without_the_entry_infers_the_identity_from_the_claims() {
+    let t = {
+        let mut t = [0u8; 256];
+        let size = write_keys((1, 2, 1), 0, &[0x11], &[], &mut t).unwrap();
+        t[..size].to_vec()
+    };
+    let l = listing_of(&mut &dkm(4, 0, &t, &[])[..]).unwrap();
+    assert_eq!(
+        (
+            l.identity.kind(),
+            l.identity.category(),
+            l.identity.author()
+        ),
+        (module_type::MACHINE, category::MACHINES, "")
+    );
+}
+
+#[test]
+fn an_identity_entry_with_a_bad_item_makes_the_file_unreadable() {
+    let mut keys = [0u8; 256];
+    let id = Identity::new(module_type::TOOL, category::TOOLS, "x").unwrap();
+    let size = write_table(
+        &Table {
+            identity: Some(id),
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    keys[table::HEAD + table::ENTRY_HEAD] = 0;
+    assert_eq!(
+        listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..]).err(),
+        Some(Error::Register)
+    );
+}
+
+fn listing_with(needs: &[Need], platform_needs: &[Need]) -> Result<Listing, Error> {
+    let mut keys = [0u8; 1024];
+    let size = write_table(
+        &Table {
+            needs,
+            platform_needs,
+            ..Table::default()
+        },
+        &mut keys,
+    )
+    .unwrap();
+    listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..])
+}
+
+#[test]
+fn a_listing_keeps_the_hard_needs_and_drops_the_soft_ones() {
+    let need = |service, hard| Need {
+        service,
+        min_version: 0x0001_0000,
+        hard,
+    };
+    let l = listing_with(
+        &[need(1, true), need(2, false), need(3, true)],
+        &[need(9, true), need(8, false)],
+    )
+    .unwrap();
+    assert_eq!(l.hard_needs.services(), [need(1, true), need(3, true)]);
+    assert_eq!(l.hard_needs.platform(), [need(9, true)]);
+}
+
+#[test]
+fn more_hard_needs_than_a_package_may_have_make_the_file_unreadable() {
+    let n = |i| Need {
+        service: i,
+        min_version: 0,
+        hard: true,
+    };
+    let most: Vec<Need> = (0..PROVIDER_MAX).map(n).collect();
+    assert!(listing_with(&most, &[]).is_ok());
+    let over: Vec<Need> = (0..=PROVIDER_MAX).map(n).collect();
+    assert_eq!(listing_with(&over, &[]).err(), Some(Error::Register));
+}
