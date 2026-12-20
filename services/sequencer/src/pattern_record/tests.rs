@@ -131,3 +131,27 @@ mod pattern_in_use {
         assert_eq!(pattern_in_use(0, 0, PREVIOUS), Err(E_BUSY));
     }
 }
+
+#[test]
+fn the_trigs_and_the_muted_trigs_come_from_the_flag_words_of_the_track() {
+    Fake::clear();
+    let record = PATTERN + 2 * 0x499;
+    let word = |step: usize, flags: u16| Fake::put(record + 2 * step, &flags.to_be_bytes());
+    // every word starts empty: the fake's unset bytes read as 0xee, which would be a trig
+    for step in 0..128 {
+        word(step, 0);
+    }
+    word(0, 0x0381); // a trig from the panel: sounds
+    word(5, 0x7801); // a muted trig: the trig bit, the four override bits, none of the four own bits
+    word(6, 0x7981); // an override on and an own bit on: not muted
+    word(127, 0x0001); // a bare trig
+    word(7, 0x7800); // overrides without a trig: no trig, not muted
+    let t = LAYOUT.trigs::<Fake>(PATTERN, 2);
+    let set = |steps: &[u32]| {
+        steps
+            .iter()
+            .fold(crate::StepSet::default(), |all, &s| all.with(s))
+    };
+    assert_eq!(t.trigs(), set(&[0, 5, 6, 127]));
+    assert_eq!(t.muted(), set(&[5]));
+}

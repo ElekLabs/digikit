@@ -29,6 +29,8 @@ typedef struct dk_page_state dk_page_state;
 typedef struct dk_canvas dk_canvas;
 typedef struct dk_glyph dk_glyph;
 typedef struct dk_input_event dk_input_event;
+typedef struct dk_trig_state dk_trig_state;
+typedef struct dk_trig_edit dk_trig_edit;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
 typedef void dk_files_event_fn(uint32_t client, uint32_t request, int32_t state, void *arg);
