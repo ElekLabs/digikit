@@ -42,5 +42,9 @@ extern "C" {
 
 #[test]
 fn the_header_drives_the_glue() {
-    assert_eq!(unsafe { focus_c_run() }, 0, "the number of the C check that failed");
+    assert_eq!(
+        unsafe { focus_c_run() },
+        0,
+        "the number of the C check that failed"
+    );
 }

@@ -33,7 +33,7 @@ impl FocusState {
     /// # Safety
     /// `at` is null (refused) or valid for writes of a `FocusState`.
     pub(crate) unsafe fn init<H: Host>(host: &H, at: *mut FocusState, view: *mut u8) {
-        if at.is_null() || at as usize % align_of::<FocusState>() != 0 {
+        if at.is_null() || !(at as usize).is_multiple_of(align_of::<FocusState>()) {
             host.refused("dk_focus bad ptr", at as usize as u32);
             return;
         }
@@ -50,7 +50,7 @@ impl FocusState {
     /// # Safety
     /// `at` is null (refused) or points to memory the module owns for the call.
     pub(crate) unsafe fn open<'a, H: Host>(host: &H, at: *mut FocusState) -> Option<&'a mut Focus> {
-        if at.is_null() || at as usize % align_of::<FocusState>() != 0 {
+        if at.is_null() || !(at as usize).is_multiple_of(align_of::<FocusState>()) {
             host.refused("dk_focus bad ptr", at as usize as u32);
             return None;
         }

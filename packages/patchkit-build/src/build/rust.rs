@@ -223,7 +223,7 @@ fn toolchain_info(env: &Env) -> BTreeMap<String, String> {
         ("libgccjit_gcc".into(), pins.gcc_jit_rev.clone()),
         (
             "rustflags".into(),
-            format!("-Cllvm-args=-mcpu=54418 -Cllvm-args=-fno-jump-tables -Cpanic=abort {RUSTFLAGS_EXTRA}"),
+            format!("-Cllvm-args=-mcpu=54418 -Cpanic=abort {RUSTFLAGS_EXTRA}"),
         ),
         ("target".into(), tc::RUST_TARGET_NAME.into()),
     ])

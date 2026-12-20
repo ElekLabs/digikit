@@ -169,7 +169,7 @@ impl Env {
         let path = std::env::var("PATH").unwrap_or_default();
         let new_path = format!("{}:{path}", self.m68k_prefix().join("bin").display());
         let flags = format!(
-            "-Zcodegen-backend={} -Cllvm-args=-mcpu=54418 -Cllvm-args=-fno-jump-tables -Cpanic=abort {extra_rustflags}",
+            "-Zcodegen-backend={} -Cllvm-args=-mcpu=54418 -Cpanic=abort {extra_rustflags}",
             self.codegen_backend().display()
         );
         let set = |env: &mut Vec<(String, String)>, k: &str, v: String| {

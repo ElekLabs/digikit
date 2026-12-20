@@ -117,7 +117,7 @@ fn key(key: u32, down: bool) -> CEvent {
     CEvent {
         kind: INPUT_KEY,
         control: key,
-        flags: if down { INPUT_FLAG_DOWN as u32 } else { 0 },
+        flags: if down { INPUT_FLAG_DOWN } else { 0 },
         delta: 0,
         coarse: 0,
     }

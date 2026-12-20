@@ -112,12 +112,18 @@ impl CellPage {
         let count = cells.count();
         let pages = Self::pages(count);
         self.fit(count);
-        match event.control() {
-            Control::Data(encoder) => self.turn(now, usize::from(encoder), event, cells),
-            Control::Left if pages > 1 => self.step(event, self.page.checked_sub(1), pages),
-            Control::Right if pages > 1 => self.step(event, Some(self.page + 1), pages),
-            Control::Page(key) => self.page_key(key, event),
-            _ => CellAction::Unhandled,
+        // if-let chains, not a `match`: a match on a control becomes a PC-relative jump table, which is not ColdFire code
+        let control = event.control();
+        if let Control::Data(encoder) = control {
+            self.turn(now, usize::from(encoder), event, cells)
+        } else if let (Control::Left, true) = (control, pages > 1) {
+            self.step(event, self.page.checked_sub(1), pages)
+        } else if let (Control::Right, true) = (control, pages > 1) {
+            self.step(event, Some(self.page + 1), pages)
+        } else if let Control::Page(key) = control {
+            self.page_key(key, event)
+        } else {
+            CellAction::Unhandled
         }
     }
 

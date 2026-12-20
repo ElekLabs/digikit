@@ -120,38 +120,44 @@ impl ListCursor {
 
     /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
     pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
-        match event.control() {
-            Control::Up | Control::Down if event.down() => {
-                let rows = if event.func() { self.visible } else { 1 };
-                self.step(event.control() == Control::Down, rows)
-            }
-            Control::Left | Control::Right if event.down() => {
-                let amount = if event.func() { self.sens / 2 } else { 1 };
-                ListAction::Adjusted(if event.control() == Control::Left {
-                    -amount
-                } else {
-                    amount
-                })
-            }
-            // the press of a key that acts on its release is taken too (the contract of `Chord`)
-            Control::Yes | Control::LevelPush if event.down() && self.count > 0 => {
-                ListAction::Consumed
-            }
-            Control::Yes | Control::LevelPush if event.tap() && self.count > 0 => {
-                ListAction::Picked(self.selected)
-            }
-            Control::No if event.tap() => ListAction::Back,
-            // the repeats and the release of a key taken on its press are consumed with it
-            Control::Up | Control::Down | Control::Left | Control::Right | Control::No => {
-                ListAction::Consumed
-            }
-            Control::Yes | Control::LevelPush if self.count > 0 => ListAction::Consumed,
-            Control::EncoderClick(_) => ListAction::Consumed,
-            Control::Level => {
-                // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
-                self.turn(now, event.delta(), event.pushed())
-            }
-            _ => ListAction::Unhandled,
+        // if-chains, not a `match`: a match on a control becomes a PC-relative jump table, which is not ColdFire code
+        let control = event.control();
+        if matches!(control, Control::Up | Control::Down) && event.down() {
+            let rows = if event.func() { self.visible } else { 1 };
+            self.step(control == Control::Down, rows)
+        } else if matches!(control, Control::Left | Control::Right) && event.down() {
+            let amount = if event.func() { self.sens / 2 } else { 1 };
+            ListAction::Adjusted(if control == Control::Left {
+                -amount
+            } else {
+                amount
+            })
+        // the press of a key that acts on its release is taken too (the contract of `Chord`)
+        } else if matches!(control, Control::Yes | Control::LevelPush)
+            && event.down()
+            && self.count > 0
+        {
+            ListAction::Consumed
+        } else if matches!(control, Control::Yes | Control::LevelPush)
+            && event.tap()
+            && self.count > 0
+        {
+            ListAction::Picked(self.selected)
+        } else if control == Control::No && event.tap() {
+            ListAction::Back
+        // the repeats and the release of a key taken on its press are consumed with it
+        } else if matches!(
+            control,
+            Control::Up | Control::Down | Control::Left | Control::Right | Control::No
+        ) || matches!(control, Control::Yes | Control::LevelPush) && self.count > 0
+            || matches!(control, Control::EncoderClick(_))
+        {
+            ListAction::Consumed
+        } else if control == Control::Level {
+            // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
+            self.turn(now, event.delta(), event.pushed())
+        } else {
+            ListAction::Unhandled
         }
     }
 }

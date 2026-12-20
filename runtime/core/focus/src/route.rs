@@ -62,14 +62,21 @@ impl CRoute {
 
     /// What a cells component reported for `component`. `BadRange` and `Unhandled` are not here: the first is a refusal, the second is `unhandled()`.
     pub(crate) fn cells(component: usize, action: CellAction) -> Option<CRoute> {
-        let (action, arg0, arg1) = match action {
-            CellAction::Changed { cell, value } => (CELLS_CHANGED, cell as i32, value),
-            CellAction::PageChanged => (CELLS_PAGE_CHANGED, 0, 0),
-            CellAction::PageKey(PeekAction::NextPage) => (CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0),
-            CellAction::PageKey(PeekAction::PeekStart) => (CELLS_PAGE_KEY, KEY_PEEK_START, 0),
-            CellAction::PageKey(PeekAction::PeekEnd) => (CELLS_PAGE_KEY, KEY_PEEK_END, 0),
-            CellAction::PageKey(PeekAction::None) | CellAction::Consumed => (CELLS_CONSUMED, 0, 0),
-            CellAction::BadRange { .. } | CellAction::Unhandled => return None,
+        // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
+        let (action, arg0, arg1) = if let CellAction::Changed { cell, value } = action {
+            (CELLS_CHANGED, cell as i32, value)
+        } else if let CellAction::PageChanged = action {
+            (CELLS_PAGE_CHANGED, 0, 0)
+        } else if let CellAction::PageKey(PeekAction::NextPage) = action {
+            (CELLS_PAGE_KEY, KEY_NEXT_PAGE, 0)
+        } else if let CellAction::PageKey(PeekAction::PeekStart) = action {
+            (CELLS_PAGE_KEY, KEY_PEEK_START, 0)
+        } else if let CellAction::PageKey(PeekAction::PeekEnd) = action {
+            (CELLS_PAGE_KEY, KEY_PEEK_END, 0)
+        } else if let CellAction::PageKey(PeekAction::None) | CellAction::Consumed = action {
+            (CELLS_CONSUMED, 0, 0)
+        } else {
+            return None;
         };
         Some(CRoute {
             handled: 1,

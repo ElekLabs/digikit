@@ -39,11 +39,15 @@ pub(crate) enum BadCell {
 impl BadCell {
     /// The refusal text and its detail.
     pub(crate) fn refusal(self) -> (&'static str, u32) {
-        match self {
-            BadCell::Callbacks => ("dk_cells callback", 0),
-            BadCell::Kind(i) => ("dk_cell is_choice", i as u32),
-            BadCell::Labels(i) => ("dk_cell labels", i as u32),
-            BadCell::Feel(i) => ("dk_cell feel", i as u32),
+        // if-let chains, not a `match`: see `CRoute::cells`
+        if let BadCell::Kind(i) = self {
+            ("dk_cell is_choice", i as u32)
+        } else if let BadCell::Labels(i) = self {
+            ("dk_cell labels", i as u32)
+        } else if let BadCell::Feel(i) = self {
+            ("dk_cell feel", i as u32)
+        } else {
+            ("dk_cell callback", 0)
         }
     }
 }
