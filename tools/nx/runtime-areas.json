@@ -478,6 +478,7 @@
         "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
         "runtime/platform/ui/views/**",
+        "runtime/core/view-stack/**",
         "runtime/platform/ui/src/rs/**"
       ],
       "tests": [
