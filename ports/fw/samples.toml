@@ -82,3 +82,26 @@ rule = { kind = "cf_func", hash = "47bd46c21c297d29e10096fd67231757", offset = 0
 mark = "D"
 users = ["core/sample-pool"]
 doc = "The 4-byte address literal of the record vector (the pointer pair: begin and end); record stride 0x34: +0x10 pool block offset, +0x14 rounded extent, +0x30 count of sharing slots (finding 109 section 1)."
+
+[[site]]
+name = "cf.samples.site.pool_clear"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x2f0a2f02, 0x428245fa, 0xf88a2f02, 0x4e925282], offset = 0, len = 6 }
+mark = "D"
+users = ["core/sample-pool"]
+doc = "Whole stock sample-pool clear. The adapter closes admissions and drains native work and SDK DSP readers before resuming this original function."
+
+[[hook]]
+name = "cf.samples.hook.pool_clear"
+site = "cf.samples.site.pool_clear"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = [], clobbers = ["ccr"] }
+mark = "D"
+users = ["core/sample-pool"]
+doc = "Native void whole-pool clear wrapper; resumes the displaced C ABI prefix after all participating readers drain."
+
+# Experimental tool workflow bindings, DT2 OS1.17.

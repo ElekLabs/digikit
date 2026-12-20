@@ -19,8 +19,9 @@ requires = ["core/runtime"]
 # src/dkrt_pool.h: dkpool_version, dkpool_load, dkpool_release, dkpool_check, dkpool_free_frames and dkpool_tick, and the optional dkpool_cancel. The runtime lists them as
 # optional imports; without this module they resolve to 0 and `sample_pool_add` returns E_CONTRACT.
 #
-# DT2 (src/cf/dt2): borrows the stock pool through the stock loader, queued on the SampleLoaderBgWorker (finding 109). No hook: the runtime
-# calls dkpool_tick from its UI loop pass, which delivers the completions and finds a stock reset.
+# DT2 (src/cf/dt2): borrows the stock pool through the SampleLoaderBgWorker (finding 109).
+# One whole-pool-clear hook closes admissions and drains workers/SDK readers;
+# dkpool_tick delivers old completions, invalidates leases and reopens afterward.
 #
 # DN2 (src/cf/dn2, src/dsp/dn2; docs/design/dn2-sample-pool.md): an allocator over [adapter.sample_pool] ddr_base and ddr_bytes of
 # devices/digitone-ii.toml (4 KiB pages, first fit, identity sharing, released blocks cached, no reset, so no dkrt_pool_lost), and the LP0 page
@@ -51,6 +52,8 @@ place = "cf.expansion"
 devices = ["dt2"]
 
 [object.externs]
+sp_slot_pool_drain = "slot.pool_drain"
+sp_original_clear = "hook.cf.samples.site.pool_clear.tail"
 sp_dsp_pool_base = "dsp.voice.value.sample.pool_base"
 sp_slot_pool_done = "slot.pool_done"
 sp_slot_pool_lost = "slot.pool_lost"
@@ -143,3 +146,15 @@ name = "pool_done"
 
 [[slot]]
 name = "pool_lost"
+[[op]]
+op = "hook"
+hook = "cf.samples.hook.pool_clear"
+to = "sp_clear"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.samples.site.pool_clear"
+devices = ["dt2"]
+
+[[slot]]
+name = "pool_drain"

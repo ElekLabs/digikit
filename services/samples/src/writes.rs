@@ -200,6 +200,28 @@ impl Writes {
     /// # Safety
     /// The core's link calls (`CoreApi`).
     pub(crate) unsafe fn pump<C: CoreApi>(&mut self, api: &C) {
+        self.pump_inner(api, true);
+    }
+
+    /// Settle the already submitted transfer, then replace queued publishes with
+    /// acknowledged closes. A failed close keeps the stock clear waiting.
+    pub(crate) unsafe fn drain_pool<C: CoreApi>(&mut self, api: &C, started: &mut bool) -> bool {
+        if !*started {
+            self.pump_inner(api, false);
+            if self.flight != 0 { return false; }
+            for c in 0..CLIENTS {
+                self.ops[c] = [OP0; TRACKS];
+                if self.live[c] {
+                    for k in 0..TRACKS { self.close(c, k); }
+                }
+            }
+            *started = true;
+        }
+        self.pump(api);
+        self.flight == 0 && self.ops.iter().flatten().all(|op| op.kind == OP_NONE)
+    }
+
+    unsafe fn pump_inner<C: CoreApi>(&mut self, api: &C, may_start: bool) {
         if self.flight != 0 {
             let done = api.link_result(Ticket {
                 owner: Owner::Tracks,
@@ -235,6 +257,7 @@ impl Writes {
             c += 1;
         }
         // a table write waits for the loader: the rows of a module that loads are not in the DSP yet
+        if !may_start { return; }
         let d = api.dsp();
         if d.phase != PH_IDLE || d.nwait != 0 {
             return;

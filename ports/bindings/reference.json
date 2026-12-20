@@ -18900,6 +18900,73 @@
       "at": {
         "dt2-1.17": [
           {
+            "addr": "0x40154634"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Native void whole-pool clear wrapper; resumes the displaced C ABI prefix after all participating readers drain.",
+      "file": "devices/fw/samples.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.samples.hook.pool_clear",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.samples.site.pool_clear",
+      "subsystem": "samples",
+      "users": [
+        "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x40154634",
+            "len": 6
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_samples_pool_clear",
+        "rust": "dkfw::samples::POOL_CLEAR"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Whole stock sample-pool clear. The adapter closes admissions and drains native work and SDK DSP readers before resuming this original function.",
+      "file": "devices/fw/samples.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.samples.site.pool_clear",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 6,
+          "offset": 0
+        }
+      },
+      "subsystem": "samples",
+      "users": [
+        "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
             "addr": "0x40153b44",
             "len": 4
           }
@@ -31154,7 +31221,7 @@
       "name": "rtos"
     },
     {
-      "count": 8,
+      "count": 10,
       "cpu": "cf",
       "file": "devices/fw/samples.toml",
       "meaning": "the stock sample pool: loader, worker queue, slot tables and records",

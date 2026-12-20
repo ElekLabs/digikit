@@ -148,3 +148,9 @@ pub unsafe extern "C" fn pool_done_fill(req: u32, result: i32) {
 pub unsafe extern "C" fn pool_lost_fill() {
     let _ = crate::DK_SVC_OWNER.post(PoolEvent::Lost);
 }
+
+/// UI-task handshake with the DT2 adapter while native pool clear is pending.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn pool_drain_fill(end: u32) -> i32 {
+    owner(|s| s.drain_pool(&CORE, end != 0))
+}

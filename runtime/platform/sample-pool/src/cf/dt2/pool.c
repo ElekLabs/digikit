@@ -19,8 +19,11 @@
 #include "cf/pool_core.h"
 #include "cf/pool_events.h"
 #include "cf/pool_peaks.h"
+#include "cf/slot_reservations.h"
+#include "dk_fw_project.h"
 #include "dk_fw_samples.h"
 #include "dk_fw_storage.h"
+#include "dk_fw_rtos.h"
 
 typedef uint32_t u32;
 typedef int32_t i32;
@@ -39,6 +42,7 @@ extern const u8
 #define SL_OWNED 2u
 #define SL_RELEASE_WAIT 3u /* to be released, no request free yet */
 #define SL_RELEASING 4u    /* a release job is queued */
+#define SL_QUARANTINED 5u  /* reset noticed elsewhere; DSP readers have not drained */
 
 /* request states */
 #define RQ_FREE 0u
@@ -52,6 +56,7 @@ typedef struct Req {
     volatile i32 result;
     volatile u32 cancelled; /* dkpool_cancel: nobody waits for this load any more */
     u32 kind, slot, token, req;
+    u32 admitted; /* reservation holds until the UI consumes this completion */
     u32 pcm; /* PCM byte length from the file header (bytes 4..8), read before the stock loader runs */
     dkpool_handle *out;
     u8 path[SP_PATH];
@@ -64,33 +69,110 @@ static u8 peak_ready[SP_REQS];
 static u8 peak_read[4096];
 static u8 win_read[4096];       /* one read of dkpool_window_step */
 static u8 slot_state[SP_SLOTS]; /* SL_* by stock slot */
-static u8 slot_busy
-    [SP_SLOTS]; /* nonzero for every slot this adapter holds (the argument of sp_pick_slot) */
 static u32 slot_token[SP_SLOTS];
-static u32
-    tokens_issued; /* the token of a load is the count so far, from 1; the count never wraps */
+static sps_table reservations;
+static volatile u32 clearing, clear_returned, worker_running;
+extern u32 dkrt_irq_mask(void);
+extern void dkrt_irq_restore(u32);
+extern void sp_original_clear(void);
+extern volatile uintptr_t sp_slot_pool_drain;
+extern uint32_t dkrt_clear_ui_progress(void);
+static volatile u32 readers_drained;
 
-/* The value of a 4-byte address literal that a generated site names (the site is one byte as far as the compiler knows). */
-static u32 lit(const u8 *site)
+static void progress_readers(void)
 {
-    __asm__("" : "+r"(site));
-    return *(const volatile u32 *)site;
+    uintptr_t drain = sp_slot_pool_drain;
+    if (!drain || ((int32_t (*)(u32))drain)(0) == 1)
+        readers_drained = 1;
 }
-static const u32 *keys(void)
+
+#include "cf/pool_lifecycle.h"
+
+/* This is the single owner of the native whole-pool clear hook. The UI may
+ * continue consuming old completions while its native caller waits. */
+void sp_clear(void)
 {
-    return (const u32 *)lit(&dk_fw_samples_slot_keys);
+    u32 sr = dkrt_irq_mask();
+    clearing = 1;
+    clear_returned = 0;
+    reservations.closed = 1;
+    for (u32 i = 0; i < SP_REQS; ++i)
+        if (reqs[i].state != RQ_FREE)
+            reqs[i].cancelled = 1;
+    dkrt_irq_restore(sr);
+    readers_drained = sp_slot_pool_drain == 0;
+    lifecycle_quiesce();
+    while (worker_running || !readers_drained) {
+        if (!readers_drained && dkrt_clear_ui_progress())
+            progress_readers();
+        if (worker_running || !readers_drained)
+            dk_fw_rtos_sleep_us(1000);
+    }
+    sp_original_clear();
+    clear_returned = 1;
+    /* Reopening waits for old queued jobs and their UI completions too. */
 }
-static const i32 *slot_map(void)
+
+#include "native.h"
+
+i32 dkslots_claim(u32 owner, u32 first, u32 last, dkslots_lease *out)
 {
-    return (const i32 *)lit(&dk_fw_samples_slot_map);
+    if (clearing)
+        return DKPOOL_E_CONTRACT;
+    return sps_claim(&reservations, owner, first, last, keys(), durable_keys(), out);
 }
-static const u8 *stereo_flags(void)
+i32 dkslots_check(const dkslots_lease *lease)
 {
-    return (const u8 *)lit(&dk_fw_samples_slot_stereo);
+    return sps_find(&reservations, lease) ? 0 : DKPOOL_E_LOST;
 }
-static const u32 *vector(void)
+i32 dkslots_begin(const dkslots_lease *lease, u32 cleanup)
 {
-    return (const u32 *)lit(&dk_fw_samples_record_vector);
+    return sps_begin(&reservations, lease, cleanup);
+}
+i32 dkslots_end(const dkslots_lease *lease)
+{
+    return sps_end(&reservations, lease);
+}
+i32 dkslots_release(const dkslots_lease *lease)
+{
+    return sps_release(&reservations, lease, keys());
+}
+void dkslots_close(void)
+{
+    reservations.closed = 1;
+}
+i32 dkslots_drained(void)
+{
+    return sps_drained(&reservations);
+}
+i32 dkslots_after_clear(void)
+{
+    /* Even a request rejected by the worker queue still owns a completion:
+     * it must not later overwrite a new epoch's slot state. */
+    for (u32 i = 0; i < SP_REQS; ++i)
+        if (reqs[i].state != RQ_FREE)
+            return DKPOOL_E_CONTRACT;
+    i32 result = sps_after_clear(&reservations, keys());
+    if (result == 0)
+        for (u32 slot = 0; slot < SP_SLOTS; ++slot) {
+            slot_state[slot] = SL_FREE;
+            slot_token[slot] = 0;
+        }
+    return result;
+}
+static dkslots_lease file_lease(u32 slot)
+{
+    dkslots_lease lease = {slot, DKSLOTS_FILE, slot_token[slot]};
+    return lease;
+}
+static void forget_slot(u32 slot)
+{
+    dkslots_lease lease = file_lease(slot);
+    /* A failed native release retains ownership, never makes a row reusable. */
+    if (dkslots_release(&lease) == 0) {
+        slot_state[slot] = SL_FREE;
+        slot_token[slot] = 0;
+    }
 }
 
 u32 dkpool_version(void)
@@ -101,7 +183,6 @@ u32 dkpool_version(void)
 static void set_slot(u32 slot, u32 state)
 {
     slot_state[slot] = (u8)state;
-    slot_busy[slot] = state != SL_FREE;
 }
 
 /* Planes and frame count of the block the stock loader just made for `slot`. */
@@ -211,10 +292,19 @@ static void run_release(Req *r)
 static i32 step(u8 *ctx)
 {
     Req *r = (Req *)ctx;
+    u32 sr = dkrt_irq_mask();
+    if (clearing) {
+        dkrt_irq_restore(sr);
+        r->result = DKPOOL_E_LOST;
+        return 0;
+    }
+    worker_running = 1;
+    dkrt_irq_restore(sr);
     if (r->kind == RQ_LOAD)
         run_load(r);
     else
         run_release(r);
+    worker_running = 0;
     return 0;
 }
 
@@ -222,16 +312,20 @@ static i32 step(u8 *ctx)
 static void done(u8 *ctx, i32 status)
 {
     Req *r = (Req *)ctx;
-    (void)status;
+    if (status < 0)
+        r->result = status;
     __asm__ volatile("" ::: "memory");
     r->state = RQ_DONE;
 }
 
 static void post(Req *r)
 {
+    dkslots_lease lease = {r->slot, DKSLOTS_FILE, r->token};
+    r->admitted = dkslots_begin(&lease, r->kind == RQ_RELEASE) == 0;
     r->state = RQ_QUEUED;
-    if (dkrt_job_post((uintptr_t)step, (uintptr_t)done, (u8 *)r) <=
-        0) { /* no queue entry: finish the request at once, dkpool_tick delivers it */
+    if (!r->admitted ||
+        dkrt_job_post((uintptr_t)step, (uintptr_t)done, (u8 *)r) <=
+            0) { /* no queue entry: finish the request at once, dkpool_tick delivers it */
         r->result = DKPOOL_E_READ;
         r->state = RQ_DONE;
     }
@@ -250,8 +344,12 @@ i32 dkpool_load(u32 req, const dk_file_id *id, const u8 *path, dkpool_handle *ou
 {
     Req *r;
     u32 slot, i;
+    dkslots_lease lease;
     (void)id;
-    if (!path || !out || tokens_issued == 0xffffffffu)
+    /* An older service cannot acknowledge retirement of its DSP readers. */
+    if (sp_slot_pool_done && !sp_slot_pool_drain)
+        return DKPOOL_E_CONTRACT;
+    if (!path || !out)
         return DKPOOL_E_CONTRACT;
     r = take_req();
     if (!r)
@@ -261,11 +359,12 @@ i32 dkpool_load(u32 req, const dk_file_id *id, const u8 *path, dkpool_handle *ou
     if (i == SP_PATH)
         return DKPOOL_E_NOT_FOUND;
     r->path[i] = 0;
-    slot = sp_pick_slot(sp_dev_slot_floor, keys(), slot_busy);
-    if (!slot)
-        return DKPOOL_E_POOL;
+    i32 claimed = dkslots_claim(DKSLOTS_FILE, sp_dev_slot_floor, SP_SLOTS - 1u, &lease);
+    if (claimed < 0)
+        return claimed;
+    slot = lease.slot;
     set_slot(slot, SL_LOADING);
-    slot_token[slot] = ++tokens_issued;
+    slot_token[slot] = lease.token;
     r->kind = RQ_LOAD;
     r->slot = slot;
     r->token = slot_token[slot];
@@ -296,6 +395,10 @@ static int current(const dkpool_handle *h)
 
 static void queue_release(u32 slot)
 {
+    if (clearing) {
+        set_slot(slot, SL_RELEASE_WAIT);
+        return;
+    }
     Req *r = take_req();
     if (!r) {
         set_slot(slot, SL_RELEASE_WAIT); /* dkpool_tick retries when a request is free */
@@ -304,6 +407,7 @@ static void queue_release(u32 slot)
     set_slot(slot, SL_RELEASING);
     r->kind = RQ_RELEASE;
     r->slot = slot;
+    r->token = slot_token[slot];
     r->out = 0;
     r->result = 0;
     post(r);
@@ -337,19 +441,44 @@ void dkpool_tick(void)
         Req *r = &reqs[i];
         if (r->state != RQ_DONE)
             continue;
+        dkslots_lease lease = {r->slot, DKSLOTS_FILE, r->token};
+        if (r->admitted)
+            dkslots_end(&lease);
         if (r->kind == RQ_RELEASE) {
-            set_slot(r->slot, SL_FREE);
+            /* A full worker queue never counts as a native release. */
+            if (sp_slot_lost(keys(), r->slot))
+                forget_slot(r->slot);
+            else
+                set_slot(r->slot, SL_RELEASE_WAIT);
             r->state = RQ_FREE;
         } else {
             u32 req = r->req, release;
             u32 slot_of = r->slot;
             i32 result = sp_finish(r->result, r->cancelled, &release);
-            set_slot(slot_of, r->result == 0 ? SL_OWNED : SL_FREE);
+            set_slot(slot_of, SL_OWNED);
             r->state = RQ_FREE;
+            if (r->result != 0) {
+                if (sp_slot_lost(keys(), slot_of))
+                    forget_slot(slot_of);
+                else
+                    release = 1;
+            }
             if (release)
                 queue_release(slot_of); /* loaded for nobody */
             sp_pool_done(req, result);
         }
+    }
+    if (clearing) {
+        if (clear_returned && dkslots_after_clear() == 0) {
+            clear_returned = 0;
+            lifecycle_cleared();
+            clearing = 0;
+            sp_pool_lost();
+            uintptr_t drain = sp_slot_pool_drain;
+            if (drain)
+                ((int32_t (*)(u32))drain)(1);
+        }
+        return;
     }
     /* 2. releases that waited for a request */
     for (slot = SP_SLOTS - 1u; slot >= sp_dev_slot_floor && slot < SP_SLOTS; slot--)
@@ -361,10 +490,31 @@ void dkpool_tick(void)
             lost = 1;
     if (lost) {
         for (slot = SP_SLOTS - 1u; slot >= sp_dev_slot_floor && slot < SP_SLOTS; slot--)
-            if (slot_state[slot] == SL_OWNED)
-                set_slot(slot, SL_FREE);
+            if (slot_state[slot] == SL_OWNED) {
+                if (sp_slot_lost(keys(), slot))
+                    forget_slot(slot);
+                else
+                    /* pool_lost queues DSP CLOSE; its return is not a drain
+                     * acknowledgement. Keep remaining backing until stock
+                     * actually clears it. Releasing here races old voices. */
+                    set_slot(slot, SL_QUARANTINED);
+            }
         sp_pool_lost();
     }
+    for (slot = SP_SLOTS - 1u; slot >= sp_dev_slot_floor && slot < SP_SLOTS; slot--)
+        if (slot_state[slot] == SL_QUARANTINED && sp_slot_lost(keys(), slot))
+            forget_slot(slot);
+}
+
+/* Called on the UI loop even when the optional samples service is absent. */
+void dkpool_clear_tick(void)
+{
+    if (!clearing)
+        return;
+    if (!readers_drained)
+        progress_readers();
+    if (!sp_slot_pool_done && clear_returned)
+        dkpool_tick();
 }
 
 i32 dkpool_peaks(const dkpool_handle *h, u8 *out, u32 cap)

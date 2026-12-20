@@ -978,6 +978,12 @@ pub mod samples {
     }
 
     unsafe extern "C" {
+        /// Whole stock sample-pool clear. The adapter closes admissions and drains native work and SDK DSP readers before resuming this original function.
+        #[link_name = "cf.samples.site.pool_clear"]
+        pub static POOL_CLEAR: u8;
+    }
+
+    unsafe extern "C" {
         /// The 4-byte address literal of the record vector (the pointer pair: begin and end); record stride 0x34: +0x10 pool block offset, +0x14 rounded extent, +0x30 count of sharing slots (finding 109 section 1).
         #[link_name = "cf.samples.site.record.vector"]
         pub static RECORD_VECTOR: u8;

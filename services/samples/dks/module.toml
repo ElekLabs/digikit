@@ -24,6 +24,11 @@ conflicts = []
 
 # The pointer slots of the sample-pool adapter (`[[slot]]` of its module.toml), for the devices with the SHARC DSP (a peer-backed device has none): the adapter calls a slot only when it is set; the file writes the address of its routine.
 [[fill]]
+slot = "pool_drain"
+entry = "pool_drain_fill"
+when = { dsp = "sharc" }
+
+[[fill]]
 slot = "pool_done"
 entry = "pool_done_fill"
 when = { dsp = "sharc" }

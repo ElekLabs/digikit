@@ -62,3 +62,13 @@ pub unsafe extern "C" fn dkrt_service_query(
         result
     }
 }
+
+/// When the UI itself is waiting inside the stock clear, step the active DSP transfer.
+/// A different stock task waits while the normal UI pass drives it.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_clear_ui_progress() -> u32 {
+    let ui = read_volatile(addr_of!(UI_TASK));
+    if ui == 0 || crate::io::current_task() != ui { return 0; }
+    crate::hooks::tick(dkrt_abi::hooks::tick_phase::POLL_DSP);
+    1
+}
