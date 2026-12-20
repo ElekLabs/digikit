@@ -6,6 +6,7 @@
 #include <dk/shared/imports.h>
 #include <dk/shared/log_kinds.h>
 #include "dk_fw_view.h"
+#include "dkrt.h"
 #include "canvas_fw.h"
 #include "fw_block.h"
 #include "fw_operands.h"
@@ -165,12 +166,14 @@ static void fwv_leave(void *fw, uint32_t token)
 }
 
 /* The view on top of the firmware's view stack: the one walk, `ui_fw_top_view` of the Rust object (src/rs/src/fw_stack.rs), which the runtime's debug read shares. */
-uint32_t ui_fw_top_view(void);
+uint32_t ui_fw_top_view(uint32_t ddr_base, uint32_t ddr_bytes);
+
+extern const DkrtDevice dkrt_dev;
 
 static uint32_t fwv_top_view(void *fw)
 {
     (void)fw;
-    return ui_fw_top_view();
+    return ui_fw_top_view(dkrt_dev.ddr_cached_base, dkrt_dev.ddr_bytes);
 }
 
 static const ui_view_fw g_view_fw = {
@@ -216,14 +219,9 @@ int32_t dk_ui_view_set_chords(dk_ui_view *v, const dk_chord *chords, uint32_t co
     uintptr_t handle = (uintptr_t)v;
     int32_t status = ui_views_set_chords(pool, handle, chords, count, modal);
     if (status) {
+        /* a handle that names no view has no owner: those refusals share one key, still told once */
         uintptr_t owner = ui_views_owner(pool, handle);
-        if (owner)
-            ui_open_refused(owner, UI_OPEN_CHORDS, status);
-        else {
-            /* a handle that names no view: nobody to tell once for, and a module that does this has a bug worth every line */
-            uint32_t args[5] = {0, UI_OPEN_CHORDS, (uint32_t)status, 0, 0};
-            dk_log_event(DK_LOG_UI_OPEN_REFUSED, DK_LOG_F_KEEP, args);
-        }
+        ui_open_refused(owner ? owner : UI_REFUSED_UNKNOWN_OWNER, UI_OPEN_CHORDS, status);
     }
     return status;
 }

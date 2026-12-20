@@ -668,10 +668,12 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     if out.is_null() {
         return OK;
     }
-    let Some(brain) = DdrWords.word(slot) else {
+    use dkrt_view_stack::Words as _;
+    let ddr = dkrt_view_stack::DdrWords::new(dev::ddr_base(), dev::ddr_bytes());
+    let Some(brain) = ddr.word(slot) else {
         return E_AGAIN;
     };
-    match dkrt_view_stack::top_view(brain, &DdrWords) {
+    match dkrt_view_stack::top_view(brain, &ddr) {
         Ok(top) => {
             out.write(top.map_or(0, |t| t.view()));
             out.add(1).write(top.map_or(0, |t| t.class()));
@@ -679,26 +681,6 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
         }
         Err(_) => E_AGAIN,
     }
-}
-
-/// The words of firmware memory that the debug read may take: the known slots and heap objects are in cached DDR.
-struct DdrWords;
-
-impl dkrt_view_stack::Words for DdrWords {
-    fn word(&self, address: u32) -> Option<u32> {
-        // SAFETY: `firmware_view_word` reads an aligned word inside the DDR only.
-        unsafe { firmware_view_word(address) }
-    }
-}
-
-/// The known slots and heap objects are in cached DDR. Reject an invalid
-/// link without turning a temporarily incomplete view into a device fault.
-unsafe fn firmware_view_word(address: u32) -> Option<u32> {
-    let offset = address.checked_sub(dev::ddr_base())?;
-    if address & 3 != 0 || offset.checked_add(4)? > dev::ddr_bytes() {
-        return None;
-    }
-    Some(read_volatile(address as *const u32))
 }
 
 /// The firmware's heap and block read as the `dk_fw_alloc`, `dk_fw_free` and `dk_fw_block_read` imports.

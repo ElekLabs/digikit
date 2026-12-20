@@ -14,7 +14,7 @@ impl ChordScope {
     pub const fn new() -> ChordScope {
         ChordScope {
             decided: false,
-            page: TopPage::new(0, 0, 0, 0, false),
+            page: TopPage::VACANT,
         }
     }
 
@@ -22,7 +22,7 @@ impl ChordScope {
     pub fn decide(&mut self, ask: impl FnOnce() -> Option<TopPage>) -> Option<TopPage> {
         if !self.decided {
             self.decided = true;
-            self.page = ask().unwrap_or(ChordScope::new().page);
+            self.page = ask().unwrap_or(TopPage::VACANT);
         }
         self.page()
     }

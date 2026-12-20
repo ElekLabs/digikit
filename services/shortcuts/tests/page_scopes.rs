@@ -14,6 +14,7 @@ mod support;
 use support::declared::{
     binding, entry, header_in, id, put32, scoped, trigger, Act, Bind, Image, BASE,
 };
+use support::owner;
 use support::session::{attach, core, detach, key};
 use support::FakeRoutine;
 use support::Owner as Shortcuts;
@@ -62,9 +63,9 @@ fn module(core: &FakeCore, sel: u32, specs: &[Spec]) {
 }
 
 /// The page `PAGE_ID` of module `owner` is on top, with these chords of its focused control (each: kind, control, group, set, clear).
-fn page_on_top(owner: u8, modal: bool, chords: &[[u32; 5]]) -> Option<TopPage> {
+fn page_on_top(module: u8, modal: bool, chords: &[[u32; 5]]) -> Option<TopPage> {
     Some(TopPage::new(
-        owner,
+        owner(module),
         id(PAGE_ID),
         if chords.is_empty() { 0 } else { CHORDS },
         chords.len() as u32,
@@ -146,7 +147,13 @@ fn a_page_shortcut_fires_only_while_its_page_is_on_top() {
     FakeRoutine::answer(page_on_top(1, false, &[]));
     assert_eq!(press(&mut s, &p, &core, TRK, PAGE).0, [GLOBAL_ON]);
     // another page of the same module
-    FakeRoutine::answer(Some(TopPage::new(2, id("another-page"), 0, 0, false)));
+    FakeRoutine::answer(Some(TopPage::new(
+        owner(2),
+        id("another-page"),
+        0,
+        0,
+        false,
+    )));
     assert_eq!(press(&mut s, &p, &core, TRK, PAGE).0, [GLOBAL_ON]);
 }
 
@@ -396,4 +403,17 @@ fn bindings_clash_only_within_one_scope() {
         s.bindings().get(2).unwrap().disabled,
         "its keeper is still there"
     );
+}
+
+#[test]
+fn core_uis_words_name_a_module_page_and_nothing_else() {
+    let words = |owner: u32| [owner, id(PAGE_ID), CHORDS, 2, 1];
+    let page = TopPage::from_words(words(3)).unwrap();
+    assert_eq!(
+        (page.owner(), page.scope(), page.chords(), page.modal()),
+        (3, id(PAGE_ID), (CHORDS, 2), true)
+    );
+    assert_eq!(TopPage::from_words(words(0)), None, "no owner");
+    // the address of core/ui's token (a core module's view) has a low byte that is a valid id: it is not cut
+    assert_eq!(TopPage::from_words(words(0x4012_3403)), None);
 }

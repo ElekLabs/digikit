@@ -20,10 +20,13 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * - [TRK]+[YES] calls `on` and `off`, and SETTINGS stays the top view: YES did not reach it;
  * - [YES] alone passes to SETTINGS (a submenu opens) and calls nothing;
  * - on the main screen [TRK]+[TRIG 3] still selects track 3: the next [TRK]+[YES] logs track 2 (0-based).
+ *
+ * A second boot has the page of the fixture (`show`, [TRK]+[UP], opens it) and its page-scoped action `page-hint` ([FUNC]+[DOWN], logs "pg"): what the firmware shows is that the service asks core/ui which page is on top through the firmware's own view stack when the chord starts (the FUNC press, before the firmware pushes its own view over the page), so the shortcut fires when the page was the top view then, and not when the page is closed or a stock window covers it.
  */
 const FIXTURE = 'test/shortcut-demo';
 const WORD_ON = 0x6f6e0000; // "on\0\0": the first word of the MOD_LOG message
 const WORD_OFF = 0x6f666600; // "off\0"
+const WORD_PAGE = 0x70670000; // "pg\0\0": the page's own shortcut
 const DRAINED = { drained: true } as const;
 const WITHIN = { withinMs: 10_000, intervalMs: 100 } as const;
 
@@ -87,5 +90,47 @@ cardRigs('shortcuts: the key hook', { dsp: 'zero', symbols: CARD_SYMBOLS, initia
     expect(on.args[4]! | 0, 'the selected track when the combination completed').toBe(2);
     await events.next('MOD_LOG', isCall(WORD_OFF), 3000);
     await rt.session.expectNoFault('shortcut hook');
+  });
+
+  test('a page shortcut fires while its page is the top view, and not when the page is closed or a stock window covers it', async () => {
+    const rt = await boot(h);
+    const events = await ringWatch(rt, h.plan);
+    const facts = viewStackFacts(h.device);
+    if (!facts) throw new Error(`${h.device} has no [ui] facts`);
+    const read = emulatorRead(rt.session);
+    const top = async () => (await readViewStack(read, facts))[0];
+    const topIs = (view: number | undefined) => (v: Awaited<ReturnType<typeof top>>) => v?.view === view;
+    const isPage = isCall(WORD_PAGE);
+    const none = (why: string) => expect(events.none('MOD_LOG', isPage), why).resolves.toBeUndefined();
+    const pageHint = () => rt.ui.tap('DOWN', { until: DRAINED, held: 'FUNC' });
+
+    const main = await top();
+    await pageHint();
+    await none('the page is not open: its shortcut does not fire');
+
+    // [TRK]+[UP] opens the page
+    await rt.ui.tap('UP', { until: DRAINED, held: 'TRK' });
+    const page = await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== main?.view, { ...WITHIN, message: 'the page did not open' });
+    await pageHint();
+    await events.next('MOD_LOG', isPage, 3000);
+
+    // YES on the page opens a stock message window over it: the page is covered
+    await rt.ui.tap('YES', { until: DRAINED });
+    await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== page!.view, { ...WITHIN, message: 'the message window did not open over the page' });
+    await pageHint();
+    await none('a stock window covers the page: its shortcut does not fire');
+
+    // NO dismisses the message: the page is on top again and its shortcut fires again
+    await rt.ui.tap('NO', { until: DRAINED });
+    await pollUntil(rt.clock, top, topIs(page!.view), { ...WITHIN, message: 'NO did not dismiss the message window' });
+    await pageHint();
+    await events.next('MOD_LOG', isPage, 3000);
+
+    // NO closes the page: its shortcut is off again
+    await rt.ui.tap('NO', { until: DRAINED });
+    await pollUntil(rt.clock, top, topIs(main?.view), { ...WITHIN, message: 'NO did not close the page' });
+    await pageHint();
+    await none('the page is closed: its shortcut does not fire');
+    await rt.session.expectNoFault('page shortcut');
   });
 });

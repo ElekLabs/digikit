@@ -12,6 +12,39 @@ pub trait Words {
     fn word(&self, address: u32) -> Option<u32>;
 }
 
+/// The reader both callers use: a word of the DDR window, aligned, read in one volatile load. An address outside the window (null, odd, past its end, a stale link) is `None`, never a fault, so a view that is
+/// being built or torn down when the stack is read gives "none" and not a crash. The runtime gives its device's window (`dkrt_dev`: `ddr_cached_base`, `ddr_bytes`), and so does core/ui.
+#[derive(Clone, Copy, Debug)]
+pub struct DdrWords {
+    base: u32,
+    bytes: u32,
+}
+
+impl DdrWords {
+    /// The window `bytes` long from `base`: the cached DDR of the device. The caller says it is mapped memory.
+    pub const fn new(base: u32, bytes: u32) -> DdrWords {
+        DdrWords { base, bytes }
+    }
+
+    /// Whether the word at `address` is inside the window and aligned.
+    pub fn contains(&self, address: u32) -> bool {
+        match address.checked_sub(self.base) {
+            Some(offset) => address & 3 == 0 && offset.checked_add(4).is_some_and(|end| end <= self.bytes),
+            None => false,
+        }
+    }
+}
+
+impl Words for DdrWords {
+    fn word(&self, address: u32) -> Option<u32> {
+        if !self.contains(address) {
+            return None;
+        }
+        // SAFETY: the address is aligned and inside the window the constructor was given, which is mapped memory.
+        Some(unsafe { core::ptr::read_volatile(address as *const u32) })
+    }
+}
+
 /// The view on top of the stack and its class (the view's vtable pointer).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TopView {

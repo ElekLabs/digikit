@@ -23,7 +23,7 @@
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
     "runtime/core/sdk/Cargo.toml",
-    "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
+    "runtime/core/sdk/src/{command,key_pair,key_range,module_owner,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
     "runtime/platform/ui/host/**"
   ],

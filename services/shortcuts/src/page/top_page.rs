@@ -1,6 +1,8 @@
 //! `TopPage`: the module page that is on top of the firmware's view stack now (docs/plans/shortcuts.md 8.6a).
 
-/// The page on top: the module that opened it (module record + 1), the hash of its id (the `scope` of the actions that are for it), the address and count of the `dk_chord` list its focused control gave
+use dkrt_sdk::module_owner::ModuleOwner;
+
+/// The page on top: the module that opened it (`ModuleOwner`: module record + 1), the hash of its id (the `scope` of the actions that are for it), the address and count of the `dk_chord` list its focused control gave
 /// (`dk_ui_view_set_chords`; in the module's memory, which core/ui keeps) and whether it is modal. A fact of one moment: the service asks again at each press that needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TopPage {
@@ -12,14 +14,35 @@ pub struct TopPage {
 }
 
 impl TopPage {
-    pub const fn new(owner: u8, scope: u32, chords: u32, count: u32, modal: bool) -> TopPage {
+    /// No page: owner 0, which is no module's. What a chord keeps when nothing was on top.
+    pub(crate) const VACANT: TopPage = TopPage {
+        owner: 0,
+        scope: 0,
+        chords: 0,
+        count: 0,
+        modal: false,
+    };
+
+    pub const fn new(
+        owner: ModuleOwner,
+        scope: u32,
+        chords: u32,
+        count: u32,
+        modal: bool,
+    ) -> TopPage {
         TopPage {
-            owner,
+            owner: owner.id(),
             scope,
             chords,
             count,
             modal,
         }
+    }
+
+    /// The page as core/ui writes it (`ui_top_page`, words of pointer size: owner key, id hash, chords, chord count, modal): `None` when the owner key is no module (it is never cut to a byte).
+    pub fn from_words(w: [u32; 5]) -> Option<TopPage> {
+        let owner = ModuleOwner::from_key(w[0] as usize)?;
+        Some(TopPage::new(owner, w[1], w[2], w[3], w[4] != 0))
     }
 
     pub const fn owner(&self) -> u8 {

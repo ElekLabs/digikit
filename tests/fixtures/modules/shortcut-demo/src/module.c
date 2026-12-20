@@ -2,7 +2,7 @@
    (an error is kept even when debug is off): "on" with the selected track (dk_selected_track, 0 to 15) as the value, "off" with 0, so a device test observes the calls and
    the track that was selected when the combination completed.
 
-   A page: the global action `show` ([TRK]+[UP]) opens and closes a page (a full-screen view with the id `PAGE_ID`), and the action `page-hint` ([FUNC]+[DOWN]) is for that page alone (`.scope`): its `on` logs "pg"
+   A page: the global action `show` ([TRK]+[UP]) opens and closes a page (a full-screen view with the id `page_id`), and the action `page-hint` ([FUNC]+[DOWN]) is for that page alone (`.scope`): its `on` logs "pg"
    while the page is on top and never otherwise. [YES] on the page opens a stock message window over it, which covers the page until NO dismisses it (the page is not on top then). */
 #include <dk/core/module.h>
 #include <dk/core/log.h>
@@ -10,7 +10,8 @@
 #include <dk/platform/key_bindings.h>
 #include <dk/platform/ui.h>
 
-#define PAGE_ID "shortcut-page"
+/* the id of the page, declared once: the view desc and the scope of the action use this constant, so they cannot differ */
+static const char page_id[] = "shortcut-page";
 
 static dk_ui *ui;
 
@@ -57,7 +58,7 @@ static void show(void *arg, uint32_t index)
     (void)arg;
     (void)index;
     const dk_ui_view_desc desc = {
-        .size = sizeof desc, .id = PAGE_ID, .draw = page_draw, .input = page_input};
+        .size = sizeof desc, .id = page_id, .draw = page_draw, .input = page_input};
     if (ui)
         dk_ui_view_toggle(ui, &desc);
 }
@@ -87,7 +88,7 @@ const dk_action_def dk_module_actions[] = {
      .label = "Page hint",
      .kind = DK_ACTION_TRIGGER,
      .on = page_hint,
-     .scope = PAGE_ID},
+     .scope = page_id},
 };
 const uint32_t dk_module_actions_count = 3;
 

@@ -124,6 +124,14 @@ const dk_key_binding_def dk_module_key_bindings[] = {
 const uint32_t dk_module_key_bindings_count = 1;
 ```
 
+A shortcut that is for one page names it in `.scope`. Declare the page id once and use it in the view's desc and in the action, so a misspelt scope cannot leave a shortcut that never fires (`patchkit pack` cannot see which ids a module opens):
+
+```c
+static const char page_id[] = "mantra-page";
+/* in the view: const dk_ui_view_desc desc = {.size = sizeof desc, .id = page_id, ...}; */
+/* in the action: {..., .id = "clear", ..., .scope = page_id} */
+```
+
 `index` is 0 for a single key and the place of the pressed key for a key group (`DK_KEYGROUP_TRACK`). `module.toml` has no shortcut section (`[[shortcut]]` is refused). A module with default key bindings has a hard need on the `shortcuts` service (patchkit writes it): it loads with it.
 
 ## DspHost v1

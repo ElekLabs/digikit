@@ -2402,6 +2402,20 @@ fn the_page_that_is_not_the_top_of_the_stack_is_no_top_page() {
 }
 
 #[test]
+fn a_view_of_a_core_module_is_no_top_page_and_no_owner_is_cut_to_fit() {
+    let _g = fresh();
+    // a core module's owner key is the address of core/ui's token; its low byte alone would be a valid module id
+    let core_owner = 0x4012_3403;
+    let h = unsafe { vw_open_id(core_owner, 0, 0, 7) };
+    on_top(h);
+    assert!(page().is_none(), "only a module's page is a top page");
+    let module = unsafe { vw_open_id(OWNER, 0, 1, 8) };
+    on_top(module);
+    page().unwrap();
+    assert_eq!(unsafe { vw_page(OWNER_OF) }, OWNER as u32);
+}
+
+#[test]
 fn an_overlay_or_a_view_with_no_input_is_no_top_page() {
     let _g = fresh();
     let overlay = open(1, OVERLAY, 0);

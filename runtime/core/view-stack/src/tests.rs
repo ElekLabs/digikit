@@ -58,3 +58,14 @@ fn a_view_without_a_vtable_is_being_built() {
     let m = stack(0x2000, 0x3000, 0);
     assert_eq!(top_view(BRAIN, &m), Err(Unreadable));
 }
+
+#[test]
+fn the_ddr_window_reads_aligned_words_inside_it_and_refuses_the_rest() {
+    let ddr = DdrWords::new(0x4000_0000, 0x100);
+    assert!(ddr.contains(0x4000_0000));
+    assert!(ddr.contains(0x4000_00fc), "the last word");
+    for outside in [0, 0x3fff_fffc, 0x4000_0100, 0x4000_00fe, 0x4000_0002, u32::MAX] {
+        assert!(!ddr.contains(outside), "{outside:#x}");
+        assert_eq!(ddr.word(outside), None, "{outside:#x}");
+    }
+}

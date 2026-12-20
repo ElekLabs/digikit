@@ -3,6 +3,7 @@
 use core::cell::Cell;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::name_hash;
+use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
@@ -14,6 +15,11 @@ pub const ROUTINE: u32 = 0x4011_0040;
 pub const ROWS: u16 = 3;
 /// The firmware number of the first row.
 pub const FIRST: u16 = 0;
+
+/// The owner of the module loaded as `id` (record + 1).
+pub fn owner(id: u8) -> ModuleOwner {
+    ModuleOwner::from_id(id).unwrap()
+}
 
 pub struct FakeRoutine;
 

@@ -90,13 +90,20 @@ fn an_active_binding_of_a_module_that_goes_ends_without_a_call() {
 #[test]
 fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
     use core::cell::Cell;
+    use dkrt_sdk::module_owner::ModuleOwner;
     use dkrt_svc_shortcuts::page::TopPage;
     let mut t = KeyBindings::new();
     t.bind(group(1));
     let asked = Cell::new(0);
     let page = || {
         asked.set(asked.get() + 1);
-        Some(TopPage::new(1, 7, 0, 0, false))
+        Some(TopPage::new(
+            ModuleOwner::from_id(1).unwrap(),
+            7,
+            0,
+            0,
+            false,
+        ))
     };
     let seen = Cell::new(None);
     let rule = |p: Option<TopPage>| {

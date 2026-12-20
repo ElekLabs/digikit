@@ -37,13 +37,7 @@ impl KeyRoutine for FileRoutine {
             if ask(page.as_mut_ptr()) == 0 {
                 return None;
             }
-            Some(TopPage::new(
-                page[0] as u8,
-                page[1],
-                page[2],
-                page[3],
-                page[4] != 0,
-            ))
+            TopPage::from_words(page)
         }
     }
 }

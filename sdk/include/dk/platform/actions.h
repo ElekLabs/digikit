@@ -21,9 +21,11 @@
    `max` and `set`. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key, 0 to n-1 for a key group, and 0 for a value. `arg` is passed to every callback.
    `size` is the byte size of the entry and the stride of the array; a later version appends fields and a reader uses what `size` covers: an entry built before `scope` (40 bytes) has none and is global.
 
-   A scoped action: `.scope = "mantra-page"` names a page of this module by its view `id`. Its key bindings fire at a press only while that page is open and on top (no stock screen, dialog or overlay over it) and
-   its focused control has no chord for the press (`dk_ui_view_set_chords` of <dk/platform/ui.h>); a page's binding may take the keys of a global one and wins while its page is on top. A modal page lets no
-   page or global binding fire. The scope is checked at the press only: nothing is activated or dropped when the page opens or closes. The page must have an `input` callback. */
+   A scoped action: `.scope = page_id` names a page of this module by its view `id`. Declare the id once, as a constant, and use it in both places, so a typo cannot make a shortcut that never fires:
+   `static const char page_id[] = "mantra-page";` then `.id = page_id` in the `dk_ui_view_desc` and `.scope = page_id` in the action. Its key bindings fire only for a chord that started while that page was open and on top
+   (no stock screen, dialog or overlay over it) and whose focused control has no chord for the press (`dk_ui_view_set_chords` of <dk/platform/ui.h>); a page's binding may take the keys of a global one and wins
+   while its page is on top. A modal page lets no page or global binding fire. The scope is decided when the chord starts, at its first key (the hold key): a stock view that the held key itself pushes (TRK, FUNC)
+   does not cover the page for the chord, and a page that opens while the key is held does not take it over. Nothing is activated or dropped when the page opens or closes. The page must have an `input` callback. */
 #ifndef DK_PLATFORM_ACTIONS_H
 #define DK_PLATFORM_ACTIONS_H
 #include <stddef.h>

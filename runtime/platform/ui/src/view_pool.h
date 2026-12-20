@@ -49,7 +49,7 @@ typedef struct ui_view_fw {
 } ui_view_fw;
 
 /* The module page on top, as `ui_views_top_page` answers it (the Rust `TopPage`, words of pointer size). `id` is the hash of the desc's `id` text (`dkheader::name_hash`, the number an action's `scope` is
-   named by); `chords` and `chord_count` the list its focused component gave (`dk_ui_view_set_chords`), `modal` 1 when no view or global shortcut may fire while the page is on top. */
+   named by); `chords` and `chord_count` the list its focused component gave (`dk_ui_view_set_chords`), `modal` 1 when no view or global shortcut may fire while the page is on top. `owner` is the module that opened the page: its record + 1 (`ModuleOwner` of dkrt-sdk); a view of a core module is never a top page. */
 typedef struct ui_top_page {
     uintptr_t owner;
     uint32_t id;
