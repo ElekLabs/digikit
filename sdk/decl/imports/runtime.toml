@@ -557,3 +557,58 @@ doc = "Draw a parameter page in its box `c`: `cols * rows` cells row by row (the
 params = { c = "the page's box", cells = "the cells of the page", n = "the number of cells; cells past cols * rows are not drawn", knob = "the default knob of a cell with no glyph; NULL for none", page = "the grid; NULL for the stock one", style = "the measurements of a cell; NULL for the stock style" }
 returns = "nothing"
 kind = "helper"
+
+[[import]]
+name = "dk_focus_init"
+service = "runtime"
+since = "0.20.1"
+context = "ui"
+sig = "void (void *focus, void *view)"
+doc = "Make `focus` an empty focus for `view` (the focus chain of one view, the dkcontrols behaviour in the system package): writes its size and version and the empty state. Safe to repeat; a null `focus` is refused (logged, nothing written). Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", view = "the view the chords go to (kept for the chord push, not read yet)" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_cells"
+service = "runtime"
+since = "0.20.1"
+context = "ui"
+sig = "i32 (void *focus, u32 own_page_key, const void *cells)"
+doc = "Declare a parameter page of cells in `focus` (the first component added has the focus). The cells there are now are checked: one that cannot be read or whose range cannot fit its feel is refused with its index in the log. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", own_page_key = "a parameter page key 0 to 5 the page handles itself, or 6 for none", cells = "the cells (dk_cells), read again on every event" }
+returns = "the component, or -1 when refused (the focus is then as it was)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_route"
+service = "runtime"
+since = "0.20.1"
+context = "ui"
+sig = "void (void *focus, const void *event, const void *cells, void *out)"
+doc = "Offer an input event to the focused component and fill `out` (dk_route): handled with its action, or not handled (the module's handler is next). The block clock is read here. A refused call (a state that was not initialised, a cell that cannot be read) logs and reports not handled. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", event = "the dk_input_event of the view's input callback", cells = "the cells of a cells component (dk_cells), NULL for another", out = "the dk_route to fill" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_peeked_cell"
+service = "runtime"
+since = "0.20.1"
+context = "ui"
+sig = "i32 (void *focus, i32 component, u32 count)"
+doc = "The cell of a cells component whose value shows instead of its label, for the `count` cells there are now; reads the block clock, so call it in `draw`. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the cell, or -1 for none (or a refused call)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_cells_page"
+service = "runtime"
+since = "0.20.1"
+context = "ui"
+sig = "u32 (void *focus, i32 component, u32 count)"
+doc = "The page of cells a cells component shows (0 for the first) for the `count` cells there are now. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the page (0 for a refused call)"
+kind = "helper"

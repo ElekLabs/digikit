@@ -181,6 +181,11 @@ import_table! {
     ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
     ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
     ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
+    ("dk_focus_init", own super::focus::dk_focus_init),
+    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
+    ("dk_focus_route", own super::focus::dk_focus_route),
+    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
+    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
 }
 
 const _: () = assert!(

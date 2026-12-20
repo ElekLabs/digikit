@@ -16,6 +16,7 @@ pub mod dsp;
 pub mod dsp_stats;
 pub mod entry;
 pub(crate) mod files;
+mod focus;
 #[rustfmt::skip]
 pub(crate) mod gen_services;
 pub(crate) mod handlers;

@@ -48,6 +48,7 @@ members = [
     "runtime/core/abi",
     "runtime/core/fit",
     "runtime/core/menu-list",
+    "runtime/core/focus",
     "runtime/core/link",
     "runtime/core/lifecycle",
     "runtime/core/tables",
