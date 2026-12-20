@@ -99,6 +99,19 @@
         ],
         "plusdrive": true,
         "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on every device; the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test; the same boot shows the platform's identity words, a USB MIDI reply and the runtime's UI hook reached (the contract rows only a real platform answers)"
+      },
+      {
+        "files": [
+          "stock-sampling-page.device.test.ts"
+        ],
+        "devices": {
+          "where": "capabilities.sample_pool",
+          "is": "stock"
+        },
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the stock SAMPLING page draws on a boot that claimed the runtime's memory from the firmware's heap: only the firmware's Project constructor and allocator show the uninitialised recorder state that a claim can expose; the switch that turns the zeroing on is a unit test of the runtime"
       }
     ]
   }

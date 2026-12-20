@@ -903,6 +903,12 @@ pub mod sig {
     /// The owner id of a module context (`dk_module_ctx *`): the record index of a content module or of a service file, the same number the unload observers get. A negative code (E_CONTRACT) for a pointer that is not the live context of a loaded module or service file.
     pub type dkrt_ctx_owner = unsafe extern "C" fn(ctx: usize) -> i32;
 
+    /// Called by core/ui before it calls code of a module or service file (a view's draw, a timer, a dialog's done): the record `owner` (the number `dkrt_ctx_owner` gave) is the running source, in the callback phase, so what the code logs, the calls that check their caller (the sequencer's claim, the sink channels) and a fault record name that module and not core/ui. Returns what ran before, for `dkrt_owner_leave`. A number that is no record index changes nothing. UI task.
+    pub type dkrt_owner_enter = unsafe extern "C" fn(owner: u32) -> u32;
+
+    /// Gives back what `dkrt_owner_enter` returned: the source and phase that ran before. Calls nest: each leave restores the enter it pairs with.
+    pub type dkrt_owner_leave = unsafe extern "C" fn(prev: u32);
+
     /// A module record is held (the DIGIKIT menu calls it with the module's `menu` function while the module's SETTINGS page is open): the module record whose loaded range holds `code`, else `data`, owns one more hold, and the page's rows point into the module's code and data, so the runtime refuses to unload or reload that module (E_RELOAD_MENUS) until the hold is released. core/ui does not call it: a menu that a module built with dk_ui_menu_new is detached when the module unloads. Neither address in a module (the firmware image, and the DIGIKIT menu, whose own menus count against no content module): no effect.
     pub type dkrt_menu_built = unsafe extern "C" fn(code: usize, data: usize);
 

@@ -391,7 +391,7 @@ def watch_env(
 ) -> dict[str, str]:
     """The write watch of a runtime proof: the runtime's static range and its claimed blocks. The runtime's code and any code in its claimed blocks (the system package's, the loaded modules') may write;
     CONTROL allows no writer (the watch must then see the runtime's own stores). AT_CLAIM starts the watch at the runtime's record of the package block's base in `DKRT_MEM` (the claim
-    itself), not at the first cache enable: stock firmware uses the free heap before the claim (finding 213)."""
+    itself), not at the first cache enable: stock firmware uses the free heap before the claim (finding 219)."""
     after = (
         f"store:{rt['sym']['DKRT_MEM'] + MEM_PACKAGE_BASE:x}" if at_claim else "cacr"
     )

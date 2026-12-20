@@ -519,8 +519,8 @@ It is a debugging path, never proof: gates always start fresh daemons, and the w
 its nature (`lifecycle: 'fresh'`, an empty start) refuses with a message: run it through Nx. It goes through the host-process supervisor and the session watchdog, and sets no timer.
 `DIGI_KEPT_TEST=1` (set by the command) is what makes a reusable rig attach.
 
-The prelude of `dk:dev` itself (the `patchkit`, port files, `plusdrive`, system package and daemons) is one `nx run-many` instead of five Nx runs, and it is skipped when no file it
-builds from changed since it last finished (`out/runs/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
+The prelude of `dk:dev` itself (the `patchkit`, port files, `plusdrive`, system package and the daemons, the Syntakt's no-DSP one included) is one `nx run-many` instead of six Nx runs, and it is skipped when no file it
+builds from changed since it last finished (`dist/dk-dev-prelude.json`; edits under `modules/`, `tests/`, `docs/`, `apps/` and the TypeScript packages do not run it; `DK_DEV_PRELUDE=full` forces it).
 The module's own objects are built by `dk:dev`'s `patchkit build`, as before.
 
 ### RELOAD of a content module
@@ -1442,7 +1442,7 @@ the sound within tolerance passes without a re-pin.
 from the onset (`checkCapture`). Cases of a plain sine (`sine: { note }`) also assert properties that hold whatever the pin says:
 pitch within 5 cents of the note, crest factor of the second device run of the window within 1 % of sqrt(2) (`crest_settled`: the amplitude of the DT2 sine starts 1.7 % high and settles within about 0.15 s, which the whole-window crest includes), harmonics under -60 dB, level steady within 0.5 dB.
 
-**Equiv pins are onset-aligned.** A device pin of `defineEquiv` compares the signal from the onset on (12000 frames, fixed length), so an exact pin's SHA-256 is taken over the onset-aligned signal. The onset stays in the fingerprint and the report, and it may move by whole DSP blocks, at most 2 (`block` of `checkCapture`: `deviceBlockFrames(device)`, the sample rate over `dsp_blocks_per_second` of the device profile, 32 frames on DT2 and DN2). A shift of another size, or of more than 2 blocks, fails. Reason: a change that makes each block cheaper (the fx stubs of R12-8) moves the block in which the key press lands, so the note starts a block earlier or later; the signal from the onset on is unchanged (findings 45, 57). A pin written after such a shift records the new onset.
+**Equiv pins are onset-aligned.** A device pin of `defineEquiv` compares the signal from the onset on (12000 frames, fixed length), so an exact pin's SHA-256 is taken over the onset-aligned signal. The onset stays in the fingerprint and the report, and it may move by whole DSP blocks, at most 4 in `defineEquiv` (2 elsewhere; `block` of `checkCapture`: `deviceBlockFrames(device)`, the sample rate over `dsp_blocks_per_second` of the device profile, 32 frames on DT2 and DN2). A shift of another size, or of more blocks, fails. Reason: a change that makes each block cheaper (the fx stubs of R12-8) moves the block in which the key press lands, so the note starts a block earlier or later; the signal from the onset on is unchanged (findings 45, 57). A pin written after such a shift records the new onset. Why 4: the main loop reads the key on its next pass, so the onset depends on where the loop stands when the key goes down. Twelve notes on each of three Digitone II builds (before the zeroing of PR 1325, with it, and with its limit) started 121 to 217, 121 to 249 and 121 to 185 frames after the press.
 
 **Failure and report**: a failed or missing pin prints the differences and the full report, expected beside measured (format, onset, peak,
 stereo, level range, loudest bands, pitch, crest factor, harmonics), and writes `<case>.plot.png` (the window and the pin's band curve) and

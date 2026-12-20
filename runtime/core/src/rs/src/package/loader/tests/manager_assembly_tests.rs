@@ -271,6 +271,79 @@ fn a_packed_service_is_an_owner_and_its_unload_reaches_the_observers() {
     }
 }
 
+/// core/ui runs a module's callback (a view's draw, a timer, a dialog's `done`) with `dkrt_owner_enter` of the owner it keeps: a service call that checks its caller (here the
+/// sink channel call, which refuses with `E_CONTEXT` when no module's code runs) works from the callback, names the module, and the runtime's own source is back after it.
+/// Without the enter the call is refused: that is what the sequencer's claim met from a `dk_ui_tick` callback.
+#[test]
+fn a_service_call_that_checks_its_caller_works_from_a_callback_that_runs_as_its_module() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
+            let mut at = [None; REC_CEIL];
+            at[0] = Some(path.as_ptr());
+            let mut s = Session::new(&mut l as *mut _, at);
+            let manifest = RtManifest::of(&mut s, 1);
+            let (placer, linker, installers, host) = s.seams();
+            let mut pm =
+                PackageManager::new(manifest, placer, linker, installers, host, 50).unwrap();
+            let (user, service) = (id(0), id(PROVIDER_BASE));
+            pm.boot(&[user]).unwrap();
+            let ctx_of =
+                |rec: usize| core::ptr::addr_of!(crate::package::entry::DKRT_CTXS[rec]) as usize;
+            let (m, svc) = (
+                crate::api::dkrt_ctx_owner(ctx_of(0)) as u32,
+                crate::api::dkrt_ctx_owner(ctx_of(REC_CEIL)) as u32,
+            );
+            let checked_call =
+                || crate::dlog::dk_sink_set(crate::dlog::SINK_SPAN, core::ptr::null_mut());
+
+            assert_eq!(crate::dlog::current_source(), 0, "{}", dev.name);
+            assert_eq!(
+                checked_call(),
+                dkrt_sdk::E_CONTEXT,
+                "{}: as core/ui, today",
+                dev.name
+            );
+            let prev = crate::api::dkrt_owner_enter(m);
+            assert_eq!(crate::dlog::current_source() as u32, m + 1, "{}", dev.name);
+            assert_eq!(
+                checked_call(),
+                dkrt_sdk::OK,
+                "{}: from the module's callback",
+                dev.name
+            );
+            // a callback inside it, of a service file's owner
+            let inner = crate::api::dkrt_owner_enter(svc);
+            assert_eq!(
+                crate::dlog::current_source() as u32,
+                svc + 1,
+                "{}",
+                dev.name
+            );
+            crate::api::dkrt_owner_leave(inner);
+            assert_eq!(
+                crate::dlog::current_source() as u32,
+                m + 1,
+                "{}: the outer one again",
+                dev.name
+            );
+            crate::api::dkrt_owner_leave(prev);
+            assert_eq!(crate::dlog::current_source(), 0, "{}", dev.name);
+            assert_eq!(
+                checked_call(),
+                dkrt_sdk::E_CONTEXT,
+                "{}: after it",
+                dev.name
+            );
+            let _ = service;
+        }
+        clean_state();
+    }
+}
+
 #[test]
 fn the_manager_installs_the_hooks_of_a_service_and_the_firmware_is_stock_after_the_unload() {
     let _g = clean();

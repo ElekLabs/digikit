@@ -26,6 +26,14 @@ static int g_menu_cap_told;
 static int g_menu_leak_told;
 static int g_menu_stuck_told;
 
+uintptr_t ui_menu_unload_owner_of(const void *menu)
+{
+    const dk_ui_menu *m = (const dk_ui_menu *)menu;
+    if (m && m->kind == K_PANEL && m->owner)
+        m = m->owner;
+    return ui_menu_owners_owner_of(&g_menu_owners, m);
+}
+
 /* A menu cannot be recorded because the table is full: said once, as the other menu events are. */
 static void menu_cap_tell(uintptr_t owner)
 {

@@ -12,7 +12,6 @@
 #include "track_settings.h"
 
 static dk_ui *ui;
-static dk_ui_view *view;
 static uint32_t page;
 static uint32_t turned = PAGE_VIEW_NO_CELL;
 
@@ -103,18 +102,13 @@ static int32_t step_page(int32_t direction)
     return 1;
 }
 
-/* A key. NO, and LEFT and RIGHT with a second page of parameters to show, are used on the press; their release is theirs too (the view gets only the releases of the presses it took). Every other key is
- * not used, so it goes on to the stock views: PAGE and the arrows of a track with one page move the pattern page the trig keys show (when the firmware gets them: see the README), and PLAY, STOP, REC and TRK + trig
- * work with the page open. A plain trig goes on too, which the coming rule will stop at the page. */
-static int32_t key(uint32_t code, uint32_t pressed)
+/* A key. LEFT and RIGHT with a second page of parameters to show are used on the press; their release is theirs too (the view gets only the releases of the presses it took). Every other key is not
+ * used, so the pool's defaults apply: NO leaves the page, and PAGE, PLAY, STOP, REC and TRK + trig go on to the firmware (PAGE and the arrows of a track with one page move the pattern page the trig keys show,
+ * when the firmware gets them: see the README). YES and the trig keys are stopped by the pool. */
+static int32_t key(uint32_t code, uint32_t flags)
 {
-    if (code == DK_KEY_NO) {
-        if (pressed)
-            dk_ui_view_close(view);
-        return 1;
-    }
     if (code == DK_KEY_LEFT || code == DK_KEY_RIGHT)
-        return pressed ? step_page(code == DK_KEY_LEFT ? -1 : 1) : 1;
+        return (flags & DK_INPUT_FLAG_DOWN) ? step_page(code == DK_KEY_LEFT ? -1 : 1) : 1;
     return 0;
 }
 
@@ -122,22 +116,15 @@ static int32_t input(void *arg, const dk_input_event *event)
 {
     (void)arg;
     if (event->kind == DK_INPUT_KEY)
-        return key(event->control, event->pressed);
+        return key(event->control, event->flags);
     if (event->kind == DK_INPUT_ENCODER)
         turn(event->control, event->delta, event->coarse);
     return 1;
 }
 
-static void closed(void *arg)
-{
-    (void)arg;
-    view = 0;
-}
-
 void mantra_page_init(dk_ui *ui_handle)
 {
     ui = ui_handle;
-    view = 0;
 }
 
 void mantra_page_open(void *arg, uint32_t index)
@@ -146,14 +133,9 @@ void mantra_page_open(void *arg, uint32_t index)
     (void)index;
     if (!ui)
         return;
-    if (view) {
-        dk_ui_view_close(view);
-        return;
-    }
-    const dk_ui_view_desc desc = {.draw = draw, .closed = closed};
+    const dk_ui_view_desc desc = {
+        .size = sizeof desc, .id = "mantra", .draw = draw, .input = input};
     page = 0;
     turned = PAGE_VIEW_NO_CELL;
-    view = dk_ui_view_open(ui, &desc);
-    if (view)
-        dk_ui_view_set_input(view, input);
+    (void)dk_ui_view_toggle(ui, &desc);
 }

@@ -108,7 +108,7 @@ fn control_of_key(key: u32) -> Control {
         .map_or(Control::Other, |k| k.1)
 }
 
-/// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key's press has the stock DOWN flag and its release the TAP flag; an
+/// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a tap); an
 /// encoder turn is the level encoder's (the one list encoder), pushed when `coarse`.
 ///
 /// # Safety
@@ -118,19 +118,12 @@ pub unsafe fn input(
     now: u32,
     kind: u32,
     control: u32,
-    pressed: u32,
+    flags: u32,
     delta: i32,
     coarse: u32,
 ) -> u32 {
     let event = match kind {
-        1 => ControlEvent::key(
-            control_of_key(control),
-            EventFlags::from_bits(if pressed != 0 {
-                EventFlags::DOWN
-            } else {
-                EventFlags::TAP
-            }),
-        ),
+        1 => ControlEvent::key(control_of_key(control), EventFlags::from_bits(flags as u8)),
         2 => ControlEvent::turn(Control::Level, delta, coarse != 0, coarse != 0),
         _ => return input_result::UNHANDLED,
     };
@@ -193,11 +186,11 @@ macro_rules! export_c_api {
             now: u32,
             kind: u32,
             control: u32,
-            pressed: u32,
+            flags: u32,
             delta: i32,
             coarse: u32,
         ) -> u32 {
-            $crate::capi::input(b, now, kind, control, pressed, delta, coarse)
+            $crate::capi::input(b, now, kind, control, flags, delta, coarse)
         }
         /// The index of the entry on visible row `row`, or -1 past the last row.
         #[no_mangle]

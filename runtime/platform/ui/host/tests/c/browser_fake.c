@@ -22,7 +22,6 @@ static struct {
 static struct {
     int open, fail, opens, closed;
     dk_ui_view_desc desc;
-    dk_ui_view_input_fn *input;
 } fv;
 
 static void c_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *s)
@@ -87,16 +86,9 @@ dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
     if (fv.fail || fv.open)
         return 0;
     fv.desc = *d;
-    fv.input = 0;
     fv.open = 1;
     fv.opens++;
     return (dk_ui_view *)&fv;
-}
-
-void dk_ui_view_set_input(dk_ui_view *v, dk_ui_view_input_fn *input)
-{
-    (void)v;
-    fv.input = input;
 }
 
 void dk_ui_view_close(dk_ui_view *v)
@@ -171,11 +163,11 @@ int bf_blits(void)
 
 int bf_key(uint32_t key, int pressed)
 {
-    dk_input_event e = {DK_INPUT_KEY, key, (uint32_t)pressed, 0, 0};
-    return fv.open && fv.input ? fv.input(fv.desc.arg, &e) : -1;
+    dk_input_event e = {DK_INPUT_KEY, key, pressed ? DK_INPUT_FLAG_DOWN : DK_INPUT_FLAG_TAP, 0, 0};
+    return fv.open && fv.desc.input ? fv.desc.input(fv.desc.arg, &e) : -1;
 }
 int bf_turn(int32_t delta)
 {
     dk_input_event e = {DK_INPUT_ENCODER, 0, 0, delta, 0};
-    return fv.open && fv.input ? fv.input(fv.desc.arg, &e) : -1;
+    return fv.open && fv.desc.input ? fv.desc.input(fv.desc.arg, &e) : -1;
 }

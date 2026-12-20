@@ -8,7 +8,8 @@
 #include "dkrt.h"
 #include "browser_view.h"
 
-#define NAME_BYTES 64 /* a module name: a store path holds 63 characters at most */
+#define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
+#define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
 
 typedef struct browser_state {
     browser_source src;
@@ -111,7 +112,7 @@ static void view_released(void *arg)
 static int32_t view_input(void *arg, const dk_input_event *ev)
 {
     browser_state *s = arg;
-    switch (dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control, ev->pressed,
+    switch (dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control, ev->flags,
                               ev->delta, ev->coarse)) {
     case DKM_INPUT_PICKED: {
         int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
@@ -173,7 +174,7 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
     s->names = (char *)(block + off_names);
     s->checked = block + off_checked;
     rows_from_source(s);
-    dk_ui_view_desc desc = {0, view_draw, 0, view_released, s};
+    dk_ui_view_desc desc = {sizeof desc, VIEW_ID, 0, view_draw, view_input, view_released, s, 0, 0};
     s->handle = dk_ui_view_open(ui, &desc);
     if (!s->handle) {
         dkm_browser_close(s->model);
@@ -181,7 +182,6 @@ int browser_view_open(dk_ui *ui, const browser_source *src)
         return BROWSER_NO_ROOM;
     }
     g_view = s;
-    dk_ui_view_set_input(s->handle, view_input);
     return BROWSER_OPENED;
 }
 

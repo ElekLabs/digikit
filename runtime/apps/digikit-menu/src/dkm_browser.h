@@ -33,7 +33,7 @@ void dkm_browser_rebuild(dkm_browser *b, const dkm_entry *entries, uint32_t n);
 
 uint32_t dkm_browser_count(const dkm_browser *b);  /* the rows shown */
 uint32_t dkm_browser_cursor(const dkm_browser *b); /* the row the cursor is on */
-/* One input event of the view (the fields of dk_input_event) at the block clock reading `now` (dk_time_blocks), through the stock list behaviour: UP and DOWN with their repeats, the level encoder with the stock feel. The answer (the values are the ones of `input_result` in core/menu-list capi.rs: a test of that crate compares them): */
+/* One input event of the view (the fields of dk_input_event; `flags` as the event has them: a key's DK_INPUT_FLAG_* bits) at the block clock reading `now` (dk_time_blocks), through the stock list behaviour: UP and DOWN with their repeats, the level encoder with the stock feel. The answer (the values are the ones of `input_result` in core/menu-list capi.rs: a test of that crate compares them): */
 enum {
     DKM_INPUT_UNHANDLED = 0,
     DKM_INPUT_CONSUMED = 1,
@@ -42,7 +42,7 @@ enum {
     DKM_INPUT_BACK = 4    /* NO released */
 };
 uint32_t dkm_browser_input(dkm_browser *b, uint32_t now, uint32_t kind, uint32_t control,
-                           uint32_t pressed, int32_t delta, uint32_t coarse);
+                           uint32_t flags, int32_t delta, uint32_t coarse);
 int32_t dkm_browser_entry(
     const dkm_browser *b,
     uint32_t

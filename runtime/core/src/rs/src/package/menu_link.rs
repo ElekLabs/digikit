@@ -107,7 +107,6 @@ ui_import! {
     dk_ui_menu_check: fn(list: *mut u8, row: i32, on: i32);
     dk_ui_view_open: fn(ui: *mut u8, desc: *const u8) -> *mut u8;
     dk_ui_view_close: fn(view: *mut u8);
-    dk_ui_view_set_input: fn(view: *mut u8, input: *const ());
 }
 
 /// `dk_time_blocks` for the SDK's components (the scrolling text reads the block clock): the resident core's counter, 0 without one.

@@ -130,9 +130,9 @@ pub(crate) fn test_forget_staged_writer() {
     unsafe { write_volatile(addr_of_mut!(PD_STATE), 0) }
 }
 
-/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+/// The word at `offset` bytes behind the address a firmware code literal holds, when that is a DDR address (a misplaced anchor reads nothing).
 #[cfg(not(test))]
-unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+unsafe fn word_behind_literal(lit: *const u32, offset: u32) -> Option<u32> {
     let l = core::hint::black_box(lit as usize) as u32;
     if l == 0 {
         return None;
@@ -141,7 +141,13 @@ unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
     if !PLATFORM.ddr_contains(a) || a & 3 != 0 {
         return None;
     }
-    Some(read_volatile(a as *const u32))
+    Some(read_volatile((a + offset) as *const u32))
+}
+
+/// The word a firmware code literal points to, when the literal is a DDR address (a misplaced anchor reads nothing).
+#[cfg(not(test))]
+unsafe fn word_at_literal(lit: *const u32) -> Option<u32> {
+    word_behind_literal(lit, 0)
 }
 
 impl Platform for RealPlatform {
@@ -756,6 +762,20 @@ pub fn has_store() -> bool {
 /// The 8-byte id of this image, as patchkit stamped it (zeros when the object was not patched in by it).
 pub fn image_id() -> [u8; 8] {
     PLATFORM.image_id()
+}
+
+/// The size in bytes of the firmware's heap: the allocator descriptor's count of 16-byte blocks (+0x14; anchor `cf.mem.site.heap.desc_lit`, finding 218). `None` when the anchor does not point at a
+/// descriptor, and in a host test. The runtime reads this one word itself because core/health, which also walks the descriptor, is not in every image (the project device tests link
+/// without it): the heap size must be known at the arena claim whatever else is linked.
+pub fn fw_heap_bytes() -> Option<u32> {
+    #[cfg(not(test))]
+    unsafe {
+        word_behind_literal(addr_of!(dkfw::mem::HEAP_DESC_LIT) as *const u32, 0x14)
+            .and_then(|blocks| blocks.checked_mul(16))
+            .filter(|bytes| *bytes != 0)
+    }
+    #[cfg(test)]
+    None
 }
 
 /// The firmware's DSP block counter: `None` when it is not available.

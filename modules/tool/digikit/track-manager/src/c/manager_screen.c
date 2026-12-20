@@ -2,6 +2,7 @@
  * then "TRACK NN" in the small font and the name in the large font (or "-"), and the key line at the bottom; the right-aligned text uses `text_width`. */
 #include "manager_screen.h"
 
+#include <dk/platform/input_event.h>
 #include <dk/platform/settings.h>
 
 /* a chain of key tests would become a PC-relative jump table, which is not ColdFire code the packer accepts */
@@ -27,7 +28,7 @@
 static dk_ui *ui;
 static track_names *names;
 static dk_settings *settings;
-static dk_ui_view *view;
+static dk_ui_view *view; /* the open page, or 0 */
 static grid_cursor cursor;
 static uint32_t editing; /* the track the naming screen is open for */
 
@@ -73,7 +74,6 @@ static void open_naming(void)
 static void draw(void *arg, const dk_canvas *canvas)
 {
     (void)arg;
-    canvas->fill_rect(canvas, 0, 0, (int32_t)canvas->width - 1, (int32_t)canvas->height - 1, 0);
     canvas->text(canvas, MARGIN, TITLE_Y, "TRACK MANAGER");
     for (uint32_t t = 0; t < cursor.count; t++) {
         char number[3];
@@ -102,11 +102,17 @@ static void draw(void *arg, const dk_canvas *canvas)
                  keys_y, exit_text);
 }
 
-static int32_t key(void *arg, dk_key k, uint32_t flags)
+/* TRIG jumps, the arrows move, YES renames; the release and repeat of a key it uses are its own too. NO (unused) and the other keys are the pool's defaults. */
+static int32_t input(void *arg, const dk_input_event *e)
 {
     (void)arg;
-    if (!(flags & DK_UI_KEY_DOWN))
-        return 1;
+    if (e->kind != DK_INPUT_KEY)
+        return 0;
+    dk_key k = (dk_key)e->control;
+    int32_t used = (k >= DK_KEY_TRIG1 && k < DK_KEY_TRIG1 + cursor.count) || k == DK_KEY_LEFT ||
+                   k == DK_KEY_RIGHT || k == DK_KEY_UP || k == DK_KEY_DOWN || k == DK_KEY_YES;
+    if (!(e->flags & DK_INPUT_FLAG_DOWN))
+        return used;
     if (k >= DK_KEY_TRIG1 && k < DK_KEY_TRIG1 + cursor.count)
         grid_cursor_jump(&cursor, k - DK_KEY_TRIG1);
     else if (k == DK_KEY_LEFT)
@@ -119,9 +125,7 @@ static int32_t key(void *arg, dk_key k, uint32_t flags)
         grid_cursor_move(&cursor, GRID_DOWN);
     else if (k == DK_KEY_YES)
         open_naming();
-    else if (k == DK_KEY_NO)
-        dk_ui_view_close(view);
-    return 1;
+    return used;
 }
 
 static void closed(void *arg)
@@ -143,10 +147,13 @@ void manager_screen_init(dk_ui *ui_handle, track_names *track_names_state,
 void manager_screen_open(void *arg)
 {
     (void)arg;
-    if (view || !ui)
+    if (!ui)
+        return;
+    if (view)
         return;
     grid_cursor_init(&cursor, names->count);
     grid_cursor_jump(&cursor, active_track_or_first());
-    const dk_ui_view_desc desc = {.draw = draw, .key = key, .closed = closed};
+    const dk_ui_view_desc desc = {
+        .size = sizeof desc, .id = "manager", .draw = draw, .input = input, .closed = closed};
     view = dk_ui_view_open(ui, &desc);
 }

@@ -35,6 +35,7 @@ pub use gen_sdk::load::*;
 pub use gen_sdk::api;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+pub use gen_sdk::input;
 pub use gen_sdk::keys;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;

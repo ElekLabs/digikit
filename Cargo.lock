@@ -1273,6 +1273,9 @@ dependencies = [
 [[package]]
 name = "dkcontrols"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkdecl"
@@ -1346,6 +1349,9 @@ dependencies = [
 [[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-lifecycle"
@@ -1517,6 +1523,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-ui-views"
+version = "0.1.0"
+dependencies = [
+ "dkrt-input-keys",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dksample"
 version = "0.1.0"
 
@@ -1550,6 +1564,8 @@ dependencies = [
  "cc",
  "dkrt-input-keys",
  "dkrt-menu-list",
+ "dkrt-sdk",
+ "dkrt-ui-views",
 ]
 
 [[package]]

@@ -18,9 +18,6 @@ pub type UiSettingsOpenFn = unsafe extern "C" fn(arg: *mut u8);
 /// The callback type `ui_tick_fn` of `[handle.callbacks]`.
 pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
-/// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
-pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
-
 /// `dk_ui_confirm`: A YES/NO dialog: `done(arg, yes)` runs after it closed.
 pub type DkUiConfirmFn = unsafe extern "C" fn(ui: *mut u8, title: *const u8, text: *const u8, done: Option<UiConfirmFn>, arg: *mut u8) -> i32;
 
@@ -77,9 +74,6 @@ pub type DkUiMenuCheckedFn = unsafe extern "C" fn(list: *const u8, row: i32) -> 
 
 /// `dk_ui_message`: A message on the stock Message window: two centred lines (each cut to fit the box) that the user dismisses with YES or NO; no answer, no callback. When another dialog is open the message waits (one at most, a newer one replaces it) and opens on a later UI pass.
 pub type DkUiMessageFn = unsafe extern "C" fn(ui: *mut u8, line1: *const u8, line2: *const u8) -> i32;
-
-/// `dk_ui_view_set_input`: Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away.
-pub type DkUiViewSetInputFn = unsafe extern "C" fn(view: *mut u8, input: Option<UiViewInputFn>);
 
 /// `dk_ui_popup_open`: Show `text` (cut to 23 characters) on the stock Popup window: a short transient box over the screen that the firmware closes by itself after its timeout; every key is swallowed while it is open. NO closes it at once on the Digitakt II and Digitone II (the stock key handler, read from the firmware); on the Syntakt its key handler is a different match and NO closing it is open until the device test has shown it. Returns a handle, or NULL when out of memory or the pool is full (DK_UI_WINDOWS). The handle stays valid until the popup has closed, however it closed; `dk_ui_popup_close` on it then does nothing. Closed for the module when it unloads.
 pub type DkUiPopupOpenFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> *mut u8;
