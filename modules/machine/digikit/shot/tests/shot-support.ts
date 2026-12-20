@@ -327,10 +327,16 @@ export async function setSmp(
           await events.untilInputTaken(4, took);
           taken++;
         }
+        // the parameter buffer is rewritten on the next render: read until the word moves (a swallowed detent leaves it, the next pass turns again)
+        for (let poll = 0; poll < 50 && (await readWord()) === word; poll++) await waitClock(runtime.clock, 20);
       } else {
-        await turns.burst('ENC D', 1, dir);
+        // the stock filter may swallow a detent: turn until the word moves, on the readback and not on a wait
+        try {
+          await turns.turnUntilMoved('ENC D', readWord, dir);
+        } catch {
+          // no move within its events: the next pass reads the word again and the loop ends on maxTurns
+        }
       }
-      await ui.settle(60);
     }
   } finally {
     await session.client.inputButton(session.key('TRIG 1'), false);
