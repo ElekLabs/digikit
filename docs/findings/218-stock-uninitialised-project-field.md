@@ -21,7 +21,15 @@ Only the requested size is zeroed (the buddy's slack beyond it is not part of an
 
 ### A request above a quarter of the heap is not zeroed
 
-`RuntimeMemory` holds one word, the largest request to zero (0: off, the memory is stock), and the hook reads it. At the arena claim `RuntimeMemory` sets it to a quarter of the heap: the descriptor's block count (+0x14, anchor `cf.mem.site.heap.desc_lit`, read by `platform::fw_heap_bytes`) times 16, divided by 4; 8 MiB on the Digitakt II and Digitone II (32 MiB), 4 MiB on the Syntakt (16 MiB). When the descriptor cannot be read the word is the largest number, so every block is zeroed. A request that is larger rounds up to at least half of the heap, so one place in the heap can hold it: no claim of the runtime can move such a block, and stock itself reuses that place dirty several times in one load (below), so a stock object cannot meet memory it did not already meet. Rule and tests: `memory/zero_limit.rs`.
+`RuntimeMemory` holds one word, the largest request to zero (0: off, the memory is stock), and the hook reads it. At the arena claim `RuntimeMemory` sets it to a quarter of the heap: the descriptor's block count (+0x14, anchor `cf.mem.site.heap.desc_lit`, read by `platform::fw_heap_bytes`) times 16, divided by 4; 8 MiB on the Digitakt II and Digitone II (32 MiB), 4 MiB on the Syntakt (16 MiB). The count is 2 to the power of the highest order on all three devices, so it is the size the buddy splits. When the descriptor cannot be read the word is the largest number, so every block is zeroed, and the boot logs `heap size unknown`.
+
+A request that is larger rounds up to at least half of the heap. Why it can stay as it is:
+
+- **[D]** Digitakt II: stock's boot objects stay in the lower half and nothing smaller was seen above 8 MiB, with and without the runtime, so only the upper half can hold such a block and no claim of the runtime moves it. Stock takes that place five times in one load (below) and cleans it never, so from the second block on its code meets dirty memory on stock too. The first block after a restart meets clean memory on both.
+- **[O]** Digitone II: the same heap size and allocator; where its boot objects lie was not measured.
+- Syntakt: the largest stock request known is 4 MiB (finding 162), which is at the limit and zeroed, so the rule leaves out nothing there.
+
+Rule and tests: `memory/zero_limit.rs`.
 
 ## Allocator facts (DT2 1.17 and DN2 1.12 **[V]**, read by two agents, the second against the image bytes; ST 1.42 **[D]**, same function hash)
 

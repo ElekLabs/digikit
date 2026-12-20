@@ -1,7 +1,8 @@
 //! `ZeroLimit`: which blocks of the firmware's operator new the runtime zeroes (finding 218).
 //!
-//! The buddy allocator rounds a request up to a power of two of 16-byte blocks. A request of more than a quarter of the heap rounds up to at least half of it, so only one place in the heap
-//! can hold it: no claim of the runtime can move such a block, and stock itself reuses that place dirty several times in one project load. Zeroing it would cost the main loop
+//! The buddy allocator rounds a request up to a power of two of 16-byte blocks. A request of more than a quarter of the heap rounds up to at least half of it. On the Digitakt II and
+//! Digitone II only the upper half can hold it (stock's boot objects stay in the lower half), so no claim of the runtime moves such a block, and stock itself reuses that place dirty several times in
+//! one project load. The Syntakt's stock asks for no such block. Zeroing it would cost the main loop
 //! hundreds of milliseconds (about 1.25 instructions per byte) for nothing, so the limit is a quarter of the heap. The heap size comes from the device (the allocator
 //! descriptor's block count, `platform::fw_heap_bytes`), never from a constant; until it is known every block is zeroed (the boot's own requests are small).
 

@@ -120,9 +120,14 @@ impl<S: MemorySource> RuntimeMemory<S> {
         self.zero_new.store(limit.0, Ordering::SeqCst);
     }
 
+    /// Is there no limit, because the source did not know the heap's size?
+    pub(super) fn zeroes_every_size(&self) -> bool {
+        self.zero_new.load(Ordering::SeqCst) == ZeroLimit::ALL.0
+    }
+
     #[cfg(test)]
-    pub(super) fn zero_new_limit_is(&self, bytes: u32) -> bool {
-        self.zero_new.load(Ordering::SeqCst) == bytes
+    pub(super) fn zeroes_up_to(&self) -> u32 {
+        self.zero_new.load(Ordering::SeqCst)
     }
 
     #[cfg(test)]
