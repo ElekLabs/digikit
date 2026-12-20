@@ -765,7 +765,8 @@ pub fn image_id() -> [u8; 8] {
 }
 
 /// The size in bytes of the firmware's heap: the allocator descriptor's count of 16-byte blocks (+0x14; anchor `cf.mem.site.heap.desc_lit`, finding 218). `None` when the anchor does not point at a
-/// descriptor, and in a host test.
+/// descriptor, and in a host test. The runtime reads this one word itself because core/health, which also walks the descriptor, is not in every image (the project device tests link
+/// without it): the heap size must be known at the arena claim whatever else is linked.
 pub fn fw_heap_bytes() -> Option<u32> {
     #[cfg(not(test))]
     unsafe {

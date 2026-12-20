@@ -47,8 +47,9 @@ Emulator, DT2 1.17, cold boot from reset, no DSP, the `device` patch set, with a
 - First project load after a restart (`lfo-shape-project`): one pause of 1,479 ms, 751 ms of it zeroing the five blocks above (about 728 ms without it), over the 1,000 ms stall limit of the device tests. A second pause is 927 ms, 138 ms of it zeroing about 5 MB in 850 blocks.
 - The later loads make about 89,000 small allocations, with a median of about 100 instructions per hook call, and 1,028 blocks of about 4 KB at 5,194 instructions each.
 - Rename and save of a project (`project`, rename pause allowed up to 2,000 ms): 2,538 ms with every block zeroed (1,304 ms of it in the hook, the same five blocks), 1,261 ms with the limit above.
-- With the limit (`lfo-shape-project`, DT2, same instrumentation): the five-block pause is 729 ms with no zeroing (was 1,479 ms); the next pause is 995 ms, 149 ms of it zeroing 5.3 MB in 920 blocks, 5 ms under the 1,000 ms stall limit (it was 927 ms in the earlier run; the allocation counts differ between runs). A faster clear of the small blocks is the first thing to try if that margin is lost.
-- Not done: a clear of 16 bytes or more per step (`movem`). The zeroing that remains is the small blocks, where the call overhead of about 100 instructions dominates; the gain in the 927 ms pause would be under 10 %.
+- With the limit (`lfo-shape-project`, DT2, same instrumentation): the five-block pause is 729 ms with no zeroing (was 1,479 ms).
+- The clear is `dkrt_zero_block` (`runtime/core/src/cf/tramp.s`): 16 bytes per `movem`, the size rounded up to 16 (a block of operator new is 16-byte aligned and a multiple of 16 long, so it never writes past it). Before it, the clear took 149 ms in the pause after the five blocks (920 blocks, 5.3 MB); with it 13 to 15 ms (894 and 828 blocks, 5.2 and 4.9 MB).
+- Stock spread of that pause, two runs each: this build 899 and 840 ms, 15 and 13 ms of it zeroing; the same build with the zeroing off 905 and 846 ms. So the pause is stock's 850 to 900 ms, which varies by about 60 ms between runs with the number of allocations (the earlier 927 and 995 ms were the same spread plus the 138 and 149 ms of the old clear); the zeroing adds about 15 ms.
 
 ## On the device **[D]** (Digitakt II, OS 1.17, 2026-12-19)
 
