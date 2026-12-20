@@ -1,7 +1,6 @@
-import { emulatorSetHas, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
+import { readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
-import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
@@ -120,5 +119,5 @@ runtimeTests(
     expect((await report()).lastKey, 'the module saw NO first').toBe(KEY.no);
     await session.expectNoFault('a parameter page driven by dk_focus');
   },
-  { dsp: 'zero', devices: devicesOf((device) => emulatorSetHas(device, 'core/ui') && device === 'dn2') },
+  { dsp: 'zero', devices: ['dn2'] },
 );
