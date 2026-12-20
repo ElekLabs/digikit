@@ -65,3 +65,73 @@ mark = "D"
 context = "ui"
 users = ["core/input"]
 doc = "core/input's walker decides (it offers the event to its key subscribers, `input_keys_info`: the services that react to a key subscribe, none takes the site). Consume: `moveq #1,%d0; rts` (the event reaches no view and no release callback; the runner's idle reset and the Brain+0x94 listeners already ran). Pass: the displaced `lea; movem` and a jump to the end of the site (the tail). Strict liveness at the tail: only the flags (N, Z, V, C) are dead; D0, D1, A0 and A1 are live (the stock code calls a function that may read them), so a routine saves them; D2 and A2 are saved by the displaced `movem` itself."
+
+[[fn]]
+name = "cf.input.fn.scaler_ctor"
+cpu = "cf"
+devices = ["dt2"]
+sig = "void (void *scaler)"
+rule = { kind = "cf_words", as = "code", words = [0x4feffff0, 0x2f0a2f02, 0x246f001c, 0x2f0a4eb9, 0x4013818c, 0x24bc401e], offset = 0, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[fn]]
+name = "cf.input.fn.encoder_choice"
+cpu = "cf"
+devices = ["dt2"]
+sig = "i32 (void *scaler, const void *event, const void *config)"
+rule = { kind = "cf_words", as = "code", words = [0x4e754fef, 0xfff448d7, 0x1c242f, 0x142f02], offset = 2, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[fn]]
+name = "cf.input.fn.encoder_active"
+cpu = "cf"
+devices = ["dt2"]
+sig = "u32 (const void *event, u32 encoder)"
+rule = { kind = "cf_words", as = "code", words = [0x4e7572fd, 0x206f0004, 0x202f0008, 0xb280660e], offset = 2, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[fn]]
+name = "cf.input.fn.led_pulse"
+cpu = "cf"
+devices = ["dt2"]
+sig = "void (u32 logical, u32 ticks, u32 color)"
+rule = { kind = "cf_words", as = "code", words = [0x4feffff0, 0x48d7003c, 0x202f0014, 0x41f94020], offset = 0, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS 1.17 LED overlay, called from the UI task. Takes the one-based LED id, duration in panel ticks and color. On expiry, the driver sends its current base value."
+
+[[site]]
+name = "cf.input.site.led_base_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x41f947e2, 0x83cc71b0, 0x2800b680, 0x660c4879], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "Address operand of the stock base color array, one byte per zero-based LED channel. Read only."
+
+[[site]]
+name = "cf.input.site.led_pulse_color_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x43f947e2, 0x83fe1384, 0x28007001, 0x60024200], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "Address operand of the pulse color array, one byte per zero-based LED channel. Read only."
+
+[[site]]
+name = "cf.input.site.led_pulse_ticks_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x41f944e4, 0xadb87001, 0x2202e681, 0x21832c00], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "Address operand of the LED expiry counters, one u32 per zero-based channel. Read only."

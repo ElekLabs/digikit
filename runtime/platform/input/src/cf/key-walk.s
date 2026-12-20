@@ -18,7 +18,12 @@ input_key_walk_hook:
     move.w  %sr,%d0
     andi.l  #0x700,%d0
     bne.b   8f                          | not in task context: counted, then the stock walker
-    move.l  24(%sp),-(%sp)              | argument 2: ev
+    tst.l   tool_route_addr
+    beq.b   7f
+    movem.l (%sp),%d0/%d1/%a0/%a1
+    lea     16(%sp),%sp
+    jmp     tool_view_route             | wraps key_walk and the stock route
+7:  move.l  24(%sp),-(%sp)              | argument 2: ev
     move.l  24(%sp),-(%sp)              | argument 1: vc (the frame is a word deeper)
     jsr     key_walk
     addq.l  #8,%sp
@@ -32,3 +37,6 @@ input_key_walk_hook:
 9:  movem.l (%sp),%d0/%d1/%a0/%a1
     lea     16(%sp),%sp
     jmp     input_key_tail
+
+    .balignw 4, 0x4e71
+tool_route_addr: .long tool_view_route

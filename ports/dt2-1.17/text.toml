@@ -41,6 +41,26 @@ mark = "D"
 rule = "fw/text:cf_func"
 
 [[anchor]]
+name = "cf.text.fn.font_construct"
+cpu = "cf"
+kind = "code"
+addr = 0x401147d8
+len = 2
+sha256 = "5f3ff264061a0e921b183f7e25c5d2a4df1ce7bb810228e43d0f149df5a40d97"
+mark = "D"
+rule = "fw/text:cf_words"
+
+[[anchor]]
+name = "cf.text.fn.font_destruct"
+cpu = "cf"
+kind = "code"
+addr = 0x40114654
+len = 2
+sha256 = "5f3ff264061a0e921b183f7e25c5d2a4df1ce7bb810228e43d0f149df5a40d97"
+mark = "D"
+rule = "fw/text:cf_words"
+
+[[anchor]]
 name = "cf.text.fn.width"
 cpu = "cf"
 kind = "code"

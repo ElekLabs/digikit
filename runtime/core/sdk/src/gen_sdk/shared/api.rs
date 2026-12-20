@@ -20,6 +20,8 @@ mod samples;
 mod sdhc_large;
 #[path = "../sequencer/api.rs"]
 mod sequencer;
+#[path = "../tool_view_v1/api.rs"]
+mod tool_view_v1;
 #[path = "../ui/api.rs"]
 mod ui;
 #[path = "../usb_bulk/api.rs"]
@@ -34,6 +36,7 @@ pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
 pub use sequencer::*;
+pub use tool_view_v1::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
@@ -41,7 +44,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 165] = [
+pub const IMPORT_NAMES: [&str; 172] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -207,6 +210,13 @@ pub const IMPORT_NAMES: [&str; 165] = [
     "dk_sequencer_position",
     "dk_sequencer_trigs",
     "dk_sequencer_edit_trigs",
+    "dk_tool_view_v1_open",
+    "dk_tool_view_v1_show",
+    "dk_tool_view_v1_close",
+    "dk_tool_view_v1_is_open",
+    "dk_tool_view_v1_is_active",
+    "dk_tool_view_v1_invalidate",
+    "dk_tool_view_v1_name",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.

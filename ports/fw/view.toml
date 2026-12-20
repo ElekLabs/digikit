@@ -204,3 +204,103 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/ui"]
 doc = "The control block vptr of `_Sp_counted_ptr<View*>`, the immediate of `move.l #vptr,(a0)` in `cf.string.fn.shared_ptr.make` (DT2 0x401f1130, DN2 0x401d9ca0): its dispose calls the View's deleting destructor (slot 1). The make_shared (inplace) blocks differ: their dispose calls slot 0 and the block's destroy frees the memory. The offset is that of the 4-byte immediate (the opcode is 2 bytes before it)."
+
+[[fn]]
+name = "cf.view.fn.ctor"
+cpu = "cf"
+devices = ["dt2"]
+sig = "void (void *view, const char *name)"
+rule = { kind = "cf_words", as = "code", words = [0x4e752f0a, 0x246f0008, 0x2f0a4eb9, 0x40114a90], offset = 2, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[fn]]
+name = "cf.view.fn.dtor"
+cpu = "cf"
+devices = ["dt2"]
+sig = "void (void *view)"
+rule = { kind = "cf_words", as = "code", words = [0x2f0b203c, 0x4021e024, 0x2f0a246f, 0xc47f9], offset = 0, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[fn]]
+name = "cf.view.fn.push_noop"
+cpu = "cf"
+devices = ["dt2"]
+sig = "i32 (void *view, const void *event)"
+rule = { kind = "cf_words", as = "code", words = [0x42004e75, 0x4feffff4, 0x48d70c04, 0x242f0014], offset = 0, len = 2 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[site]]
+name = "cf.view.site.font_value_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x4879402a, 0x9be02f07, 0x4eb94011, 0x47d8486a], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[site]]
+name = "cf.view.site.font_label_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x4879402a, 0x71702f02, 0x47f94011, 0x3d840683], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[site]]
+name = "cf.view.site.name_cb_vtable_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x26bc401e, 0xf1902746, 0xc486e, 0xffcf4879], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[site]]
+name = "cf.view.site.choice_config_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x487944d2, 0xe6002f02, 0x486a008c, 0x4eb94011, 0x1e424878], offset = 2, len = 4 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[data]]
+name = "cf.view.data.base_view_tables"
+cpu = "cf"
+devices = ["dt2"]
+rule = { kind = "cf_words", as = "data", words = [0x0, 0x4021df98, 0x4011b2c4, 0x4011b37c], offset = 0, len = 96 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[site]]
+name = "cf.view.site.tool_main_key"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x4e56ff98, 0x48d73cfc, 0x242e000c, 0x49f94011], offset = 0, len = 8 }
+mark = "D"
+users = ["core/tool-view"]
+doc = "DT2 OS1.17; authenticated Sketch workflow port, native ABI retained."
+
+[[hook]]
+name = "cf.view.hook.tool_main_key"
+site = "cf.view.site.tool_main_key"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = [], clobbers = ["ccr"] }
+mark = "D"
+users = ["core/tool-view"]
+doc = "Native function wrapper; the adapter calls the generated displaced-instruction tail."

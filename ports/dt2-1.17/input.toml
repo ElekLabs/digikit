@@ -11,6 +11,26 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.fn.encoder_active"
+cpu = "cf"
+kind = "code"
+addr = 0x40111a12
+len = 2
+sha256 = "d184909b8e14b73e5fdfa78f06493fb98a4c2b75220ea6166be3cd940555557a"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
+name = "cf.input.fn.encoder_choice"
+cpu = "cf"
+kind = "code"
+addr = 0x40111e42
+len = 2
+sha256 = "5e5be2db18c49bd9863ac94af1ee2a6b6fbe6df2a2033e188c545979a0148880"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
 name = "cf.input.fn.key_decoder"
 cpu = "cf"
 kind = "code"
@@ -31,6 +51,26 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.fn.led_pulse"
+cpu = "cf"
+kind = "code"
+addr = 0x40133e58
+len = 4
+sha256 = "932bbddb03ada19536fa5af4c9a118f86b4a7731a45a3adc9ad1c578afc93bc7"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
+name = "cf.input.fn.scaler_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x40111b68
+len = 2
+sha256 = "5e5be2db18c49bd9863ac94af1ee2a6b6fbe6df2a2033e188c545979a0148880"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
 name = "cf.input.site.key_decoder.prev_mask_lit"
 cpu = "cf"
 kind = "code"
@@ -49,6 +89,36 @@ len = 8
 sha256 = "3d25d06bf11f3a7bccef894d0016b52adbb4ae468a0f475dd497d7b5966e2694"
 mark = "V"
 rule = "fw/input:cf_func"
+
+[[anchor]]
+name = "cf.input.site.led_base_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x40134076
+len = 4
+sha256 = "cb69953e68698debd85b866086701d40ce3f58f0e6d987aa9c75afa3c948bfa4"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
+name = "cf.input.site.led_pulse_color_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x40133eba
+len = 4
+sha256 = "0f63ac7afc2d5c2da237e27a4f09c84f66243164d9a274ca39d4dc774fe1c551"
+mark = "D"
+rule = "fw/input:cf_words"
+
+[[anchor]]
+name = "cf.input.site.led_pulse_ticks_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x40133e8e
+len = 4
+sha256 = "2751c1c4f85b8413d52cbdc677a47152d25f1ef870f69a5b2d915f42aacffab8"
+mark = "D"
+rule = "fw/input:cf_words"
 
 [[hook]]
 name = "cf.input.hook.key_event"

@@ -1,0 +1,69 @@
+[[import]]
+name = "dk_tool_view_v1_open"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, const void *descriptor, u32 size, dk_tool_view **out)"
+requires = "core/tool-view"
+absent = "missing"
+doc = "Register one boot-resident revision-1 tool descriptor; no native view is created."
+
+[[import]]
+name = "dk_tool_view_v1_show"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "i32 (dk_tool_view *v)"
+requires = "core/tool-view"
+absent = "missing"
+doc = "Show the registered tool view."
+
+[[import]]
+name = "dk_tool_view_v1_close"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "void (dk_tool_view *v)"
+requires = "core/tool-view"
+absent = "void"
+doc = "Close the tool view; closed callback stops module-owned preview intent."
+
+[[import]]
+name = "dk_tool_view_v1_is_open"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "u32 (dk_tool_view *v)"
+requires = "core/tool-view"
+absent = "0"
+doc = "Whether the registered native view exists."
+
+[[import]]
+name = "dk_tool_view_v1_is_active"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "u32 (dk_tool_view *v)"
+requires = "core/tool-view"
+absent = "0"
+doc = "Whether the registered native view is focused."
+
+[[import]]
+name = "dk_tool_view_v1_invalidate"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "void (dk_tool_view *v)"
+requires = "core/tool-view"
+absent = "void"
+doc = "Request a redraw."
+
+[[import]]
+name = "dk_tool_view_v1_name"
+service = "tool_view_v1"
+since = "0.20.0"
+context = "ui"
+sig = "i32 (dk_tool_view *v, const char *title, const char *initial, u32 limit, tool_name_fn done, void *arg)"
+requires = "core/tool-view"
+absent = "missing"
+doc = "Open bounded native filename entry; call on the release of the opening gesture."

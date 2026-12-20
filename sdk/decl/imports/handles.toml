@@ -1,7 +1,7 @@
 [handle]
 # `types` also names structs passed by pointer (`dk_input_event`, `dk_page_state`, `dk_canvas`, `dk_trig_state`, `dk_trig_edit`): the declaration system has one list of type names the imports header forward-declares, and the header that defines the struct (<dk/platform/trig_edit.h>) completes it. It has no separate by-value-struct list.
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_trig_state", "dk_trig_edit"]
-services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_trig_state", "dk_trig_edit", "dk_tool_view"]
+services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "tool_view_v1"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
 # The callback types of the service imports (docs/plans/sdk.md section 10, Naming). The key ends in `_fn`; the C type is `dk_<key>` (the generated
@@ -48,4 +48,4 @@ page_draw_fn = "void (void *arg, const dk_canvas *canvas, const dk_page_state *s
 page_input_fn = "void (void *arg, const dk_input_event *event, const dk_page_state *state)"
 # The input callback of a tool view (`input` of a `dk_ui_view_desc`), in the UI task: a key or an encoder turn of the view (a `const dk_input_event *`, <dk/platform/input_event.h>, valid for this call only). Returns 1 when the view used a key (an encoder turn is used whenever a callback is set), 0 to pass the key on to the stock view below.
 ui_view_input_fn = "i32 (void *arg, const dk_input_event *event)"
-
+tool_name_fn = "void (void *arg, const char *name)"

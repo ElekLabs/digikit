@@ -107,13 +107,14 @@ pub const KINDS_LOCAL_COUNT: [(u32, u32); 1] = [
     (KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM | KIND_GENERIC),
 ];
 /// The services of `[handle] services` that are in the runtime image (not the ones a `.dks` provides): the names a module's `NEEDS` meets without a provider (hashed by `dkheader::name_hash`).
-pub const HANDLE_SERVICES: [&str; 6] = [
+pub const HANDLE_SERVICES: [&str; 7] = [
     "runtime",
     "ui",
     "input",
     "usb_bulk",
     "dsp_link",
     "sdhc_large",
+    "tool_view_v1",
 ];
 /// The kind names (the `name` of each `[[service.record]]`) with the owning service and the local number: the `kind` of a `[[record]]` of a module.toml.
 pub const KIND_NAMES: [(&str, u32, u32); 10] = [
