@@ -1,13 +1,16 @@
 //! The public C ABI of the runtime: load, poll functions, module and effect listings, the selection, boot info and restart.
 
+use crate::hooks;
+use crate::module_entries::ModuleEntries;
 use crate::platform::st;
 use crate::platform::PLATFORM;
-use dkrt_abi::platform::Platform;
-use crate::module_entries::ModuleEntries;
-use crate::state::{init_once, DKRT_UNLOAD_OBSERVERS, OBSERVERS, DKRT_POLLS, DKRT_POLL_OWNER, REC_CEIL, POLLS, POLL_OWNER_RUNTIME};
+use crate::state::{
+    init_once, DKRT_POLLS, DKRT_POLL_OWNER, DKRT_UNLOAD_OBSERVERS, OBSERVERS, POLLS,
+    POLL_OWNER_RUNTIME, REC_CEIL,
+};
 use crate::{boot, dlog, selection, settings};
-use crate::hooks;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use dkrt_abi::platform::Platform;
 use dkrt_sdk::*;
 
 // ---- the public C ABI ----------------------------------------------------------------------------------------------------
@@ -23,8 +26,6 @@ pub unsafe extern "C" fn dkrt_load(path: *const u8) -> i32 {
     st().last_result = r;
     r
 }
-
-
 
 /// Add a function that `dkrt_tick` calls once per UI-loop pass, in the UI task (`core/ui` keeps its `dk_ui_tick` timers with one). Adding one
 /// that is in the table is OK; `E_NOMEM` when it is full. Task context.
@@ -95,6 +96,18 @@ pub unsafe extern "C" fn dkrt_unload_observer_remove(f: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_ctx_owner(ctx: usize) -> i32 {
     hooks::ctx_owner(ctx)
+}
+
+/// core/ui is about to call code of the record `owner` (a view's draw, a timer, a dialog's `done`): that module is the running source in the callback phase. Returns what ran before, for `dkrt_owner_leave`.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_owner_enter(owner: u32) -> u32 {
+    crate::module_call::enter_detached(owner as usize)
+}
+
+/// Gives back what `dkrt_owner_enter` returned.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_owner_leave(prev: u32) {
+    crate::module_call::leave_detached(prev);
 }
 
 /// What the running module code is (`dlog::PHASE_*`); 0 outside module code. UI task.
@@ -212,8 +225,6 @@ pub unsafe extern "C" fn dkrt_poll_remove(f: usize) {
     }
 }
 
-
-
 /// The header fields of the `.dkm` at store sector `first` (`DkrtScan.first`) into `out`, for the INFO page of the DIGIKIT menu: 0, `E_FORMAT` when
 /// the file is not a `.dkm`, or the read error. The runtime reads the sector into its own DMA-safe buffer. Task context.
 #[no_mangle]
@@ -221,8 +232,6 @@ pub unsafe extern "C" fn dkrt_module_header(first: u32, out: *mut DkrtModuleHead
     init_once();
     hooks::module_header(first, out)
 }
-
-
 
 /// The `index`th loaded module (in load-slot order) into `out`; returns 0, or `E_NOT_FOUND` past the end.
 #[no_mangle]
@@ -259,8 +268,6 @@ pub unsafe extern "C" fn dkrt_module(index: u32, out: *mut DkrtModule) -> i32 {
 pub unsafe extern "C" fn dkrt_fx(_index: u32, _out: *mut DkrtFx) -> i32 {
     E_NOT_FOUND
 }
-
-
 
 // ---- boot-time loading (finding 37) ---------------------------------------------------------------------------------------
 

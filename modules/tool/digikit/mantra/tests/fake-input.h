@@ -6,15 +6,17 @@
 
 #include <dk/platform/ui.h>
 
-static int32_t fake_input_key(dk_ui_view_input_fn *input, void *arg, uint32_t code,
-                              uint32_t pressed)
+typedef int32_t fake_input_fn(void *arg, const dk_input_event *event);
+
+static int32_t fake_input_key(fake_input_fn *input, void *arg, uint32_t code, uint32_t pressed)
 {
-    const dk_input_event e = {.kind = DK_INPUT_KEY, .control = code, .pressed = pressed};
+    const dk_input_event e = {
+        .kind = DK_INPUT_KEY, .control = code, .flags = pressed ? DK_INPUT_FLAG_DOWN : 0u};
     return input(arg, &e);
 }
 
-static int32_t fake_input_turn(dk_ui_view_input_fn *input, void *arg, uint32_t encoder,
-                               int32_t delta, uint32_t coarse)
+static int32_t fake_input_turn(fake_input_fn *input, void *arg, uint32_t encoder, int32_t delta,
+                               uint32_t coarse)
 {
     const dk_input_event e = {
         .kind = DK_INPUT_ENCODER, .control = encoder, .delta = delta, .coarse = coarse};

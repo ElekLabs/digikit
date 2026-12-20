@@ -775,13 +775,13 @@ pub fn role_of(head: &[u8; 64]) -> u32 {
 }
 
 /// Whether the header table `keys` fits the role (the table has one version, so a tag is valid by the role of the file): a module (0) has no PROVIDES, HOOKS, KINDS, SLOTS, RESOURCES,
-/// LABELS, BIND, FW, FWNAMES or SITES item (it may have EXPORTS items: data for a service to look up by name, never published or linked); a service (1) has exactly one PROVIDES item and no BIND or FW item (a bound file, which this runtime does not load); the port file
+/// LABELS, BIND, FW, FWNAMES or SITES item (it may have EXPORTS items: data for a service to look up by name, never published or linked); a service (1) has exactly one PROVIDES item and no BIND, FW or IDENTITY item (a bound file, which this runtime does not load); the port file
 /// (2) has one PROVIDES and one FW item and no item of a module or a service. Another role is `E_FORMAT`, like the other refusals.
 pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
     // the entries the table has, one bit per tag
     let mut has = 0u32;
     let mut t = tag::NEEDS;
-    while t <= tag::TAILS {
+    while t <= tag::IDENTITY {
         if keys.count(t) != 0 {
             has |= 1 << t;
         }
@@ -806,7 +806,9 @@ pub fn role_ok(role: u32, keys: &PackageHeader) -> Result<(), i32> {
         }
         Ok(())
     } else if role == 1 {
-        if keys.count(tag::PROVIDES) != 1 || has & (port | bit(tag::BIND) | bit(tag::FW)) != 0 {
+        if keys.count(tag::PROVIDES) != 1
+            || has & (port | bit(tag::BIND) | bit(tag::FW) | bit(tag::IDENTITY)) != 0
+        {
             return Err(E_FORMAT);
         }
         if let Some(order) = keys.words(tag::CALLBACK_ORDER, 0) {

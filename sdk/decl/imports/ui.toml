@@ -88,12 +88,12 @@ absent = "-1"
 [[import]]
 name = "dk_ui_view_open"
 service = "ui"
-since = "0.18.1"
+since = "0.20.0"
 context = "ui"
 sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
-doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). Closed for the module when it unloads."
+doc = "Open a screen the module draws from a `dk_ui_view_desc` (declared in <dk/platform/ui.h>, which also has the typed prototype). Opening the `id` of a view that this module has open gives that view. Closed for the module when it unloads."
 params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
-returns = "the view handle; NULL when desc is NULL, has no draw or has unknown flags, the 4 views of the image (DK_UI_VIEWS) are open, the UI poll could not be started, or the view could not be made"
+returns = "the view handle (the open one for an `id` that is open); NULL when desc is NULL, its `size` is not the size this runtime knows, it has no `id` or no draw, has unknown flags, has `tick` with a `tick_ms` of 0, the 4 views of the image (DK_UI_VIEWS) are open, the UI poll could not be started, or the view could not be made (logged once as UI_OPEN_REFUSED)"
 kind = "helper"
 requires = "core/ui"
 absent = "0"
@@ -110,14 +110,17 @@ requires = "core/ui"
 absent = "void"
 
 [[import]]
-name = "dk_ui_view_set_input"
+name = "dk_ui_view_toggle"
 service = "ui"
-since = "0.18.1"
+since = "0.20.0"
 context = "ui"
-sig = "void (dk_ui_view *view, ui_view_input_fn input)"
-doc = "Give a screen opened with `dk_ui_view_open` an input callback: it gets the keys (instead of `key` of the desc) and the encoder turns of the view as `dk_input_event`s. Without it a full-screen view gets keys through `key` and no turns. A handle that is closed already does nothing; NULL takes the callback away."
+sig = "dk_ui_view *(dk_ui *ui, const void *desc)"
+doc = "Close the screen of this module with the `id` of the desc when it is open, else open it as `dk_ui_view_open` does (declared in <dk/platform/ui.h>, which also has the typed prototype): one key that shows and hides a page."
+params = { ui = "the UI handle from dk_ui_open", desc = "a dk_ui_view_desc (see <dk/platform/ui.h>); copied" }
+returns = "the new view when it opened one; NULL when it closed the open one, and also when the desc is wrong or the view could not be opened (refused as `dk_ui_view_open` is, and logged)"
+kind = "helper"
 requires = "core/ui"
-absent = "void"
+absent = "0"
 
 [[import]]
 name = "dk_ui_text_input"

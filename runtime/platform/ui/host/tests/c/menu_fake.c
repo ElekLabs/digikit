@@ -436,6 +436,13 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
         e->claims[e->claims_n].name = DKRT_USES_MACHINE_ROWS_POOL;
         e->claims[e->claims_n++].units = machines;
     }
+    /* what the scan reports for the module: the type its claims suggest (an entry from a file packed with an IDENTITY would say the same) */
+    e->kind = fx_slots   ? DKRT_SCAN_KIND_FX
+              : machines ? DKRT_SCAN_KIND_MACHINE
+                         : DKRT_SCAN_KIND_TOOL;
+    e->category = fx_slots   ? DKRT_SCAN_CAT_FX
+                  : machines ? DKRT_SCAN_CAT_MACHINES
+                             : DKRT_SCAN_CAT_TOOLS;
     fk.arena[fk.n] = arena;
     fk.n++;
 }

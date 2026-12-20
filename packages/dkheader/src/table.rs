@@ -43,18 +43,20 @@
 //! - `PAYLOADS` (16): u32 service name hash (the owner, a hard need of the module), u16 local kind, u16 reserved (0), u32 offset in the file, u32 bytes. A
 //!   body the file carries for a service to install (`Payloads` part): the core checks the bounds and the owner, never reads the body.
 //! - `LABELS` (8): u32 pool name hash, 4 ASCII characters (space to tilde): the short text the menu shows for a pool of the file's service.
+//! - `IDENTITY` (tag 21; 20 bytes, one item): what a content module is (type, category, author); see `identity.rs`. Only a module (role 0) carries it.
 //!
 //! The packer always writes a table (a module that needs and keeps nothing has the 8-byte head). A file with no table or another magic is refused with `E_CONTRACT`.
 
 use crate::{
     firmware::{bind_item_bytes, FW_BYTES, NAME_BYTES, SITE_BYTES},
+    identity::IDENTITY_BYTES,
     keys::GROUP_HEAD,
     labels::LABEL_BYTES,
     records::PAYLOAD_BYTES,
     resources::RESOURCE_BYTES,
     uses::USE_BYTES,
-    Bind, Claim, Group, KindDecl, Label, NameRec, Need, Pair, Payload, Resource, SiteRec, Slot,
-    TailRec, TAIL_BYTES,
+    Bind, Claim, Group, Identity, KindDecl, Label, NameRec, Need, Pair, Payload, Resource, SiteRec,
+    Slot, TailRec, TAIL_BYTES,
 };
 
 /// Header fields: offset of the table and its size in bytes.
@@ -92,6 +94,7 @@ pub mod tag {
     pub const LABELS: u16 = 17;
     pub const TAILS: u16 = 18;
     // 19 and 20 were used once (the shortcut tables of a content module, now exports of the module) and must not be reused: an old file that has one is refused with `Tag`.
+    pub const IDENTITY: u16 = 21;
 }
 
 /// Bytes of one item of an entry with a fixed item size; `None` for `KEYS` and `BIND`, whose items vary.
@@ -108,6 +111,8 @@ pub fn item_bytes(t: u16) -> Option<usize> {
         Some(TAIL_BYTES)
     } else if t == tag::PAYLOADS {
         Some(PAYLOAD_BYTES)
+    } else if t == tag::IDENTITY {
+        Some(IDENTITY_BYTES)
     } else if t == tag::KEYS || t == tag::BIND {
         None
     } else {
@@ -118,6 +123,7 @@ pub fn item_bytes(t: u16) -> Option<usize> {
 /// Whether a tag and item count are valid. Every tag of the one version is; which tags a file may carry is the role rule of the loader.
 pub(crate) fn valid_tag(tag: u16, count: usize) -> bool {
     (tag::NEEDS..=tag::TAILS).contains(&tag) && (tag != tag::CALLBACK_ORDER || count == 1)
+        || tag == tag::IDENTITY && count == 1
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +173,8 @@ pub struct Table<'a> {
     pub payloads: &'a [Payload],
     /// The menu text of the service's pools.
     pub labels: &'a [Label],
+    /// What the module is (docs/plans/extensibility.md, the module menu); only a content module has one.
+    pub identity: Option<Identity>,
 }
 
 impl Table<'_> {
@@ -175,7 +183,7 @@ impl Table<'_> {
     }
 
     /// (tag, items, payload bytes) of each entry, in tag order.
-    pub(crate) fn entries(&self) -> [(u16, usize, usize); 18] {
+    pub(crate) fn entries(&self) -> [(u16, usize, usize); 19] {
         let kb: usize = self
             .groups
             .iter()
@@ -231,6 +239,11 @@ impl Table<'_> {
                 LABEL_BYTES * self.labels.len(),
             ),
             (tag::TAILS, self.tails.len(), TAIL_BYTES * self.tails.len()),
+            (
+                tag::IDENTITY,
+                usize::from(self.identity.is_some()),
+                IDENTITY_BYTES * usize::from(self.identity.is_some()),
+            ),
         ]
     }
 }

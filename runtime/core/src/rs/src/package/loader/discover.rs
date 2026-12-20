@@ -9,6 +9,8 @@
 //! so the search links no code of its own for the card. Nothing is allocated: the candidates, the search list and the result are fixed arrays. A provider is
 //! checked in this order, and the first failure skips the file (the planner then reports the need as missing): the file's header and role word, the header
 //! table range, the table walk and its parse.
+use super::card_listing::{CardListing, CAND_MAX};
+use super::cards::Cards;
 use super::role::role_ok;
 use super::TABLE_MAX;
 use super::{Images, Staged};
@@ -32,7 +34,7 @@ pub(crate) fn is_runtime_service(h: u32) -> bool {
 }
 
 /// The folder of the provider files in the store root, and the file extension.
-const DIR: &[u8] = b"services/";
+pub(crate) const DIR: &[u8] = b"services/";
 const EXT: &[u8] = b".dks";
 /// The name a port file provides (`PROVIDES`), and the folder and extension of its files.
 pub const PORT_NAME: &[u8] = b"port";
@@ -41,9 +43,6 @@ const PORT_EXT: &[u8] = b".dkport";
 /// Longest file stem the search considers (50: `services/<stem>.dks` and its NUL fit the 64 bytes of a selection path), and the longest path it builds.
 const STEM_MAX: usize = 50;
 pub const PATH_CAP: usize = DIR.len() + STEM_MAX + EXT.len();
-/// Most `.dks` files of the folder the search remembers. A folder with more `.dks` files sets `Found::truncated`; the files past the limit are not looked at. `truncated` is also
-/// set when every provider slot (`PROVIDER_MAX`) is taken and a need is left unsearched, or the port file has no slot: `find_providers` logs it (`E_PLAN_FIT`).
-const CAND_MAX: usize = 32;
 /// Most service hashes the search keeps. Distinct non-runtime needs beyond the provider slots can never all be met; 4 times `PROVIDER_MAX` leaves room for
 /// needs of refused or unmatched services. A need past the limit sets `Found::truncated`.
 const WANT_MAX: usize = 4 * PROVIDER_MAX;
@@ -53,22 +52,6 @@ const WANT_MAX: usize = 4 * PROVIDER_MAX;
 pub const TRUNC_TABLE: u8 = 1;
 pub const TRUNC_FILES: u8 = 2;
 pub const TRUNC_NEEDS: u8 = 4;
-
-/// What the search needs of the card: the runtime's store listing (`prefix` NUL-terminated, files only, in path order) and the read of one whole file into
-/// the staging buffer. Every `Images` is one (the real one lists and reads the store; the fakes of the host tests list and read a map).
-pub trait Cards {
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32;
-    unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32>;
-}
-
-impl<M: Images> Cards for M {
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32 {
-        Images::list(self, prefix, out, max)
-    }
-    unsafe fn stage(&mut self, path: *const u8) -> Result<Staged, i32> {
-        Images::stage(self, path)
-    }
-}
 
 /// The providers found: for provider `k`, its store path and its header table (the bytes the planner parses).
 pub struct Found {
@@ -146,6 +129,24 @@ fn path_of(c: &DkrtStoreEntry) -> &[u8] {
         n += 1;
     }
     &c.path[..n]
+}
+
+/// The service a file of `services/` provides, as a boot finds it: the hash of its stem (`services/<stem>.dks`; `None` for another file). The one rule that names a provider
+/// file, the boot search and the menu's scan (`dkrt_scan`) both use.
+pub(crate) fn service_name(path: &[u8]) -> Option<u32> {
+    stem_of(path).map(name_hash_bytes)
+}
+
+/// The names of the services the candidates `cands` (a listing of `services/`) provide, into `out`; how many (at most `out.len()`).
+pub(crate) fn provided_names(cands: &[DkrtStoreEntry], out: &mut [u32]) -> usize {
+    let mut n = 0;
+    for c in cands {
+        if let (Some(h), true) = (service_name(path_of(c)), n < out.len()) {
+            out[n] = h;
+            n += 1;
+        }
+    }
+    n
 }
 
 /// The stem of `services/<stem>.dks`: None for another extension, a stem over `STEM_MAX` bytes or a file in a subfolder.
@@ -331,21 +332,10 @@ unsafe fn find_port<C: Cards>(cards: &mut C, fw: Option<[u8; 8]>, out: &mut Foun
         }
         j += 1;
     }
-    let found = cards.list(
-        b"ports/\0".as_ptr(),
-        out.cands.as_mut_ptr(),
-        (CAND_MAX + 1) as u32,
-    );
-    if found <= 0 {
-        out.busy |= found == dkrt_sdk::E_BUSY;
-        return;
-    }
-    let nc = if found as usize > CAND_MAX {
-        out.truncated |= TRUNC_FILES;
-        CAND_MAX
-    } else {
-        found as usize
-    };
+    let listing = CardListing::read(cards, b"ports/\0".as_ptr(), &mut out.cands);
+    out.busy |= listing.busy();
+    out.truncated |= if listing.truncated() { TRUNC_FILES } else { 0 };
+    let nc = listing.count();
     let mut c = 0;
     while c < nc {
         if is_port_path(path_of(&out.cands[c])) && read_provider(cards, c, out, 2, fw) {
@@ -388,20 +378,10 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
     }
     // the folder is listed once: the `.dks` files are remembered
     out.c_used = [false; CAND_MAX];
-    let found = cards.list(
-        b"services/\0".as_ptr(),
-        out.cands.as_mut_ptr(),
-        (CAND_MAX + 1) as u32,
-    );
-    out.busy |= found == dkrt_sdk::E_BUSY;
-    let nc = if found <= 0 {
-        0
-    } else if found as usize > CAND_MAX {
-        out.truncated |= TRUNC_FILES;
-        CAND_MAX
-    } else {
-        found as usize
-    };
+    let listing = CardListing::read(cards, b"services/\0".as_ptr(), &mut out.cands);
+    out.busy |= listing.busy();
+    out.truncated |= if listing.truncated() { TRUNC_FILES } else { 0 };
+    let nc = listing.count();
     // the files of the providers already found are taken
     let mut c = 0;
     while c < nc {
@@ -434,8 +414,7 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
         w += 1;
         let mut c = 0;
         while c < nc {
-            let hit = !out.c_used[c]
-                && matches!(stem_of(path_of(&out.cands[c])), Some(stem) if name_hash_bytes(stem) == h);
+            let hit = !out.c_used[c] && service_name(path_of(&out.cands[c])) == Some(h);
             if hit {
                 out.c_used[c] = true;
                 if read_provider(cards, c, out, 1, None) {
@@ -483,6 +462,8 @@ pub(crate) mod fake {
     pub struct FakeCards {
         pub files: Vec<(Vec<u8>, Vec<u8>)>,
         pub busy: bool,
+        /// A listing error other than busy that every listing answers with.
+        pub list_error: Option<i32>,
         staged: Vec<u8>,
     }
 
@@ -490,6 +471,9 @@ pub(crate) mod fake {
         unsafe fn list(&mut self, prefix: *const u8, out: *mut DkrtStoreEntry, max: u32) -> i32 {
             if self.busy {
                 return dkrt_sdk::E_BUSY;
+            }
+            if let Some(e) = self.list_error {
+                return e;
             }
             let n = dkrt_abi::mem::cstr_len(prefix, 64);
             let prefix = core::slice::from_raw_parts(prefix, n);
@@ -529,6 +513,7 @@ pub(crate) mod fake {
                 .map(|(n, b)| (n.into_bytes(), b))
                 .collect(),
             busy: false,
+            list_error: None,
             staged: Vec::new(),
         }
     }

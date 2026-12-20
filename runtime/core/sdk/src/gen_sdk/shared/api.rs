@@ -37,6 +37,9 @@ pub use sequencer::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
+/// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
+pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
+
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
 pub const IMPORT_NAMES: [&str; 165] = [
     "memcpy",
@@ -194,7 +197,7 @@ pub const IMPORT_NAMES: [&str; 165] = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
-    "dk_ui_view_set_input",
+    "dk_ui_view_toggle",
     "dk_ui_popup_open",
     "dk_ui_popup_close",
     "dk_ui_progress_open",
