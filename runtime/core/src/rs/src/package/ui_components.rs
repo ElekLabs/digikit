@@ -27,7 +27,7 @@ components! {
     dk_param_page_draw: fn(c: *const u8, cells: *const u8, n: u32, knob: *const u8, page: *const u8, style: *const u8);
 }
 
-/// The one symbol the C of the components needs from the package: a style struct that fails its size and version check is logged (a warning event, `what` cut to 16 bytes) and the call draws
+/// The one symbol the C of the components needs from the package: a style struct that is smaller than the first version of its struct is logged (a warning event, `what` cut to 16 bytes) and the call draws
 /// nothing.
 #[cfg(feature = "package-image")]
 #[no_mangle]

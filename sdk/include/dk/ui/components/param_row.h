@@ -23,17 +23,21 @@
 #include <dk/ui/metrics/knob_grid.h>
 
 enum {
-    DK_PARAM_TEXT_MAX = 31,        /* the characters of a label or value text that are looked at */
-    DK_PARAM_ROW_STYLE_VERSION = 1 /* the version of `dk_param_row_style` this header describes */
+    DK_PARAM_TEXT_MAX = 31, /* the characters of a label or value text that are looked at */
+    DK_PARAM_ROW_STYLE_SIZE_V1 =
+        12 /* bytes of `dk_param_row_style` in its first version: the smallest `size` the package accepts. Never changes. */
 };
 
-/** The measurements inside a parameter cell. Plain data: start from `dk_param_row_style_stock()`, change a field, pass it. It crosses into the system package, so `size` and `version`
- *  come first and every draw checks both: a style that was not made by `dk_param_row_style_stock()` is refused (logged, nothing drawn; in a hosted build an assert). */
+/** The measurements inside a parameter cell. Plain data: start from `dk_param_row_style_stock()`, change a field, pass it. It crosses into the system package, so `size` comes first and
+ *  every draw reads it once. Growth rule for this struct and every style that crosses into the package: a later runtime may add fields only at the end. The package reads the first `size`
+ *  bytes of the caller's struct and takes every field beyond them from the stock style, so a module built against the older, smaller struct keeps working. A `size` below the first
+ *  version's size (`DK_PARAM_ROW_STYLE_SIZE_V1`: the struct was not made by its constructor) is refused loudly (logged, nothing drawn; in a hosted build an abort). The other half of the rule
+ *  is the version floor: a style that grows must raise the `since` of every import in sdk/decl/imports/runtime.toml that reads it, so a module built with the larger struct is refused at load
+ *  by a runtime that would ignore its new fields (the assembly seam test checks the floor). There is no separate `version` field: `size` carries the growth. */
 typedef struct dk_param_row_style {
-    uint16_t size;    /**< bytes of this struct, written by `dk_param_row_style_stock` */
-    uint16_t version; /**< `DK_PARAM_ROW_STYLE_VERSION`, written by `dk_param_row_style_stock` */
-    int32_t knob_h;   /**< rows of the knob box at the top of the cell */
-    int32_t text_y;   /**< the text's top row in the cell */
+    uint32_t size;  /**< bytes of this struct, written by `dk_param_row_style_stock` */
+    int32_t knob_h; /**< rows of the knob box at the top of the cell */
+    int32_t text_y; /**< the text's top row in the cell */
 } dk_param_row_style;
 
 /**
@@ -42,8 +46,7 @@ typedef struct dk_param_row_style {
  */
 static inline dk_param_row_style dk_param_row_style_stock(void)
 {
-    dk_param_row_style s = {(uint16_t)sizeof(dk_param_row_style), DK_PARAM_ROW_STYLE_VERSION,
-                            DK_PARAM_KNOB_H, DK_PARAM_TEXT_Y};
+    dk_param_row_style s = {(uint32_t)sizeof(dk_param_row_style), DK_PARAM_KNOB_H, DK_PARAM_TEXT_Y};
     return s;
 }
 
