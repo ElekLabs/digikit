@@ -4,6 +4,7 @@
 //   Nx fan-out        the device runs Nx reaches from the file alone, by the cut of explain.mjs `reachedTasks` (the gate's own walk): import- and
 //                     project-graph driven, with the device cache keys. The ownership and area rules of test-subset.mjs are not in it.
 //   executed fan-out  the device runs (device + test file) whose coverage map entry shows a line of the file executed.
+// @ts-expect-error explain.mjs is untyped JavaScript
 import { reachedTasks as reachedTasksUntyped } from '../explain.mjs';
 import type { CoverageMapEntry } from './map-files.ts';
 
