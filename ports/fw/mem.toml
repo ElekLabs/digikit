@@ -26,11 +26,12 @@ doc = "operator new and its free (the 32 MiB buddy allocator, finding 01): void 
 [[site]]
 name = "cf.mem.site.heap.desc_lit"
 was = ["cf.mem.site.heap_desc_lit", "health.heap.desc_lit"]
+bind = "static"
 cpu = "cf"
 rule = { kind = "cf_func", hash = "0dcb1d56c454607ae1698e4eeff299e7", offset = 0x1e, len = 4 }
 mark = "D"
-users = ["core/health"]
-doc = "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics."
+users = ["core/health", "core/runtime"]
+doc = "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size)."
 
 [[site]]
 name = "cf.mem.site.heap.lock_lit"
