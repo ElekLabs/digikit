@@ -130,15 +130,13 @@ fn the_page_is_asked_when_a_chord_starts_and_kept_until_all_its_keys_are_up() {
     assert_eq!(asked.get(), 2, "all keys up ended the chord");
 }
 
-#[test]
-fn a_hold_key_begins_a_new_chord_even_when_a_press_key_of_the_chord_before_never_came_up() {
-    use core::cell::Cell;
+/// A page that counts how often it is asked for.
+fn counting_page(
+    asked: &core::cell::Cell<u32>,
+) -> impl Fn() -> Option<dkrt_svc_shortcuts::page::TopPage> + Copy + '_ {
     use dkrt_sdk::module_owner::ModuleOwner;
     use dkrt_svc_shortcuts::page::TopPage;
-    let mut t = KeyBindings::new();
-    t.bind(group(1));
-    let asked = Cell::new(0);
-    let page = || {
+    move || {
         asked.set(asked.get() + 1);
         Some(TopPage::new(
             ModuleOwner::from_id(1).unwrap(),
@@ -147,7 +145,15 @@ fn a_hold_key_begins_a_new_chord_even_when_a_press_key_of_the_chord_before_never
             0,
             false,
         ))
-    };
+    }
+}
+
+#[test]
+fn a_hold_key_begins_a_new_chord_even_when_a_press_key_of_the_chord_before_never_came_up() {
+    let mut t = KeyBindings::new();
+    t.bind(group(1));
+    let asked = core::cell::Cell::new(0);
+    let page = counting_page(&asked);
     let rule = |_| Precedence::global_only();
     let mut m = ChordMatcher::new();
     m.press(TRK, &t, page, rule);
@@ -160,22 +166,10 @@ fn a_hold_key_begins_a_new_chord_even_when_a_press_key_of_the_chord_before_never
 
 #[test]
 fn a_press_key_that_is_down_again_does_not_ask_for_the_page_a_second_time() {
-    use core::cell::Cell;
-    use dkrt_sdk::module_owner::ModuleOwner;
-    use dkrt_svc_shortcuts::page::TopPage;
     let mut t = KeyBindings::new();
     t.bind(group(1));
-    let asked = Cell::new(0);
-    let page = || {
-        asked.set(asked.get() + 1);
-        Some(TopPage::new(
-            ModuleOwner::from_id(1).unwrap(),
-            7,
-            0,
-            0,
-            false,
-        ))
-    };
+    let asked = core::cell::Cell::new(0);
+    let page = counting_page(&asked);
     let rule = |_| Precedence::global_only();
     let mut m = ChordMatcher::new();
     m.press(TRK, &t, page, rule);

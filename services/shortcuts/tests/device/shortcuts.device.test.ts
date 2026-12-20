@@ -1,13 +1,14 @@
-import { pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
+import { emulatorSetHas, pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import type { DkLogEvent } from '@digi/dk-session';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { readSmallRing, ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
+import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -39,14 +40,11 @@ async function boot(h: CardRig): Promise<TestRuntime> {
   return rt;
 }
 
-cardRigs('shortcuts: the key hook', { devices: ['dt2', 'dn2', 'st'], dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
+cardRigs('shortcuts: the key hook', { devices: devicesOf((d) => emulatorSetHas(d, 'core/input')), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('TRK+YES calls on and off and SETTINGS does not get the YES; YES alone does; a trig key under TRK still selects its track', async () => {
-    console.info('STEP boot');
     const rt = await boot(h);
-    console.info('STEP events');
     // a card has no debug module, so no log commands: the events are read from the runtime's small ring in memory (error-level events, which the fixture and core/ui log)
     const events = await ringWatch(rt, h.plan);
-    console.info('STEP facts');
     const facts = viewStackFacts(h.device);
     if (!facts) throw new Error(`${h.device} has no [ui] facts`);
     const read = emulatorRead(rt.session);
@@ -56,7 +54,6 @@ cardRigs('shortcuts: the key hook', { devices: ['dt2', 'dn2', 'st'], dsp: 'zero'
     const anyCall = (e: DkLogEvent) => isCall(WORD_ON)(e) || isCall(WORD_OFF)(e);
     const none = (why: string) => expect(events.none('MOD_LOG', anyCall), why).resolves.toBeUndefined();
 
-    console.info('STEP settings');
     // SETTINGS is open when the top view is not the main screen's
     const main = await top();
     await rt.ui.tap('SETTINGS', { until: DRAINED });
@@ -65,7 +62,6 @@ cardRigs('shortcuts: the key hook', { devices: ['dt2', 'dn2', 'st'], dsp: 'zero'
       message: 'SETTINGS did not open',
     });
 
-    console.info('STEP trkyes');
     // TRK+YES: `on` and `off` run; when both keys are up the top view is the same SETTINGS view (the stock track selection that TRK pushed is gone again)
     await rt.ui.tap('YES', { until: DRAINED, held: 'TRK' });
     await events.next('MOD_LOG', isCall(WORD_ON), 3000);
@@ -112,7 +108,7 @@ cardRigs('shortcuts: the key hook', { devices: ['dt2', 'dn2', 'st'], dsp: 'zero'
     await rt.ui.tap('UP', { until: DRAINED, held: 'TRK' });
     const page = await pollUntil(rt.clock, top, (v) => v !== undefined && v.view !== main?.view, { ...WITHIN, message: 'the page did not open' });
     await pageHint();
-    try { await events.next('MOD_LOG', isPage, 3000); } catch (e) { console.info('PROBE ring', JSON.stringify((await readSmallRing(rt.session, h.plan)).map((x) => [x.kind, ...x.args.map((a) => (a >>> 0).toString(16))]))); throw e; }
+    await events.next('MOD_LOG', isPage, 3000);
 
     // YES on the page opens a stock message window over it: the page is covered
     await rt.ui.tap('YES', { until: DRAINED });
