@@ -13,6 +13,7 @@ mod new_exit;
 mod refusal;
 mod runtime_memory;
 mod source;
+mod zero_limit;
 
 #[cfg(test)]
 pub(crate) mod fake_source;

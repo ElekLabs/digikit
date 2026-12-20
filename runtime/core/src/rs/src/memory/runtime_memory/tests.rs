@@ -542,3 +542,19 @@ fn zeroed_allocations_are_switched_on_by_a_claim_that_takes_a_block_and_not_by_o
         assert!(memory.zeroes_allocations());
     });
 }
+
+/// The largest request to zero comes from the heap the source claims from; a source that does not know its heap has no limit, which the boot reports.
+#[test]
+fn the_arena_claim_takes_the_zeroing_limit_from_the_heap_of_its_source() {
+    let _lock = lock();
+    let ram = ram();
+    ram.with(|| unsafe {
+        let mut sized = RuntimeMemory::new(spans(&ram, 1008).of_heap(0x100_0000));
+        sized.claim_arena().expect("the arena");
+        assert_eq!(sized.zeroes_up_to(), 0x40_0000);
+        assert!(!sized.zeroes_every_size());
+        let mut unsized_heap = RuntimeMemory::new(spans(&ram, 1008));
+        unsized_heap.claim_arena().expect("the arena");
+        assert!(unsized_heap.zeroes_every_size());
+    });
+}
