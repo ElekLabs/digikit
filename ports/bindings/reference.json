@@ -2589,6 +2589,39 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400cd420"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "The Core wrapper snapshots the private reply extension before the stock driver rearms reception.",
+      "file": "devices/fw/link.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.link.hook.live_reply_driver",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.link.site.live_reply_driver",
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400cf7f2"
@@ -2811,6 +2844,186 @@
       "subsystem": "link",
       "users": [
         "core/sample-pool"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x4002d3aa",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_live_reply_copy_lit",
+        "rust": "dkfw::link::LIVE_REPLY_COPY_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Address literal of OS1.17 reply copy; the adapter reads the authenticated address operand. Layout remains OS1.17-specific.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.live_reply_copy_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 2
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400cd420",
+            "len": 8
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_live_reply_driver",
+        "rust": "dkfw::link::LIVE_REPLY_DRIVER"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 OS1.17 frame driver entry; wraps only the normal 0x802/0xabc exchange and preserves its 0xabc reply prefix.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.live_reply_driver",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400cd442",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_live_reply_stage_lit",
+        "rust": "dkfw::link::LIVE_REPLY_STAGE_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 OS1.17 source address operand of the stock staged-reply copy, before DMA rearm.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.live_reply_stage_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 2
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400cd454",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_live_reply_status_lit",
+        "rust": "dkfw::link::LIVE_REPLY_STATUS_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 OS1.17 DSPI2 status register operand followed by the stock bit-28 transfer-complete test.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.live_reply_status_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 4
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x400cd41a",
+            "len": 4
+          }
+        ]
+      },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_link_live_reply_wire_size_lit",
+        "rust": "dkfw::link::LIVE_REPLY_WIRE_SIZE_LIT"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "Address literal of OS1.17 reply wire size; the adapter reads the authenticated address operand. Layout remains OS1.17-specific.",
+      "file": "devices/fw/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.link.site.live_reply_wire_size_lit",
+      "rule": {
+        "dt2": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 2
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
       ],
       "was": []
     },
@@ -27020,6 +27233,38 @@
     },
     {
       "at": {
+        "dt2-1.17": [
+          {
+            "addr": "0x28390140",
+            "len": 4,
+            "pm": true
+          }
+        ]
+      },
+      "cpu": "sharc",
+      "devices": [
+        "dt2"
+      ],
+      "doc": "DT2 OS1.17 boot wire size for the Core reply extension. Bound to the stock DSP function hash.",
+      "file": "devices/fw/dsp/link.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "dsp.link.site.live_boot_wire_size",
+      "rule": {
+        "dt2": {
+          "kind": "sharc_func",
+          "len": 4,
+          "offset": 167
+        }
+      },
+      "subsystem": "link",
+      "users": [
+        "core/dsp-link"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x268ca8",
@@ -31077,7 +31322,7 @@
       "name": "lfo"
     },
     {
-      "count": 15,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/link.toml",
       "meaning": "the ColdFire side of the DSP link: block interrupt, frame call, records",
@@ -31245,7 +31490,7 @@
       "name": "fx"
     },
     {
-      "count": 7,
+      "count": 8,
       "cpu": "sharc",
       "file": "devices/fw/dsp/link.toml",
       "meaning": "the DSP side of the link",

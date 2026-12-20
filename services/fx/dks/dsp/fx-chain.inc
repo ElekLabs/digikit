@@ -360,7 +360,7 @@ _fx_mark:
     R3 = R3 OR R0;
     R3 = R3 OR R5;
     DM(_fx_diag) = R3;
-    I1 = _fx_rec;
+    I1 = FX_REC;
     R0 = DM(2, I1);
     R0 = PASS R0;
     IF EQ JUMP _fx_mk0;
@@ -368,24 +368,24 @@ _fx_mark:
     R0 = DM(0, I1);
     R0 = R0 AND R6;
     DM(0, I1) = R0;
-    I1 = _fx_rec;
+    I1 = FX_REC;
 _fx_mk0:
     R0 = DM(0, I1);
     R0 = PASS R0;
     IF EQ JUMP _fx_mk1;
     I1 = R0;
-    DM(297, I1) = R3;
+    DM(FX_CRUMB, I1) = R3;
     R0 = 0x20D1A6;                        // DL_DG_MAGIC | 32 << 16: a record the engine had cleared still decodes
-    DM(45, I1) = R0;
-    I1 = _fx_rec;
+    DM(FX_HEADER, I1) = R0;
+    I1 = FX_REC;
 _fx_mk1:
     R0 = DM(1, I1);
     R0 = PASS R0;
     IF EQ RTS;
     I1 = R0;
-    DM(297, I1) = R3;
+    DM(FX_CRUMB, I1) = R3;
     R0 = 0x20D1A6;
-    DM(45, I1) = R0;
+    DM(FX_HEADER, I1) = R0;
     RTS;
 
 // Saves every register that the stock function expects back and the context registers, pins the context and sets the output and the

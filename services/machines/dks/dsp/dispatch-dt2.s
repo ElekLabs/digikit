@@ -92,7 +92,7 @@
 .EXTERN _dv_mask;
 .EXTERN _dv_active;
 .EXTERN _dv_params;
-.EXTERN _dv_rec;
+.EXTERN _dv_rec_v2;
 .EXTERN _dv_slots;
 .EXTERN _dv_st;
 .EXTERN _dv_sv3;
@@ -231,31 +231,31 @@ _dv_scan:
     R2 = BSET R0 BY 3;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_f1a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_f1a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_f1b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_f1b:
 #endif
 #ifdef DV_C3_NOIRQ
@@ -272,31 +272,31 @@ _dv_f1b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d11a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d11a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d11b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d11b:
 #endif
     DM(-6, I6) = R3;
@@ -316,31 +316,31 @@ _dv_d11b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d12a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d12a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d12b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d12b:
 #endif
     R2 = I0;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -352,31 +352,31 @@ _dv_d12b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d13a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d13a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d13b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d13b:
 #endif
     R2 = I1;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -394,31 +394,31 @@ _dv_d13b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d14a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d14a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d14b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d14b:
 #endif
     R2 = M1;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -434,31 +434,31 @@ _dv_d14b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d15a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d15a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d15b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d15b:
 #endif
     R2 = B3;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -472,31 +472,31 @@ _dv_d15b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d16a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d16a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d16b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d16b:
 #endif
     R2 = M5;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -512,31 +512,31 @@ _dv_d16b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d17a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d17a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d17b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d17b:
 #endif
     DM(-29, I6) = M13;
@@ -549,31 +549,31 @@ _dv_d17b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d18a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d18a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d18b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d18b:
 #endif
     R2 = L0;                           // PRM p.15-7: a DM store cannot take a DAG1 register (UREGXDAG1), go through R2 as the stock code does
@@ -591,31 +591,31 @@ _dv_d18b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d19a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d19a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d19b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d19b:
 #endif
     R3 = DM(_dv_sv_l4);                   // L4 at entry (zeroed since)
@@ -626,31 +626,31 @@ _dv_d19b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d20a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d20a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d20b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d20b:
 #endif
     DM(-36, I6) = R3;
@@ -663,31 +663,31 @@ _dv_d20b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d21a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d21a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d21b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d21b:
 #endif
 #ifdef DV_C3_NOIRQ
@@ -701,31 +701,31 @@ _dv_d21b:
     R2 = R2 OR R0;
     I4 = _dv_diag;
     DM(12, I4) = R2;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R0 = DM(0, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d22a;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
-    I4 = _dv_rec;
+    DM(16, I4) = R0;
+    I4 = _dv_rec_v2;
 _dv_d22a:
     R0 = DM(1, I4);
     R0 = PASS R0;
     IF EQ JUMP _dv_d22b;
     I4 = R0;
-    DM(192, I4) = R2;
+    DM(14, I4) = R2;
     R0 = 0x20D1A6;
-    DM(45, I4) = R0;
+    DM(0, I4) = R0;
     R0 = DM(_dv_diag + 52);
-    DM(193, I4) = R0;
+    DM(15, I4) = R0;
     R0 = DM(_dv_diag + 56);
-    DM(213, I4) = R0;
+    DM(16, I4) = R0;
 _dv_d22b:
 #endif
     DM(-38, I6) = R3;
@@ -737,31 +737,31 @@ _dv_d22b:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R5 = DM(0, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f2a;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
-    I4 = _dv_rec;
+    DM(16, I4) = R5;
+    I4 = _dv_rec_v2;
 _dv_f2a:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f2b;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
+    DM(16, I4) = R5;
 _dv_f2b:
 #endif
     M5 = 0;
@@ -787,31 +787,31 @@ _dv_f2b:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R5 = DM(0, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f3a;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
-    I4 = _dv_rec;
+    DM(16, I4) = R5;
+    I4 = _dv_rec_v2;
 _dv_f3a:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_f3b;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
+    DM(16, I4) = R5;
 _dv_f3b:
 #endif
     R3 = 32;
@@ -1595,31 +1595,31 @@ _dv_stock:
     DM(_dv_diag + 52) = R5;               // the dispatch counter counts the stage 3 passes here (the routine is never called, the returns stay 0)
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R5 = DM(0, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_i1;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
-    I4 = _dv_rec;
+    DM(16, I4) = R5;
+    I4 = _dv_rec_v2;
 _dv_i1:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_i2;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
+    DM(16, I4) = R5;
 _dv_i2:
 #else
 #ifdef DV_C3_DB
@@ -1641,7 +1641,7 @@ _dv_stock_go:
 // The breadcrumb (docs/findings/48-dsp-breadcrumbs.md). In: R3 = stage (1 hook entered, 2 type registered, 3 stock path taken for a type of 7
 // or more, 4 routine about to be called, 5 routine returned, 6 odd copy done, 7 epilogue done); the word is stage | v << 8 | type << 16
 // (`_dv_bcw` holds the upper parts). Out: nothing. Clobbers R3, R5, I4 (L4 must be 0). It goes into the DSP's diagnostic word 12 (copied
-// into the reply record at the end of the block by core/dsp-link) and, at once, into both reply records (the two rings; `_dv_rec` holds
+// into the reply record at the end of the block by core/dsp-link) and, at once, into both reply records (the two rings; `_dv_rec_v2` holds
 // their addresses, written by core/dsp-link's block tail, 0 before the first block or without that module): a core that stops inside the
 // routine never reaches the block tail, so the record is where the last breadcrumb has to be already. The header and the count of
 // dispatch and return counts go with it, so that a record the engine had cleared still decodes.
@@ -1650,31 +1650,31 @@ _dv_crumb:
     R3 = R3 OR R5;
     I4 = _dv_diag;
     DM(12, I4) = R3;
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R5 = DM(0, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_cb;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
-    I4 = _dv_rec;
+    DM(16, I4) = R5;
+    I4 = _dv_rec_v2;
 _dv_cb:
     R5 = DM(1, I4);
     R5 = PASS R5;
     IF EQ JUMP _dv_cc;
     I4 = R5;
-    DM(192, I4) = R3;
+    DM(14, I4) = R3;
     R5 = 0x20D1A6;
-    DM(45, I4) = R5;
+    DM(0, I4) = R5;
     R5 = DM(_dv_diag + 52);
-    DM(193, I4) = R5;
+    DM(15, I4) = R5;
     R5 = DM(_dv_diag + 56);
-    DM(213, I4) = R5;
+    DM(16, I4) = R5;
 _dv_cc:
 #ifdef DV_C3_DB
     RTS (DB);
@@ -1684,10 +1684,10 @@ _dv_cc:
     RTS;
 #endif
 
-// Clears the module step, the static word `_dk_step` (fault table word 25, dsp-link.inc; its address is _dv_rec[2], written by core/dsp-link), before the core
+// Clears the module step, the static word `_dk_step` (fault table word 25, dsp-link.inc; its address is _dv_rec_v2[2], written by core/dsp-link), before the core
 // calls a module. Clobbers R3, R5, I4 (L4 must be 0).
 _dv_clrstep:
-    I4 = _dv_rec;
+    I4 = _dv_rec_v2;
     R5 = DM(2, I4);
     R5 = PASS R5;
     IF EQ RTS;

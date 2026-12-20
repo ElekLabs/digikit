@@ -124,6 +124,36 @@ pub mod link {
         pub static BLOCK_ISR_COUNTER_LIT: u8;
     }
 
+    unsafe extern "C" {
+        /// Address literal of OS1.17 reply copy; the adapter reads the authenticated address operand. Layout remains OS1.17-specific.
+        #[link_name = "cf.link.site.live_reply_copy_lit"]
+        pub static LIVE_REPLY_COPY_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// DT2 OS1.17 frame driver entry; wraps only the normal 0x802/0xabc exchange and preserves its 0xabc reply prefix.
+        #[link_name = "cf.link.site.live_reply_driver"]
+        pub static LIVE_REPLY_DRIVER: u8;
+    }
+
+    unsafe extern "C" {
+        /// DT2 OS1.17 source address operand of the stock staged-reply copy, before DMA rearm.
+        #[link_name = "cf.link.site.live_reply_stage_lit"]
+        pub static LIVE_REPLY_STAGE_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// DT2 OS1.17 DSPI2 status register operand followed by the stock bit-28 transfer-complete test.
+        #[link_name = "cf.link.site.live_reply_status_lit"]
+        pub static LIVE_REPLY_STATUS_LIT: u8;
+    }
+
+    unsafe extern "C" {
+        /// Address literal of OS1.17 reply wire size; the adapter reads the authenticated address operand. Layout remains OS1.17-specific.
+        #[link_name = "cf.link.site.live_reply_wire_size_lit"]
+        pub static LIVE_REPLY_WIRE_SIZE_LIT: u8;
+    }
+
     /// Entry of the DSP block interrupt handler (vector 191); the hook point for per-block counting and reading the DSP's cycle count.
     pub type BlockIsrHook = unsafe extern "C" fn();
 

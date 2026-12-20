@@ -41,6 +41,56 @@ mark = "D"
 rule = "fw/link:cf_func"
 
 [[anchor]]
+name = "cf.link.site.live_reply_copy_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4002d3aa
+len = 4
+sha256 = "34210e1412e209d95d960c803098c94b6ae935878b7b9bf87621af6827c98d03"
+mark = "D"
+rule = "fw/link:cf_words"
+
+[[anchor]]
+name = "cf.link.site.live_reply_driver"
+cpu = "cf"
+kind = "code"
+addr = 0x400cd420
+len = 8
+sha256 = "e139cb714d36499580689af954df4b1399d718a5de1edb8d36d570d1034e3fe3"
+mark = "D"
+rule = "fw/link:cf_words"
+
+[[anchor]]
+name = "cf.link.site.live_reply_stage_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400cd442
+len = 4
+sha256 = "4d976f406abdcf134844b8c3d9905ca31691b246e55f77dcea7b04d99cfe55ba"
+mark = "D"
+rule = "fw/link:cf_words"
+
+[[anchor]]
+name = "cf.link.site.live_reply_status_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400cd454
+len = 4
+sha256 = "c8aacbaae9229e60d7e1defbe32967f20e6bcbd8320d064dd99ae8761001ed9f"
+mark = "D"
+rule = "fw/link:cf_words"
+
+[[anchor]]
+name = "cf.link.site.live_reply_wire_size_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400cd41a
+len = 4
+sha256 = "2f0e40e1d31b677b98e1f536fa42aafb7640c05f475cd8df50deb63276efc23e"
+mark = "D"
+rule = "fw/link:cf_words"
+
+[[anchor]]
 name = "cf.link.site.reply_copy_lit"
 cpu = "cf"
 kind = "code"
@@ -71,3 +121,9 @@ name = "cf.link.hook.block_isr.frame_call"
 site = "cf.link.site.block_isr.frame_call"
 mode = "retarget"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.link.hook.live_reply_driver"
+site = "cf.link.site.live_reply_driver"
+mode = "before"
+clobbers = ["d0-d1", "a0-a1", "ccr"]

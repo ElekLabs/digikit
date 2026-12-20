@@ -170,3 +170,64 @@ sig = "u8 *(u8 *destination, const u8 *source, u32 length)"
 mark = "D"
 users = ["core/sample-pool"]
 doc = "Original DN2 reply memcpy, returning destination in D0; retained by the private extension wrapper."
+
+[[site]]
+name = "cf.link.site.live_reply_wire_size_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x23d04294, 0x8b084e75, 0x2f0a2f02, 0x222f0014], offset = 2, len = 4 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "Address literal of OS1.17 reply wire size; the adapter reads the authenticated address operand. Layout remains OS1.17-specific."
+
+[[site]]
+name = "cf.link.site.live_reply_copy_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x41f98000, 0x488cd289, 0x8000000, 0x66163030], offset = 2, len = 4 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "Address literal of OS1.17 reply copy; the adapter reads the authenticated address operand. Layout remains OS1.17-specific."
+
+[[site]]
+name = "cf.link.site.live_reply_stage_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x48798000, 0x10002f00, 0x4eb94013, 0x63884fef], offset = 2, len = 4 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "DT2 OS1.17 source address operand of the stock staged-reply copy, before DMA rearm."
+
+[[site]]
+name = "cf.link.site.live_reply_status_lit"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x000c2039, 0xec03802c, 0x0800001c, 0x67000182], offset = 4, len = 4 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "DT2 OS1.17 DSPI2 status register operand followed by the stock bit-28 transfer-complete test."
+
+[[site]]
+name = "cf.link.site.live_reply_driver"
+cpu = "cf"
+devices = ["dt2"]
+bind = "static"
+rule = { kind = "cf_words", as = "code", words = [0x2f0a2f02, 0x222f0014, 0x202f0018, 0x4ab94294], offset = 0, len = 8 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "DT2 OS1.17 frame driver entry; wraps only the normal 0x802/0xabc exchange and preserves its 0xabc reply prefix."
+
+[[hook]]
+name = "cf.link.hook.live_reply_driver"
+site = "cf.link.site.live_reply_driver"
+cpu = "cf"
+devices = ["dt2"]
+mode = "before"
+regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "The Core wrapper snapshots the private reply extension before the stock driver rearms reception."

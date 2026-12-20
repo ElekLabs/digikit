@@ -503,7 +503,11 @@ fn check_dks(
             }
             // every import of the DSP code must be in the import table of core/dyndsp for its device (the loader resolves a DSP import against that table only)
             let ext = Regex::new(r"(?m)^\s*\.EXTERN\s+([A-Za-z_][A-Za-z0-9_]*)\s*;").unwrap();
-            let imp = Regex::new(r"(?m)^\s*DSP_IMPORT\s+([A-Za-z_][A-Za-z0-9_]*)\s*$").unwrap();
+            // The optional second operand is the address behind the published import name.
+            let imp = Regex::new(
+                r"(?m)^[ \t]*DSP_IMPORT[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?:[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)?[ \t]*\r?$",
+            )
+            .unwrap();
             for e in std::fs::read_dir(dks.join("dsp"))
                 .into_iter()
                 .flatten()

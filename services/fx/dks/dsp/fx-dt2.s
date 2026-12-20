@@ -48,7 +48,10 @@
 .EXTERN _fx_scratch;
 .EXTERN _fx_c;
 .EXTERN _fx_diag;
-.EXTERN _fx_rec;
+.EXTERN _fx_rec_v2;
+#define FX_REC _fx_rec_v2
+#define FX_CRUMB 24
+#define FX_HEADER 0
 .EXTERN _fxs_idle;
 .EXTERN _fxs_return;
 .EXTERN _fxs_bus;

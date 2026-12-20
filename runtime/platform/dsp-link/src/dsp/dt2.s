@@ -12,5 +12,7 @@
 // (DK_SLOT_BYTES, `_dl_slots`): word 16 of the window is the first word of _dl_area, so the last DK_SLOT_BYTES of _dl_area are never reached (core/dyndsp reports the shorter area).
 #include "device-dt2.inc"
 #include "dk_stub.inc"
+#include "dk_dt2_reply.inc"
+#define DL_CHAIN_SP
 #include "dsp-link.inc"
 .PKBSS _dl_area, DL_AREA_BYTES;
