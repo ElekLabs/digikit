@@ -16,7 +16,7 @@ export interface CoverageMapEntry {
   commit: string;
   device: string;
   incomplete?: string[];
-  files: Record<string, { sha256: string; lines?: number[] }>;
+  files: Record<string, { sha256: string; lines: number[] }>;
   [field: string]: unknown;
 }
 

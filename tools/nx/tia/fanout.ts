@@ -55,8 +55,8 @@ export const nxFanOut = (
     );
     for (const r of rs) {
       if (r.kind === 'dependent-output' || !r.file) continue;
-      if (!byFile.has(r.file)) byFile.set(r.file, new Map());
-      const tasks = byFile.get(r.file);
+      const tasks = byFile.get(r.file) ?? new Map<string, Reason[]>();
+      byFile.set(r.file, tasks);
       tasks.set(id, [...(tasks.get(id) ?? []), r]);
     }
   }
@@ -74,7 +74,12 @@ export const nxFanOut = (
     }
     return memo.get(key) ?? [];
   };
-  return new Map(files.map((f) => [f, byFile.has(f) ? reachedBy(byFile.get(f)) : []]));
+  return new Map(
+    files.map((f) => {
+      const tasks = byFile.get(f);
+      return [f, tasks ? reachedBy(tasks) : []];
+    }),
+  );
 };
 
 /** `device/stem` of a map entry (its `test` is `<stem> <name>`: the key decide() of select.mjs uses). */
@@ -91,7 +96,8 @@ export const executedFanOut = (
     const run = runOfEntry(e);
     runs.add(run);
     for (const [file, entry] of Object.entries(e.files)) {
-      const lines = entry.lines ?? [];
+      // A hand-edited or older map file may lack `lines`: no lines.
+      const lines = (entry as { lines?: number[] }).lines ?? [];
       if (lines.length === 0) continue;
       if (!byFile.has(file)) byFile.set(file, new Set());
       byFile.get(file)?.add(run);
