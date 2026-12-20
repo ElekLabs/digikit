@@ -3789,7 +3789,7 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 
 /// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
-fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
+fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
     let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
@@ -3813,7 +3813,11 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
     (
         since,
         rt("version") & !255,
-        [rt("service_registration"), rt("resident_query")],
+        [
+            rt("service_registration"),
+            rt("resident_query"),
+            rt("module_exports"),
+        ],
     )
 }
 
@@ -3824,7 +3828,7 @@ fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
     table: u32,
-    floors: [u32; 2],
+    floors: [u32; 3],
 ) -> Option<String> {
     let word = be(f, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
     let want = import_names(f)

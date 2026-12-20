@@ -18,6 +18,8 @@ pub struct RegistrationFloor {
     pub processor_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
+    /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
+    pub module_identity: bool,
 }
 
 impl RegistrationFloor {
@@ -36,7 +38,7 @@ impl RegistrationFloor {
         } else {
             0
         };
-        let exports = if self.module_exports {
+        let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
             0

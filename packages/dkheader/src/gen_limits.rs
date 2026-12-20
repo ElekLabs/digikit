@@ -14,6 +14,7 @@ pub const COLLECT_BYTES: u32 = 1650;
 pub const RECORD_BYTES: u32 = 212;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
+pub const MODULE_AUTHOR_BYTES: u32 = 16;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
@@ -379,6 +380,55 @@ pub const RESOURCES: [(u32, &str); 8] = [
     (RES_VOICE_ROWS, "voice_rows"),
     (RES_FX_SLOTS, "fx_slots"),
 ];
+
+/// The type of a module (`[module] type`): what it contributes. Declared in `[[limits.format.module_type]]` of sdk/decl.
+pub mod module_type {
+    /// a machine: sound-generating voices with a page.
+    pub const MACHINE: u8 = 1;
+    /// an effect with its own FX page.
+    pub const FX: u8 = 2;
+    /// a pack of LFO shapes.
+    pub const LFO_SHAPE: u8 = 3;
+    /// a run-time module without machines or effects.
+    pub const TOOL: u8 = 4;
+    /// a raw module: its own init and nothing the store describes.
+    pub const RAW: u8 = 5;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 5] = [
+        ("machine", MACHINE),
+        ("fx", FX),
+        ("lfo-shape", LFO_SHAPE),
+        ("tool", TOOL),
+        ("raw", RAW),
+    ];
+}
+/// The display group of a module (`[module] category`). Declared in `[[limits.format.module_category]]` of sdk/decl.
+pub mod category {
+    /// no group of its own.
+    pub const OTHER: u8 = 0;
+    /// machines.
+    pub const MACHINES: u8 = 1;
+    /// effects.
+    pub const FX: u8 = 2;
+    /// LFO shapes.
+    pub const LFO: u8 = 3;
+    /// tools.
+    pub const TOOLS: u8 = 4;
+    /// the runtime's own modules.
+    pub const CORE: u8 = 5;
+    /// modules of the reserved `test/` namespace (fixtures and checks).
+    pub const TEST: u8 = 6;
+    /// The manifest string and the value of every one, in file order.
+    pub const NAMES: [(&str, u8); 7] = [
+        ("other", OTHER),
+        ("machines", MACHINES),
+        ("fx", FX),
+        ("lfo", LFO),
+        ("tools", TOOLS),
+        ("core", CORE),
+        ("test", TEST),
+    ];
+}
 
 /// The `[fx]` contract of sdk/sdk.toml (the numbers of <dk/fx/gen/fx_consts.h>).
 pub mod fx {

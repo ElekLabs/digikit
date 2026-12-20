@@ -703,7 +703,7 @@
   },
   "DIGI_WRITE_WATCH_AFTER": {
    "owner": "rust:packages/emulator",
-   "purpose": "Start of write-watch reporting: cacr (first cache enable) or an instruction count (default from start)."
+   "purpose": "Start of write-watch reporting: cacr (first cache enable), store:HEXADDR (first non-zero 32-bit store to that address) or an instruction count (default from start)."
   },
   "DIGI_WRITE_WATCH_ALLOW_PC": {
    "owner": "rust:packages/emulator",

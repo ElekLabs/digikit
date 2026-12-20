@@ -46,6 +46,15 @@ fn a_content_module_with_exports_declares_the_exports_floor_on_the_current_minor
 }
 
 #[test]
+fn a_file_with_an_identity_entry_declares_the_floor_of_the_entry() {
+    let identity = RegistrationFloor {
+        module_identity: true,
+        ..Default::default()
+    };
+    assert_eq!(identity.runtime(), module_exports_runtime());
+}
+
+#[test]
 fn the_resident_query_floor_wins_over_service_registration_and_the_processor_part_over_it() {
     let query = RegistrationFloor {
         query_export: true,

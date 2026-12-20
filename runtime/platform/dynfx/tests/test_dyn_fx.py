@@ -38,7 +38,8 @@ def test_the_header_has_no_contract_pairs(packed):
     _, out = packed
     b = out.read_bytes()
     # 0x38..0x40 are reserved zero; the word at 0x30 counts only runtime-served imports (packed major << 16 | minor << 8 | patch, trace flag in the top bit).
-    # The fixture's init calls only builders served by the fx service (`provided`), so it needs no runtime version: the word is 0.
+    # The fixture's init calls only builders served by the fx service (`provided`), so no import raises the word; the file carries the IDENTITY entry, which the runtime of
+    # `module_exports` first reads, so the word is that floor.
     assert bytes(b[0x38:0x40]) == bytes(8)
     imports = {i["name"]: i for i in pk_sdk_decl.imports(ROOT)}
     source = (ROOT / "tests/fixtures/modules/dyn-fx-gain/src/module.c").read_text()
@@ -47,7 +48,13 @@ def test_the_header_has_no_contract_pairs(packed):
     }
     assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
     assert all(imports[n].get("provided") for n in linked)
-    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == 0
+    major, minor, patch = map(
+        int,
+        pk_sdk_decl.read(ROOT, "version.toml")["runtime"]["module_exports"].split("."),
+    )
+    assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == (
+        major << 16 | minor << 8 | patch
+    )
 
 
 def effect_ids(dkm: bytes) -> list[int]:
