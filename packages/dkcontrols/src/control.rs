@@ -29,6 +29,36 @@ pub enum Control {
 pub const KEY_SLOTS: usize = 9 + 16 + 6 + 8 + 1;
 
 impl Control {
+    /// The role of the logical key `key` (`dk_key` of <dk/shared/keys.h>, `dkrt_sdk::keys`): the page keys are the six parameter page keys, an encoder click is `ENC1` to `ENC8`; a key with no
+    /// role here (and `NONE`) is `Other`.
+    pub const fn from_key(key: u32) -> Control {
+        use dkrt_sdk::keys as k;
+        match key {
+            k::UP => Control::Up,
+            k::DOWN => Control::Down,
+            k::LEFT => Control::Left,
+            k::RIGHT => Control::Right,
+            k::YES => Control::Yes,
+            k::NO => Control::No,
+            k::FUNC => Control::Func,
+            k::SETTINGS => Control::Settings,
+            k::LEVEL_PUSH => Control::LevelPush,
+            k::TRIG1..=k::TRIG16 => Control::Trig((key - k::TRIG1) as u8),
+            k::PAGE_TRIG..=k::MOD => Control::Page((key - k::PAGE_TRIG) as u8),
+            k::ENC1..=k::ENC8 => Control::EncoderClick((key - k::ENC1) as u8),
+            _ => Control::Other,
+        }
+    }
+
+    /// The turn control `encoder` of a `dk_input_event` of kind encoder: 0 (A) to 7 (H), or the level encoder. `None` for any other number.
+    pub const fn from_encoder(encoder: u32) -> Option<Control> {
+        match encoder {
+            0..=7 => Some(Control::Data(encoder as u8)),
+            dkrt_sdk::input::INPUT_ENCODER_LEVEL => Some(Control::Level),
+            _ => None,
+        }
+    }
+
     /// The place of this key among the keys that can be held (a press and its release), or `None` for a turn (the level encoder and encoders 1 to 8 are never held).
     /// All keys of `Other` share one place; an index past the range of its role has none.
     pub const fn key_slot(&self) -> Option<usize> {
@@ -50,3 +80,6 @@ impl Control {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

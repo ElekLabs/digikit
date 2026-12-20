@@ -19,6 +19,7 @@ mod control_event;
 mod dialog_action;
 mod dialog_result;
 mod event_flags;
+pub mod feel;
 mod focus;
 mod focus_error;
 mod key_timing;

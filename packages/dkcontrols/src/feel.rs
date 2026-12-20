@@ -1,7 +1,7 @@
-//! The machines service's own table of how a turn steps a module parameter: for each device and each role (the `DK_ROW_*` value of the parameter), the stock encoder's class,
+//! The feel table: how a turn steps a module parameter: for each device and each role (the `DK_ROW_*` value of the parameter), the stock encoder's class,
 //! the factors of the counts and the module words of a stock unit (`[modules.feel.roles]` of the device files, docs/findings/201-stock-encoder-filter.md). `Steps::set` resolves
 //! a row's curve here once. The role, not the stock row the module row copies for its storage, chooses the feel.
-use dkcontrols::{TurnCurve, TurnStep};
+use crate::{TurnCurve, TurnStep};
 
 mod tables;
 
@@ -50,7 +50,7 @@ impl FeelRow {
 
 /// The curve of role `row` (a `DK_ROW_*` value) on `device`; `None` for a device the device files give no feel or a role past the table (`patchkit gen` refuses a device that
 /// lacks a role).
-pub(crate) fn curve(device: u32, row: u32) -> Option<TurnCurve> {
+pub fn curve(device: u32, row: u32) -> Option<TurnCurve> {
     let d = tables::DEVICES.iter().find(|d| d.device == device)?;
     d.rows.get(row as usize).map(FeelRow::curve)
 }

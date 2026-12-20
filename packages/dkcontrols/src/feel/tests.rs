@@ -1,5 +1,5 @@
 use super::*;
-use dkcontrols::TurnStep;
+use crate::TurnStep;
 use dkrt_sdk::rows::{ROW_COUNT, ROW_SLOT};
 
 /// The `DK_ROW_*` values, one role each.
