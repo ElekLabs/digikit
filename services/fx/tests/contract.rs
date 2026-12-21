@@ -304,7 +304,7 @@ fn keys_none() -> KeysCopy {
 }
 
 /// The facts of the test device: 3 page rows, 32 values (the value index of word `j` of effect row `k` is `8k + j`), 2 send cells; `kit` is the address of the kit pointer cell.
-fn facts(kit: u32, cells: u32) -> DeviceFacts {
+fn facts(kit: u32, cells: u32, track_page: u32) -> DeviceFacts {
     let mut value_indices = [0u8; 32];
     for (i, v) in value_indices.iter_mut().enumerate() {
         *v = i as u8;
@@ -320,7 +320,7 @@ fn facts(kit: u32, cells: u32) -> DeviceFacts {
         send_cells: cells,
         knob_block: 2,
         send_block: 3,
-        track_page: 13,
+        track_page,
         store_off: 0x80,
         value_indices,
         ..Default::default()
@@ -330,15 +330,20 @@ fn facts(kit: u32, cells: u32) -> DeviceFacts {
 /// `rows_info` (the parameter table, the blocks of the effect knobs from code 40 and of the send knobs from code 90), the `dynfx_info` the DSP rows come from, and the table of the
 /// effect pages bound from the test device's facts.
 fn image(core: &mut FakeCore) {
-    image_with_cells(core, 2);
+    image_with_cells(core, 2, 13);
 }
 
-/// The same image on a device without a send page.
+/// The same image with a send page of no cells: every send is refused.
+fn image_no_cells(core: &mut FakeCore) {
+    image_with_cells(core, 0, 13);
+}
+
+/// The same image on a device without a send page (no track FX page).
 fn image_no_send(core: &mut FakeCore) {
-    image_with_cells(core, 0);
+    image_with_cells(core, 0, 0);
 }
 
-fn image_with_cells(core: &mut FakeCore, cells: u32) {
+fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
     let mut d = vec![0u32; 110];
     d[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x10000;
     d[dkrt_svc_rows::rows_info::w::PF_SIZE] = 0x40;
@@ -352,7 +357,7 @@ fn image_with_cells(core: &mut FakeCore, cells: u32) {
     core.set_dynfx(6, 4);
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(0, cells), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(0, cells, track_page), [0, 0]),
             dkrt_sdk::OK
         )
     };
@@ -922,7 +927,7 @@ const KIT_B: u32 = 0x4000_3000;
 fn with_kit(core: &mut FakeCore) {
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(KIT_CELL, 2), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(KIT_CELL, 2, 13), [0, 0]),
             dkrt_sdk::OK
         )
     };
@@ -1040,7 +1045,7 @@ fn image_with_sounds(core: &mut FakeCore) {
         sound_off: SOUND_OFF,
         sound_stride: SOUND_STRIDE,
         send_index: SEND_INDEX,
-        ..facts(KIT_CELL, 2)
+        ..facts(KIT_CELL, 2, 13)
     };
     unsafe {
         assert_eq!(
@@ -1368,7 +1373,7 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
         ("send", Some(1)),
         ("junk", Some(7)),
     ];
-    // (the load, the route word) of `effects` x `saved`, with free cells, with every cell taken, and with no send page
+    // (the load, the route word) of `effects` x `saved`, with free cells, with every cell taken, with a send page of 0 cells and with no send page
     let free: [[(i32, i32); 4]; 4] = [
         [(OK, M), (OK, M), (OK, S), (OK, M)],
         [(OK, S), (OK, M), (OK, S), (OK, S)],
@@ -1381,6 +1386,8 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
         [(OK, M), (OK, M), (OK, M), (OK, M)],
         [(E_PLAN_FIT, 0); 4],
     ];
+    // a page with no cells is full: the answers of `taken`, as the code before the planner (`fxsend/apply.rs`: `want` and no cell to claim is `E_PLAN_FIT`)
+    let zero = taken;
     let none: [[(i32, i32); 4]; 4] = [
         [(OK, M), (OK, M), (OK, M), (OK, M)],
         [(OK, M), (OK, M), (OK, M), (OK, M)],
@@ -1388,8 +1395,20 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
         [(E_PLAN_FIT, 0); 4],
     ];
     for p in ALL.iter().filter(|p| p.dyn_types > 0) {
-        for (kind, table) in [("free", &free), ("taken", &taken), ("none", &none)] {
-            let f = fixture_with(p.id, if kind == "none" { image_no_send } else { image });
+        for (kind, table) in [
+            ("free", &free),
+            ("taken", &taken),
+            ("zero", &zero),
+            ("none", &none),
+        ] {
+            let f = fixture_with(
+                p.id,
+                match kind {
+                    "none" => image_no_send,
+                    "zero" => image_no_cells,
+                    _ => image,
+                },
+            );
             for (e, (en, init)) in effects.iter().enumerate() {
                 for (s, (sn, setting)) in saved.iter().enumerate() {
                     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);

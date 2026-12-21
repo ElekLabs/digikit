@@ -18,6 +18,15 @@ pub(crate) unsafe fn send_info<C: CoreApi>(core: &C) -> *const u32 {
     with_cells(info(core))
 }
 
+/// The cells of the send page of this image (a page with no cell is `Some(0)`), or none when the image has no send page: no bound table, or a device whose facts name no track FX page.
+pub(crate) unsafe fn page_cells<C: CoreApi>(core: &C) -> Option<u32> {
+    let inf = info(core);
+    if inf.is_null() || iw(inf, super::words::w::TRACK_PAGE) == 0 {
+        return None;
+    }
+    Some(iw(inf, w::CELLS).min(SEND_MAX as u32))
+}
+
 /// The cells of the send page this image has (the CAPACITY limit of `SEND_SLOTS`): 0 without effect pages in this image or on a device with no send page.
 pub unsafe fn slots<C: CoreApi>(core: &C) -> u32 {
     cells(send_info(core))

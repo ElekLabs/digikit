@@ -12,13 +12,11 @@ use crate::wish::Wish;
 pub struct Planner;
 
 impl Planner {
-    /// The routes of `allowed` (a mask) that the device can serve now: a site exists and the device offers rows on it.
+    /// The routes of `allowed` (a mask) that the device serves: a site exists. A route whose rows are all taken, or whose limit is 0, is served and full: `route` refuses it.
     pub fn effective_routes(reach: &Reach, allowed: u8) -> u8 {
         Route::ALL
             .into_iter()
-            .filter(|r| {
-                r.in_mask(allowed) && r.in_mask(reach.routes()) && reach.slots().limit(*r) > 0
-            })
+            .filter(|r| r.in_mask(allowed) && r.in_mask(reach.routes()))
             .fold(0, |m, r| m | r.bit())
     }
 
@@ -33,9 +31,6 @@ impl Planner {
             return Err(Refusal::NoSite);
         }
         let effective = Self::effective_routes(reach, allowed);
-        if effective == 0 {
-            return Err(Refusal::NoSlot);
-        }
         let route = wish
             .saved()
             .filter(|r| r.in_mask(effective))

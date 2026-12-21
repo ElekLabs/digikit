@@ -5,19 +5,24 @@ use dkchain::{Planner, Reach, Refusal, Route, Slots, Used, Wish};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 
-/// The device: master always, the send bus when the image has `cells` send cells; the pool is the effect rows.
-pub(crate) fn reach(cells: u32) -> Reach {
+/// The device: master always; the send bus when the image has a send page, whatever its cells (`Some(cells)`: with 0 cells the bus is full, not absent); the pool is the effect rows.
+pub(crate) fn reach(cells: Option<u32>) -> Reach {
+    let send = if cells.is_some() {
+        Route::Send.bit()
+    } else {
+        0
+    };
     Reach::new(
-        Route::Master.bit() | Route::Send.bit(),
-        Slots::new(MAX_FX as u8, cells.min(MAX_FX as u32) as u8),
+        Route::Master.bit() | send,
+        Slots::new(MAX_FX as u8, cells.unwrap_or(0).min(MAX_FX as u32) as u8),
     )
 }
 
-/// The route of an effect that allows `routes`, whose setting is `saved`, with `sends` send cells in use. The row of the effect is the loader's: only the cells are counted.
+/// The route of an effect that allows `routes`, whose setting is `saved`, on an image whose send page has `cells` cells (`None`: no send page), with `sends` send cells in use. The row of the effect is the loader's: only the cells are counted.
 pub(crate) fn pick(
     routes: Routes,
     saved: Option<Route>,
-    cells: u32,
+    cells: Option<u32>,
     sends: u32,
 ) -> Result<Route, Refusal> {
     let wish = Wish::new(0, routes.allow, routes.dflt).with_saved(saved);
@@ -41,7 +46,7 @@ pub(crate) unsafe fn saved_route<C: CoreApi>(core: &C, effect: &Effect) -> Route
     pick(
         effect.routes(),
         setting(core, effect.id()),
-        MAX_FX as u32,
+        Some(MAX_FX as u32),
         0,
     )
     .unwrap_or(Route::Master)
@@ -56,7 +61,7 @@ pub(crate) fn offered(routes: Routes, row: usize, pending_sends: u32, cells: u32
             allow: routes.allow & r.bit(),
             dflt: r,
         };
-        if pick(one, None, cells, sends).is_ok() {
+        if pick(one, None, Some(cells), sends).is_ok() {
             mask |= r.bit();
         }
     }

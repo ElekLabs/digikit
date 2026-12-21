@@ -20,7 +20,7 @@ pub use facts::*;
 pub(crate) use layout::*;
 pub(crate) use live_kit::*;
 pub use send_table::slots;
-pub(crate) use send_table::{send_info, tracks};
+pub(crate) use send_table::{page_cells, send_info, tracks};
 pub use symbols::*;
 pub use table::*;
 pub(crate) use words::w;

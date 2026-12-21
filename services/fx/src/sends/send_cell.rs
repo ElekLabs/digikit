@@ -2,8 +2,8 @@
 use super::amounts::words_of;
 use super::Sends;
 use crate::effects::Effect;
-use crate::image::send_info;
 use crate::image::send_layout::*;
+use crate::image::{page_cells, send_info};
 use crate::placement;
 use crate::route::Route;
 use dkrt_abi::core_api::CoreApi;
@@ -72,12 +72,8 @@ impl Sends {
         if !inf.is_null() {
             self.give_back_cell(core, inf, k);
         }
-        // the planner decides the route; an effect whose route cannot be given does not load (an image with no send page serves the master only)
-        let cells = if inf.is_null() {
-            0
-        } else {
-            iw(inf, w::CELLS).min(SEND_MAX as u32)
-        };
+        // the planner decides the route; an effect whose route cannot be given does not load (an image with no send page serves the master only, one with a page and no cell is full)
+        let cells = page_cells(core);
         let picked = placement::pick(
             effect.routes(),
             placement::setting(core, effect.id()),
@@ -104,7 +100,7 @@ impl Sends {
         self.amt[k] = a;
         self.dsp[k] = words_of(&a);
         self.want[k] = self.dsp[k];
-        let cells = cells as usize;
+        let cells = cells.unwrap_or(0) as usize;
         let mut c = 0;
         while c < cells && self.row[c] != 0 {
             c += 1;

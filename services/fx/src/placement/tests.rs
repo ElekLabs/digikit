@@ -55,13 +55,28 @@ fn a_route_that_cannot_be_given_is_refused() {
         allow: ROUTE_SEND,
         dflt: Route::Send,
     };
-    assert_eq!(pick(send_only, None, 1, 0), Ok(Route::Send));
-    assert!(pick(send_only, None, 1, 1).is_err(), "every cell is taken");
-    assert!(pick(send_only, None, 0, 0).is_err(), "no send page");
+    assert_eq!(pick(send_only, None, Some(1), 0), Ok(Route::Send));
+    assert!(
+        pick(send_only, None, Some(1), 1).is_err(),
+        "every cell is taken"
+    );
+    assert!(pick(send_only, None, None, 0).is_err(), "no send page");
     let both = Routes {
         allow: ROUTE_MASTER | ROUTE_SEND,
         dflt: Route::Master,
     };
-    assert!(pick(both, Some(Route::Send), 1, 1).is_err());
-    assert_eq!(pick(both, Some(Route::Send), 0, 0), Ok(Route::Master));
+    assert!(pick(both, Some(Route::Send), Some(1), 1).is_err());
+    assert_eq!(
+        pick(both, Some(Route::Send), None, 0),
+        Ok(Route::Master),
+        "no send page"
+    );
+    assert!(
+        pick(both, Some(Route::Send), Some(0), 0).is_err(),
+        "a page with no cells is full"
+    );
+    assert!(
+        pick(send_only, None, Some(0), 0).is_err(),
+        "a page with no cells is full"
+    );
 }

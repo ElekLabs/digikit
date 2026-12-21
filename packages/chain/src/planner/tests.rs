@@ -180,3 +180,20 @@ fn the_route_is_asked_of_a_reach_and_what_is_taken() {
         Err(Refusal::NoSite)
     );
 }
+
+#[test]
+fn a_served_route_with_no_rows_is_full_never_another_route() {
+    let reach = Reach::new(BOTH, Slots::new(3, 0));
+    let saved = Wish::new(1, BOTH, Route::Master).with_saved(Some(Route::Send));
+    assert_eq!(
+        Planner::route(&reach, &saved, &Used::new()),
+        Err(Refusal::NoSlot)
+    );
+    let only_send = Wish::new(1, Route::Send.bit(), Route::Send);
+    assert_eq!(
+        Planner::route(&reach, &only_send, &Used::new()),
+        Err(Refusal::NoSlot)
+    );
+    let master = Wish::new(1, BOTH, Route::Master);
+    assert_eq!(Planner::route(&reach, &master, &Used::new()), Ok(Route::Master));
+}
