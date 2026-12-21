@@ -55,6 +55,7 @@ export const TARGET_LEVELS = {
     note: 'host Vitest tests that compile a module or runtime C file with cc (vitest.host/module-host-c.json): no pack, no toolchain',
   },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
+  // Nothing runs test-compile automatically (not the merge gate, not test:full): run it by hand with `pnpm nx:pilot run @digi/web:test-compile`.
   'test-compile': {
     level: 'integration',
     gate: 'toolchain',
@@ -119,9 +120,14 @@ export const TARGET_LEVELS = {
   },
 };
 
-// `gate` on an entry keeps it out of the merge gate, with the reason: `full` (a full-tier variant, run by test:full), `script`
-// (a workspace or regression script, no gate target), `toolchain` (needs a toolchain built from source), `check` (a static check
-// reached through lint) or `build` (a build another target depends on). A level and no `gate` means the merge gate runs it.
+/** The closed set of `gate` reasons: each keeps an entry out of the merge gate. An entry has a level of test/integration/e2e or one of these. */
+export const GATE_REASONS = {
+  full: 'a full-tier variant, run by test:full',
+  script: 'a workspace or regression script, no gate target',
+  toolchain: 'needs a toolchain built from source; nothing runs it automatically',
+  check: 'a static check reached through lint',
+  build: 'a build another target depends on',
+};
 
 /** Target families by pattern, first match wins (after TARGET_LEVELS). */
 export const TARGET_PATTERNS = [
@@ -224,11 +230,23 @@ export const EXTRA_LEVELS = {
 
 export const LEVEL_NAMES = ['test', 'integration', 'e2e'];
 
-/** The test targets of the merge gate: every table entry with a level and no `gate` reason, in table order. */
-export const gateTestTargets = (table = TARGET_LEVELS) =>
-  Object.entries(table)
+/**
+ * The test targets of the merge gate: every table entry with a level and no `gate` reason, in table order.
+ * An entry with neither a level nor a `gate` reason, or a `gate` outside GATE_REASONS, throws: a target is never left out silently.
+ */
+export const gateTestTargets = (table = TARGET_LEVELS) => {
+  for (const [target, entry] of Object.entries(table)) {
+    if (entry.gate !== undefined && !(entry.gate in GATE_REASONS))
+      throw new Error(
+        `test-levels: ${target} has gate '${entry.gate}', not one of ${Object.keys(GATE_REASONS).join(', ')}`,
+      );
+    if (!LEVEL_NAMES.includes(entry.level) && entry.gate === undefined)
+      throw new Error(`test-levels: ${target} has no level (test, integration, e2e) and no gate reason`);
+  }
+  return Object.entries(table)
     .filter(([, entry]) => LEVEL_NAMES.includes(entry.level) && !entry.gate)
     .map(([target]) => target);
+};
 
 // All-modules variants and device runs are reached through their parent target; regression scripts (`test:fx`) are no Nx test of the project.
 const REACHED_THROUGH_PARENT = /-all-modules$|-full$|--|^test:/;

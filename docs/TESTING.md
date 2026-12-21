@@ -8,7 +8,7 @@ Testing guides that live with their tool: [SHARC-only rig](../packages/sharc-rig
 
 ## Test levels
 
-A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case. The merge gate (`mise run test:all`) runs the union of the three levels: every table entry with a level and no `gate` field, plus the builds and checks that have no level. An entry the merge gate does not run carries `gate` with its reason: `full` (a full-tier variant, run by `test:full`), `script` (a workspace or regression script), `toolchain` (needs a toolchain built from source: `test-compile`, which needs `dist/gcc-wasm`), `check` or `build`. A new test target gets a level in the table and is in the gate with no further edit.
+A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case. The merge gate (`mise run test:all`) runs the union of the three levels: every table entry with a level and no `gate` field, plus the builds and checks that have no level. An entry the merge gate does not run carries `gate` with its reason; the allowed reasons are `GATE_REASONS` in `tools/nx/test-levels.mjs`. A new test target gets a level in the table and is in the gate with no further edit.
 
 | Level | Rule | Command |
 | --- | --- | --- |
@@ -313,7 +313,7 @@ The assembly layer sits between the unit tests of a component and the device tes
 
 The Workbench settings case uses `test/settings-a:pack` on both profiles. It replays descriptor registration during init over `FakePlatform` and checks discovery for the loaded instance and refusal after unload. It also puts one typed value that fits (gain 75), refuses two (gain 101, choice index 3) and reads a stored value outside its choices as `E_SET_VALUE`. A module with a `workbench.toml` has the cached target `<module-id>:workbench-ts-check` (`patchkit workbench-ts MODDIR --check`: the generated `workbench/gen/settings.ts` is current); its `lint` target depends on it, so the merge gate's static checks run it. Fix: `patchkit workbench-ts MODDIR --write`. It can run without the stock firmware images.
 
-No device target `dependsOn` `core/runtime:test-assembly`: the gate orders it (tools/nx/gate.mjs: the first failed host task cancels the device command), so a device run after a runtime change does not rerun the assembly suite. Its inputs are the runtime sources and the packed artifacts above (`pnpm nx:pilot show target inputs core/runtime:test-assembly`). `rust-tests` skips `assembly_tests`.
+No device target `dependsOn` `core/runtime:test-assembly`: the gate orders it (tools/nx/gate.mjs: a failed host task does not cancel the device command; see tools/nx/gate-overlap.mjs), so a device run after a runtime change does not rerun the assembly suite. Its inputs are the runtime sources and the packed artifacts above (`pnpm nx:pilot show target inputs core/runtime:test-assembly`). `rust-tests` skips `assembly_tests`.
 
 A new service or runtime mechanism adds an assembly case before its first device test. A failure of this target is a wiring defect (a stale object or ABI word, an unmet need, a limit that is not in the image), not a flaky test.
 
