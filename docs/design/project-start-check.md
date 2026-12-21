@@ -1,6 +1,13 @@
 # Finish half-done project work at the start
 
-Status: **parked (Em, 2026-12-21) until the restructured `fx`, `lfo` and `project` are merged.** The faults are rare: they need a power cut at the wrong moment, or projects changed while digikit was not running, and none has been reported from a device. Then one of two is chosen: the rule of section 2, or an ID of ours in the bytes of a project file that Elektron does not use, which would end the guessing (being tested: finding 230). The second writes into Elektron's project file and needs Em's OK. The facts are in findings 228 and [229](../findings/229-project-slot-records.md). PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md).
+Status: **parked (Em, 2026-12-21) until the restructured `fx`, `lfo` and `project` are merged.** The faults are rare: they need a power cut at the wrong moment, or projects changed while digikit was not running, and none has been reported from a device. Then we choose between two ways:
+
+- the rule of section 2 (slot, name and stamp together), or
+- an ID of ours in the bytes of a project file that Elektron does not use. Tested on the emulator ([finding 230](../findings/230-project-own-bytes.md)): it survives restart, load, save and rename, and paste copies it. But stock keeps two slot images in memory and reuses them without clearing, so a clear, a save as or a new project can take over the ID of another project, depending on what is in that cache. With digikit running this is solved by writing the ID, or zeros, at every save. After changes without digikit it is one more hint and no proof, so name and stamp are still compared. It writes into Elektron's project file and needs Em's OK.
+
+The same cache decides which stamp a cleared slot ends up with: not always that of the blank project, as finding 229 first said.
+
+The facts are in findings 228 and [229](../findings/229-project-slot-records.md). PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md).
 
 ## 1. What goes wrong
 
