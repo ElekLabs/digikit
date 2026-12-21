@@ -24,7 +24,7 @@ Three layers already carry common checks:
 
 Gaps seen while reading (the sixth is why this plan exists):
 
-1. **Built (step 1):** the `sample` group was generated (`cases.ts:144`, only with the `sample-pool` fixture) but not in the hand-written
+1. **Built (step 1):** the `sample` group was generated (`cases.ts`, only with the `sample-pool` fixture; a module with the fixture but without `sample_records` or a sample parameter now fails the generator) but not in the hand-written
    `GROUPS` list. The lists are gone: the tests assert `machineGroups` / `fxGroups` (`conform.ts`), derived from the generated cases, and
    a generated group with no result fails. **[D]**
 2. Machine cases select tracks 0 and 1 only (`conform.ts:141`); FX cases use row 0 (`conform.ts:213`). **[D]**

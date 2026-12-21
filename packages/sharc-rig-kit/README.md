@@ -54,7 +54,9 @@ and the recorded costs stay comparable. Host tests (fake transport, made-up buil
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-host`.
 
 The conformance tests list no groups. The groups asserted for a module are the ones its generated cases name (`machineGroups`, `fxGroups` in
-`conform.ts`; a machine with the `sample-pool` fixture also gets `sample`), and a generated group with no result in the report fails.
+`conform.ts`; a machine with the `sample-pool` fixture also gets `sample`, and one that declares the fixture without `[conformance] sample_records` or
+without the parameters `sample`, `start`, `end`, `play`, `pitch` fails the generator), and a generated group with no result in the report fails. Two machine
+specs share one report only when device, sources, parameters, fixtures and sample records are equal (`machineKey`).
 
 The machine and effect conformance on the rig (about 45 s for all 30 specs with 4 workers, no daemon, firmware or emulator):
 

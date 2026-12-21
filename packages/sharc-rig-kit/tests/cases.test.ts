@@ -78,6 +78,20 @@ describe('machineCases', () => {
     expect(walk.words.every((row) => row[0]![0] === 'sample' && row[0]![1] === 0 && row.length === 5)).toBe(true);
     expect(machineCases({ ...player, fixtures: [] }).some((c) => c.group === 'sample')).toBe(false);
   });
+
+  it('fails when a module declares the sample-pool fixture and lacks what the sample cases need', () => {
+    const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+    const player = {
+      ...spec(
+        'dt2',
+        ids.map((id, i) => param(id, i, 0, 0x7f00, 0)),
+      ),
+      fixtures: ['sample-pool'],
+      sampleRecords: '_pool',
+    };
+    expect(() => machineCases({ ...player, sampleRecords: null })).toThrow(/sample_records/);
+    expect(() => machineCases({ ...player, params: player.params.filter((p) => p.id !== 'pitch') })).toThrow(/pitch/);
+  });
 });
 
 describe('the groups the suite asserts', () => {
