@@ -1,11 +1,11 @@
-import { deviceKeys, pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
+import { pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
+import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 
 /**
  * What only the firmware shows of the dropped key releases of core/input (finding 220): the button decoder drops the release of a key that a stock view swallowed, and core/input queues a
@@ -54,17 +54,16 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
     const swallowed = async () => Array.from(await read(await word(mapLit), SWALLOW_MAP_BYTES)).some((b) => b !== 0);
     const capture = async (code: number) => word((await word(info + 4 * W_CAPTURE)) + 4 * code);
 
-    // the key the stock view swallows under FUNC: a device whose panel has a filter key swallows it on the main screen, the Syntakt's DOWN in the mod setup view (finding 220)
-    const keys = deviceKeys(h.device);
-    const code = (name: string) => {
-      try {
-        return keys.button(name);
-      } catch {
-        return undefined;
-      }
+    // the key the stock view swallows under FUNC: the page key FLTR on the devices with the stock page view of the Digitakt II and the Digitone II, DOWN (ModSetupView) on the one whose DSP is a peer
+    // (finding 220). The capture table is indexed by the firmware's key index, `[input.keys]` of the device file.
+    const profile = deviceProfile(h.device) as unknown as { input: { keys: Record<string, number> }; capabilities: { dsp?: string } };
+    const code = (name: string): number => {
+      const index = profile.input.keys[name];
+      if (index === undefined) throw new Error(`${h.device} has no firmware key index for ${name}`);
+      return index;
     };
-    const key = code('FLTR') !== undefined ? 'FLTR' : 'DOWN';
-    const keyCode = code(key)!;
+    const key = profile.capabilities.dsp === 'peer' ? 'DOWN' : 'FLTR';
+    const keyCode = code(key);
 
     const before = await stack();
     const staleBefore = await stale();
