@@ -43,7 +43,7 @@ export async function restartDevice(
   });
   // A restart keeps the image: unless the caller names another, the image and runtime read before must answer after.
   const want = { imageId: info.image_id ?? undefined, runtime: info.runtime, ...expect };
-  if (want.imageId !== undefined || want.runtime !== undefined) checkImage(await s.info(), want);
+  checkImage(await s.info(), want);
   const loaded = modules.map((m) => m.name);
   emit({ event: 'done', restarted: true, loaded });
   return { loaded, modules };
