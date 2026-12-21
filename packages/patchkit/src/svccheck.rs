@@ -448,7 +448,6 @@ fn check_dks(
             out.push(format!("dks/{f} is missing"));
         }
     }
-    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let manifest: Option<toml::Table> = std::fs::read_to_string(dks.join("module.toml"))
         .ok()
         .and_then(|t| t.parse().ok());
