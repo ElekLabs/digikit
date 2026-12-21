@@ -1,8 +1,4 @@
 {
-  "lfo": {
-    "looped": 0,
-    "of": 10
-  },
   "machines": {
     "looped": 11,
     "of": 30
