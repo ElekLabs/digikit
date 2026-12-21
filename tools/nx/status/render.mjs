@@ -26,7 +26,7 @@ export const render = (s) => {
   const split = m.cores.efficiency > 0 ? ` (${m.cores.performance} P + ${m.cores.efficiency} E)` : '';
   const out = [
     `digikit status ${time}  ${m.cores.total} cores${split}  load ${m.load.toFixed(1)}  busy ${m.busy.overall}%${busy}`,
-    `emulator budget ${m.emulatorCores.used}/${m.emulatorCores.budget} cores in use  (reserve ${m.reserve} cores)  admit: idle >= ${m.admit.zero} for zero, ${m.admit.sharc} for coupled`,
+    `emulator budget ${m.emulatorCores.used}/${m.emulatorCores.budget} cores in use`,
     '',
     'RUNS        lane / command / age / tasks ok fail cached',
     ...table(

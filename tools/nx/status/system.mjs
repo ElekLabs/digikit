@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { budget, coreCounts, reserve, workCores } from '../resources.mjs';
+import { budget, coreCounts, workCores } from '../resources.mjs';
 import { busyShare } from './machine.mjs';
 import { parseWorktreeBranches } from './mergelane.mjs';
 import { isClaudeSession, parseLsofCwd, parsePs, parsePsEnv, subtree, wantsCwd } from './processes.mjs';
@@ -139,7 +139,6 @@ export const collectDeps = async (
     load: os.loadavg()[0],
     busy: busyShare(before, os.cpus(), cores),
     capacity: budget(workCores(), process.env.DIGI_BUDGET).budget,
-    reserve: reserve(),
   };
 };
 

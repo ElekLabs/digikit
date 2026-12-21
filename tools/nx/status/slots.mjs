@@ -70,8 +70,6 @@ export const readWaiters = ({ io, dir, now }) =>
           cores: ticket.cores,
           waitedS: Math.max(0, (now - ticket.at) / 1000),
           reason: ticket.decision?.reason,
-          idle: ticket.decision?.idle,
-          needed: ticket.decision?.needed,
         },
       ];
     })
