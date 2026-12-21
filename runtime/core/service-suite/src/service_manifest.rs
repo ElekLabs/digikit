@@ -2,18 +2,46 @@
 //! tool uses (`patchkit_module::module::Module`); this file only picks the facts a host test needs.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
-use patchkit_contract::service_resource::Quantity;
+use patchkit_contract::service_resource::{Aggregate, Quantity};
 use patchkit_module::module::Module;
 use std::path::Path;
 use std::string::String;
 use std::vec::Vec;
 
+/// Where the capacity of a pool comes from (`limit` of a `[[service.resource]]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Limit {
+    /// A number in the manifest.
+    Number(u32),
+    /// `"profile:KEY"`: a key of the device's profile.
+    Profile(String),
+    /// `"table:NAME"`: the rows of a platform table, as the image has it.
+    Table(String),
+    /// `"init"`: the service gives it at its start.
+    Init,
+    /// No limit of its own: the pool draws from another.
+    None,
+}
+
 /// A capacity the service owns (`[[service.resource]]`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pool {
     pub name: String,
-    /// The platform table the capacity is (`limit = "table:NAME"`): the one kind of pool a host test can read, as the table's rows in use. `None` for a number, a profile key or `init`.
-    pub table: Option<String>,
+    pub limit: Limit,
+    /// `aggregate = "max"`: the largest claim counts, times a scale.
+    pub max: bool,
+    /// `draws_from`: the pool whose limit the units also count against.
+    pub draws_from: Option<String>,
+}
+
+/// A record kind of the service, with what one record claims.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub kind: u32,
+    /// The whole record length, as `[[service.record]] len` gives it.
+    pub len: u32,
+    /// Units of a pool of the service, by pool name.
+    pub claims: Vec<(String, u32)>,
 }
 
 /// The facts of one service's manifest.
@@ -21,7 +49,7 @@ pub struct Pool {
 pub struct ServiceManifest {
     name: String,
     devices: Vec<u32>,
-    kinds: Vec<(u32, u32)>,
+    records: Vec<Record>,
     pools: Vec<Pool>,
     hooks: Vec<String>,
 }
@@ -51,7 +79,10 @@ impl ServiceManifest {
             let short = target.split('-').next().unwrap_or(target);
             let profile = profile_named(short)
                 .ok_or_else(|| format!("[targets] `{target}`: no device profile `{short}`"))?;
-            devices.push(profile.id);
+            // `dn2-1.11` and `dn2-1.12` are one device
+            if !devices.contains(&profile.id) {
+                devices.push(profile.id);
+            }
         }
         if devices.is_empty() {
             return Err("[targets] names no device".into());
@@ -59,11 +90,15 @@ impl ServiceManifest {
         Ok(ServiceManifest {
             name,
             devices,
-            kinds: m
+            records: m
                 .service
                 .record
                 .iter()
-                .map(|r| (u32::from(r.kind), r.len))
+                .map(|r| Record {
+                    kind: u32::from(r.kind),
+                    len: r.len,
+                    claims: r.claims.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+                })
                 .collect(),
             pools: m
                 .service
@@ -71,10 +106,22 @@ impl ServiceManifest {
                 .iter()
                 .map(|r| Pool {
                     name: r.name.clone(),
-                    table: match &r.limit {
-                        Some(Quantity::Text(t)) => t.strip_prefix("table:").map(String::from),
-                        _ => None,
+                    limit: match &r.limit {
+                        None => Limit::None,
+                        Some(Quantity::Number(n)) => {
+                            Limit::Number(u32::try_from(*n).unwrap_or(u32::MAX))
+                        }
+                        Some(Quantity::Text(t)) if t == "init" => Limit::Init,
+                        Some(Quantity::Text(t)) => {
+                            match (t.strip_prefix("profile:"), t.strip_prefix("table:")) {
+                                (Some(k), _) => Limit::Profile(k.into()),
+                                (_, Some(n)) => Limit::Table(n.into()),
+                                _ => Limit::None,
+                            }
+                        }
                     },
+                    max: r.aggregate == Aggregate::Max,
+                    draws_from: r.draws_from.clone(),
                 })
                 .collect(),
             hooks: m.hooks.iter().map(|h| h.name.clone()).collect(),
@@ -92,8 +139,13 @@ impl ServiceManifest {
     }
 
     /// The record kinds, (kind, whole record length), as `[[service.record]]` gives them.
-    pub fn kinds(&self) -> &[(u32, u32)] {
-        &self.kinds
+    pub fn kinds(&self) -> Vec<(u32, u32)> {
+        self.records.iter().map(|r| (r.kind, r.len)).collect()
+    }
+
+    /// The record kinds with what one record of each claims.
+    pub fn records(&self) -> &[Record] {
+        &self.records
     }
 
     /// The pools (`[[service.resource]]`).
@@ -105,6 +157,17 @@ impl ServiceManifest {
     pub fn hooks(&self) -> &[String] {
         &self.hooks
     }
+}
+
+/// The name of the device with runtime id `id` (`dt2`).
+pub fn device_name(id: u32) -> String {
+    ALL.iter().find(|p| p.id == id).map_or_else(
+        || format!("device {id}"),
+        |p| {
+            let b = p.name.to_be_bytes();
+            String::from_utf8_lossy(&b).trim_end_matches('\0').into()
+        },
+    )
 }
 
 /// The profile of the device file named `short` (`dt2`, `dn2`, `st`): its `name` word is the name in big-endian bytes.

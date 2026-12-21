@@ -8,6 +8,9 @@
 //! - `service_cases`: the cases and the one list of their names.
 //! - `service_contract`: the macro.
 extern crate std;
+/// The core imports (`dkc_*`) of a service file as host functions: a service that tests with this suite links them from here and names no path of its own.
+#[path = "../../test-support/stubs/core_imports.rs"]
+pub mod core_imports;
 pub mod part_probe;
 mod service_cases;
 mod service_contract;
@@ -15,10 +18,14 @@ mod service_fixture;
 mod service_manifest;
 mod service_run;
 
-pub use dkrt_test_support::{Recipe, RowBuilder};
+// everything a fixture names, so that it imports from this crate only
+#[doc(hidden)]
+pub use dkrt_abi::keys::KeysCopy;
+pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows};
+pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
 pub use service_cases::{case, NAMES};
-pub use service_contract::{manifest_of, run_case};
+pub use service_contract::{manifest_of, run_case, Applied};
 pub use service_fixture::{AbsentRows, Modules, OwnerGuard, ServiceFixture};
-pub use service_manifest::{Pool, ServiceManifest};
+pub use service_manifest::{device_name, Limit, Pool, Record, ServiceManifest};
 pub use service_run::{row_kinds, ServiceRun};

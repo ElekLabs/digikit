@@ -63,7 +63,9 @@ fn the_targets_kinds_pools_and_hooks_are_read_from_the_manifest() {
         m.pools(),
         [Pool {
             name: "rows".into(),
-            table: Some("demo_rows".into())
+            limit: Limit::Table("demo_rows".into()),
+            max: false,
+            draws_from: None,
         }]
     );
     assert_eq!(m.hooks(), ["cf.demo.hook.wave_name"]);
@@ -75,4 +77,30 @@ fn a_target_without_a_profile_is_refused() {
     let text = DEMO.replace("\"dn2-1.12\"", "\"zz9-1.0\"");
     let e = ServiceManifest::parse(&text).unwrap_err();
     assert!(e.contains("zz9"), "{e}");
+}
+
+/// Two targets of one device (`dn2-1.11` and `dn2-1.12`) are one device, so a case runs once on it.
+#[test]
+fn two_firmware_versions_of_one_device_are_one_device() {
+    let text = DEMO.replace(
+        "\"dn2-1.12\" = \"experimental\"",
+        "\"dn2-1.12\" = \"experimental\"\n\"dn2-1.11\" = \"experimental\"",
+    );
+    let m = ServiceManifest::parse(&text).expect("reads");
+    assert_eq!(m.devices().len(), 2, "{:?}", m.devices());
+}
+
+/// A pool says where its limit comes from, and a record what it claims.
+#[test]
+fn a_pool_has_the_source_of_its_limit_and_a_record_its_claims() {
+    let text = DEMO.replace("limit = \"table:demo_rows\"", "limit = 4");
+    let m = ServiceManifest::parse(&text).expect("reads");
+    assert_eq!(m.pools()[0].limit, Limit::Number(4));
+    let text = DEMO.replace(
+        "limit = \"table:demo_rows\"",
+        "limit = \"profile:fx_slots\"",
+    );
+    let m = ServiceManifest::parse(&text).expect("reads");
+    assert_eq!(m.pools()[0].limit, Limit::Profile("fx_slots".into()));
+    assert_eq!(m.records()[0].claims, [("rows".to_string(), 1)]);
 }

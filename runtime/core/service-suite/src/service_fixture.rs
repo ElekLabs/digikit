@@ -16,7 +16,9 @@ pub struct Modules {
     /// A module of the service.
     pub a: Module,
     /// A module with the keys of `a` and other content in every table the service fills: what `a` leaves behind after its unload shows as a difference to what this leaves.
-    pub a_changed: Module,
+    /// `None` when a module cannot differ from another of the same keys (a service whose items are their keys): the suite then uses `a` again, and knows that no area can
+    /// differ, so it does not ask for it.
+    pub a_changed: Option<Module>,
     /// Another module, with other keys and the same shape.
     pub b: Module,
     /// A module the service must refuse at its commit: a record it checks, or a builder call it refuses.
@@ -67,14 +69,9 @@ pub trait ServiceFixture: 'static {
     }
 
     /// The areas (`memory`, `dsp`, `settings`, `state`, `survives`) in which loaded `a` and loaded `a_changed` may be equal, each with its reason. Every other area must differ,
-    /// or the comparison of a leftover could not see anything there.
+    /// or the comparison of a leftover could not see anything there. With no `a_changed` the suite knows the answer and this is not read.
     fn salt_same() -> &'static [(&'static str, &'static str)] {
         &[]
-    }
-
-    /// The service has no state of its own: with every area in `salt_same`, `a` and `a_changed` need not differ.
-    fn stateless() -> bool {
-        false
     }
 
     /// Data that outlives a module's unload on purpose (the project service keeps what modules put into the current project), as words. Left out of every "back at the start"
@@ -145,4 +142,21 @@ pub trait ServiceFixture: 'static {
     fn fire_hook(_name: &str) -> bool {
         false
     }
+}
+
+/// A module of a service whose records are one big-endian key word each: the records of kind `$kind` with the keys `$key`, listed in the header table as a group of the kind.
+/// `sel` is the module's place in the selection. Most services' example modules are this shape; a service with another body writes its own `Module`.
+#[macro_export]
+macro_rules! key_module {
+    ($sel:expr, $kind:expr, [$($key:expr),* $(,)?]) => {
+        $crate::Module {
+            sel: $sel,
+            keys: $crate::KeysCopy::empty,
+            groups: &[($kind, &[$($key),*])],
+            init: |i| {
+                $(i.record($kind, &($key as u32).to_be_bytes());)*
+            },
+            dsp: $crate::Dsp::default(),
+        }
+    };
 }

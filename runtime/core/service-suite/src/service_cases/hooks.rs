@@ -10,6 +10,10 @@ use dkrt_test_support::Recipe;
 pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &ServiceRun) {
     let hooks = run.manifest.hooks();
     if hooks.is_empty() {
+        run.not_applicable(
+            "a hook that fires inside a call never enters the owner",
+            "no [[hook]] in module.toml",
+        );
         return;
     }
     let _g = locked();
@@ -34,13 +38,16 @@ pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &S
             });
         assert!(
             fired.result,
-            "{}: the fixture cannot fire the hook `{name}`",
-            run.f.name
+            "{} ({}): the hook `{name}` is declared in module.toml and the fixture never fired it (its `fire_hook` answered false)",
+            run.f.name,
+            run.device()
         );
         assert_eq!(
-            fired.refused, 0,
-            "{}: the hook `{name}` entered the owner inside a part call",
-            run.f.name
+            fired.refused,
+            0,
+            "{} ({}): the hook `{name}` entered the owner inside a part call",
+            run.f.name,
+            run.device()
         );
     }
 }

@@ -1,11 +1,14 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
 use crate::service_fixture::{OwnerGuard, ServiceFixture};
+use crate::service_manifest::device_name;
 use crate::service_manifest::ServiceManifest;
 use dkrt_abi::provider::{name_hash, ProviderHandle, ProviderRow};
 use dkrt_test_support::contract::Fixture;
 use dkrt_test_support::FakeCore;
+use std::cell::RefCell;
 use std::string::String;
+use std::vec::Vec;
 
 /// A service on one device.
 pub struct ServiceRun {
@@ -16,6 +19,8 @@ pub struct ServiceRun {
     pub owner: Option<OwnerGuard>,
     /// Fire one hook of the manifest by name.
     pub fire_hook: fn(&str) -> bool,
+    /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
+    not_applicable: RefCell<Vec<String>>,
 }
 
 impl ServiceRun {
@@ -31,12 +36,33 @@ impl ServiceRun {
             manifest,
             owner,
             fire_hook,
+            not_applicable: RefCell::new(Vec::new()),
         }
+    }
+
+    /// The device of the run, as its name (`dt2`).
+    pub fn device(&self) -> String {
+        device_name(self.f.device)
+    }
+
+    /// Say that `what` does not apply to this service on this device, and why. The reason is a fact of the service's own declaration, never a guess.
+    pub fn not_applicable(&self, what: &str, why: &str) {
+        self.not_applicable
+            .borrow_mut()
+            .push(format!("{what}: {why}"));
+    }
+
+    /// What did not apply so far, in order.
+    pub fn skipped(&self) -> Vec<String> {
+        self.not_applicable.borrow().clone()
     }
 
     /// The service `F` on `device` (a `DeviceProfile::id` of the manifest's `[targets]`).
     pub fn of<F: ServiceFixture>(manifest: &ServiceManifest, device: u32) -> ServiceRun {
         let m = F::modules();
+        // no changed module: `a` again, which no area can tell from itself
+        let same = m.a_changed.is_none();
+        let a_changed = m.a_changed.unwrap_or_else(|| F::modules().a);
         let kinds = row_kinds(F::row());
         let name: &'static str = String::leak(manifest.name().into());
         let f = Fixture {
@@ -48,7 +74,7 @@ impl ServiceRun {
             state: F::state,
             a: m.a,
             b: m.b,
-            a2: m.a_changed,
+            a2: a_changed,
             enable: F::enable(),
             parks_rows: F::parks_rows(),
             kept: kept_of::<F>,
@@ -56,8 +82,8 @@ impl ServiceRun {
             rows: F::rows(),
             absent_rows: F::absent_rows(),
             live: F::live(),
-            salt_same: F::salt_same(),
-            stateless: F::stateless(),
+            salt_same: if same { SAME } else { F::salt_same() },
+            stateless: same,
             survives: F::survives(),
             bad: m.refused,
             bad_late: F::bad_late(),
@@ -67,6 +93,16 @@ impl ServiceRun {
         ServiceRun::new(f, manifest.clone(), F::owner(), F::fire_hook)
     }
 }
+
+/// The areas of two loads of one module: equal in all of them, and the reason.
+const SAME: &[(&str, &str)] = &[
+    ("memory", NO_CHANGED),
+    ("dsp", NO_CHANGED),
+    ("settings", NO_CHANGED),
+    ("state", NO_CHANGED),
+    ("survives", NO_CHANGED),
+];
+const NO_CHANGED: &str = "the fixture gives no changed module: a second load is the same module";
 
 fn image_of<F: ServiceFixture>(core: &mut FakeCore) {
     F::image(core)

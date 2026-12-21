@@ -1394,7 +1394,9 @@ dependencies = [
 name = "dkrt-service-suite"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
+ "dkrt-fit",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",

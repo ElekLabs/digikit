@@ -7,13 +7,46 @@ use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use dkrt_test_support::Recipe;
 
+/// What one case did on the devices of the service: the parts that did not apply, each with the device and its reason.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Applied {
+    /// How many devices the case ran on.
+    pub devices: usize,
+    /// "`DEVICE`: `part`: `reason`" for each part that did not apply.
+    pub not_applicable: Vec<String>,
+}
+
+impl Applied {
+    /// The line the test prints: the case, the devices it ran on, and each part that did not apply by name with its reason.
+    pub fn report(&self, case: &str) -> String {
+        let mut out = format!(
+            "suite: {case}: ran on {} device(s), {} part(s) not applicable",
+            self.devices,
+            self.not_applicable.len()
+        );
+        for n in &self.not_applicable {
+            out.push_str(&format!("\n  not applicable: {n}"));
+        }
+        out
+    }
+}
+
 /// Run the case `name` of the suite on each device of the manifest.
-pub fn run_case<F: ServiceFixture, R: Recipe>(name: &str, manifest: &ServiceManifest) {
+pub fn run_case<F: ServiceFixture, R: Recipe>(name: &str, manifest: &ServiceManifest) -> Applied {
     let case = crate::service_cases::case::<R>(name)
         .unwrap_or_else(|| panic!("the suite has no case `{name}`"));
+    let mut applied = Applied::default();
     for &device in manifest.devices() {
-        case(&ServiceRun::of::<F>(manifest, device));
+        let run = ServiceRun::of::<F>(manifest, device);
+        case(&run);
+        applied.devices += 1;
+        applied.not_applicable.extend(
+            run.skipped()
+                .into_iter()
+                .map(|n| format!("{}: {n}", run.device())),
+        );
     }
+    applied
 }
 
 /// The manifest of the service crate whose tests call this (`crate_dir` is its `CARGO_MANIFEST_DIR`).
@@ -28,7 +61,8 @@ macro_rules! __dk_case_tests {
         $(
             #[test]
             fn $case() {
-                $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest());
+                let applied = $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest());
+                ::std::println!("{}", applied.report(stringify!($case)));
             }
         )*
     };
