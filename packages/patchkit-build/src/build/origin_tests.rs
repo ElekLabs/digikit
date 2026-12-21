@@ -223,7 +223,11 @@ fn without_a_toolchain_the_error_names_the_object_the_wanted_hash_and_the_found_
     };
     let e = build_module(&dir, &opts).unwrap_err().to_string();
     assert!(
-        e.contains("build/fixture.dko.json") && e.contains(&want) && e.contains("origin note"),
+        e.contains("build/fixture.dko.json")
+            && e.contains(&want)
+            && e.contains("origin note")
+            && e.contains("objects fetch")
+            && e.contains("pk_toolchains codegen-gcc"),
         "{e}"
     );
     // the old file is still there, and nobody took it for the object
@@ -231,4 +235,28 @@ fn without_a_toolchain_the_error_names_the_object_the_wanted_hash_and_the_found_
         std::fs::read_to_string(&file).unwrap(),
         text_of("rust", "old")
     );
+}
+
+#[test]
+fn a_missing_toolchain_is_one_message_with_the_way_out() {
+    let dir = scratch("toolchain");
+    let env = Env::new(&dir);
+    let object = |src: &str| -> ObjectToml {
+        toml::from_str(&format!("path = \"build/o.dko.json\"\nsources = [\"{src}\"]")).unwrap()
+    };
+    // SHARC+ is assembled in the binary; ColdFire C needs the m68k toolchain, which this empty tools folder lacks
+    assert_eq!(missing_toolchain(&env, &object("dsp/a.s")), None);
+    let install = missing_toolchain(&env, &object("src/a.c")).unwrap();
+    let file = put(&dir, "cf", "a", "abc");
+    let e = crate::objstore::not_supplied(&file, "abc", install).to_string();
+    for part in [
+        "cf.dko.json",
+        "sources abc",
+        "without an origin note",
+        "objects fetch",
+        "wait for its run on main",
+        "pk_toolchains m68k",
+    ] {
+        assert!(e.contains(part), "{part}: {e}");
+    }
 }

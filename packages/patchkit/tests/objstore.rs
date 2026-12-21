@@ -122,7 +122,7 @@ fn an_object_the_sidecar_does_not_name_fails_clearly() {
     std::fs::write(&side, t.replace(&hash, &"0".repeat(64))).unwrap();
     let e = s.store().object_text(&s.object()).unwrap_err().to_string();
     assert!(
-        e.contains("not in the object store") && e.contains(&"0".repeat(64)),
+        e.contains("objects store has none") && e.contains(&"0".repeat(64)),
         "{e}"
     );
 }
@@ -290,4 +290,47 @@ fn publish_only_adds_and_refuses_to_overwrite() {
     s.store().publish(&[s.object()], true).unwrap();
     assert_eq!(s.branch_commits(), 2);
     assert_eq!(git(&s.origin, &["rev-parse", "objects~1"]), head);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_checkout_that_cannot_be_written_still_reads_the_stores_object() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Scratch::new();
+    s.store().publish(&[s.object()], true).unwrap();
+    let published = std::fs::read_to_string(s.object()).unwrap();
+    std::fs::write(s.object(), "{\"old\": 1}").unwrap();
+    let dir = s.object().parent().unwrap().to_path_buf();
+    let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let read = patchkit::dko::read_object(&s.object());
+    mode(0o755);
+    // the object is right, only recording it failed: the text comes back (with a warning on stderr)
+    assert_eq!(read.unwrap(), published);
+}
+
+#[test]
+fn without_a_store_a_file_is_used_as_it_is_and_nothing_is_invented() {
+    // a copied module outside any repository: a sidecar, no note, no store to ask
+    let dir = tempfile::tempdir().unwrap();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/modules/storage-fault-proof");
+    let dst = dir.path().join("copy");
+    copy_dir(&src, &dst);
+    let object = dst.join("build/storage-fault.dko.json");
+    let text = std::fs::read_to_string(&object).unwrap();
+    let _ = std::fs::remove_file(origin_path(&object).unwrap());
+    assert_eq!(patchkit::dko::read_object(&object).unwrap(), text);
+    assert!(origin_path(&object).is_some_and(|n| !n.exists()));
+    // no store (`DIGI_OBJECT_STORE=off` is the same answer): the file is used; no file is no object
+    let want = patchkit::objstore::wanted(&object).unwrap();
+    assert_eq!(
+        patchkit::objstore::current_text(&object, &want, None).unwrap(),
+        Some(text)
+    );
+    std::fs::remove_file(&object).unwrap();
+    assert_eq!(
+        patchkit::objstore::current_text(&object, &want, None).unwrap(),
+        None
+    );
 }

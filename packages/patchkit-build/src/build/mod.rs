@@ -461,8 +461,10 @@ fn settled(file: &Path, hash: &str, content: bool) -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
-        let store = file.parent().and_then(crate::objstore::Store::for_dir);
-        let _ = crate::objstore::current_text(file, hash, store.as_ref());
+        // no store: the file cannot be adopted, and a build is what the sources make
+        if let Some(store) = file.parent().and_then(crate::objstore::Store::for_dir) {
+            let _ = crate::objstore::current_text(file, hash, Some(&store));
+        }
         return stored_current(file, hash);
     }
     false
@@ -476,13 +478,34 @@ fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     same
 }
 
-/// The error of an object that the store did not supply and the build could not make (no toolchain, offline): names the object, the wanted hash and what is found.
-fn cannot_supply(file: &Path, hash: &str, built: &Error) -> Error {
-    err!(
-        "{}: wanted the object of sources {hash}, found {}; building it failed: {built}",
-        file.display(),
-        Origin::describe(file)
-    )
+/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ needs none).
+fn missing_toolchain(env: &Env, o: &ObjectToml) -> Option<&'static str> {
+    match kind_of(&o.sources) {
+        Kind::Sharc => None,
+        Kind::Rust => (!env.codegen_gcc_ready())
+            .then_some("uv run python -m tools.patchkit.pk_toolchains codegen-gcc"),
+        Kind::Cf => env
+            .m68k("gcc")
+            .is_err()
+            .then_some(crate::objstore::INSTALL_M68K),
+    }
+}
+
+/// Build the object of `want` for the file `file`. Without the toolchain this is the one "nobody can supply it" message of the objects store
+/// ([`crate::objstore::not_supplied`]); any other failure is the build's own error, shown as it is.
+fn build_or_explain(
+    env: &Env,
+    moddir: &Path,
+    o: &ObjectToml,
+    defines: &[String],
+    m: &ModuleToml,
+    header: Option<&workbench::Header>,
+    (file, want): (&Path, &str),
+) -> Result<Built> {
+    if let Some(install) = missing_toolchain(env, o) {
+        return Err(crate::objstore::not_supplied(file, want, install));
+    }
+    build_object(env, moddir, o, defines, m, header)
 }
 
 /// Is the stored object of every object with sources current with its sources? One entry per such object: (its path, unchanged).
@@ -685,20 +708,15 @@ fn cached_object_file(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Re
 }
 
 /// Read an existing object without hashing sources or starting a build. Generation
-/// uses cached declarations to bootstrap headers that the next build may need.
+/// uses cached declarations to bootstrap headers that the next build may need. The file is judged against its own sidecar like every
+/// reader ([`crate::dko::read_object`]): the object of the sources the sidecar names, or an error; never an old file in silence.
 pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
-    toolchain::read_text(&cached_object_file(env, moddir, m, rel)?)
+    crate::dko::read_object(&cached_object_file(env, moddir, m, rel)?)
 }
 
 /// An existing object with the compiler's names (see [`read_cached_object`]): what a reader that shows names takes.
 pub fn read_cached_named(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<Dko> {
-    let file = cached_object_file(env, moddir, m, rel)?;
-    let o =
-        Dko::parse(&toolchain::read_text(&file)?).map_err(|e| err!("{}: {e}", file.display()))?;
-    Ok(match Names::read(&file) {
-        Some(names) => o.named(&names),
-        None => o,
-    })
+    crate::dko::read_named(&cached_object_file(env, moddir, m, rel)?)
 }
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`
@@ -735,8 +753,7 @@ pub fn load_object(
     } else {
         vec![]
     };
-    let built = build_object(env, moddir, o, &defines, m, header.as_ref())
-        .map_err(|e| cannot_supply(&file, &want, &e))?;
+    let built = build_or_explain(env, moddir, o, &defines, m, header.as_ref(), (&file, &want))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
     if m.is_content() {
@@ -770,8 +787,15 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
             continue;
         }
-        let built = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())
-            .map_err(|e| cannot_supply(&stored(&hash), &hash, &e))?;
+        let built = build_or_explain(
+            &env,
+            moddir,
+            o,
+            &opts.defines,
+            &m,
+            header.as_ref(),
+            (&stored(&hash), &hash),
+        )?;
         let obj = &built.dko;
         let out = match &opts.out {
             Some(d) => d.join(&o.path),

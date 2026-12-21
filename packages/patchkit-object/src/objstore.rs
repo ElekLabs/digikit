@@ -18,13 +18,6 @@ use std::sync::Mutex;
 
 pub mod publish;
 
-/// Other local stores of built objects, asked before the cache and the branch: given the repository, the hash of the sources and the object's
-/// file name, each returns the object's text when it holds that build. Empty today; this is the one place to add one.
-pub const LOCAL_STORES: &[LocalStore] = &[];
-
-/// A local store: (repository top, hash of the sources, object file name) -> the object's text when it holds that build.
-pub type LocalStore = fn(&Path, &str, &str) -> Option<String>;
-
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
 /// `off` makes `for_dir` find no store: every object is what its sources build here (the CI build, which proves what the sources produce).
@@ -89,29 +82,37 @@ impl Store {
         current_text(object, &want, Some(self))?.ok_or_else(|| not_current(object, &want))
     }
 
-    /// Make the file `object` the store's build of the sources `want`: a local store first ([`LOCAL_STORES`]), then the cache and the branch.
-    /// The file is written when it is missing or differs, with its origin note and its names. None when no store holds the object.
+    /// Make the file `object` the store's build of the sources `want`: the cache, then the branch. The file is written when it is missing or
+    /// differs, with its origin note and its names; a write that fails (a read-only checkout) is a warning, and the text is still returned.
+    /// None when no store holds the object.
     pub fn adopt(&self, object: &Path, want: &str) -> Result<Option<String>> {
         let name = object
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
         let cached = self.cache_file(want, name);
-        let stored = match LOCAL_STORES.iter().find_map(|s| s(&self.top, want, name)) {
-            Some(t) => Some(t),
-            None => match std::fs::read_to_string(&cached) {
-                Ok(t) if check(&t, want, object).is_ok() => Some(t),
-                _ => self.fetch(object, name, want, &cached)?,
-            },
+        // another local store of built objects is asked here, before the cache and the branch
+        let stored = match std::fs::read_to_string(&cached) {
+            Ok(t) if check(&t, want, object).is_ok() => Some(t),
+            _ => self.fetch(object, name, want, &cached)?,
         };
         let Some(text) = stored else {
             return Ok(None);
         };
-        if std::fs::read_to_string(object).ok().as_deref() != Some(text.as_str()) {
-            write_atomic(object, &text)?;
+        let written = (|| -> Result<()> {
+            if std::fs::read_to_string(object).ok().as_deref() != Some(text.as_str()) {
+                write_atomic(object, &text)?;
+            }
+            // the note goes after the file: a reader that sees the new file beside an old note finds it unknown, never the reverse
+            Origin::write(object, want, text.as_bytes()).map_err(|e| err!("{e}"))
+        })();
+        if let Err(e) = written {
+            warn_once(
+                object,
+                &format!("the store's object could not be written here ({e}); it is used without being recorded"),
+            );
+            return Ok(Some(text));
         }
-        // the note goes after the file: a reader that sees the new file beside an old note finds it unknown, never the reverse
-        Origin::write(object, want, text.as_bytes()).map_err(|e| err!("{e}"))?;
         self.sync_names(object, want, &text);
         Ok(Some(text))
     }
@@ -232,7 +233,8 @@ pub fn wanted(object: &Path) -> Result<String> {
 /// 2. the store's build of `want` (local stores, the cache, the branch), written to the file with its note;
 /// 3. nothing: None. The caller builds, or reports it with [`not_current`]. The file that is there is never taken in silence.
 ///
-/// `store` is None when there is none (`DIGI_OBJECT_STORE=off`, not in a repository). Fails when the store holds a wrong object.
+/// `store` is None when there is none (`DIGI_OBJECT_STORE=off`, not in a repository): a file with no matching note cannot be checked there,
+/// so it is used and a warning on stderr says so (a copied module, a fixture). Fails when the store holds a wrong object.
 pub fn current_text(object: &Path, want: &str, store: Option<&Store>) -> Result<Option<String>> {
     if let Ok(bytes) = std::fs::read(object)
         && Origin::holds(object, &bytes, want)
@@ -242,15 +244,41 @@ pub fn current_text(object: &Path, want: &str, store: Option<&Store>) -> Result<
     }
     match store {
         Some(s) => s.adopt(object, want),
-        None => Ok(None),
+        None => Ok(std::fs::read_to_string(object).ok().inspect(|_| {
+            warn_once(
+                object,
+                &format!("no objects store here, so the file cannot be checked against sources {want}; it is used as it is"),
+            )
+        })),
     }
 }
 
-/// The error of an object nobody can supply: names the object, the sources it must be the build of and what the file there is.
+/// Say `what` about `object` on stderr, once per process and file and text.
+fn warn_once(object: &Path, what: &str) {
+    static SAID: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
+    if SAID
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((object.to_path_buf(), what.to_string()))
+    {
+        eprintln!("warning: {}: {what}", object.display());
+    }
+}
+
+/// How a toolchain is installed when the object is not in the store and no build is possible (the ColdFire one; docs/PATCHING.md).
+pub const INSTALL_M68K: &str = "uv run python -m tools.patchkit.pk_toolchains m68k";
+
+/// The one text of an object nobody can supply, said by every reader and by the build: names the object, the sources it must be the build of,
+/// what the file there is, and the three ways out. `install` is the command that installs the toolchain the object needs.
 pub fn not_current(object: &Path, want: &str) -> Error {
+    not_supplied(object, want, INSTALL_M68K)
+}
+
+/// [`not_current`] with the install command of the toolchain the build missed.
+pub fn not_supplied(object: &Path, want: &str, install: &str) -> Error {
+    let file = object.display();
     err!(
-        "{}: wanted the object of sources {want}, found {}; it is not in the object store either: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
-        object.display(),
+        "{file}: this is not the object of the current sources, and the objects store has none for them.\n  wanted: the build of sources {want}\n  the file there: {}\n  fetch it: `dist/patchkit/patchkit --root . objects fetch {file}` (after a fresh merge CI has to publish it first: wait for its run on main)\n  or build it: `{install}` installs the toolchain, then `dist/patchkit/patchkit --root . build` the module",
         Origin::describe(object)
     )
 }

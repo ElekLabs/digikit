@@ -120,13 +120,15 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
   byte manifest ask it. No note, a note that does not parse or a note of other bytes means unknown, and unknown is replaced. A build, an
   adoption from the store, `patchkit objects fetch`, the Nx outputs of `build-objects` and the CI objects tar all write or carry the note.
 - Read (`packages/patchkit-object/src/objstore.rs`, the one owner of where an object comes from; `current_text` is the lookup order): the file
-  when its note names the hash of the committed sidecar; else the store: `LOCAL_STORES` (the one place for another local store, empty), then
-  `out/cache/objects/<hash>/`, else `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`,
+  when its note names the hash of the committed sidecar; else the store: `out/cache/objects/<hash>/`, else `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`,
   checking that the sidecar on the branch names the same hash and the object parses. The file is then made equal to the stored one (written
   when missing or different) and its note is written, so a pull that changes a sidecar never leaves the old object in place. A store entry
   without a note (all published entries) is accepted: its path names the source hash. Else the build makes it; a reader that cannot build
-  (`read_object`, a pack) fails naming the object, the wanted hash and what it found, and a build that fails (no toolchain, offline) says
-  the same. The old file is never used in silence.
+  (`read_object`, a pack) fails with one text (`not_current`: the object, the wanted hash, what the file is, `patchkit objects fetch`, waiting
+  for CI after a fresh merge, or installing the toolchain), and a build that finds its toolchain missing says the same; any other build
+  failure is shown as it is. The rule in one sentence: a file whose note matches is used, any other is replaced by the store's build or
+  refused, except where nothing can check it (outside a git repository, or `DIGI_OBJECT_STORE=off`), where it is used with a warning on
+  stderr; and a store object that cannot be written into a read-only checkout is returned with a warning.
 - Build: `patchkit build` writes new or changed objects on a developer's machine (m68k toolchain) for iteration and device tests. Rust objects are
   byte-identical on every host: `rustc_wrapper.rs` replaces cargo's `-C metadata` (which folds in the host triple), and the source hash of a
   Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish.
