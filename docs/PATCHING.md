@@ -112,6 +112,8 @@ file and every device test key that holds them would change with it. `patchkit b
   same. Exports, `#[no_mangle]` names, C and assembly symbols, undefined symbols and sections named after a symbol (`.text.dk_machine_add`,
   `.bss.DKRT_ASSIGN`) keep theirs. The crate's name is part of every fingerprint, so two objects of two crates (a package and its part) never
   give one name to two items.
+- The origin note `x.dko.origin.json` (the hash of the sources the file was built from and of the file itself) is written by every build and by the objects
+  store; see [layout](LAYOUT.md#the-objects-store).
 - The compiler's section names go to `x.dko.names.json` beside the object (`dksharc::dko::Names`, never part of a key or a pack). It records the
   SHA-256 of the object file it was made for: a sidecar of another build, or none for a canonical object, is not used, and the reader shows the
   canonical names and says so once on stderr. `Dko::named` gives the names back with the section order unchanged. The readers that show

@@ -104,6 +104,29 @@ describe('emu-slot identity', () => {
     release(lock);
   });
 
+  it('makes the ninth one-core task wait with 12 slots and 8 cores, though a slot is free', async () => {
+    const dir = tmp();
+    for (let i = 0; i < 8; i++) fs.writeFileSync(path.join(dir, `slot-${i}`), String(process.pid));
+    fs.writeFileSync(path.join(dir, `cores-${process.pid}`), '1');
+    const taken = acquire(dir, 12, true, quiet, { cores: 1, priority: 1, capacity: 8, ...fast });
+    let ticket;
+    while (!ticket?.decision) {
+      await new Promise((r) => setTimeout(r, 5));
+      const name = fs.readdirSync(dir).find((n) => n.startsWith('wait-') && !n.endsWith('.tmp'));
+      try {
+        if (name) ticket = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      } catch {
+        /* torn */
+      }
+    }
+    expect(ticket.decision.reason).toBe('cores 8 in use + 1 > budget 8');
+    expect(fs.existsSync(path.join(dir, 'slot-8'))).toBe(false);
+    fs.rmSync(path.join(dir, 'slot-0'));
+    const { lock } = await taken;
+    expect(fs.existsSync(lock)).toBe(true);
+    release(lock);
+  });
+
   it('says a waiter is behind the head waiter and keeps its overtaken count', async () => {
     const dir = tmp();
     fs.writeFileSync(
