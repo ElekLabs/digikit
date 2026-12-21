@@ -46,7 +46,7 @@ fn pass(&mut self) {
 
 **Safe to repeat** (Em, 2026-12-21). Each piece of work means "make the card match this". `ProjectWork` looks at the card, works out what is missing and does only that. Running it twice, or stopping after any step and starting again, ends with the same files as running it once. Most of it works this way today: a second load finds nothing to do, and an archive that exists already is not written again. A save always writes, because each Elektron save has a new stamp and our file must carry it.
 
-One step breaks the rule. Writing the new file and deleting an old copy are one task, so a failed delete leaves the project unsaved and the next save writes it all again. They become two tasks, and a failed delete only repeats the delete.
+Writing the new file and deleting an old copy stay one task. Splitting them was tried and undone (2026-12-21): after a rename whose delete failed, the next save archived the old file in place of deleting it. As one task, a failed delete makes the next save write the project again, which ends with the right files.
 
 ## 3. Files
 
@@ -79,7 +79,7 @@ First, for what has none: a fixed byte example of the reload state, the offsets 
 
 *Proof:* `moved-lines` and `objdiff` for the moves. In the shared device run: save, load, switch project, and reload the service with unsaved changes.
 
-**Order of the commits:** the tests; write and delete split; folders and names; the browser separated; the two roots merged; argument types and the constant; README.
+**Order of the commits:** the tests; folders and names; the browser separated; the two roots merged; argument types and the constant; README.
 
 **Measures:** two roots to one; forwarded calls from 12 to none; exported names from about 100 to what is used; loops to none; no more memory, at most +2 KB of code.
 

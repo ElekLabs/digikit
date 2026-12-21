@@ -146,7 +146,7 @@ Device time is the e2e run only, in minutes on DT2 and DN2 together, estimated *
 
 | Step | Content | Payoff | Cost | Device time |
 | --- | --- | --- | --- | --- |
-| 0 | Lane `knob-tracks`: the `_dv_gloc` fix and the rig test over 16 tracks x 8 knobs; fx rows 0 to N-1 in the same shape | closes issue 336 and makes the gap 2 class visible | in the lane | none (rig) |
+| 0 | Machines done (issue 336): the `_dv_gloc` and frame helper masks, and the rig tests over 16 tracks (all 8 knobs on DT2, the first and last track on DN2). Open: fx rows 0 to N-1 in the same shape | closes issue 336 and makes the gap 2 class visible | the fx half, 0.5 day | none (rig) |
 | 1 | **Built.** The asserted groups derive from the generated cases (no `GROUPS` list), so `sample` is asserted and a group with no result fails | ends a silent drift | 0.5 day | none |
 | 2 | Project save, load, restore and stall budget for machines and fx: one device test per kind on `test/sine` and `dyn-fx-gain`, every track or row, one p-lock each; load and save run under a stall limit that is named in the test record | would have caught PR 1325 in the merge gate | 2 days | about 12 minutes **[E]**: 4 runs of about 3 minutes |
 | 3 | Assign, replace and reload while a project holds the module; routes on every track | the lifecycle rows with a project and a route | 2 days | about 15 minutes **[E]** |
@@ -169,3 +169,10 @@ Per AGENTS.md, each step's device proof is the printed `device proof now` line, 
 5. The stall budget stays per device, the value the harness uses today.
 6. A content-module test that the common suite covers is deleted once the common test proves the same thing; each deletion is listed in
    its PR.
+
+## 7. Open items
+
+- **Retire the raw path?** No shipped machine uses it (section 4); only test fixtures do, mainly the guard's. It is the one way past the
+  guard and the clamp of the contract, kept by decision D12 of `docs/design/module-sdk.md`. Removing it would drop the adapter's raw branch
+  and move those fixtures to the contract. Not decided (Em, 2026-12-21). A module that needs quick extensibility uses a prototype service
+  (`extensible-architecture.md` section 4.15), not the raw path.
