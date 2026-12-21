@@ -18,7 +18,7 @@ const CLAIM_PROCESS: u32 = 0xc000;
 /// are its owner's (`LoadedFx::new` makes a new owner, so they start free).
 pub(crate) fn reset_rows() {
     dkrt_svc_machines::rows::reset();
-    dkrt_svc_fx::route_view::reset_published()
+    dkrt_svc_fx::route_view::RouteView.reset()
 }
 
 /// Module record `rec` claims `n` effect rows of the loaded fx file, as the loader does at the DSP claim of a load (`ServiceTable::dsp_claim` over a job of `n` effect records).
