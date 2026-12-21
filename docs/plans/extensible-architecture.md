@@ -390,6 +390,8 @@ The rules that keep this so are checked by a tool: [architecture rules](../desig
 
 **Placement decides test selection** (Em, 2026-12-21: selection not too wide, convention over configuration). Files and folders are named after a concept or feature, and a test lies beside the feature it checks. What a test needs is worked out from where it lies and from the manifest of its service, not from a hand-kept record. Every PR lists the device tests the merge check picks; a test that loads nothing the PR changed is a fault in the inputs, and is fixed there and not skipped by hand. The selection rules themselves belong to the session that reworks the device tests ("Agent orchestration and implementation review").
 
+**Facets and `packages/chain`** (Em asked, 2026-12-21). They meet and stay apart. The chain is data and one decision: where an effect may go on this device, and whether there is room. A facet does it: how the effect is attached there. The chain never calls a device, and a facet never decides. When a second way of attaching an effect is built (a track insert, or the Syntakt's second CPU), `fx` gets a facet for it, and a build check compares the two: a place in a device's chain table that no facet can serve fails the build. Not before, since the Digitakt II and Digitone II attach effects the same way today.
+
 **Size on the device** (Em, 2026-12-21: do not bloat memory or the card). On 2026-12-21 the seven services of a Digitakt II hold about 323 KB of code and data and 149 KB of other memory. The restructured `fx`, `lfo` and `project` add 8 KB of code and data (2.5%), most of it in `fx`, and use slightly less other memory. From here on:
 
 - every PR reports code, data and memory of each service it changes, against main;
