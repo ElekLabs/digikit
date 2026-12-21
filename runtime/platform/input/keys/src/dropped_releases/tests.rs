@@ -87,3 +87,17 @@ fn records_wait_in_slots_that_do_not_overlap() {
     assert_eq!(store.take(b).map(|d| d.code), Some(2));
     assert_eq!(store.take(a).map(|d| d.code), Some(1));
 }
+
+#[test]
+fn a_full_store_reports_its_first_loss_once_and_keeps_counting() {
+    let store = DroppedReleases::new();
+    for code in 0..DROPPED_SLOTS as u32 {
+        post(&store, code);
+    }
+    assert_eq!(store.first_loss(), None, "nothing is lost while a slot is free");
+    assert!(store.post(99, 0, 0).is_none());
+    assert_eq!(store.first_loss(), Some(1));
+    assert!(store.post(100, 0, 0).is_none());
+    assert_eq!(store.first_loss(), None, "later losses are not reported again");
+    assert_eq!(store.lost(), 2);
+}

@@ -2,6 +2,7 @@
 
 use crate::image::{key_capture_state, key_dropped, key_slots};
 use core::ffi::c_void;
+use dkrt_sdk::logk;
 use dkrt_input_keys::{
     KeyFlags, KeyWalk, PanelCode, RouteFn, SubscribeError, Subscriber, ViewCookie,
 };
@@ -72,6 +73,11 @@ pub extern "C" fn key_unwind(cookie: u32, call: u32) {
         .unwind(ViewCookie::from_raw(cookie), call != 0);
 }
 
+extern "C" {
+    /// The runtime's log call, which the image link resolves by name (the same symbol core/ui's C code calls).
+    fn dk_log_event(kind: u32, flags: u32, args: *const u32);
+}
+
 /// The decoder dropped the release of key `code` (`key-release.s`, in the panel interrupt): the record to push on the UI queue, or null when every slot is in use (counted lost).
 #[no_mangle]
 pub extern "C" fn key_dropped_post(code: u32, flags: u32, time: u32) -> *const c_void {
@@ -87,6 +93,11 @@ pub extern "C" fn key_dropped_post(code: u32, flags: u32, time: u32) -> *const c
 /// `record` is the item the UI loop popped.
 #[no_mangle]
 pub unsafe extern "C" fn key_dropped_take(record: *const c_void) {
+    if let Some(lost) = key_dropped.first_loss() {
+        // the store was full at least once: logged here, in the UI task, once (the interrupt that lost the release cannot log)
+        let args = [lost, 0, 0, 0, 0];
+        dk_log_event(logk::DROPPED_RELEASE_LOST as u32, u32::from(logk::F_KEEP), args.as_ptr());
+    }
     if let Some(dropped) = key_dropped.take(record) {
         KeyWalk::new(key_capture_state.get(), key_slots.get())
             .deliver_dropped(PanelCode::new(dropped.code), KeyFlags::new(dropped.flags));

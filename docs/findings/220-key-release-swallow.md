@@ -83,6 +83,10 @@ Verified against the image bytes by a second agent on 2026-12-21 **[V]** unless 
 - **Anchors.** `cf.view.site.ui_loop` and `cf.view.hook.ui_loop` cover the pop `jsr`: the cf_words pattern `4eb9 40001928 588f 7229 2440 7192 b280 65e8` matches once on DT2 (0x40033d06) and DN2 (0x4002f17e); ST resolves by the cf_func hash 79e8b624e678 (one function, 0x4000abd6) at +0x702 = 0x4000b2d8, with the queue literal at +0x6fe.
 - **No code in the repo peeks queue records.** `safe_key` uses `key_down` (the bitmap) and `queue_room` (runtime/platform/input/src/cf/input.c) reads only count and mask.
 
+## core/input lives for the whole run [D]
+
+The store `key_dropped` of core/input is read by the interrupt stub through a raw pointer in the UI queue, so core/input must never go away while a record is queued. It does not: core/input is a framework module that `patchkit` links into the image (`devices/*.toml` `[patch_sets]` list `core/input`; docs/MODULES.md: "Core modules ... are patched into the image"), and the registry row `ui_record_consumers` is filled at that link, not at run time. The run-time load, unload and reload of `runtime/core/src/rs/src/package/reload/` act on store modules and services (`.dkm`, `.dks`), never on an image module. So the hook, the store and the consumer row have one lifetime, the run's, and no unload path needs to clear them.
+
 ## 5. Open
 
 - **[O]** The runner's listeners at Brain+0x94 are not known (finding 155), so whether any of them also depends on the missing release is open.

@@ -57,6 +57,8 @@ impl DroppedCounters {
 pub struct DroppedReleases {
     counters: DroppedCounters,
     in_use: [UnsafeCell<u8>; DROPPED_SLOTS],
+    /// Whether the UI task has been told of the first lost release (UI task only).
+    loss_reported: UnsafeCell<bool>,
     records: [UnsafeCell<Record>; DROPPED_SLOTS],
 }
 
@@ -71,6 +73,7 @@ impl DroppedReleases {
                 delivered: Count::new(),
             },
             in_use: [const { UnsafeCell::new(0) }; DROPPED_SLOTS],
+            loss_reported: UnsafeCell::new(false),
             records: [const {
                 UnsafeCell::new(Record {
                     kind: 0,
@@ -129,6 +132,19 @@ impl DroppedReleases {
             code: held.code,
             flags: held.flags,
         })
+    }
+
+    /// The count of lost releases the first time this is called after one was lost, and `None` every other time: the one moment to log a full store (the interrupt cannot log, and the
+    /// counter keeps counting). UI task only.
+    pub fn first_loss(&self) -> Option<u32> {
+        let lost = self.lost();
+        // SAFETY: the flag is read and written in the UI task only.
+        let reported = unsafe { &mut *self.loss_reported.get() };
+        if lost == 0 || *reported {
+            return None;
+        }
+        *reported = true;
+        Some(lost)
     }
 
     /// Releases lost for want of a slot.
