@@ -26,7 +26,13 @@ unsafe fn text_ok(p: *const u8, field: usize, max: usize) -> bool {
     true
 }
 
-pub(super) use dkrt_svc_rows::copy_text;
+pub(super) unsafe fn copy_text(dst: *mut u8, src: *const u8, n: usize) {
+    let mut i = 0;
+    while i < n {
+        *dst.add(i) = *src.add(i);
+        i += 1;
+    }
+}
 
 /// The fixed-size EFFECT record at `b` (its body), checked before anything is written; the effect pages must be bound (`rows_info` has the blocks). The fields are the rule of `check_body`.
 pub unsafe fn check_record<C: CoreApi>(core: &C, b: *const u8) -> i32 {
