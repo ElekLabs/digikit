@@ -1,6 +1,6 @@
 # The structure of the fx service
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** PR 3a of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353 (`fix/visible-failures`); nothing was run. What the knobs and pages should become is in [FX host model](fx-host-model.md); this document is only about the shape of the service.
+Status: **agreed with Em, 2026-12-21; being built.** PR 3a of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353 (`fix/visible-failures`); nothing was run. What the knobs and pages should become is in [FX host model](fx-host-model.md); this document is only about the shape of the service.
 
 ## 1. What is wrong today
 
@@ -119,7 +119,7 @@ src/slots.rs            2           deleted
 
 ## 6. What changes for a user
 
-Nothing, with one exception to decide (section 9): an effect that only works on a send, on an image with no send page. Today it runs on the master there. By the rule agreed on 2026-12-21 it does not load. No image built today is like that: the Digitakt II and Digitone II both have sends, and the Syntakt has no effects.
+Nothing, with one exception (section 9): an effect that only works on a send, on an image with no send page. Today it runs on the master there. By the rule agreed on 2026-12-21 it does not load. No image built today is like that: the Digitakt II and Digitone II both have sends, and the Syntakt has no effects.
 
 ## 7. Tests
 
@@ -150,7 +150,7 @@ Each one passes the host tests on its own.
 
 **Stop and ask if** the packed size goes over, a kit or setting byte would change, or a step needs a change in the runtime.
 
-## 9. For Em
+## 9. Agreed (Em, 2026-12-21)
 
 1. The owners in section 2 and their names.
-2. An effect that only works on a send, on an image with no send page: do not load it (recommended, the same rule everywhere).
+2. An effect that only works on a send does not load on an image with no send page. It is the same rule everywhere.
