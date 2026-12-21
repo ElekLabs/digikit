@@ -6,7 +6,7 @@
 // is a violation, and so is a lower one that the baseline does not say yet (lower the baseline in the same change).
 // The layout baseline (tools/lint/service-layout-baseline.json, read by `patchkit service-check`) only shrinks: an entry that the merge-base does not have is a violation.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { growth } from '../../lint/ratchet.mjs';
 import { violation } from './violation.mjs';
 
@@ -14,48 +14,187 @@ const LOOPS = 'config/service-loops-baseline.json';
 const LAYOUT = 'tools/lint/service-layout-baseline.json';
 
 /** The top-level modules of a crate's `src`: `a.rs` and `a/` are `a`. */
-const topLevel = (src) => {
+const topLevel = (src, excluded) => {
   const names = new Set();
   for (const n of readdirSync(src)) {
-    if (n === 'lib.rs') continue;
+    if (n === 'lib.rs' || excluded.has(join(src, n))) continue;
     if (n.endsWith('.rs')) names.add(n.slice(0, -3));
     else if (statSync(join(src, n)).isDirectory()) names.add(n);
   }
   return [...names].toSorted();
 };
 
-const rsFiles = (dir, depth = 0) => {
+/** `rsFiles` of one module's folder: its files with how deep their module is, without the tests and what `excluded` holds (`#[cfg(test)] mod x;` and what it loads). */
+const rsFiles = (dir, excluded, depth = 0) => {
   const out = [];
   for (const n of readdirSync(dir).toSorted()) {
     const p = join(dir, n);
+    if (excluded.has(p)) continue;
     if (statSync(p).isDirectory()) {
-      if (n !== 'tests') out.push(...rsFiles(p, depth + 1));
+      if (n !== 'tests') out.push(...rsFiles(p, excluded, depth + 1));
     } else if (n.endsWith('.rs') && n !== 'tests.rs') out.push({ path: p, depth: n === 'mod.rs' ? depth - 1 : depth });
   }
   return out;
 };
 
-/** The text without comments (line and block) and without string literals. */
-const code = (text) =>
-  text
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, ' ')
-    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+/**
+ * The text of a Rust file without comments (line, and block with nesting), with every string literal (plain, byte, raw with any number of `#`) and char literal (`'"'`, `'\''`)
+ * taken out: a string becomes `"N"`, N its number in `strings`, because the `path` of a `#[path = ".."]` attribute is read from it. A lifetime (`'a`) is not a char literal.
+ */
+export const scan = (text) => {
+  const strings = [];
+  const isIdent = (c) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+  const n = text.length;
+  let out = '';
+  let i = 0;
+  const put = (body) => {
+    strings.push(body);
+    out += `"${strings.length - 1}"`;
+  };
+  while (i < n) {
+    const c = text[i];
+    const d = text[i + 1];
+    if (c === '/' && d === '/') {
+      while (i < n && text[i] !== '\n') i++;
+      out += ' ';
+    } else if (c === '/' && d === '*') {
+      let nest = 1;
+      i += 2;
+      while (i < n && nest) {
+        if (text[i] === '/' && text[i + 1] === '*') {
+          nest++;
+          i += 2;
+        } else if (text[i] === '*' && text[i + 1] === '/') {
+          nest--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      out += ' ';
+    } else if (
+      (c === 'r' || (c === 'b' && d === 'r')) &&
+      !isIdent(text[i - 1]) &&
+      /^#*"/.test(text.slice(i + (c === 'b' ? 2 : 1), i + (c === 'b' ? 2 : 1) + 300))
+    ) {
+      let j = i + (c === 'b' ? 2 : 1);
+      let hashes = 0;
+      while (text[j] === '#') {
+        hashes++;
+        j++;
+      }
+      const close = `"${'#'.repeat(hashes)}`;
+      const end = text.indexOf(close, j + 1);
+      put(text.slice(j + 1, end < 0 ? n : end));
+      i = end < 0 ? n : end + close.length;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      put(text.slice(i + 1, j));
+      i = j + 1;
+    } else if (c === "'" && d === '\\') {
+      let j = i + 3; // the escaped character may itself be a quote
+      while (j < n && text[j] !== "'") j++;
+      out += ' ';
+      i = j + 1;
+    } else if (c === "'" && d !== undefined && text[i + 1 + (text.codePointAt(i + 1) > 0xffff ? 2 : 1)] === "'") {
+      out += ' ';
+      i += (text.codePointAt(i + 1) > 0xffff ? 2 : 1) + 2;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return { code: out, strings };
+};
+
+const CFG_TEST = /\bcfg\s*\(\s*(?:all\s*\(\s*)?test\s*[,)]/;
+const ATTRS = String.raw`((?:#\s*\[[^\]]*\]\s*)*)`;
+
+/** The `mod name;` declarations of a scanned file: `{ name, test, path, at }`, `path` the string of a `#[path = ".."]` attribute (or undefined), `at` the index. */
+const declarations = ({ code, strings }) =>
+  [...code.matchAll(new RegExp(`${ATTRS}(?:pub(?:\\s*\\([^)]*\\))?\\s+)?\\bmod\\s+(\\w+)\\s*;`, 'g'))].map((m) => {
+    const path = /\bpath\s*=\s*"(\d+)"/.exec(m[1]);
+    return { name: m[2], test: CFG_TEST.test(m[1]), path: path ? strings[Number(path[1])] : undefined, at: m.index };
+  });
+
+/** The directory a module's child files are in: the file's own folder for `lib.rs`, `main.rs`, `mod.rs` and a file loaded by `#[path]`, else the folder named after the file. */
+const childDir = (file, viaPath) => {
+  const base = basename(file);
+  return viaPath || ['lib.rs', 'main.rs', 'mod.rs'].includes(base)
+    ? dirname(file)
+    : join(dirname(file), base.slice(0, -3));
+};
+
+/** Where a declaration's file is: the `#[path]` (relative to the folder of the declaring file), else `name.rs` or `name/mod.rs` in the child folder. */
+const declaredFile = (file, decl, viaPath = false) => {
+  if (decl.path !== undefined) return resolve(dirname(file), decl.path);
+  const dir = childDir(file, viaPath);
+  return existsSync(join(dir, `${decl.name}.rs`)) ? join(dir, `${decl.name}.rs`) : join(dir, decl.name, 'mod.rs');
+};
+
+/** Every file and folder of the crate that a `#[cfg(test)] mod x;` loads (the file, and the folder of its children): tests are left out wherever they are. */
+const testPaths = (src) => {
+  const out = new Set();
+  const walk = (dir) => {
+    for (const n of readdirSync(dir)) {
+      const p = join(dir, n);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (n.endsWith('.rs')) {
+        for (const d of declarations(scan(readFileSync(p, 'utf8'))).filter((x) => x.test)) {
+          const file = declaredFile(p, d);
+          out.add(file);
+          if (d.path === undefined) {
+            out.add(join(childDir(p), d.name));
+            if (basename(file) === 'mod.rs') out.add(dirname(file));
+          }
+        }
+      }
+    }
+  };
+  walk(src);
+  return out;
+};
+
+/** For every character, how many inline `mod x { .. }` blocks enclose it (a `super::` inside one names the file's module). */
+const inlineDepths = (text) => {
+  const depths = new Int32Array(text.length);
+  const stack = [];
+  let mods = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') {
+      const isMod = /\bmod\s+\w+\s*$/.test(text.slice(Math.max(0, i - 80), i));
+      stack.push(isMod);
+      if (isMod) mods++;
+    } else if (text[i] === '}' && stack.length) {
+      if (stack.pop()) mods--;
+    }
+    depths[i] = mods;
+  }
+  return depths;
+};
 
 /** The text without the bodies of `#[cfg(test)] mod x { .. }` (tests are left out, and their `super::` is the file's own module). */
 const withoutTestModules = (text) => {
+  const re = new RegExp(`${ATTRS}(?:pub(?:\\s*\\([^)]*\\))?\\s+)?\\bmod\\s+\\w+\\s*\\{`, 'g');
   let out = text;
   for (;;) {
-    const m = /#\[cfg\(test\)\]\s*(?:pub\s+)?mod\s+\w+\s*\{/.exec(out);
-    if (!m) return out;
+    let found;
+    for (const m of out.matchAll(re)) {
+      if (CFG_TEST.test(m[1])) {
+        found = m;
+        break;
+      }
+    }
+    if (!found) return out;
     let depth = 1;
-    let i = m.index + m[0].length;
+    let i = found.index + found[0].length;
     while (i < out.length && depth) {
       if (out[i] === '{') depth++;
       else if (out[i] === '}') depth--;
       i++;
     }
-    out = out.slice(0, m.index) + out.slice(i);
+    out = out.slice(0, found.index) + out.slice(i);
   }
 };
 
@@ -99,7 +238,7 @@ export const usePaths = (tree) => {
   return parse([]);
 };
 
-/** The top-level module a path of a file at `depth` reaches (`depth` is how many modules deep the file's module is below the crate root), or undefined. */
+/** The top-level module a path of a file at `depth` reaches (`depth` is how many modules deep the file's module is below the crate root, less one), or undefined. */
 const reached = (segs, depth) => {
   let up = 0;
   let k = 0;
@@ -115,25 +254,69 @@ const reached = (segs, depth) => {
   return segs[k];
 };
 
-/** The edges between top-level modules: module -> the modules its files name by `crate::X` or `super::X` paths, in `use` trees of any shape and in inline paths. */
+/** The modules a file's text names, with the files its `#[path]` declarations load (`more`, one module deeper). */
+const read = (path, depth) => {
+  const scanned = scan(readFileSync(path, 'utf8'));
+  const text0 = withoutTestModules(scanned.code);
+  const inline = inlineDepths(text0);
+  const names = [];
+  // `super::` inside an inline `mod x { }` names the file's module, one level more for each
+  const text = text0.replace(/\buse\s+([^;]*);/g, (m, tree, at) => {
+    for (const segs of usePaths(tree)) names.push(reached(segs, depth + inline[at]));
+    return ' '.repeat(m.length);
+  });
+  // a path with no `use`: `crate::a::f()`, `<crate::a::T>::f`, `x as super::a::T`, with spaces or a line break around `::`
+  for (const m of text.matchAll(/\b(crate\s*::|(?:super\s*::\s*)+)\s*(\w+)/g)) {
+    const lead = m[1].replace(/\s+/g, '').split('::').filter(Boolean);
+    names.push(reached([...lead, m[2]], depth + inline[m.index]));
+  }
+  const loaded = declarations({ code: text0, strings: scanned.strings })
+    .filter((d) => !d.test && d.path !== undefined)
+    .map((d) => ({ path: declaredFile(path, d), depth: depth + inline[d.at] + 1, viaPath: true }));
+  return { names, loaded };
+};
+
+/**
+ * The edges between top-level modules: module -> the modules its files name by `crate::X` or `super::X` paths, in `use` trees of any shape and in inline paths.
+ * Read: a `mod.rs` as its module, a `super::` inside an inline `mod { }`, a file loaded by `#[path = ".."]` (as a child of the module that declares it, and as the module
+ * itself when `lib.rs` declares it), and no test: `tests.rs`, a `tests/` folder, an inline `#[cfg(test)] mod`, and the file a `#[cfg(test)] mod x;` loads.
+ * Not read: a path a `macro_rules!` builds from its arguments (a `$crate::` written out in a macro body is read like `crate::`).
+ */
 export const edges = (src) => {
-  const mods = new Set(topLevel(src));
+  const excluded = testPaths(src);
+  const rootFile = join(src, 'lib.rs');
+  const rootPaths = existsSync(rootFile)
+    ? declarations(scan(readFileSync(rootFile, 'utf8'))).filter((d) => !d.test && d.path !== undefined)
+    : [];
+  const mods = new Set(topLevel(src, excluded));
+  const loadedAtRoot = new Map(rootPaths.map((d) => [d.name, declaredFile(rootFile, d, true)]));
+  // a module `lib.rs` loads by `#[path]` is the one of that name, not the one the file is called
+  for (const [name, file] of loadedAtRoot) {
+    const stem = basename(file, '.rs');
+    if (stem !== name && dirname(file) === src) mods.delete(stem);
+    mods.add(name);
+  }
   const graph = new Map([...mods].map((m) => [m, new Set()]));
   for (const m of mods) {
-    const file = join(src, `${m}.rs`);
     const files = [];
-    if (existsSync(file)) files.push({ path: file, depth: 0 });
-    const dir = join(src, m);
-    if (existsSync(dir) && statSync(dir).isDirectory()) files.push(...rsFiles(dir, 1));
-    for (const { path, depth } of files) {
-      let text = withoutTestModules(code(readFileSync(path, 'utf8')));
-      const names = [];
-      text = text.replace(/\buse\s+([^;]*);/g, (_, tree) => {
-        for (const segs of usePaths(tree)) names.push(reached(segs, depth));
-        return ' ';
-      });
-      for (const [, lead, name] of text.matchAll(/\b(crate|(?:super::)+)(?:::)?(\w+)/g)) {
-        names.push(reached(lead === 'crate' ? ['crate', name] : [...lead.split('::').filter(Boolean), name], depth));
+    if (loadedAtRoot.has(m)) {
+      files.push({ path: loadedAtRoot.get(m), depth: 0, viaPath: true });
+    } else {
+      const file = join(src, `${m}.rs`);
+      if (existsSync(file)) files.push({ path: file, depth: 0 });
+      const dir = join(src, m);
+      if (existsSync(dir) && statSync(dir).isDirectory()) files.push(...rsFiles(dir, excluded, 1));
+    }
+    const seen = new Set(files.map((f) => f.path));
+    for (let i = 0; i < files.length; i++) {
+      const { path, depth } = files[i];
+      if (!existsSync(path)) continue;
+      const { names, loaded } = read(path, depth);
+      for (const f of loaded) {
+        if (!seen.has(f.path) && !excluded.has(f.path)) {
+          seen.add(f.path);
+          files.push(f);
+        }
       }
       for (const name of names) if (name && mods.has(name) && name !== m) graph.get(m).add(name);
     }
