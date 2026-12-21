@@ -633,8 +633,6 @@ const rustInputs = (workspaceRoot, dirs, upstream = true) => {
 
 // HERMETIC crates whose clippy build stops on a deny-by-default lint, so nothing proves their reads: `rust-clippy` stays uncached until it is fixed.
 export const CLIPPY_INCOMPLETE = {
-  'dkrt-sdk': 'clippy::absurd_extreme_comparisons (deny) in the lib test build',
-  'dkrt-svc-project': 'clippy::overly_complex_bool_expr (deny) in the lib test build',
   'dkrt-svc-machines': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib build',
   'dkrt-svc-fx': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',
   'dkrt-svc-rt': 'clippy::not_unsafe_ptr_arg_deref (deny) in the lib test build',

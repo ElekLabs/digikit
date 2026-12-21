@@ -1,27 +1,27 @@
 # Architecture rules that a tool checks
 
-Status: **agreed with Em, 2026-12-21. Not built yet:** it waits for the open restructure lanes. Step T5 of the [extensible architecture plan](../plans/extensible-architecture.md), after the restructure lanes that are open now. It fills in section 4.13 there.
+Status: **agreed with Em, 2026-12-21. Built on lane `arch-rules`, 2026-12-22.** Step T5 of the [extensible architecture plan](../plans/extensible-architecture.md), after the restructure lanes that are open now. It fills in section 4.13 there.
 
 **Today.** TypeScript has rules for loops and layers (oxlint: `import/no-cycle`, `no-restricted-imports`). Rust, where most of the faults of [finding 208](../findings/208-architecture-audit.md) are, has almost none: no `clippy.toml`, no workspace lints, and none of 102 `Cargo.toml` files opts in to any. `check:layers` rules between crates, not inside one.
 
-**The principles.** A rule exists for a mistake that has happened. The strongest tool that can express it is used, and one rule has one tool. Today's cases are listed and the list can only shrink. A rule runs in seconds, on a clean runner. Counts below are from a text scan of 1,733 product files on 2026-12-21; the tool's own count replaces them.
+**The principles.** A rule exists for a mistake that has happened. The strongest tool that can express it is used, and one rule has one tool. Today's cases are listed and the list can only shrink. A rule runs in seconds, on a clean runner. Counts below are the tools' own, built on 2026-12-22 (the text scan of 2026-12-21 over-counted).
 
 ## 1. Rust
 
 | Rule | Tool | Cases today |
 | --- | --- | --- |
 | State is private; a part of a service is its own module | the compiler | done with each restructure |
-| No new `static mut` | clippy, or ast-grep if none fits | 283, of them 238 in the runtime and 45 in services |
-| At most 7 arguments | `clippy::too_many_arguments` | 37 functions with 8 or more |
+| No new `static mut` | clippy, or ast-grep if none fits | 226 in 73 files |
+| At most 7 arguments | `clippy::too_many_arguments` | 12 (the clippy ratchet) |
 | Public only if used outside | `unreachable_pub` | not counted |
-| Banned calls, with the reason in the message: `call_if_bound` | `disallowed-methods` in `clippy.toml` | 17 |
-| No device `cfg` inside behaviour: the device is picked once, in `dks/`, by the alias of a facet | ast-grep | 17: 14 in machines, 3 in the one place of sequencer that may have them |
+| Banned calls, with the reason in the message: `call_if_bound` | `disallowed-methods` in `clippy.toml` | 17 in 2 files |
+| No device `cfg` inside behaviour: the device is picked once, in `dks/`, by the alias of a facet | ast-grep | 0 |
 | A trait named `...Facet` has no default method, so a device without an implementation fails the build | ast-grep | 0 of 1 facet |
-| No fallback to a default device: an unknown device is an error | ast-grep | 1 in the runtime |
-| No call into module code around the core (a pointer turned into a function) | ast-grep, in services | 2 in services; the 23 elsewhere are the loader and the core |
-| No `_for_test` functions in product code | ast-grep | 14 |
+| No fallback to a default device: an unknown device is an error | ast-grep | 1 |
+| No call into module code around the core (a pointer turned into a function) | ast-grep, in services | 11 in 3 files, all real calls into module code (below); a `dlsym` of a test host library is excluded |
+| No `_for_test` functions in product code | ast-grep | 12 in 7 files |
 | `lib.rs` of a service holds no functions | service-check | 2 |
-| No `utils`, `types`, `common`, `helpers`, `misc` files | service-check for services, ast-grep file rule elsewhere | 3 |
+| No `utils`, `types`, `common`, `helpers`, `misc` files | service-check for services, ast-grep file rule elsewhere | 1 |
 | No import loops inside a service, and a part never imports its owner | `check:layers` | in the ratchet of the standard service |
 
 The lints are set once, in `[workspace.lints]`, and every crate opts in with one line. A check fails for a crate that does not.
@@ -32,14 +32,16 @@ The three device rules were agreed on 2026-12-15 with the device facets and were
 
 | Rule | Tool | Cases today |
 | --- | --- | --- |
-| At most 6 arguments | oxlint `max-params` | 23 |
-| At most 800 lines of code in a file | oxlint `max-lines` | 8 |
+| At most 6 arguments | oxlint `max-params` | 19 |
+| At most 800 lines of code in a file | oxlint `max-lines` | 5 |
 
 A long file is a hint and not a fault, so Rust gets no such rule: 42 files are over 1,000 lines, and what matters is that each holds one concept. The reviews look at that.
 
 ## 3. How cases are listed
 
-`tools/nx/clippy-baseline.json` already lists clippy cases per crate and only shrinks. It counts all lints of a crate together, so a new case can hide behind a fixed one. It gets a count per rule. The same list form serves ast-grep, and `tools/lint/ratchet.mjs` is the one owner of the comparison.
+`tools/nx/clippy-baseline.json` already lists clippy cases per crate and only shrinks. It counts per lint and crate, so a new case cannot hide behind a fixed one of another lint. The same list form serves ast-grep, and `tools/lint/ratchet.mjs` is the one owner of the comparison.
+
+A clippy count must be the same in every build. `cargo clippy` stops scheduling units after the first failing one, so a deny lint (an error) made the set of linted targets, and so the count, depend on timing. The run passes `--keep-going`; a crate whose own library stops on a deny lint still hides the targets built on it. Rule: a deny is fixed or listed in `CLIPPY_INCOMPLETE` (`tools/nx/cargo.mjs`), and a listed crate is never cached. Still listed: `not_unsafe_ptr_arg_deref` in machines, fx and rt.
 
 ## 4. To try before building
 

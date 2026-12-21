@@ -96,7 +96,6 @@
   "services/machines/src/info.rs: no-static-mut": 1,
   "services/machines/src/key_capture.rs: no-static-mut": 1,
   "services/machines/src/machines.rs: no-for-test-in-product": 6,
-  "services/machines/src/peer_voices/real_host.rs: no-module-call-pointer": 1,
   "services/machines/src/rows.rs: no-static-mut": 1,
   "services/machines/src/slots.rs: no-module-call-pointer": 2,
   "services/samples/src/pool.rs: no-module-call-pointer": 8,

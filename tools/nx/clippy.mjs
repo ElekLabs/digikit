@@ -77,6 +77,7 @@ const runCrate = (name, dir) => {
       'clippy',
       '--no-deps',
       '--all-targets',
+      '--keep-going',
       '-p',
       name,
       '--locked',

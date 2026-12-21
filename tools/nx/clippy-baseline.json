@@ -20,7 +20,6 @@
     "clippy::new_without_default": 1
   },
   "dkrt-sdk": {
-    "clippy::absurd_extreme_comparisons": 2,
     "clippy::clone_on_copy": 2,
     "clippy::crate_in_macro_def": 1,
     "clippy::int_plus_one": 1,
@@ -73,7 +72,7 @@
     "clippy::manual_dangling_ptr": 1,
     "clippy::missing_safety_doc": 9,
     "clippy::new_without_default": 4,
-    "clippy::redundant_comparisons": 1,
+    "clippy::replace_box": 2,
     "clippy::too_many_arguments": 1,
     "clippy::unnecessary_lazy_evaluations": 1
   },
