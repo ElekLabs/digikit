@@ -29,7 +29,12 @@ fn the_owner_made_in_place_over_other_bytes_is_the_start_state() {
         );
         assert_eq!(d.desc_state_mix(k), [0; 3]);
     }
-    assert_eq!(fx.routing().1, 7);
+    assert_eq!(fx.route_change().1, 7);
+    assert!(
+        fx.route_change().0.poll(&FakeCore::new()).is_none(),
+        "no reload is awaited"
+    );
+    assert_eq!((fx.sends().used(), fx.knobs().id(0)), (0, 0));
     assert!(fx.builder().build().is_empty());
     // the guard has seen nothing: the first fault is logged
     let core = FakeCore::new();

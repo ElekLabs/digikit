@@ -40,7 +40,7 @@ impl<C: CoreApi> Provider<C> for Fx {
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.builder.end();
         // the wait of a reload that tore this effect down some other way is over
-        self.routing.effect_gone(core, consumer.get());
+        self.route_change.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
             // SAFETY: the UI task runs `detach`; `consumer` is a module record + 1
             unsafe { self.unload_module(core, module) };
@@ -54,7 +54,7 @@ impl<C: CoreApi> Ticker<C> for Fx {
             // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
             unsafe { self.tick_values(core) };
             // the end of the reload a pick queued
-            route_menu::poll(&mut self.routing, core, self.ui);
+            route_menu::poll(&mut self.route_change, core, self.ui);
         }
     }
 }
@@ -66,7 +66,7 @@ impl<C: CoreApi> Reentry<C> for Fx {
 
     /// A UI callback's step, run with the owner free (a pick that arrived inside another call of the service waited for it).
     fn apply(&mut self, core: &C, event: route_menu::Event) {
-        route_menu::apply(&mut self.routing, core, &self.effects, self.ui, event);
+        route_menu::apply(&mut self.route_change, core, &self.effects, self.ui, event);
     }
 }
 

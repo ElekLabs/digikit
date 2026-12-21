@@ -1,6 +1,9 @@
 //! The popup glue: the owner's calls into the UI of the service file (`dks/src/ui.rs`), which exists on the ColdFire only.
-use super::{Event, Routing};
+use super::Event;
+#[cfg(target_arch = "m68k")]
+use super::RouteMenu;
 use crate::effects::Effects;
+use crate::route_change::RouteChange;
 use dkrt_abi::core_api::CoreApi;
 
 /// The UI of core/ui for the owner's `Reentry::apply` and tick: the functions of the service file (`dks/src/ui.rs`), linked with this crate. A host build has none.
@@ -34,7 +37,7 @@ use handle::HandleUi;
 
 /// Run `event` with the UI of `handle` (the `ui` of the owner): nothing for no UI.
 pub(crate) fn apply<C: CoreApi>(
-    routing: &mut Routing,
+    change: &mut RouteChange,
     core: &C,
     effects: &Effects,
     handle: usize,
@@ -43,26 +46,26 @@ pub(crate) fn apply<C: CoreApi>(
     #[cfg(target_arch = "m68k")]
     {
         if handle != 0 {
-            routing.run(core, effects, &mut HandleUi(handle), event);
+            RouteMenu::run(change, core, effects, &mut HandleUi(handle), event);
         }
     }
     #[cfg(not(target_arch = "m68k"))]
     {
-        let _ = (routing, core, effects, handle, event);
+        let _ = (change, core, effects, handle, event);
     }
 }
 
-/// `Routing::poll_job` with the UI of `handle`; nothing for no UI.
-pub(crate) fn poll<C: CoreApi>(routing: &mut Routing, core: &C, handle: usize) {
+/// `RouteMenu::poll` with the UI of `handle`; nothing for no UI.
+pub(crate) fn poll<C: CoreApi>(change: &mut RouteChange, core: &C, handle: usize) {
     #[cfg(target_arch = "m68k")]
     {
         if handle != 0 {
-            routing.poll_job(core, &mut HandleUi(handle));
+            RouteMenu::poll(change, core, &mut HandleUi(handle));
         }
     }
     #[cfg(not(target_arch = "m68k"))]
     {
-        let _ = (routing, core, handle);
+        let _ = (change, core, handle);
     }
 }
 

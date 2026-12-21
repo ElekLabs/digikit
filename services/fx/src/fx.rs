@@ -12,7 +12,7 @@ use crate::image::RowTables;
 use crate::knobs::Knobs;
 use crate::pages::Pages;
 use crate::route::{routes_of, Route};
-use crate::route_menu::Routing;
+use crate::route_change::RouteChange;
 use crate::route_view;
 use crate::sends::Sends;
 use core::mem::MaybeUninit;
@@ -31,7 +31,7 @@ pub struct Fx {
     pages: Pages,
     builder: Builder,
     guard: FxGuard,
-    routing: Routing,
+    route_change: RouteChange,
     /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
     ui: usize,
 }
@@ -45,7 +45,6 @@ impl Fx {
         unsafe {
             at.write_bytes(0, 1);
             Builder::make_in(addr_of_mut!((*at).builder));
-            addr_of_mut!((*at).routing).write(Routing::new());
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
@@ -66,9 +65,9 @@ impl Fx {
         &mut self.builder
     }
 
-    /// What the FX ROUTING steps keep between two popups, and the UI handle they show them with (0: none).
-    pub fn routing(&mut self) -> (&mut Routing, usize) {
-        (&mut self.routing, self.ui)
+    /// The route change in progress, and the UI handle the popups are shown with (0: none).
+    pub fn route_change(&mut self) -> (&mut RouteChange, usize) {
+        (&mut self.route_change, self.ui)
     }
 
     /// The owner of the effect rows.

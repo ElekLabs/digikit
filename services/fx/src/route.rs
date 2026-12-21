@@ -4,6 +4,7 @@ use crate::image::send_layout::*;
 use dkrt_abi::core_api::CoreApi;
 
 /// A route of an effect, as the list shows it. The settings byte is `byte` (0 master, 1 send).
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     Send,

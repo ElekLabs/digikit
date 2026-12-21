@@ -3,6 +3,7 @@ use super::*;
 use crate::effects::fixture::{effect as effect_of, empty, put};
 use crate::effects::Effects;
 use crate::image;
+use crate::route_change::RouteChange;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 use dkrt_test_support::FakeCore;
 use std::string::{String, ToString};
@@ -10,6 +11,47 @@ use std::sync::MutexGuard;
 use std::vec::Vec;
 
 const DEVICE: u32 = 1;
+
+/// The steps over one `RouteChange`, as the tests call them.
+struct Routing(RouteChange);
+
+impl Routing {
+    fn new() -> Routing {
+        Routing(RouteChange::new())
+    }
+    fn list<C: dkrt_abi::core_api::CoreApi>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut FakeUi,
+    ) {
+        RouteMenu::list(&mut self.0, core, effects, ui)
+    }
+    fn pick_effect<C: dkrt_abi::core_api::CoreApi>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut FakeUi,
+        index: usize,
+    ) {
+        RouteMenu::pick_effect(&mut self.0, core, effects, ui, index)
+    }
+    fn pick_route<C: dkrt_abi::core_api::CoreApi>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut FakeUi,
+        index: usize,
+    ) {
+        RouteMenu::pick_route(&mut self.0, core, effects, ui, index)
+    }
+    fn poll_job<C: dkrt_abi::core_api::CoreApi>(&mut self, core: &C, ui: &mut FakeUi) {
+        RouteMenu::poll(&mut self.0, core, ui)
+    }
+    fn effect_gone<C: dkrt_abi::core_api::CoreApi>(&mut self, core: &C, owner: u8) {
+        self.0.effect_gone(core, owner)
+    }
+}
 
 /// The service's statics for one test: the table bound, the rows a test gives, and all of it cleared again when the test ends (also when it fails).
 struct Arena {
