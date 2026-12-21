@@ -1,13 +1,13 @@
 use super::*;
 
-const LFO: &str = r#"
+const DEMO: &str = r#"
 [module]
-id = "core/services/lfo"
+id = "test/demo"
 version = "0.9.0"
-name = "lfo service"
+name = "demo service"
 category = "core"
 role = "service"
-service = "lfo"
+service = "demo"
 callback_order = 400
 type = "raw"
 author = "digikit"
@@ -21,30 +21,33 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 [[service.record]]
-name = "lfo_shape"
+name = "demo_item"
 kind = 1
 len = 80
 generic = true
-claims = { shapes = 1 }
+claims = { rows = 1 }
 
 [[service.resource]]
-name = "shapes"
-title = "LFO shapes"
-limit = "table:lfo_waves"
+name = "rows"
+title = "demo rows"
+limit = "table:demo_rows"
 limit_kind = "format"
-label = "LFO"
-unit = "shapes"
+label = "ROWS"
+unit = "rows"
+
+[[export]]
+name = "dk_service_query_v1"
 
 [[hook]]
-name = "cf.lfo.hook.wave_name"
-entry = "lfo_ui_name4"
+name = "cf.demo.hook.wave_name"
+entry = "demo_entry"
 "#;
 
 /// The devices come from `[targets]` through the profiles, and the pools name their platform table.
 #[test]
 fn the_targets_kinds_pools_and_hooks_are_read_from_the_manifest() {
-    let m = ServiceManifest::parse(LFO).expect("reads");
-    assert_eq!(m.name(), "lfo");
+    let m = ServiceManifest::parse(DEMO).expect("reads");
+    assert_eq!(m.name(), "demo");
     let mut named: Vec<u32> = m
         .devices()
         .iter()
@@ -59,17 +62,17 @@ fn the_targets_kinds_pools_and_hooks_are_read_from_the_manifest() {
     assert_eq!(
         m.pools(),
         [Pool {
-            name: "shapes".into(),
-            table: Some("lfo_waves".into())
+            name: "rows".into(),
+            table: Some("demo_rows".into())
         }]
     );
-    assert_eq!(m.hooks(), ["cf.lfo.hook.wave_name"]);
+    assert_eq!(m.hooks(), ["cf.demo.hook.wave_name"]);
 }
 
 /// A target that has no device profile is refused, so a typo cannot drop a device from the run.
 #[test]
 fn a_target_without_a_profile_is_refused() {
-    let text = LFO.replace("\"dn2-1.12\"", "\"zz9-1.0\"");
+    let text = DEMO.replace("\"dn2-1.12\"", "\"zz9-1.0\"");
     let e = ServiceManifest::parse(&text).unwrap_err();
     assert!(e.contains("zz9"), "{e}");
 }
