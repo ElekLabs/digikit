@@ -100,6 +100,8 @@ Steps 2 to 4 are not scheduled. Building them ahead of a feature would add code 
 - On the card and in memory: nothing before step 3. Each bus of ours takes 256 bytes of DSP memory, and a step at most two more words in its row.
 - A row of effects stays a list. No graph and no nodes: an order that a user can read from top to bottom is enough for everything in section 4.
 
+**Against the decisions of 2026-12-11** (signal chain model, section 7): no graph, no change of the device's path at run time, and machines are not routes all stay. One changes when step 3 is built: "no effect ordering within a route". The order of our own steps is then the user's choice and is saved.
+
 ## 8. Open
 
 - What the filter hooks cost the emulator, which stopped #689 (Phase 5 measures it first).
