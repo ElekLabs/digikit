@@ -9,7 +9,7 @@
 //! `DIGI_OBJECT_REMOTE` names the remote (default `origin`); the branch is `objects`.
 //!
 //! This module is the one owner of "where an object comes from"; [`publish`] adds objects to the branch.
-use crate::dko::{Dko, Provenance, provenance_path};
+use crate::dko::{Dko, Provenance, names_path, provenance_path};
 use crate::error::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -99,9 +99,13 @@ impl Store {
             _ => self.fetch(object, name, &want, &cached)?,
         };
         match (stored, local) {
-            (Some(s), Some(l)) if s == l => Ok(l),
+            (Some(s), Some(l)) if s == l => {
+                self.sync_names(object, &want, &l);
+                Ok(l)
+            }
             (Some(s), _) => {
                 write_atomic(object, &s)?;
+                self.sync_names(object, &want, &s);
                 Ok(s)
             }
             (None, Some(l)) => Ok(l),
@@ -109,6 +113,34 @@ impl Store {
                 "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
                 object.display()
             )),
+        }
+    }
+
+    /// Make the names sidecar beside `object` the store's (a canonical Rust object has one): written when the store holds it, removed when it
+    /// does not (the file left there would belong to another build). Best effort: a reader without names shows the canonical names.
+    fn sync_names(&self, object: &Path, want: &str, text: &str) {
+        // only a Rust object records its compiler (`rustc` in the toolchain record) and has names
+        let Some(side) = names_path(object).filter(|_| text.contains("\"rustc\":")) else {
+            return;
+        };
+        let name = side
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let cached = self.cache_file(want, name);
+        let stored = std::fs::read_to_string(&cached).ok().or_else(|| {
+            let t = self.show(want, name).ok()?;
+            let _ = write_atomic(&cached, &t);
+            Some(t)
+        });
+        match stored {
+            Some(t) if std::fs::read_to_string(&side).ok().as_deref() != Some(t.as_str()) => {
+                let _ = write_atomic(&side, &t);
+            }
+            Some(_) => {}
+            None => {
+                let _ = std::fs::remove_file(&side);
+            }
         }
     }
 

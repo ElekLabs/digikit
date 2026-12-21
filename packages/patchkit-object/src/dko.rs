@@ -8,7 +8,8 @@
 //! address: the short-word pc for a text symbol, the byte address for a data symbol or an extern value.
 
 pub use dksharc::dko::{
-    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Provenance, provenance_path,
+    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Names, Provenance, names_path,
+    provenance_path,
 };
 
 use crate::error::*;
@@ -27,4 +28,14 @@ pub fn read_object(object: &Path) -> Result<String> {
         }
     }
     std::fs::read_to_string(object).map_err(|e| err!("{}: {e}", object.display()))
+}
+
+/// The object file `object` with the compiler's names (its names sidecar, when it has one): what a reader that shows names reads (address
+/// maps, the object diff, the owner and size reports). The section order is the object's. Without a sidecar the names are the object's own.
+pub fn read_named(object: &Path) -> Result<Dko> {
+    let o = Dko::parse(&read_object(object)?).map_err(|e| err!("{}: {e}", object.display()))?;
+    Ok(match Names::read(object) {
+        Some(names) => o.named(&names),
+        None => o,
+    })
 }
