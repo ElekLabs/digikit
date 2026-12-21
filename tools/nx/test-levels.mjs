@@ -35,11 +35,6 @@ export const TARGET_LEVELS = {
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
-  // the stock images are linked with the patch code: an unresolved symbol (a compiler-made memcpy) fails here, before hardware; a device without its firmware is skipped
-  'device-images': {
-    level: 'integration',
-    note: 'patchkit apply of every acceptance image: links the patched-in objects (needs the stock firmware, skipped without)',
-  },
   // integration: real built artifacts or the rig, no firmware boot
   'workbench-ts-check': {
     level: 'integration',
