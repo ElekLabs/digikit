@@ -20,7 +20,10 @@ pub mod publish;
 
 /// Other local stores of built objects, asked before the cache and the branch: given the repository, the hash of the sources and the object's
 /// file name, each returns the object's text when it holds that build. Empty today; this is the one place to add one.
-pub const LOCAL_STORES: &[fn(&Path, &str, &str) -> Option<String>] = &[];
+pub const LOCAL_STORES: &[LocalStore] = &[];
+
+/// A local store: (repository top, hash of the sources, object file name) -> the object's text when it holds that build.
+pub type LocalStore = fn(&Path, &str, &str) -> Option<String>;
 
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
