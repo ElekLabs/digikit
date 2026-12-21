@@ -1,4 +1,4 @@
 {
  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
- "source_sha256": "8858992a72ec409e553545cc0d5b1dc6d24be28a78e0e39863760bcb7fac03b9"
+ "source_sha256": "a213ebed264c73a2eb334096697ddbe2d58c3ddae5b0423caa3d86e9cb4a4f1d"
 }

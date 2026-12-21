@@ -183,6 +183,8 @@ mod artifact {
                 "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
                 "--part",
                 "runtime/apps/ui-components/build/ui-components.dko.json",
+                "--part",
+                "runtime/apps/package-shared/build/package-shared.dko.json",
                 "--out",
             ])
             .arg(&cli_path)
@@ -336,9 +338,21 @@ mod menu_part {
         read("runtime/apps/ui-components/build/ui-components.dko.json")
     }
 
+    /// The compiler helpers that both parts leave undefined, defined once.
+    pub fn shared() -> Dko {
+        read("runtime/apps/package-shared/build/package-shared.dko.json")
+    }
+
+    /// `package` with every part the repository links: the menu, the UI components and their shared helpers.
+    pub fn with_parts(package: &Dko) -> Dko {
+        [menu(), components(), shared()]
+            .iter()
+            .fold(package.clone(), |o, part| with_part(&o, part).unwrap())
+    }
+
     /// The package with both parts the repository links (the menu and the UI components).
     pub fn linked() -> Dko {
-        with_part(&with_part(&package(), &menu()).unwrap(), &components()).unwrap()
+        with_parts(&package())
     }
 
     fn needs(o: &Dko) -> Vec<String> {
@@ -373,8 +387,9 @@ mod menu_part {
             "the menu calls the runtime: {needed:?}"
         );
         // a runtime call of the menu is an export of abi.toml; the rest are core/ui calls, the package's own model (`dkm_*`, `src/dkm_browser.h`: package-internal, not an ABI export)
-        // the block clock that the SDK's drawing components read, and the compiler's memcpy and memset that their struct copies call (the package's Rust runtime defines both)
+        // the block clock that the SDK's drawing components read, and the compiler's memcpy and memset that their struct copies call (the package's Rust runtime defines both), and the compiler helpers (the shared object defines them)
         let exported = exports();
+        let shared = shared();
         // those two are allowed only when the package itself defines them: an undefined import cannot pass as one
         let package_defines = |name: &str| {
             package()
@@ -388,6 +403,10 @@ mod menu_part {
                     || n.starts_with("dkm_")
                     || n == "dk_time_blocks"
                     || ((n == "memcpy" || n == "memset") && package_defines(n))
+                    || shared
+                        .symbols
+                        .iter()
+                        .any(|s| &s.name == n && s.section.is_some())
                     || exported.contains(n),
                 "{n} is neither a core/ui call, a package-internal call nor an export of abi.toml"
             );
@@ -398,7 +417,7 @@ mod menu_part {
             body(&package).is_err(),
             "the package needs the menu's entry: its hook points at dk_app_settings_rows"
         );
-        let both = with_part(&with_part(&package, &menu).unwrap(), &components()).unwrap();
+        let both = with_parts(&package);
         let (bytes, _, _) =
             body(&both).expect("the package with its parts has no symbol left to resolve");
         let defined: Vec<&str> = both
@@ -417,12 +436,64 @@ mod menu_part {
     }
 
     #[test]
+    fn two_parts_that_need_a_compiler_helper_share_the_one_definition_in_the_shared_object() {
+        let helpers = ["__muldi3", "__divdi3"];
+        // no part carries a helper: both leave them undefined, and the shared object defines each
+        for part in [menu(), components()] {
+            for h in helpers {
+                assert!(
+                    part.symbols
+                        .iter()
+                        .all(|s| s.name != h || s.section.is_none()),
+                    "{h} is defined by a part"
+                );
+            }
+        }
+        for h in helpers {
+            assert!(needs(&components()).iter().any(|n| n == h), "{h} is used");
+        }
+        let linked = linked();
+        for h in helpers {
+            let defined = linked
+                .symbols
+                .iter()
+                .filter(|s| s.name == h && s.section.is_some())
+                .count();
+            assert_eq!(defined, 1, "{h} is defined once in the package");
+            assert!(needs(&linked).iter().all(|n| n != h), "{h} is resolved");
+        }
+        let mut names: Vec<&str> = linked.sections.iter().map(|s| s.name.as_str()).collect();
+        let all = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), all, "no section name is repeated");
+    }
+
+    #[test]
+    fn a_part_that_needs_a_symbol_no_library_defines_is_refused_when_the_package_is_linked() {
+        let mut part = components();
+        part.symbols.push(patchkit::dko::DkoSymbol {
+            name: "__nowhere".into(),
+            section: None,
+            value: 0,
+            global: true,
+        });
+        let alone = with_part(&package_without_components(), &part).unwrap();
+        let e = body(&alone).unwrap_err().to_string();
+        assert!(e.contains("__nowhere"), "{e}");
+    }
+
+    fn package_without_components() -> Dko {
+        [menu(), shared()]
+            .iter()
+            .fold(package(), |o, part| with_part(&o, part).unwrap())
+    }
+
+    #[test]
     fn a_symbol_of_the_menu_that_the_package_does_not_define_is_refused() {
         let mut package = package();
         package.symbols.retain(|s| s.name != "dkrt_boot_info");
-        let e = body(&with_part(&with_part(&package, &menu()).unwrap(), &components()).unwrap())
-            .unwrap_err()
-            .to_string();
+        let e = body(&with_parts(&package)).unwrap_err().to_string();
         assert!(
             e.contains("links only through the resident table") && e.contains("dkrt_boot_info"),
             "{e}"

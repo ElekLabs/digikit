@@ -90,7 +90,7 @@ pub fn merge_objects(env: &Env, objs: &[PathBuf], out: &Path) -> Result<()> {
 }
 
 /// The names `nm` lists for `obj` (the last word of each line).
-fn nm(env: &Env, obj: &Path, flags: &[&str]) -> Result<Vec<String>> {
+pub(super) fn nm(env: &Env, obj: &Path, flags: &[&str]) -> Result<Vec<String>> {
     let mut args = tc::strs(flags);
     args.push(obj.display().to_string());
     let r = tc::run(&env.m68k("nm")?, &args, None)?;
@@ -143,6 +143,36 @@ pub fn resolve_helpers(env: &Env, obj: &Path, out: &Path) -> Result<bool> {
     args.push(out.display().to_string());
     tc::run(&env.m68k("objcopy")?, &args, None)?;
     Ok(true)
+}
+
+/// How the object is placed in what links it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Role {
+    /// Alone: a module, or a core object that is linked by itself. It carries its own compiler helpers (`__udivdi3`, `__muldi3`, ..., made
+    /// local by [`resolve_helpers`]).
+    #[default]
+    Alone,
+    /// A part of the system package, linked with the package and the other parts into one object (`syspkg::with_part`, which refuses a
+    /// section or a symbol name that two of them have). It leaves every compiler helper undefined: the package's shared object
+    /// (`shared.rs`) holds each once. Its sections and local symbols are named after `name` ([`Proto::named_after`]).
+    PackagePart { name: String },
+}
+
+impl Role {
+    /// What the role adds to the source hash: nothing for [`Role::Alone`], so the hashes of every other object stay as they were.
+    fn hash_into(&self, h: &mut Sha256) {
+        if let Role::PackagePart { name } = self {
+            h.update(b"\0package-part\0");
+            h.update(name.as_bytes());
+        }
+    }
+
+    /// The prototype as this role ships it.
+    pub(super) fn shape(&self, proto: &mut Proto) {
+        if let Role::PackagePart { name } = self {
+            proto.named_after(name);
+        }
+    }
 }
 
 /// Tokens of a make dependency rule after the first `: `: split at white space not preceded by a backslash, `\ ` unescaped.
@@ -245,7 +275,7 @@ pub fn source_digest(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<String> {
-    source_digest_with_workbench(env, sources, include_dirs, sdk, None)
+    source_digest_with_workbench(env, sources, include_dirs, sdk, None, &Role::Alone)
 }
 
 pub(super) fn source_digest_with_workbench(
@@ -254,6 +284,7 @@ pub(super) fn source_digest_with_workbench(
     include_dirs: &[PathBuf],
     sdk: bool,
     header: Option<&super::workbench::Header>,
+    role: &Role,
 ) -> Result<String> {
     let mut h = Sha256::new();
     for p in sources {
@@ -293,6 +324,7 @@ pub(super) fn source_digest_with_workbench(
         h.update(b"\0workbench");
         h.update(header.digest());
     }
+    role.hash_into(&mut h);
     Ok(hex(&h.finalize()))
 }
 
@@ -357,14 +389,29 @@ pub fn proto_of_sources(
     sdk: bool,
     glyphs: Option<(&Path, &[String])>,
 ) -> Result<Proto> {
-    elf::proto_from_elf(&merged_of_sources(
+    proto_of_sources_with(env, sources, include_dirs, sdk, glyphs, &Role::Alone)
+}
+
+/// [`proto_of_sources`] with the role of the object.
+pub fn proto_of_sources_with(
+    env: &Env,
+    sources: &[PathBuf],
+    include_dirs: &[PathBuf],
+    sdk: bool,
+    glyphs: Option<(&Path, &[String])>,
+    role: &Role,
+) -> Result<Proto> {
+    let mut proto = elf::proto_from_elf(&merged_of_sources(
         env,
         sources,
         include_dirs,
         sdk,
         glyphs,
         false,
-    )?)
+        role,
+    )?)?;
+    role.shape(&mut proto);
+    Ok(proto)
 }
 
 /// The prototype of C and assembly sources built with line tables, and the line table of the merged object (`patchkit lines`). The
@@ -375,12 +422,12 @@ pub fn object_lines(
     include_dirs: &[PathBuf],
     sdk: bool,
     glyphs: Option<(&Path, &[String])>,
+    role: &Role,
 ) -> Result<(Proto, super::lines::LineTable)> {
-    let merged = merged_of_sources(env, sources, include_dirs, sdk, glyphs, true)?;
-    Ok((
-        elf::proto_from_elf(&merged)?,
-        super::lines::line_table(&merged)?,
-    ))
+    let merged = merged_of_sources(env, sources, include_dirs, sdk, glyphs, true, role)?;
+    let mut proto = elf::proto_from_elf(&merged)?;
+    role.shape(&mut proto);
+    Ok((proto, super::lines::line_table(&merged)?))
 }
 
 /// The merged relocatable ELF of the sources (before the prototype is taken from it); `lines` compiles the C sources with line tables.
@@ -391,6 +438,7 @@ fn merged_of_sources(
     sdk: bool,
     glyphs: Option<(&Path, &[String])>,
     lines: bool,
+    role: &Role,
 ) -> Result<Vec<u8>> {
     let tmp = TempDir::new("pk-build-")?;
     let mut objs = vec![];
@@ -430,8 +478,14 @@ fn merged_of_sources(
         merged = link_used(env, tmp.path(), merged, "glyphs", &obj, None, named)?;
     }
     let with_helpers = tmp.path().join("helpers.o");
-    if resolve_helpers(env, &merged, &with_helpers)? {
-        merged = with_helpers; // __udivdi3 and friends, from the ColdFire libgcc
+    match role {
+        Role::Alone => {
+            if resolve_helpers(env, &merged, &with_helpers)? {
+                merged = with_helpers; // __udivdi3 and friends, from the ColdFire libgcc
+            }
+        }
+        Role::PackagePart { .. } => {} // the package's shared object defines them
+                                       // the package holds them once: a part leaves them undefined, and the owner defines them
     }
     tc::read(&merged)
 }
@@ -731,7 +785,7 @@ pub fn cf_object(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<Dko> {
-    Ok(cf_object_with_workbench(env, sources, include_dirs, sdk, None, None)?.0)
+    Ok(cf_object_with_workbench(env, sources, include_dirs, sdk, None, None, &Role::Alone)?.0)
 }
 
 pub(super) fn cf_object_with_workbench(
@@ -741,9 +795,11 @@ pub(super) fn cf_object_with_workbench(
     sdk: bool,
     header: Option<&super::workbench::Header>,
     glyphs: Option<(&Path, &[String])>,
+    role: &Role,
 ) -> Result<(Dko, Provenance)> {
-    let proto = proto_of_sources(env, sources, include_dirs, sdk, glyphs)?;
-    let source_sha256 = source_digest_with_workbench(env, sources, include_dirs, sdk, header)?;
+    let proto = proto_of_sources_with(env, sources, include_dirs, sdk, glyphs, role)?;
+    let source_sha256 =
+        source_digest_with_workbench(env, sources, include_dirs, sdk, header, role)?;
     let mut toolchain: BTreeMap<String, String> = env.toolchain_version()?.into_iter().collect();
     // the flags are provenance (the sidecar), not part of the object
     let cflags = toolchain.remove("cflags");
