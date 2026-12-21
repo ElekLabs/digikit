@@ -53,6 +53,9 @@ the hostile contexts come from `PyRandom`, the generator of Python's `random.Ran
 and the recorded costs stay comparable. Host tests (fake transport, made-up build, no toolchain) run with
 `pnpm nx:pilot run @digi/sharc-rig-kit:test-host`.
 
+The conformance tests list no groups. The groups asserted for a module are the ones its generated cases name (`machineGroups`, `fxGroups` in
+`conform.ts`; a machine with the `sample-pool` fixture also gets `sample`), and a generated group with no result in the report fails.
+
 The machine and effect conformance on the rig (about 45 s for all 30 specs with 4 workers, no daemon, firmware or emulator):
 
 ```sh
