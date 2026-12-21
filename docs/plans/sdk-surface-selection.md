@@ -18,7 +18,7 @@ Three mechanisms make it wide today (read from the code, not measured here):
   include scan (`pack-inputs.mjs`), but the shared list is not.
 - **The runtime image.** `runtime/core/sdk/src/{gen_abi,gen_sdk}.rs` and `gen_sdk/**` feed the runtime build, which every device test
   boots. They sit in the area `resident` (`runtime-areas.json`), and the class table of `runtime-abi` narrows only `services` and `dsp`.
-- **TIA.** `tools/nx/tia/wide-class.mjs` never narrows the classes `header`, `data` (`sdk/decl`, `sdk/include`, `runtime/core/abi*`) and `generated`.
+- **TIA.** `tools/nx/tia/wide-class.ts` never narrows the classes `header`, `data` (`sdk/decl`, `sdk/include`, `runtime/core/abi*`) and `generated`.
 
 Step 4 proper already made the nine surface suites (machines, fx, project, shortcuts, sequencer, ui, input, usb_bulk, sdhc_large) list
 `sdk/decl/imports/<provider>.toml` as their source, so a declaration edit selects the suite. The wide part is the rest.
