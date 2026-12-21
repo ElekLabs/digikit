@@ -41,6 +41,16 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.site.key_decoder.swallow_map_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x4011e36c
+len = 4
+sha256 = "e187c6fdacd9f1a06386e1aaa07eaca4c6f90f26f10c840708408fcc1fcede62"
+mark = "V"
+rule = "fw/input:cf_func"
+
+[[anchor]]
 name = "cf.input.site.key_event_walk"
 cpu = "cf"
 kind = "code"

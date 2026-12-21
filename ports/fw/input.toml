@@ -44,6 +44,18 @@ mark = "D"
 users = ["core/input"]
 doc = "The 4-byte literal at +0x10 of the button decoder (its first `lea`): the address of the previous masks, one byte per channel. core/input reads the old mask there."
 
+# The literal at +0x54 of the button decoder (its `lea (swallow map).l,A3`, finding 220): the address of the swallow map, one byte per channel, one bit per key a stock view swallowed. Only the device test reads it.
+[[site]]
+name = "cf.input.site.key_decoder.swallow_map_lit"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "157be8bc0a941e9aa4c960f56894c227", offset = 0x54, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "157be8bc0a941e9aa4c960f56894c227", offset = 0x54, len = 4 }
+rule.st = { kind = "cf_func", hash = "63fa77e17e14c6d4872873d9e0120029", offset = 0x54, len = 4, mark = "D" }
+mark = "V"
+users = ["tests/regression"]
+codegen = false
+doc = "The 4-byte literal at +0x54 of the button decoder: the address of the swallow map (DT2 0x44dc8624, DN2 0x445a2e10, Syntakt 0x44464fd4). A bit is set by the stock setter when a view swallows the press, cleared by the decoder at the release."
+
 # The key walker (docs/findings/ key event path, DT2 1.17 / DN2 1.12): every key event of the panel passes this function once, in the UI task, before any view sees it.
 [[site]]
 name = "cf.input.site.key_event_walk"

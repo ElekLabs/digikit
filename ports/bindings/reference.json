@@ -1087,7 +1087,28 @@
       "was": []
     },
     {
-      "at": {},
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4011fbfa"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4011feda"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4011e566"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401032e2"
+          }
+        ]
+      },
       "cpu": "cf",
       "doc": "core/input's stub queues a record of the type 0x80 for the key released: a slot of its own store, filled with the key code `*(A2 + D4*4)` (the value the decoder stores in a queued record), the flags word in D0 and the timer word at 0x38(SP), and pushed with the decoder's own queue push (A4) on the queue of the UI loop. Then the displaced instructions run (the tail) and the decoder goes on at the site's end. Held in A4 on all three images: the push, `lea (FUN_40001896).l,A4` on DT2 and DN2, `0x40001c0e` on the Syntakt.",
       "file": "devices/fw/input.toml",
