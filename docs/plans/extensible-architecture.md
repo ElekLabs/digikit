@@ -644,12 +644,16 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-21)
+### Where it stands (2026-12-22)
 
-- **PR 2a** is PR #1353: the merge check is queued. The shared `copy_text` was taken out, because it selected the device tests of `machines` for code that had not changed. It returns with 3b.
-- **Being built, each on top of 2a, with a design Em agreed to:** 3a [fx](../design/fx-structure.md) (tests and moves done, loop 8 to 3; owners next), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) (tests and moves done; one root next), and T1 and T2 below. One shared device run for 3a, 3f and 3g.
-- **Waiting:** 2b for the page scopes, 3b for #1220, 3h for mantra-freeze.
-- The [handover](../handovers/HANDOVER-2026-12-21-architecture.md) has the lanes, the open decisions and the next steps.
+- **Done:** Phase 0, the host and paper probes of Phase 1, PR 2a (#1353), T2 (#1373, and the build fix #1378: a built object says what it was built from), the first half of T3 (#1362, eight effect tests load no machine module).
+- **Built, reviewed, host checks green, waiting for one device run:** 3a [fx](../design/fx-structure.md), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) and T1 [the standard service suite](../design/service-standard.md), together in lane `arch-services`. Outside the three services every object is byte-identical to main. The run waits for #1377 (the other session's object selection), which cuts the selection from 99 runs to about 39; the list and an estimate go to Em first.
+- **Agreed, not built:** T5 [architecture rules](../design/architecture-rules.md); 3d's [firmware wiring](../design/firmware-wiring.md) (one hook list, a missing address fails the build); the [signal path](../design/signal-path.md) (describe the existing path, measure the room, then decide on rerouting).
+- **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
+- **Waiting on others:** 2b (page scopes), 3b (#1220), 3h (sequencer session), Phase 5 filters (#1043, the emulator cost of #691).
+- **Not started:** 3c, 3d, 3e, the rest of T3 (nine general tests), Phases 4 to 7.
+- **Learned on the way:** the merge check does not run `core/runtime:test-assembly` (the other session fixes it; run it by hand before a merge); after a merge, build both trees once; a pure move can still re-key a test when the compiler emits other bytes.
+- Handover: [HANDOVER-2026-12-22-architecture](../handovers/HANDOVER-2026-12-22-architecture.md).
 
 ### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
 
