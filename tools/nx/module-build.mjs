@@ -2,7 +2,15 @@
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
 import { dirname } from 'node:path';
 import { profileFilesOf } from './device-files.mjs';
-import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
+import {
+  packOut,
+  packMap,
+  packMapNames,
+  servicesOut,
+  manifestClosure,
+  manifestArgs,
+  packDevices,
+} from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
@@ -102,7 +110,12 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
   outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
     .filter((o) => o.sources?.length)
-    .flatMap((o) => [o.path, o.path.replace(/\.dko\.json$/, '.dko.prov.json')])
+    .flatMap((o) => [
+      o.path,
+      o.path.replace(/\.dko\.json$/, '.dko.prov.json'),
+      // the compiler's names of a Rust object (a canonical object, patchkit-build `canon`)
+      ...(o.sources.some((f) => f.endsWith('Cargo.toml')) ? [o.path.replace(/\.dko\.json$/, '.dko.names.json')] : []),
+    ])
     .map((path) => `{workspaceRoot}/${root}/${path}`),
   options: {
     commands: [
@@ -159,6 +172,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,
+      `{workspaceRoot}/${packMapNames(d, m)}`,
       `{workspaceRoot}/${servicesOut(d, m)}`,
     ]),
     options: {

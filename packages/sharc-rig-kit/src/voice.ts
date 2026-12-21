@@ -19,6 +19,7 @@ import {
   CONTEXT_REGS,
   DIAG,
   FRAME,
+  FRAME_WORDS,
   FRIENDLY,
   OUT,
   PARAM_REC,
@@ -260,7 +261,7 @@ export class VoiceRig {
     zero(TABLE, 17 * VOICE_ROW);
     zero(VOICE_STATE, 32);
     zero(TYPE_CACHE, 8);
-    zero(FRAME, 256);
+    zero(FRAME, FRAME_WORDS);
     zero(OUT, 32 * 32); // the voice buffers hold the last block (a routine that writes none leaves them)
     zero(RECORDS, Math.floor((32 * REC) / 4));
     zero(SLOTS, SLOT_WORDS);
