@@ -1,31 +1,22 @@
 //! What `lfo` gives the shared suite: three example shape modules and what the service holds. The call lists below stand for the shared fixture
 //! `tests/fixtures/modules/lfo-shape`: its `init` makes one `dk_record_add` of an `lfo_shape` record (the shape id is the module's key, then a ramp of 32 samples).
 use dkrt_abi::mem::FwMem;
-use dkrt_abi::provider::ProviderRow;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
-use dkrt_service_suite::{subject, Dsp, FakeCore, Init, Module, OwnerGuard, ServiceFixture};
-use dkrt_service_suite::{Changed, KeysCopy, Modules};
+use dkrt_service_suite::{
+    subject, Changed, FakeCore, Hooks, Init, Module, Modules, ServiceFixture,
+};
 use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{name_of, shape, used};
-use std::sync::atomic::{AtomicU32, Ordering};
 
-#[path = "support/mod.rs"]
+#[path = "../support/mod.rs"]
 mod support;
 
 // the service file's source: its `service!` call is the one place that lists the parts
 // the entries of the hooks are the addresses of the row only (the assembler is the card's)
-#[allow(dead_code)]
-#[path = "../dks/src/lib.rs"]
-mod file;
-pub use file::DK_SVC_OWNER;
+dkrt_service_suite::service_file!();
 
 pub struct LfoFixture;
-
-/// How many times `fire_hook` ran each entry (`hook_calls`): the entries are empty on the host, so the count sits beside the call.
-static NAME_CALLS: AtomicU32 = AtomicU32::new(0);
-static NAME3_CALLS: AtomicU32 = AtomicU32::new(0);
-static GRAPH_CALLS: AtomicU32 = AtomicU32::new(0);
 
 /// The keys that stand for `DK_KEY_SHAPE` of three modules (the key derives from the module id: `hash24 << 8`).
 const SHAPE_A: u32 = 0x00a1_0100;
@@ -64,31 +55,16 @@ const STOCK: u32 = 0x1000;
 const COPY: u32 = 0x8000;
 const CODES: [u32; 3] = [79, 89, 99];
 
-/// A module of one shape: no machine keys, its shape key the group of kind `KIND_LFO_SHAPE` of the header table (`CoreApi::keys_of`).
-fn module(sel: u32, groups: &'static [(u32, &'static [u32])], init: fn(&mut Init)) -> Module {
-    Module {
-        sel,
-        keys: KeysCopy::empty,
-        groups,
-        init,
-        dsp: Dsp::default(),
-    }
-}
-
 impl ServiceFixture for LfoFixture {
     type Service = file::Owner;
-
-    fn row() -> &'static ProviderRow {
-        file::dk_svc_row()
-    }
 
     /// `a_changed` has the key of `a` and other samples. `refused` has the key 0, which the check refuses.
     fn modules() -> Modules {
         Modules {
-            a: module(0, &[(KIND_LFO_SHAPE, &[SHAPE_A])], a),
-            a_changed: Changed::Module(module(0, &[(KIND_LFO_SHAPE, &[SHAPE_A])], a_changed)),
-            b: module(1, &[(KIND_LFO_SHAPE, &[SHAPE_B])], b),
-            refused: module(2, &[(KIND_LFO_SHAPE, &[SHAPE_BAD])], bad),
+            a: Module::new(0, &[(KIND_LFO_SHAPE, &[SHAPE_A])], a),
+            a_changed: Changed::Module(Module::new(0, &[(KIND_LFO_SHAPE, &[SHAPE_A])], a_changed)),
+            b: Module::new(1, &[(KIND_LFO_SHAPE, &[SHAPE_B])], b),
+            refused: Module::new(2, &[(KIND_LFO_SHAPE, &[SHAPE_BAD])], bad),
         }
     }
 
@@ -149,48 +125,17 @@ impl ServiceFixture for LfoFixture {
         true
     }
 
-    fn owner() -> Option<OwnerGuard> {
-        Some(OwnerGuard {
-            start: || {
-                file::dk_svc_start().expect("start");
-            },
-            stop: file::dk_svc_stop,
-            hold: |f| {
-                DK_SVC_OWNER.run((), |_| f());
-            },
-            refused: || DK_SVC_OWNER.refused(),
-        })
-    }
-
     /// The name and graph formatters of the MOD page, with a wave that no shape is loaded for: they read the static tables and do not enter the owner.
-    fn fire_hook(name: &str) -> bool {
-        let mut buf = [0u8; 8];
-        let mut flag = 0u8;
-        match name {
-            // SAFETY: `buf` holds the width plus a NUL, `flag` one byte
-            "cf.lfo.hook.wave_name" => unsafe {
-                NAME_CALLS.fetch_add(1, Ordering::Relaxed);
-                file::hooks::dk_lfo_name(7 << 8, buf.as_mut_ptr(), 7);
-            },
-            "cf.lfo.hook.wave_name3" => unsafe {
-                NAME3_CALLS.fetch_add(1, Ordering::Relaxed);
-                file::hooks::dk_lfo_name(7 << 8, buf.as_mut_ptr(), 3);
-            },
-            "cf.lfo.hook.graph_vec" => unsafe {
-                GRAPH_CALLS.fetch_add(1, Ordering::Relaxed);
-                file::hooks::dk_lfo_graph(7, 0, &mut flag);
-            },
-            _ => return false,
-        }
-        true
-    }
-
-    fn hook_calls(name: &str) -> u32 {
-        match name {
-            "cf.lfo.hook.wave_name" => NAME_CALLS.load(Ordering::Relaxed),
-            "cf.lfo.hook.wave_name3" => NAME3_CALLS.load(Ordering::Relaxed),
-            "cf.lfo.hook.graph_vec" => GRAPH_CALLS.load(Ordering::Relaxed),
-            other => panic!("lfo has no hook {other}"),
-        }
+    fn hooks(h: &mut Hooks) {
+        // SAFETY (all three): `buf` holds the width plus a NUL, `flag` one byte
+        h.fire("cf.lfo.hook.wave_name", || unsafe {
+            file::hooks::dk_lfo_name(7 << 8, [0u8; 8].as_mut_ptr(), 7);
+        })
+        .fire("cf.lfo.hook.wave_name3", || unsafe {
+            file::hooks::dk_lfo_name(7 << 8, [0u8; 8].as_mut_ptr(), 3);
+        })
+        .fire("cf.lfo.hook.graph_vec", || unsafe {
+            file::hooks::dk_lfo_graph(7, 0, &mut 0u8);
+        });
     }
 }
