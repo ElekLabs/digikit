@@ -38,7 +38,7 @@ the block clock. No other service.
 
 ```text
 src/lib.rs              docs, `mod` lines and `pub use` only; it exports what `dks/` and the tests use
-src/project_service.rs  `ProjectService<H>`: the one root. It holds the four parts and the host; `pass.rs` is the one UI pass and the order of its work, `provider.rs` the
+src/project.rs          `ProjectService<H>`: the one root. It holds the four parts and the host; `pass.rs` is the one UI pass and the order of its work, `provider.rs` the
                         `Provider`, `Ticker` and `State` impls, `manager.rs` the calls of the Project Manager, `carry.rs` the state over a reload, `host.rs` the `Host` trait
 src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_set.rs` is the module list of an image
 src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the queue, the listing (`scan.rs`), the plan (`plan.rs`), the tasks (`task.rs`), the busy clock, the write job
