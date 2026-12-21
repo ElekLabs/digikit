@@ -3,6 +3,7 @@
 //! player over the first steps of the script, so a frame is a pure function of the script. A scenario proves the behaviours and the model; the C view's wiring of keys to them still needs its device test.
 use super::c_types::*;
 use super::list_browser::ListBrowser;
+use super::shortcuts_page::{StoryPage, StoryShortcuts};
 use super::story_cells::StoryCells;
 use dkcontrols::{
     control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
@@ -21,10 +22,15 @@ enum Behaviour {
     Focus(Box<Focus>, ComponentId),
     /// The MODULES browser.
     List(ListBrowser),
+    /// The SHORTCUTS page over its sample source.
+    Shortcuts(StoryShortcuts),
 }
 
 pub struct Player {
     behaviour: Behaviour,
+    /// The script's chord table, for its capture steps.
+    chords: *const CChord,
+    chord_count: u32,
     cells: StoryCells,
     now: u32,
     handled: bool,
@@ -46,6 +52,8 @@ impl Player {
         let cells = StoryCells::new(declared);
         let behaviour = if script.component == SCRIPT_LIST {
             Behaviour::List(ListBrowser::new(script))
+        } else if script.component == SCRIPT_SHORTCUTS {
+            Behaviour::Shortcuts(StoryShortcuts::new())
         } else {
             let mut sink = NoSink;
             let mut focus = Box::new(Focus::new(&mut sink));
@@ -68,6 +76,8 @@ impl Player {
         };
         Player {
             behaviour,
+            chords: script.chords,
+            chord_count: if script.chords.is_null() { 0 } else { script.chord_count },
             cells,
             now: 0,
             handled: false,
@@ -85,13 +95,29 @@ impl Player {
     pub fn step(&mut self, step: &CStep) {
         if step.kind == STEP_ADVANCE {
             self.now = self.now.wrapping_add(step.blocks);
+            if let Behaviour::Shortcuts(page) = &mut self.behaviour {
+                page.tick();
+            }
             return;
         }
-        assert!(step.kind == STEP_EVENT, "a story step is an event or an advance");
+        if step.kind == STEP_CAPTURE {
+            let Behaviour::Shortcuts(page) = &mut self.behaviour else {
+                panic!("only a SHORTCUTS script completes a chord");
+            };
+            // SAFETY: a script's chord table: `chord_count` entries, static in the story file
+            let chords = unsafe { std::slice::from_raw_parts(self.chords, self.chord_count as usize) };
+            page.complete(&chords[step.blocks as usize]);
+            return;
+        }
+        assert!(step.kind == STEP_EVENT, "a story step is an event, an advance or a chord");
         let e = &step.event;
         let result = match &mut self.behaviour {
             Behaviour::List(list) => {
                 self.handled = list.input(self.now, e);
+                return;
+            }
+            Behaviour::Shortcuts(page) => {
+                self.handled = page.input(self.now, e);
                 return;
             }
             Behaviour::Focus(focus, _) => {
@@ -116,6 +142,14 @@ impl Player {
         }
     }
 
+    /// The SHORTCUTS page the script played, for the draw that follows it (`None` for another component).
+    pub fn into_shortcuts(self) -> Option<Box<StoryPage>> {
+        match self.behaviour {
+            Behaviour::Shortcuts(page) => Some(page.into_page()),
+            _ => None,
+        }
+    }
+
     /// What the component shows now.
     pub fn state(&self) -> CState {
         let mut state = CState {
@@ -135,6 +169,7 @@ impl Player {
                     *slot = list.entry_of_row(row as u32);
                 }
             }
+            Behaviour::Shortcuts(page) => state.selected = page.cursor(),
             Behaviour::Focus(focus, id) => match focus.get(*id) {
                 Some(Component::Cells(page)) => {
                     let count = dkcontrols::Cells::count(&self.cells);

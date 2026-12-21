@@ -5,6 +5,8 @@ use std::ffi::c_void;
 pub const STEP_EVENT: u32 = 1;
 /// `dk_story_step.kind`: the block clock moves on by `blocks`.
 pub const STEP_ADVANCE: u32 = 2;
+/// `dk_story_step.kind`: the user completes the chord `blocks` of the script's `chords` (the shortcuts matcher reports it to a page that waits for one).
+pub const STEP_CAPTURE: u32 = 3;
 
 /// `dk_story_script.component`: the MODULES browser of the device (`dkrt-menu-list`'s `Browser`, as the C view drives it).
 pub const SCRIPT_LIST: u32 = 1;
@@ -12,6 +14,8 @@ pub const SCRIPT_LIST: u32 = 1;
 pub const SCRIPT_CELLS: u32 = 2;
 /// `dk_story_script.component`: a side panel pair.
 pub const SCRIPT_PANEL: u32 = 3;
+/// `dk_story_script.component`: the SHORTCUTS page over the sample source (`dkrt-menu-list`'s `ShortcutsPage` over its fake source).
+pub const SCRIPT_SHORTCUTS: u32 = 4;
 
 /// `DK_FOCUS_NO_PAGE_KEY` of <dk/ui/controls/focus.h>: the page handles no parameter page key.
 pub const NO_PAGE_KEY: u32 = 6;
@@ -27,6 +31,15 @@ pub struct CEvent {
     pub flags: u32,
     pub delta: i32,
     pub coarse: u32,
+}
+
+/// `dk_story_chord`: a hold key and a press key or a run of `count` consecutive keys.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CChord {
+    pub hold: u32,
+    pub press: u32,
+    pub count: u32,
 }
 
 /// `dk_story_step`.
@@ -69,6 +82,8 @@ pub struct CScript {
     pub cell_count: u32,
     pub steps: *const CStep,
     pub step_count: u32,
+    pub chords: *const CChord,
+    pub chord_count: u32,
 }
 
 /// `dk_story_state`.
