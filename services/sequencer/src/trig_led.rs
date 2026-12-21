@@ -36,11 +36,13 @@ impl TrigLed {
         if !Self::may_be_plain_trig::<L>(write) {
             return None;
         }
-        let rests = if X::stopped() {
-            StepMasks::rests_stopped(core, write.track(), write.step())
-        } else {
-            StepMasks::rests(core, write.track(), write.step(), P::pass(write.track()))
-        };
+        let rests = StepMasks::rests(
+            core,
+            write.track(),
+            write.step(),
+            P::pass(write.track()),
+            X::stopped(),
+        );
         if !rests {
             return None;
         }
