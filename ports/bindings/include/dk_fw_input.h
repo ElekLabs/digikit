@@ -7,8 +7,22 @@
 #include <stddef.h>
 
 /* cf.input.fn.enc_decoder: no sig yet */
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+uint32_t dk_fw_input_encoder_active(const void *event, uint32_t encoder) __asm__("cf.input.fn.encoder_active");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+int32_t dk_fw_input_encoder_choice(void *scaler, const void *event, const void *config) __asm__("cf.input.fn.encoder_choice");
 /* cf.input.fn.key_decoder: no sig yet */
 /* Key state by logical key index: 1 while the key is held, else 0. The stock parameter page tests 0x10, 0x11 and 0x16 (turn modes that change what a parameter write does). DT2 0x4011e150, DN2 0x4011fac4. */
 uint32_t dk_fw_input_key_down(uint32_t key) __asm__("cf.input.fn.key_down");
+/* DT2 OS 1.17 LED overlay, called from the UI task. Takes the one-based LED id, duration in panel ticks and color. On expiry, the driver sends its current base value. */
+void dk_fw_input_led_pulse(uint32_t logical, uint32_t ticks, uint32_t color) __asm__("cf.input.fn.led_pulse");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+void dk_fw_input_scaler_ctor(void *scaler) __asm__("cf.input.fn.scaler_ctor");
+/* Address operand of the stock base color array, one byte per zero-based LED channel. Read only. */
+extern const uint8_t dk_fw_input_led_base_lit __asm__("cf.input.site.led_base_lit");
+/* Address operand of the pulse color array, one byte per zero-based LED channel. Read only. */
+extern const uint8_t dk_fw_input_led_pulse_color_lit __asm__("cf.input.site.led_pulse_color_lit");
+/* Address operand of the LED expiry counters, one u32 per zero-based channel. Read only. */
+extern const uint8_t dk_fw_input_led_pulse_ticks_lit __asm__("cf.input.site.led_pulse_ticks_lit");
 
 #endif

@@ -67,6 +67,7 @@ place = "cf.expansion"
 [[object]]
 path = "build/key-walk.dko.json"
 sources = ["src/cf/key-walk.s"]
+optional = ["tool_view_route"]
 place = "cf.expansion"
 
 [object.externs]

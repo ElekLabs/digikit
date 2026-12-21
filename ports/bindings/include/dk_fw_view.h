@@ -62,8 +62,14 @@ uint8_t * dk_fw_view_brain_instance(void) __asm__("cf.view.fn.brain.instance");
 void dk_fw_view_brain_push(uint8_t *menu, const shared_ptr *sp) __asm__("cf.view.fn.brain.push");
 /* The view manager of a Brain (Brain + 0x40). */
 uint8_t * dk_fw_view_brain_view_manager(uint8_t *brain) __asm__("cf.view.fn.brain.view_manager");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+void dk_fw_view_ctor(void *view, const char *name) __asm__("cf.view.fn.ctor");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+void dk_fw_view_dtor(void *view) __asm__("cf.view.fn.dtor");
 /* `View::invalidate(View *)`, DT2 0x4011b126, DN2 0x4011ca9a (34 bytes): when +0x17 is clear sets +0x14 and tail-jumps through the manager (+0x2c) to set the redraw flag VC+0x20. The render draws only when that flag is set, from the topmost opaque view up. */
 void dk_fw_view_invalidate(uint8_t *view) __asm__("cf.view.fn.invalidate");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+int32_t dk_fw_view_push_noop(void *view, const void *event) __asm__("cf.view.fn.push_noop");
 /* Converting copy `shared_ptr<View>(const shared_ptr<Derived> &)` for a class with its View sub-object at +0x38 (the Menu views): out.ptr = src.ptr + 0x38 (0 stays 0), out.ctl = src.ctl, and the use count of the control block is incremented. It does not make a new control block; a raw pointer cannot be wrapped with it. The caller releases `out` afterwards. */
 void dk_fw_view_shared_ptr_as_view(shared_ptr *out, const shared_ptr *src) __asm__("cf.view.fn.shared_ptr_as_view");
 /* `ViewController::push(mgr, shared_ptr<View> *, exclusive)`. */
@@ -72,6 +78,18 @@ uint32_t dk_fw_view_view_controller_push(uint8_t *mgr, const shared_ptr *sp, uin
 void dk_fw_view_view_ctor(uint8_t *this, const char *name) __asm__("cf.view.fn.view_ctor");
 /* `View::push(view, shared_ptr<View> *, exclusive)`: pushes a view on the view stack through the ViewController of `view` (the manager pointer at View+0x2c; returns 0 when it is null). The call copies the shared_ptr (use count +1), so the caller releases its own. The stock PRESET MANAGER code calls it with exclusive 0 on the view that handled the key. */
 uint8_t dk_fw_view_view_push(uint8_t *view, const shared_ptr *sp, uint8_t exclusive) __asm__("cf.view.fn.view_push");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_base_view_tables __asm__("cf.view.data.base_view_tables");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_choice_config_lit __asm__("cf.view.site.choice_config_lit");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_font_label_lit __asm__("cf.view.site.font_label_lit");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_font_value_lit __asm__("cf.view.site.font_value_lit");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_name_cb_vtable_lit __asm__("cf.view.site.name_cb_vtable_lit");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+extern const uint8_t dk_fw_view_tool_main_key __asm__("cf.view.site.tool_main_key");
 /* The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key). */
 extern const uint8_t dk_fw_view_ui_loop_queue_lit __asm__("cf.view.site.ui_loop.queue_lit");
 /* The Brain singleton pointer variable (u32 in RAM, 0 until the Brain is made): the operand of the `tst.l` at the start of the Brain getter (cf.view.fn.brain.instance). The address of each firmware is in its port file. The device tests read the view stack through it (the [ui] brain_ptr fact of the device files). */

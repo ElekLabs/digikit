@@ -102,6 +102,16 @@ mark = "D"
 rule = "fw/window:cf_func"
 
 [[anchor]]
+name = "cf.window.fn.tool_name_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x40117c70
+len = 2
+sha256 = "879f726747ef3fdd65f7b0f6df0d6384c0a9445c2a9b31cea51d5645e9ad4ca9"
+mark = "D"
+rule = "fw/window:cf_words"
+
+[[anchor]]
 name = "cf.window.fn.ui_states"
 cpu = "cf"
 kind = "code"

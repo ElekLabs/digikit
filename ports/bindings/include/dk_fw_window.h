@@ -130,6 +130,8 @@ void dk_fw_window_progress_set(uint8_t *this, int32_t value, int32_t max) __asm_
 void dk_fw_window_toast(uint8_t *ui_states, const char *fmt, ...) __asm__("cf.window.fn.toast");
 /* As `cf.window.fn.toast` for a ready `std::string` (pointer to the one-word COW string): keeps up to 32 characters, sets the timeout, requests a redraw; does nothing when `UIStates+0x45` is not 0. */
 void dk_fw_window_toast_str(uint8_t *ui_states, const uint32_t *text) __asm__("cf.window.fn.toast_str");
+/* DT2 OS1.17; authenticated Sketch workflow port, native ABI retained. */
+void dk_fw_window_tool_name_ctor(void *view, uint32_t *title, uint32_t *initial, uint32_t a, uint32_t limit, uint32_t b, const uint32_t *callback) __asm__("cf.window.fn.tool_name_ctor");
 /* Returns the UIStates singleton (0x2f8 bytes, created on first use), the first argument of the toast functions. Read in the stock `shared_ptr<UIStates>` accessor. */
 uint8_t * dk_fw_window_ui_states(void) __asm__("cf.window.fn.ui_states");
 

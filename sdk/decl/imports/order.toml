@@ -167,4 +167,11 @@ order = [
     "dk_sequencer_position",
     "dk_sequencer_trigs",
     "dk_sequencer_edit_trigs",
+    "dk_tool_view_v1_open",
+    "dk_tool_view_v1_show",
+    "dk_tool_view_v1_close",
+    "dk_tool_view_v1_is_open",
+    "dk_tool_view_v1_is_active",
+    "dk_tool_view_v1_invalidate",
+    "dk_tool_view_v1_name",
 ]

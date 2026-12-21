@@ -1,0 +1,33 @@
+[module]
+id = "core/tool-view"
+version = "0.1.0"
+name = "Tool view"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "dt2-machine-lab"
+status = "experimental"
+summary = "Bounded native tool view, input and filename entry; experimental SDK revision 1"
+ports = ["dt2-1.17"]
+requires = ["core/runtime", "core/input"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+[[object]]
+path = "build/tool-view.dko.json"
+sources = ["src/view.c", "src/leds.c"]
+place = "cf.expansion"
+
+[object.externs]
+tool_original_main_key = "hook.cf.view.site.tool_main_key.tail"
+tool_original_view_route = "hook.cf.input.site.key_event_walk.tail"
+
+[[op]]
+op = "hook"
+hook = "cf.view.hook.tool_main_key"
+to = "tool_main_key"
+
+[[claim]]
+resource = "cf.view.site.tool_main_key"
