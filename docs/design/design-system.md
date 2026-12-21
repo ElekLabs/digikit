@@ -1,6 +1,6 @@
 # Digikit design system
 
-Status (2026-12-19): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the design-stories viewers and ui-demo on the Syntakt (#1289, #1299), the machine and effect fixtures with the knob-count refusal (#1315), the `dk_focus` core, `CellPage` and the safe-by-default items (#1316) and the selected-cell highlight (#1324) are merged. In flight: module IDENTITY, scan and CardListing (#1286; runtime stays 0.19.0) and the modules list model (#1294); the menu plan is [digikit-menu](../plans/digikit-menu.md). The SDK doc generator `packages/sdkdocs` is merged (#1196) and published through the site, never committed. `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps.
+Status (2026-12-22): phases R, 1, 4 and 4b done; phase 3 step 1 (#1157), milestone A (#1202), batch 1 (#1260), batch 2 (#1288), the viewers and ui-demo on the Syntakt (#1289, #1299) and the SDK docs generator (#1196, published through the site, never committed) are merged. Also merged: #1316 (`dk_focus` core and the safe-by-default design half), #1315 and #1324 (highlight option B: `DK_PARAM_ROW_H`, `DK_PARAM_LAYOUT_H`), listed in the 2026-12-19 status below; merged since it: #1337 (ui-demo waits), #1345 and #1352 (selection plan, UI surface; parked), #1349 (key-script scenarios) and #1334, #1365 (menu steps 3 and 4). `dk_ui_view_set_input` is replaced by the desc's `input`. Section 9 holds the status of each phase and the next steps; the menu plan is [digikit-menu](../plans/digikit-menu.md).
 
 ## 1. Goal
 
@@ -272,6 +272,23 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 - After batch 2: the `flags` word via the shortcuts port, the behaviours wired into C with chord lists as data, the ui-demo Behaviours row with the stock A/B.
 
 **Status (2026-12-19).** Merged since the 2026-12-16 status: batch 1 (#1260), batch 2 with the menu redesign drafts, browser pieces and row columns (#1288), the design-stories viewer split (#1289) and the viewers and ui-demo on the Syntakt (#1299), #1315 (machines refuse parameters beyond the device's knobs; demo machine and effect fixtures), #1316 (`dk_focus` Rust core, `CellPage`, the `focus.h` draft; safe-by-default items 2, 3a, 3b, 4, 5a and 5b; 3c dropped) and #1324 (the selected parameter cell's highlight is one row taller, `DK_PARAM_ROW_H` and `DK_PARAM_LAYOUT_H`, Em's option B). In flight: #1286 (module IDENTITY, scan, CardListing; runtime stays 0.19.0) and #1294 (the menu list model); the menu steps are in [digikit-menu](../plans/digikit-menu.md).
+
+**Status (2026-12-22).** Merged since the 2026-12-19 status: see the top of this file. In flight (no PR numbers yet):
+
+- The parameter page moves into the system package, combined with the C side of `dk_focus` (runtime takes the next PATCH version; a package-shared helper object; style structs carry `size` with stock defaults for missing fields).
+- List gaps for grouped lists: header rows, constructors, the cursor skips headers (Em approved the header look).
+- Browser stock comparison fixes: the host font bearing matches the firmware; the device viewer contract compares text; text is clipped only at the screen bitmap edge (Em, 2026-12-21, no canvas interface change).
+- The contract-coverage audit.
+
+**UI test approach (Em, 2026-12-21).** Host stories are the UI components' contract (pixel goldens per device) and key-script scenarios prove interaction (events in, frames out, a fake block clock). Device runs are only for what the host cannot see: the device canvas through the viewers, seams (imports, view lifetime, firmware key routing) and firmware facts.
+
+**Next steps (2026-12-22).**
+
+- Order: the combined parameter-page and `dk_focus` PR (in flight), then the `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise), then the sample chooser screen on our own view (split and four conditions in the menu plan, section 7b), then components step 2 (move the rest of the component code into the system package).
+- The `dk_focus` chord hookup after part D (#1354).
+- Menu steps 5 and 6 ([digikit-menu](../plans/digikit-menu.md)).
+- The measured jump-table flag PR (one ColdFire build setting, with before and after size and speed).
+- The Syntakt hardware check.
 
 **Next steps (2026-12-19), planned.**
 
