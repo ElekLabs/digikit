@@ -109,6 +109,13 @@ impl Player {
             page.complete(&chords[step.blocks as usize]);
             return;
         }
+        if step.kind == STEP_ANSWER {
+            let Behaviour::Shortcuts(page) = &mut self.behaviour else {
+                panic!("only a SHORTCUTS script answers the stock confirm");
+            };
+            page.answer(step.blocks != 0);
+            return;
+        }
         assert!(step.kind == STEP_EVENT, "a story step is an event, an advance or a chord");
         let e = &step.event;
         let result = match &mut self.behaviour {

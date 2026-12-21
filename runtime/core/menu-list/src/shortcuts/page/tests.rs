@@ -169,53 +169,78 @@ fn a_captured_chord_becomes_the_keys_and_the_row_shows_the_change() {
     assert!(!page.poll());
 }
 
-#[test]
-fn a_stock_combination_asks_before_it_saves() {
+/// The page with a stock combination captured on NEXT TRACK and the confirm pending.
+fn asked() -> Page {
     let mut page = sample();
     on(&mut page, "NEXT TRACK");
     tap(&mut page, Control::Yes);
     page.source_mut()
         .complete_chord(chord(keys::FUNC, keys::FLTR));
     assert!(page.poll());
-    assert_eq!(
-        page.prompt(),
-        Prompt::Confirm {
-            what: "OPEN THE FILTER MENU"
-        }
-    );
-    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
-    assert_eq!(page.prompt(), Prompt::None);
-    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+FLTR");
+    page
+}
+
+fn confirms(page: &Page) -> usize {
+    page.source()
+        .calls()
+        .iter()
+        .filter(|c| matches!(c, Call::ConfirmStock(_)))
+        .count()
 }
 
 #[test]
-fn no_on_the_confirm_drops_the_chord() {
-    let mut page = sample();
-    on(&mut page, "NEXT TRACK");
-    tap(&mut page, Control::Yes);
-    page.source_mut()
-        .complete_chord(chord(keys::FUNC, keys::FLTR));
-    page.poll();
-    // another key is swallowed by the confirm
+fn a_stock_combination_asks_once_through_the_confirm() {
+    let mut page = asked();
+    assert_eq!(
+        page.source().calls().last(),
+        Some(&Call::ConfirmStock("OPEN THE FILTER MENU"))
+    );
+    assert_eq!(confirms(&page), 1);
+    // the page shows the list as it was and swallows keys while the confirm is open
+    assert_eq!(page.prompt(), Prompt::None);
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
     assert_eq!(
         page.input(0, &key(Control::Up, EventFlags::DOWN)),
         PageAction::Consumed
     );
-    assert_eq!(
-        page.prompt(),
-        Prompt::Confirm {
-            what: "OPEN THE FILTER MENU"
-        }
-    );
-    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
-    assert_eq!(page.prompt(), Prompt::None);
+    assert!(!page.poll());
+    assert_eq!(confirms(&page), 1);
+}
+
+#[test]
+fn yes_saves_the_stock_combination() {
+    let mut page = asked();
+    assert!(page.answer(true));
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+FLTR");
+    // a repeat of the answer changes nothing
+    assert!(!page.answer(true));
+}
+
+#[test]
+fn no_drops_the_chord() {
+    let mut page = asked();
+    assert!(page.answer(false));
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
     assert!(!page
         .source()
         .calls()
         .iter()
         .any(|c| matches!(c, Call::Rebind(..))));
+    // a late YES (the busy confirm was already answered NO) saves nothing
+    assert!(!page.answer(true));
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+}
+
+#[test]
+fn a_chord_that_is_not_stock_asks_nothing() {
+    let mut page = sample();
+    on(&mut page, "NEXT TRACK");
+    tap(&mut page, Control::Yes);
+    page.source_mut()
+        .complete_chord(chord(keys::FUNC, keys::UP));
+    page.poll();
+    assert_eq!(confirms(&page), 0);
+    assert!(!page.answer(true));
 }
 
 #[test]

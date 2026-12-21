@@ -1,8 +1,8 @@
-//! The page's keys: the list's stock behaviour, YES to record, NO to cancel, FUNC + NO to reset, YES and NO on the confirm.
+//! The page's keys: the list's stock behaviour, YES to record, NO to cancel, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
 use super::{Mode, ShortcutsPage};
 use crate::shortcuts::{BindingSource, PageAction};
-use dkcontrols::{Control, ControlEvent, DialogAction, DialogStep, ListAction};
+use dkcontrols::{Control, ControlEvent, ListAction};
 
 impl<S: BindingSource> ShortcutsPage<S> {
     /// One input event at the block clock reading `now`. Route a raw event through `dkcontrols::control_event` first (the one key map).
@@ -16,23 +16,9 @@ impl<S: BindingSource> ShortcutsPage<S> {
                 PageAction::Consumed
             };
         }
-        if let Mode::Confirming {
-            action,
-            keys,
-            mut dialog,
-        } = mode
-        {
-            return match dialog.handle(event) {
-                DialogAction::Steps(_, Some(DialogStep::Confirmed(true))) => {
-                    self.save(action, keys);
-                    PageAction::Changed
-                }
-                DialogAction::Steps(_, Some(DialogStep::Confirmed(false))) => {
-                    self.mode = Mode::Browsing;
-                    PageAction::Changed
-                }
-                _ => PageAction::Consumed,
-            };
+        if let Mode::Confirming { .. } = mode {
+            // the stock confirm is open and takes the keys; the answer comes through `answer`
+            return PageAction::Consumed;
         }
         self.browse(now, event)
     }

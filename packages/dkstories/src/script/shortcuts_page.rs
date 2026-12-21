@@ -36,6 +36,11 @@ impl StoryShortcuts {
         self.page.poll();
     }
 
+    /// The user answers the stock confirm the source was asked for.
+    pub fn answer(&mut self, yes: bool) {
+        self.page.answer(yes);
+    }
+
     /// The block clock moved on: the view redraws, and reads the source.
     pub fn tick(&mut self) {
         self.page.poll();

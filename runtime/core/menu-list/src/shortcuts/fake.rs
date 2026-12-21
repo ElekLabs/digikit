@@ -19,12 +19,14 @@ struct Action {
 }
 
 /// One call the page made, in order, for a test to read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Call {
     CaptureNext,
     CancelCapture,
     Rebind(ActionId, KeyPair),
     Reset(ActionId),
+    /// The stock confirm was asked; its question names what the combination does on stock.
+    ConfirmStock(&'static str),
 }
 
 pub struct FakeSource {
@@ -210,5 +212,11 @@ impl BindingSource for FakeSource {
             .iter()
             .find(|(k, _)| k == keys)
             .map(|(_, what)| *what)
+    }
+
+    fn confirm_stock(&mut self, keys: &KeyPair) {
+        if let Some((_, what)) = self.stock.iter().find(|(k, _)| k == keys) {
+            self.calls.push(Call::ConfirmStock(what));
+        }
     }
 }

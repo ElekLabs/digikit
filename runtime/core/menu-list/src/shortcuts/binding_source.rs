@@ -47,4 +47,8 @@ pub trait BindingSource {
 
     /// What the firmware does on `keys` when they are a stock combination.
     fn stock_action(&self, keys: &KeyPair) -> Option<&str>;
+
+    /// Asks the user, through the stock confirm, whether to keep `keys`, a stock combination (the question names what it does on stock). The answer comes back through
+    /// [`ShortcutsPage::answer`](crate::shortcuts::ShortcutsPage::answer); a confirm that cannot open now (another dialog is open) is answered NO.
+    fn confirm_stock(&mut self, keys: &KeyPair);
 }

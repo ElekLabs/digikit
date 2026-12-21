@@ -22,6 +22,4 @@ pub enum Prompt<'a> {
     None,
     /// Waiting for the new keys of the action called `label`.
     Capturing { label: &'a str },
-    /// The new keys are a stock combination: YES keeps them, NO drops them. `what` is what the firmware does on them.
-    Confirm { what: &'a str },
 }

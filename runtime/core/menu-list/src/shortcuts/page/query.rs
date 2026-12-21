@@ -45,9 +45,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             Mode::Capturing(id) => Prompt::Capturing {
                 label: self.action_by_id(id).map_or("", |a| a.label),
             },
-            Mode::Confirming { keys, .. } => Prompt::Confirm {
-                what: self.source.stock_action(&keys).unwrap_or(""),
-            },
+            Mode::Confirming { .. } => Prompt::None,
         }
     }
 

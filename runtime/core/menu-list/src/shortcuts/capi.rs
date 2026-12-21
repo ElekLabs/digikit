@@ -26,9 +26,9 @@ pub struct CRow {
 /// What the prompt over the list says (`dksp_prompt` of the header).
 #[repr(C)]
 pub struct CPrompt {
-    /// 0 none, 1 capturing, 2 confirm of a stock combination.
+    /// 0 none, 1 capturing.
     pub kind: u8,
-    /// Capturing: the action's label. Confirm: what the firmware does on the keys.
+    /// Capturing: the action's label.
     pub text: [u8; 40],
 }
 
@@ -116,10 +116,6 @@ pub fn prompt<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CPrompt) {
             out.kind = 1;
             put(&mut out.text, label);
         }
-        Prompt::Confirm { what } => {
-            out.kind = 2;
-            put(&mut out.text, what);
-        }
     }
 }
 
@@ -194,6 +190,14 @@ macro_rules! export_shortcuts_c_api {
             coarse: u32,
         ) -> u32 {
             $crate::shortcuts::capi::input(&mut *p, now, kind, control, flags, delta, coarse)
+        }
+        /// The answer to the confirm of a stock combination (1 YES, 0 NO); 1 when the page changed.
+        #[no_mangle]
+        pub unsafe extern "C" fn dksp_page_answer(
+            p: *mut $crate::shortcuts::ShortcutsPage<$source>,
+            yes: u32,
+        ) -> u32 {
+            u32::from((*p).answer(yes != 0))
         }
         /// Takes the chord the source captured, if any; 1 when the page changed.
         #[no_mangle]

@@ -1,5 +1,5 @@
 /* dksp_page.h: the model behind the SHORTCUTS page, as the one place that links it defines it (the stories now, the system package later). The model is Rust (`dkrt-menu-list`, `ShortcutsPage` of
-   `shortcuts/`): it owns the cursor and what the page is doing (browsing, capturing keys, confirming a stock combination), groups the actions by module and decides the marks, and draws nothing.
+   `shortcuts/`): it owns the cursor and what the page is doing (browsing, capturing keys, waiting for the answer to the confirm of a stock combination), groups the actions by module and decides the marks, and draws nothing.
    Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are package-internal; no module links them. Hand-written. */
 #ifndef DKSP_PAGE_H
 #define DKSP_PAGE_H
@@ -24,10 +24,10 @@ enum { DKSP_MARK_CLASH = 1, DKSP_MARK_STOCK = 2, DKSP_MARK_CHANGED = 4, DKSP_MAR
 /* What the page asks besides the list (`CPrompt`). */
 typedef struct dksp_prompt {
     uint8_t kind;  /* DKSP_PROMPT_* */
-    char text[40]; /* capturing: the action's label; confirm: what the firmware does on the keys */
+    char text[40]; /* capturing: the action's label */
 } dksp_prompt;
 
-enum { DKSP_PROMPT_NONE = 0, DKSP_PROMPT_CAPTURING = 1, DKSP_PROMPT_CONFIRM = 2 };
+enum { DKSP_PROMPT_NONE = 0, DKSP_PROMPT_CAPTURING = 1 };
 
 /* The rows shown (a header for each module, then its actions) and the row the cursor is on. */
 uint32_t dksp_page_count(const dksp_page *p);
@@ -46,6 +46,9 @@ enum {
 };
 uint32_t dksp_page_input(dksp_page *p, uint32_t now, uint32_t kind, uint32_t control,
                          uint32_t flags, int32_t delta, uint32_t coarse);
+
+/* The answer to the stock confirm the source was asked for (1 YES keeps the keys, 0 NO or a busy confirm drops them); 1 when the page changed. */
+uint32_t dksp_page_answer(dksp_page *p, uint32_t yes);
 
 /* Takes the chord the source captured, if it has one (the view calls it on each redraw); 1 when the page changed. */
 uint32_t dksp_page_poll(dksp_page *p);

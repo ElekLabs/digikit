@@ -6,7 +6,6 @@
 /* what the hint strip says in each state of the page */
 #define HINT_LIST "YES RECORD  FUNC+NO RESET"
 #define HINT_CAPTURING "PRESS THE NEW KEYS  NO CANCELS"
-#define HINT_CONFIRM "YES KEEPS  NO DROPS"
 
 static const char *text_or_null(const char *t)
 {
@@ -51,16 +50,6 @@ static const char *clash_hint(char *out, size_t size, const char *winner)
     return out;
 }
 
-static void draw_question(const dk_canvas *c, const dksp_prompt *prompt)
-{
-    const char *line1 = "STOCK COMBINATION";
-    const char *line2 = prompt->text;
-    int32_t h = (int32_t)c->height;
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, h - 1, 0);
-    c->text(c, ((int32_t)c->width - c->text_width(c, line1)) / 2, h / 2 - 7, line1);
-    c->text(c, ((int32_t)c->width - c->text_width(c, line2)) / 2, h / 2, line2);
-}
-
 void shortcuts_screen_init(shortcuts_screen *s)
 {
     s->scroll = dk_scroll_text_make();
@@ -81,16 +70,11 @@ void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *pa
     dksp_page_prompt(page, &prompt);
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_title_bar_draw(&title.canvas, "SHORTCUTS", 0);
-    if (prompt.kind == DKSP_PROMPT_CONFIRM) {
-        draw_question(&body.canvas, &prompt);
-        hint_text = HINT_CONFIRM;
-    } else {
-        dk_browser_list_advance(&body.canvas, &view, &s->scroll, &style);
-        dk_browser_list_draw(&body.canvas, &view, &style);
-        if (prompt.kind == DKSP_PROMPT_CAPTURING)
-            hint_text = HINT_CAPTURING;
-        else if (at && (at->marks & DKSP_MARK_CLASH))
-            hint_text = clash_hint(clash, sizeof clash, at->winner);
-    }
+    dk_browser_list_advance(&body.canvas, &view, &s->scroll, &style);
+    dk_browser_list_draw(&body.canvas, &view, &style);
+    if (prompt.kind == DKSP_PROMPT_CAPTURING)
+        hint_text = HINT_CAPTURING;
+    else if (at && (at->marks & DKSP_MARK_CLASH))
+        hint_text = clash_hint(clash, sizeof clash, at->winner);
     dk_hint_strip_draw(&hint.canvas, hint_text, 0);
 }

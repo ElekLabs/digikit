@@ -1,12 +1,12 @@
-//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the cursor on the list and what the page is doing (browsing, capturing keys, asking to confirm a stock combination). The actions, their
-//! keys and marks, the capture and the changes belong to the [`BindingSource`] passed in; the page keeps none of them, so it reads the source again whenever it draws.
+//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the cursor on the list and what the page is doing (browsing, capturing keys, waiting for the answer to a confirm of a stock combination). The actions, their
+//! keys and marks, the capture, the confirm and the changes belong to the [`BindingSource`] passed in; the page keeps none of them, so it reads the source again whenever it draws.
 
 mod input;
 mod query;
 
 use super::{ActionId, BindingSource, PageAction};
 use crate::browser::{ROWS_ON_SCREEN, SENSITIVITY};
-use dkcontrols::{DialogResult, ListCursor, TurnCurve};
+use dkcontrols::{ListCursor, TurnCurve};
 use dkrt_sdk::key_pair::KeyPair;
 
 #[cfg(test)]
@@ -18,11 +18,10 @@ enum Mode {
     Browsing,
     /// Waiting for the source to report the new keys of this action.
     Capturing(ActionId),
-    /// The captured keys are a stock combination: the confirm window's keys decide.
+    /// The captured keys are a stock combination and the source was asked to confirm: [`answer`](ShortcutsPage::answer) decides.
     Confirming {
         action: ActionId,
         keys: KeyPair,
-        dialog: DialogResult,
     },
 }
 
@@ -72,7 +71,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         self.anchor = self.selected_action();
     }
 
-    /// The captured chord, when the source has one: a stock combination asks for a confirm, any other becomes the action's keys. Returns whether the page changed.
+    /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys. Returns whether the page changed.
     pub fn poll(&mut self) -> bool {
         let Mode::Capturing(action) = self.mode else {
             return false;
@@ -81,13 +80,24 @@ impl<S: BindingSource> ShortcutsPage<S> {
             return false;
         };
         if self.source.stock_action(&keys).is_some() {
-            self.mode = Mode::Confirming {
-                action,
-                keys,
-                dialog: DialogResult::confirm(false),
-            };
+            self.mode = Mode::Confirming { action, keys };
+            self.source.confirm_stock(&keys);
         } else {
             self.save(action, keys);
+        }
+        true
+    }
+
+    /// The answer to the source's confirm: YES saves the captured keys, NO (or a busy confirm, which the source answers NO) drops them. Returns whether the page changed; an answer with no confirm
+    /// pending changes nothing, so a repeat is harmless.
+    pub fn answer(&mut self, yes: bool) -> bool {
+        let Mode::Confirming { action, keys } = self.mode else {
+            return false;
+        };
+        if yes {
+            self.save(action, keys);
+        } else {
+            self.mode = Mode::Browsing;
         }
         true
     }

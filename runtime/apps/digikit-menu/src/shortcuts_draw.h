@@ -1,6 +1,6 @@
 /* shortcuts_draw.h: the SHORTCUTS page drawn from its model (dksp_page.h). One function draws the whole screen: the title, the list of actions grouped by module on the SDK's browser list (a header row
-   for each module, then its actions: keys, label and the first mark on a short row; keys, marks and label in the cursor's block), and the hint strip that says what the keys do now. While
-   the page asks about a stock combination the list gives way to the question. The view and the stories call it; it holds no state beyond the scroll of the block's label, which the caller owns.
+   for each module, then its actions: keys, label and the first mark on a short row; keys, marks and label in the cursor's block), and the hint strip that says what the keys do now. The stock confirm of a
+   stock combination is not drawn here (the firmware's dialog). The view and the stories call it; it holds no state beyond the scroll of the block's label, which the caller owns.
    Hand-written. */
 #ifndef SHORTCUTS_DRAW_H
 #define SHORTCUTS_DRAW_H
