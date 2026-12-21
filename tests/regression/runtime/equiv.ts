@@ -23,14 +23,8 @@ import { peak } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { pickSine, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
-import {
-  decodeTables,
-  diffTables,
-  dynType,
-  FREE_TYPE,
-  selectType,
-  voiceRows,
-} from '@digi/regression/runtime/project-kit.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
+import { decodeTables, diffTables, FREE_TYPE, selectType, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 
 /**
  * A run-time module set against a boot of no module (port of tools/patchkit/pk_digikit_scen.py `run_equiv`).

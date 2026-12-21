@@ -7,7 +7,6 @@
 export * from './settings-record.ts';
 export * from './settings-mailbox.ts';
 export * from './panel-ops.ts';
-export * from './machine-type.ts';
 export * from './panel-project.ts';
 export * from './project-log.ts';
 export * from './project-store.ts';

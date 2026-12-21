@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { withSession } from '../device/session-handle.ts';
 import { liveProtocol } from './protocol.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
-import { optInPatchkit } from './patchkit.ts';
+import { optInPatchkit } from './patchkit-opt-in.ts';
 import { expectPollEmulated } from './waits.ts';
 
 const root = repoRoot();
