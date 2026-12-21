@@ -63,7 +63,7 @@ impl Env for DkHost {
             let t = sys::dk_files_list(
                 read_volatile(addr_of!(self.files)),
                 STORE,
-                b"projects\0".as_ptr(),
+                c"projects".as_ptr().cast(),
                 None,
                 core::ptr::null_mut(),
             );

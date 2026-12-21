@@ -47,7 +47,7 @@ impl Env for TestHost {
     }
     fn irq_restore(&self, _: u32) {}
     fn slot_record(&self, slot: u32) -> Option<SlotRecord> {
-        (slot == 3).then(|| SlotRecord {
+        (slot == 3).then_some(SlotRecord {
             name: *b"CONTRACT\0\0\0\0\0\0\0\0",
             stamp: 7,
         })

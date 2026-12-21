@@ -107,6 +107,12 @@ const _: () = assert!(core::mem::offset_of!(ProjectSummary, module_total) == 30)
 const _: () = assert!(core::mem::offset_of!(ProjectSummary, modules) == 32);
 const _: () = assert!(core::mem::size_of::<ProjectSummary>() == 32 + 40 * SUMMARY_MODULES);
 
+impl Default for ProjectSummary {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProjectSummary {
     /// All zero: the state of a service that starts.
     pub const fn new() -> ProjectSummary {

@@ -153,5 +153,7 @@ fn can_stop_is_busy_while_a_stage_runs_or_a_job_is_posted() {
 #[test]
 fn the_layout_version_is_the_one_the_part_declares() {
     assert_eq!(<Owner as State<FakeCore>>::VERSION, CARRY_VERSION);
-    assert!(<Owner as State<FakeCore>>::ACCEPTS_FROM <= CARRY_VERSION);
+    const {
+        assert!(<Owner as State<FakeCore>>::ACCEPTS_FROM <= CARRY_VERSION);
+    }
 }

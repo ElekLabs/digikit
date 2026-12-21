@@ -15,7 +15,9 @@ type Owner = ProjectService<TestHost>;
 /// of the hooks, so each runs on its own.
 #[test]
 fn a_zeroed_service_acts_as_a_new_one() {
-    fn run(p: &mut Owner) -> Vec<(i32, u32, Result<(u32, [u8; 16]), i32>)> {
+    /// One pass of the owner: its slot, its status and the current project.
+    type Step = (i32, u32, Result<(u32, [u8; 16]), i32>);
+    fn run(p: &mut Owner) -> Vec<Step> {
         hook_slot(3);
         (0..6)
             .map(|_| {
