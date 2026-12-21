@@ -1,6 +1,6 @@
 # Sample loading (design plan, revised 2026-12-21 after architect review)
 
-Status: design for Em's review, no code. It replaces the plan of 2026-12-15, whose "all devices stall the UI" and "14 s measured" claims the research corrected (section 1). Decisions of 2026-12-21 are marked **Em**. Four points only Em can answer are in section 16; everything else open is an engineering note (section 17) or a probe (section 0a).
+Status: design agreed by Em on 2026-12-21, no code yet; phase 0 (probes) comes first. It replaces the plan of 2026-12-15, whose "all devices stall the UI" and "14 s measured" claims the research corrected (section 1). Decisions of 2026-12-21 are marked **Em**. Em's four decisions are in section 16; everything else open is an engineering note (section 17) or a probe (section 0a).
 
 Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Code facts come from `origin/feat/st-second-page` (`services/samples`, `runtime/platform/sample-pool`, `runtime/core/sdk/src/sample_tracks.rs`, `sdk/src/sample/picker.c`, `runtime/platform/peer-audio/src/peer/pool_body.h`) and the research note of the same day; stock facts come from findings 80, 106, 109, 142, 196, 198. No new image byte was needed, so none is marked [V].
 
