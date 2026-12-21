@@ -42,6 +42,19 @@ One meaning per word. A second use gets a new word.
 | settings | the key/value record of device scope. It replaces "digikit's store" for that record. |
 | selection | the ordered module paths loaded at boot. A project's list is "project modules". |
 | project | an Elektron project (a card slot). The `.dkp` is the "project file". An Nx project is always "Nx project". |
+| sound unit | a module's machine, filter or effect. |
+| parameter | one value a user can change. A module declares its own; the device has its own too. |
+| parameter store | the service that owns a set of parameter values: `machines`, `fx`. |
+| action | something a module offers that fires, such as "open page". It holds no value. |
+| binding | a link from an input (a key, a MIDI message) to an action or a parameter. A shortcut is a key binding. |
+| modulator | something that adds an offset to a parameter without changing the user's value. Ours is an "extra LFO"; "LFO" alone is the device's. |
+| snapshot | a saved set of parameter values to recall or morph to. Never "scene", which Elektron uses for a feature of its own. |
+| generator | a module that makes or filters trigs, as mantra does. |
+| claim | a module's or a service's hold on units of a limited resource (a pool). |
+| stable ID, firmware number | the ID is what a thing is and never changes. The number is what the firmware uses for it now, and may differ between cards. |
+| digikit project data | what we save alongside an Elektron project. "Project" alone is the Elektron project. |
+
+Words to avoid: "control" for a parameter (it is a physical knob or key in `dkcontrols`), "processor" for anything but the Syntakt's second CPU, and "trigger" for an action (it collides with trigs).
 
 ## Card layout
 
