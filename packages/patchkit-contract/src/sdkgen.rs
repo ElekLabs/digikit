@@ -65,6 +65,10 @@ pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
 pub const C_LIMITS_OUT: &str = "sdk/include/dk/shared/limits.h";
+/// The generated C lookups of the module type and category words, relative to the repository root.
+pub const C_MODULE_WORDS_OUT: &str = "sdk/include/dk/shared/module_words.h";
+/// The module types and categories with their words, for the TypeScript clients.
+pub const TS_MODULE_WORDS_OUT: &str = "packages/dk-session/src/gen_module_words.ts";
 /// The generated C header of the status codes (`DK_E_*`), relative to the repository root.
 pub const C_STATUS_OUT: &str = "sdk/include/dk/core/status.h";
 /// The generated C header of the record kinds, relative to the repository root.
@@ -527,7 +531,33 @@ struct FormatLimits {
 pub struct IdentityName {
     pub name: String,
     pub value: u8,
+    /// What a person reads: the filter bar and the tall block of the menu.
+    pub word: String,
+    /// The short form of a compact row: 1 to `IDENTITY_TAG_MAX` printable characters.
+    pub tag: String,
     pub doc: String,
+}
+/// The longest `tag`: a compact row's last column.
+const IDENTITY_TAG_MAX: usize = 4;
+
+/// Checks the words of both `IDENTITY` enums (printable, tags short, no value or name twice).
+fn check_identity(sdk: &Sdk) -> Result<()> {
+    let f = &sdk.limits.format;
+    for (what, list) in [("module_type", &f.module_type), ("module_category", &f.module_category)] {
+        for (i, v) in list.iter().enumerate() {
+            let printable = |t: &str| !t.is_empty() && t.bytes().all(|c| (0x20..=0x7e).contains(&c));
+            if !printable(&v.word) || !printable(&v.tag) || v.tag.len() > IDENTITY_TAG_MAX {
+                return Err(err!(
+                    "{SOURCE}: {what} {}: word and tag are printable text and the tag has at most {IDENTITY_TAG_MAX} characters",
+                    v.name
+                ));
+            }
+            if list[..i].iter().any(|o| o.name == v.name || o.value == v.value) {
+                return Err(err!("{SOURCE}: {what} {} repeats a name or a value", v.name));
+            }
+        }
+    }
+    Ok(())
 }
 /// The constant name of an `IDENTITY` value: its manifest name in capitals, `-` as `_` (`lfo-shape` is `LFO_SHAPE`).
 fn identity_const(n: &str) -> String {
@@ -558,7 +588,33 @@ fn identity_mods(sdk: &Sdk) -> String {
         for v in list {
             let _ = writeln!(s, "        (\"{}\", {}),", v.name, identity_const(&v.name));
         }
-        s.push_str("    ];\n}\n");
+        s.push_str("    ];\n");
+        let _ = writeln!(
+            s,
+            "    /// Every value with its words, in the declared (display and sort) order: (manifest string, value, word, tag).\n    pub const ROWS: [(&str, u8, &str, &str); {}] = [",
+            list.len()
+        );
+        for v in list {
+            let _ = writeln!(
+                s,
+                "        (\"{}\", {}, \"{}\", \"{}\"),",
+                v.name,
+                identity_const(&v.name),
+                v.word,
+                v.tag
+            );
+        }
+        s.push_str("    ];\n");
+        s.push_str(
+            "    /// The row of `value` in [`ROWS`], or none for a value that is not declared.\n    pub fn row(value: u8) -> Option<&'static (&'static str, u8, &'static str, &'static str)> {\n        ROWS.iter().find(|r| r.1 == value)\n    }\n",
+        );
+        s.push_str(
+            "    /// The word of `value`.\n    pub fn word(value: u8) -> Option<&'static str> {\n        row(value).map(|r| r.2)\n    }\n",
+        );
+        s.push_str(
+            "    /// The short tag of `value`.\n    pub fn tag(value: u8) -> Option<&'static str> {\n        row(value).map(|r| r.3)\n    }\n",
+        );
+        s.push_str("}\n");
     }
     s
 }
@@ -1839,6 +1895,60 @@ fn limits_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/shared/module_words.h`: the words of the module types and categories as lookups. A value that is not declared gives `"?"`.
+fn module_words_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/* {HEADER} */\n#ifndef DK_MODULE_WORDS_H\n#define DK_MODULE_WORDS_H\n\n#include <stdint.h>\n\n#include \"dk/shared/limits.h\"\n"
+    );
+    let f = &sdk.limits.format;
+    for (m, list) in [("type", &f.module_type), ("category", &f.module_category)] {
+        let c = m.to_uppercase();
+        for (what, field) in [("word", 0), ("tag", 1)] {
+            let _ = writeln!(
+                s,
+                "\n/* The {what} of a module {m} value. */\nstatic inline const char *dk_module_{m}_{what}(uint8_t value)\n{{\n    switch (value) {{"
+            );
+            for v in list {
+                let text = if field == 0 { &v.word } else { &v.tag };
+                let _ = writeln!(
+                    s,
+                    "    case DK_MODULE_{c}_{}:\n        return \"{text}\";",
+                    identity_const(&v.name)
+                );
+            }
+            s.push_str("    default:\n        return \"?\";\n    }\n}\n");
+        }
+    }
+    s.push_str("\n#endif /* DK_MODULE_WORDS_H */\n");
+    s
+}
+
+/// `packages/dk-session/src/gen_module_words.ts`: the module types and categories with their words, as Prettier prints them.
+fn ts_module_words(sdk: &Sdk) -> String {
+    let mut s = format!("// {HEADER}\n\n");
+    let f = &sdk.limits.format;
+    for (m, list) in [("MODULE_TYPES", &f.module_type), ("MODULE_CATEGORIES", &f.module_category)] {
+        let _ = writeln!(
+            s,
+            "/** The declared values, in display and sort order. */\nexport const {m} = ["
+        );
+        for v in list {
+            let _ = writeln!(
+                s,
+                "  {{ name: {}, value: {}, word: {}, tag: {} }},",
+                ts_str(&v.name),
+                v.value,
+                ts_str(&v.word),
+                ts_str(&v.tag)
+            );
+        }
+        s.push_str("] as const;\n\n");
+    }
+    s.truncate(s.trim_end().len());
+    s.push('\n');
+    s
+}
+
 /// The C name of a status: `DK_E_` plus the name without its `E_`. The protocol status that repeats a load status name
 /// (`E_READ`) gets the suffix `_PROTO`.
 fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
@@ -3052,6 +3162,7 @@ pub fn render(
 ) -> Result<Vec<(String, String)>> {
     let text = &with_generated_service_rows(text, services)?;
     let sdk = with_services(parse(text)?, services)?;
+    check_identity(&sdk)?;
     let mut out = vec![
         (PY_OUT.to_string(), python(&sdk)?),
         (INC_OUT.to_string(), machine_inc(&sdk)),
@@ -3059,6 +3170,8 @@ pub fn render(
         (C_MACHINE_OUT.to_string(), machine_consts_h(&sdk)),
         (C_FX_OUT.to_string(), fx_consts_h(&sdk)),
         (C_LIMITS_OUT.to_string(), limits_h(&sdk)),
+        (C_MODULE_WORDS_OUT.to_string(), module_words_h(&sdk)),
+        (TS_MODULE_WORDS_OUT.to_string(), ts_module_words(&sdk)),
         (C_STATUS_OUT.to_string(), status_h(&sdk)),
         (C_SAMPLE_OUT.to_string(), sample_h(&sdk)?),
         (SAMPLE_INC_OUT.to_string(), sample_inc(&sdk)?),

@@ -20,6 +20,7 @@ dkrt-link = { path = "../../link" }
 dkrt-lifecycle = { path = "../../lifecycle" }
 dkrt-tables = { path = "../../tables" }
 dkcontrols = { path = "../../../../packages/dkcontrols" }
+dkrt-menu-list = { path = "../../menu-list" }
 dkheader = { path = "../../../../packages/dkheader" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 

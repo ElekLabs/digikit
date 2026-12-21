@@ -26,8 +26,8 @@ impl SortKey {
             SortKey::Name => by_name(a, b),
             SortKey::Kind => a
                 .category
-                .index()
-                .cmp(&b.category.index())
+                .rank()
+                .cmp(&b.category.rank())
                 .then_with(|| by_name(a, b)),
             SortKey::Loaded => b.loaded.cmp(&a.loaded).then_with(|| by_name(a, b)),
         }
