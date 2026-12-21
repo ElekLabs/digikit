@@ -418,7 +418,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
   // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
   // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
-  // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
+  // (emu-slot.mjs) admit one only when its cores fit the core budget, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
   // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
   // is built first, in one Nx run; the device run keeps it in its graph (restored from cache, so its keys match a plain run).
