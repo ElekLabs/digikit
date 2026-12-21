@@ -158,7 +158,6 @@ for (const device of DEVICES) {
         // the init hook is not observable in this test (boot init runs before fx.dks binds; Load Kit does not call the initialiser, finding 61); the service seeds a live kit on activation and tick
         expect(await mark()).toBe(MARK);
         expect(isDefault(await values(), defaultsOne)).toBe(true);
-        expect(isDefault(await values(), defaultsOne)).toBe(true);
         if (!full) {
           // the quick setup (no restart) emits the same zero-ID record as a boot without an effect.
           await kit.poke(32, stockK1);
