@@ -3,6 +3,7 @@
 // switch in the RIGHT panel). Two `dk:dev` calls write one frame per `shot` step and report the view stack and a frame hash after every step; this script compares the pairs:
 //   LOOK       pixel difference of each pair, and the geometry of each frame: the rows (the bands of ink between the title rule and the foot), the first ink column of each row, the full-height edges (panels, bar);
 //   BEHAVIOUR  the view stack after each step (a view more or less than the other side), and the frames of the stock dialog and its APPLY count, which both sides show with the same wrapper: they must be equal.
+// Each side boots clean (--boot): a kept daemon would start the script from wherever the last one left the screen.
 // Usage: node tools/devtools/menu-ab.mjs [--device dt2] [--out DIR] [--report FILE]. Nothing is retired by it; it only reads and writes.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,12 +22,12 @@ const { values } = parseArgs({
 const root = path.resolve(import.meta.dirname, '../..');
 const out = path.resolve(root, values.out);
 
-// the card: the debug module (it carries the BROWSER switch) and code-only modules of every kind the list shows, none loaded
-const CARD = 'digikit/debug,synth:b-short:64,synth:a-module-with-a-long-name:64,synth:c-third:64';
-// SETTINGS, the last row (DIGIKIT), its fourth row (MODULES)
-const OPEN = 'tap:NO,tap:SETTINGS,wait:400,menu:last,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600';
+// the card: the debug module (it carries the BROWSER switch) and code-only modules of every kind the list shows, the debug module checked
+const CARD = 'digikit/debug*,synth:b-short:64,synth:a-module-with-a-long-name:64,synth:c-third:64';
+// SETTINGS, DIGIKIT (the ninth row: a loaded module's own row comes after it), its fourth row (MODULES)
+const OPEN = 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,tap:UP*3,wait:300';
 // the same keys on both sides; `list` is where the sides meet: A is the stock list, B the view the debug switch opens (RIGHT on the first row, the last row of its panel: LOAD, INFO, BROWSER)
-const OPEN_B = 'tap:RIGHT,wait:300,tap:DOWN*2,tap:YES,wait:600';
+const OPEN_B = 'tap:RIGHT,wait:300,tap:DOWN,wait:300,tap:DOWN,wait:300,tap:YES,wait:600';
 const BODY = [
   'shot:list',
   'tap:DOWN',
@@ -37,8 +38,10 @@ const BODY = [
   'tap:YES',
   'shot:ticked',
   'tap:RIGHT',
+  'wait:300',
   'shot:right-panel',
   'tap:LEFT',
+  'wait:300',
   'tap:DOWN',
   'tap:YES',
   'shot:two-ticked',
@@ -66,6 +69,7 @@ async function side(name, keys) {
       '--out',
       dir,
       '--json',
+      '--boot',
     ],
     { cwd: root, maxBuffer: 1 << 26 },
   );
@@ -136,18 +140,15 @@ lines.push(
   '',
   '## Behaviour',
   '',
-  'The view stack after each step (the number of views above the main screen), and whether the frame after the step is the same on both sides. The stock dialog is the same wrapper: its frame must be equal.',
+  'The views on the firmware stack at each shot (the number above the main screen). B has one view more while the browser is open, since the stock list stays under it; the stock APPLY dialog is the same wrapper on both sides.',
   '',
-  '| side A step | stack A | side B step | stack B |',
-  '| --- | --- | --- | --- |',
+  '| shot | stack A | stack B |',
+  '| --- | --- | --- |',
 );
-const depth = (s) => s.stack.length;
-const sa = a.steps,
-  sb = b.steps.slice(b.steps.findIndex((s) => s.step === 'tap:RIGHT') + 0);
-for (let i = 0; i < Math.max(sa.length, sb.length); i++)
-  lines.push(
-    `| ${sa[i]?.step ?? ''} | ${sa[i] ? depth(sa[i]) : ''} | ${sb[i]?.step ?? ''} | ${sb[i] ? depth(sb[i]) : ''} |`,
-  );
+const atShot = (steps) =>
+  Object.fromEntries(steps.filter((x) => x.shot).map((x) => [path.basename(x.shot, '.png'), x.stack.length]));
+const [da, db] = [atShot(a.steps), atShot(b.steps)];
+for (const name of Object.keys(da)) lines.push(`| ${name} | ${da[name]} | ${db[name]} |`);
 const dialog = {
   equal: fa['apply-dialog'] && fb['apply-dialog'] && Buffer.compare(fa['apply-dialog'], fb['apply-dialog']) === 0,
 };
