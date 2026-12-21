@@ -987,3 +987,164 @@ fn an_effect_unload_takes_its_glyphs_out_of_the_table() {
     l.unload(0);
     assert_eq!(glyph_code(), None, "the unload cleared the knob's code");
 }
+
+/// `image_with_kit` for a device whose kit object holds the 16 Sound objects: track `t` of the kit starts at `SOUND_OFF + t * SOUND_STRIDE`, its array at 0x14 into the object,
+/// and send cell `c` is the halfword `SEND_INDEX[c]` of that array.
+const SOUND_OFF: u32 = 0x400;
+const SOUND_STRIDE: u32 = 0x100;
+const SEND_INDEX: [u32; 2] = [5, 6];
+
+fn image_with_sounds(core: &mut FakeCore) {
+    image(core);
+    let facts = DeviceFacts {
+        sound_off: SOUND_OFF,
+        sound_stride: SOUND_STRIDE,
+        send_index: SEND_INDEX,
+        ..facts(KIT_CELL)
+    };
+    unsafe { assert_eq!(fxpage::bind_facts(core, &facts, [0, 0]), dkrt_sdk::OK) };
+}
+
+/// The halfword of the send knob of cell `cell` in track `track` of `kit`.
+fn send_at(kit: u32, cell: usize, track: u32) -> u32 {
+    kit + SOUND_OFF + SOUND_STRIDE * track + 0x14 + 2 * SEND_INDEX[cell]
+}
+
+/// The service's tables, zero as at the start, when a test of the kit begins and ends: the kit last seen is state of the tables, and a test that follows must not meet it.
+struct FreshTables;
+
+impl FreshTables {
+    fn new() -> FreshTables {
+        Self::zero();
+        FreshTables
+    }
+    fn zero() {
+        // SAFETY: the test holds the lock of the suite
+        unsafe {
+            *core::ptr::addr_of_mut!(fxpage::DKRT_FXP) = core::mem::zeroed();
+            *core::ptr::addr_of_mut!(fxsend::DKRT_FXS) = core::mem::zeroed();
+            core::ptr::write_volatile(core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NLOAD), 0);
+            core::ptr::write_volatile(core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NINIT), 0);
+        }
+        rows::reset();
+    }
+}
+
+impl Drop for FreshTables {
+    fn drop(&mut self) {
+        Self::zero();
+    }
+}
+
+/// One pass of the UI loop.
+fn pass(l: &Lifecycle<'_, Provided<FxRecipe>>) {
+    l.driver.with_instance(|fx| {
+        <Fx as dkrt_abi::provider::Ticker<FakeCore>>::tick(
+            fx,
+            &l.core,
+            dkrt_abi::service::tick_phase::LATE,
+        )
+    });
+}
+
+/// The amount a track's send knob shows, and the settings entry that keeps the amounts of the effect (16 bytes, one for each track).
+fn stored_amounts(core: &FakeCore) -> Option<Vec<u8>> {
+    core.settings
+        .borrow()
+        .iter()
+        .find(|(k, _)| k.starts_with(b"fx/send/"))
+        .map(|(_, v)| v.clone())
+}
+
+/// A turn of the send knob of a track is an amount for that track: it is kept in the settings, one byte for each track.
+#[test]
+fn a_send_amount_turned_on_a_track_is_kept_in_the_settings() {
+    let _g = locked();
+    let _fresh = FreshTables::new();
+    let mut f = fixture(DT2.id);
+    f.image = image_with_sounds;
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr(KIT_CELL, KIT_A) };
+    // the first pass sees the kit and writes the stored amounts (none) into it
+    pass(&l);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
+    pass(&l);
+    let mut want = vec![0u8; 16];
+    want[3] = 40;
+    assert_eq!(stored_amounts(&l.core), Some(want));
+    l.unload(0);
+}
+
+/// After a reload the stored amounts are read back and the first pass writes them into the sound objects, which the firmware zeroed.
+#[test]
+fn the_send_amounts_of_a_track_come_back_into_the_kit_after_a_reload() {
+    let _g = locked();
+    let _fresh = FreshTables::new();
+    let mut f = fixture(DT2.id);
+    f.image = image_with_sounds;
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr(KIT_CELL, KIT_A) };
+    pass(&l);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
+    pass(&l);
+    l.unload(0);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 0) };
+    pass(&l);
+    assert_eq!(unsafe { l.core.rd16(send_at(KIT_A, 0, 3)) }, 40 << 8);
+    l.unload(0);
+}
+
+/// A pattern's kit is another object: the stored amounts are written into it before anything is read from it, so its zeroes are not taken as turns.
+#[test]
+fn the_send_amounts_are_written_into_a_kit_object_the_firmware_switches_to() {
+    let _g = locked();
+    let _fresh = FreshTables::new();
+    let mut f = fixture(DT2.id);
+    f.image = image_with_sounds;
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
+    unsafe { l.core.wr(KIT_CELL, KIT_A) };
+    pass(&l);
+    unsafe { l.core.wr16(send_at(KIT_A, 0, 3), 40 << 8) };
+    pass(&l);
+    unsafe { l.core.wr(KIT_CELL, KIT_B) };
+    pass(&l);
+    assert_eq!(unsafe { l.core.rd16(send_at(KIT_B, 0, 3)) }, 40 << 8);
+    let mut want = vec![0u8; 16];
+    want[3] = 40;
+    assert_eq!(stored_amounts(&l.core), Some(want), "the switch is no turn");
+    l.unload(0);
+}
+
+/// A table that refuses a knob's row after the first knob of the effect was written refuses the load, and the first knob's row is not left leased: the rows, pages, cells and
+/// owners are as before, and the same module loads once the row is free.
+#[test]
+fn a_refused_knob_row_refuses_the_load_and_leaves_no_knob_row_leased() {
+    let _g = locked();
+    let f = fixture(DT2.id);
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    // the knob rows of the image start at code 40: knob 0 is code 40, MIX (word 7) is code 47; the MIX row is leased to a consumer that is not the module
+    let table = (0..8u32)
+        .find(|h| {
+            l.core
+                .as_service(|| l.core.table_info(*h))
+                .is_ok_and(|i| i.first == 40)
+        })
+        .expect("the knob table");
+    assert_eq!(l.core.table_add_at(table, 47, 2, 47, &[0u8; 96]), 0);
+    let view = state(&l.core);
+    assert_ne!(l.load(0, &f.a), dkrt_sdk::OK);
+    assert_eq!(state(&l.core), view);
+    assert_eq!(
+        l.core.table_add_at(table, 40, 2, 40, &[0u8; 96]),
+        0,
+        "knob 0's row is free again"
+    );
+    assert_eq!(l.core.table_release(table, 40), 0);
+    assert_eq!(l.core.table_release(table, 47), 0);
+    assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+    l.unload(0);
+}

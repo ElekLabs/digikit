@@ -1,7 +1,7 @@
 //! The FX ROUTING steps over `FakeCore` and a fake `Ui`: the list text, the routes offered, what a pick writes and queues, and the toasts.
 use super::*;
 use crate::fxpage;
-use dkrt_sdk::OK;
+use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 use dkrt_test_support::FakeCore;
 use std::string::{String, ToString};
 use std::sync::MutexGuard;
@@ -250,4 +250,189 @@ fn a_send_only_effect_with_a_cell_free_offers_the_send_route_alone() {
     assert_eq!(ui.choices.len(), 2);
     assert_eq!(ui.choices[1].2, Step::Route);
     assert_eq!(ui.choices[1].1, ["SEND"]);
+}
+
+/// An effect "fx/gain-send" on row 0 that allows both routes, saved as send, listed and chosen: the route popup offers SEND first, then MASTER.
+fn chosen(a: &Arena, routing: &mut Routing, ui: &mut FakeUi) {
+    a.effect(0, "fx/gain-send", BOTH, Some(SAVED_SEND));
+    routing.list(&a.core, ui);
+    routing.pick_effect(&a.core, ui, 0);
+    assert_eq!(ui.choices[1].1, ["SEND", "MASTER"]);
+}
+
+/// The route bytes of the setting `fx/route/<id>`.
+const SAVED_MASTER: u8 = 0;
+const SAVED_SEND: u8 = 1;
+const MASTER_ITEM: usize = 1;
+const SEND_ITEM: usize = 0;
+
+/// The end of the reload job the pick queued, as the live state reports it.
+fn job_ends(a: &Arena, result: i32) {
+    a.core.live_job.set([2, result as u32, 1, 0, LIVE_RELOAD]);
+}
+
+#[test]
+fn a_changed_route_is_saved_first_and_then_the_reload_of_its_module_is_queued() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_MASTER]));
+    assert_eq!(
+        *a.core.live_calls.borrow(),
+        [(LIVE_RELOAD, b"modules/fx/gain-send.dkm".to_vec())]
+    );
+    assert!(
+        ui.toasts.is_empty(),
+        "the toast waits for the end of the job"
+    );
+}
+
+#[test]
+fn the_toast_of_a_pick_comes_once_when_its_reload_has_ended() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.poll_job(&a.core, &mut ui);
+    assert!(ui.toasts.is_empty(), "the job still runs");
+    job_ends(&a, OK);
+    routing.poll_job(&a.core, &mut ui);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts, ["GAIN-SEND: MASTER"]);
+}
+
+#[test]
+fn a_reload_the_playing_transport_refused_is_asked_again_for_the_stop() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    job_ends(&a, E_RELOAD_PLAYING);
+    routing.poll_job(&a.core, &mut ui);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts, ["GAIN-SEND: MASTER ON STOP"]);
+    assert_eq!(
+        *a.core.reload_when_possible.borrow(),
+        [b"fx/gain-send".to_vec()]
+    );
+}
+
+#[test]
+fn a_reload_that_failed_for_another_reason_says_restart_and_keeps_the_saved_route() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    job_ends(&a, -1);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts, ["GAIN-SEND: RESTART TO APPLY"]);
+    assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_MASTER]));
+}
+
+#[test]
+fn a_busy_loader_refuses_the_pick_and_the_old_route_is_written_back() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    a.core.live_result.set(E_BUSY);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_SEND]));
+    assert_eq!(ui.toasts, ["BUSY: TRY AGAIN"]);
+    // nothing waits: a later job end says nothing
+    job_ends(&a, OK);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts.len(), 1);
+}
+
+#[test]
+fn a_reload_the_runtime_cannot_queue_says_restart_and_keeps_the_saved_route() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    a.core.live_result.set(-1);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    assert_eq!(ui.toasts, ["GAIN-SEND: RESTART TO APPLY"]);
+    assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_MASTER]));
+}
+
+#[test]
+fn the_route_that_is_saved_already_is_shown_and_queues_no_reload() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, SEND_ITEM);
+    assert_eq!(ui.toasts, ["GAIN-SEND: SEND"]);
+    assert!(a.core.live_calls.borrow().is_empty());
+}
+
+#[test]
+fn the_route_picked_again_while_its_reload_waits_says_pending() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_effect(&a.core, &mut ui, 0);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    assert_eq!(ui.toasts, ["GAIN-SEND: MASTER PENDING"]);
+    assert_eq!(a.core.live_calls.borrow().len(), 1, "no second job");
+}
+
+#[test]
+fn a_pick_while_the_reload_waits_for_the_stop_saves_it_and_asks_the_runtime_again() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    job_ends(&a, E_RELOAD_PLAYING);
+    routing.poll_job(&a.core, &mut ui);
+    routing.pick_effect(&a.core, &mut ui, 0);
+    routing.pick_route(&a.core, &mut ui, SEND_ITEM);
+    assert_eq!(
+        ui.toasts.last().map(String::as_str),
+        Some("GAIN-SEND: SEND ON STOP")
+    );
+    assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_SEND]));
+    assert_eq!(a.core.reload_when_possible.borrow().len(), 2);
+    assert_eq!(a.core.live_calls.borrow().len(), 1, "no second job");
+}
+
+#[test]
+fn the_teardown_by_the_job_the_pick_queued_does_not_end_the_wait() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    // the job runs (phase 1) and takes the effect down
+    routing.effect_gone(&a.core, 1);
+    job_ends(&a, OK);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts, ["GAIN-SEND: MASTER"]);
+}
+
+#[test]
+fn an_effect_that_goes_away_some_other_way_while_its_reload_waits_ends_the_wait() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    // no job runs now: another unload or reload took the effect down
+    a.core.live_job.set([0, 0, 0, 0, 0]);
+    routing.effect_gone(&a.core, 1);
+    job_ends(&a, OK);
+    routing.poll_job(&a.core, &mut ui);
+    assert!(ui.toasts.is_empty());
+}
+
+#[test]
+fn the_teardown_of_another_effect_leaves_the_wait_alone() {
+    let a = Arena::new(2);
+    let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
+    chosen(&a, &mut routing, &mut ui);
+    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    a.core.live_job.set([0, 0, 0, 0, 0]);
+    routing.effect_gone(&a.core, 2);
+    job_ends(&a, OK);
+    routing.poll_job(&a.core, &mut ui);
+    assert_eq!(ui.toasts, ["GAIN-SEND: MASTER"]);
 }
