@@ -3991,6 +3991,48 @@ fn a_module_that_calls_the_package_needs_the_runtime_that_serves_it_and_the_tabl
     }
 }
 
+/// The growth rule of a style struct that crosses into the package (`dk_param_row_style`, `dk_param_page_style`; the rule is on the struct in the SDK header): a style that grows raises the `since` of
+/// every import that reads it, so a newer module on an older runtime is refused at load and never draws against fields the runtime ignores. The readers of the row style are the cell, the
+/// row and the page draws; the page style's is the page draw. The floor of a style is the newest `since` of its readers: the readers that read only that style have all of it, and a reader that
+/// also reads another style may be newer, never older.
+#[test]
+fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
+    let (since, _, _) = sdk_versions();
+    let at = |n: &str| since[n];
+    let row_only = [
+        "dk_param_cell_draw_picture",
+        "dk_param_cell_draw",
+        "dk_param_row_draw",
+    ];
+    let row_floor = row_only.iter().map(|n| at(n)).max().unwrap();
+    for n in row_only {
+        assert_eq!(
+            at(n),
+            row_floor,
+            "{n} reads dk_param_row_style: its since is the style's floor"
+        );
+    }
+    assert!(
+        at("dk_param_page_draw") >= row_floor,
+        "dk_param_page_draw reads dk_param_row_style: its since is not below the style's floor"
+    );
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, COMPONENT_USER.leaf, "dkm", COMPONENT_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        let newest = import_names(&file)
+            .iter()
+            .filter(|n| n.starts_with("dk_param_"))
+            .map(|n| at(n))
+            .max()
+            .unwrap();
+        assert!(
+            word >= newest.max(row_floor),
+            "{}: a module that draws is below the style's floor",
+            dev.name
+        );
+    }
+}
+
 /// The patched copy of `leaf`, with its DSP section dropped (the host does not load one, so the load reaches `init` and the commit).
 pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
     let mut f = packed(dev, m.leaf, "dkm", m.nx);

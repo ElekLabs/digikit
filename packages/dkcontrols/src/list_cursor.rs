@@ -120,36 +120,36 @@ impl ListCursor {
 
     /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
     pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
-        // if-chains, not a `match`: a match on a control becomes a PC-relative jump table, which is not ColdFire code
+        // Compares, not a `match` over the keys: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses (the system package links this).
         let control = event.control();
-        if matches!(control, Control::Up | Control::Down) && event.down() {
+        let is = |keys: &[Control]| keys.contains(&control);
+        if is(&[Control::Up, Control::Down]) && event.down() {
             let rows = if event.func() { self.visible } else { 1 };
             self.step(control == Control::Down, rows)
-        } else if matches!(control, Control::Left | Control::Right) && event.down() {
+        } else if is(&[Control::Left, Control::Right]) && event.down() {
             let amount = if event.func() { self.sens / 2 } else { 1 };
             ListAction::Adjusted(if control == Control::Left {
                 -amount
             } else {
                 amount
             })
-        // the press of a key that acts on its release is taken too (the contract of `Chord`)
-        } else if matches!(control, Control::Yes | Control::LevelPush)
-            && event.down()
-            && self.count > 0
-        {
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.down() && self.count > 0 {
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
             ListAction::Consumed
-        } else if matches!(control, Control::Yes | Control::LevelPush)
-            && event.tap()
-            && self.count > 0
-        {
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.tap() && self.count > 0 {
             ListAction::Picked(self.selected)
         } else if control == Control::No && event.tap() {
             ListAction::Back
-        // the repeats and the release of a key taken on its press are consumed with it
-        } else if matches!(
-            control,
-            Control::Up | Control::Down | Control::Left | Control::Right | Control::No
-        ) || matches!(control, Control::Yes | Control::LevelPush) && self.count > 0
+        } else if is(&[
+            Control::Up,
+            Control::Down,
+            Control::Left,
+            Control::Right,
+            Control::No,
+        ]) {
+            // the repeats and the release of a key taken on its press are consumed with it
+            ListAction::Consumed
+        } else if (is(&[Control::Yes, Control::LevelPush]) && self.count > 0)
             || matches!(control, Control::EncoderClick(_))
         {
             ListAction::Consumed

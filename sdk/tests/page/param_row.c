@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <dk/ui/components/param_page.h>
 #include <dk/ui/components/param_row.h>
+#include "../../../runtime/apps/ui-components/src/ui_components.h"
 #include <dk/ui/widgets/encoder.h>
 
 enum { W = 99, H = 53 };
@@ -358,7 +359,7 @@ int main(void)
         assert(px[2][11] == 1);
     }
 
-    /* the style crosses into the system package, which checks its size and version on every call: a style not made by the constructor (here all zero) is refused loudly, not drawn with
+    /* the style crosses into the system package, which reads its size on every call: a style not made by the constructor (here all zero) is refused loudly, not drawn with
        garbage. The hosted build aborts; a child process shows it. */
     {
         pid_t child = fork();
@@ -369,6 +370,37 @@ int main(void)
             dk_param_cell m = dk_param_cell_make("AB", 0, 0, 0, 127);
             memset(&bad, 0, sizeof bad);
             dk_param_cell_draw(at(&c, 0, 0, DK_PARAM_CELL_W, DK_PARAM_ROW_H), &m, 0, &bad);
+            _exit(0);
+        }
+        assert(waitpid(child, &status, 0) == child);
+        assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
+
+    /* an older module's smaller style keeps working: the package reads the first `size` bytes and takes every field beyond them from the stock style. No style has grown yet, so the loader
+       is shown on a struct that has: version 1 of it is {size, a}, the runtime's is {size, a, b} with the stock b = 7 */
+    {
+        struct grown {
+            uint32_t size;
+            int32_t a, b;
+        } old = {8, 3, 99}, full = {12, 4, 5}, out;
+        out = (struct grown){12, 1, 7};
+        assert(dk_ui_style_load(&out, sizeof out, &old, 8, "t"));
+        assert(out.a == 3 &&
+               out.b == 7); /* b was beyond the old size: stock, not the 99 in the caller's bytes */
+        out = (struct grown){12, 1, 7};
+        assert(dk_ui_style_load(&out, sizeof out, &full, 8, "t"));
+        assert(out.a == 4 && out.b == 5);
+    }
+    /* a style below the first version's size is refused, here a one-field size on the real row style */
+    {
+        pid_t child = fork();
+        int status = 0;
+        assert(child >= 0);
+        if (child == 0) {
+            dk_param_row_style small = dk_param_row_style_stock();
+            dk_param_cell m = dk_param_cell_make("AB", 0, 0, 0, 127);
+            small.size = DK_PARAM_ROW_STYLE_SIZE_V1 - 1;
+            dk_param_row_draw(&c, &m, 1, 0, &small);
             _exit(0);
         }
         assert(waitpid(child, &status, 0) == child);

@@ -12,16 +12,17 @@
 #include <dk/ui/components/param_row.h>
 
 enum {
-    DK_PARAM_PAGE_STYLE_VERSION = 1 /* the version of `dk_param_page_style` this header describes */
+    DK_PARAM_PAGE_STYLE_SIZE_V1 =
+        20 /* bytes of `dk_param_page_style` in its first version: the smallest `size` the package accepts. Never changes. */
 };
 
-/** The grid of a parameter page. Plain data: start from `dk_param_page_style_stock()`, change a field, pass it. It crosses into the system package, so `size` and `version` come first
- *  and every draw checks both (see `dk_param_row_style`). */
+/** The grid of a parameter page. Plain data: start from `dk_param_page_style_stock()`, change a field, pass it. It crosses into the system package, so `size` comes first and every
+ *  draw reads it once: fields beyond a smaller `size` are the stock ones, a `size` below `DK_PARAM_PAGE_STYLE_SIZE_V1` is refused, and a style that grows raises the `since` of the imports
+ *  that read it (the growth rule is on `dk_param_row_style`). */
 typedef struct dk_param_page_style {
-    uint16_t size;    /**< bytes of this struct, written by `dk_param_page_style_stock` */
-    uint16_t version; /**< `DK_PARAM_PAGE_STYLE_VERSION`, written by `dk_param_page_style_stock` */
-    uint32_t cols;    /**< cells in a row of the grid; at least 1 */
-    uint32_t rows;    /**< rows of the grid */
+    uint32_t size; /**< bytes of this struct, written by `dk_param_page_style_stock` */
+    uint32_t cols; /**< cells in a row of the grid; at least 1 */
+    uint32_t rows; /**< rows of the grid */
     int32_t
         x; /**< the first cell's box from the left of the page's box (it may be negative: the stock grid starts left of the canvas) */
     int32_t y; /**< and from its top */
@@ -33,12 +34,8 @@ typedef struct dk_param_page_style {
  */
 static inline dk_param_page_style dk_param_page_style_stock(void)
 {
-    dk_param_page_style s = {(uint16_t)sizeof(dk_param_page_style),
-                             DK_PARAM_PAGE_STYLE_VERSION,
-                             DK_PARAM_PAGE_COLS,
-                             DK_PARAM_PAGE_ROWS,
-                             DK_PARAM_PAGE_X,
-                             DK_PARAM_PAGE_Y};
+    dk_param_page_style s = {(uint32_t)sizeof(dk_param_page_style), DK_PARAM_PAGE_COLS,
+                             DK_PARAM_PAGE_ROWS, DK_PARAM_PAGE_X, DK_PARAM_PAGE_Y};
     return s;
 }
 

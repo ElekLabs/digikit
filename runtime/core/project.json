@@ -45,12 +45,13 @@
         { "dependentTasksOutputFiles": "runtime/core/build/package.dko.json", "transitive": false },
         { "dependentTasksOutputFiles": "runtime/apps/digikit-menu/build/digikit-menu.dko.json", "transitive": false },
         { "dependentTasksOutputFiles": "runtime/apps/ui-components/build/ui-components.dko.json", "transitive": false },
+        { "dependentTasksOutputFiles": "runtime/apps/package-shared/build/package-shared.dko.json", "transitive": false },
         { "dependentTasksOutputFiles": "dist/patchkit/patchkit" }, { "externalDependencies": [] }
       ],
-      "dependsOn": ["patchkit:cli", "build-objects", "core/digikit-menu:build-objects", "core/ui-components:build-objects"],
+      "dependsOn": ["patchkit:cli", "build-objects", "core/digikit-menu:build-objects", "core/ui-components:build-objects", "core/package-shared:build-objects"],
       "outputs": ["{workspaceRoot}/dist/syspkg/runtime/system.dksp"],
       "options": {
-        "command": "dist/patchkit/patchkit --root . syspkg build runtime/core/build/package.dko.json --part runtime/apps/digikit-menu/build/digikit-menu.dko.json --part runtime/apps/ui-components/build/ui-components.dko.json --out dist/syspkg/runtime/system.dksp",
+        "command": "dist/patchkit/patchkit --root . syspkg build runtime/core/build/package.dko.json --part runtime/apps/digikit-menu/build/digikit-menu.dko.json --part runtime/apps/ui-components/build/ui-components.dko.json --part runtime/apps/package-shared/build/package-shared.dko.json --out dist/syspkg/runtime/system.dksp",
         "cwd": "."
       }
     },

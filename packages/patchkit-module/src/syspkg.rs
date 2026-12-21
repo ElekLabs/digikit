@@ -284,11 +284,12 @@ pub fn build_from_repo(root: &Path) -> Result<Artifact> {
     build_from_runtime_object(root, &root.join("runtime/core/build/package.dko.json"))
 }
 
-/// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu and the UI components. The one list
+/// The `[package_part]` objects of the repository that `core/runtime:package` links into the package (`--part` of its command): the DIGIKIT menu, the UI components and their shared compiler helpers. The one list
 /// the desktop app, the site and the firmware images build the package from.
-const PACKAGE_PARTS: [&str; 2] = [
+const PACKAGE_PARTS: [&str; 3] = [
     "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
     "runtime/apps/ui-components/build/ui-components.dko.json",
+    "runtime/apps/package-shared/build/package-shared.dko.json",
 ];
 
 /// Build the companion of the selected runtime object with the repository's package parts.

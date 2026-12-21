@@ -7,7 +7,9 @@ impl<'a> ModuleList<'a> {
     pub(super) fn build_visible(&mut self) {
         let mut n = 0;
         for i in 0..self.count {
-            if self.filter.is_empty() || self.filter.contains(self.entries[i].category) {
+            if !self.entries[i].unmet
+                && (self.filter.is_empty() || self.filter.contains(self.entries[i].category))
+            {
                 self.visible[n] = i as u8;
                 n += 1;
             }
@@ -42,6 +44,11 @@ impl<'a> ModuleList<'a> {
         (i < self.visible_count).then(|| self.entry_at(i))
     }
 
+    /// The index, in the entries last given to `rebuild`, of the module on visible row `i`.
+    pub fn entry_index(&self, i: usize) -> Option<usize> {
+        (i < self.visible_count).then(|| self.visible[i] as usize)
+    }
+
     /// The visible row of the module with `id`.
     pub fn index_of(&self, id: &str) -> Option<usize> {
         (0..self.visible_count).find(|&i| self.entry_at(i).id == id)
@@ -49,7 +56,7 @@ impl<'a> ModuleList<'a> {
 
     /// Whether the filter matches nothing while the card has modules: the "NO MODULES OF THIS TYPE" case.
     pub fn is_empty_result(&self) -> bool {
-        self.visible_count == 0 && self.count > 0
+        self.visible_count == 0 && self.entries[..self.count].iter().any(|e| !e.unmet)
     }
 
     /// All pending changes, visible or not (APPLY counts them).

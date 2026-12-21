@@ -20,7 +20,9 @@
 #include <dk_ui_core.h>
 #include <dk/platform/ui_text.h>
 #include <dk/shared/limits.h>
+#include <dk/shared/module_words.h>
 #include "dkrt.h"
+#include "browser_view.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
 #define NAME_COLS 12
@@ -1132,26 +1134,13 @@ static void open_health(void *ctx, int32_t arg)
 
 /* ---- MODULES --------------------------------------------------------------------------------------------------------- */
 
-/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry). */
+/* The kind column: the scan gives the module type (its IDENTITY entry, or the one its claims suggest for a file packed before the entry); its tag is the dictionary's (sdk/decl `module_type`). */
 static const char *kind_text(int i)
 {
     const DkrtScan *e = &g_ent[i];
     if (!(e->flags & DKRT_SCAN_NEEDS))
         return "----";
-    switch (e->kind) {
-    case DKRT_SCAN_KIND_MACHINE:
-        return "MACH";
-    case DKRT_SCAN_KIND_FX:
-        return "FX";
-    case DKRT_SCAN_KIND_LFO_SHAPE:
-        return "LFO";
-    case DKRT_SCAN_KIND_TOOL:
-        return "TOOL";
-    case DKRT_SCAN_KIND_RAW: /* a raw module has no contract the store describes; the list says so */
-        return "RAW";
-    default:
-        return "????"; /* the scan only writes a declared type: a new one must get its text here */
-    }
+    return dk_module_type_tag(e->kind);
 }
 
 /* A size in bytes as <1K, 259K or 1.2M. */
@@ -1484,6 +1473,59 @@ static void prow(dk_ui_menu *p, const char *text, dk_ui_action_fn *fn, int32_t r
     dk_ui_menu_add_action(p, text, fn, 0, row);
 }
 
+/* ---- the browser view (browser_view.h) ------------------------------------------------------------------------------- */
+
+/* Row i of the browser view: the module's identity (its store path), its label (the file name without the folder and the .dkm), and what the menu knows of it. The texts point into g_ent, which a
+   scan changes only while the stock list is rebuilt, never while the view is open. */
+static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
+{
+    (void)ctx;
+    const uint8_t *path = g_ent[i].path;
+    int len = stem_len(path), start = 0;
+    for (int k = 0; k < len; k++)
+        if (path[k] == '/')
+            start = k + 1;
+    out->id = (const char *)path;
+    out->id_len = (uint32_t)path_len(path, 63);
+    out->name = (const char *)path + start;
+    out->name_len = (uint32_t)(len - start);
+    out->category = g_ent[i].category;
+    out->loaded = LOADED[i] != 0;
+    out->pending = TICK[i] && !LOADED[i] ? 1 : !TICK[i] && LOADED[i] ? 2 : 0;
+    out->unmet = (g_ent[i].flags & DKRT_SCAN_NEEDS) && (g_ent[i].flags & DKRT_SCAN_NEED_UNMET);
+    out->too_big = NOK[i] || wont((int)i);
+    *checked = TICK[i] && !dashed((int)i);
+}
+
+/* YES on a row of the view: the same change as YES on the stock list, with the same refusals. */
+static void browser_toggle(void *ctx, uint32_t i)
+{
+    (void)ctx;
+    set_tick((int)i, dashed((int)i) ? 0 : !TICK[i]);
+}
+
+static void browser_closed(void *ctx)
+{
+    (void)ctx;
+    if (g_modules)
+        dk_ui_menu_refresh(g_modules); /* the checks may have changed under the stock list */
+}
+
+static void panel_browser(void *ctx, int32_t row)
+{
+    (void)ctx;
+    (void)row;
+    if (g_lq_state != LQ_IDLE) /* a live apply runs */
+        return;
+    refit();
+    browser_source src = {NENT, browser_entry, browser_toggle, browser_closed, 0};
+    int opened = browser_view_open(g_ui, &src);
+    if (opened == BROWSER_TOO_MANY)
+        say("BROWSER", "TOO MANY MODULES", 0);
+    else if (opened != BROWSER_OPENED)
+        say("BROWSER", "NOT OPENED", 0); /* the stock list stays as it is */
+}
+
 static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
 {
     (void)ctx;
@@ -1497,6 +1539,11 @@ static void modules_panel(dk_ui_menu *p, int32_t row, void *ctx)
     if (settings_module(row, &mod) >= 0)
         prow(p, "SETTINGS...", panel_settings, row);
     prow(p, "INFO", panel_info, row);
+    DkrtDiag diag;
+    dkrt_diag(&diag);
+    if (diag.debug_on) /* A debug switch, not a setting: the browser view (browser_view.h) is shown beside the stock list only on a card with the debug module, until step 5 of docs/plans/digikit-menu.md
+                       replaces the stock list with ours after the A/B and this row goes away. */
+        prow(p, "BROWSER", panel_browser, row);
     /* the detail of a dashed row, last so that the cursor starts on LOAD: why it is not loaded (a text row, no action) */
     const uint8_t *needs = row_needs(row);
     if (needs) {

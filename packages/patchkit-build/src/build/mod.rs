@@ -29,6 +29,7 @@ pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;
+pub mod shared;
 pub mod show;
 pub mod test_source;
 pub mod toolchain;
@@ -123,6 +124,9 @@ pub struct ModuleToml {
     /// others and is not linked into the image.
     #[serde(default)]
     package_part: Option<ObjectToml>,
+    /// The system package's shared object (`[package_shared]`, `shared.rs`): its sources are the part objects, and it is the compiler helpers they leave undefined.
+    #[serde(default)]
+    package_shared: Option<ObjectToml>,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +234,22 @@ impl ModuleToml {
             .iter()
             .chain(self.system_package.iter())
             .chain(self.package_part.iter())
+            .chain(self.package_shared.iter())
+    }
+
+    /// The role of the object `o` in what links it: the `[package_part]` is a part of the system package, every other object stands alone.
+    fn role(&self, o: &ObjectToml) -> cf::Role {
+        match &self.package_part {
+            Some(p) if std::ptr::eq(p, o) => cf::Role::PackagePart {
+                name: Path::new(&o.path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.split('.').next())
+                    .unwrap_or_default()
+                    .to_string(),
+            },
+            _ => cf::Role::Alone,
+        }
     }
 
     /// A content module: its objects are build output (the cache), not committed.
@@ -353,11 +373,15 @@ enum Kind {
     Sharc,
     Rust,
     Cf,
+    /// The package's shared object: its sources are part objects (`shared.rs`).
+    Shared,
 }
 
 fn kind_of(sources: &[String]) -> Kind {
     let paths: Vec<&Path> = sources.iter().map(Path::new).collect();
-    if paths
+    if !sources.is_empty() && sources.iter().all(|s| s.ends_with(".dko.json")) {
+        Kind::Shared
+    } else if paths
         .iter()
         .all(|p| p.extension().is_some_and(|e| e == "s"))
         && paths
@@ -419,12 +443,14 @@ fn source_hash(
             Ok(sharc::source_hash(&text))
         }
         Kind::Rust => rust::source_sha256(&paths[0], &o.cargo_flags()),
+        Kind::Shared => shared::source_hash(env, &paths),
         Kind::Cf => cf::source_digest_with_workbench(
             env,
             &paths,
             &cf_module_include_dirs(env, moddir, header),
             sdk,
             header,
+            &m.role(o),
         ),
     }
 }
@@ -554,6 +580,17 @@ fn build_object(
                 },
             })
         }
+        Kind::Shared => {
+            let sha = shared::source_hash(env, &paths)?;
+            let dko = shared::build(env, &paths)?;
+            Ok(Built {
+                dko,
+                provenance: Provenance {
+                    source_sha256: sha,
+                    cflags: None,
+                },
+            })
+        }
         k => {
             if !defines.is_empty() {
                 return Err(err!("--define applies to DSP sources only"));
@@ -581,6 +618,7 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
+                    &m.role(o),
                 )?;
                 Ok(Built { dko, provenance })
             }

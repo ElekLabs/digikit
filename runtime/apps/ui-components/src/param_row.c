@@ -61,22 +61,14 @@ static void box_check(const dk_canvas *c)
 #endif
 }
 
-void dk_param_cell_draw_picture(const dk_canvas *c, const dk_param_cell *cell,
-                                dk_param_picture_fn *picture, const void *picture_arg,
-                                const dk_glyph *knob, const dk_param_row_style *style)
+void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,
+                                 dk_param_picture_fn *picture, const void *picture_arg,
+                                 const dk_glyph *knob, const dk_param_row_style *style)
 {
-    dk_param_row_style stock;
     dk_sub_canvas box;
     if (!c || !cell)
         return;
     box_check(c);
-    if (!style) {
-        stock = dk_param_row_style_stock();
-        style = &stock;
-    } else if (!dk_ui_style_ok("param_row_style", style->size, sizeof *style, style->version,
-                               DK_PARAM_ROW_STYLE_VERSION)) {
-        return;
-    }
     box = dk_canvas_sub(c, 0, 0, (int32_t)c->width, style->knob_h);
     if (cell->state == DK_CELL_EMPTY) {
         empty_draw(c, style->knob_h);
@@ -107,6 +99,15 @@ void dk_param_cell_draw_picture(const dk_canvas *c, const dk_param_cell *cell,
         c->invert_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1);
 }
 
+void dk_param_cell_draw_picture(const dk_canvas *c, const dk_param_cell *cell,
+                                dk_param_picture_fn *picture, const void *picture_arg,
+                                const dk_glyph *knob, const dk_param_row_style *style)
+{
+    dk_param_row_style own;
+    if (dk_ui_row_style_resolve(&own, style))
+        dk_param_cell_draw_resolved(c, cell, picture, picture_arg, knob, &own);
+}
+
 void dk_param_cell_draw(const dk_canvas *c, const dk_param_cell *cell, const dk_glyph *knob,
                         const dk_param_row_style *style)
 {
@@ -117,9 +118,12 @@ void dk_param_row_draw(const dk_canvas *c, const dk_param_cell *cells, uint32_t 
                        const dk_glyph *knob, const dk_param_row_style *style)
 {
     const dk_grid grid = dk_knob_grid(0);
+    dk_param_row_style own;
     box_check(c);
+    if (!dk_ui_row_style_resolve(&own, style))
+        return;
     for (uint32_t k = 0; k < n; k++) {
         dk_sub_canvas cell = dk_layout_grid_cell(c, &grid, k);
-        dk_param_cell_draw(&cell.canvas, &cells[k], knob, style);
+        dk_param_cell_draw_resolved(&cell.canvas, &cells[k], 0, 0, knob, &own);
     }
 }

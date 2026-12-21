@@ -520,7 +520,7 @@ service = "runtime"
 since = "0.20.1"
 context = "ui"
 sig = "void (const void *c, const void *cell, const void *picture, const void *picture_arg, const void *knob, const void *style)"
-doc = "Draw one parameter cell in its box `c` with a knob picture of the caller's own (`picture`, called with the knob box and `picture_arg`) in place of the cell's glyph and the default knob. A `style` that was not made by `dk_param_row_style_stock` (its `size` or `version` differs) is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/param_row.h>."
+doc = "Draw one parameter cell in its box `c` with a knob picture of the caller's own (`picture`, called with the knob box and `picture_arg`) in place of the cell's glyph and the default knob. A `style` that was not made by `dk_param_row_style_stock` (its `size` is below the first version's) is refused; a smaller older `size` draws with the stock value of the fields it lacks. A style that grows raises the `since` of every import that reads it: logged and nothing drawn. Prototype and types in <dk/ui/components/param_row.h>."
 params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", picture = "draws the knob box; NULL for the glyph or the default knob", picture_arg = "passed to picture", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
 returns = "nothing"
 kind = "helper"
