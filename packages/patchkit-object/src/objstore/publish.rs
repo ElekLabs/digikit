@@ -290,12 +290,21 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         }
         Some("fetch") => {
             if files.is_empty() {
-                files = store
-                    .base_index()?
-                    .objects
-                    .keys()
-                    .map(|p| store.top.join(p))
-                    .collect();
+                // every core object: the ones built here, and the ones the index of the merge base names (it may be missing while the
+                // objects of this tree are all built here: said, not hidden)
+                files = store.built_objects();
+                match store.base_index() {
+                    Ok(index) => {
+                        for p in index.objects.keys() {
+                            let f = store.top.join(p);
+                            if !files.contains(&f) {
+                                files.push(f);
+                            }
+                        }
+                    }
+                    Err(e) if files.is_empty() => return Err(e),
+                    Err(e) => eprintln!("patchkit: {e}; fetching the objects built here only"),
+                }
             }
             for f in &files {
                 store.object_text(f)?;

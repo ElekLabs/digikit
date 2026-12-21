@@ -191,9 +191,9 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
-    # one publisher at a time: a second run waits, never cancels a publish under way
+    # one group per commit: a newer pending run must not cancel the publish of an older commit (a lost push race is repeated, below)
     concurrency:
-      group: objects-publish
+      group: objects-publish-${{ github.sha }}
       cancel-in-progress: false
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -217,7 +217,7 @@ jobs:
           mise exec node -- node tools/nx/check-objects-published.mjs
 
   # Main only, when no file since the nearest published index can change an object: that index stands, and is published as this commit's own
-  # (no toolchain image, no build), so every commit of main has an index. Written under the same concurrency group as the publish above.
+  # (no toolchain image, no build), so every commit of main has an index. Its own group per commit, like the publish above.
   objects-index:
     needs: objects
     if: github.event_name == 'push' && needs.objects.outputs.plan == 'copy'
@@ -226,7 +226,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: objects-publish
+      group: objects-publish-${{ github.sha }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7.0.1

@@ -99,7 +99,7 @@ await Promise.all(
 lap(`pack ${jobs.length} jobs`);
 
 // 3. core objects
-// the object files are not committed: make each equal to the objects store's build of its sidecar
+// the object files are not committed: make each equal to the objects store's build of its key (its sidecar, else the index of the merge base)
 run(['objects', 'fetch']);
 for (const f of globSync(
   coreRoots.map((tree) => `${tree}/**/build/*.dko.json`),
