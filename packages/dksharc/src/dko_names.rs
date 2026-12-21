@@ -8,6 +8,7 @@
 
 use crate::dko::{Dko, OBJECT_SUFFIX};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,9 @@ pub const NAMES_FORMAT: &str = "dk-dko-names";
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Names {
     pub format: String,
+    /// The SHA-256 of the object file the names belong to: a sidecar left beside another build of the object is not shown.
+    #[serde(default)]
+    pub object_sha256: String,
     #[serde(default)]
     pub sections: BTreeMap<String, String>,
 }
@@ -32,8 +36,15 @@ impl Names {
     pub fn new(sections: BTreeMap<String, String>) -> Names {
         Names {
             format: NAMES_FORMAT.into(),
+            object_sha256: String::new(),
             sections,
         }
+    }
+
+    /// These names for the object whose file text is `object_text`.
+    pub fn tied_to(mut self, object_text: &str) -> Names {
+        self.object_sha256 = sha256_hex(object_text.as_bytes());
+        self
     }
 
     pub fn is_empty(&self) -> bool {
@@ -48,11 +59,46 @@ impl Names {
         Ok(n)
     }
 
-    /// The names sidecar of the object file `object`; None when there is none or it does not parse.
+    /// The names of the object file `object`: its sidecar, when it is there and belongs to this very file. Without them the readers show
+    /// the canonical names, and a canonical object (names made of a fingerprint, `@`) gets a line on stderr, once, that says so: wrong
+    /// names in a crash report would mislead, the canonical ones only say less.
     pub fn read(object: &Path) -> Option<Names> {
-        let text = std::fs::read_to_string(names_path(object)?).ok()?;
-        Names::parse(&text).ok()
+        let bytes = std::fs::read(object).ok()?;
+        let side = names_path(object)?;
+        let found = std::fs::read_to_string(&side)
+            .ok()
+            .map(|t| Names::parse(&t));
+        match found {
+            Some(Ok(n)) if n.object_sha256 == sha256_hex(&bytes) => Some(n),
+            Some(Ok(_)) => {
+                say_once(&format!("{} belongs to another build of {}", side.display(), object.display()));
+                None
+            }
+            Some(Err(e)) => {
+                say_once(&format!("{}: {e}", side.display()));
+                None
+            }
+            None => {
+                if String::from_utf8_lossy(&bytes).contains(".@") {
+                    say_once(&format!("{} is missing", side.display()));
+                }
+                None
+            }
+        }
     }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// One line on stderr per process: the names of an object are not available, the canonical ones are shown.
+fn say_once(why: &str) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| eprintln!("names: {why}: showing the canonical names (`@` and a hash) of the code the compiler named (rebuild the object for its names)"));
 }
 
 impl Dko {

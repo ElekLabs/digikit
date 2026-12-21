@@ -1,4 +1,5 @@
 use super::*;
+use std::path::PathBuf;
 use crate::dko::{DkoReloc, DkoSection, DkoSymbol};
 
 fn object() -> Dko {
@@ -71,4 +72,29 @@ fn the_sidecar_round_trips_and_names_its_object() {
         Path::new("a/build/x.dko.names.json")
     );
     assert!(names_path(Path::new("a/x.json")).is_none());
+}
+
+/// An object file and its names in a new directory.
+fn on_disk(tag: &str, names: Option<Names>, object_text: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dko-names-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("x.dko.json");
+    std::fs::write(&file, object_text).unwrap();
+    if let Some(n) = names {
+        std::fs::write(names_path(&file).unwrap(), serde_json::to_string(&n).unwrap()).unwrap();
+    }
+    file
+}
+
+#[test]
+fn names_are_read_only_for_the_object_they_were_made_for() {
+    let text = "{\"sections\":[\".text.@aa\"]}";
+    let mine = on_disk("mine", Some(names().tied_to(text)), text);
+    assert_eq!(Names::read(&mine), Some(names().tied_to(text)));
+    // the object was built again: its old names do not name it
+    let other = on_disk("other", Some(names().tied_to("another build")), text);
+    assert_eq!(Names::read(&other), None);
+    // an object that was never canonical has none, and nothing to say
+    let plain = on_disk("plain", None, "{\"sections\":[]}");
+    assert_eq!(Names::read(&plain), None);
 }

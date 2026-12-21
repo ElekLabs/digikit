@@ -571,13 +571,16 @@ fn build_object(
                 }
                 let (canonical, sha, toolchain) =
                     rust::object_proto(env, &paths[0], &o.cargo_flags())?;
+                let dko = cf::dko_from_proto(&canonical.proto, toolchain)?;
+                // the names belong to this very text of the object: another build's file beside them is no match
+                let names = canonical.names.tied_to(&to_text(&dko)?);
                 Ok(Built {
-                    dko: cf::dko_from_proto(&canonical.proto, toolchain)?,
+                    dko,
                     provenance: Provenance {
                         source_sha256: sha,
                         cflags: None,
                     },
-                    names: Some(canonical.names),
+                    names: Some(names),
                 })
             } else {
                 let (dko, provenance) = cf::cf_object_with_workbench(
