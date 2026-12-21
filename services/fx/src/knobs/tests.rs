@@ -4,10 +4,8 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rows::{RowTable, FX};
 use dkrt_test_support::{FakeCore, ServiceCall};
 
-/// A knob of effect row 2 is declared with a default, then its value changes: the parameter row is written first, then the new value is the word's live value.
-#[test]
-fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
-    let mut s: std::boxed::Box<Knobs> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
+/// A core with the registry of the parameter rows and the table of the effects' knob rows, as the image has them; `s` gets the table.
+fn with_rows(s: &mut Knobs) -> FakeCore {
     let mut core = FakeCore::new();
     core.set_dynfx(0, 0);
     // the parameter table of the firmware, as a fake: rows of 0x40 bytes at 0x1000, the mirror index in the second word
@@ -19,6 +17,14 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
     core.set_rows_blocks(&[(2, 112, 24, 7)]);
     core.place_param_blocks(dkrt_svc_rows::param_blocks);
     s.rows = core.as_service(|| RowTable::open(&core, FX).unwrap_or(RowTable::CLOSED));
+    core
+}
+
+/// A knob of effect row 2 is declared with a default, then its value changes: the parameter row is written first, then the new value is the word's live value.
+#[test]
+fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
+    let mut s: std::boxed::Box<Knobs> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
+    let core = with_rows(&mut s);
     unsafe {
         s.min[2][1] = 0f32.to_bits();
         s.span[2][1] = 1f32.to_bits();
@@ -65,15 +71,7 @@ fn a_knob_gets_its_row_then_a_change_is_set_on_the_link() {
 #[test]
 fn a_failure_part_way_through_an_effects_knob_rows_leaves_none_leased_and_a_retry_works() {
     let mut s: std::boxed::Box<Knobs> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
-    let mut core = FakeCore::new();
-    core.set_dynfx(0, 0);
-    let mut t = std::vec![0; 110];
-    t[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x1000;
-    t[dkrt_svc_rows::rows_info::w::PF_SIZE] = 0x40;
-    core.set_rows_info(t);
-    core.set_rows_blocks(&[(2, 112, 24, 7)]);
-    core.place_param_blocks(dkrt_svc_rows::param_blocks);
-    s.rows = core.as_service(|| RowTable::open(&core, FX).unwrap_or(RowTable::CLOSED));
+    let core = with_rows(&mut s);
     let first = 112;
     let write = |s: &mut Knobs, j: u32| unsafe {
         s.write_knob_row(&core, 1, 0, j as usize, first + j, 7, 33, 0x4000)
@@ -102,8 +100,7 @@ fn a_failure_part_way_through_an_effects_knob_rows_leaves_none_leased_and_a_retr
 #[test]
 fn a_fast_turn_sends_the_last_value_and_the_dsp_value_follows_the_confirmation() {
     let mut s: std::boxed::Box<Knobs> = unsafe { std::boxed::Box::new(core::mem::zeroed()) };
-    let mut core = FakeCore::new();
-    core.set_dynfx(0, 0);
+    let core = with_rows(&mut s);
     unsafe {
         s.min[2][1] = 0f32.to_bits();
         s.span[2][1] = 1f32.to_bits();

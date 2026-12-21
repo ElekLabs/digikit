@@ -26,7 +26,8 @@ pub const NAME_LEN: usize = 4;
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub(crate) struct Shape {
-    /// a module keeps this wave number: the rest of the entry is valid
+    /// a module keeps this wave number: the rest of the entry is valid. The owner of the fact is the platform table's consumer of the row (`Waves::consumer`); this flag is its
+    /// mirror for the hooks of the file, which run with no core in hand and so cannot ask the table. `ShapeTable` is its only writer.
     pub(crate) kept: bool,
     /// the shape is unipolar: no sample is negative
     pub(crate) unipolar: bool,

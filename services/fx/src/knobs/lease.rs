@@ -85,19 +85,15 @@ impl Knobs {
     ) -> i32 {
         let wi = k * WORDS + j;
         let inf = dkrt_svc_rows::rows_info(c);
-        // an image with no registry has no row to write (a host test of the values only)
-        if !inf.is_null() {
-            let (name, short) = (
-                self.name[wi].as_ptr() as u32,
-                self.short[wi].as_ptr() as u32,
-            );
-            let (min, max, def) = (0, RAW_MAX as u32, def_n as u32);
-            // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module
-            let row =
-                dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);
-            if let Err(e) = self.rows.add_at(c, code, owner, code, &row) {
-                return crate::row_refusal::of(c, &self.rows, e);
-            }
+        let (name, short) = (
+            self.name[wi].as_ptr() as u32,
+            self.short[wi].as_ptr() as u32,
+        );
+        let (min, max, def) = (0, RAW_MAX as u32, def_n as u32);
+        // the table row (with the registry row of core/rows as its second column, published last); the row is the effect's and is leased to its module
+        let row = dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);
+        if let Err(e) = self.rows.add_at(c, code, owner, code, &row) {
+            return crate::row_refusal::of(c, &self.rows, e);
         }
         self.cur[k][j] = def_n;
         self.def[k][j] = def_n;
@@ -131,7 +127,6 @@ impl Knobs {
         if inf.is_null() {
             return;
         }
-        self.glyphs
-            .register(iw(inf, w::P_FIRST) + (k * WORDS) as u32, glyphs, n, RAW_MAX);
+        super::knob_glyphs::register(iw(inf, w::P_FIRST) + (k * WORDS) as u32, glyphs, n, RAW_MAX);
     }
 }

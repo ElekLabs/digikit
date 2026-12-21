@@ -7,8 +7,7 @@ use dkrt_abi::mem::iw;
 /// The owner of the send cells. All-zero bytes are its start state (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an effect
 /// row its cell), `tick` (the UI-loop pass over the Sound arrays) and `release`.
 pub struct Sends {
-    /// Send cells in use, loader count last seen, passes left until it counts as still, restores done, turns found, DSP words sent, failed, puts.
-    pub(super) used: u32,
+    /// Loader count last seen, passes left until it counts as still, restores done, turns found, DSP words sent, failed, puts.
     pub(super) nsound: u32,
     pub(super) settle: u32,
     pub(super) restores: u32,
@@ -20,7 +19,7 @@ pub struct Sends {
     pub(super) restore: u32,
     /// Per effect row: its cell + 1 (0: none, the effect runs on the master; `Effects` holds the route the effect runs on, the module id and the routes it allows).
     pub(super) cell: [u8; MAX_FX],
-    /// Per cell: its effect row + 1.
+    /// Per cell: its effect row + 1 (0: free). The one record of which cells are taken: `used` counts it.
     pub(super) row: [u8; SEND_MAX],
     /// The amounts, one byte for each track.
     pub(super) amt: [[u8; AMOUNTS]; MAX_FX],
@@ -43,10 +42,10 @@ impl Sends {
         self.rows = rows;
     }
 
-    /// Send cells in use (CAPACITY `used`).
+    /// Send cells in use: the cells that name an effect row.
     #[inline]
     pub fn used(&self) -> u32 {
-        self.used
+        self.row.iter().filter(|&&r| r != 0).count() as u32
     }
 
     /// The four amount words effect row `k` publishes with its route.
@@ -57,6 +56,6 @@ impl Sends {
     /// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use, else 0 (the stock list).
     #[inline]
     pub(super) unsafe fn publish_count<C: CoreApi>(&self, core: &C, inf: *const u32) {
-        core.wr(iw(inf, w::COUNT), if self.used != 0 { 2 } else { 0 });
+        core.wr(iw(inf, w::COUNT), if self.used() != 0 { 2 } else { 0 });
     }
 }

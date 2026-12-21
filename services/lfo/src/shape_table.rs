@@ -9,13 +9,9 @@ use core::ptr::{addr_of, addr_of_mut};
 // (the arena's alignment is 16). A shape is freed by clearing `kept` alone: every reader tests it first.
 pub(crate) static mut SHAPES: [Shape; MAX_SHAPES] = [FREE; MAX_SHAPES];
 
-pub(crate) fn slot(number: u32) -> Option<usize> {
-    shape_index(number)
-}
-
 /// The table index of `number` when a module keeps a shape there.
 pub(crate) fn kept(t: &[Shape; MAX_SHAPES], number: u32) -> Option<usize> {
-    match slot(number) {
+    match shape_index(number) {
         Some(i) if t[i].kept => Some(i),
         _ => None,
     }
@@ -104,7 +100,7 @@ impl ShapeTable {
     /// Keeps `record` at wave number `number`. `kept` is written last: every reader tests it first. Does nothing for a number outside the range.
     #[inline(always)]
     pub(crate) fn keep(&mut self, number: u32, record: &ShapeRecord) {
-        if let Some(i) = slot(number) {
+        if let Some(i) = shape_index(number) {
             // SAFETY: the UI task writes, one owner at a time (`&mut self`)
             let t = unsafe { &mut *addr_of_mut!(SHAPES) };
             t[i].unipolar = record.unipolar();
@@ -117,7 +113,7 @@ impl ShapeTable {
     /// Frees wave number `number` (clears `kept`; every reader tests it first). Safe to repeat.
     #[inline(always)]
     pub(crate) fn free(&mut self, number: u32) {
-        if let Some(i) = slot(number) {
+        if let Some(i) = shape_index(number) {
             // SAFETY: as in `keep`
             let t = unsafe { &mut *addr_of_mut!(SHAPES) };
             t[i].kept = false;

@@ -56,8 +56,7 @@ impl Knobs {
             return;
         }
         // no glyph may point into the image of the module that left
-        self.glyphs
-            .forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
+        super::knob_glyphs::forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
         // the defaults go to 0 before the row's table is published: the kit hooks must not keep the defaults of the effect that left
         let mut j = 0;
         while j < WORDS {

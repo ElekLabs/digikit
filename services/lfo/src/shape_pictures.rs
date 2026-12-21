@@ -9,10 +9,6 @@ use dkrt_svc_bitmap::{Graph, Tile, NONE, TILE_W};
 static mut GRAPHS: [Graph; MAX_SHAPES] = [NONE; MAX_SHAPES];
 static mut MASK: [u32; TILE_W] = [0; TILE_W];
 
-fn slot(number: u32) -> Option<usize> {
-    shape_index(number)
-}
-
 /// The graph slot `i` (`i < MAX_SHAPES`).
 unsafe fn at(i: usize) -> *mut Graph {
     (addr_of_mut!(GRAPHS) as *mut Graph).add(i)
@@ -25,7 +21,7 @@ impl ShapePictures {
     /// Publishes the four `tiles` of the shape at wave number `number` (the tile store and handshake are `dkrt_svc_bitmap::publish`). Safe to repeat. Does nothing for a
     /// number outside the range.
     pub fn publish(&mut self, number: u32, tiles: &[Tile; 4], unipolar: bool) {
-        if let Some(i) = slot(number) {
+        if let Some(i) = shape_index(number) {
             // SAFETY: `i < MAX_SHAPES`; `&mut self` makes this the one writer (`Lfo::add_shape` and `Provider::detach`)
             unsafe {
                 let g = at(i);
@@ -37,7 +33,7 @@ impl ShapePictures {
 
     /// Withdraws the picture at wave number `number`: the hook gives the cell the stock vector from now on. Safe to repeat.
     pub fn retract(&mut self, number: u32) {
-        if let Some(i) = slot(number) {
+        if let Some(i) = shape_index(number) {
             // SAFETY: `i < MAX_SHAPES`; `&mut self` makes this the one writer
             unsafe { bitmap::retract(at(i)) };
         }
@@ -56,7 +52,7 @@ pub const STOCK_SIN: *const u8 = 1 as *const u8;
 /// # Safety
 /// `flag` is valid for one byte (the cell's frame).
 pub unsafe fn lookup(wave: u32, vtable: u32, flag: *mut u8) -> *const u8 {
-    let i = match slot(wave) {
+    let i = match shape_index(wave) {
         Some(i) => i,
         None => return core::ptr::null(),
     };
@@ -64,6 +60,7 @@ pub unsafe fn lookup(wave: u32, vtable: u32, flag: *mut u8) -> *const u8 {
     if vtable == 0 {
         return core::ptr::null();
     }
+    // the valid word is the handshake of the tile store (the four tiles are whole), not a second record of who keeps the wave: `publish` and `retract` are called with the shape table's changes
     if read_volatile(bitmap::valid_word(g)) == 0 {
         return STOCK_SIN;
     }
@@ -81,7 +78,7 @@ pub unsafe fn lookup(wave: u32, vtable: u32, flag: *mut u8) -> *const u8 {
 
 /// The tiles of the graph of wave number `number` while it is published (what the cell would blit).
 pub fn tiles_of(number: u32) -> Option<[Tile; 4]> {
-    let i = slot(number)?;
+    let i = shape_index(number)?;
     unsafe { bitmap::tiles_of(at(i)) }
 }
 

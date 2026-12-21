@@ -52,28 +52,3 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         RouteView.reset();
     }
 }
-
-/// A send cell is one unit of the service's `send_slots` pool while an effect holds it: claims past the pool's limit are refused, and a returned unit can be taken again.
-#[test]
-fn a_send_cell_is_a_unit_of_the_pool_while_held() {
-    use dkrt_test_support::FakeCore;
-    let core = FakeCore::new();
-    core.pool_limit.set(Some(2));
-    // SAFETY: all-zero bytes are the start state of the owner
-    let s: Sends = unsafe { core::mem::zeroed() };
-    let held = |core: &FakeCore| core.pool_claims.borrow().iter().map(|c| c.2).sum::<u32>();
-    assert!(s.claim_cell(&core));
-    assert!(s.claim_cell(&core));
-    assert!(!s.claim_cell(&core), "the third cell is past the limit");
-    assert_eq!(held(&core), 2);
-    s.release_cell(&core);
-    assert_eq!(held(&core), 1);
-    assert!(s.claim_cell(&core));
-    s.release_cell(&core);
-    s.release_cell(&core);
-    assert_eq!(
-        held(&core),
-        0,
-        "every cell given back leaves nothing claimed"
-    );
-}

@@ -10,10 +10,10 @@
 //! The parts import `shape` and nothing of each other; this file is the only one that knows them all. The table of shapes and the pictures stay named statics behind their owners
 //! (the UI hooks of the file read them by symbol, and never enter `Lfo`).
 use crate::picture::draw;
-use crate::shape::{ShapeRecord, BODY_LEN, MAX_SHAPES, RANGE};
+use crate::shape::{shape_index, ShapeRecord, BODY_LEN, MAX_SHAPES, RANGE};
 use crate::shape_pictures::ShapePictures;
 use crate::shape_rule::validate;
-use crate::shape_table::{self as shapes, slot, ShapeTable};
+use crate::shape_table::{self as shapes, ShapeTable};
 use crate::wave_numbers::WaveNumbers;
 use crate::wave_range::WaveRange;
 use crate::waves::Waves;
@@ -61,8 +61,13 @@ impl Lfo {
     /// Shapes that the module with consumer id `owner` keeps (0 when `owner` is 0: no live job runs), by the table's consumers.
     pub(crate) fn own_shapes<C: CoreApi>(&self, core: &C, owner: u8) -> usize {
         (0..MAX_SHAPES as u32)
-            .filter(|i| owner != 0 && self.waves.consumer(core, RANGE.lo + i) == owner)
+            .filter(|i| self.owns(core, owner, RANGE.lo + i))
             .count()
+    }
+
+    /// Does the module with consumer id `owner` (0: none) keep wave `number`? The platform table's consumer of the row is the fact.
+    fn owns<C: CoreApi>(&self, core: &C, owner: u8, number: u32) -> bool {
+        owner != 0 && self.waves.consumer(core, number) == owner
     }
 
     /// The wave number of the shape key `key` of the module at selection index `at` (0: none was given).
@@ -88,7 +93,7 @@ impl Lfo {
         let owner = module.get();
         // decide
         let number = self.numbers.number_of(core.boot_index(), record.key());
-        slot(number).ok_or(E_TABLE_FULL)?;
+        shape_index(number).ok_or(E_TABLE_FULL)?;
         // `settle` gives each key its own number, so a shape of another module never holds it (defence in depth: `E_TYPE_USED`); a row held with no shape of ours is another
         // user's of the table, so the table has no row for this key (`E_TABLE_FULL`)
         let held = self.waves.consumer(core, number);
@@ -196,15 +201,12 @@ impl<C: CoreApi> Provider<C> for Lfo {
     /// Safe to repeat.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         let owner = consumer.get();
-        let mut i = 0;
-        while i < MAX_SHAPES {
-            let number = RANGE.lo + i as u32;
-            if self.waves.consumer(core, number) == owner {
+        for number in RANGE.lo..RANGE.lo + MAX_SHAPES as u32 {
+            if self.owns(core, owner, number) {
                 // the hook gives the page the stock picture first
                 self.pictures.retract(number);
                 self.shapes.free(number);
             }
-            i += 1;
         }
         // the highest number may be lower now, or no shape is left: the stock pair goes back
         self.range.follow(core, shapes::highest());
@@ -275,7 +277,7 @@ impl<C: CoreApi> Records<C> for Lfo {
                 each(c.reg, |kind, b| {
                     if kind == KIND_LFO_SHAPE && r == OK {
                         let number = self.number_of(at, rd32(b));
-                        if slot(number).is_none() || !self.waves().holds(core, number) {
+                        if shape_index(number).is_none() || !self.waves().holds(core, number) {
                             r = E_TABLE_FULL;
                         }
                         add += 1;

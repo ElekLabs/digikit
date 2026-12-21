@@ -42,8 +42,6 @@ pub struct Knobs {
     /// The platform table of the effects' knob rows, opened in `start_in`. A row is leased to the module whose effect it is, so the table says who has it; all-zero bytes are a
     /// closed table.
     pub(super) rows: RowTable,
-    /// The glyph table the knob method reads.
-    pub(super) glyphs: super::knob_glyphs::KnobGlyphs,
 }
 
 impl Knobs {

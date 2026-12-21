@@ -28,7 +28,7 @@ impl Sends {
 
     /// Once per UI-loop pass (after the knobs' own tick). `live` holds the effect rows the DSP is running and free to take a value.
     pub unsafe fn tick<C: CoreApi>(&mut self, core: &C, effects: &Effects, live: RowSet) {
-        if self.used == 0 {
+        if self.used() == 0 {
             return;
         }
         let inf = send_info(core);
