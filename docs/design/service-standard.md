@@ -23,7 +23,7 @@ services/NAME/
   src/<noun>.rs             one concept per file
   src/<noun>/tests.rs       its unit tests
   tests/contract.rs         the shared suite, and nothing else
-  tests/fixture.rs          the example modules of this service
+  tests/fixture/mod.rs      the example modules of this service
   tests/<behaviour>.rs      what only this service does
   tests/device/*.device.test.ts
   dks/module.toml, dks/src/{lib,exports,hooks,firmware}.rs
@@ -36,12 +36,12 @@ Where a test goes follows from what it proves. Nobody has to decide it, and no l
 `tests/contract.rs` is the same in every service but for the name:
 
 ```rust
-//! The shared service contract. What this service brings is in `fixture.rs`.
+//! The shared service contract. What this service brings is in `fixture/mod.rs`.
 mod fixture;
 dkrt_test_support::service_contract!(fixture::LfoFixture);
 ```
 
-`tests/fixture.rs` gives four example modules and what the service holds:
+`tests/fixture/mod.rs` gives four example modules and what the service holds. It is a folder because cargo takes `tests/fixture.rs` for a test of its own and would need an entry in `Cargo.toml`; `service-check` names a `tests/fixture.rs`. The fixture includes the service file with `service_file!();` (`pub mod file`): the suite reads the row of its `service!` call and the guard of its owner from there. Hooks are said once in `hooks(h)`: `h.fire(name, entry)` (the suite counts the calls) or `h.elsewhere(&[names], reason)` for entries the host cannot run, one reason for any number of them.
 
 ```rust
 pub struct LfoFixture;
