@@ -1,0 +1,86 @@
+# Stage profile: a total per stage in `wb profile report`
+
+Status: design, for Em's decision. Nothing is built. It serves step 2 of section 7 "How much room there is" of
+[signal-path](signal-path.md) and [finding 231](../findings/231-headroom.md), whose stage sums were made by hand with a scratch
+script (`out/runs/headroom/scratch/stage_sum.py`, not committed).
+
+## The gap
+
+`wb profile report --cpu sharc` gives self counts per function and per owner (`packages/dkprof/src/report.rs`: `Func`, `Owner`).
+On stock firmware the functions are mostly unnamed (`0x1cb407`), so the report cannot say how much of a block the voice, the filter,
+the sends or the master take, which is the question that decides where a feature has room. The device files already name the stages
+of the stock path (`[[chain.stage]]`: `tracks`, `sends`, `master`; `packages/chain`), but that table is for placement (buses, sites)
+and has no link to functions.
+
+## Design
+
+**One new owner of the fact "this function belongs to this stage": the stage table of the device file, extended.** Each
+`[[chain.stage]]` gets an ordered list of cost parts, and each part lists firmware function anchors (names of `ports/fw/dsp/*.toml`,
+resolved by hash per image, so one list serves DT2 1.16/1.17 and DN2 1.11/1.12 whose DSP blobs are byte-identical, finding 53):
+
+```toml
+[[chain.stage]]
+id = "tracks"
+...
+  [[chain.stage.part]]            # a cost part: a name in the report, the functions that belong to it
+  id = "filter"
+  fns = ["dsp.filter.fn.coef.svf", "dsp.filter.fn.process.svf"]   # anchors, not addresses
+```
+
+Placement keeps reading `id`, `reads`, `writes` and ignores `part`. The parts that no stage owns (the frame copy, the maths
+helpers that several stages call) are declared the same way under a stage `shared` (cost only, no buses) so that every row of the
+report has an owner and a name. A function with no part lands in `unassigned`, shown with its share.
+
+**dkprof computes, nothing else does.** A new `packages/dkprof/src/stage.rs` (`StageTable` from the loaded device file,
+`StageReport` per series and CPU) takes the resolved function rows that `report::build_with` already has and adds their `self_count`
+per part. The sum of the parts, `shared` and `unassigned` equals the series total (a check in the function, a unit test over made-up
+rows). The loader is the one of `[chain]` (`packages/chain`, `ChainData`); `wasm.rs` takes the table as one more JSON argument, as it
+takes the address maps. `wb profile report` prints the table below, `--format json` adds `stages`, the workbench shows the same rows.
+No second implementation in TypeScript.
+
+**What it needs first:** anchors for the functions that carry the weight. About 45 functions cover 99% of a block on each device
+(finding 231). Most have no anchor today (only hooked sites do). They are authored once from sharcdb with the closure of each stage
+root (`tools/sharc_dev`, run once, the result committed as `[[fn]]` rows with `reloc_hash`, mark **[D]**). A part lists its functions
+explicitly: no closure is computed at report time, so the report never depends on the call graph.
+
+**Rules that keep it honest.**
+
+- A shared helper (a power function, a divide, the saturator called by the voice chain and by the master) is its own row
+  `shared`, never split by a guess. Where a split is known from call counts it is a note in the stage doc, not a number in the table.
+- The SHARC profile credits a fast-tier or block-tier dispatch whole to its entry address ([INSTRUMENTATION.md](../INSTRUMENTATION.md)
+  "DSP profile"): a part is right to the function that holds the entry, not to the instruction. The report prints
+  `unassigned` and the unmapped share so the reader sees the error bound (under 3% on both devices in finding 231).
+- With a calibration (`--calibration`) the table adds `est. cyc/blk` and `% block` per part, using the same factor as the function
+  rows; without it the unit is emulator instructions and the header says so.
+
+**Tests** (decision logic only): the part lookup over made-up function rows (a function in two parts is refused when the table is
+loaded; a function in none goes to `unassigned`; the sum equals the total); the loader refusing an unknown anchor. No test of file
+layout or CLI text.
+
+**Not in this design:** call-graph inclusive costs, per-instruction attribution, the ColdFire side (`cf.profile` has its own
+function split and its own stage question), a stage table for the Syntakt peer (its handler is one function: finding 171).
+
+## Example (DT2 1.17, no module, nothing playing; the values of finding 231)
+
+```text
+$ wb profile report dt2-idle.profile.json --stages
+# sharc stages: 209,195 insn per block of 666,667 (31.4 %), emulator instructions, no calibration
+  stage        part            insn/block   % load   % block
+  tracks       frame in            23,333    11.2%     3.5%
+  tracks       voice               35,609    17.0%     5.3%
+  tracks       filter              25,386    12.1%     3.8%
+  tracks       voice chain         43,479    20.8%     6.5%
+  sends        sends + fx          40,722    19.5%     6.1%
+  master       master               6,193     3.0%     0.9%
+  master       post and output     11,757     5.6%     1.8%
+  shared       maths helpers       20,079     9.6%     3.0%
+  unassigned                        2,637     1.3%     0.4%
+  total                           209,195   100.0%    31.4%
+```
+
+## Decisions for Em
+
+1. Stage granularity: the eight parts above, or fewer (voice, sends, master, rest)? More parts mean more anchors to keep.
+2. Extend `[[chain.stage]]` (one table, as designed) or a separate `[[profile.stage]]` table next to it? One table is one owner;
+   the cost is that a profiling-only part appears in the planner's data (ignored there).
+3. Anchors for non-hooked functions: authored once from sharcdb, **[D]** until a second agent checks the lists against the image.
