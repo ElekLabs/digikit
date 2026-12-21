@@ -15,5 +15,5 @@ dkheader = { path = "../../packages/dkheader" }
 
 [dev-dependencies]
 dkrt-service-suite = { path = "../../runtime/core/service-suite" }
-# the service file's own source is compiled into the contract test by path (tests/fixture.rs): it has its own cargo workspace, so it cannot be a dependency
+# the service file's own source is compiled into the contract test by path (tests/fixture/mod.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
