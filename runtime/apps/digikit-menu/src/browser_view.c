@@ -7,6 +7,7 @@
 #include <dk/ui/ui.h>
 #include "dkrt.h"
 #include "browser_view.h"
+#include "browser_screen.h"
 
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
 #define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
@@ -96,8 +97,8 @@ static uint32_t panel_read(browser_state *s)
     return n;
 }
 
-/* The left panel over the screen: open with its page, or its edge tab. */
-static void panel_draw(const dk_canvas *c, browser_state *s)
+/* The left panel as the model says: open with its page, or its edge tab. */
+static dk_side_panel_view panel_view(browser_state *s)
 {
     dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 0, 0, 0, 0, 0, 0};
     if (dkm_browser_panel_open(s->model)) {
@@ -108,40 +109,26 @@ static void panel_draw(const dk_canvas *c, browser_state *s)
         panel.first = dkm_browser_panel_top(s->model);
         panel.selected = dkm_browser_panel_selected(s->model);
     }
-    dk_side_panel_draw(c, &panel, 0);
+    return panel;
 }
 
 static void view_draw(void *arg, const dk_canvas *c)
 {
     browser_state *s = arg;
-    const dk_browser_list_style style = dk_browser_list_style_checks();
-    const dk_search_bar_style filter = dk_search_bar_style_filter();
     int bar = dkm_browser_bar(s->model, s->bar, BAR_TEXT) > 0;
+    dk_side_panel_view left = panel_view(s);
     /* an empty list says why: no module on the card, or none of the kinds in the filter */
     const char *empty =
         dkm_browser_empty_result(s->model) ? "NO MODULES OF THIS TYPE" : "NO MODULES";
-    dk_browser_view view = {s->items, dkm_browser_count(s->model), dkm_browser_cursor(s->model),
-                            empty, &s->scroll};
-    dk_sub_canvas title, body, list;
-    const int32_t sizes[2] = {DK_STRIP_TITLE_H, 0};
-    dk_sub_canvas part[2];
-    dk_layout_rows_sized(c, 2, 0, sizes, part);
-    title = part[0];
-    body = part[1];
-    /* the list leaves room for the left panel's tab, and ends above the filter bar, so its lowest row is cut there */
-    list =
-        dk_layout_inset(&body.canvas, DK_PANEL_MAIN_X_WITH_LEFT, 0, 0, bar ? DK_SEARCH_BAR_H : 0);
-    c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    dk_browser_list_advance(&list.canvas, &view, &s->scroll, &style);
-    dk_title_bar_draw(&title.canvas, "MODULES", 0);
-    dk_browser_list_draw(&list.canvas, &view, &style);
-    if (bar) {
-        dk_sub_canvas foot =
-            dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
-        dk_search_bar_advance(&foot.canvas, s->bar, &s->bar_scroll, &filter);
-        dk_search_bar_draw_scrolling(&foot.canvas, s->bar, &s->bar_scroll, &filter);
-    }
-    panel_draw(c, s);
+    browser_screen screen = {
+        {s->items, dkm_browser_count(s->model), dkm_browser_cursor(s->model), empty, 0},
+        &s->scroll,
+        bar ? s->bar : 0,
+        0,
+        &s->bar_scroll,
+        &left,
+        0};
+    browser_screen_draw(c, &screen);
 }
 
 static void view_released(void *arg)
