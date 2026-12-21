@@ -450,7 +450,7 @@ The full design, with its Syntakt sketch and guard rails, is section 4.8 of this
 
 An opening is of one of two kinds. At a *join*, effects share a pool of slots and the planner chooses a route. At a *take-over*, one module at a time stands in for the stock stage, and the user chooses it from the firmware's list. Today's tables have only joins. The voice and the filter are take-overs: their stages and openings are added when filters are built (Phase 5), and the machines then use the same description. A module that is not loaded leaves the stock stage in place.
 
-How our own buses, effects in series and rerouting fit in is a design for review: [the signal path](../design/signal-path.md).
+How our own buses, effects in series and rerouting could fit in later is agreed as a direction: [the signal path](../design/signal-path.md). The existing path is described first; then the room on each device is measured; rerouting is decided on those figures (Em, 2026-12-21).
 
 The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
 

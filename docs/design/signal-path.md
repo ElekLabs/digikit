@@ -1,6 +1,6 @@
 # The signal path: Elektron's, ours, and where they meet
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** It builds on the [signal chain model](../plans/signal-chain-model.md) (`packages/chain`) and serves Phase 5 (filters) of the [extensible architecture plan](../plans/extensible-architecture.md) and what may come after: our own buses, effects on a track, effects in series.
+Status: **direction agreed with Em, 2026-12-21. Nothing is built.** Em's order: describe the existing path first, then measure the room on each device, and only then decide on buses and rerouting. It builds on the [signal chain model](../plans/signal-chain-model.md) (`packages/chain`) and serves Phase 5 (filters) of the [extensible architecture plan](../plans/extensible-architecture.md) and what may come after: our own buses, effects on a track, effects in series.
 
 The firmware facts below were read from the findings and the code on 2026-12-21 and are **[D]** unless marked. Nothing was run.
 
@@ -86,32 +86,48 @@ Almost nothing, and that is the point. Three choices keep the way open:
 
 ## 6. Order
 
-1. **With filters (Phase 5):** the take-over opening, and the voice and filter stages in the device tables. Machines are described the same way.
-2. **Before the first feature with a bus:** one probe. An effect on one Digitakt II track, and two in series, as a throw-away build. It answers whether we may write to a track's audio at that point, what it costs on hardware, and whether it sounds right.
-3. **With that feature:** `Step` with its buses, the schedule, and one new opening. The routes of today become lists of steps, and the two code paths for master and send become one.
-4. **Then** other buses, groups and sidechains, each when wanted.
-
-Steps 2 to 4 are not scheduled. Building them ahead of a feature would add code to the DSP and to the card for nothing.
+1. **Describe what is there.** The device tables get the stages, buses and openings that exist, with the voice and filter as take-overs. First readers: `fx` (routes, done), the picture of the signal path in the workbench (side track S4), then filters (Phase 5), with machines described the same way. No buses of ours, no steps, no reordering.
+2. **Measure the room** (section 7). It needs no new structure and can run beside step 1.
+3. **Decide** with the figures: is an effect on a track, a bus or a sidechain worth building on this device, and how many can run at once?
+4. **Only if so:** one probe (an effect on one Digitakt II track, then two in series, as a throw-away build), then `Step` with its buses, the schedule and one new opening with the first feature that uses them. The code paths for master and send become one.
 
 **Test of the design:** a new bus or opening is a row in the device table and the code of that opening. If a module or another service has to change, the design has failed.
 
-## 7. What it costs
+## 7. How much room there is
 
-- On the card and in memory: nothing before step 3. Each bus of ours takes 256 bytes of DSP memory, and a step at most two more words in its row.
+**Memory is not what is short on the audio processor; time is.** Free fast memory (L2): 914 KB on the Digitakt II and 466 KB on the Digitone II (finding 100, **[V]**). Time by the model of finding 06: 33 to 44% of a block is used on the Digitakt II and 52 to 67% on the Digitone II, with no module and nothing measured on today's firmware versions. The stock load hardly depends on what plays: 16 notes cost as much as one.
+
+**What we have to measure with:** the debug module counts the cycles of our rows and the largest stock block on a real device (`PROFILE_DSP`); `wb profile calibrate run` plays the same set-up on the device and the emulator and fits a factor between them; `wb profile report --cpu sharc` splits the emulator's count by function; `cf.profile` does it for the ColdFire side and the Syntakt's second processor; `packages/dkprof` has the budget and the verdict.
+
+**What is missing:** a sum per stage of the signal path. The report names functions. With the stages in the device tables it can add up voice, filter, sends and master, on the emulator, and give device figures through the calibration. That is a small addition to `dkprof` and the first use of the stage table that saves work.
+
+**The study,** each step with a figure per device:
+
+1. *Stock load on real hardware,* with no module, quiet and busy, with `calibrate run`. One session of Em with each device. It replaces the model.
+2. *The split by stage,* from the emulator with the fitted factor.
+3. *Our own share:* the cost of an empty effect row, a send row on 1 and 16 tracks, a machine, and what each would cost once per track.
+4. *What could be saved,* in this order: our own code (row dispatch, the send sum); stock work whose result nobody hears, such as a stock voice under one of our machines or a stock filter under one of ours; then stock loops that can be written faster. On the Digitone II an unused voice costs as much as a playing one, about 10,400 instructions each and 16 of them (finding 18), so it is the largest single item. Skipping it changes the state the voice carries on with, so what is heard has to be compared.
+5. *Unloading stock parts.* Removing stock machines or effects from memory gives memory back, which the audio processor does not need today, and no time, because time goes to what runs. Not running them is step 4. On the ColdFire side the Digitakt II is the tight one: about 1.3 MB for everything of ours. There the question is what of the stock firmware can be given up safely, and it is answered from the memory map first: read only, no device.
+
+**Stop rules.** If the real load leaves less than about a fifth of a block for our use on a device, there are no per-track effects there, and effort goes to step 4 first. Nothing of the stock firmware is skipped or replaced before a second look at the bytes, a comparison of the sound on the emulator, and Em's OK. The Syntakt's analog side is not touched.
+
+## 8. What it costs
+
+- On the card and in memory: nothing before step 4. Each bus of ours takes 256 bytes of DSP memory, and a step at most two more words in its row.
 - A row of effects stays a list. No graph and no nodes: an order that a user can read from top to bottom is enough for everything in section 4.
 
-**Against the decisions of 2026-12-11** (signal chain model, section 7): no graph, no change of the device's path at run time, and machines are not routes all stay. One changes when step 3 is built: "no effect ordering within a route". The order of our own steps is then the user's choice and is saved.
+**Against the decisions of 2026-12-11** (signal chain model, section 7): no graph, no change of the device's path at run time, and machines are not routes all stay. One changes when step 4 is built: "no effect ordering within a route". The order of our own steps is then the user's choice and is saved.
 
-## 8. Open
+## 9. Open
 
 - What the filter hooks cost the emulator, which stopped #689 (Phase 5 measures it first).
 - Whether the filter hooks could be installed from the card, as `services` do on the main processor, in place of a flash. #689 did not try it.
 - The real free time of the DSP on both devices, and of the Syntakt's second processor.
 - Where the amp sits among the Digitakt II's stages.
 
-## 9. For Em
+## 10. Agreed (Em, 2026-12-21)
 
 1. The three layers: path, routing, schedule.
 2. Two kinds of opening: take over and join.
 3. Changing the order of Elektron's own stages is not a goal.
-4. Nothing of buses is built before a feature needs it; the probe comes first.
+4. Describe the existing path first, then measure, then decide. Nothing of buses is built before that.
