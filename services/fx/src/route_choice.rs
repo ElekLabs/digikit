@@ -1,5 +1,5 @@
 //! What the FX ROUTING list asks of an effect row: its module, saved route and the routes it may be given now, and the write of a new route.
-use crate::effects::Effects;
+use crate::effects::{Effects, ModuleId};
 use crate::image::slots;
 use crate::placement::{offered, saved_route};
 use crate::route::Route;
@@ -8,8 +8,7 @@ use dkrt_abi::core_api::CoreApi;
 /// An effect row that has a page, as the list offers it: its module record + 1, its module id, the route in the settings and the routes it may be given now.
 pub struct Choice {
     pub owner: u8,
-    pub id: [u8; 32],
-    pub id_len: usize,
+    pub id: ModuleId,
     pub saved: Route,
     pub send_allowed: bool,
     pub master_allowed: bool,
@@ -18,7 +17,7 @@ pub struct Choice {
 impl Choice {
     /// The module id.
     pub fn id(&self) -> &[u8] {
-        &self.id[..self.id_len]
+        self.id.as_bytes()
     }
 }
 
@@ -50,12 +49,9 @@ pub unsafe fn choice_in<C: CoreApi>(
 ) -> Option<Choice> {
     let e = effects.effect(k)?;
     let allowed = offered(e.routes(), k, saved_sends, slots(core));
-    let mut id = [0u8; 32];
-    id.copy_from_slice(e.id().padded());
     Some(Choice {
         owner: e.module().byte(),
-        id,
-        id_len: e.id().as_bytes().len(),
+        id: *e.id(),
         saved: if saved_sends & (1 << k) != 0 {
             Route::Send
         } else {

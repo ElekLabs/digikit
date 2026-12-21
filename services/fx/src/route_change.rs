@@ -1,6 +1,6 @@
 //! `RouteChange`: the route the user picked, its save and the reload it waits for. `RouteMenu` draws the popups and asks it; the owner calls `poll` once per UI pass and `effect_gone` from
 //! `detach`. All-zero bytes are its start state (nothing listed, nothing chosen, no reload awaited), so `Fx` makes it in place.
-use crate::effects::Effects;
+use crate::effects::{Effects, ModuleId};
 use crate::image::send_layout::KEY_MAX;
 use crate::route::Route;
 use crate::route_choice::Choice;
@@ -38,15 +38,14 @@ pub enum Tail {
 /// The end of the reload a pick queued, for the toast: the effect's module id and what came of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Finished {
-    id: [u8; 32],
-    id_len: usize,
+    id: ModuleId,
     pub done: Done,
 }
 
 impl Finished {
     /// The module id of the effect.
     pub fn id(&self) -> &[u8] {
-        &self.id[..self.id_len]
+        self.id.as_bytes()
     }
 }
 
@@ -64,8 +63,7 @@ pub enum Done {
 /// The pick whose reload the service waits for: the job it queued (by serial), or, once that job refused for the transport, the reload the runtime does at stop.
 #[derive(Clone, Copy)]
 struct Waiting {
-    id: [u8; 32],
-    id_len: usize,
+    id: ModuleId,
     /// The module record + 1 the effect had when the pick was made.
     owner: u8,
     route: Route,
@@ -77,7 +75,7 @@ struct Waiting {
 
 impl Waiting {
     fn id(&self) -> &[u8] {
-        &self.id[..self.id_len]
+        self.id.as_bytes()
     }
 }
 
@@ -193,7 +191,6 @@ impl RouteChange {
             let serial = unsafe { core.live_state() }.serial;
             self.wait = Wait::For(Waiting {
                 id: effect.id,
-                id_len: effect.id_len,
                 owner: effect.owner,
                 route,
                 serial,
@@ -254,11 +251,7 @@ impl RouteChange {
             self.wait = Wait::Idle;
             Done::Restart
         };
-        Some(Finished {
-            id: w.id,
-            id_len: w.id_len,
-            done,
-        })
+        Some(Finished { id: w.id, done })
     }
 
     /// The effect of module record `owner` (+ 1) is torn down (`Provider::detach`). The teardown of the reload this service queued is not its end: the job is running and the wait

@@ -81,11 +81,6 @@ impl ModuleId {
         &self.bytes[..self.len as usize]
     }
 
-    /// The 32 bytes, zero padded.
-    pub(crate) fn padded(&self) -> &[u8; 32] {
-        &self.bytes
-    }
-
     /// The setting key `prefix` + the id into `buf` (`fx/route/<id>`, `fx/send/<id>`): the key's length.
     pub(crate) fn key(&self, prefix: &[u8], buf: &mut [u8; KEY_MAX]) -> usize {
         let id = self.as_bytes();
