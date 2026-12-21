@@ -1559,6 +1559,8 @@ name = "dkstories"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkcontrols",
+ "dkrt-menu-list",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",

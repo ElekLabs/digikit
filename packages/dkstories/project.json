@@ -16,6 +16,8 @@
         "{workspaceRoot}/sdk/design/**/*",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
+        "{workspaceRoot}/packages/dkcontrols/src/**/*",
+        "{workspaceRoot}/packages/dkcontrols/Cargo.toml",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",
