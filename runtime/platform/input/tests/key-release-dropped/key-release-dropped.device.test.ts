@@ -11,7 +11,7 @@ import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/devic
  * What only the firmware shows of the dropped key releases of core/input (finding 220): the button decoder drops the release of a key that a stock view swallowed, and core/input queues a
  * record of its own for it. Hold FUNC, press and release a key that the stock view swallows (FLTR on the Digitakt II and the Digitone II, DOWN on the Syntakt): the decoder clears the bit of its
  * swallow map at the release, and the capture entry of the key, which the press set, is 0 after it, because the recovered release reached the capture through the UI loop. Waits are on those
- * two readbacks, never wall time. The stock view stack is what it was before the script, and PLAY, a key that no view swallows, gives the same counters as before it: its release reaches the
+ * two readbacks, never wall time. The stock view stack is what the press left it (the recovered release touches no view), and PLAY, a key that no view swallows, gives the same counters as before it: its release reaches the
  * walker and no record is queued. The store, the seam and the rules are unit and assembly tests (`keys/src/dropped_releases`, `key_walk/tests.rs`, `key_release_dropped.rs`, `ui_loop_consumer.rs`).
  */
 const INFO = 'input_keys_info';
@@ -65,22 +65,21 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
     const key = profile.capabilities.dsp === 'peer' ? 'DOWN' : 'FLTR';
     const keyCode = code(key);
 
-    const before = await stack();
     const staleBefore = await stale();
     const func = code('FUNC');
     await rt.ui.hold('FUNC', true, { state: () => capture(func), done: (entry: number) => entry !== 0, what: 'the press of FUNC reached the walker', ...WITHIN });
     expect(await swallowed(), 'FUNC alone swallows nothing').toBe(false);
     await rt.ui.hold(key, true, { state: swallowed, done: (on: boolean) => on, what: `the stock view swallowed ${key}: its bit is set in the swallow map`, ...WITHIN });
     expect(await capture(keyCode), 'the press recorded the key for the stock walker').not.toBe(0);
+    // what the stock view did with the chord is its own business; the recovered release must leave it as it is
+    const pressed = await stack();
     await rt.ui.hold(key, false, { state: swallowed, done: (on: boolean) => !on, what: `the decoder cleared the swallow bit at the release of ${key}`, ...WITHIN });
     // the decoder queued no record of its own for this release: the recovered one reaches the capture through the UI loop
     await pollUntil(rt.clock, () => capture(keyCode), (entry: number) => entry === 0, { withinMs: 10_000, message: `the capture entry of ${key} is 0 after its release`, intervalMs: 50 });
     expect(await delivered(), 'one dropped release was delivered').toBe(1);
     expect(await lost(), 'no release was lost for want of a slot').toBe(0);
     await rt.ui.hold('FUNC', false, { state: () => capture(func), done: (entry: number) => entry === 0, what: 'the release of FUNC reached the walker', ...WITHIN });
-    // the chord is the stock view's own (it may push its page or rebuild a view); the classes of the views it sits on are what they were before the script
-    const after = await stack();
-    expect(after.slice(after.length - before.length), 'the stock view stack under the chord\'s page is what it was before the script').toEqual(before);
+    expect(await stack(), 'the recovered release left the stock view stack as the press made it').toEqual(pressed);
 
     // PLAY: no view swallows it, so its release reaches the walker and nothing is queued for it
     const deliveredBefore = await delivered();
