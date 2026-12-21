@@ -12,7 +12,8 @@ export const TEST_ROOTS = '{workspaceRoot}/{packages,modules,runtime,services,po
 
 /** Basename patterns of the files no build reads: Markdown and service surface baselines. `*.x` is a suffix, any other name is exact. */
 // The provenance sidecar of an object (`x.dko.prov.json`: the hash of its sources and the compiler flags) is no input of a key; the object holds only content.
-const NOT_BUILD_NAMES = ['*.md', 'surface.toml', '*.dko.prov.json'];
+// Nor is its names sidecar (`x.dko.names.json`: the compiler's names of a canonical Rust object).
+const NOT_BUILD_NAMES = ['*.md', 'surface.toml', '*.dko.prov.json', '*.dko.names.json'];
 
 /** Markdown and service surface baselines (surface.toml): no build reads them. */
 export const notBuildFiles = (prefix) => NOT_BUILD_NAMES.map((name) => `!${prefix}/**/${name}`);

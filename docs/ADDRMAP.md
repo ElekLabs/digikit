@@ -35,7 +35,7 @@ JSON, one object. `kind` is `ship`, `module` or `dev`.
   table. A module that is not in the load table has no names. For a `sharc` entry `addr` is the offset in words from the start of the module's DSP
   image and the lookup adds the module's `dsp_base` (below); a module without `dsp_base` has no DSP names.
 - `key` of a ship map: the stock image (`image_sha256`), the patched image (`output_sha256`), the modules the patch placed and the `loader` header (below). A module map has
-  `module` (the name the runtime reports), `source_sha256` (the sources of its object, from the provenance sidecar `x.dko.prov.json`; none when the module has no sidecar) and `dkm_sha256`. The dev map has the stock image hash from the port file.
+  `module` (the name the runtime reports), and `dkm_sha256`. The hash of the sources of its object (`source_sha256`, from the provenance sidecar `x.dko.prov.json`; none when the module has no sidecar) follows the sources, not the bytes, so it is in the names file `x.addrmap.names.json` beside the map, which is no input of a test key. The dev map has the stock image hash from the port file.
   The lookup refuses maps that name different stock images.
 - Entries are sorted by (cpu, layer, module, addr, name): equal inputs give equal files.
 - Sizes of our code: the `.dko` objects hold no symbol sizes. With one function per section (`-ffunction-sections`) the section size is the
@@ -48,6 +48,8 @@ Where the files are:
 | Ship map | `X.addrmap.json` beside the image `X.syx` (`patchkit patch` writes it with `X.plan.json`) |
 | Module map | `M.addrmap.json` beside `M.dkm` (`dist/modules/<device>/` from `nx run <module>:pack`; `patchkit pack --addrmap FILE`); the desktop keeps the map of each module it compiles as `out/modules/<device>/<author/name>.addrmap.json` |
 | Dev map | `out/addrmap/<device>-<version>.dev.json` (`uv run python -m tools.coldfire.addrmap_export dt2-1.17`); derived from firmware, never committed |
+
+A Rust module's map holds canonical names (`@<hash>`) for what the compiler named, so that a move of code leaves it as it was (it is an input of the device test keys); the readable names are in `M.addrmap.names.json` beside it (`dkaddrmap::AddrNames`, tied to the map by the SHA-256 of its text). `AddrMap::read` (`patchkit addr --map`) and `tools/devtools/addrmap-file.ts` join them; without a matching file the canonical names show, with one line on stderr ([patching](PATCHING.md#the-canonical-form-of-a-rust-object)).
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
 

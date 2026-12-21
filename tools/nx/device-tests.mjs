@@ -612,7 +612,9 @@ export const testOnlyNodes = (
       false,
       {
         moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-        modulesUnderTest: config.implicitDependencies,
+        // the modules the test loads; a crate project named in `implicitDependencies` (`dkrt-svc-lfo`) is an Nx edge only: its code reaches the run
+        // through the pack, the object and the address map, and its raw files would re-key the test by a move that leaves those bytes alone
+        modulesUnderTest: (config.implicitDependencies ?? []).filter((id) => byId.has(id)),
         moduleUnderTestRoots,
         services: serviceLeaves(byId),
         serviceIds: services,
