@@ -30,16 +30,8 @@ import {
 import { needsOf } from './dkm.ts';
 import { dynType, type PanelMachine } from './project-kit.ts';
 import { dmaHoles } from './write-safety.ts';
-import {
-  DSP_GRANULE,
-  fullSetOnBoot,
-  geometryOf,
-  LOADED,
-  packSynth,
-  usageOf,
-  type SynthSpec,
-  type Want,
-} from './synth.ts';
+import { DSP_GRANULE, fullSetOnBoot, geometryOf, LOADED, usageOf, type SynthSpec, type Want } from './synth.ts';
+import { packSynth } from './packsynth.ts';
 import { needPool } from '@digi/dk-session';
 
 /**
