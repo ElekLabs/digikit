@@ -23,14 +23,14 @@ pub struct Sends {
     /// Per cell: its effect row + 1.
     pub(super) row: [u8; SEND_MAX],
     /// The amounts, one byte for each track.
-    pub(super) amt: [[u8; TRACKS]; MAX_FX],
+    pub(super) amt: [[u8; AMOUNTS]; MAX_FX],
     /// The amount words the DSP row has taken, and the ones handed to the link as live values.
     pub(super) dsp: [[u32; 4]; MAX_FX],
     pub(super) want: [[u32; 4]; MAX_FX],
     /// The live kit object last seen (the 16 Sound objects lie in it), and for each cell and track the raw value last written to or read from `Sound[idx]` (-1: none).
     pub(super) kit: u32,
-    pub(super) shown: [[i32; TRACKS]; SEND_MAX],
-    pub(super) zero_wait: [[u8; TRACKS]; SEND_MAX],
+    pub(super) shown: [[i32; AMOUNTS]; SEND_MAX],
+    pub(super) zero_wait: [[u8; AMOUNTS]; SEND_MAX],
     pub(super) name: [[u8; 16]; SEND_MAX],
     pub(super) short: [[u8; 8]; SEND_MAX],
     /// The platform table of the send knobs' rows, opened in `start_in` (all-zero bytes: closed, every verb refuses). A row is leased to the module whose effect it is.

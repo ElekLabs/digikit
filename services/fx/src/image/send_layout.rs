@@ -5,7 +5,8 @@ pub(crate) use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
 
 /// Cells of the send page the image can have at most (`[limits.max] send_slots`).
 pub const SEND_MAX: usize = dkrt_sdk::proto::MAX_SEND_SLOTS as usize;
-pub(crate) const TRACKS: usize = 16;
+/// The bytes of the send amounts of one effect: the saved value and the DSP row's four words hold sixteen. The tracks of a device come from its profile (`DeviceFacts::tracks`).
+pub(crate) const AMOUNTS: usize = 16;
 /// UI-loop passes the loader counter must be still before the amounts are written back.
 pub(crate) const SETTLE: u32 = 4;
 /// UI-loop passes a 0 must stay in a Sound array before it counts as a turn to 0: the sound loader zeroes the array at the start of a load and the loader counter moves at its

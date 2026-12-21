@@ -1,5 +1,4 @@
 //! Give a kit the values of an effect that arrives, keep them for one that comes back, and clear a row when its effect leaves.
-use super::knob_glyphs;
 use super::{hook_runs, mark, Knobs};
 use crate::effects::name_hash;
 use crate::image::*;
@@ -57,7 +56,8 @@ impl Knobs {
             return;
         }
         // no glyph may point into the image of the module that left
-        knob_glyphs::forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
+        self.glyphs
+            .forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
         // the defaults go to 0 before the row's table is published: the kit hooks must not keep the defaults of the effect that left
         let mut j = 0;
         while j < WORDS {
@@ -78,6 +78,9 @@ impl Knobs {
     }
 
     /// A load refused after its lease gives back the parameter rows `owner` leased for effect row `k`; an unload does not (the loader frees them at vacate). Safe to repeat.
+    ///
+    /// # Safety
+    /// The UI task runs it.
     pub unsafe fn give_back<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
         let inf = info(core);
         if !inf.is_null() {

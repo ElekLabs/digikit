@@ -1218,7 +1218,6 @@ const T_PAGES: usize = 6;
 const T_LIST: usize = 7;
 const T_COUNT: usize = 9;
 const T_IDS: usize = 28;
-const T_DEFS: usize = 29;
 
 /// What the service did since `from` calls of the core, as the places it wrote to, in order and each place once in a row: the list of the FX view (`list`), a page row (`page`), the
 /// effect IDs and the defaults the kit hooks read (`ids`, `defs`), a row of a table (`row` when it is given back), the link's live values (`forget`), a row of the send page

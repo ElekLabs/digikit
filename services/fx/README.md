@@ -20,17 +20,40 @@ src/dsp_guard.rs  the effect guard: the fault sites and the diagnostics (`FxGuar
 src/knobs/        `Knobs`: the parameter rows (`lease`), the kit's values (`seed`, `park`, `release`), the tick that sends changed values (`tick`) and the glyph table that `dks_knob` reads
 src/pages/        `Pages`: the page rows and the list of the FX view (`publish`, `retract`), `effect_list`
 src/sends/        `Sends`: the send cells and amounts (`lease`, `release`), settings, the tick over the 16 Sound objects (`tick`)
-src/route_choice.rs, route.rs, route_view.rs   what the route menu asks of an effect row, the route type with the saved route and the record's route flags, and the describe words of the effect rows (the MODULES reply)
+src/route_choice.rs, route.rs, route_view.rs   what the route menu asks of an effect row, the record's route flags (`Route` is `dkchain`'s), and the describe words of the effect rows (the MODULES reply)
+src/placement.rs  the question to the planner (`dkchain::Planner::route`): the route of an effect from its record, the saved route and the send cells in use; the one rule of the route
 src/route_change.rs `RouteChange`: the rows listed, the effect chosen, the routes offered and the reload a pick waits for (`request`, `poll`, `effect_gone`)
 src/route_menu/   `RouteMenu`: the popups of FX ROUTING (the SETTINGS list of the effects, the routes offered and the toasts), with no state of its own, over `CoreApi` and the `Ui` trait (`route_menu/tests.rs`: FakeCore and a fake UI)
 src/image/        the device facts, the generated tables (`tables.rs`), the word map and sizes, the effect table of the image (`effect_table`), the send cell counts, the hook statics (`DKRT_FXP_*`) and `DKRT_FX_COUNTS`
 src/slots.rs      docs only: the file fills no pointer slot (`patchkit service-check` wants the file because the manifest has DSP `[[fill]]`s)
-src/lib.rs        docs, `mod` only
+src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the nine hooks, assembler), `exports.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`RouteChange::poll` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`RouteChange::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
 tests/            host tests over `FakeCore`: `contract.rs` (the shared suite through `provider_contract`, and the cases of reload and park), `records.rs` (apply, tick, detach, check,
                   DSP steps), `builder.rs` (the collection, the lowering and the commit), `table.rs` and `fxpage_checks.rs` (the image table, the record
                   rule), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell); `stubs/` (the `dkc_*` imports as host functions)
 ```
+
+## Owns
+
+The effect rows (who holds each, with its module id, allowed routes and running route), the words published to the DSP row, the knobs' parameter rows and kit values, the page rows and the list of the FX view,
+the send cells and amounts, the route change in progress, and the builder's collection. The settings `fx/route/<id>` and `fx/send/<id>`.
+
+## Offers
+
+The effect record kind (`Records`), the builder exports a module's `init` calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_param_set_glyph`, `dk_fx_set_routes`, `dk_fx_set_mix`), the FX ROUTING row,
+and the describe words of the effect rows (`Describe`).
+
+## Limits
+
+`MAX_FX` effect rows, the page rows and send cells of the device (`[fx]` of its device file: `slots`, `send_cells`), 16 send amounts for each effect (the DSP row's four words), the pool `send_slots` of the ledger.
+
+## Firmware
+
+The nine hooks of the effect pages and the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the kit object's layout and the page numbers of the device facts (`image/tables.rs`).
+
+## Needs
+
+`core/rows` (`rows_info` and the two blocks of parameter rows), the DSP loader's effect rows, the settings and the ledger pool of the runtime, and `dkchain` for the one rule of the route (`placement.rs`).
 
 State: the owner holds what is private to it, in parts that import neither each other nor `Fx` (they share the types of `effects.rs` and `image/`, and `Fx` calls them in order): the rows
 (`Effects`: who holds each, its module id, route and allowed routes; `DspRows`: the words published to the DSP), the knobs, the send cells, the page strings, the route change in progress, the
@@ -55,7 +78,7 @@ page and parameter rows point at (`Pages`, `Knobs`, `Sends`) are fields of the o
 How it works:
 
 - `Fx::start` is the file's `init` step before the hooks are installed: it binds the table of the effect pages (`PageTable::bind`: the generated device facts of the core's device, `facts.rs` and `tables.rs` written by `patchkit gen` from the device files' `[fx]`, and the two blocks of `rows_info` that `core/rows` reserved) or refuses the file with `E_NO_REGISTRY` (no `rows_info`, no block, a block with too few rows, a device without facts). A file that
-  starts has a table, so the resident query reads it without a core (`image::bound_slots`).
+  starts has a table.
 - A module's `init` calls the builder exports; they reach the owner through `DK_SVC_OWNER.with` and fill its `Builder`. With no owner (before `init` or after `fini`) an export that
   opens a handle returns null and a setter does nothing. `Records::commit` checks and lowers the collection to `EFFECT` records and declares the route flags and defaults of the effect's
   DSP row; `check` runs the rule (`declared::effects`) over the block; `apply` loads the effect of one record (`Fx::load_effect`: the parameter rows, the send cell, then the page and the list entry).

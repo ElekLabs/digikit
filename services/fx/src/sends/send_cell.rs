@@ -14,16 +14,6 @@ use dkrt_sdk::{logk, E_PLAN_FIT, OK};
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
 const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
 
-/// Take the ledger unit of a send cell (the pool's limit is the device's send slots); false when the pool is spent.
-pub(crate) fn claim_cell<C: CoreApi>(core: &C) -> bool {
-    core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == dkrt_sdk::OK
-}
-
-/// Return the ledger unit of a send cell.
-pub(crate) fn release_cell<C: CoreApi>(core: &C) {
-    core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
-}
-
 /// The text at `src` (up to `max` bytes, NUL terminated) into `dst`, the rest of `dst` zero.
 unsafe fn copy(dst: &mut [u8], src: *const u8, max: usize) {
     let mut i = 0;
@@ -39,6 +29,16 @@ unsafe fn copy(dst: &mut [u8], src: *const u8, max: usize) {
 }
 
 impl Sends {
+    /// Take the ledger unit of a send cell (the pool's limit is the device's send slots); false when the pool is spent.
+    pub(crate) fn claim_cell<C: CoreApi>(&self, core: &C) -> bool {
+        core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == dkrt_sdk::OK
+    }
+
+    /// Return the ledger unit of a send cell.
+    pub(crate) fn release_cell<C: CoreApi>(&self, core: &C) {
+        core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
+    }
+
     /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route and amounts from the settings and, for an effect whose saved route is the send bus, give it a
     /// cell of the send page and mark `effect` as running on it. The caller sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
     /// bus and no cell can be given: `E_PLAN_FIT` (the `send_slots` pool) when the image has no free cell or the ledger's pool is spent, else the table's own status for its refused row. A refusal leaves
@@ -89,13 +89,13 @@ impl Sends {
         }
         let want = picked == Ok(Route::Send);
         let mut key = [0u8; KEY_MAX];
-        let mut a = [0u8; TRACKS];
+        let mut a = [0u8; AMOUNTS];
         let kn = effect.id().key(b"fx/send/", &mut key);
-        if core.settings_get(&key[..kn], &mut a) != TRACKS as i32 {
-            a = [0u8; TRACKS];
+        if core.settings_get(&key[..kn], &mut a) != AMOUNTS as i32 {
+            a = [0u8; AMOUNTS];
         }
         let mut t = 0;
-        while t < TRACKS {
+        while t < AMOUNTS {
             if a[t] > 127 {
                 a[t] = 127;
             }
@@ -109,7 +109,7 @@ impl Sends {
         while c < cells && self.row[c] != 0 {
             c += 1;
         }
-        if picked.is_err() || want && !(c < cells && claim_cell(core)) {
+        if picked.is_err() || want && !(c < cells && self.claim_cell(core)) {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
             // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) names the pool, since the load's `MOD_LOAD` carries only the status.
             core.log(
@@ -175,7 +175,7 @@ impl Sends {
                     self.row[c] = 0;
                     self.cell[k] = 0;
                     self.used -= 1;
-                    release_cell(core);
+                    self.release_cell(core);
                     return refused;
                 }
             }
@@ -196,9 +196,9 @@ impl Sends {
         self.row[c] = 0;
         self.cell[k] = 0;
         self.used -= 1;
-        release_cell(core);
+        self.release_cell(core);
         let mut t = 0;
-        while t < TRACKS {
+        while t < AMOUNTS {
             self.shown[c][t] = -1;
             t += 1;
         }
@@ -219,7 +219,7 @@ impl Sends {
 
     /// This service's own state of effect row `k` (amounts) back to nothing.
     fn clear_row(&mut self, k: usize) {
-        self.amt[k] = [0; TRACKS];
+        self.amt[k] = [0; AMOUNTS];
         self.dsp[k] = [0; 4];
         self.want[k] = [0; 4];
     }

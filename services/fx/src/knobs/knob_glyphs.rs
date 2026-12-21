@@ -5,8 +5,8 @@ use core::ptr::addr_of_mut;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_svc_bitmap::glyph::{Entry, GlyphTable};
 
-/// The glyph of each knob of a loaded effect, by parameter code. `dks_knob` reads it with no owner in hand, so it is a static; only `Knobs` writes it (`register`, `forget`). All-zero
-/// bytes are an empty table.
+/// The glyph of each knob of a loaded effect, by parameter code. `dks_knob` (the firmware calls it) reads it with no owner in hand, so the table is a static; only `KnobGlyphs` writes it.
+/// All-zero bytes are an empty table.
 static mut GLYPHS: GlyphTable<{ MAX_FX * KNOBS }> = unsafe { core::mem::zeroed() };
 
 fn table() -> &'static mut GlyphTable<{ MAX_FX * KNOBS }> {
@@ -14,21 +14,27 @@ fn table() -> &'static mut GlyphTable<{ MAX_FX * KNOBS }> {
     unsafe { &mut *addr_of_mut!(GLYPHS) }
 }
 
-/// Give the knobs `0..n` of the page whose first parameter code is `first` the glyphs in `glyphs` (knob `j` is code `first + j`; 0: stock), over the raw range 0 to `raw_max` of the kit's array.
-pub(crate) fn register(first: u32, glyphs: &[u32], n: usize, raw_max: i32) {
-    let table = table();
-    for (j, &g) in glyphs.iter().take(n).enumerate() {
-        if g != 0 {
-            table.set(first + j as u32, g, 0, raw_max);
+/// The owner of the glyph table: the one writer, `Knobs` has it as a field. It holds no state of its own.
+#[derive(Default)]
+pub(crate) struct KnobGlyphs;
+
+impl KnobGlyphs {
+    /// Give the knobs `0..n` of the page whose first parameter code is `first` the glyphs in `glyphs` (knob `j` is code `first + j`; 0: stock), over the raw range 0 to `raw_max` of the kit's array.
+    pub(crate) fn register(&self, first: u32, glyphs: &[u32], n: usize, raw_max: i32) {
+        let table = table();
+        for (j, &g) in glyphs.iter().take(n).enumerate() {
+            if g != 0 {
+                table.set(first + j as u32, g, 0, raw_max);
+            }
         }
     }
-}
 
-/// Take back the glyphs of the `words` codes from `first` (a page's knobs and its MIX).
-pub(crate) fn forget(first: u32, words: usize) {
-    let table = table();
-    for j in 0..words {
-        table.set(first + j as u32, 0, 0, 0);
+    /// Take back the glyphs of the `words` codes from `first` (a page's knobs and its MIX).
+    pub(crate) fn forget(&self, first: u32, words: usize) {
+        let table = table();
+        for j in 0..words {
+            table.set(first + j as u32, 0, 0, 0);
+        }
     }
 }
 

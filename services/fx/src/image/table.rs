@@ -48,15 +48,11 @@ pub(crate) fn bound() -> *const u32 {
     }
 }
 
-/// The table of the effect pages as this service reads it, or null (no `rows_info` or no block of the effect pages in the image, no facts for this device, a build that holds
-/// no state for them). The first call makes the table (`bind_with`) in `DKRT_FXP_TAB` and fills the words that point at the state of the hooks; `Fx::start` makes that call
-/// (`bind`) before the file's hooks are installed. A later call after `unbind` binds again with the file's firmware words (a host test that changes the fake image).
-pub(crate) unsafe fn info<C: CoreApi>(core: &C) -> *const u32 {
-    let tab = bound();
-    if !tab.is_null() {
-        return tab;
-    }
-    bind_with(core, firmware())
+/// The table of the effect pages as this service reads it, or null (`PageTable::bind` was not called or refused: no `rows_info` or no block of the effect pages in the image, no facts for
+/// this device, a build that holds no state for them). It only reads: `Fx::start` binds the table (`PageTable::bind`) before the file's hooks are installed, and a host test binds the
+/// fake image's table itself.
+pub(crate) unsafe fn info<C: CoreApi>(_core: &C) -> *const u32 {
+    bound()
 }
 
 /// Bind the facts of the core's device, with `fw` as the firmware words (null: refused).
@@ -237,7 +233,7 @@ impl PageTable {
         }
     }
 
-    /// Forget the bound table: the next `info` makes it again (host tests that change the fake image).
+    /// Forget the bound table (host tests that change the fake image bind it again).
     pub unsafe fn unbind(&mut self) {
         write_volatile(addr_of_mut!(DKRT_FXP_TAB) as *mut u32, 0);
     }

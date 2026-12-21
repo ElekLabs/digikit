@@ -1,6 +1,7 @@
 //! The send cells of the bound table: how many this image has. Nothing here keeps state; the send owner and the route list read it.
-use super::send_layout::{w, SEND_MAX};
-use super::{bound, info};
+use super::facts::device_facts;
+use super::info;
+use super::send_layout::{w, AMOUNTS, SEND_MAX};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 
@@ -22,15 +23,14 @@ pub unsafe fn slots<C: CoreApi>(core: &C) -> u32 {
     cells(send_info(core))
 }
 
-/// The same from the table that `Fx::start` bound, for a call that has no core (the resident query).
-pub fn bound_slots() -> u32 {
-    // SAFETY: the bound table is this crate's static, null before `bind`
-    unsafe { cells(with_cells(bound())) }
-}
-
 unsafe fn cells(inf: *const u32) -> u32 {
     if inf.is_null() {
         return 0;
     }
     iw(inf, w::CELLS).min(SEND_MAX as u32)
+}
+
+/// The tracks of this device, from its facts (`[digikit] tracks` of the device file), at most the amounts a send holds; 0 for a device that has no effect pages.
+pub(crate) fn tracks<C: CoreApi>(core: &C) -> usize {
+    device_facts(core.device_id()).map_or(0, |f| (f.tracks as usize).min(AMOUNTS))
 }

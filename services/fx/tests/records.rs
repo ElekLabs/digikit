@@ -6,7 +6,7 @@ use claimed::{claim_row, claim_row_with, claim_rows, pc_of, publish_row, EffectR
 use dkrt_abi::dsp::{FXW_ENABLED, FXW_P0, FXW_PC, FX_FREE_PC, FX_ROW_WORDS, MIX_ONE, WIN_FX};
 use dkrt_abi::provider::{Consumer, ConsumerId, DspPart, Provider, Records, Ticker};
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY};
+use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, OK};
 use dkrt_svc_fx::effects::{ModuleOwner, Row};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image;
@@ -270,6 +270,7 @@ fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     with.device = dkrt_svc_fx::image::all_device_facts()[0].device;
     with.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     with.place_param_blocks(dkrt_svc_rows::param_blocks);
+    assert_eq!(unsafe { image::PageTable.bind(&with, [0, 0]) }, OK);
     assert_eq!(
         run_check(&mut fx, &with, check_step::EFFECTS, &section(1)),
         Err(E_FORMAT)

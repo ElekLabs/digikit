@@ -2,15 +2,15 @@
 use super::Sends;
 use crate::effects::{Effect, Effects, RowSet};
 use crate::image::send_layout::*;
-use crate::image::{counts, fx_slot, kit, send_info};
+use crate::image::{counts, fx_slot, kit, send_info, tracks};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
 
-pub(crate) fn words_of(amt: &[u8; TRACKS]) -> [u32; 4] {
+pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
     let mut out = [0u32; 4];
     let mut t = 0;
-    while t < TRACKS {
+    while t < AMOUNTS {
         out[t / 4] |= (amt[t] as u32) << (8 * (t % 4));
         t += 1;
     }
@@ -98,7 +98,8 @@ impl Sends {
         let (off, stride) = (iw(inf, w::SOUND_OFF), iw(inf, w::SOUND_STRIDE));
         let mut changed = 0u32; // effect rows whose amounts changed
         let mut t = 0;
-        while t < TRACKS {
+        let tracks = tracks(core);
+        while t < tracks {
             let p = kit + off + stride * t as u32;
             let mut c = 0;
             while c < SEND_MAX {

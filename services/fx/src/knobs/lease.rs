@@ -1,5 +1,4 @@
 //! Lease the parameter rows of an effect in the platform table, and give them back.
-use super::knob_glyphs;
 use super::{raw_of, Knobs};
 use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
@@ -132,6 +131,7 @@ impl Knobs {
         if inf.is_null() {
             return;
         }
-        knob_glyphs::register(iw(inf, w::P_FIRST) + (k * WORDS) as u32, glyphs, n, RAW_MAX);
+        self.glyphs
+            .register(iw(inf, w::P_FIRST) + (k * WORDS) as u32, glyphs, n, RAW_MAX);
     }
 }
