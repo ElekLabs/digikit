@@ -24,6 +24,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { analyseSpec, hexPair, parseAddr } from './wb_specs.mjs';
+import { readAddrMap } from './addrmap-file.ts';
 import { spanRows } from './wb_spans.mjs';
 import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
 import {
@@ -73,7 +74,7 @@ function mapsOf(opts) {
   const files = [...(opts.map ?? [])];
   if (opts.image) files.push(opts.image.replace(/\.syx$/, '') + '.addrmap.json');
   return files.map((f) => {
-    const map = readJson(f);
+    const map = readAddrMap(f);
     const review = map.review;
     delete map.review;
     if (

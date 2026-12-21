@@ -295,8 +295,7 @@ pub fn run(rest: &[String]) -> Result<i32> {
         return Err(Error(usage));
     };
     let owners = Owners::read(Path::new(&owners))?;
-    let o = Dko::parse(&crate::dko::read_object(Path::new(&file))?)
-        .map_err(|e| Error(format!("{file}: {e}")))?;
+    let o = crate::dko::read_named(Path::new(&file))?;
     let hashes = hashes(&o, &owners)?;
     std::fs::create_dir_all(&out).map_err(|e| Error(format!("{out}: {e}")))?;
     for (tag, (n, h)) in &hashes {
