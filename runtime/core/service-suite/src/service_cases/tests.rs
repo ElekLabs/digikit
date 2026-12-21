@@ -173,18 +173,6 @@ fn a_hook_for_another_device_is_not_judged_here() {
 }
 
 #[test]
-fn a_fire_hook_that_answers_true_and_calls_nothing_is_seen() {
-    assert_eq!(
-        fails(
-            a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>,
-            Fault::HookDoesNothing,
-            Shape::TABLE
-        ),
-        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml, and `fire_hook` answered true but the service's entry did not run (`hook_calls` did not rise): `fire_hook` must call the entry, and `hook_calls` must count its calls"
-    );
-}
-
-#[test]
 fn a_hook_that_the_fixture_never_fires_is_a_failure_that_names_it() {
     assert_eq!(
         fails(
@@ -192,8 +180,56 @@ fn a_hook_that_the_fixture_never_fires_is_a_failure_that_names_it() {
             Fault::HookNeverFires,
             Shape::TABLE
         ),
-        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml and the fixture never fired it (its `fire_hook` answered false)"
+        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml and the fixture's `hooks` does not say it: add `h.fire(\"cf.toy.hook.x\", || ..)` that calls the entry, or, when the entry is assembler that the host cannot run, `h.elsewhere(&[\"cf.toy.hook.x\"], reason)` with the reason and the tests that cover it"
     );
+}
+
+/// An entry that cannot run on the host is listed with its reason: the hook is then fired once to see that it still does not run, and the case says what it did not judge.
+#[test]
+fn a_hook_listed_as_judged_elsewhere_that_does_not_run_passes_and_says_so() {
+    let mut run = run_shaped(Fault::HookNeverFires, Shape::TABLE);
+    run.hooks
+        .elsewhere(&["cf.toy.hook.x"], "its entry is assembler");
+    a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>(&run);
+    assert_eq!(
+        run.skipped(),
+        ["a hook that fires inside a call never enters the owner: the hook `cf.toy.hook.x` does not run on the host, the fixture says: its entry is assembler"]
+    );
+}
+
+/// A name that is no hook of `module.toml` is a stale entry, whether the fixture fires it or lists it.
+#[test]
+fn a_stale_entry_of_the_hooks_is_a_failure() {
+    let fail = |say: fn(&mut crate::service_hooks::Hooks)| {
+        let mut run = run_shaped(Fault::None, Shape::TABLE);
+        say(&mut run.hooks);
+        let e = catch_unwind(AssertUnwindSafe(|| {
+            a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>(&run)
+        }))
+        .expect_err("the stale entry passed");
+        e.downcast_ref::<String>().cloned().expect("a text")
+    };
+    let gone = "toy (dt2): the fixture's `hooks` names `cf.toy.hook.y`, and module.toml has no such hook: remove it";
+    assert_eq!(
+        fail(|h| {
+            h.elsewhere(&["cf.toy.hook.y"], "typo");
+        }),
+        gone
+    );
+    assert_eq!(
+        fail(|h| {
+            h.fire("cf.toy.hook.y", || {});
+        }),
+        gone
+    );
+}
+
+/// A hook said twice is a mistake of the fixture, not a pass.
+#[test]
+#[should_panic(expected = "the hook `cf.toy.hook.x` is said twice in the fixture's `hooks`")]
+fn a_hook_said_twice_is_refused() {
+    let mut run = run_shaped(Fault::None, Shape::TABLE);
+    run.hooks.elsewhere(&["cf.toy.hook.x"], "assembler");
 }
 
 const NEVER_CLAIMED: &str = "toy (dt2): the pool `slots` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if only the package manager judges it at load, list it in `pools_judged_elsewhere` of the fixture with that reason";

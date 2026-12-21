@@ -30,3 +30,26 @@ pub struct Module {
     pub init: fn(&mut Init),
     pub dsp: Dsp,
 }
+
+impl Module {
+    /// A module of a service that has no machine keys and no DSP rows: its place in the selection, the keys it lists in the header table for other record kinds (`groups`), and
+    /// its `init`.
+    pub const fn new(
+        sel: u32,
+        groups: &'static [(u32, &'static [u32])],
+        init: fn(&mut Init),
+    ) -> Module {
+        Module {
+            sel,
+            keys: KeysCopy::empty,
+            groups,
+            init,
+            dsp: Dsp {
+                voices: 0,
+                fxs: 0,
+                bank: None,
+                salt: 0,
+            },
+        }
+    }
+}

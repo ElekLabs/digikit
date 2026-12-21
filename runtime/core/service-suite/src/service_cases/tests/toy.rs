@@ -1,6 +1,7 @@
 //! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
 use crate::service_fixture::OwnerGuard;
+use crate::service_hooks::Hooks;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use core::cell::Cell;
@@ -28,10 +29,8 @@ pub enum Fault {
     KindOfOtherLength,
     /// The service takes no row of its table for a record: no example module fills the pool.
     TakesNoRow,
-    /// The fixture's `fire_hook` fires nothing and says so.
+    /// The fixture's `hooks` does not say the hook.
     HookNeverFires,
-    /// The fixture's `fire_hook` calls no entry and answers `true`.
-    HookDoesNothing,
     /// The service answers a full counted pool with a code that does not say it is full.
     ClaimAnswersOtherCode,
     /// The service does not give back the units it claimed.
@@ -327,22 +326,11 @@ name = "dk_service_query_v1"
     ServiceManifest::parse(&text).expect("the toy manifest")
 }
 
-fn fire(_name: &str) -> bool {
-    if fault() == Fault::HookNeverFires {
-        return false;
-    }
-    if fault() == Fault::HookDoesNothing {
-        return true;
-    }
+fn fire() {
     HOOK_CALLS.with(|c| c.set(c.get() + 1));
     if fault() == Fault::HookEntersOwner && BUSY.with(|b| b.get()) {
         REFUSED.with(|r| r.set(r.get() + 1));
     }
-    true
-}
-
-fn hook_calls(_name: &str) -> u32 {
-    HOOK_CALLS.with(|c| c.get())
 }
 
 fn guard() -> OwnerGuard {
@@ -400,7 +388,9 @@ pub fn run_shaped(f: Fault, shape: Shape) -> ServiceRun {
         rules: false,
         parked_knobs: None,
     };
-    let mut run = ServiceRun::new(fixture, m, shape.hook.then(guard), fire);
-    run.hook_calls = hook_calls;
-    run
+    let mut hooks = Hooks::default();
+    if shape.hook && f != Fault::HookNeverFires {
+        hooks.fire("cf.toy.hook.x", fire);
+    }
+    ServiceRun::new(fixture, m, shape.hook.then(guard), hooks)
 }

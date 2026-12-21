@@ -1,6 +1,7 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
-use crate::service_fixture::{Changed, OwnerGuard, ServiceFixture};
+use crate::service_fixture::{Changed, OwnerGuard, ServiceFixture, Wiring};
+use crate::service_hooks::Hooks;
 use crate::service_manifest::device_name;
 use crate::service_manifest::ServiceManifest;
 use dkheader::name_hash;
@@ -18,10 +19,8 @@ pub struct ServiceRun {
     pub manifest: ServiceManifest,
     /// How the guard of the service file is reached, when the fixture says.
     pub owner: Option<OwnerGuard>,
-    /// Fire one hook of the manifest by name.
-    pub fire_hook: fn(&str) -> bool,
-    /// How often the service's entry of a hook has run (`ServiceFixture::hook_calls`).
-    pub hook_calls: fn(&str) -> u32,
+    /// What the fixture says of the hooks (`ServiceFixture::hooks`).
+    pub hooks: Hooks,
     /// The counted pools the fixture says are judged elsewhere, each with its reason (`ServiceFixture::pools_judged_elsewhere`).
     pub judged_elsewhere: &'static [(&'static str, &'static str)],
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
@@ -34,14 +33,13 @@ impl ServiceRun {
         f: Fixture,
         manifest: ServiceManifest,
         owner: Option<OwnerGuard>,
-        fire_hook: fn(&str) -> bool,
+        hooks: Hooks,
     ) -> ServiceRun {
         ServiceRun {
             f,
             manifest,
             owner,
-            fire_hook,
-            hook_calls: |_| 0,
+            hooks,
             judged_elsewhere: &[],
             not_applicable: RefCell::new(Vec::new()),
         }
@@ -64,8 +62,12 @@ impl ServiceRun {
         self.not_applicable.borrow().clone()
     }
 
-    /// The service `F` on `device` (a `DeviceProfile::id` of the manifest's `[targets]`).
-    pub fn of<F: ServiceFixture>(manifest: &ServiceManifest, device: u32) -> ServiceRun {
+    /// The service `F` on `device` (a `DeviceProfile::id` of the manifest's `[targets]`), with the row and guard of its service file.
+    pub fn of<F: ServiceFixture>(
+        manifest: &ServiceManifest,
+        device: u32,
+        wiring: Wiring,
+    ) -> ServiceRun {
         let m = F::modules();
         let (a_changed, nothing) = match m.a_changed {
             Changed::Module(changed) => (changed, None),
@@ -79,7 +81,7 @@ impl ServiceRun {
                 (F::modules().a, Some(why))
             }
         };
-        let kinds = row_kinds(F::row());
+        let kinds = row_kinds(wiring.row);
         let name: &'static str = String::leak(manifest.name().into());
         let f = Fixture {
             name,
@@ -106,8 +108,9 @@ impl ServiceRun {
             rules: F::rules(),
             parked_knobs: F::parked_knobs(),
         };
-        let mut run = ServiceRun::new(f, manifest.clone(), F::owner(), F::fire_hook);
-        run.hook_calls = F::hook_calls;
+        let mut hooks = Hooks::default();
+        F::hooks(&mut hooks);
+        let mut run = ServiceRun::new(f, manifest.clone(), Some(wiring.owner), hooks);
         run.judged_elsewhere = F::pools_judged_elsewhere();
         run
     }

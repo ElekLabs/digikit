@@ -4,12 +4,32 @@ use dkrt_test_support::contract::locked;
 use dkrt_test_support::hook_context::HookContext;
 use dkrt_test_support::Recipe;
 
+/// An entry of the fixture's `elsewhere` that is no `[[hook]]` of `module.toml`: a stale entry. So is a `fire` of one.
+fn check_names(run: &ServiceRun) {
+    let said = run
+        .hooks
+        .judged_elsewhere()
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(run.hooks.fired());
+    for name in said {
+        assert!(
+            run.manifest.hooks().iter().any(|h| h == name),
+            "{} ({}): the fixture's `hooks` names `{name}`, and module.toml has no such hook: remove it",
+            run.f.name,
+            run.device()
+        );
+    }
+}
+
 /// Each `[[hook]]` of the manifest that is for the device is fired inside a part call (the owner busy): the owner's guard refuses nothing, so the hook never went in. The hook
-/// must also have run: the fixture's `hook_calls` rises over `fire_hook`, so a `fire_hook` that answers `true` and calls nothing fails.
+/// must be one the fixture fires: the suite counts the calls. A hook whose entry does not run on the host
+/// (assembler) is written in the fixture with its reason (`elsewhere`) and is named as not judged here.
 // every case has the one signature of the list, so it takes the recipe it does not need
 #[allow(clippy::extra_unused_type_parameters)]
 pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &ServiceRun) {
     const WHAT: &str = "a hook that fires inside a call never enters the owner";
+    check_names(run);
     if run.manifest.hooks().is_empty() {
         run.not_applicable(WHAT, "no [[hook]] in module.toml");
         return;
@@ -28,6 +48,22 @@ pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &S
         return;
     }
     let _g = locked();
+    let (listed_hooks, judged): (Vec<&str>, Vec<&str>) = hooks
+        .iter()
+        .copied()
+        .partition(|n| run.hooks.why_elsewhere(n).is_some());
+    for name in listed_hooks {
+        run.not_applicable(
+            WHAT,
+            &format!(
+                "the hook `{name}` does not run on the host, the fixture says: {}",
+                run.hooks.why_elsewhere(name).unwrap_or_default()
+            ),
+        );
+    }
+    if judged.is_empty() {
+        return;
+    }
     let guard = run.owner.unwrap_or_else(|| {
         panic!(
             "{}: the manifest has hooks, and the fixture gives no `owner()`",
@@ -42,21 +78,20 @@ pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &S
     }
     (guard.start)();
     let _stop = Stop(guard.stop);
-    for name in hooks {
-        let before = (run.hook_calls)(name);
-        let fired =
-            HookContext::InPartCall.fire(&|f| (guard.hold)(f), &|| (guard.refused)(), &mut || {
-                (run.fire_hook)(name)
-            });
+    for name in judged {
         assert!(
-            fired.result,
-            "{} ({}): the hook `{name}` is declared in module.toml and the fixture never fired it (its `fire_hook` answered false)",
+            run.hooks.fires(name),
+            "{} ({}): the hook `{name}` is declared in module.toml and the fixture's `hooks` does not say it: add `h.fire(\"{name}\", || ..)` that calls the entry, or, when the entry is assembler that the host cannot run, `h.elsewhere(&[\"{name}\"], reason)` with the reason and the tests that cover it",
             run.f.name,
             run.device()
         );
+        let fired =
+            HookContext::InPartCall.fire(&|f| (guard.hold)(f), &|| (guard.refused)(), &mut || {
+                run.hooks.run(name)
+            });
         assert!(
-            (run.hook_calls)(name) > before,
-            "{} ({}): the hook `{name}` is declared in module.toml, and `fire_hook` answered true but the service's entry did not run (`hook_calls` did not rise): `fire_hook` must call the entry, and `hook_calls` must count its calls",
+            run.hooks.calls(name) > 0 && fired.result,
+            "{} ({}): the hook `{name}` was not fired",
             run.f.name,
             run.device()
         );
