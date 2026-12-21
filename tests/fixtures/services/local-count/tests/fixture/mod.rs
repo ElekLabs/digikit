@@ -1,7 +1,7 @@
 //! What `local-count` gives the shared suite: four modules of items, and what the service holds.
-use dkrt_svc_local_count::LocalCount;
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM as ITEM;
 use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, ServiceFixture};
+use dkrt_svc_local_count::LocalCount;
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();
