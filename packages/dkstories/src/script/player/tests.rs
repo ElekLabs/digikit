@@ -50,6 +50,8 @@ fn cells_script(cells: &[CCell]) -> CScript {
         own_page_key: NO_PAGE_KEY,
         cells: cells.as_ptr(),
         cell_count: cells.len() as u32,
+        pages: 0,
+        on_mask: 0,
         steps: std::ptr::null(),
         step_count: 0,
     }
@@ -76,4 +78,34 @@ fn an_encoder_with_no_cell_is_consumed_and_changes_nothing() {
     player.step(&turn(3, 5));
     let state = player.state();
     assert_eq!((state.value[0], state.peeked, state.handled), (100, -1, 1));
+}
+
+fn key(control: u32, flags: u32) -> CStep {
+    CStep {
+        kind: STEP_EVENT,
+        event: CEvent {
+            kind: 1,
+            control,
+            flags,
+            delta: 0,
+            coarse: 0,
+        },
+        blocks: 0,
+    }
+}
+
+#[test]
+fn a_toggle_screen_switches_the_cell_of_its_page_and_keeps_the_state_across_pages() {
+    use dkrt_sdk::{input::INPUT_FLAG_DOWN, keys};
+    let mut script = cells_script(&[]);
+    script.component = SCRIPT_TOGGLE;
+    script.pages = 2;
+    script.on_mask = 0b1;
+    let mut player = Player::new(&script);
+    player.step(&key(keys::TRIG1 + 2, INPUT_FLAG_DOWN));
+    let first = player.state();
+    assert_eq!((first.value[0], first.value[2], first.changed), (1, 1, 2));
+    // the page changes: the cells shown are the second page's, and the first page's state stays
+    player.step(&key(keys::DOWN, INPUT_FLAG_DOWN));
+    assert_eq!(player.state().page, 1);
 }

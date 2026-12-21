@@ -1552,6 +1552,7 @@ dependencies = [
  "cc",
  "dkcontrols",
  "dkrt-menu-list",
+ "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
