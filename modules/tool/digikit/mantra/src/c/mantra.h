@@ -61,6 +61,10 @@ int32_t mantra_pattern_page(void);
 int32_t mantra_preview_masks(uint32_t track, uint32_t count, uint32_t *first, uint32_t *length,
                              uint8_t *masks, uint32_t stride);
 
+/* Freeze: mutes the trigs of a driven `track` that its step mask rests (the sequencer service's `dk_sequencer_freeze_rests`; the trigs that play stay) and returns the service's status, 0 when it was done. A track mantra does not drive (off, taken, no such track) is
+ * refused with DK_E_NOT_FOUND and no call is made. Call it from the UI task, for a deliberate action of the user. The page calls it right after it turned the track off, while the track is still driven (mantra_sync releases it in a later UI pass); a refusal then leaves the track off with nothing muted. */
+int32_t mantra_freeze(uint32_t track);
+
 /* The length of a driven `track` in steps (1 to GENERATOR_MAX_STEPS) as the sequencer gives it now; 0 when the
  * track is not driven or the sequencer has none now. */
 uint32_t mantra_length(uint32_t track);

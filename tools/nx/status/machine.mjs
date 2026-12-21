@@ -1,5 +1,4 @@
-// The header of the report: cores, load, busy share and the emulator admission thresholds.
-import { MODE_CORES } from '../resources.mjs';
+// The header of the report: cores, load, busy share and the emulator core budget.
 
 const busyOf = (before, after, from, to) => {
   let idle = 0;
@@ -21,13 +20,10 @@ export const busyShare = (before, after, { performance, efficiency }) => ({
     : {}),
 });
 
-// `emulators`: the slot holders (their cores). `capacity`: the emulator core budget; `reserve`: cores kept free.
-export const machineSnapshot = ({ cores, load, busy, emulators, capacity, reserve }) => ({
+// `emulators`: the slot holders (their cores). `capacity`: the emulator core budget, the one admission rule (tools/devtools/emu-slot.mjs).
+export const machineSnapshot = ({ cores, load, busy, emulators, capacity }) => ({
   cores,
   load,
   busy,
   emulatorCores: { used: emulators.reduce((sum, e) => sum + e.cores, 0), budget: capacity },
-  reserve,
-  // A waiter is admitted when idle cores >= reserve + its own cores (tools/devtools/emu-slot.mjs).
-  admit: { zero: reserve + MODE_CORES.zero, sharc: reserve + MODE_CORES.sharc },
 });

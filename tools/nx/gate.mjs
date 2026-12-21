@@ -7,51 +7,26 @@ import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tally
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
-import { levelNameOf } from './test-levels.mjs';
+import { gateTestTargets, levelNameOf } from './test-levels.mjs';
 import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
 import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
 import { diffArgs } from './lock-touched.mjs';
 
+// The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
+// level and no `gate` reason. (`rust-tests` has no table entry: its level depends on the crate.)
 const MERGE_TARGETS = [
   'lint',
-  'workbench-ts-check',
   'fmt-check',
   'rust-fmt',
   'rust-clippy',
   'typecheck',
-  'test-host',
-  'test-host-integration',
-  'test-host-c',
-  'test-wasm',
   'check',
   'build:ui',
   'rust-tests',
-  'rust-tests-integration',
-  'catalog-check',
-  'objects-check',
-  'repo-check',
-  'device-images',
   'port-verify',
   'pack',
-  'test-device',
-  'test-conformance',
-  'test-dsp-conformance',
-  'test-dsp',
-  'stock',
-  'fx',
-  'fx-no-aot',
-  'fx-dt2',
   'python-checks',
-  'python-tests',
-  'python-tests-integration',
-  'python-tests-integration-selected',
-  'pins',
-  'fast-roots',
-  'tier-quick',
-  'dt2-tier-quick',
-  'card',
-  'smoke',
-  'dt2-tone',
+  ...gateTestTargets(),
 ];
 
 export const TIERS = {
@@ -99,7 +74,7 @@ export const TIERS = {
 // The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
 // tools/nx/test-levels.mjs. A target of no level (build, pack, check) runs only in `all`; the static checks of `changed` (lint, format, clippy, types) run in `test` too.
 const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
-const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
+const OF_LEVEL = (level) => MERGE_TARGETS.filter((t) => levelNameOf('', t) === level);
 const E2E_TARGETS = OF_LEVEL('e2e');
 // The root project's lint, with the repo-wide checks it depends on (project.json `workspace:lint`).
 export const WORKSPACE_LINT = ['run', 'workspace:lint'];
@@ -418,7 +393,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
   // The host commands run one after the other. The device command (guard and rig preflight first, inside it) runs at
   // the same time as that chain, so the emulators fill the machine while the host tasks wind down; the emulator slots
-  // (emu-slot.mjs) admit one only when its cores are idle, so the two never oversubscribe the machine. Both always run
+  // (emu-slot.mjs) admit one only when its cores fit the core budget, so the two never oversubscribe the machine. Both always run
   // to the end: a failure in one does not stop the other, and the exit status is the first failure found.
   // DIGI_GATE_SERIAL=1 runs them one after the other (the way before the overlap). In the overlap the device command's dependency closure
   // is built first, in one Nx run; the device run keeps it in its graph (restored from cache, so its keys match a plain run).

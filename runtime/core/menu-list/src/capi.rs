@@ -1,10 +1,8 @@
 //! The C boundary of the browser (`runtime/apps/digikit-menu/src/dkm_browser.h` declares it): plain functions over a [`Browser`] that C holds as an opaque pointer, and [`export_c_api!`],
 //! which defines the `dkm_*` symbols over the allocator of the one place that links it (the system package: the module arena; the host test: the C heap).
 
-use crate::{Browser, Category, ModuleEntry, Pending};
+use crate::{Browser, BrowserAction, Category, ModuleEntry, Pending};
 use core::mem::size_of;
-use dkcontrols::{Control, ControlEvent, EventFlags, ListAction};
-use dkrt_sdk::keys;
 
 #[cfg(test)]
 mod tests;
@@ -89,23 +87,7 @@ pub mod input_result {
     pub const MOVED: u32 = 2;
     pub const PICKED: u32 = 3;
     pub const BACK: u32 = 4;
-}
-
-/// The logical keys of `sdk/include/dk/shared/keys.h` that the list uses. A table, not a `match`: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses.
-const KEYS: [(u32, Control); 7] = [
-    (keys::YES, Control::Yes),
-    (keys::UP, Control::Up),
-    (keys::NO, Control::No),
-    (keys::LEFT, Control::Left),
-    (keys::DOWN, Control::Down),
-    (keys::RIGHT, Control::Right),
-    (keys::FUNC, Control::Func),
-];
-
-fn control_of_key(key: u32) -> Control {
-    KEYS.iter()
-        .find(|k| k.0 == key)
-        .map_or(Control::Other, |k| k.1)
+    pub const CHANGED: u32 = 5;
 }
 
 /// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a tap); an
@@ -122,25 +104,54 @@ pub unsafe fn input(
     delta: i32,
     coarse: u32,
 ) -> u32 {
-    let event = match kind {
-        1 => ControlEvent::key(control_of_key(control), EventFlags::from_bits(flags as u8)),
-        2 => ControlEvent::turn(Control::Level, delta, coarse != 0, coarse != 0),
-        _ => return input_result::UNHANDLED,
+    let Some(event) = dkcontrols::control_event(kind, control, flags, delta, coarse != 0) else {
+        return input_result::UNHANDLED;
     };
     // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
     let action = (*b).input(now, &event);
-    if action == ListAction::Unhandled {
+    if action == BrowserAction::Unhandled {
         input_result::UNHANDLED
-    } else if action == ListAction::Moved {
+    } else if action == BrowserAction::Moved {
         input_result::MOVED
-    } else if action == ListAction::Back {
+    } else if action == BrowserAction::Back {
         input_result::BACK
-    } else if matches!(action, ListAction::Picked(_)) {
+    } else if action == BrowserAction::Changed {
+        input_result::CHANGED
+    } else if matches!(action, BrowserAction::Picked(_)) {
         input_result::PICKED
     } else {
-        // consumed, or LEFT and RIGHT that would adjust an item: a module has no value, the keys are the list's and do nothing
         input_result::CONSUMED
     }
+}
+
+/// The text a query writes into the caller's buffer of `cap` bytes, as C wants it: cut to leave room, then a NUL; returns its length.
+///
+/// # Safety
+/// `out` is valid for `cap` writes (or `cap` is 0).
+unsafe fn write_text(out: *mut u8, cap: u32, write: impl FnOnce(&mut [u8]) -> usize) -> u32 {
+    if out.is_null() || cap == 0 {
+        return 0;
+    }
+    let buf = core::slice::from_raw_parts_mut(out, cap as usize);
+    let n = write(&mut buf[..cap as usize - 1]);
+    buf[n] = 0;
+    n as u32
+}
+
+/// The text of left panel row `i` (see `dkm_browser_panel_item`).
+///
+/// # Safety
+/// `b` is a live browser; `out` as for [`write_text`].
+pub unsafe fn panel_item(b: *const Browser, i: u32, out: *mut u8, cap: u32) -> u32 {
+    write_text(out, cap, |buf| (*b).panel_item(i as usize, buf))
+}
+
+/// The filter bar's text (see `dkm_browser_bar`).
+///
+/// # Safety
+/// `b` is a live browser; `out` as for [`write_text`].
+pub unsafe fn bar(b: *const Browser, out: *mut u8, cap: u32) -> u32 {
+    write_text(out, cap, |buf| (*b).bar_text(buf))
 }
 
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
@@ -191,6 +202,54 @@ macro_rules! export_c_api {
             coarse: u32,
         ) -> u32 {
             $crate::capi::input(b, now, kind, control, flags, delta, coarse)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_open(b: *const $crate::Browser) -> u32 {
+            (*b).panel_open() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_checks(b: *const $crate::Browser) -> u32 {
+            (*b).panel_checks() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_count(b: *const $crate::Browser) -> u32 {
+            (*b).panel_count() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_selected(b: *const $crate::Browser) -> u32 {
+            (*b).panel_selected() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_top(b: *const $crate::Browser) -> u32 {
+            (*b).panel_top() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_item(
+            b: *const $crate::Browser,
+            i: u32,
+            out: *mut u8,
+            cap: u32,
+        ) -> u32 {
+            $crate::capi::panel_item(b, i, out, cap)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_panel_checked(
+            b: *const $crate::Browser,
+            i: u32,
+        ) -> u32 {
+            (*b).panel_checked(i as usize) as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_bar(
+            b: *const $crate::Browser,
+            out: *mut u8,
+            cap: u32,
+        ) -> u32 {
+            $crate::capi::bar(b, out, cap)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_empty_result(b: *const $crate::Browser) -> u32 {
+            (*b).is_empty_result() as u32
         }
         /// The index of the entry on visible row `row`, or -1 past the last row.
         #[no_mangle]

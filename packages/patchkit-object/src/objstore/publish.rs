@@ -1,6 +1,6 @@
 //! Publishing objects: add them to the `objects` branch, never changing a file that is there.
 use super::{BRANCH, Store, branch_path, git};
-use crate::dko::{Provenance, provenance_path};
+use crate::dko::{Provenance, names_path, provenance_path};
 use crate::error::*;
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,12 @@ impl Store {
             let side = provenance_path(obj)
                 .ok_or_else(|| err!("{}: not an object file", obj.display()))?;
             let mut state = Outcome::Present;
-            for f in [obj.as_path(), side.as_path()] {
+            // the names sidecar of a canonical Rust object goes with it
+            let names = names_path(obj).filter(|p| p.is_file());
+            for f in [obj.as_path(), side.as_path()]
+                .into_iter()
+                .chain(names.as_deref())
+            {
                 let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
                 let path = branch_path(&hash, name);
                 let bytes = std::fs::read(f).map_err(|e| err!("{}: {e}", f.display()))?;
