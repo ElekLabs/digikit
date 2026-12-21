@@ -51,7 +51,7 @@
   },
   "DIGI_BUDGET": {
    "owner": "python:tools/devtools",
-   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer)"
+   "purpose": "Overrides the CPU budget of an Nx launcher run (positive integer); also the emulator core budget, lifting the limit of 8"
   },
   "DIGI_CARD_CACHE": {
    "owner": "ts:packages/test-support",
