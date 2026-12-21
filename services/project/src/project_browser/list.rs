@@ -1,17 +1,24 @@
 //! `dk_project_list`.
+use super::browser::ProjectBrowser;
 use super::entry::{ProjectEntry, ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN};
+use crate::current_project::BoundProject;
 use crate::env::Env;
-use crate::project_service::ProjectService;
 use crate::store_name;
 
 /// The slots of the firmware's list: 0 to 127.
 const SLOTS: u32 = 128;
 
-impl ProjectService {
+impl ProjectBrowser {
     /// The projects of the firmware's list from slot `first` upward, up to `out.len()` entries: the number written. Slot, name and current come from the firmware's records (no I/O);
     /// the data bit comes from the data index.
-    pub fn list<E: Env + ?Sized>(&self, env: &E, first: u32, out: &mut [ProjectEntry]) -> usize {
-        let current = self.bound.slot().index();
+    pub fn list<E: Env + ?Sized>(
+        &self,
+        env: &E,
+        current: &BoundProject,
+        first: u32,
+        out: &mut [ProjectEntry],
+    ) -> usize {
+        let current = current.slot().index();
         let mut count = 0;
         let mut slot = first;
         while slot < SLOTS && count < out.len() {

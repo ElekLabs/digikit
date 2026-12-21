@@ -26,7 +26,9 @@ use crate::current_project::{Applied, BoundProject};
 use crate::dkp::{Ignore, Image};
 use crate::env::Env;
 use crate::module_restore::ModuleRestore;
-use crate::project_browser::{DataIndex, PeekCache};
+use crate::project_browser::{
+    ProjectBrowser, ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, Reply,
+};
 use crate::project_work::{
     is_busy, plan, BusyClock, BusyVerdict, HookRecord, JobPoll, Prepared, ScanFor, ScanStep,
     SlotScan, StoreJob, TaskRun, Work, WorkQueue, RETRY_MS,
@@ -54,16 +56,14 @@ enum Stage {
 /// The service: owns its parts and drives them from the tick (UI task); the I/O task only runs the posted job's step. All state is zero at the start (it is a static in the service
 /// file).
 pub struct ProjectService {
-    // `bound`, `queue`, `index` and `peek` are read by the calls of the Project Manager (`project_browser/`), which separate from this type later.
-    pub(crate) bound: BoundProject,
-    pub(crate) queue: WorkQueue,
+    bound: BoundProject,
+    queue: WorkQueue,
     stage: Stage,
     scan: SlotScan,
     run: TaskRun,
     clock: BusyClock,
     restore: ModuleRestore,
-    pub(crate) index: DataIndex,
-    pub(crate) peek: PeekCache,
+    browser: ProjectBrowser,
 }
 
 impl ProjectService {
@@ -76,8 +76,7 @@ impl ProjectService {
             run: TaskRun::new(),
             clock: BusyClock::new(),
             restore: ModuleRestore::new(),
-            index: DataIndex::new(),
-            peek: PeekCache::new(),
+            browser: ProjectBrowser::new(),
         }
     }
 
@@ -214,7 +213,7 @@ impl ProjectService {
         }
         if self.scan.scan_for() == ScanFor::Index {
             // the whole folder was listed: the slots that have a file, nothing to read
-            self.index.replace(self.scan.found());
+            self.browser.listed(self.scan.found());
             self.clock.answered();
             self.stage = Stage::Idle;
             return;
@@ -229,11 +228,8 @@ impl ProjectService {
         self.clock.answered();
         if result.scan_for() == ScanFor::Peek {
             // a read for the Project Manager: no plan, no task
-            let kept = self.peek.finish(env, job.lend(), &result);
             self.stage = Stage::Idle;
-            if let Err(status) = kept {
-                self.scan_refused(env, status, job);
-            }
+            self.browser.peeked(env, job.lend(), &result);
             return;
         }
         self.run.begin();
@@ -254,8 +250,7 @@ impl ProjectService {
                 return;
             }
             if applied == Applied::Vanished {
-                self.index.set(slot, false);
-                self.peek.forget(slot);
+                self.browser.file_changed(slot, false);
                 return;
             }
         }
@@ -277,7 +272,7 @@ impl ProjectService {
         let load = self.scan.scan_for() == ScanFor::Load;
         if self.scan.scan_for() == ScanFor::Peek {
             // a read for the Project Manager is no project's failure: no log, no toast, no share of the busy clock; the next `get` asks again after a while
-            self.peek.give_up(env.now_ms());
+            self.browser.gave_up(env.now_ms());
             return;
         }
         let repeat = load && self.bound.failed_load() == Some(slot);
@@ -318,8 +313,7 @@ impl ProjectService {
                 self.clock.answered();
                 self.run.log_end(env);
                 if let Some((slot, has)) = self.run.data_after() {
-                    self.index.set(slot, has);
-                    self.peek.forget(slot);
+                    self.browser.file_changed(slot, has);
                 }
                 self.stage = Stage::Idle;
                 return;
@@ -370,6 +364,71 @@ impl ProjectService {
             // any other status ends the attempt: no retry loop; the data stays dirty
             self.run.abort(status);
         }
+    }
+
+    // ---- the Project Manager (UI task) -----------------------------------------------------------------------------------------------
+
+    /// `dk_project_list`: the entries written to `out`.
+    pub fn list<E: Env + ?Sized>(&self, env: &E, first: u32, out: &mut [ProjectEntry]) -> usize {
+        self.browser.list(env, &self.bound, first, out)
+    }
+
+    /// `dk_project_get`.
+    pub fn get<E: Env + ?Sized>(&mut self, env: &E, slot: u32, out: &mut ProjectSummary) -> i32 {
+        let reply = self.browser.get(env, &self.bound, slot, out);
+        self.asked(reply)
+    }
+
+    /// `dk_project_modules`.
+    pub fn modules<E: Env + ?Sized>(
+        &mut self,
+        env: &E,
+        slot: u32,
+        start: u32,
+        out: &mut [ProjectModule],
+    ) -> i32 {
+        let reply = self.browser.modules(env, &self.bound, slot, start, out);
+        self.asked(reply)
+    }
+
+    /// `dk_project_settings`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn settings<E: Env + ?Sized>(
+        &mut self,
+        env: &E,
+        slot: u32,
+        module: &[u8],
+        version: u32,
+        cursor: u32,
+        out: &mut [ProjectSetting],
+        next: &mut u32,
+    ) -> i32 {
+        let reply =
+            self.browser
+                .settings(env, &self.bound, slot, module, version, cursor, out, next);
+        self.asked(reply)
+    }
+
+    /// `dk_project_read`.
+    pub fn read<E: Env + ?Sized>(
+        &mut self,
+        env: &E,
+        slot: u32,
+        version: u32,
+        offset: u32,
+        out: &mut [u8],
+        total: &mut u32,
+    ) -> i32 {
+        let reply = self.browser.read(env, slot, version, offset, out, total);
+        self.asked(reply)
+    }
+
+    /// Queue the read of the file a browser call asked for; the status for the caller.
+    fn asked(&mut self, reply: Reply) -> i32 {
+        if let Some(slot) = reply.asked() {
+            self.queue.add_peek(slot);
+        }
+        reply.code()
     }
 
     /// Is there work in progress (a stage that is not idle, or a job that was not taken)? For a host test that drives the service by hand.
