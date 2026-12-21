@@ -1,9 +1,9 @@
 /* Stories and the scenario of the demo machine (tests/fixtures/modules/demo-machine). The page code and the parameter table are the fixture's own sources, included here: the host
    draws the same pages the module draws on the emulator and on the device, and its goldens are what the device test compares the screen with.
    Stories: each of the two pages (the stock 4 x 2 grid, six cells and two placeholders, then three and five) in its typical state (the defaults), with a cell selected (its value shown), and with every value at its minimum, middle and maximum.
-   Scenario: one key script (`script` below) played step by step on the state a module keeps, one frame after each step. The behaviours themselves (the turn that edits a
-   word, the page key) are the firmware's on the device; here a step only changes the view the way the module's pages do (src/module.c). */
+   Scenario: one key script played through the real parameter page behaviour (script.h), one frame after each step. */
 #include <dk/ui/ui.h>
+#include "../script.h"
 #include "../stories.h"
 #include "../../../tests/fixtures/modules/demo-machine/src/page.c"
 
@@ -78,47 +78,47 @@ static void page_2_max(const dk_canvas *c)
     draw_page(c, 1, LEVEL_MAX, -1);
 }
 
-/* The key script: "turn encoder A three steps, select the next cell, page to page 2". A step is a turn of the encoder of a cell of the page shown (it selects the cell and moves its
-   value by `delta`) or the page key. Its key names are the panel's logical keys, which the device test sends (tests/zero/demo-machine.device.test.ts). */
-typedef struct step {
-    const char *key; /* the panel key or turn of the step; NULL for the start */
-    int32_t cell;    /* the cell of the turn */
-    int32_t delta;   /* the turn, in counts; 0 for the page key */
-    int32_t page_key;
-} step;
-static const step script[] = {
-    {0, 0, 0, 0},
-    {"ENC A +3", 0, 3, 0},
-    {"ENC B +1", 1, 1, 0},
-    {"SRC", 0, 0, 1},
-};
-enum { STEPS = sizeof script / sizeof script[0] };
+/* The key script: "turn encoder A three steps, turn encoder B one step, tap the page key SRC". It is played through the real behaviours of the parameter page (a CellPage with SRC as its page key,
+   dkcontrols, the script format of script.h) at the story's block clock; the steps are the panel's own events, which the device test sends (tests/zero/demo-machine.device.test.ts). The page
+   reports what it changed and the taps of its key, and the module (the page code of the fixture, src/module.c) keeps them as its selected cell and its page. */
+enum { SCENARIO_STEPS = 4, SCENARIO_CELLS = 6 };
+static const dk_story_step script_steps[SCENARIO_STEPS] = {
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 3, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 1, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_PRESS, 0, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_RELEASE, 0, 0}, 0}};
 
-/* the state a module keeps after the first `n` steps of the script: the view and the page shown */
-static void play(uint32_t n, demo_view *view, uint32_t *page)
+/* the page one: the cells of the first page as the table declares them, on the digikit detent feel */
+static void scenario_script(dk_story_script *script, dk_cell cells[SCENARIO_CELLS])
 {
-    demo_view_defaults(view);
-    *page = 0;
-    for (uint32_t s = 1; s <= n && s < STEPS; s++) {
-        if (script[s].page_key) {
-            *page = (*page + 1) % DEMO_PAGES;
-        } else {
-            uint32_t i = *page * DEMO_CELLS + (uint32_t)script[s].cell;
-            int32_t v = view->value[i] + script[s].delta;
-            view->value[i] = v < demo_params[i].min   ? demo_params[i].min
-                             : v > demo_params[i].max ? demo_params[i].max
-                                                      : v;
-            view->selected = (int32_t)i;
-        }
+    demo_view defaults;
+    demo_view_defaults(&defaults);
+    for (uint32_t i = 0; i < SCENARIO_CELLS; i++) {
+        dk_cell cell = {0, demo_params[i].min, demo_params[i].max, defaults.value[i],
+                        DK_FEEL_DETENT};
+        cells[i] = cell;
     }
+    script->component = DK_SCRIPT_CELLS;
+    script->own_page_key = 1; /* SRC, the second page key */
+    script->cells = cells;
+    script->cell_count = SCENARIO_CELLS;
+    script->steps = script_steps;
+    script->step_count = SCENARIO_STEPS;
 }
 
 static void frame(const dk_canvas *c, uint32_t n)
 {
+    dk_story_script script = {0};
+    dk_cell cells[SCENARIO_CELLS];
+    dk_story_state state;
     demo_view view;
-    uint32_t page;
-    play(n, &view, &page);
-    demo_page_draw(c, page, &view);
+    scenario_script(&script, cells);
+    dk_story_script_play(&script, n, 0, 0, &state);
+    demo_view_defaults(&view);
+    for (uint32_t i = 0; i < SCENARIO_CELLS; i++)
+        view.value[i] = state.value[i];
+    view.selected = state.changed;
+    demo_page_draw(c, state.page_taps % DEMO_PAGES, &view);
 }
 
 static void scenario_1(const dk_canvas *c)
@@ -135,7 +135,7 @@ static void scenario_3(const dk_canvas *c)
 }
 static void scenario_4(const dk_canvas *c)
 {
-    frame(c, 3);
+    frame(c, 4);
 }
 
 static const dk_story demo_machine_stories[] = {
@@ -171,7 +171,7 @@ static const dk_story demo_machine_stories[] = {
      "scenario, step 3, key ENC B +1: the next cell selected by its turn, the decay one step up",
      DK_STORY_PAGE},
     {"demo-machine-scenario-4-src", scenario_4, 0,
-     "scenario, step 4, key SRC: page 2 (LOCAL), where the selected cell is not shown",
+     "scenario, step 4, key SRC (press and release): page 2 (LOCAL), where the selected cell is not shown",
      DK_STORY_PAGE},
 };
 
