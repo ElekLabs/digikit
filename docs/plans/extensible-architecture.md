@@ -198,7 +198,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 - The permanent ID is the module ID plus the parameter ID. Renaming one breaks saved data. Each module commits a lock file of its IDs beside `build/gen/module_ids.h`, and the packer refuses a removed or renamed ID unless the lock file is changed too.
 - **Values** are stored as knob steps (step x 256), as the device already stores them for machines and effects alike. An effect may add a decimal range for its DSP. An action has no value (Em, 2026-12-21).
 - **IDs** can be added, never removed or renamed. The build enforces it (Em, 2026-12-21).
-- **Scope:** a parameter says whether it has one value per track or one per kit.
+- **Per track or per kit:** a parameter says which of the two it has a value for.
 - **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. #1058 fixes that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
@@ -280,9 +280,9 @@ struct Binding { source: Source, target: Target }
 - **A new input** adds a kind and a small service. A binding whose service is not loaded waits. A kind nobody knows is kept and skipped.
 - **A key on a parameter** (step, toggle or set) fits the table and is not planned yet.
 - **Which one applies:** the project's choice, then the choice for all projects, then the module's default.
-- **How the user's changes are saved.** As digikit settings, one per binding, by the system package. The name holds the module ID and a hash of the action or parameter ID (a name has room for 47 characters), and a number, because one parameter may have several controls. The value is a few fixed bytes with a version: the source, the target's kind, the track and the range. With the `project` service loaded they go into the project's `.dkp` file. Without it, or with "use for all projects", they go into the settings record on the card. A reset deletes the setting. Only changes are saved.
-- **Two changes are needed** in the settings code [checked]. The project layer covers only modules' own settings today (`package/settings_overlay.rs`), so it must take the binding list's too. And a write to it also updates the card's copy as the last used value, which would carry one project's mapping into the others, so the list needs a write to the project alone.
-- **Room:** the card's record is 8 KiB for all settings. At about 60 bytes each, 50 bindings take 3 KiB [estimate]. The list has a limit, declared as a pool, and says so when it is full.
+- **How the user's changes are saved.** As digikit settings, one per binding, by the system package. The name holds the module ID and a hash of the action or parameter ID (a name has room for 47 characters), and a number, because one parameter may have several controls. The value is a few fixed bytes with a version: the source, the target's kind, the track and the range. They use the two setting scopes that exist: **project** is the project's `.dkp` file, and **device** is the settings record on the card, for all projects. The owner is the runtime, with a prefix of its own. A change goes to project scope when the `project` service is loaded, and to device scope without it or with "use for all projects". A reset deletes the setting. Only changes are saved.
+- **Two changes are needed** in the settings code [checked]. The project layer covers only modules' own settings today (`package/settings_overlay.rs`), so it must take the binding list's too. And a write to it also updates the card's copy as the last used value, which would carry one project's mapping into the others, so the list needs a write to the project alone. The scope is therefore an argument of the write. Today no type names it and the path a caller takes decides.
+- **Room.** A project file holds up to 16 KiB and the device record 8 KiB, each for all its settings. At about 60 bytes each, 50 bindings take 3 KiB [estimate]. The device record is a fixed area at the end of the store with one buffer in the flashed core, so making it larger needs a flash and moves the area on existing cards. If device-scope bindings outgrow it, they move to a file of their own in the store, which needs neither. The list has a limit, declared as a pool, and says so when it is full.
 
 What happens when something is missing:
 
@@ -383,7 +383,7 @@ No new device is planned. The design should still make one possible without chan
 - **Modules state what they need.** The packer and loader refuse a module the device cannot run, and name what is missing.
 - **Containers stay out of contracts.** No module call mentions a kit, part or pattern. A module asks for a value on a track, and the store knows where it is kept.
 - **Counts are data.** Track count, voices per track and LFOs per track.
-- **Scope is explicit.** A parameter belongs to a track, the whole device or the module. Offsets go to a track, and our code works out which voices that means. DN2 needs this already.
+- **What it belongs to is explicit.** A parameter belongs to a track, the whole device or the module. Offsets go to a track, and our code works out which voices that means. DN2 needs this already.
 - **DSP code is per processor.** A module may carry one version for each, as `shot` does.
 - **No code asks which device it is.** It asks what the device has.
 
