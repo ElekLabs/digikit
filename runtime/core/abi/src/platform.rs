@@ -129,15 +129,6 @@ impl DeviceProfile {
             .filter(|g| g.count != 0)
     }
 
-    /// The key group that has the logical key `key` on this device (the first group when two overlap); `None` when no group has it.
-    pub fn key_group_of(&self, key: u32) -> Option<KeyGroup> {
-        self.key_groups
-            .iter()
-            .copied()
-            .filter(|g| g.count != 0)
-            .find(|g| key >= u32::from(g.first) && key - u32::from(g.first) < u32::from(g.count))
-    }
-
     /// Is `t` one of the run-time machine types?
     pub fn is_dyn_type(&self, t: u32) -> bool {
         t >= self.dyn_type_first && t - self.dyn_type_first < self.dyn_types

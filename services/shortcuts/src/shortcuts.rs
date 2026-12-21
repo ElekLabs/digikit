@@ -35,10 +35,13 @@ struct Pending {
     index: u32,
 }
 
-/// The key group of `profile` that has the logical key `key`, as a press range.
+/// The key group of `profile` that has the logical key `key`, as a press range (the first when two overlap).
 fn group_of(profile: &DeviceProfile, key: u32) -> Option<KeyRange> {
     profile
-        .key_group_of(key)
+        .key_groups
+        .iter()
+        .filter(|g| g.count != 0)
+        .find(|g| key >= u32::from(g.first) && key - u32::from(g.first) < u32::from(g.count))
         .map(|g| KeyRange::new(g.first, g.count))
 }
 

@@ -248,7 +248,11 @@ fn the_press_of_a_group_action_is_the_device_group_of_the_key() {
     down(&mut s, YES);
     assert_eq!(state(&s, &core).phase, 1);
     down(&mut s, TRIG1 + 2);
-    let group = panel().key_group_of(u32::from(TRIG1 + 2)).unwrap();
+    let group = panel()
+        .key_groups
+        .iter()
+        .find(|g| g.first <= TRIG1 + 2 && TRIG1 + 2 < g.first + g.count)
+        .unwrap();
     let taken = state(&s, &core);
     assert_eq!(
         (
