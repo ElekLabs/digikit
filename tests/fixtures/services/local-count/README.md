@@ -4,7 +4,7 @@ The proof of the plan's core rule that a new service needs no runtime or central
 folder:
 
 ```text
-Cargo.toml, src/   the neutral crate: the owner `LocalCount` (`Provider`, `Records`) and the free `records::validate`
+Cargo.toml, src/   the neutral crate: the owner `LocalCount` (`Provider`, `Records`) and the free `validate` at the crate root
 dks/               the service file: `service!` call, the manifest `module.toml` (pool `counts`, generic kind `local_count_item`; `[service] test = true`)
 tests/records.rs   host tests of the rule and the owner over `FakeCore`
 (the scenario of the pool is `runtime/core/scenarios/src/local_count_scenarios.rs`)

@@ -78,7 +78,7 @@ impl Lfo {
 
     /// Gives a module's shape the wave number of its key, in three steps. Decide: the number exists and is free (or is the module being replaced's), and the WAVE rows can take the
     /// new maximum. Take: the table's row goes to the module; a refusal puts the replaced module's wave back. Publish, which cannot fail: the shape, its picture and the maximum.
-    /// A refusal at any step leaves the state as it was.
+    /// A refusal at any step leaves the state as it was, except when the replaced module's wave cannot be put back: then its shape is removed and logged.
     fn add_shape<C: CoreApi>(
         &mut self,
         core: &C,
@@ -114,6 +114,10 @@ impl Lfo {
                     .put(core, number, was, record.key(), &old)
                     .is_err()
                 {
+                    // the old shape has no wave and no owner: it goes, so that the state matches the log
+                    self.shapes.free(number);
+                    self.pictures.retract(number);
+                    self.range.follow(core, shapes::highest());
                     log_wave_lost(core, was, number);
                 }
             }

@@ -1,4 +1,4 @@
-//! Host tests of the shape-set rule (`Records::validate` of `Lfo`, the free `records::validate`): one case per refusal, and the fixture's record.
+//! Host tests of the shape-set rule (`Records::validate` of `Lfo`, the free `validate` at the crate root): one case per refusal, and the fixture's record.
 use dkrt_abi::provider::Records;
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::KIND_LFO_SHAPE;

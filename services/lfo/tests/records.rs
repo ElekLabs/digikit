@@ -427,8 +427,8 @@ fn seen(
     )
 }
 
-/// The wave of the module being replaced cannot be put back when the takeover is refused: the table refused both writes. Today the row stays empty and the shape stays in the
-/// table, and nothing says so (the put-back error is dropped).
+/// The wave of the module being replaced cannot be put back when the takeover is refused: the table refused both writes. The row is empty, so the shape,
+/// its picture and its share of the WAVE maximum go too, and the log says that the wave is lost.
 #[test]
 fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
     let (_g, core, mut lfo) = fresh();
@@ -438,7 +438,7 @@ fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
         apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
         OK
     );
-    let before = support::playing(&core, 7).unwrap();
+    assert!(support::playing(&core, 7).is_some());
     core.live_op.set(1);
     core.tables().writer_mut().fail_fills(2);
     let r = apply(
@@ -456,11 +456,9 @@ fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
         "the row plays the stock sine"
     );
     assert_eq!(lfo.waves().consumer(&core, 7), 0, "no module holds it");
-    assert_eq!(
-        shape(7),
-        Some(before),
-        "the service still lists the old shape"
-    );
+    assert_eq!(shape(7), None, "no shape is kept for the number");
+    assert!(graph::tiles_of(7).is_none(), "no picture is kept");
+    assert_eq!(highest(), 0, "the WAVE maximum no longer counts it");
     let lost: Vec<_> = core
         .calls()
         .iter()
