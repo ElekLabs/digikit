@@ -134,6 +134,7 @@ export function trackRouteSuite(
             modules: inventory,
             initial: 'machines',
             presets: { machines: presets.machines },
+            dsp: 'sharc', // captures the base PCM
             requireAudible: true,
           });
           test('captures the original FX pixels and PCM', async () => {

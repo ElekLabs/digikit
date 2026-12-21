@@ -18,6 +18,7 @@
         "files": [
           "signed-knob.device.test.ts"
         ],
+        "dsp": "link",
         "modules": [
           "test/dyn-fx-gain-bipolar",
           "core/services/fx"

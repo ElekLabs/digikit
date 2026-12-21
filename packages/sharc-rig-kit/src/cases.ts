@@ -141,9 +141,18 @@ export function machineCases(sp: MachineSpec): Case[] {
       trig: Array.from({ length: Math.ceil(RETRIG_BLOCKS / RETRIG_EVERY) }, (_, i) => i * RETRIG_EVERY),
     });
   // 5. a machine that plays a pool sample: the same shapes with a sample published (setup "sample-pool"), so the render path runs
-  if (sp.fixtures.includes('sample-pool') && sp.sampleRecords) out.push(...sampleCases(sp, dflt));
+  if (sp.fixtures.includes('sample-pool')) {
+    if (!sp.sampleRecords)
+      throw new Error(
+        `${sp.module}@${sp.device}: declares the sample-pool fixture but no [conformance] sample_records`,
+      );
+    out.push(...sampleCases(sp, dflt));
+  }
   return out;
 }
+
+/** The parameters the sample cases play with. */
+const SAMPLE_PARAMS = ['sample', 'start', 'end', 'play', 'pitch'];
 
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
 export const SAMPLE_RATE_HZ = sample.source_rate;
@@ -151,7 +160,11 @@ export const SAMPLE_FRAMES = sample.frames;
 
 function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   const byId = new Map(sp.params.map((p) => [p.id, p]));
-  if (!['sample', 'start', 'end', 'play', 'pitch'].every((id) => byId.has(id))) return [];
+  const missing = SAMPLE_PARAMS.filter((id) => !byId.has(id));
+  if (missing.length)
+    throw new Error(
+      `${sp.module}@${sp.device}: declares the sample-pool fixture but has no parameter ${missing.join(', ')}`,
+    );
   const out: Case[] = [];
   const add = (
     name: string,
