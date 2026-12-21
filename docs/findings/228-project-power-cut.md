@@ -41,7 +41,7 @@ Fixture `rename with a new stamp`: slot 1 holds `002-A.dkp` (name A, stamp 0x9, 
 - Cut after pass 1, 2 or 3: only `002-A.dkp` is on the card. After the restart the load of slot 1 reads A, whose stamp (0x9) is not the record's (0x4d): the log says "stamp mismatch, ignored", status 8, no data. The project's data stays in A and is not loaded.
 - Cut after pass 4 (B written, A not yet removed): both files are on the card. After the restart the load picks B (the stamp matches), status 1, data kept. A stays in `projects/` until a later save of slot 1, and that save ARCHIVES it (its stamp 0x9 differs from the record's 0x4d, so it is a stale file of another project, not a superseded copy of this one); it does not remove it. Only the save in which the digikit write itself replaces A (same stamp, new name) removes it.
 
-**[D]** (read once in the code, DT2 1.17; not run): a stock clear keeps the old stamp and sets the name NEW PROJECT (`0x4004234e`); a stock rename does not touch the stamp (`0x400a1246`, `0x40042140`). The new stamp comes from a load from the card (`0x40041c96`, called from `0x40046906`) and reaches the slot with the next save. This contradicts finding 110 section 4, which says the menu rename gives a new stamp; it is marked [C] there, and an emulator run has to confirm which holds. Case (b) assumes the finding 110 reading until then.
+**[D]** (read once in the code, DT2 1.17; not run): a stock clear keeps the old stamp and sets the name NEW PROJECT (`0x4004234e`; **[C]** the finished clear leaves the blank project's stamp, see the limits); a stock rename does not touch the stamp (`0x400a1246`, `0x40042140`). The new stamp comes from a load from the card (`0x40041c96`, called from `0x40046906`) and reaches the slot with the next save. This contradicts finding 110 section 4, which says the menu rename gives a new stamp; it is marked [C] there, and an emulator run has to confirm which holds. Case (b) assumes the finding 110 reading until then.
 
 ### (c) Paste **[V]**, firmware side **[D]**
 
@@ -67,6 +67,7 @@ No cut. Same fixture as (c). After the first paste the card holds `003-SONG.dkp`
 
 ## What depends on the firmware **[O]**
 
+- **[C] (measured on the emulator, both devices, 2026-12-21, finding 229):** a clear does not keep the stamp. The slot gets the name NEW PROJECT and the stamp of the blank project. So (a) and the multi-slot clear end as (b), unless the project already had that stamp. This is common: the first project saved after a start has it, on the emulator at least. A rename keeps the stamp, as read below.
 - (a) rests on a clear keeping the stamp. Finding 110 reads this on DT2 1.17 (`0x4004234e` leaves +0x18, the save stamp, unchanged) **[D]**; the DN2 record reset is not traced **[O]**. If a device gives a cleared slot a new stamp, (a) and the multi-slot clear end as (b): "stamp mismatch, ignored", with no data bound to the cleared project, and the old file stays in `projects/` without a reader.
 - (b) rests on the rename of the current project giving a new stamp **[D]** (emulator, DN2 1.12). A `+Drive` rename and the rename of a project that is not current are not checked **[O]**; the static read says a non-current rename keeps its stamp.
 - (c) rests on the paste copying the source's stamp **[D]**.
