@@ -123,6 +123,8 @@ src/slots.rs            2           deleted
 
 Nothing, with one exception (section 9): an effect that only works on a send, on an image with no send page. Today it runs on the master there. By the rule agreed on 2026-12-21 it does not load. No image built today is like that: the Digitakt II and Digitone II both have sends, and the Syntakt has no effects.
 
+By the same rule, an image that has the send page but no send slot counts as full: an effect that wants the send is refused there and never moved to the master. An image without a send page offers no send, so an effect that also allows the master runs there, as before. No device of today has zero slots.
+
 ## 7. Tests
 
 **First, before anything moves,** host tests for what has none today:
