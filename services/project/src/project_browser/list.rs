@@ -1,6 +1,6 @@
 //! `dk_project_list`.
-use super::browser::ProjectBrowser;
 use super::entry::{ProjectEntry, ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN};
+use super::ProjectBrowser;
 use crate::current_project::CurrentProject;
 use crate::env::Env;
 use crate::store_name::{self, SLOTS};

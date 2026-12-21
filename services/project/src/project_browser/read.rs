@@ -1,8 +1,8 @@
 //! `dk_project_read`.
-use super::browser::ProjectBrowser;
 use super::peek::{PeekAnswer, RAW_MAX};
 use super::reply::Reply;
 use super::request::ReadRequest;
+use super::ProjectBrowser;
 use crate::env::Env;
 use crate::store_name::SLOTS;
 use dkrt_sdk::proto::E_AGAIN;

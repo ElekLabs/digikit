@@ -1,8 +1,8 @@
 //! `dk_project_get`.
-use super::browser::ProjectBrowser;
 use super::peek::PeekAnswer;
 use super::reply::Reply;
 use super::summary::ProjectSummary;
+use super::ProjectBrowser;
 use crate::current_project::CurrentProject;
 use crate::env::Env;
 use crate::store_name::SLOTS;

@@ -1,9 +1,9 @@
 //! `dk_project_settings`.
-use super::browser::ProjectBrowser;
 use super::peek::PeekAnswer;
 use super::reply::Reply;
 use super::request::SettingsRequest;
 use super::setting::{read_page, Page, ProjectSetting};
+use super::ProjectBrowser;
 use crate::current_project::CurrentProject;
 use crate::env::Env;
 use crate::store_name::SLOTS;

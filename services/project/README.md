@@ -42,7 +42,7 @@ src/project.rs          `ProjectService<H>`: the one root. It holds the four par
                         `Provider`, `Ticker` and `State` impls, `manager.rs` the calls of the Project Manager, `carry.rs` the state over a reload, `host.rs` the `Host` trait
 src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_set.rs` is the module list of an image
 src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the queue, the listing (`scan.rs`), the plan (`plan.rs`), the tasks (`task.rs`), the busy clock, the write job
-                        (`job.rs`, `writer.rs`, `buffer.rs`); `work/` is one step of the work in a pass, which says what happened (`outcome.rs`)
+                        (`job.rs`, `writer.rs`, `buffer.rs`); `ProjectWork` itself is `project_work.rs`: one step of the work in a pass (`step.rs`, `listing.rs`, `run.rs`, `add.rs`), which says what happened (`outcome.rs`)
 src/module_restore/     `ModuleRestore`: loading a project's modules live after a switch
 src/project_browser/    `ProjectBrowser`: the index of the slots that have a file, the peek cache, and the calls of the Project Manager (`list`, `get`, `modules`, `settings`, `read`)
 src/carry.rs, carry/    the reader and the writer of the bytes a reload carries

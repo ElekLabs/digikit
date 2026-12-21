@@ -1,6 +1,6 @@
 //! The work on the card: what the hooks asked for, how it is listed, planned and done (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md).
 //!
-//! - [`ProjectWork`] (`work.rs`, `work/`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
+//! - [`ProjectWork`] (here; `add.rs`, `listing.rs`, `run.rs`, `step.rs`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
 //! - [`HookRecord`] (`pending.rs`): what the five hooks of the stock project paths recorded since the last tick.
 //! - [`WorkQueue`] (`queue.rs`): the work the hooks asked for, in the order the tick starts it.
 //! - [`SlotScan`] (`scan.rs`): the listing of the store for the files of one slot; it ends in a [`ScanResult`].
@@ -9,18 +9,22 @@
 //! - [`StoreJob`] (`job.rs`): the cell of the posted I/O job, outside the service: its phase word hands the job's data (the [`StoreWriter`] steps, the [`FileBuffer`]) between the
 //!   UI task and the I/O task. The tick gets it as an argument.
 //! - [`BusyClock`] (`clock.rs`): the retry, deferral and deferred state of a busy store.
+//!
+//! `ProjectWork`: the owner of what is to be done on the card.
+mod add;
 mod buffer;
 mod clock;
 mod job;
+mod listing;
 mod outcome;
 mod pending;
 pub(crate) mod plan;
 mod queue;
+mod run;
 mod scan;
+mod step;
 mod task;
-mod work;
 mod writer;
-
 pub use buffer::FileBuffer;
 pub use clock::{is_busy, RETRY_MS};
 pub use job::StoreJob;
@@ -28,5 +32,74 @@ pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};
 pub use queue::{INDEX_RETRY_MS, REC_WAIT_MS};
 pub use scan::ScanResult;
-pub use work::ProjectWork;
 pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};
+
+use clock::BusyClock;
+use queue::WorkQueue;
+use scan::SlotScan;
+use task::TaskRun;
+
+/// What the work is doing. The data of each stage lives in the owner of that stage ([`ProjectWork::scan`], [`ProjectWork::run`]).
+#[repr(u8)] // an explicit tag, so that Idle is all zero (a niche tag would not be)
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// Nothing runs; the next step asks the queue.
+    Idle,
+    /// A listing runs (the scan).
+    Listing,
+    /// The tasks of a piece of work run one after the other (the task run).
+    Running,
+}
+
+/// The queue of work the hooks asked for, the listing and the plan of the piece being done, its tasks and the clock of a busy store. It drives them from the root's pass (UI task); the
+/// I/O task only runs the posted job's step. All zero is the initial state.
+pub struct ProjectWork {
+    queue: WorkQueue,
+    stage: Stage,
+    scan: SlotScan,
+    run: TaskRun,
+    clock: BusyClock,
+}
+
+impl ProjectWork {
+    pub const fn new() -> ProjectWork {
+        ProjectWork {
+            queue: WorkQueue::new(),
+            stage: Stage::Idle,
+            scan: SlotScan::new(),
+            run: TaskRun::new(),
+            clock: BusyClock::new(),
+        }
+    }
+
+    /// Is the store deferred (`dk_project_status`)?
+    pub fn is_deferred(&self) -> bool {
+        self.clock.is_deferred()
+    }
+
+    /// Carried over a reload: whether the store was deferred.
+    pub fn restore_deferred(&mut self, deferred: bool) {
+        self.clock.restore_deferred(deferred);
+    }
+
+    /// A slot's file is wanted for the Project Manager: read it when the stage is idle.
+    pub fn add_peek(&mut self, slot: u32) {
+        self.queue.add_peek(slot);
+    }
+
+    /// Is the work in a state that a copy can take over: no stage runs, no job is posted and nothing waits in the queue?
+    pub fn can_carry(&self, job: &StoreJob) -> bool {
+        self.stage == Stage::Idle && !job.is_posted() && self.queue.is_empty()
+    }
+
+    /// Is there work in progress (a stage that is not idle, or a job that was not taken)? For a host test that drives the service by hand.
+    pub fn busy(&self, job: &StoreJob) -> bool {
+        self.stage != Stage::Idle || job.is_posted()
+    }
+}
+
+impl Default for ProjectWork {
+    fn default() -> Self {
+        Self::new()
+    }
+}
