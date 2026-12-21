@@ -2,7 +2,7 @@
 //! steps and a new service starts over the same card. A save writes a new counter, so the files before and after a save differ by that; what must stay is the data of every
 //! project, the files being whole, and the winner of a slot.
 use crate::*;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 use std::collections::BTreeMap;
 
 pub(crate) struct Case {
@@ -224,8 +224,8 @@ pub(crate) fn power_cut(r: &mut Rig, current: Option<u32>) {
     r.f.session = None;
     r.f.listing = false;
     r.f.cut_before_close = false;
-    r.p = Box::new(ProjectService::new());
-    r.job = Box::new(StoreJob::new());
+    *r.p = ProjectService::new();
+    *r.job = StoreJob::new();
     r.pend = HookRecord::default();
     r.p.import_state(&mut r.f, &r.pend, None);
     if let Some(slot) = current {
