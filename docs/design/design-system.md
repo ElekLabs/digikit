@@ -281,7 +281,7 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 **Dialog rule (Em, 2026-12-19).** Our dialog components will follow this rule (not implemented yet): a choice that cannot open because another dialog is open is logged (`UI_OPEN_REFUSED`), returns `DK_E_BUSY` and gives no `done` (as pressing NO on a stock choice); a busy confirm is answered "no" through `done` on the next UI pass, run as its owner; messages wait in the queue as before.
 
-**Remaining order:** `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; the DIGIKIT menu redesign; module migrations (track-manager, project-manager, mantra); the waveform after the samples service is tidied (extensible architecture, PR S3); phase 5; tags (later).
+**Remaining order:** `flags` word and the C hookup with the ui-demo Behaviours row and the stock A/B; the DIGIKIT menu redesign; module migrations (track-manager, project-manager, mantra); the waveform after the samples service is tidied (extensible architecture, PR 3h); phase 5; tags (later).
 
 **Batch rules:** a reviewer reads the whole batch before Em does; this plan is updated with each batch.
 
