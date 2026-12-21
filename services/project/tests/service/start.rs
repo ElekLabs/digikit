@@ -2,7 +2,7 @@
 use crate::*;
 use dkrt_sdk::logk::PROJECT_LOADED;
 use dkrt_svc_project::dkp::{self};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 /// The files of the archive folder.
 pub(crate) fn archived(r: &Rig) -> Vec<Vec<u8>> {

@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED};
 use dkrt_sdk::E_BUSY;
 use dkrt_svc_project::dkp::Ignore;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 /// Passes with the clock moving `RETRY_MS` and a little more each time, `rounds` times.
 pub(crate) fn settle_over(r: &mut Rig, rounds: u32) {

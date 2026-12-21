@@ -2,8 +2,8 @@
 //! `open` leaves the core untouched.
 use core::mem::MaybeUninit;
 use dkrt_abi::provider::{Provider, State};
-use dkrt_svc_project::engine::{HookRecord, Pending, ProjectService, StoreJob};
-use dkrt_svc_project::project::{Host, Project};
+use dkrt_svc_project::{HookRecord, Pending, ProjectService, StoreJob};
+use dkrt_svc_project::{Host, Project};
 use dkrt_test_support::FakeCore;
 
 mod host;

@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_svc_project::dkp::{self, Image};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 /// The entries of one `list` call as (slot, flags).
 fn list(r: &Rig, first: u32, max: usize) -> Vec<(u8, u8)> {

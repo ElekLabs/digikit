@@ -1,7 +1,7 @@
 //! The exports of the file: `dk_project_current`, `dk_project_status`, `dk_project_list`, `dk_project_get`, `dk_project_settings` and `dk_project_read`.
 use super::Owner;
 use crate::DK_SVC_OWNER;
-use dkrt_svc_project::engine::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary};
+use dkrt_svc_project::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary};
 use dkrt_svc_rt::{ImportCore, Shared};
 
 /// The state bits as of the end of the last tick or scope change: a copy that the owner publishes (`publish`) and `dk_project_status` reads in a masked section. The export

@@ -1,7 +1,7 @@
 //! Listings the store refuses or ends half way.
 use crate::*;
 use dkrt_sdk::logk::PROJECT_LOADED;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 #[test]
 fn a_clear_whose_listing_the_store_refuses_runs_again_after_the_retry_time() {

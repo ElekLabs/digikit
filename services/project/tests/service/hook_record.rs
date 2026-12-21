@@ -1,6 +1,6 @@
 //! The hooks' record that `dks/src/hooks.s` writes: the offsets the assembler uses are the offsets of `Pending`.
 use core::mem::{offset_of, size_of};
-use dkrt_svc_project::engine::Pending;
+use dkrt_svc_project::Pending;
 
 const HOOKS: &str = include_str!("../../dks/src/hooks.s");
 

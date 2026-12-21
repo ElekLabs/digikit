@@ -8,7 +8,7 @@ use super::toast::{show, show_name};
 use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_svc_project::dkp::Ignore;
-use dkrt_svc_project::engine::{
+use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
 use dkrt_svc_rt::ImportCore;

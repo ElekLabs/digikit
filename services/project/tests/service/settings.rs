@@ -3,7 +3,7 @@ use crate::browse::{file_full, rig_with_files};
 use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_CHANGED, E_NOT_FOUND};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 const BINARY: &[u8] = &[0, 1, 2, 3, 4, 5, 6, 7];
 

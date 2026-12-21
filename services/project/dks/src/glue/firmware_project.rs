@@ -1,7 +1,7 @@
 //! What the service reads of the firmware: the `MmcFs` object's slot records and the byte of the current slot.
 #[cfg(target_arch = "m68k")]
 use core::ptr::{addr_of, read_volatile};
-use dkrt_svc_project::engine::ListingLayout;
+use dkrt_svc_project::ListingLayout;
 
 /// `MmcFs *f(void)` of the firmware (`cf.project.fn.mmcfs`); 0 on a host build and when the port has no such name.
 #[cfg(target_arch = "m68k")]

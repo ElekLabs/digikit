@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
 use dkrt_sdk::proto::E_SET_NOKEY;
 use dkrt_svc_project::dkp::{self, Ignore};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 #[test]
 fn a_project_without_a_file_loads_empty_with_no_toast_no_write_and_no_delete() {

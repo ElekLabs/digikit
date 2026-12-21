@@ -2,7 +2,7 @@
 use crate::*;
 use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, OK};
 use dkrt_svc_project::dkp::AREA;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 use std::collections::BTreeMap;
 
 /// The store, the firmware list and the log of the fake.

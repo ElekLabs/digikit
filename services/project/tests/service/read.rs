@@ -3,7 +3,7 @@ use crate::browse::{file_full, rig_with_files};
 use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_CHANGED, E_NOT_FOUND};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 fn read(r: &mut Rig, slot: u32, version: u32, offset: u32, max: usize) -> (i32, u32, Vec<u8>) {
     let mut out = vec![0xEE; max];

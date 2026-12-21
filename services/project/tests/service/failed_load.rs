@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED, PROJECT_LOADED, PROJECT_SAVED};
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_OFF};
 use dkrt_svc_project::dkp::Ignore;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 /// A rig whose project 5 has a file, and whose first load of it is refused by the store with a status that is no busy answer.
 pub(crate) fn failed_load_of_5() -> (Rig, Vec<u8>) {

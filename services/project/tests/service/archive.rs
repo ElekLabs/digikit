@@ -2,10 +2,12 @@
 use crate::*;
 use dkrt_sdk::proto::E_SET_NOKEY;
 use dkrt_svc_project::dkp::{self};
-use dkrt_svc_project::name;
+use dkrt_svc_project::store_name;
 
 pub(crate) fn archive(name: &[u8], stamp: u32) -> Vec<u8> {
-    name::archive_path(&n16(name), stamp).as_bytes().to_vec()
+    store_name::archive_path(&n16(name), stamp)
+        .as_bytes()
+        .to_vec()
 }
 
 #[test]
@@ -132,8 +134,8 @@ fn an_archive_name_with_no_free_suffix_leaves_the_file_where_it_is() {
     r.rec(5, b"PROJ", 0x55);
     let file = file_bytes(5, b"PROJ", 0x55, 1, &[(b"test/owner/k", b"x")]);
     r.f.store.insert(path(5, b"PROJ"), file.clone());
-    for copy in 1..=name::ARCHIVE_COPIES_MAX {
-        let taken = name::archive_path_copy(&n16(b"PROJ"), 0x55, copy);
+    for copy in 1..=store_name::ARCHIVE_COPIES_MAX {
+        let taken = store_name::archive_path_copy(&n16(b"PROJ"), 0x55, copy);
         r.f.store
             .insert(taken.as_bytes().to_vec(), b"older".to_vec());
     }
@@ -144,8 +146,8 @@ fn an_archive_name_with_no_free_suffix_leaves_the_file_where_it_is() {
         file,
         "never delete what was not archived"
     );
-    for copy in 1..=name::ARCHIVE_COPIES_MAX {
-        let taken = name::archive_path_copy(&n16(b"PROJ"), 0x55, copy);
+    for copy in 1..=store_name::ARCHIVE_COPIES_MAX {
+        let taken = store_name::archive_path_copy(&n16(b"PROJ"), 0x55, copy);
         assert_eq!(
             r.f.store[taken.as_bytes()],
             b"older",
@@ -166,7 +168,9 @@ fn an_archive_candidate_with_the_header_of_the_source_and_a_corrupt_body_is_take
     let last = damaged.len() - 1;
     damaged[last] ^= 0xff;
     let name = n16(b"PROJ");
-    let first = name::archive_path_copy(&name, 0x55, 1).as_bytes().to_vec();
+    let first = store_name::archive_path_copy(&name, 0x55, 1)
+        .as_bytes()
+        .to_vec();
     r.f.store.insert(first.clone(), damaged.clone());
     r.hook_clear(5);
     r.settle();
@@ -174,7 +178,9 @@ fn an_archive_candidate_with_the_header_of_the_source_and_a_corrupt_body_is_take
         r.f.store[&first], damaged,
         "the damaged file is never replaced"
     );
-    let second = name::archive_path_copy(&name, 0x55, 2).as_bytes().to_vec();
+    let second = store_name::archive_path_copy(&name, 0x55, 2)
+        .as_bytes()
+        .to_vec();
     assert_eq!(r.f.store[&second], file, "the source went to the next name");
     assert!(
         !r.f.store.contains_key(&path(5, b"PROJ")),
@@ -189,7 +195,9 @@ fn a_file_that_passes_the_check_is_the_archive_copy_already_and_only_the_source_
     let file = file_bytes(5, b"PROJ", 0x55, 7, &[(b"test/owner/k", b"x")]);
     r.f.store.insert(path(5, b"PROJ"), file.clone());
     let name = n16(b"PROJ");
-    let first = name::archive_path_copy(&name, 0x55, 1).as_bytes().to_vec();
+    let first = store_name::archive_path_copy(&name, 0x55, 1)
+        .as_bytes()
+        .to_vec();
     r.f.store.insert(first.clone(), file.clone());
     r.hook_clear(5);
     r.settle();

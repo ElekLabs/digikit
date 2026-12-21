@@ -3,10 +3,10 @@
 //! ends it in `fini`. The hooks and exports of the file reach it through the cell; nothing else holds the state.
 //!
 //! The crate stays neutral: the SDK calls are behind [`Host`], which the file implements (`dks/src/glue/host.rs`) and a host test implements over fakes.
-use crate::engine::{
-    Env, HookRecord, ProjectEntry, ProjectModule, ProjectService, ProjectSetting, ProjectSummary,
-    StoreJob, CARRY_MAX, CARRY_VERSION,
-};
+use crate::env::Env;
+use crate::project_browser::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary};
+use crate::project_service::{ProjectService, CARRY_MAX, CARRY_VERSION};
+use crate::project_work::{HookRecord, StoreJob};
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Provider, State, Status, Ticker};

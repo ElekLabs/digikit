@@ -3,7 +3,7 @@ use crate::*;
 use dkrt_sdk::logk::PROJECT_SAVED;
 use dkrt_sdk::OK;
 use dkrt_svc_project::dkp::{self};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 #[test]
 fn a_save_writes_the_file_with_the_header_of_the_slot_and_a_counter_that_grows() {

@@ -654,7 +654,7 @@ What exists [today]:
 - The stock project stores numbers: the machine type per track (a byte in the Sound) and the WAVE value of each LFO.
 - The key-to-number map is card-global, in the settings record: `machines.types` (`assign.rs:3-8,28`) and `lfo.shapes` (`services/lfo/src/records.rs:38`).
 - The `.dkp` of a project holds a module list (tag 1: id and store hash) and per-owner key/value data (tag 2: keys `<owner>/<key>`) (`services/project/src/dkp.rs:4-18`).
-- A project load restores the listed modules live, and only adds (`services/project/src/engine/restore.rs:3-10`). Its warnings are `Missing`, `NoFit`, `Refused`, `NotKept` (`restore/module_warning.rs:5-14`).
+- A project load restores the listed modules live, and only adds (`services/project/src/module_restore.rs:3-10`). Its warnings are `Missing`, `NoFit`, `Refused`, `NotKept` (`restore/module_warning.rs:5-14`).
 - Nothing in the `.dkp` records which key a number meant when the project was saved. **[inferred from the format; `project.rs` and the design doc were not read]**
 
 What breaks if a number moves:

@@ -9,8 +9,8 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_svc_project::dkp;
-use dkrt_svc_project::engine::{HookRecord, Pending, StoreJob};
-use dkrt_svc_project::project::Project;
+use dkrt_svc_project::Project;
+use dkrt_svc_project::{HookRecord, Pending, StoreJob};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 

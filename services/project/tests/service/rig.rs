@@ -1,6 +1,6 @@
 //! The service with its hooks' record and the fake.
 use crate::*;
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 /// The service, its hooks' record and the fake: `tick` and the I/O task by hand.
 pub(crate) struct Rig {

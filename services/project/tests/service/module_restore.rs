@@ -2,7 +2,7 @@
 use crate::*;
 use dkrt_sdk::logk::{PROJECT_LOADED, PROJECT_MODULE};
 use dkrt_sdk::{E_BUSY, E_CARD_BUSY, E_FORMAT, E_PLAN_FIT, E_READ, E_SEL_COUNT, E_SEL_PATH};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 #[test]
 fn a_load_queues_the_live_loads_of_the_listed_modules_in_order_after_the_install_and_adds_only() {

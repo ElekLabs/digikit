@@ -2,7 +2,7 @@
 use crate::*;
 use dkrt_sdk::logk::{PROJECT_MODULE, PROJECT_SAVED};
 use dkrt_svc_project::dkp::{self, Image};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 // ---- the module list: recorded at a save, restored after a load -------------------------------------------------------------------
 

@@ -3,7 +3,7 @@ use crate::browse::{file_full, rig_with_files};
 use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_NOT_FOUND, OK};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 const LISTED: usize = 12;
 

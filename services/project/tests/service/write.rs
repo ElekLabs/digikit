@@ -4,7 +4,7 @@ use dkrt_sdk::logk::{PROJECT_DEFERRED, PROJECT_IGNORED, PROJECT_SAVED};
 use dkrt_sdk::proto::E_SET_NOKEY;
 use dkrt_sdk::E_BUSY;
 use dkrt_svc_project::dkp::{self, Ignore};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 #[test]
 fn a_busy_store_defers_after_30_seconds_keeps_the_data_dirty_and_the_next_save_writes() {

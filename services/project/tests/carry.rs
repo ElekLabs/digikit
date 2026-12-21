@@ -4,8 +4,8 @@ use core::mem::MaybeUninit;
 use dkrt_abi::provider::{Provider, State};
 use dkrt_sdk::proto::E_SET_OFF;
 use dkrt_sdk::E_BUSY;
-use dkrt_svc_project::engine::{HookRecord, JobSpec, Pending, CARRY_MAX, CARRY_VERSION, ST_DIRTY};
-use dkrt_svc_project::project::{Host, Project};
+use dkrt_svc_project::{HookRecord, JobSpec, Pending, CARRY_MAX, CARRY_VERSION, ST_DIRTY};
+use dkrt_svc_project::{Host, Project};
 use dkrt_test_support::FakeCore;
 
 mod host;
@@ -153,7 +153,7 @@ fn can_stop_is_busy_while_a_stage_runs_or_a_job_is_posted() {
     POST_STATUS.with(|s| s.set(0));
     let mut spec = JobSpec::new();
     spec.write(
-        dkrt_svc_project::name::Path::from_bytes(b"projects/1-A.dkp").unwrap(),
+        dkrt_svc_project::store_name::Path::from_bytes(b"projects/1-A.dkp").unwrap(),
         3,
     );
     assert!(job.post(&mut TestHost, spec));
