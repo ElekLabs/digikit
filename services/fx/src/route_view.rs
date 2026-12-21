@@ -23,43 +23,50 @@ static VIEW: Shared<View> = Shared::new(View {
     word: [0; dsp::MAX_FX],
 });
 
-/// Publish the describe words of every effect row: the state and the saved route are read outside a section (the settings are a call out), then copied in one (`VIEW`). Call it
-/// when a change of the page owners, the routes or the saved routes is complete. UI task.
-pub unsafe fn publish<C: CoreApi>(core: &C, effects: &Effects) {
-    let mut now = View {
-        owner: [0; dsp::MAX_FX],
-        word: [0; dsp::MAX_FX],
-    };
-    for (k, row) in effects.iter() {
-        if let Some(e) = row.effect() {
-            let running = if e.route() == Route::Send {
-                ROUTE_SEND
-            } else {
-                ROUTE_MASTER
-            };
-            now.owner[k] = e.module().byte();
-            now.word[k] = k as u32
-                | (running as u32) << 8
-                | (saved_route(core, e) as u32) << 12
-                | (e.routes().allow as u32) << 16
-                | (e.routes().dflt as u32) << 20;
-        }
-    }
-    VIEW.with(core, |v| {
-        v.owner = now.owner;
-        v.word = now.word;
-    });
-}
+/// The owner of `VIEW`: the one writer of the published table. It holds no state of its own, so `Fx` has it as a field and a host test makes one where it needs it
+/// (`RouteView.publish(..)`).
+#[derive(Default)]
+pub struct RouteView;
 
-/// Forget what `publish` made known (the reset of a host test). No task runs meanwhile.
-pub fn reset_published() {
-    // SAFETY: a host test calls it between runs
-    unsafe {
-        VIEW.set_unmasked(View {
+impl RouteView {
+    /// Publish the describe words of every effect row: the state and the saved route are read outside a section (the settings are a call out), then copied in one (`VIEW`). Call it
+    /// when a change of the page owners, the routes or the saved routes is complete. UI task.
+    pub unsafe fn publish<C: CoreApi>(&mut self, core: &C, effects: &Effects) {
+        let mut now = View {
             owner: [0; dsp::MAX_FX],
             word: [0; dsp::MAX_FX],
-        })
-    };
+        };
+        for (k, row) in effects.iter() {
+            if let Some(e) = row.effect() {
+                let running = if e.route() == Route::Send {
+                    ROUTE_SEND
+                } else {
+                    ROUTE_MASTER
+                };
+                now.owner[k] = e.module().byte();
+                now.word[k] = k as u32
+                    | (running as u32) << 8
+                    | (saved_route(core, e) as u32) << 12
+                    | (e.routes().allow as u32) << 16
+                    | (e.routes().dflt as u32) << 20;
+            }
+        }
+        VIEW.with(core, |v| {
+            v.owner = now.owner;
+            v.word = now.word;
+        });
+    }
+
+    /// Forget what `publish` made known: a fresh owner starts with an empty table, and a host test returns to the start with it. No task runs meanwhile.
+    pub fn reset(&mut self) {
+        // SAFETY: a host test calls it between runs
+        unsafe {
+            VIEW.set_unmasked(View {
+                owner: [0; dsp::MAX_FX],
+                word: [0; dsp::MAX_FX],
+            })
+        };
+    }
 }
 
 /// The words of the MODULES reply for module record `owner` (1 ..): one for each effect row of the module that has a page, in row order (the `Describe` of the service). Bits 0 to 7

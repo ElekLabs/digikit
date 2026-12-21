@@ -50,8 +50,8 @@ impl Knobs {
         self.parked_hooks[k] = hook_runs();
     }
 
-    /// The effect of row `k` has left: no glyph points into its module any more, the kit hooks get no ID and no default for the row, and no value is in force.
-    pub unsafe fn release<C: CoreApi>(&mut self, core: &C, k: usize) {
+    /// The effect of row `k` has left: no glyph points into its module any more, the kit hooks get no ID and no default for the row, and no value is in force; the parameter rows `owner` leased for it go back. Also the undo of a load that was refused after its lease. Safe to repeat.
+    pub unsafe fn release<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
         let inf = info(core);
         if inf.is_null() {
             return;
@@ -74,6 +74,7 @@ impl Knobs {
             j += 1;
         }
         self.nknob[k] = 0;
+        self.give_back_rows(core, owner, iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
         self.publish_counts();
     }
 

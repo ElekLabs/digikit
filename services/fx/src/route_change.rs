@@ -1,8 +1,10 @@
 //! `RouteChange`: the route the user picked, its save and the reload it waits for. `RouteMenu` draws the popups and asks it; the owner calls `poll` once per UI pass and `effect_gone` from
 //! `detach`. All-zero bytes are its start state (nothing listed, nothing chosen, no reload awaited), so `Fx` makes it in place.
 use crate::effects::Effects;
+use crate::image::send_layout::KEY_MAX;
 use crate::route::Route;
-use crate::route_choice::{self, Choice};
+use crate::route_choice::Choice;
+use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
@@ -123,6 +125,25 @@ impl RouteChange {
         }
     }
 
+    /// Save `route` as the setting of this change's effect row (`fx/route/<module id>`) and publish the route view with it: the status of the put. A row with no loaded effect has no
+    /// module id: nothing is saved and the status is 1. UI task.
+    pub(crate) unsafe fn save_route<C: CoreApi>(
+        &self,
+        core: &C,
+        effects: &Effects,
+        view: &mut RouteView,
+        route: Route,
+    ) -> i32 {
+        let Some(e) = effects.effect(self.row) else {
+            return 1;
+        };
+        let mut key = [0u8; KEY_MAX];
+        let kn = e.id().key(b"fx/route/", &mut key);
+        let status = core.settings_put(&key[..kn], &[route.byte()]);
+        view.publish(core, effects);
+        status
+    }
+
     /// Change the route of the effect `effect` (row `self.row`, `effect` as `route_choice::choice` gave it) to `route`. A changed route is saved first (a failed save queues nothing), then
     /// the reload of the effect's module is queued; the job runs later from the UI loop and reads the key. A busy job refuses the reload: the old route is written back. While a reload
     /// is deferred to the stop, a re-pick never starts a second job: `reload_when_possible` is ignored while the module is queued and marks it again when the queue gave up.
@@ -130,6 +151,7 @@ impl RouteChange {
         &mut self,
         core: &C,
         effects: &Effects,
+        view: &mut RouteView,
         effect: &Choice,
         route: Route,
     ) -> Request {
@@ -139,7 +161,7 @@ impl RouteChange {
         if let Some(w) = waiting.filter(|w| w.deferred) {
             if route != effect.saved {
                 // SAFETY: the UI task runs the callbacks of the service
-                if unsafe { route_choice::save_route(core, effects, self.row, route) } != 0 {
+                if unsafe { self.save_route(core, effects, view, route) } != 0 {
                     return Request::NotSaved;
                 }
             }
@@ -153,14 +175,14 @@ impl RouteChange {
         }
         if route != effect.saved {
             // SAFETY: as above
-            if unsafe { route_choice::save_route(core, effects, self.row, route) } != 0 {
+            if unsafe { self.save_route(core, effects, view, route) } != 0 {
                 return Request::NotSaved;
             }
             // SAFETY: as above; the path is NUL terminated and lives in the runtime's module table
             let queued = unsafe { core.live(LIVE_RELOAD, core.module_path(effect.owner)) };
             if queued == E_BUSY {
                 // SAFETY: as above; the old value was readable, so this put is the one that could fail only the same way
-                unsafe { route_choice::save_route(core, effects, self.row, effect.saved) };
+                unsafe { self.save_route(core, effects, view, effect.saved) };
                 return Request::Busy;
             }
             if queued != OK {

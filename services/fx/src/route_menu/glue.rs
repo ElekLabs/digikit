@@ -4,6 +4,7 @@ use super::Event;
 use super::RouteMenu;
 use crate::effects::Effects;
 use crate::route_change::RouteChange;
+use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
 
 /// The UI of core/ui for the owner's `Reentry::apply` and tick: the functions of the service file (`dks/src/ui.rs`), linked with this crate. A host build has none.
@@ -40,18 +41,19 @@ pub(crate) fn apply<C: CoreApi>(
     change: &mut RouteChange,
     core: &C,
     effects: &Effects,
+    view: &mut RouteView,
     handle: usize,
     event: Event,
 ) {
     #[cfg(target_arch = "m68k")]
     {
         if handle != 0 {
-            RouteMenu::run(change, core, effects, &mut HandleUi(handle), event);
+            RouteMenu::run(change, core, effects, view, &mut HandleUi(handle), event);
         }
     }
     #[cfg(not(target_arch = "m68k"))]
     {
-        let _ = (change, core, effects, handle, event);
+        let _ = (change, core, effects, view, handle, event);
     }
 }
 

@@ -1,6 +1,6 @@
 //! `Pages`: the page rows of the effect pages and the list of the FX view that the firmware reads. Both are statics (`DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, in `image/`), because the
 //! assembler of the hooks reads them by symbol; only `Pages` writes them. The strings the page rows point to are its own.
-use crate::effects::{Effects, RowSet};
+use crate::effects::Effects;
 use crate::image::*;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
@@ -8,8 +8,8 @@ use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 use dkrt_svc_rows::{copy_text, make_rep};
 
-/// The owner of the page rows. All-zero bytes are its start state (no page): `Fx` makes it in place. The verbs are `publish` (an effect's page and the list with it) and `retract`
-/// (the pages of effects that left, out of the list first).
+/// The owner of the page rows. All-zero bytes are its start state (no page): `Fx` makes it in place. The verbs are `publish` (an effect's page and the list with it), `unlist` (the
+/// pages of effects that left, out of the list) and `retract` (one page row back to the reserved state).
 pub struct Pages {
     /// The tab label and the title of each page, and the firmware strings (`make_rep`) that the page row's first two words point to.
     tab: [[u8; TEXT]; MAX_FX],
@@ -54,33 +54,42 @@ impl Pages {
         self.publish_owners(effects);
     }
 
-    /// The pages of the effect rows in `gone` (their effects are unloaded already): out of the list first, then each page row back to the reserved state, with the empty string for its
-    /// name and title so that no word of the row points into the state of the effect that left.
+    /// The pages of effects that left: out of the list first (`effects` no longer holds them), so the firmware lists no page of them. `retract` then clears each page row.
     ///
     /// # Safety
     /// As `publish`.
-    pub unsafe fn retract<C: CoreApi>(&mut self, core: &C, effects: &Effects, gone: RowSet) {
+    pub unsafe fn unlist<C: CoreApi>(&mut self, core: &C, effects: &Effects) {
         let inf = info(core);
-        if inf.is_null() || gone.is_empty() {
+        if inf.is_null() {
             return;
         }
         self.relist(core, inf, effects);
         self.publish_owners(effects);
-        for k in gone.iter() {
-            let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
-            let mut c = 0;
-            while c < 9 {
-                core.wr(row + 8 + 4 * c as u32, 0);
-                c += 1;
-            }
-            let empty = make_rep(
-                addr_of_mut!(DKRT_FXP_EMPTY) as *mut u8,
-                b"\0".as_ptr(),
-                false,
-            );
-            core.wr(row, empty);
-            core.wr(row + 4, empty);
+    }
+
+    /// The page row of effect row `k` back to the reserved state, with the empty string for its name and title so that no word of the row points into the state of the effect that left.
+    /// Safe to repeat.
+    ///
+    /// # Safety
+    /// As `publish`.
+    pub unsafe fn retract<C: CoreApi>(&mut self, core: &C, k: usize) {
+        let inf = info(core);
+        if inf.is_null() {
+            return;
         }
+        let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
+        let mut c = 0;
+        while c < 9 {
+            core.wr(row + 8 + 4 * c as u32, 0);
+            c += 1;
+        }
+        let empty = make_rep(
+            addr_of_mut!(DKRT_FXP_EMPTY) as *mut u8,
+            b"\0".as_ptr(),
+            false,
+        );
+        core.wr(row, empty);
+        core.wr(row + 4, empty);
     }
 
     /// Who owns each page, into `DKRT_FX_COUNTS`.

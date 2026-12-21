@@ -8,6 +8,7 @@ Layout (the template is `services/shortcuts`, see its README for the pattern):
 
 ```text
 src/fx.rs         the owner `Fx`: the parts `Effects`, `DspRows`, `Sends`, `Knobs`, `Pages` and `RouteChange`, the builder collection and the guard memory (all private); made in place from zero bytes (`Fx::make_in`), and the sequence of a load and an unload (`load_effect`, `unload_module`), the one place that calls the parts in order
+src/fx/load.rs      the one load and the one unload of an effect: `Fx` orders the parts, and a refused load gives back what it took through the verbs an unload uses
 src/fx/provider.rs the parts of the contract over the owner: `Provider` (start, detach), `Ticker`, `Reentry`, `Describe`, `Records` (begin, commit, check, apply) and `DspPart`
 src/records.rs    the free `validate`, the entry that `patchkit records --check` calls
 src/declared/     the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `collection` (what one module's `init` declared), `builder` (the collection and
@@ -37,12 +38,12 @@ builder's collection and gate, and what the guard has logged. Only what somethin
 
 | Static | File | Writer | Reader |
 | --- | --- | --- | --- |
-| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_EMPTY` | `src/image/symbols.rs` | `Pages` (and `bind`, for the table) | the assembler of the nine hooks (`dks/src/hooks.rs`) |
+| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_EMPTY` | `src/image/symbols.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the nine hooks (`dks/src/hooks.rs`) |
 | `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/symbols.rs` | `Knobs` | the kit hooks |
 | `DKRT_FXP_SEND_COUNT`, `DKRT_FXP_SEND_ROW`, `DKRT_FXP_KEY_LIST`, `DKRT_FXP_NSOUND` | `src/image/symbols.rs` | `Sends` and the hook | the track FX key's hooks |
 | the other `DKRT_FXP_*` counters and cells | `src/image/symbols.rs` | the hooks | `Knobs` (the kit load and init counts) and the device tests |
 | the glyph table | `src/knobs/knob_glyphs.rs` | `Knobs` | `dks_knob` (`glyph_entry`) |
-| `VIEW` | `src/route_view.rs` | `route_view::publish` | `Describe` (the MODULES handler's task) |
+| `VIEW` | `src/route_view.rs` | `RouteView::publish` | `Describe` (the MODULES handler's task) |
 | `DKRT_FX_COUNTS` | `src/image/counts.rs` | `Knobs`, `Sends`, `Pages` (one field each) | the device tests `fx-pages-ui`, the shot module's link test and `fx-track-route`: the link counters, the restores of the send amounts, the owner of each page and the values of row 0 |
 
 The firmware, the DSP and the hooks read the page rows and the lists by address, so they are fixed, named objects (not an instance block that `start` could place elsewhere). The strings the
@@ -53,7 +54,7 @@ page and parameter rows point at (`Pages`, `Knobs`, `Sends`) are fields of the o
 
 How it works:
 
-- `Fx::start` is the file's `init` step before the hooks are installed: it binds the table of the effect pages (`image::bind`: the generated device facts of the core's device, `facts.rs` and `tables.rs` written by `patchkit gen` from the device files' `[fx]`, and the two blocks of `rows_info` that `core/rows` reserved) or refuses the file with `E_NO_REGISTRY` (no `rows_info`, no block, a block with too few rows, a device without facts). A file that
+- `Fx::start` is the file's `init` step before the hooks are installed: it binds the table of the effect pages (`PageTable::bind`: the generated device facts of the core's device, `facts.rs` and `tables.rs` written by `patchkit gen` from the device files' `[fx]`, and the two blocks of `rows_info` that `core/rows` reserved) or refuses the file with `E_NO_REGISTRY` (no `rows_info`, no block, a block with too few rows, a device without facts). A file that
   starts has a table, so the resident query reads it without a core (`image::bound_slots`).
 - A module's `init` calls the builder exports; they reach the owner through `DK_SVC_OWNER.with` and fill its `Builder`. With no owner (before `init` or after `fini`) an export that
   opens a handle returns null and a setter does nothing. `Records::commit` checks and lowers the collection to `EFFECT` records and declares the route flags and defaults of the effect's

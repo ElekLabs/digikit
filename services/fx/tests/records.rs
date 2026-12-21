@@ -10,7 +10,7 @@ use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY};
 use dkrt_svc_fx::effects::{ModuleOwner, Row};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image;
-use dkrt_svc_fx::route_view::reset_published;
+use dkrt_svc_fx::route_view::RouteView;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -24,7 +24,7 @@ const FIRST_ROW: u32 = 6;
 /// has not bound a table (no `rows_info` here).
 fn core_with_row() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    reset_published();
+    RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();
@@ -66,7 +66,7 @@ fn without_effect_pages_a_record_is_refused_and_the_tick_is_silent() {
 #[test]
 fn a_claimed_effect_publishes_its_words_in_order() {
     let _rows = locked();
-    reset_published();
+    RouteView.reset();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
     let mut fx = Fx::new();
@@ -254,7 +254,7 @@ fn the_count_step_refuses_more_effects_than_the_chain_takes() {
 fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     use dkrt_abi::service::check_step;
     let _lock = dkrt_test_support::contract::locked();
-    unsafe { image::unbind() };
+    unsafe { image::PageTable.unbind() };
     let mut fx = Fx::new();
     let core = FakeCore::new();
     assert_eq!(
@@ -274,5 +274,5 @@ fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
         run_check(&mut fx, &with, check_step::EFFECTS, &section(1)),
         Err(E_FORMAT)
     );
-    unsafe { image::unbind() };
+    unsafe { image::PageTable.unbind() };
 }

@@ -126,15 +126,6 @@ impl Knobs {
         }
     }
 
-    /// The rows of effect row `k`'s lease go back (a load that failed after the lease).
-    pub unsafe fn give_back<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
-        let inf = info(core);
-        if inf.is_null() {
-            return;
-        }
-        self.give_back_rows(core, owner, iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
-    }
-
     /// Give the knobs `0..n` of effect row `k` the glyphs in `glyphs` (knob `j` is code `first + j`; 0: stock).
     pub unsafe fn register_glyphs<C: CoreApi>(&self, core: &C, k: usize, glyphs: &[u32], n: usize) {
         let inf = info(core);

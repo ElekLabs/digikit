@@ -40,7 +40,7 @@ fn facts(cells: u32) -> DeviceFacts {
 fn bind_as_service(core: &FakeCore, fw: [u32; 2]) -> i32 {
     core.tables()
         .begin_start(dkrt_test_support::SERVICE_PACKAGE);
-    let r = unsafe { image::bind(core, fw) };
+    let r = unsafe { image::PageTable.bind(core, fw) };
     let r = if r == dkrt_sdk::OK {
         unsafe { image::open_rows(core) }
             .err()
@@ -82,7 +82,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
     );
     for f in all {
         unsafe {
-            image::unbind();
+            image::PageTable.unbind();
             let core = core_with_blocks(f.device);
             assert_eq!(bind_as_service(&core, [7, 9]), OK, "device {}", f.device);
             let t = bound_words();
@@ -134,7 +134,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
                     2 * f.mark_index
                 )
             );
-            image::unbind();
+            image::PageTable.unbind();
         }
     }
 }
@@ -154,7 +154,7 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let device = image::all_device_facts()[0].device;
     unsafe {
-        image::unbind();
+        image::PageTable.unbind();
         // no `rows_info` in the image
         let mut bare = FakeCore::new();
         bare.device = device;
@@ -188,7 +188,7 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
         let mut big = facts(2);
         big.slots = 99;
         assert_eq!(
-            image::bind_facts(&core_with_blocks(1), &big, [0, 0]),
+            image::PageTable.bind_facts(&core_with_blocks(1), &big, [0, 0]),
             E_NO_REGISTRY
         );
     }
@@ -199,7 +199,7 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
 fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_them() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let device = image::all_device_facts()[0].device;
-    unsafe { image::unbind() };
+    unsafe { image::PageTable.unbind() };
     let mut bare = FakeCore::new();
     bare.device = device;
     assert_eq!(
@@ -207,14 +207,14 @@ fn the_owner_starts_over_the_blocks_of_the_image_and_refuses_the_file_without_th
         Err(E_NO_REGISTRY),
         "no rows_info in the image"
     );
-    unsafe { image::unbind() };
+    unsafe { image::PageTable.unbind() };
     let core = core_with_blocks(device);
     assert!(dkrt_test_support::start_boxed::<Fx>(&core).is_ok());
     assert!(
         unsafe { image::available(&FakeCore::new()) },
         "the table stays bound for the hooks"
     );
-    unsafe { image::unbind() };
+    unsafe { image::PageTable.unbind() };
 }
 
 #[test]
@@ -243,9 +243,9 @@ fn the_effect_rows_are_the_free_rows_of_the_image_and_the_chain_in_use() {
 fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        image::unbind();
+        image::PageTable.unbind();
         let core = core_with_blocks(1);
-        assert_eq!(image::bind_facts(&core, &facts(2), [0, 0]), OK);
+        assert_eq!(image::PageTable.bind_facts(&core, &facts(2), [0, 0]), OK);
         assert!(image::available(&core));
         // pages reserved by the image, none in use
         assert_eq!(
@@ -265,9 +265,12 @@ fn the_send_limit_is_the_cells_of_the_table_up_to_what_the_service_holds() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
         for (cells, limit) in [(0, 0), (1, 1), (2, 2), (5, 2)] {
-            image::unbind();
+            image::PageTable.unbind();
             let core = core_with_blocks(1);
-            assert_eq!(image::bind_facts(&core, &facts(cells), [0, 0]), OK);
+            assert_eq!(
+                image::PageTable.bind_facts(&core, &facts(cells), [0, 0]),
+                OK
+            );
             assert_eq!(
                 dkrt_svc_fx::image::slots(&core),
                 limit,
@@ -275,7 +278,7 @@ fn the_send_limit_is_the_cells_of_the_table_up_to_what_the_service_holds() {
             );
         }
         // an image without a send page: no limit and no effect on the send route
-        image::unbind();
+        image::PageTable.unbind();
         assert_eq!(dkrt_svc_fx::image::slots(&FakeCore::new()), 0);
     }
 }
@@ -312,15 +315,15 @@ fn the_offsets_the_hooks_name_are_the_word_indexes_of_the_table() {
 fn the_firmware_words_of_the_file_are_put_into_the_table() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        image::unbind();
+        image::PageTable.unbind();
         let core = core_with_blocks(1);
         assert_eq!(
-            image::bind_facts(&core, &facts(2), [0x4010_0000, 0x4011_2230]),
+            image::PageTable.bind_facts(&core, &facts(2), [0x4010_0000, 0x4011_2230]),
             OK
         );
         let tab = std::ptr::addr_of!(image::DKRT_FXP_TAB) as *const u32;
         assert_eq!((*tab.add(10), *tab.add(11)), (0x4010_0000, 0x4011_2230));
-        image::unbind();
+        image::PageTable.unbind();
     }
 }
 
@@ -328,9 +331,9 @@ fn the_firmware_words_of_the_file_are_put_into_the_table() {
 fn a_second_start_keeps_the_live_table() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        image::unbind();
+        image::PageTable.unbind();
         assert_eq!(
-            image::bind_facts(&core_with_blocks(1), &facts(2), [1, 2]),
+            image::PageTable.bind_facts(&core_with_blocks(1), &facts(2), [1, 2]),
             OK
         );
         let tab = std::ptr::addr_of!(image::DKRT_FXP_TAB) as *const u32;
@@ -343,6 +346,6 @@ fn a_second_start_keeps_the_live_table() {
         let after: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         assert_eq!(before, after);
         assert_eq!((after[10], after[11]), (1, 2));
-        image::unbind();
+        image::PageTable.unbind();
     }
 }

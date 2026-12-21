@@ -184,6 +184,16 @@ impl DspRows {
         }
     }
 
+    /// Drop the live values of effect row `k` (its effect is gone): the link sends nothing more to the row. Safe to repeat.
+    ///
+    /// # Safety
+    /// The link is the core's, used on the task that runs the loader or the UI.
+    pub unsafe fn forget<C: CoreApi>(&self, core: &C, k: usize) {
+        if let Some(s) = fx_slot(core, k, 0) {
+            core.link_forget(WIN_FX, s.word, FX_ROW_WORDS);
+        }
+    }
+
     /// Free the rows of `rows` that were published: the pc first, so the chain skips the row at once; then the adapter's words (`was`, `dis`, the fault window and its count) back to 0,
     /// so the next effect on the row starts clean. False when a row could not be cleared (it stays published).
     ///
@@ -218,7 +228,7 @@ impl DspRows {
                 seq.push(WIN_FX, at + FXW_DIS, 0);
                 seq.push(WIN_FX, at + FXW_WSTART, 0);
                 seq.push(WIN_FX, at + FXW_WCOUNT, 0);
-                fx_forget(core, k); // no live value may reach the row after its clear
+                self.forget(core, k); // no live value may reach the row after its clear
                 if !core.link_run(Owner::Core, &seq) {
                     return false;
                 }

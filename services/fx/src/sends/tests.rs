@@ -3,8 +3,8 @@ use super::*;
 use crate::effects::fixture::{effect, loaded};
 use crate::image::send_layout::*;
 use crate::route::Route;
-use crate::route_choice::save_route;
-use crate::route_view::reset_published;
+use crate::route_change::RouteChange;
+use crate::route_view::RouteView;
 
 /// The four DSP amount words take the 16 track amounts as bytes: track t is byte t % 4 of word t / 4 (low byte first).
 #[test]
@@ -32,7 +32,9 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         s.amt[1][0] = 40;
         s.amt[1][1] = 100;
         s.put_amounts(&core, effects.effect(1).unwrap(), 1);
-        save_route(&core, &effects, 1, Route::Send);
+        let mut change = RouteChange::new();
+        change.row = 1;
+        change.save_route(&core, &effects, &mut RouteView, Route::Send);
         let put = |key: &[u8]| {
             core.settings
                 .borrow()
@@ -45,9 +47,9 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         want.resize(TRACKS, 0);
         assert_eq!(put(b"fx/send/mod1"), Some(want));
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![1]));
-        save_route(&core, &effects, 1, Route::Master);
+        change.save_route(&core, &effects, &mut RouteView, Route::Master);
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![0]));
-        reset_published();
+        RouteView.reset();
     }
 }
 

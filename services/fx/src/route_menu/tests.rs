@@ -4,6 +4,7 @@ use crate::effects::fixture::{effect as effect_of, empty, put};
 use crate::effects::Effects;
 use crate::image;
 use crate::route_change::RouteChange;
+use crate::route_view::RouteView;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 use dkrt_test_support::FakeCore;
 use std::string::{String, ToString};
@@ -43,7 +44,7 @@ impl Routing {
         ui: &mut FakeUi,
         index: usize,
     ) {
-        RouteMenu::pick_route(&mut self.0, core, effects, ui, index)
+        RouteMenu::pick_route(&mut self.0, core, effects, &mut RouteView, ui, index)
     }
     fn poll_job<C: dkrt_abi::core_api::CoreApi>(&mut self, core: &C, ui: &mut FakeUi) {
         RouteMenu::poll(&mut self.0, core, ui)
@@ -84,7 +85,7 @@ impl Arena {
         };
         // SAFETY: the lock is held
         unsafe {
-            assert_eq!(image::bind_facts(&core, &facts, [0, 0]), OK);
+            assert_eq!(image::PageTable.bind_facts(&core, &facts, [0, 0]), OK);
         }
         Arena {
             _lock: lock,
@@ -130,7 +131,7 @@ impl Drop for Arena {
     fn drop(&mut self) {
         // SAFETY: the lock is still held
         unsafe {
-            image::unbind();
+            image::PageTable.unbind();
         }
     }
 }

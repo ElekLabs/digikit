@@ -75,6 +75,17 @@ pub enum ServiceCall {
         slot: Slot,
         value: u32,
     },
+    /// `CoreApi::link_forget`: the live values of `count` words from `first` of window `win` were dropped.
+    LinkForget {
+        win: u32,
+        first: u32,
+        count: u32,
+    },
+    /// `CoreApi::table_release`: row `at` of table `handle` was given back.
+    TableRelease {
+        handle: u32,
+        at: u32,
+    },
     /// A call of the image's or the firmware's function at `addr` (`FwMem::call`) with its arguments.
     Fw {
         addr: u32,
@@ -695,6 +706,7 @@ impl CoreApi for FakeCore {
         dkrt_sdk::OK
     }
     fn table_release(&self, handle: u32, at: u32) -> i32 {
+        self.rec(ServiceCall::TableRelease { handle, at });
         self.tables
             .borrow_mut()
             .call(TableCall::Release { handle, at })
@@ -973,6 +985,7 @@ impl CoreApi for FakeCore {
         self.link.borrow().errors()
     }
     fn link_forget(&self, win: u32, first: u32, count: u32) {
+        self.rec(ServiceCall::LinkForget { win, first, count });
         self.link.borrow_mut().forget(win, first, count)
     }
     unsafe fn link_submit(&self, owner: Owner, stream: &Stream) -> Option<Ticket> {

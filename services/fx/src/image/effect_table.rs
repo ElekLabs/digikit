@@ -55,10 +55,3 @@ pub unsafe fn fx_slot<C: CoreApi>(c: &C, k: usize, w: u32) -> Option<Slot> {
         FX_ROW_WORDS * (iw(inf, F_FIRST) + k as u32) + w,
     ))
 }
-
-/// Drop the live values of effect row `k` (its module is gone): the link sends nothing more to the row.
-pub unsafe fn fx_forget<C: CoreApi>(c: &C, k: usize) {
-    if let Some(s) = fx_slot(c, k, 0) {
-        c.link_forget(WIN_FX, s.word, FX_ROW_WORDS);
-    }
-}

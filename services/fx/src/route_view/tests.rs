@@ -27,7 +27,7 @@ fn describe_gives_one_word_for_each_effect_row_of_the_consumer() {
         core.settings
             .borrow_mut()
             .push((b"fx/route/m0".to_vec(), std::vec![0]));
-        publish(&core, &effects);
+        RouteView.publish(&core, &effects);
     }
     let words = |who: u8| {
         let mut buf = [0u32; 8];
@@ -62,7 +62,7 @@ fn describe_gives_one_word_for_each_effect_row_of_the_consumer() {
         std::vec::Vec::<u32>::new(),
         "a free row has owner 0, which is no consumer"
     );
-    reset_published();
+    RouteView.reset();
 }
 
 /// `describe` runs on the MODULES command handler's task and can be preempted by the task that removes or re-routes an effect. At each point where a task switch can fall in (each
@@ -91,22 +91,22 @@ fn describe_is_one_state_when_the_effect_changes_between_its_reads() {
     }
     for at in 1..=6 {
         let core = FakeCore::new();
-        unsafe { publish(&core, &state(1, true, both)) };
+        unsafe { RouteView.publish(&core, &state(1, true, both)) };
         assert_eq!(words(&core), std::vec![word(ROUTE_SEND, both)]);
         core.host.interrupt_at_restore(at, || {
             let core = FakeCore::new();
-            unsafe { publish(&core, &state(2, false, ROUTE_MASTER)) };
+            unsafe { RouteView.publish(&core, &state(2, false, ROUTE_MASTER)) };
         });
         let got = words(&core);
         assert!(
             got == std::vec![word(ROUTE_SEND, both)] || got.is_empty(),
             "restore {at}: {got:x?} is a mix of the two states"
         );
-        reset_published();
+        RouteView.reset();
     }
 }
 
-/// `reset_published` is the host tests' return to the start: the table published before it is gone too, so a later `describe` does not answer with the effects of the run before.
+/// `RouteView::reset` is the host tests' return to the start: the table published before it is gone too, so a later `describe` does not answer with the effects of the run before.
 #[test]
 fn reset_forgets_the_published_effect_words() {
     use dkrt_abi::provider::{ConsumerId, Describe, WordSink};
@@ -114,7 +114,7 @@ fn reset_forgets_the_published_effect_words() {
     let _g = crate::test_lock::hold();
     let core = FakeCore::new();
     unsafe {
-        publish(
+        RouteView.publish(
             &core,
             &loaded(&[(0, effect(1, b"", ROUTE_MASTER, ROUTE_MASTER, false))]),
         );
@@ -126,6 +126,6 @@ fn reset_forgets_the_published_effect_words() {
         sink.words().len()
     };
     assert_eq!(words(&core), 1, "published");
-    reset_published();
+    RouteView.reset();
     assert_eq!(words(&core), 0, "reset forgot the published table");
 }

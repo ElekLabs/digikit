@@ -182,16 +182,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
     true
 }
 
-/// What `Fx::start` does before the file's hooks are installed: the table is bound for the core's device with the firmware words `fw`, or the file is refused
-/// (`E_NO_REGISTRY`: the image has no `rows_info` with the blocks of the effect pages, or this device has no effect pages).
-pub unsafe fn bind<C: CoreApi>(core: &C, fw: [u32; 2]) -> i32 {
-    // a second start (a reload of the file) keeps the live table: it is not made again over it
-    if bound().is_null() && bind_with(core, fw).is_null() {
-        return E_NO_REGISTRY;
-    }
-    OK
-}
-
 /// The two platform tables the service writes its parameter rows through, as `open_rows` opened them.
 pub struct RowTables {
     pub knobs: dkrt_svc_rows::RowTable,
@@ -217,18 +207,40 @@ pub unsafe fn open_rows<C: CoreApi>(core: &C) -> Result<RowTables, i32> {
     })
 }
 
-/// Bind `f` instead of the facts of the core's device (the seam of host tests: facts of a small device, another kit layout); the table is made again over a bound one.
-pub unsafe fn bind_facts<C: CoreApi>(core: &C, f: &DeviceFacts, fw: [u32; 2]) -> i32 {
-    if bind_facts_table(core, f, fw).is_null() {
-        E_NO_REGISTRY
-    } else {
+/// The owner of `DKRT_FXP_TAB`, the table of the effect pages that the assembler of the hooks reads by symbol: only its verbs `bind`, `bind_facts` and `unbind` write it. It holds no
+/// state of its own; `Pages` owns the rows the table describes, and the service makes it at start (`PageTable.bind(..)`).
+#[derive(Default)]
+pub struct PageTable;
+
+impl PageTable {
+    /// What `Fx::start` does before the file's hooks are installed: the table is bound for the core's device with the firmware words `fw`, or the file is refused
+    /// (`E_NO_REGISTRY`: the image has no `rows_info` with the blocks of the effect pages, or this device has no effect pages).
+    pub unsafe fn bind<C: CoreApi>(&mut self, core: &C, fw: [u32; 2]) -> i32 {
+        // a second start (a reload of the file) keeps the live table: it is not made again over it
+        if bound().is_null() && bind_with(core, fw).is_null() {
+            return E_NO_REGISTRY;
+        }
         OK
     }
-}
 
-/// Forget the bound table: the next `info` makes it again (host tests that change the fake image).
-pub unsafe fn unbind() {
-    write_volatile(addr_of_mut!(DKRT_FXP_TAB) as *mut u32, 0);
+    /// Bind `f` instead of the facts of the core's device (the seam of host tests: facts of a small device, another kit layout); the table is made again over a bound one.
+    pub unsafe fn bind_facts<C: CoreApi>(
+        &mut self,
+        core: &C,
+        f: &DeviceFacts,
+        fw: [u32; 2],
+    ) -> i32 {
+        if bind_facts_table(core, f, fw).is_null() {
+            E_NO_REGISTRY
+        } else {
+            OK
+        }
+    }
+
+    /// Forget the bound table: the next `info` makes it again (host tests that change the fake image).
+    pub unsafe fn unbind(&mut self) {
+        write_volatile(addr_of_mut!(DKRT_FXP_TAB) as *mut u32, 0);
+    }
 }
 
 /// The kit's value array index of word `j` of effect row `k`.

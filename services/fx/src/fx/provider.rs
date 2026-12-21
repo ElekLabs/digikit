@@ -24,7 +24,7 @@ impl<C: CoreApi> Provider<C> for Fx {
     /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
     fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
         // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
-        let r = unsafe { image::bind(core, image::firmware()) };
+        let r = unsafe { image::PageTable.bind(core, image::firmware()) };
         if r != dkrt_sdk::OK {
             return Err(r);
         }
@@ -66,7 +66,14 @@ impl<C: CoreApi> Reentry<C> for Fx {
 
     /// A UI callback's step, run with the owner free (a pick that arrived inside another call of the service waited for it).
     fn apply(&mut self, core: &C, event: route_menu::Event) {
-        route_menu::apply(&mut self.route_change, core, &self.effects, self.ui, event);
+        route_menu::apply(
+            &mut self.route_change,
+            core,
+            &self.effects,
+            &mut self.route_view,
+            self.ui,
+            event,
+        );
     }
 }
 

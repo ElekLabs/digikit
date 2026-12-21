@@ -4,6 +4,6 @@ mod dsp_rows;
 mod publish;
 #[cfg(test)]
 mod table_check_tests;
-use crate::image::{dyndsp, dynfx, fx_forget, fx_free_rows, fxiw};
+use crate::image::{dyndsp, dynfx, fx_free_rows, fx_slot, fxiw};
 pub(crate) use check::*;
 pub use dsp_rows::DspRows;

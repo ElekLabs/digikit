@@ -3,7 +3,6 @@ use crate::effects::Effects;
 use crate::image::send_layout::*;
 use crate::image::slots;
 use crate::route::{saved_route, Route};
-use crate::route_view::publish;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 
@@ -66,18 +65,6 @@ pub unsafe fn choice_in<C: CoreApi>(
         send_allowed: allowed & ROUTE_SEND != 0,
         master_allowed: allowed & ROUTE_MASTER != 0,
     })
-}
-
-/// Save `route` as the setting of effect row `k` (`fx/route/<module id>`): the status of the put. A row with no loaded effect has no module id: nothing is saved and the status is 1. UI task.
-pub unsafe fn save_route<C: CoreApi>(core: &C, effects: &Effects, k: usize, route: Route) -> i32 {
-    let Some(e) = effects.effect(k) else {
-        return 1;
-    };
-    let mut key = [0u8; KEY_MAX];
-    let kn = e.id().key(b"fx/route/", &mut key);
-    let status = core.settings_put(&key[..kn], &[route.byte()]);
-    publish(core, effects);
-    status
 }
 
 pub(crate) fn allowed_choices(allowed: u8, row: u32, pending_sends: u32, slots: u32) -> u32 {

@@ -14,6 +14,7 @@ use crate::effects::Effects;
 use crate::route::Route;
 use crate::route_change::{Done, Request, RouteChange, Tail};
 use crate::route_choice::{self, Choice};
+use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 
@@ -51,13 +52,14 @@ impl RouteMenu {
         change: &mut RouteChange,
         core: &C,
         effects: &Effects,
+        view: &mut RouteView,
         ui: &mut U,
         event: Event,
     ) {
         match event {
             Event::List => Self::list(change, core, effects, ui),
             Event::Effect(i) => Self::pick_effect(change, core, effects, ui, i as usize),
-            Event::Route(i) => Self::pick_route(change, core, effects, ui, i as usize),
+            Event::Route(i) => Self::pick_route(change, core, effects, view, ui, i as usize),
         }
     }
 
@@ -145,6 +147,7 @@ impl RouteMenu {
         change: &mut RouteChange,
         core: &C,
         effects: &Effects,
+        view: &mut RouteView,
         ui: &mut U,
         index: usize,
     ) {
@@ -164,7 +167,7 @@ impl RouteMenu {
         }
         let mut line = toast_start(effect.id());
         // an if chain: a match over all five outcomes compiles to a jump table in the code, which the ISA check of the object refuses
-        let outcome = change.request(core, effects, &effect, route);
+        let outcome = change.request(core, effects, view, &effect, route);
         if let Request::Says { route, tail } = outcome {
             line.put(route_text(route)).put(match tail {
                 Tail::Applied => &[],
