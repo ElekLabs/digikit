@@ -318,12 +318,16 @@ struct Midi<'a> {
 struct MidiBoot {
     endpoint: Option<(midir::MidiOutput, String)>,
     port_disappeared: bool,
+    /// The device stopped answering INFO after the restart request. Hosts that keep the
+    /// port listed during the restart (macOS with the Syntakt) show only this.
+    went_silent: bool,
     log: Option<[u8; 32]>,
 }
 
 impl MidiBoot {
     fn ready(&self, port_present: Option<bool>, current_log: Option<[u8; 32]>) -> bool {
         (self.port_disappeared && port_present == Some(true))
+            || self.went_silent
             || matches!((self.log, current_log), (Some(old), Some(new)) if old != new)
     }
 }
@@ -348,6 +352,12 @@ impl<'a> Midi<'a> {
             link: open(name)?,
             boot: None,
         })
+    }
+
+    fn note_silence(session: &mut Session<Self>) {
+        if let Some(boot) = session.transport.boot.as_mut() {
+            boot.went_silent = true;
+        }
     }
 
     fn wait(
@@ -377,6 +387,7 @@ impl<'a> Midi<'a> {
                 match open(session.transport.name) {
                     Ok(link) => session.transport.link = link,
                     Err(_) => {
+                        Self::note_silence(session);
                         std::thread::sleep(Duration::from_millis(400));
                         continue;
                     }
@@ -388,11 +399,17 @@ impl<'a> Midi<'a> {
                     match ready(session, &info, port_present) {
                         Ok(true) => return Ok(()),
                         Ok(false) => reconnect = false,
-                        Err(e) if unanswered(&e) => reconnect = true,
+                        Err(e) if unanswered(&e) => {
+                            Self::note_silence(session);
+                            reconnect = true;
+                        }
                         Err(e) => return upload(Err(e), expectation),
                     }
                 }
-                Err(e) if unanswered(&e) => reconnect = true,
+                Err(e) if unanswered(&e) => {
+                    Self::note_silence(session);
+                    reconnect = true;
+                }
                 Err(e) => return upload(Err(e), "reading INFO after the package restart"),
             }
             std::thread::sleep(Duration::from_millis(400));
@@ -439,6 +456,7 @@ impl PackageTransport for Midi<'_> {
             session.transport.boot = Some(MidiBoot {
                 endpoint,
                 port_disappeared: false,
+                went_silent: false,
                 log,
             });
         }

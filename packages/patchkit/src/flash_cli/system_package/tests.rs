@@ -316,6 +316,7 @@ fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
     let mut boot = MidiBoot {
         endpoint: None,
         port_disappeared: false,
+        went_silent: false,
         log,
     };
     assert!(!boot.ready(None, None));
@@ -329,5 +330,18 @@ fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
     boot.port_disappeared = true;
     assert!(!boot.ready(Some(false), None));
     assert!(!boot.ready(None, None));
+    assert!(boot.ready(Some(true), None));
+}
+
+#[test]
+fn a_device_that_went_silent_and_answered_again_has_rebooted_even_if_its_port_stayed_listed() {
+    let mut boot = MidiBoot {
+        endpoint: None,
+        port_disappeared: false,
+        went_silent: false,
+        log: None,
+    };
+    assert!(!boot.ready(Some(true), None));
+    boot.went_silent = true;
     assert!(boot.ready(Some(true), None));
 }
