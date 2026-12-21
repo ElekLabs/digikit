@@ -238,7 +238,6 @@ describe('sampler', () => {
       cores: { total: 16 },
       busy: { overall: 25 },
       load: 2,
-      reserve: 4,
       emulatorCores: { used: 1, budget: 12 },
     },
     laneCpu: { [lane]: 1.5 },

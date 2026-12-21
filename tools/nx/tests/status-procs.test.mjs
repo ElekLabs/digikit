@@ -125,24 +125,16 @@ describe('outside load alerts', () => {
 
   it('fires after a minute at 2 cores or more, naming the process, and resets below 2', () => {
     const state = new AlertState();
-    const waiting = [{ lane: A, target: 't', reason: 'idle 1.0 < 7' }];
-    expect(ids(state.observe(sample(T0, [group('yes', 6.9)], waiting)))).toEqual([]);
-    expect(ids(state.observe(sample(T0 + 60_000, [group('yes', 6.9)], waiting)))).toEqual([]);
-    const fired = state.observe(sample(T0 + 61_000, [group('yes', 6.9)], waiting));
+    expect(ids(state.observe(sample(T0, [group('yes', 6.9)])))).toEqual([]);
+    expect(ids(state.observe(sample(T0 + 60_000, [group('yes', 6.9)])))).toEqual([]);
+    const fired = state.observe(sample(T0 + 61_000, [group('yes', 6.9)]));
     expect(fired).toHaveLength(1);
     expect(fired[0]).toMatchObject({
       id: 'outside-cpu',
-      text: 'yes ×11 uses 6.9 cores outside any lane; gate tasks wait on machine busy',
+      text: 'yes ×11 uses 6.9 cores outside any lane',
     });
     expect(ids(state.observe(sample(T0 + 70_000, [group('yes', 1.9)])))).toEqual([]);
     expect(ids(state.observe(sample(T0 + 140_000, [group('yes', 6.9)])))).toEqual([]);
-  });
-
-  it('leaves out the gate clause when nothing waits on the machine', () => {
-    const state = new AlertState();
-    state.observe(sample(T0, [group('yes', 3)]));
-    const [a] = state.observe(sample(T0 + 90_000, [group('yes', 3)]));
-    expect(a.text).toBe('yes ×11 uses 3.0 cores outside any lane');
   });
 
   it('gives Spotlight indexers their own softer card above one core, with no wait', () => {
