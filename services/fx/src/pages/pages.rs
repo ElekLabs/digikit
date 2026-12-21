@@ -2,11 +2,12 @@
 //! assembler of the hooks reads them by symbol; only `Pages` writes them. The strings the page rows point to are its own.
 use crate::effects::Effects;
 use crate::image::*;
+use crate::text::copy_text;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
-use dkrt_svc_rows::{copy_text, make_rep};
+use dkrt_svc_rows::make_rep;
 
 /// The owner of the page rows. All-zero bytes are its start state (no page): `Fx` makes it in place. The verbs are `publish` (an effect's page and the list with it), `unlist` (the
 /// pages of effects that left, out of the list) and `retract` (one page row back to the reserved state).

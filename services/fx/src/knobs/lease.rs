@@ -1,10 +1,10 @@
 //! Lease the parameter rows of an effect in the platform table, and give them back.
 use super::{raw_of, Knobs};
 use crate::image::*;
+use crate::text::copy_text;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::OK;
-use dkrt_svc_rows::copy_text;
 
 impl Knobs {
     /// The parameter rows of the effect record `b` for effect row `k` of module `owner`: the texts, the ranges and the defaults of its knobs and MIX, one row of the table for each, leased
