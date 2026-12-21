@@ -8,7 +8,7 @@ test('an unknown id is the unknown-module error', () => {
 });
 
 test('a fixture service is found by the module roots', () => {
-  assert.equal(readManifest('test/local-count', repoRoot()).role, 'service');
+  assert.equal(readManifest('core/services/local-count', repoRoot()).role, 'service');
 });
 
 test('closureOf lists each required module once', () => {

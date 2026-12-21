@@ -593,7 +593,7 @@ fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
     };
     assert!(lib.get("test/local-count-user").is_some());
     assert!(
-        lib.get("test/local-count").is_none(),
+        lib.get("core/services/local-count").is_none(),
         "the owner of the record kind is not in the closure"
     );
 }

@@ -2,10 +2,13 @@
 use std::cell::Cell;
 use std::vec::Vec;
 
+/// A hook that runs on the host: its name, its entry, and how often the suite called it.
+type Fired = (&'static str, fn(), Cell<u32>);
+
 /// What the fixture says of the `[[hook]]`s of `dks/module.toml`. Each hook is named once: fired (`fire`) or judged elsewhere (`elsewhere`).
 #[derive(Default)]
 pub struct Hooks {
-    fired: Vec<(&'static str, fn(), Cell<u32>)>,
+    fired: Vec<Fired>,
     elsewhere: Vec<(&'static str, &'static str)>,
 }
 
