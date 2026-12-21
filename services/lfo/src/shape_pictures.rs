@@ -1,5 +1,6 @@
-use crate::picture::build;
-use crate::shape::{MAX_SHAPES, RANGE, SAMPLES};
+//! `lfo` service, the published pictures: one vector of four tiles for each wave number that a module keeps, in a named static (`GRAPHS`) that the graph hook of the MOD page finds
+//! by symbol. [`ShapePictures`] is the owner and the only writer; [`lookup`] is what the hook calls, and it never enters the owner.
+use crate::shape::{shape_index, MAX_SHAPES};
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use dkrt_svc_bitmap as bitmap;
 use dkrt_svc_bitmap::{Graph, Tile, NONE, TILE_W};
@@ -9,11 +10,7 @@ static mut GRAPHS: [Graph; MAX_SHAPES] = [NONE; MAX_SHAPES];
 static mut MASK: [u32; TILE_W] = [0; TILE_W];
 
 fn slot(number: u32) -> Option<usize> {
-    if RANGE.contains(number) {
-        Some((number - RANGE.lo) as usize)
-    } else {
-        None
-    }
+    shape_index(number)
 }
 
 /// The graph slot `i` (`i < MAX_SHAPES`).
@@ -21,22 +18,37 @@ unsafe fn at(i: usize) -> *mut Graph {
     (addr_of_mut!(GRAPHS) as *mut Graph).add(i)
 }
 
-/// Builds the graph of the shape in slot `i` and publishes it (the tile store and handshake are `dkrt_svc_bitmap::publish`).
-///
-/// # Safety
-/// `i < MAX_SHAPES`; one writer at a time (`Records::apply` and `Provider::detach`).
-pub unsafe fn publish(i: usize, samples: &[i16; SAMPLES], unipolar: bool) {
-    let g = at(i);
-    bitmap::retract(g);
-    bitmap::publish(g, addr_of_mut!(MASK) as *mut u32, &build(samples), unipolar);
+/// The owner of the published pictures: the only writer of `GRAPHS`. The readers below run without it, as the hook of the MOD page does. The owner `Lfo` holds the one value.
+pub struct ShapePictures(());
+
+impl Default for ShapePictures {
+    /// The value an owner holds. The pictures are statics, so there is one set whoever holds it: only an owner (or a test of this file's readers) makes one.
+    fn default() -> ShapePictures {
+        ShapePictures(())
+    }
 }
 
-/// Withdraws the graph of slot `i`: the hook gives the cell the stock vector from now on.
-///
-/// # Safety
-/// `i < MAX_SHAPES`.
-pub unsafe fn retract(i: usize) {
-    bitmap::retract(at(i));
+impl ShapePictures {
+    /// Publishes the four `tiles` of the shape at wave number `number` (the tile store and handshake are `dkrt_svc_bitmap::publish`). Safe to repeat. Does nothing for a
+    /// number outside the range.
+    pub fn publish(&mut self, number: u32, tiles: &[Tile; 4], unipolar: bool) {
+        if let Some(i) = slot(number) {
+            // SAFETY: `i < MAX_SHAPES`; `&mut self` makes this the one writer (`Lfo::add_shape` and `Provider::detach`)
+            unsafe {
+                let g = at(i);
+                bitmap::retract(g);
+                bitmap::publish(g, addr_of_mut!(MASK) as *mut u32, tiles, unipolar);
+            }
+        }
+    }
+
+    /// Withdraws the picture at wave number `number`: the hook gives the cell the stock vector from now on. Safe to repeat.
+    pub fn retract(&mut self, number: u32) {
+        if let Some(i) = slot(number) {
+            // SAFETY: `i < MAX_SHAPES`; `&mut self` makes this the one writer
+            unsafe { bitmap::retract(at(i)) };
+        }
+    }
 }
 
 /// The result of [`lookup`] for a number with no shape: the hook sets the stock table offset of the SIN tile vector (12), since the LFO plays the stock sine for a wave that is empty. Not a valid address.

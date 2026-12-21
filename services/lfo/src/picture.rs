@@ -1,10 +1,10 @@
-//! `lfo` service, the shape graph: what the MOD page draws for a wave number of a loaded shape (docs/plans/extension-model.md E6 item 1b, finding 149 "Graph").
+//! `lfo` service, the picture of a shape: what the MOD page draws for a wave number of a loaded shape (docs/plans/extension-model.md E6 item 1b, finding 149 "Graph").
 //!
 //! The page does not draw a curve. Its cell blits `Bitmap` tiles of one period (28 x 15 pixels, 1 bit per pixel, column-major) from a `std::vector<Bitmap>` of four
-//! tiles that it picks from a RAM table of seven vectors. A shape gets the same: one vector of four tiles, built by `publish` from the 32 samples and handed to the
-//! cell by the UI-task hook at the vector pick (`lfo_ui_graph` in `dks/src/hooks-ui.s`, through [`lookup`]). The service never changes what the firmware keeps.
+//! tiles that it picks from a RAM table of seven vectors. A shape gets the same: one vector of four tiles, drawn by [`draw`] from the 32 samples and handed to the
+//! cell by the UI-task hook at the vector pick (`lfo_ui_graph` in `dks/src/hooks-ui.s`, through `shape_pictures::lookup`). The service never changes what the firmware keeps.
 //!
-//! The tile and vector layout the cell reads, the mask and the `valid` handshake of publishing are in `dkrt-svc-bitmap`; this module builds the four tiles of a shape and keeps the per-slot storage.
+//! The tile and vector layout the cell reads, the mask and the `valid` handshake of publishing are in `dkrt-svc-bitmap`; this module only draws the four tiles of a shape; `shape_pictures` keeps them.
 //!
 //! Which element the cell takes depends on the signs of the LFO speed and depth (the two values it splits at 63: finding 149). The four elements of every stock wave
 //! are, with `v(t)` the wave: element 2 = `v(t)`, element 3 = `v(-t)` (time reversed), element 0 = `-v(t)`, element 1 = `-v(-t)`. Measured on TRI, SIN, SQR, SAW, EXPO and
@@ -76,7 +76,7 @@ fn columns(rows: &[i32; TILE_W]) -> Tile {
 }
 
 /// The four tiles of a shape in the order of the elements of the vector: element 0 `-v(t)`, element 1 `-v(-t)`, element 2 `v(t)`, element 3 `v(-t)`.
-pub fn build(samples: &[i16; SAMPLES]) -> [Tile; 4] {
+pub fn draw(samples: &[i16; SAMPLES]) -> [Tile; 4] {
     let fwd = rows(samples, false);
     let rev = rows(samples, true);
     let mut mf = fwd;

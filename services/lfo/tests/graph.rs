@@ -1,8 +1,8 @@
-//! Host tests of the shape graph (`graph.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `LOCK`.
+//! Host tests of the shape pictures (`picture.rs`, `shape_pictures.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `LOCK`.
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::picture::{build, Tile, MASK_WORD, TILE_W};
+use dkrt_svc_lfo::picture::{draw, Tile, MASK_WORD, TILE_W};
 use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
-use dkrt_svc_lfo::shape_pictures::{digest, lookup, publish, retract, tiles_of};
+use dkrt_svc_lfo::shape_pictures::{digest, lookup, tiles_of, ShapePictures};
 use std::sync::{Mutex, MutexGuard};
 
 mod support;
@@ -35,7 +35,7 @@ fn triangle() -> [i16; SAMPLES] {
 /// (row 0 upright) in column 7; the mirrored tile has every row `14 - row`.
 #[test]
 fn a_sampled_triangle_is_one_pixel_per_column_on_its_diagonal() {
-    let t = build(&triangle());
+    let t = draw(&triangle());
     let row = |w: u32| 31 - w.trailing_zeros();
     for c in 0..TILE_W {
         assert_eq!(t[2][c].count_ones(), 1, "upright column {c}: one pixel");
@@ -72,7 +72,7 @@ fn the_mirrored_tile_is_the_upright_one_turned_over_the_middle_row() {
             -16000
         };
     }
-    let t = build(&s);
+    let t = draw(&s);
     for c in 0..TILE_W {
         // row r (bit 31 - r) of the upright tile is row 14 - r of the mirrored one
         let flipped = (t[2][c] >> 17).reverse_bits() >> (32 - 15) << 17;
@@ -96,7 +96,7 @@ fn a_unipolar_shape_stays_in_the_rows_of_its_sign() {
     for i in 0..SAMPLES {
         s[i] = (i as i32 * 1000) as i16;
     }
-    let t = build(&s);
+    let t = draw(&s);
     let rows = |tile: &Tile| tile.iter().fold(0u32, |a, w| a | w);
     assert_eq!(
         rows(&t[2]) & 0x00ff_ffff,
@@ -122,8 +122,8 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
         "nothing published: the wave is empty and plays the stock sine"
     );
     assert_eq!(digest(), 0);
-    unsafe { publish(0, &triangle(), false) };
-    assert_eq!(tiles_of(7).unwrap(), build(&triangle()));
+    ShapePictures::default().publish(7, &draw(&triangle()), false);
+    assert_eq!(tiles_of(7).unwrap(), draw(&triangle()));
     assert!(
         unsafe { lookup(7, 0, flag(&mut f)) }.is_null(),
         "no vtable, no graph"
@@ -151,7 +151,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
         a as *const u32
     };
     let tile = unsafe { std::slice::from_raw_parts(ptr(e(2, 16)), TILE_W) };
-    assert_eq!(tile, &build(&triangle())[2]);
+    assert_eq!(tile, &draw(&triangle())[2]);
     let mask = unsafe { std::slice::from_raw_parts(ptr(e(2, 20)), TILE_W) };
     assert!(mask.iter().all(|w| *w == MASK_WORD));
     assert_eq!(
@@ -168,7 +168,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
         "RAND stays the firmware's"
     );
     assert_ne!(digest(), 0);
-    unsafe { retract(0) };
+    ShapePictures::default().retract(7);
     assert_eq!(
         unsafe { lookup(7, 0x4021_cff8, flag(&mut f)) },
         dkrt_svc_lfo::shape_pictures::STOCK_SIN
@@ -255,9 +255,9 @@ fn a_unipolar_shape_sets_the_flag_byte() {
     for i in 0..SAMPLES {
         s[i] = (i as i32 * 1000) as i16;
     }
-    unsafe { publish(1, &s, true) };
+    ShapePictures::default().publish(8, &draw(&s), true);
     let mut f = 0u8;
     assert!(!unsafe { lookup(8, 0x4021_cff8, &mut f) }.is_null());
     assert_eq!(f, 1);
-    unsafe { retract(1) };
+    ShapePictures::default().retract(8);
 }

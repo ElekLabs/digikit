@@ -1,8 +1,8 @@
-//! `lfo` service, the owner's table of shapes: whether a module keeps each wave number, its name, whether it is unipolar and its 32 samples, and the pure functions over it: the lookups of
-//! the UI task (`shape`, `name_of`, `highest`, ...) and the interpolation the graph uses. Who keeps a number is the platform table's fact (`crate::waves::Waves::consumer`), not
-//! this table's. The wave the LFO plays is not here: the samples reach the platform table `lfo_waves` through [`crate::waves::Waves`]. This table is a named static (the UI hooks of the file
-//! reach it by symbol), written and read in the UI task only.
-use crate::shape::{Shape, FREE, MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
+//! `lfo` service, the table of shapes: whether a module keeps each wave number, its name, whether it is unipolar and its 32 samples, and the lookups over it that the UI task and the
+//! hooks of the file make (`shape`, `name_of`, `name_into`, `highest`, ...). [`ShapeTable`] is the owner and the only writer. Who keeps a number is the platform table's fact
+//! (`Waves::consumer`), not this table's. The wave the LFO plays is not here: the samples reach the platform table `lfo_waves` through `Waves`. The table is a named static (the UI
+//! hooks of the file reach it by symbol and never enter the owner), written and read in the UI task only.
+use crate::shape::{shape_index, Shape, ShapeRecord, FREE, MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use core::ptr::{addr_of, addr_of_mut};
 
 // FREE only initialises the table (zero: `.bss`). Code never copies it: a copy of a whole shape would be a `.rodata` object, which the packer refuses past its alignment
@@ -10,7 +10,7 @@ use core::ptr::{addr_of, addr_of_mut};
 pub(crate) static mut SHAPES: [Shape; MAX_SHAPES] = [FREE; MAX_SHAPES];
 
 pub(crate) fn slot(number: u32) -> Option<usize> {
-    crate::shape::shape_index(number)
+    shape_index(number)
 }
 
 /// The table index of `number` when a module keeps a shape there.
@@ -97,17 +97,30 @@ pub fn used() -> usize {
     n
 }
 
-/// Write slot `i`: the shape with `name` and `samples`. `i < MAX_SHAPES`. `kept` is written last: every reader tests it first.
-pub(crate) fn put(i: usize, unipolar: bool, name: [u8; NAME_LEN], samples: &[i16; SAMPLES]) {
-    let t = unsafe { &mut *addr_of_mut!(SHAPES) };
-    t[i].unipolar = unipolar;
-    t[i].name = name;
-    t[i].samples = *samples;
-    t[i].kept = true;
-}
+/// The owner of the table of shapes: the only writer of `SHAPES`. The readers above run without it, as the UI hooks do. The owner `Lfo` holds the one value.
+pub struct ShapeTable(());
 
-/// Free slot `i` (clear `kept`; every reader tests it first). `i < MAX_SHAPES`.
-pub(crate) fn free(i: usize) {
-    let t = unsafe { &mut *addr_of_mut!(SHAPES) };
-    t[i].kept = false;
+impl ShapeTable {
+    /// Keeps `record` at wave number `number`. `kept` is written last: every reader tests it first. Does nothing for a number outside the range.
+    #[inline(always)]
+    pub(crate) fn keep(&mut self, number: u32, record: &ShapeRecord) {
+        if let Some(i) = slot(number) {
+            // SAFETY: the UI task writes, one owner at a time (`&mut self`)
+            let t = unsafe { &mut *addr_of_mut!(SHAPES) };
+            t[i].unipolar = record.unipolar();
+            t[i].name = record.name();
+            t[i].samples = *record.samples();
+            t[i].kept = true;
+        }
+    }
+
+    /// Frees wave number `number` (clears `kept`; every reader tests it first). Safe to repeat.
+    #[inline(always)]
+    pub(crate) fn free(&mut self, number: u32) {
+        if let Some(i) = slot(number) {
+            // SAFETY: as in `keep`
+            let t = unsafe { &mut *addr_of_mut!(SHAPES) };
+            t[i].kept = false;
+        }
+    }
 }

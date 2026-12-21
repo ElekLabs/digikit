@@ -1,4 +1,9 @@
+//! The shape types and limits every part of the `lfo` service shares: how many shapes, how long, which wave numbers, the entry of the table and the record a module gives.
+//! The parts of the service import this file and nothing of each other.
+use dkrt_abi::provider::Status;
+use dkrt_sdk::records::LEN_LFO_SHAPE;
 use dkrt_sdk::sticky::Range;
+use dkrt_sdk::E_FORMAT;
 
 /// Samples of one shape.
 pub const SAMPLES: usize = 32;
@@ -11,6 +16,8 @@ pub const RANGE: Range = Range {
     lo: 7,
     hi: 7 + MAX_SHAPES as u32 - 1,
 };
+/// Bytes of a shape record's body: the key, the name and the samples (the record is [`LEN_LFO_SHAPE`] bytes with its 8-byte header).
+pub const BODY_LEN: usize = LEN_LFO_SHAPE as usize - 8;
 /// Bytes of the name of a shape.
 pub const NAME_LEN: usize = 4;
 
@@ -44,5 +51,60 @@ pub fn shape_index(number: u32) -> Option<usize> {
         Some(idx as usize)
     } else {
         None
+    }
+}
+
+/// A shape record of a module, read from its body: the key, the name, the 32 samples and whether the shape is unipolar (no sample is negative).
+pub struct ShapeRecord {
+    key: u32,
+    name: [u8; NAME_LEN],
+    samples: [i16; SAMPLES],
+    unipolar: bool,
+}
+
+impl ShapeRecord {
+    /// Reads `body` (at least `BODY_LEN` bytes: the key, the name, then the samples, big-endian). `E_FORMAT` for a shorter one.
+    #[inline(always)]
+    pub fn parse(body: &[u8]) -> Result<ShapeRecord, Status> {
+        if body.len() < BODY_LEN {
+            return Err(E_FORMAT);
+        }
+        let key = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+        let mut name = [0u8; NAME_LEN];
+        name.copy_from_slice(&body[4..4 + NAME_LEN]);
+        let mut samples = [0i16; SAMPLES];
+        let mut s = 0;
+        let mut neg = false;
+        while s < SAMPLES {
+            samples[s] = i16::from_be_bytes([body[8 + 2 * s], body[9 + 2 * s]]);
+            neg |= samples[s] < 0;
+            s += 1;
+        }
+        Ok(ShapeRecord {
+            key,
+            name,
+            samples,
+            unipolar: !neg,
+        })
+    }
+
+    /// The module's key of the shape (`hash24 << 8`).
+    pub fn key(&self) -> u32 {
+        self.key
+    }
+
+    /// The 4-character name.
+    pub fn name(&self) -> [u8; NAME_LEN] {
+        self.name
+    }
+
+    /// The samples of one period.
+    pub fn samples(&self) -> &[i16; SAMPLES] {
+        &self.samples
+    }
+
+    /// No sample is negative.
+    pub fn unipolar(&self) -> bool {
+        self.unipolar
     }
 }
