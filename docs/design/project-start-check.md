@@ -1,6 +1,6 @@
 # Finish half-done project work at the start
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md). The faults are in finding 228 (lane `arch-project`). The firmware facts below were read once in the code of DT2 1.17 and DN2 1.12 **[D]**; nothing was run.
+Status: **the rule is agreed with Em, 2026-12-21. Nothing is built: the checks in section 4 come first, and their results go to Em.** PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md). The faults are in finding 228 (lane `arch-project`). The firmware facts below were read once in the code of DT2 1.17 and DN2 1.12 **[D]**; nothing was run.
 
 ## 1. What goes wrong
 
