@@ -3,11 +3,11 @@
 use core::cell::Cell;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{SettingsOverlay, SETTINGS_OVERLAY_VERSION};
-use dkrt_svc_project::engine::{
+use dkrt_svc_project::Host;
+use dkrt_svc_project::{
     Env, Files, HookRecord, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath,
     ModuleWarning, SlotRecord, StoreJob,
 };
-use dkrt_svc_project::project::Host;
 
 std::thread_local! {
     /// The next `open` fails with this status (a test sets it before `start`).
@@ -148,4 +148,18 @@ unsafe impl Host for TestHost {
     fn overlay() -> *const SettingsOverlay {
         &TABLE
     }
+}
+
+/// The stock setter was called with `slot`: what the hook records for the next pass.
+pub fn hook_slot(slot: u32) {
+    HOOKS.with(|h| {
+        h.put_back(
+            &TestHost,
+            &dkrt_svc_project::Pending {
+                slot_val: slot,
+                slot_flag: 1,
+                ..dkrt_svc_project::Pending::new()
+            },
+        )
+    });
 }

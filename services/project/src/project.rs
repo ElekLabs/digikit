@@ -1,56 +1,60 @@
-//! `Project`: the owner object of the service. It holds the engine ([`ProjectService`]) and the host state of the service file ([`Host`]: the SDK handles, the pass count, the
-//! listing in progress), and implements `Provider`. The file's cell (`DK_SVC_OWNER`, made by `service!`) holds the one instance: `start` makes it in the file's `init`, `stop`
-//! ends it in `fini`. The hooks and exports of the file reach it through the cell; nothing else holds the state.
+//! `ProjectService<H>`: the owner of the service (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md). It holds the parts and the host, runs one UI pass,
+//! and is the `Provider` of the service file (the file's cell `DK_SVC_OWNER` holds the one instance; `start` makes it in `init`, `stop` ends it in `fini`).
 //!
-//! The crate stays neutral: the SDK calls are behind [`Host`], which the file implements (`dks/src/glue/host.rs`) and a host test implements over fakes.
-use crate::engine::{
-    Env, HookRecord, ProjectEntry, ProjectModule, ProjectService, ProjectSetting, ProjectSummary,
-    StoreJob, CARRY_MAX, CARRY_VERSION,
-};
-use core::mem::MaybeUninit;
-use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::{Provider, State, Status, Ticker};
-use dkrt_abi::service::tick_phase;
-use dkrt_abi::service::SettingsOverlay;
-use dkrt_sdk::{E_BUSY, E_MISSING};
+//! The five hooks of the stock project paths (`hooks.s` of the service file) only record into [`HookRecord`]; [`ProjectService::pass`] takes what they recorded and does the work.
+//! Each part owns its state and does its own work:
+//!
+//! - [`CurrentProject`] (`current_project/`): the current project, its live image, its file; it binds, unbinds, freezes and marks itself written.
+//! - [`ProjectWork`] (`project_work/`): what is to be done on the card: the queue, the listing, the plan, the tasks, the busy clock. It says what happened ([`Outcome`]).
+//! - [`ModuleRestore`] (`module_restore/`): after a project's data is installed, the live load of the modules of its module list that are on the card and not loaded.
+//! - [`ProjectBrowser`] (`project_browser/`): the list of projects and the summary of one project for the Project Manager.
+//!
+//! The write job's cell ([`StoreJob`]) is outside the owner: the host hands it out (`Host::job`).
+//!
+//! The crate stays neutral: the SDK calls are behind [`Host`], which the file implements (`dks/src/glue/host.rs`) and a host test implements over fakes. Everything that reaches the
+//! outside goes through [`Env`] (the store listing and reads, the firmware's project list, the log, the clock) and [`Files`](crate::Files) (the store writes).
+//!
+//! Slots: 0 to 127 are projects; the live mirror 0x80 and -1 mean "no current project". The file of a slot is `projects/<number>-<name>.dkp`, the number being slot + 1 ([`crate::store_name`]).
+mod carry;
+mod host;
+mod manager;
+mod pass;
+mod provider;
 
-/// What the owner needs from the service file besides the engine: the engine's environment (`Env`, in the UI task), the handles it opens at the start and the table of the
-/// settings overlay. The write job's file client is not here: the I/O task reads it from the file's own statics.
-///
-/// # Safety
-/// All-zero bytes are the initial state of the implementing type: the owner is made in place from zero bytes (`Provider::start_in`; no copy of the state through the stack).
-/// `open` runs on that zeroed value.
-pub unsafe trait Host: Env {
-    /// The first step of the file's `init`: open the handles (the listing client, core/ui when the image has it). An error is the status of `init`; a failed `open` leaves
-    /// nothing that needs a drop.
-    fn open(&mut self) -> Result<(), Status>;
+pub use carry::{EXPORT_MAX as CARRY_MAX, VERSION as CARRY_VERSION};
+pub use host::Host;
 
-    /// A UI pass begins (the clock when the image has no block counter).
-    fn begin_pass(&mut self);
+use crate::current_project::CurrentProject;
+use crate::dkp::Image;
+use crate::module_restore::ModuleRestore;
+use crate::project_browser::ProjectBrowser;
+use crate::project_work::ProjectWork;
 
-    /// The hooks' record of the file (a static: the hooks write it from other tasks). The state a reload carries includes it.
-    fn hook_record(&self) -> &'static HookRecord;
+/// `dk_project_status` bits.
+pub const ST_FILE: u32 = 1;
+pub const ST_DIRTY: u32 = 2;
+pub const ST_DEFERRED: u32 = 4;
+pub const ST_IGNORED: u32 = 8;
 
-    /// The write job's cell of the file (a static: the I/O task works on it). The service may not be taken down while it holds a job.
-    fn job(&self) -> &'static StoreJob;
-
-    /// The table that the runtime's settings overlay forwards to (`dkc_settings_overlay_set`).
-    fn overlay() -> *const SettingsOverlay;
-
-    /// The state bits as of the end of a pass (`Project::status`): the file publishes a copy that `dk_project_status` reads from any task. A host without exports has nothing to do.
-    fn publish(&mut self, _status: u32) {}
-}
-
-/// The owner object: the engine and the host state. All-zero bytes are its initial state (the cell is `.bss`).
-pub struct Project<H: Host> {
-    engine: ProjectService,
+/// The owner: the parts and the host. All-zero bytes are its initial state (the cell is `.bss`).
+pub struct ProjectService<H: Host> {
+    current: CurrentProject,
+    work: ProjectWork,
+    restore: ModuleRestore,
+    browser: ProjectBrowser,
     host: H,
 }
 
-impl<H: Host> Project<H> {
-    /// The engine (the current slot, the live image, for a test or a query).
-    pub fn engine(&self) -> &ProjectService {
-        &self.engine
+impl<H: Host> ProjectService<H> {
+    /// A service in its initial state over `host`: the same state as all-zero bytes (`tests/state.rs`).
+    pub const fn new(host: H) -> ProjectService<H> {
+        ProjectService {
+            current: CurrentProject::new(),
+            work: ProjectWork::new(),
+            restore: ModuleRestore::new(),
+            browser: ProjectBrowser::new(),
+            host,
+        }
     }
 
     /// The host state.
@@ -58,158 +62,74 @@ impl<H: Host> Project<H> {
         &mut self.host
     }
 
-    /// The tick of the file (the UI task, once per pass): what the hooks recorded, the work in progress, the next piece. `job` is the write job's cell, a static of the file: the I/O
-    /// task works on it while this call holds the owner, so it is not a field of it (`StoreJob`).
-    pub fn tick(&mut self, pending: &HookRecord, job: &StoreJob) {
-        self.host.begin_pass();
-        self.engine.tick(&mut self.host, pending, job);
+    /// The host state, to read.
+    pub fn host_ref(&self) -> &H {
+        &self.host
     }
 
-    /// One UI pass of the service (`Ticker::tick`): the tick of the engine over the file's hook record and write job, then the published copy of the state bits.
-    fn pass(&mut self) {
-        let (pending, job) = (self.host.hook_record(), self.host.job());
-        self.tick(pending, job);
-        let status = self.engine.status();
-        self.host.publish(status);
+    /// The slot of the current project, -1 for none.
+    pub fn slot(&self) -> i32 {
+        self.current.slot().as_i32()
     }
 
-    /// `dk_settings_get` on the project scope.
-    pub fn scope_get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> i32 {
-        self.engine.scope_get(id, key, out)
+    /// The live image: the current project's data.
+    pub fn live_image(&self) -> &Image {
+        self.current.live_image()
     }
 
-    /// `dk_settings_put` on the project scope.
-    pub fn scope_put(&mut self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
-        self.engine.scope_put(id, key, value)
+    /// The number of images installed so far.
+    pub fn epoch(&self) -> u32 {
+        self.current.epoch()
     }
 
-    /// `dk_settings_remove` on the project scope.
-    pub fn scope_remove(&mut self, id: &[u8], key: &[u8]) -> i32 {
-        self.engine.scope_remove(id, key)
-    }
-
-    /// `dk_project_current`: the slot and the name of the current project, `E_NOT_FOUND` without one.
+    /// The slot and the name of the current project (16 bytes as read), `E_NOT_FOUND` without one (`dk_project_current`).
     pub fn current(&self) -> Result<(u32, [u8; 16]), i32> {
-        self.engine.current()
+        self.current.current()
     }
 
     /// `dk_project_status`.
     pub fn status(&self) -> u32 {
-        self.engine.status()
-    }
-
-    /// `dk_project_list`: the entries written to `out`.
-    pub fn list(&self, first: u32, out: &mut [ProjectEntry]) -> usize {
-        self.engine.list(&self.host, first, out)
-    }
-
-    /// `dk_project_get`: `OK`, `E_AGAIN` while the read runs, `E_NOT_FOUND`.
-    pub fn summary(&mut self, slot: u32, out: &mut ProjectSummary) -> i32 {
-        self.engine.get(&self.host, slot, out)
-    }
-
-    /// `dk_project_modules`: the modules written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`.
-    pub fn modules(&mut self, slot: u32, start: u32, out: &mut [ProjectModule]) -> i32 {
-        self.engine.modules(&self.host, slot, start, out)
-    }
-
-    /// `dk_project_settings`: the entries written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`, `E_CHANGED` for another write counter.
-    #[allow(clippy::too_many_arguments)]
-    pub fn settings(
-        &mut self,
-        slot: u32,
-        module: &[u8],
-        version: u32,
-        cursor: u32,
-        out: &mut [ProjectSetting],
-        next: &mut u32,
-    ) -> i32 {
-        self.engine
-            .settings(&self.host, slot, module, version, cursor, out, next)
-    }
-}
-
-impl<H: Host> Project<H> {
-    /// `dk_project_read`: the raw file bytes written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`, `E_CHANGED` for another write counter.
-    pub fn read(
-        &mut self,
-        slot: u32,
-        version: u32,
-        offset: u32,
-        out: &mut [u8],
-        total: &mut u32,
-    ) -> i32 {
-        self.engine
-            .read(&self.host, slot, version, offset, out, total)
-    }
-}
-
-impl<C: CoreApi, H: Host> Provider<C> for Project<H> {
-    /// The state is made where it lives: all-zero bytes are the initial state (`Host`'s contract, and `ProjectService::new` is zero: `tests/state.rs` checks it), so this is one fill
-    /// and no copy of the engine's buffers through the stack. Then the handles open and the settings overlay is set, as `setup` of the file did.
-    fn start_in(core: &C, slot: &mut MaybeUninit<Project<H>>) -> Result<(), Status> {
-        // SAFETY: every field is valid as zero bytes (see above); nothing in it needs a drop before `open` ran.
-        let project = unsafe {
-            slot.as_mut_ptr().write_bytes(0, 1);
-            &mut *slot.as_mut_ptr()
-        };
-        project.host.open()?;
-        // SAFETY: the table is a static of the file; `stop` takes it away.
-        unsafe { core.settings_overlay_set(H::overlay()) };
-        Ok(())
-    }
-
-    /// Not while a stage runs, a store job is posted or the hooks' work waits in the queue: the runtime asks again until the tick has finished it.
-    fn can_stop(&self, _core: &C) -> Result<(), Status> {
-        if self.engine.can_carry(self.host.job()) {
-            Ok(())
+        (if self.current.file().is_some() {
+            ST_FILE
         } else {
-            Err(E_BUSY)
-        }
+            0
+        }) | (if self.current.is_dirty() { ST_DIRTY } else { 0 })
+            | (if self.work.is_deferred() {
+                ST_DEFERRED
+            } else {
+                0
+            })
+            | (if self.current.is_ignored() {
+                ST_IGNORED
+            } else {
+                0
+            })
     }
 
-    /// The file's `fini`: the runtime holds no table of this file after it.
-    fn stop(&mut self, core: &C) {
-        // SAFETY: null takes the table away.
-        unsafe { core.settings_overlay_set(core::ptr::null()) };
-    }
-}
-
-/// The service's work of the UI pass. It runs in the last service phase, after the files tick and before the settings tick: the project's writes and the settings overlay follow the module
-/// files of the same pass. (Before the `Tick` part the file's module-record tick did this in the modules phase.)
-impl<C: CoreApi, H: Host> Ticker<C> for Project<H> {
-    fn tick(&mut self, _core: &C, phase: u32) {
-        if phase == tick_phase::LAST {
-            self.pass();
-        }
-    }
-}
-
-/// The state of a reload of the file: the engine's (`ProjectService::export_state`) and the hooks' record, which is outside the engine and final when the runtime exports (the old
-/// copy's hooks are restored by then).
-impl<C: CoreApi, H: Host> State<C> for Project<H> {
-    const VERSION: u16 = CARRY_VERSION;
-    const ACCEPTS_FROM: u16 = CARRY_VERSION;
-
-    fn export_max(&self, _: &C) -> usize {
-        CARRY_MAX
+    /// Is the service in a state that a copy can take over: no stage runs, no job is posted and no work waits in the queue?
+    pub fn can_carry(&self) -> bool {
+        self.work.can_carry(self.host.job())
     }
 
-    fn export(&mut self, _: &C, out: &mut [u8]) -> usize {
-        self.engine
-            .export_state(&self.host, self.host.now_ms(), self.host.hook_record(), out)
+    /// Is there work in progress (a stage that is not idle, a job that was not taken, a module to restore)? For a host test that drives the service by hand.
+    pub fn busy(&self) -> bool {
+        self.work.busy(self.host.job()) || self.restore.busy()
     }
 
-    /// Takes the carried bytes; `None` (or bytes of another layout that the runtime let through) starts named and unbound: module writes go to the settings record only.
-    fn import(&mut self, _: &C, from: Option<&[u8]>) -> Result<(), Status> {
-        // A live job that takes no carry (a first start, or a carry the checks refused) finds the project that is current already, and the stock setter is not called for it:
-        // without the slot byte the service would run unbound (a first save would look like a save-as). The start fails then (the loader reports a start failure and rolls back).
-        // A carry that is taken, and a start at the boot (it waits for the setter), need no read.
-        let hooks = self.host.hook_record();
-        let taken = self.engine.import_state(&mut self.host, hooks, from);
-        if !taken && self.host.live_job().phase != 0 && !self.host.slot_readable() {
-            return Err(E_MISSING);
-        }
-        Ok(())
+    // ---- the project scope (UI task) -------------------------------------------------------------------------------------------------
+
+    /// `dk_settings_get` on the project scope: no current project is `E_SET_NOKEY`.
+    pub fn scope_get(&self, id: &[u8], key: &[u8], out: &mut [u8]) -> i32 {
+        self.current.get(id, key, out)
+    }
+
+    /// `dk_settings_put`: no current project is `E_SET_OFF`; a put of the stored value changes nothing and sets no dirty flag.
+    pub fn scope_put(&mut self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
+        self.current.put(id, key, value)
+    }
+
+    /// `dk_settings_remove`.
+    pub fn scope_remove(&mut self, id: &[u8], key: &[u8]) -> i32 {
+        self.current.remove(id, key)
     }
 }

@@ -3,7 +3,7 @@ use crate::browse::{file_full, rig_with_files};
 use crate::*;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_CHANGED, E_NOT_FOUND};
-use dkrt_svc_project::engine::*;
+use dkrt_svc_project::*;
 
 const BINARY: &[u8] = &[0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -20,8 +20,16 @@ fn settings(
 ) -> Answer {
     let mut out = vec![ProjectSetting::EMPTY; max];
     let mut next = 99;
-    let status =
-        r.p.settings(&r.f, slot, module, version, cursor, &mut out, &mut next);
+    let status = r.p.settings(
+        &SettingsRequest {
+            slot,
+            module,
+            version,
+            cursor,
+        },
+        &mut out,
+        &mut next,
+    );
     let n = status.max(0) as usize;
     let entries = out[..n]
         .iter()
@@ -50,11 +58,11 @@ fn rig_with_settings() -> Rig {
         (b"a/x", b"six", b"6"),
     ];
     let mut r = rig_with_files();
-    r.f.store.insert(
+    r.f().store.insert(
         path(7, b"SONG"),
         file_full(7, b"SONG", 0x77, 3, modules, &data),
     );
-    r.f.store.insert(
+    r.f().store.insert(
         path(20, b"TWENTY"),
         file_full(20, b"TWENTY", 0x2020, 4, modules, &data),
     );
@@ -77,7 +85,7 @@ fn the_open_project_answers_at_once_with_bare_keys_and_whole_short_values() {
         [&b"one"[..], b"bin", b"long", b"four", b"five", b"six"]
     );
     assert_eq!(e[1], (b"bin".to_vec(), BINARY.to_vec(), 8));
-    assert!(!r.p.busy(&r.job), "no read was queued");
+    assert!(!r.p.busy(), "no read was queued");
 }
 
 #[test]
@@ -144,11 +152,11 @@ fn another_project_says_try_again_then_gives_a_page_from_its_file() {
     assert_eq!(keys(&e), [&b"one"[..], b"bin", b"long", b"four"]);
     assert_eq!(e[2], (b"long".to_vec(), vec![b'x'; 64], 100));
     // the next page is another read
-    let reads = r.f.reads;
+    let reads = r.f().reads;
     let more = PAGE_MAX as u32;
     assert_eq!(settings(&mut r, 20, b"a/x", 4, more, 16).0, E_AGAIN);
     r.settle();
-    assert!(r.f.reads > reads);
+    assert!(r.f().reads > reads);
     let (status, next, e) = settings(&mut r, 20, b"a/x", 4, more, 16);
     assert_eq!((status, next), (2, 0));
     assert_eq!(keys(&e), [&b"five"[..], b"six"]);
@@ -187,5 +195,5 @@ fn another_project_without_the_module_or_without_a_listing_is_not_found() {
     assert_eq!(settings(&mut r, 20, b"d/w", 4, 0, 4).0, E_NOT_FOUND);
     // a slot the firmware does not list is not found at once, nothing is queued
     assert_eq!(settings(&mut r, 99, b"a/x", 4, 0, 4).0, E_NOT_FOUND);
-    assert!(!r.p.busy(&r.job));
+    assert!(!r.p.busy());
 }
