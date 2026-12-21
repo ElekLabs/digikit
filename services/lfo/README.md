@@ -46,9 +46,9 @@ src/wave_range.rs      `WaveRange`: the WAVE maximum (`check`, `follow`)
 src/shape_rule.rs      the rule every shape module meets (`validate`, `check_set`); also run by patchkit
 dks/                   the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks-ui.s` (the UI hooks of the MOD page)
 tests/contract.rs      the shared service suite (one test for each case, on each device of `[targets]`)
-tests/fixture.rs       what lfo gives the suite: three example shape modules, its state, its hooks (compiles `dks/src/lib.rs` by path)
+tests/fixture/mod.rs   what lfo gives the suite: three example shape modules, its state, its hooks (compiles `dks/src/lib.rs` by path)
 tests/file.rs          the service file: the records part is adopted, the row reaches the object through the owner guard
-tests/                 host tests over `FakeCore`: `state.rs`, `records.rs` (settle, check, apply, detach, the range, the lookups), `graph.rs`, `route.rs`, `validate.rs`, `query.rs`, `support/`
+tests/                 host tests over `FakeCore`: `state.rs`, `records.rs` (settle, check, apply, detach, the range, the lookups), `pictures.rs` (`picture.rs`, `shape_pictures.rs`), `shape_index.rs`, `validate.rs`, `query.rs`, `support/`
 ```
 
 The parts import `shape` and nothing of each other; `lfo.rs` is the one file that knows them all. The service has no `records.rs`: its `Records` part sits in `lfo.rs`, as `Provider` does.
