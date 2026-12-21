@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done; no shipped code is changed.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done. Phase 2 and the first services of Phase 3 are being built; nothing of them is merged.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -15,7 +15,9 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 ## 1. Summary
 
-**The aim.** Keep the flashed runtime small, keep everything else loadable, and make the next feature cheap to add: a 4th LFO, a filter, MIDI mapping, performance snapshots.
+**The aim.** A better architecture: one owner for each piece of state, clear boundaries between services, no import loops, and one shared interface for what several services do. The flashed runtime stays small and everything else stays loadable.
+
+**Architecture first, features after** (Em, 2026-12-21). Phases 2 and 3 are the architecture. An extra LFO, filters, snapshots, MIDI and the signal path picture come afterwards, and each one shows whether the new structure made it cheap to add.
 
 **The diagnosis.** The foundation is sound. What is missing is one way to declare and reach a parameter. Each kind of module has its own, so every new kind rebuilds the same machinery.
 
@@ -32,7 +34,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 24 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 28 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -329,6 +331,8 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 
 ### 4.6 The standard service
 
+The layout, the template, the checker and the shared tests are designed in [the standard service](../design/service-standard.md).
+
 ```text
 services/NAME/
   README.md            the five answers below
@@ -403,7 +407,7 @@ This may widen later, one case at a time, when something is shown to be safe.
 A device model would describe each device in one place: its tracks, its signal path, where a machine, filter or effect can go, and its modulation. The first version of this plan built all of it at once, mainly to remove numbers typed into service code, such as `TRACKS = 16`. There are only about three to five of those [scouted], and most of the other fields would have had no reader. So it grows from `packages/chain`, one reader at a time:
 
 1. **Now:** `DeviceProfile` stays the source of the plain facts, and the fixed 16 tracks in `machines` (`paramapi.rs:15`) and `fx` (`fxsend/layout.rs:10`) read its track count. `fx` becomes the first user of the route decision in `packages/chain` (below).
-2. **The signal path in the workbench** (side track S5): a picture of the device's signal path that shows where each loaded module sits. It is the first reader of the stages, and it needs no firmware change.
+2. **The signal path in the workbench** (side track S4): a picture of the device's signal path that shows where each loaded module sits. It is the first reader of the stages, and it needs no firmware change.
 3. **Filters** (Phase 5): a filter stage, where a filter can go, and on which processor.
 
 **What it can allow later,** each when something needs it:
@@ -440,7 +444,7 @@ Switching reloads the module today. Whether it can be done without that is open,
 
 - The core loads, unloads, schedules and stores. It does not know what a machine or an effect is. A parameter is an ID, a range and an owner.
 - New shared mechanisms go in the system package, which loads from the card. So does new UI code (Em, 2026-12-18, [UI in the system package](ui-in-system-package.md)). Only the resident core and platform need a flash.
-- Remove `link_drain`, `table_put` and `Payloads` in PR S3. Keep `table_row` if a `ParameterStore` wants it. `legacy_state` goes once `machines` stops using it, and its flashed half waits for the Phase 5 flash.
+- Remove `link_drain`, `table_put` and `Payloads` in PR 3h. Keep `table_row` if a `ParameterStore` wants it. `legacy_state` goes once `machines` stops using it, and its flashed half waits for the Phase 5 flash.
 - Finish removing machine and effect knowledge from the DSP loader through #1043, not in parallel with it.
 
 **One settings interface** (Em, 2026-12-21). Today the path a caller takes decides where a setting is saved: a module writes to the project and the card, a service and the runtime write to the card, and no type names the scope. One owner, `Settings` in the system package, replaces the three.
@@ -550,7 +554,7 @@ Each breaking SDK version forces a decision: adopt it, renew it or drop it.
 
 **What this cannot prevent.** Modules are native code with no memory protection, so a bad prototype can still crash the device. Safe mode starts it without modules after repeated failed boots.
 
-This is built when a contributor first needs one (side track, PR S4). Three provider places are left after `midi`, so few can be loaded at once.
+This is built when a contributor first needs one (side track, PR S3). Three provider places are left after `midi`, so few can be loaded at once.
 
 ## 5. Duplication: one home each
 
@@ -562,8 +566,8 @@ All [scouted] unless marked.
 - **Sizing a module's declarations** (`fx/src/builder.rs`, `machines/src/build/collection_size.rs`): about 15 lines alike. Home: `services/rows`. PR 2a.
 - **Glyph drawing glue** (`dks/src/glyph.rs` in both): about 40 lines alike. Home: `services/bitmap`. PR 2a.
 - **Saving and loading the number map** (`machines`, `lfo`, #689's filters). Home: `dkrt_sdk::sticky`. Phase 5, with the third user.
-- **The "needs no DSP" rule** (about four places) and the lists of module kinds in `module-path.ts`, `pk_new.py` and the site. Home: the module types already declared in `sdk/decl`. PR 2c.
-- **Saving a setting:** three paths, for modules, services and the runtime. Home: `Settings` in the system package. PR 2d.
+- **The "needs no DSP" rule** (about four places) and the lists of module kinds in `module-path.ts`, `pk_new.py` and the site. Home: the module types already declared in `sdk/decl`. PR 3d.
+- **Saving a setting:** three paths, for modules, services and the runtime. Home: `Settings` in the system package. PR 2b.
 - **Page canvas** (`runtime/platform/ui`, `machines`). Home: the design-system work, which moves the parameter page into the system package.
 - **Device file readers.** Home: `packages/devices` for TypeScript, one Rust crate. Side track.
 - **Kit and sound layouts in tests.** Home: helpers built from device data. Side track.
@@ -584,7 +588,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 2c removes what is left of the repeats in steps 3 and 5. A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
 
 ### 6.2 Locality targets
 
@@ -604,6 +608,25 @@ A change to one idea should touch one place, plus what is generated from it. The
 **How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. Phase 5 is the real test: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
 
 ## 7. Phases
+
+### Where it stands (2026-12-21)
+
+- **PR 2a** is PR #1353: the merge check is queued. The shared `copy_text` was taken out, because it selected the device tests of `machines` for code that had not changed. It returns with 3b.
+- **Being built, each on top of 2a, with a design Em agreed to:** 3a [fx](../design/fx-structure.md) (tests and moves done, loop 8 to 3; owners next), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) (tests and moves done; one root next), and T1 and T2 below. One shared device run for 3a, 3f and 3g.
+- **Waiting:** 2b for the page scopes, 3b for #1220, 3h for mantra-freeze.
+- The [handover](../handovers/HANDOVER-2026-12-21-architecture.md) has the lanes, the open decisions and the next steps.
+
+### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
+
+Device tests are selected by the built files they load, not by what they prove. PR 2a showed the waste: it moved one function, all 637 functions of `machines` stayed identical, and its device tests ran again.
+
+**T1, the [standard service](../design/service-standard.md).** One layout, a template and a checker that agree with it, and one shared suite. A service writes four example modules; the suite reads the rest from the service. Services move to it with their restructure.
+
+**T2, the same code gives the same file.** An object is laid out in an order that depends on its content and not on the names of its modules, so a move gives identical bytes and the existing cache skips its device tests. Shown on both `machines` objects of PR 2a: 723 and 711 pieces, all equal. It re-keys every device test once, so it merges when other sessions are not proving their work, or with a change that re-keys everything anyway. They are told first.
+
+**T3, tests that borrow a real service.** Twelve effect tests load `machines` only as a sound source, and at least seven of them run with no sound at all. Nine general tests (project, transfer, upload faults, restart, memory audit and others) use a real service only as an example. They change to a small test module or to none, and check the same things as before. The tests of `sequencer` and `shortcuts` are left alone. Starts when the `lfo` lane is free.
+
+**T4, select by the code a test runs.** The merge check already records it and skips nothing. It is switched on for services after the restructure, and only if the records show that it would never have skipped a test that failed.
 
 ### Phase 0: correct the documents (done 2026-12-21)
 
@@ -654,24 +677,9 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 *Proof:* a host test per refusal and one for the workbench limit, then one device run for sends.
 
-**PR 2b, `sequencer`, `shortcuts` and `machines`.** After mantra-freeze, page-scopes and #1220 merge, which hold those files.
+**The rest of section 3.4** is done with the restructure of each service, so that a file is opened once: `machines` in 3b, `sequencer` in 3h, the dropped shortcut call with the shared binding list, and the generated lists in 3d.
 
-1. `sequencer` returns a named refusal when a device has no pass counter.
-2. A dropped shortcut call is logged.
-3. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 19.
-
-*Proof:* host tests, then one device run covering clicks and pages.
-
-**PR 2c, cheaper additions.** After page-scopes, the parameter page lane, dk-focus-glue and #1220, which change `sdk/decl`.
-
-1. Derive the lists of module kinds and the "needs no DSP" rule from the module types in `sdk/decl`.
-2. Name firmware values once per service.
-3. Fail the build when a required value is missing on a device. This is step 9 of [one-to-one declarations](one-to-one-declarations.md), already decided. Do it once, with its owner.
-
-*Proof:* generated output is unchanged. No device run expected.
-
-**PR 2d, one settings interface.** After page-scopes. Before the shared binding list, its first new user.
+**PR 2b, one settings interface.** After page-scopes. Before the shared binding list, its first new user.
 
 1. Add `Settings` with `Scope` (4.9) over the project layer and the device record.
 2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same.
@@ -683,7 +691,18 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 ### Phase 3: one parameter model
 
-**Goal:** one way to declare a sound unit and its parameters, and one way to reach them. **Needs:** 3a needs nothing. The rest need Phase 1 approved and #1220 merged, and 3d needs a decision on #1058.
+**Goal:** one way to declare a sound unit and its parameters, and one way to reach them. **Needs:** 3a, 3f and 3g need nothing. 3b and 3h need #1220 merged, 3c to 3e follow them, and 3d needs a decision on #1058.
+
+**How it is done.** Each PR starts with a design that Em agrees to: the owners and their verbs, the files before and after, what moves, what is new, what is deleted and how it is tested. No code changes before that.
+
+**How it is measured.** Every PR reports these for the services it touches. Counts from [finding 208](../findings/208-architecture-audit.md), except where noted.
+
+- modules in one import loop: `fx` 8 of 12, `lfo` 8 of 9, `machines` 6 of 28, `samples` 4 of 11. Target: none.
+- state changed by free functions, and test-only methods on an owner. Target: none.
+- functions with eight or more arguments: 17. Target: none in a service.
+- the packed size, within the budget in section 8.
+
+**The order.** What needs nothing goes first and side by side, each in its own lane: 3a (`fx`), 3f (`lfo`) and 3g (`project`). They share one device run at the end, on the three together. While they are built, the designs of 3b and 3h are prepared. 3b (`machines`) and 3h (`samples`, `sequencer`) follow as #1220 and mantra-freeze merge. Then the shared interfaces: 3c, 3d and 3e.
 
 **PR 3a, `fx` by concept**
 
@@ -695,13 +714,15 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 *Proof:* moved-lines check for the moves, host tests over every route case, one device run for routes.
 
-**PR 3b, `machines` by concept.** Pure moves.
+**PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
 1. `machine`, `machine_list`, `type_numbers`, `clicks`, `voices`. The two page flows, `PageTable` and `SourcePages` from #1220, are named and kept apart. Pages themselves wait for the parameter page lane.
 2. Break the import loops, shorten the public lists, remove the test-only methods.
-3. The fixed 16 tracks in `paramapi.rs` reads the device profile. This is not a move, so it is its own commit with a host test.
+3. The fixed 16 tracks in `paramapi.rs` reads the device profile.
+4. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
+5. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 21.
 
-*Proof:* moved-lines and object comparison. No device run. A step that cannot be proved this way moves to 3d.
+*Proof:* moved-lines and object comparison for the moves, a host test for each fix, one device run covering clicks and pages.
 
 **PR 3c, every limit in the ledger**
 
@@ -719,6 +740,8 @@ After mantra-freeze and page-scopes merge, which hold `sequencer` and `shortcuts
 2. `machines` and `fx` build rows from it. Both old builders are deleted. Each row's LFO setting comes from the declaration, on every device.
 3. Apply 4.10 and the one spelling of route names in the same break.
 4. Move all 8 modules that declare parameters, about 20 fixtures and the templates.
+5. Derive the lists of module kinds and the "needs no DSP" rule from the module types in `sdk/decl`, and name firmware values once per service.
+6. Fail the build when a required value is missing on a device. This is step 9 of [one-to-one declarations](one-to-one-declarations.md), already decided. Do it once, with its owner.
 
 The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 and 3) touch the same files. They go first or are folded in.
 
@@ -741,7 +764,32 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* the contract suite, an assembly test with real files, one device run setting a value with its page closed.
 
+**PR 3f, `lfo` by concept.** Pure moves, then the loop.
+
+1. The constants in `records.rs` that five files import get a home of their own. Drawing (`graph.rs`) is split from storage.
+2. An error after publishing leaves nothing behind.
+
+*Proof:* moved-lines check and host tests. No device run unless the second step needs one.
+
+**PR 3i, finish half-done project work at the start.** The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
+
+**PR 3g, `project` by concept.** One root in place of `Project<H>` and `ProjectService`, the names "engine" and `BoundProject` go, and the list for the Project Manager is separated from saving. Each piece of work is safe to repeat.
+
+*Proof:* host tests that record today's behaviour first, then one device run that saves, loads and switches a project. Saved files stay the same byte for byte.
+
+**PR 3h, `samples` and `sequencer` by concept**
+
+1. `samples`: streaming, the pool table and peak windows each get an owner. One request type replaces the lists of up to 13 arguments.
+2. `sequencer`: skipping trigs and shaping trigs are two owners. It returns a named refusal when a device has no pass counter.
+3. The unused core methods go (4.9).
+
+*Proof:* host tests, one device run.
+
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
+
+### Features: after Phase 3
+
+Phases 4 to 6 add features. None of them starts before the architecture is in place, and each reports what it cost to add against the targets in 6.2.
 
 ### Phase 4: an extra LFO as a module
 
@@ -767,7 +815,6 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 4. Give it a page in the module's own view. The stock LFO page comes later, if wanted.
 5. Save its settings per project, by permanent ID. They do not follow a change of sound or kit, and cannot be p-locked.
 6. Ship `lfo4`, a template and a fixture.
-7. Split `lfo`'s drawing from its storage and break its import loop, since the files are open.
 
 **To decide in the PR:** tempo sync, retrigger on notes, and whether an LFO can target another LFO.
 
@@ -845,7 +892,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 22.
+2. Warn when a project's machine numbers do not match the card. Decision 24.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -858,17 +905,16 @@ These can run at any time unless noted. No device runs except where noted.
 
 - **S1, device files and package edges:** one TypeScript reader, one Rust reader, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. `test-support` stops importing other packages' source files. Stop if merging the Rust readers forces emulator rebuilds.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves. Agree the first with the SDK surface plan.
-- **S3, the other services:** after PR 3c, pure moves for `samples`, `project` and `sequencer`, `samples`' request type in place of its long argument lists, one owner in `project`, and the unused core methods. One device run.
-- **S4, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
-- **S5, the signal path in the workbench:** a picture per device, drawn from the `[chain]` tables.
+- **S3, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
+- **S4, the signal path in the workbench:** a picture per device, drawn from the `[chain]` tables.
   1. *The path.* Stages and buses, read-only. The data comes first: a stage reads a list of buses ([signal chain](signal-chain-model.md) decision 8), because today the DT2 `master` lists only the return although it also mixes the tracks. Can start any time, with host tests only.
   2. *What is where.* The loaded machines and effects at their places, with what is in use and what is free. After PR 3a, from the same route decision that `fx` uses.
   3. *Changing it.* Switch an effect's route from the picture through `set_route`. Later, if wanted.
 
   The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
-- **S6, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
-- **S7, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2d and 3a.
-- **S8, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
+- **S5, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
+- **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a.
+- **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
 **Small open items carried over from the deleted design documents:** write an explicit `lfo` capability into `devices/syntakt.toml` (agreed 2026-12-16); take the device list of the `lfo` contract test from its `[targets]` instead of `dyn_types`; remove stale mentions of `tools/nx/device-literals.mjs`; name the Syntakt in the `sdk/decl` texts that list only DT2 and DN2; derive hand-set `[uses.*]` numbers from device data where they are device facts; give each SDK status one meaning (4.10); write into `devices/syntakt.toml` that effects are not supported there yet, and settle sample zoom on the Syntakt (both agreed 2026-12-15); update the "service shape" references in the FX host model when PR 3a opens it. Each is done with the next PR that opens the file.
 
@@ -878,7 +924,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 ## 8. Proof, risk and order
 
-**Order.** Phase 0, then Phase 1 and PR 2a side by side, then 3a. PRs 2b, 2c and 3b follow as #1220 and the open lanes merge. Then 3c, 3d and 3e. After that Phases 4 and 5 can swap, 6a needs 3e, 6b needs only 3d and probe 5, and 7 is last.
+**Order.** Phases 0 and 1 are done. PR 2a, then 3a, 3f and 3g side by side. 2b, 3b and 3h as #1220 and the open lanes merge. Then 3c, 3d and 3e. The features follow: Phases 4 and 5 can swap, 6a needs 3e, 6b needs only 3d and probe 5. Phase 7 is last.
 
 **What we wait for** (state on 2026-12-21)
 
@@ -887,7 +933,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (4), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (8): 24. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (2), T1 to T3 (3), 3 (9), 4 (1), 5 (1), 6 (3), 7 (1), side track (7): 28. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -899,7 +945,7 @@ These can run at any time unless noted. No device runs except where noted.
 - Record today's behaviour in tests before changing it.
 - A shared test replaces the tests it covers. The test count should fall.
 
-**Budget** (Em, 2026-12-16; a stop rule). Per step: at most +256 bytes of code and +64 bytes of resident memory per device. Per existing service over the whole plan: at most +512 bytes of code and no added resident memory. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. New services and the system package get their own budget.
+**Budget** (Em, 2026-12-21; it was 256 bytes a step, which cost more than it saved). Every PR reports its size. A service that loads from the card may grow by up to 2 KB of code over its restructure; the services share an area of 512 KB. It stops and asks above that, or when it needs more resident memory. The flashed image stays strict: at most +256 bytes of code and +64 bytes of memory per step. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second.
 
 **Stop and ask when**
 
@@ -935,8 +981,8 @@ These can run at any time unless noted. No device runs except where noted.
 - Whether p-locks work end to end on module knobs, and whether the stock setter limits values on the Syntakt. Probe 3.
 - What an offset costs in interrupt time, and that it behaves as read. Probe 4.
 - Whether the MIDI lookup and handler can be hooked safely, and how effects receive MIDI. Probe 5.
-- Whether `call_module` is safe inside a page hook, and what it costs per draw. PR 2b.
-- Which of the 16 functions behind `call_if_bound` are optional, and on which device. PR 2b.
+- Whether `call_module` is safe inside a page hook, and what it costs per draw. PR 3b.
+- Which of the 16 functions behind `call_if_bound` are optional, and on which device. PR 3b.
 - Whether an effect can change route without reloading its module.
 - How FX parameters could be modulated. Not planned.
 
@@ -962,22 +1008,32 @@ These can run at any time unless noted. No device runs except where noted.
 16. One settings interface with the scope in every write, as in 4.9 (2026-12-21).
 17. The parameter model and the one SDK break, after probes 1 and 2 (2026-12-21).
 18. An effect loads on its route or it does not load. It never moves to another one, for a default route either (2026-12-21).
+19. Architecture before features, a design shown to Em before each piece, and work that is safe to repeat (2026-12-21).
+20. The test steps T1 to T4 (2026-12-21).
 
-**Before PR 2b's `machines` part**
+**Before PR 3b**
 
-19. Page draw and input: a new entry in the core (recommended), or a written exception.
+21. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **Before Phase 4**
 
-20. How much interrupt time modulation may use, in instructions per block.
+22. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-21. The flash, and whether it includes more machine voices.
+23. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-22. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+24. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+
+**Before PR 3i**
+
+25. The design of the check at the start (3i).
+
+**When someone wants it**
+
+26. Effect routes and send amounts per project (S6).
 
 ## 11. Documents to delete
 
