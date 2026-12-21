@@ -44,10 +44,12 @@ pub(super) fn differed_before<E: Env + ?Sized>(
         } else {
             usize::MAX
         };
-        for (index, (entry_owner, key, value)) in dkp::entries(from).enumerate() {
+        let mut index = 0;
+        for (entry_owner, key, value) in dkp::entries(from) {
             if index >= limit {
                 break;
             }
+            index += 1;
             if bytes_equal(entry_owner, owner)
                 && entry_differs(
                     env,
