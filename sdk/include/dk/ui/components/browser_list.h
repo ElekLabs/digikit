@@ -24,8 +24,44 @@ typedef struct dk_browser_item {
         mark; /**< a glyph before the compact row's name (a check mark); NULL for none (the style's text column leaves its room) */
     const char *tag; /**< the compact row's text at its right edge (a short kind); NULL for none */
     int32_t
-        header; /**< nonzero: a group header (a module's name over its rows), not an item: the row shows only `name` and a rule, never `left`, `right`, `mark` or `tag`, and the cursor must not rest on it (`dkcontrols::ListCursor::select_over`; one that does draws as an item). Zero (the default of an initializer that stops before it) for an item. */
+        header; /**< nonzero: a group header (a module's name over its rows), not an item: the row shows only `name` and a rule, never `left`, `right`, `mark` or `tag`, and the cursor never rests on it (`dkcontrols::ListCursor::select_over`). Set by `dk_browser_item_header`, never by hand. */
 } dk_browser_item;
+
+/**
+ * A normal row (an item): the five texts and the mark, `header` zero. The one way to fill an item field by field on the stack: a `dk_browser_item` declared and then set member by
+ * member holds whatever the stack held in the members not set, and a stray nonzero `header` turns the row into a header the cursor cannot rest on.
+ * @param left the compact row's bank and slot (the block's top line at the left); NULL for none
+ * @param name the item's name
+ * @param right the block's top line at the right; NULL for none
+ * @param mark a glyph before the compact row's name; NULL for none
+ * @param tag the compact row's text at its right edge; NULL for none
+ * @return the item
+ */
+static inline dk_browser_item dk_browser_item_make(const char *left, const char *name,
+                                                   const char *right, const dk_glyph *mark,
+                                                   const char *tag)
+{
+    dk_browser_item it = {0};
+    it.left = left;
+    it.name = name;
+    it.right = right;
+    it.mark = mark;
+    it.tag = tag;
+    return it;
+}
+
+/**
+ * A group header: `name` and a rule, every other member zero, `header` set.
+ * @param name the group's name (a module's name)
+ * @return the header row
+ */
+static inline dk_browser_item dk_browser_item_header(const char *name)
+{
+    dk_browser_item it = {0};
+    it.name = name;
+    it.header = 1;
+    return it;
+}
 
 /** What a browser list shows. */
 typedef struct dk_browser_view {

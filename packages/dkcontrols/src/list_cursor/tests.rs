@@ -401,7 +401,7 @@ fn a_page_whose_end_has_only_headers_beyond_it_stops_on_the_last_row_that_can_be
 fn the_level_encoder_skips_headers_both_ways() {
     let mut c = grouped();
     // a large swallowed event drains the bucket, then 6 counts are one row (finding 201)
-    let mut turn = |c: &mut ListCursor, counts: i32| {
+    let turn = |c: &mut ListCursor, counts: i32| {
         c.handle_over(0, &level(counts * 100, false), is_action);
         c.handle_over(0, &level(counts, false), is_action);
         c.selected()
@@ -429,18 +429,96 @@ fn the_level_encoder_skips_headers_both_ways() {
 }
 
 #[test]
-fn a_pick_on_a_row_that_cannot_be_selected_is_not_taken() {
+fn a_pick_never_fires_on_a_row_that_cannot_be_selected() {
+    // the selection is on a header (select, which takes every row): the call moves it to a row that can be picked first
     let mut c = cursor(10, 4, 16);
     c.select(4);
     assert_eq!(
         c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Picked(5)
+    );
+    // no row can be: nothing is picked
+    let mut c = cursor(3, 3, 16);
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), |_| false),
         ListAction::Consumed
     );
-    c.select_over(5, is_action);
+    assert_eq!(
+        c.handle_over(0, &tap(Control::LevelPush), |_| false),
+        ListAction::Consumed
+    );
+}
+
+#[test]
+fn an_empty_list_keeps_row_zero_and_picks_nothing() {
+    let mut c = cursor(0, 4, 16);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), is_action),
+        ListAction::Consumed
+    );
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Unhandled
+    );
+    assert_eq!(c.selected(), 0);
+}
+
+#[test]
+fn rows_that_shrink_under_the_cursor_leave_it_on_a_row_that_can_be_selected() {
+    let mut c = cursor(10, 4, 16);
+    c.select_over(9, is_action);
+    // the rows shrink to 6 without set_count: 9 is past the end; the last row (5) is an action
+    c.count = 6;
     assert_eq!(
         c.handle_over(0, &tap(Control::Yes), is_action),
         ListAction::Picked(5)
     );
+    assert!(c.top() + 4 > c.selected() && c.top() <= c.selected());
+    // shrunk so that the last row is a header: the nearest before it
+    let mut c = cursor(10, 4, 16);
+    c.select_over(9, is_action);
+    c.count = 5;
+    assert_eq!(
+        c.handle_over(0, &tap(Control::Yes), is_action),
+        ListAction::Picked(3)
+    );
+}
+
+#[test]
+fn a_list_of_headers_only_picks_nothing_and_does_not_move() {
+    let mut c = cursor(3, 3, 16);
+    c.select_over(1, |_| false);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+    assert_eq!(
+        c.handle_over(0, &level(40, false), |_| false),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 1);
+}
+
+#[test]
+fn a_stale_header_selection_at_the_end_settles_before_the_move() {
+    // the last rows became headers under a cursor that stood on one of them: the cursor settles on the last action, and Down stays
+    let mut c = cursor(10, 4, 16);
+    c.select(9);
+    let tail = |row: usize| row <= 5;
+    assert_eq!(
+        c.handle_over(0, &press(Control::Down), tail),
+        ListAction::Consumed
+    );
+    assert_eq!(c.selected(), 5);
+    // Up from a stale header at the end lands on the action above the settled one
+    let mut c = cursor(10, 4, 16);
+    c.select(9);
+    assert_eq!(
+        c.handle_over(0, &press(Control::Up), tail),
+        ListAction::Moved
+    );
+    assert_eq!(c.selected(), 4);
 }
 
 #[test]

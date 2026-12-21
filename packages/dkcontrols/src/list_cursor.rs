@@ -73,7 +73,7 @@ impl ListCursor {
     }
 
     /// Select `row` (clamped) in a list where `selectable` says which rows can be selected (a header cannot): when `row` cannot be, the nearest row after it that can, else the nearest
-    /// before it, else (no row can be) `row` itself. Brings it into the window. Call it again when the rows or their kinds change, so the selection never rests on a header.
+    /// before it, else (no row can be) `row` itself. Brings it into the window. `handle_over` does the same for the current selection on every call, so the rows may change without it.
     pub fn select_over(&mut self, row: usize, selectable: impl Fn(usize) -> bool) {
         let row = row.min(self.count.saturating_sub(1));
         self.selected = skip::nearest(row, self.count, &selectable);
@@ -88,6 +88,18 @@ impl ListCursor {
         } else if self.selected >= self.top + self.visible {
             self.top = self.selected + 1 - self.visible;
         }
+    }
+
+    /// Re-resolve the selection against the rows as they are now: a selection past the end (the rows shrank) goes to the last row, one on a row that cannot be selected to the nearest
+    /// that can (an all-header or empty list leaves it where it is), and the window never rests past the end. The cursor never stays on a header whatever the caller did to the rows.
+    fn settle(&mut self, selectable: &impl Fn(usize) -> bool) {
+        self.top = self.top.min(self.count.saturating_sub(self.visible));
+        self.selected = skip::nearest(
+            self.selected.min(self.count.saturating_sub(1)),
+            self.count,
+            selectable,
+        );
+        self.scroll();
     }
 
     fn step(&mut self, down: bool, rows: usize, selectable: &impl Fn(usize) -> bool) -> ListAction {
@@ -146,7 +158,7 @@ impl ListCursor {
     }
 
     /// The same in a list where `selectable` says which rows can be selected (a header cannot): the arrows, the page move and the level encoder go to the nearest row that can be, in the
-    /// direction of the move; at an end with none beyond, the selection stays. A pick on a row that cannot be selected is not taken (the caller has not yet called `select_over`).
+    /// direction of the move; at an end with none beyond, the selection stays. Every call first re-resolves the selection against the rows as they are (one past the end, or on a row that cannot be selected, moves to the nearest that can), so no caller has to call `select_over` after the rows change; a pick never fires on a row that cannot be selected.
     pub fn handle_over(
         &mut self,
         now: u32,
@@ -156,6 +168,7 @@ impl ListCursor {
         // Compares, not a `match` over the keys: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses (the system package links this).
         let control = event.control();
         let is = |keys: &[Control]| keys.contains(&control);
+        self.settle(&selectable);
         if is(&[Control::Up, Control::Down]) && event.down() {
             let rows = if event.func() { self.visible } else { 1 };
             self.step(control == Control::Down, rows, &selectable)
