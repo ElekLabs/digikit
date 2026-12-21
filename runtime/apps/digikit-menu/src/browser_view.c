@@ -70,6 +70,7 @@ static void rows_from_source(browser_state *s)
         it->right = dk_module_category_word(e->category);
         it->mark = s->checked[i] ? dk_check_list_mark() : 0;
         it->tag = dk_module_category_tag(e->category);
+        it->header = 0;
     }
 }
 
