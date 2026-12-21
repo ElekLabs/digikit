@@ -690,7 +690,13 @@ pub fn load_object(
         .map_err(|e| err!("{}: {rel}: build failed: {e}", moddir.display()))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
-    BuiltObjects::new(&env.root).record(m.is_content(), &env.defines, &built_name(o), &built);
+    BuiltObjects::new(&env.root).record(
+        m.is_content(),
+        &env.defines,
+        &built_name(o),
+        &want,
+        &built,
+    );
     if m.is_content() {
         evict(
             &module_cache_dir(env, m),
@@ -773,6 +779,7 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                     m.is_content(),
                     &opts.defines,
                     &built_name(o),
+                    &hash,
                     &built,
                 );
             }
@@ -788,6 +795,7 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                     m.is_content(),
                     &opts.defines,
                     &built_name(o),
+                    &hash,
                     &built,
                 );
             }

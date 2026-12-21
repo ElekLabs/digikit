@@ -120,7 +120,7 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
   Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish.
 - Built objects: every core object a build really compiles is also copied to `out/cache/built-objects/<source_sha256>/<name>.dko.json`
   (`build/built_objects.rs`, `BuiltObjects`, the only writer; the newest 20 per name are kept, none used within a day is removed). Nothing is
-  recorded for an object found unchanged or adopted from the store, for a content module, or for a build with defines or `--out`. A different
+  recorded for an object found unchanged or adopted from the store, for a content module, for a build with defines or `--out`, or when the hash taken before the compile differs from the one the build wrote (the sources changed during it). A different
   build of the same hash replaces the copy with a warning. The merge gate reads it by hash (published object first, else this copy) to tell
   whether a changed sidecar names the same bytes as the base. It is a separate folder from `out/cache/objects/` because the store prefers
   that folder over the published object, and a local build must never shadow what CI published.
