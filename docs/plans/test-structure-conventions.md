@@ -135,6 +135,9 @@ feature is proved; content modules' device tests then do not need to re-prove it
 | log kinds, boot report, ABI tables | `runtime/core/sdk/src/gen_abi.rs`, `gen_proto.rs` | #1295 deterministic generator | M1, M2 |
 | device data (limits, ui tables) | the three device TOMLs | per concern after 2d | none after the split; contract is the file schema (the loader's own tests) |
 
+The machine and fx rows are broken out in [common module suite](common-module-suite.md): a coverage matrix per kind, the split rule between
+the common suite and a module's own tests, and the steps (they feed step 6 below).
+
 A content module's `*.device.test.ts` imports the surface's headers and the fixtures it needs; it does not import `fx-live`, the machines
 internals or the card builder directly. The rule is checked the way the layer rule is: `tools/lint/rules/no-internals-from-modules.yml`
 (an ast-grep import ban from `modules/**/tests` into `packages/test-card` internals), alongside `mise run check:layers`.

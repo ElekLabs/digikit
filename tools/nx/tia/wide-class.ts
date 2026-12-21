@@ -1,6 +1,6 @@
 // The files whose change TIA never narrows (docs/plans/test-impact-analysis.md "Decisions"): they alter behaviour with no line a device test
 // ran (data, generated tables), reach every user (headers), or run only before the snapshot the coverage map starts from (boot code).
-const CLASSES = [
+const CLASSES: [string, RegExp][] = [
   ['header', /\.(h|hpp|inc)$/],
   [
     'data',
@@ -12,4 +12,5 @@ const CLASSES = [
 ];
 
 /** The class name of `path` (header, data, generated, boot), or undefined when TIA may narrow by it. */
-export const wideClassOf = (path) => (path ? CLASSES.find(([, re]) => re.test(path))?.[0] : undefined);
+export const wideClassOf = (path: string | undefined): string | undefined =>
+  path ? CLASSES.find(([, re]) => re.test(path))?.[0] : undefined;

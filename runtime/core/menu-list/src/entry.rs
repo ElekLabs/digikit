@@ -20,7 +20,8 @@ pub struct ModuleEntry<'a> {
     pub category: Category,
     pub loaded: bool,
     pub pending: Pending,
-    pub needs_service: bool,
+    /// A hard service need of the module is unmet (the scan says so only over a complete services listing): the module is not listed.
+    pub unmet: bool,
     pub too_big: bool,
 }
 
@@ -32,7 +33,7 @@ impl<'a> ModuleEntry<'a> {
             category,
             loaded: false,
             pending: Pending::None,
-            needs_service: false,
+            unmet: false,
             too_big: false,
         }
     }
