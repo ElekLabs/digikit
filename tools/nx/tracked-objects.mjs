@@ -33,7 +33,8 @@ export const trackedObjects = (root) => {
     const doc = read(root, file);
     if (doc.module.category !== 'core') continue;
     const dir = dirname(file);
-    for (const o of [...(doc.object ?? []), doc.system_package, doc.package_part].filter(Boolean)) {
+    const built = Array.isArray(doc.object) ? doc.object : [];
+    for (const o of [...built, doc.system_package, doc.package_part].filter(Boolean)) {
       const path = normalize(join(dir, o.path)).split('\\').join('/');
       if (o.sources?.length && OBJECT.test(path)) add(path, dir, 'core');
     }
