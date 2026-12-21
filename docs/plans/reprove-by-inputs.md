@@ -1,6 +1,6 @@
 # Re-prove after main moves by Nx inputs
 
-Status: proposal, 2026-12-21. Nothing built. Direction from Em: convention over configuration, idiomatic Nx, no new custom rules; file moves, renames and small changes are acceptable.
+Status: done 2026-12-21 (Em approved: measure first, then delete). The replay and the audit found no gap; `overlap.mjs`, its test and `SHARED_INTERFACES` are deleted and the docs point at the gate's `--explain` list. Results in section 9. The text above is the proposal as written; sections 5 to 8 are kept for the record. Direction from Em: convention over configuration, idiomatic Nx, no new custom rules; file moves, renames and small changes are acceptable.
 
 Marks: **[V]** verified here, **[D]** read or measured once, **[O]** open.
 
@@ -117,3 +117,56 @@ Steps 2 and 3 can be one PR when step 2 is empty. Each is a docs, tooling and in
 3. `ports/` as a project (`ports/project.json`): not needed by this plan. Yes or no, for ownership selection reasons of its own?
 4. After the merge queue itself merges (GitHub's merge group builds `main` plus the PR), nobody runs the key check. Is CI's green plus the lane check before `--auto` enough, or should the queue's workflow run the rerun list? That is a separate plan.
 5. Remote cache for cold lanes: is publishing the gate's passed keys to the remote cache as a standing part of the gate acceptable, so a reviewer's lane gets hits?
+
+## 9. Results (2026-12-21)
+
+Method. A one-off script, kept out of the tree, replays eight merged PRs of `origin/main` that had device gates (the gate selection of each PR's diff against its first parent, `test-plans.mjs`). For each: the old rule is `overlap.mjs --gated <PR head> --main <first parent>`, counting the device targets it named. The new rule is `task-hash` of the selected device tasks on the PR head (gated head) and on the merge commit, in two scratch worktrees with no builds on disk. Two readings, because keys that follow built outputs cannot be read without the builds: "key" counts tasks whose own Nx key differs (a lower bound: it sees raw inputs only); "graph" counts selected device tasks with any task in their dependency closure whose Nx hash differs (an upper bound: a rebuild with identical bytes does not rerun).
+
+| PR | head to merge | old (targets named) | selected device tasks | new, key | new, graph |
+| --- | --- | --- | --- | --- | --- |
+| #1322 st-link-mode | 6dae25a65 | 66 | 23 | 23 | 27 of 27 |
+| #1330 inferred-check | 7a85545c4 | 36 | 57 | 57 | 57 of 57 |
+| #1325 heap-scrub | ecf7372e0 | 280 | 92 | 0 | 90 of 90 (one dependency, see below) |
+| #1336 view-pool-rust | 7e367aa44 | 0 | 92 | 13 | 120 |
+| #1323 trig-edit | 325d664b4 | 0 | 74 | 0 | 0 |
+| #1334 menu-browser | 40e1f995a | 0 | 85 | 0 | 0 |
+| #1339 zero-large | aa59b012a | 0 | 40 | 0 | 0 |
+| #1341 route-fit | 9c94b5504 | 0 | 1 | 0 | 0 |
+
+(The "selected" counts come from this checkout's gate on each PR diff; "graph" counts include the parent aggregate tasks of the Nx graph, so it can exceed "selected".) Of the last 14 merges, 11 were docs, tooling or key-only and selected no device task; #1349 (the example of section 1) selects none now.
+
+What the table shows.
+
+- Where main moved something a device task reads, the new rule names it. #1322, #1330: main moved ports, images or modules and every selected task's key moved. #1336: the old rule said none (the PR and main touched different projects and none of the 11 paths) while 13 keys moved on main's pack and image changes (`boot-restart`, `safe-mode`, `provider`, `reload`, `card-guard`): the old rule would have missed a re-proof the key rule asks for.
+- The one task set the new rule drops is #1325: main added only `packages/test-support/src/dev/prelude.ts` (the `dk:dev` prelude), `docs/TESTING.md` and `mise-tasks.toml`; the old rule named 280 device targets because `packages/test-support/` is a shared interface. No device test imports the prelude (no `device-js` strip task or build task other than `plusdrive-format:cli` moved), and its key is unchanged. This is safe: the dropped runs read nothing that moved. `plusdrive-format:cli` moves because its inputs are broad; its output bytes (the plusdrive binary) do not depend on the prelude, so the device keys that read it stay equal in a built lane. [O] The lane had no builds, so that last step is argued from the inputs, not shown.
+- Cold or unbuilt lanes read as more reruns, never fewer (a task not found in a cache reads `rerun`).
+
+Audit of the 11 old paths (section 3), one file touched in a scratch worktree, task-hash of 175 device tasks (the union of the replay's selections) and of the whole dependency graph of two device tasks, before and after. A comment appended to a TypeScript file is stripped from the `device-js` output, so TypeScript paths were touched with a real `export const`; the foundation row was checked on the provers by that touch.
+
+| Old interface | Touch | Reaches a key? | Convention to add |
+| --- | --- | --- | --- |
+| `packages/emulator/` | `engine/src/card_additions.rs` | `digi-control:daemons` moves (guest key of the daemon); keys follow its bytes | none |
+| `packages/emulator/` | `control/src/cardmirror.rs` | no device key: the guest key leaves host plumbing out on purpose (`emud-key.mjs` `guestKeyOf`), 8 keys read it directly | none |
+| `ports/` | `dt2-1.17/mem.toml`, `dn2-1.12/mem.toml`, `st-1.42/mem.toml`, `fw/mem.toml` | own device only: 61 dt2, 91 dn2, 23 st; `fw/` 7 | none |
+| `devices/` | `digitakt-ii.toml`, `syntakt.toml` | 55 dt2 / 23 st keys | none |
+| `runtime/core/abi.toml` | append | 164 of 175 keys | none |
+| `runtime/core/abi/` | `src/boot_path.rs` | build tasks of `runtime`, platform and the daemons move; 2 keys read it directly | none |
+| `runtime/core/include/` | `dkrt.h` | every `build-objects` task moves; device keys follow the object bytes | none |
+| `sdk/include/` | `dk/chooser/chooser.h` | 19 to 24 build tasks move; keys follow the object bytes | none |
+| `sdk/decl/` | `dsp.toml` | 63 keys directly, 39 graph tasks | none |
+| `packages/runtime-abi/` | `src/check.ts` | no device key: a TypeScript checker; devices see the ABI through `abi.toml` | none (drop) |
+| `packages/dk-session/`, `packages/test-support/` | a real `export` in a foundation (`boot-report.ts`, `module-path.ts`) | the provers' keys (`boot-restart`, `safe-mode`) move; ordinary tests do not | none: this is the foundation rule below |
+
+The foundation rule is a narrowing that the gate already applies to a PR's own change ([foundations](../TESTING.md#foundations): a file more than the fan-out limit of device tests import is held by the checks of the gate and by the prover runs, not by every test). The old rule re-proved every device task for a touch of `packages/test-support/` or `packages/dk-session/`; the key rule reruns the provers, the files each test imports (keyed one by one) and the foundations' host checks, which is the same proof the PR itself got. `workspace:device-keys` checks that every prover holds every foundation (passes in the lane).
+
+No path needed an added input, so no `inputs` or glob change shipped. Open: whether to keep a sample of re-prove lists in `test-plans.mjs` (question 1): not done, the script stays out of the tree.
+
+### The #1354 case (gated head 77fd4cfac0, merged head 02766e01de)
+
+`gate.mjs --tier merge --explain` in that lane reports 5 hits and 99 reruns of 104 selected tasks (the log lists each line twice). `task-hash --details` and `--diff` on both heads, for `core/runtime-reload-tests:test-device--reload--dn2` and its dependency closure (55 tasks), in a scratch worktree:
+
+- The task's own raw inputs are equal on the two heads (one Nx hash). The reruns come through the tasks it depends on: all 36 `build-objects` tasks, `patchkit:cli`, `patchkit:device-images`, `patchkit:pack-verdicts`, `digi-control:daemons`, `sdk:check-generated`, the packs, `plusdrive-format:cli`. The source nodes that moved are `packages/patchkit/**`, `packages/patchkit-module/**` and `packages/dkcontrols/**` (the Rust files #1349 changed: `patchkit/src/size_cli.rs`, `patchkit-module/src/syspkg.rs`, `dkcontrols/src/{feel,input_event,lib}.rs`), which the build and daemon tasks name as sources.
+- Not the cause: `Cargo.lock` (no moved node of `patchkit:cli` is the lock slice), the `*.dko.prov.json` sidecars (excluded by `NOT_BUILD_NAMES`), the goldens and `sdk/stories` (in no node of the closure), `packages/dkstories`.
+- Why the device key follows them: a narrow key of a test that runs patchkit live holds `dist/bytes/patchkit-test-<device>.key`, one sha256 line per file the patchkit build read (its dependency file), and every device key holds `daemon-{build,test,guest}-<device>.key` and the image hashes. An edit of a patchkit source file moves the first for every such test, by design ("a live test follows what patchkit does", `patchkit-key.mjs`). So #1349 was not only sidecars, stories and goldens: it also edited patchkit and `dkcontrols` sources that device runs execute.
+- Is it a real effect? `size_cli.rs` adds the `patchkit size` command, which no device test runs; it is in the key only because it is compiled into the `patchkit` binary and so listed by cargo's dependency file. `syspkg.rs` and `dkcontrols` are linked into the system package and the daemon: the bytes may or may not change, which only a built lane can show (the scratch worktrees have no builds). Not shown here, and the 5 hits are unexplained: their keys hold the same key files, so they were probably cached under another gated head.
+- How the convention excludes the part that cannot affect a run: a command no device run uses lives as its own binary (`src/bin/<name>.rs` or its own crate), so cargo's dependency file for the `patchkit` binary does not list it and the key does not move. [O] Em's call: the move of `size_cli` is not made here. Until then the key rule over-reproves after any patchkit source edit, never under-reproves.
