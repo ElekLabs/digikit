@@ -304,7 +304,7 @@ fn keys_none() -> KeysCopy {
 }
 
 /// The facts of the test device: 3 page rows, 32 values (the value index of word `j` of effect row `k` is `8k + j`), 2 send cells; `kit` is the address of the kit pointer cell.
-fn facts(kit: u32) -> DeviceFacts {
+fn facts(kit: u32, cells: u32) -> DeviceFacts {
     let mut value_indices = [0u8; 32];
     for (i, v) in value_indices.iter_mut().enumerate() {
         *v = i as u8;
@@ -317,7 +317,7 @@ fn facts(kit: u32) -> DeviceFacts {
         values_n: 32,
         kit_ptr: kit,
         mark_index: 70,
-        send_cells: 2,
+        send_cells: cells,
         knob_block: 2,
         send_block: 3,
         track_page: 13,
@@ -330,6 +330,15 @@ fn facts(kit: u32) -> DeviceFacts {
 /// `rows_info` (the parameter table, the blocks of the effect knobs from code 40 and of the send knobs from code 90), the `dynfx_info` the DSP rows come from, and the table of the
 /// effect pages bound from the test device's facts.
 fn image(core: &mut FakeCore) {
+    image_with_cells(core, 2);
+}
+
+/// The same image on a device without a send page.
+fn image_no_send(core: &mut FakeCore) {
+    image_with_cells(core, 0);
+}
+
+fn image_with_cells(core: &mut FakeCore, cells: u32) {
     let mut d = vec![0u32; 110];
     d[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x10000;
     d[dkrt_svc_rows::rows_info::w::PF_SIZE] = 0x40;
@@ -343,7 +352,7 @@ fn image(core: &mut FakeCore) {
     core.set_dynfx(6, 4);
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(0), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(0, cells), [0, 0]),
             dkrt_sdk::OK
         )
     };
@@ -406,6 +415,10 @@ fn module(sel: u32, keys: fn() -> KeysCopy, init: fn(&mut Init), salt: u32) -> M
 }
 
 fn fixture(device: u32) -> Fixture {
+    fixture_with(device, image)
+}
+
+fn fixture_with(device: u32, image: fn(&mut FakeCore)) -> Fixture {
     Fixture {
         name: "dyn-fx-gain",
         device,
@@ -909,7 +922,7 @@ const KIT_B: u32 = 0x4000_3000;
 fn with_kit(core: &mut FakeCore) {
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(KIT_CELL), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(KIT_CELL, 2), [0, 0]),
             dkrt_sdk::OK
         )
     };
@@ -1027,7 +1040,7 @@ fn image_with_sounds(core: &mut FakeCore) {
         sound_off: SOUND_OFF,
         sound_stride: SOUND_STRIDE,
         send_index: SEND_INDEX,
-        ..facts(KIT_CELL)
+        ..facts(KIT_CELL, 2)
     };
     unsafe {
         assert_eq!(
@@ -1299,4 +1312,144 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     assert_eq!(l.load(0, &one_send(0, keys_a)), dkrt_sdk::E_BUSY);
     assert_eq!(trace(&l.core, n), ["page", "ids", "defs", "row", "forget"]);
     assert_eq!(l.core.table_release(sends, 90), 0);
+}
+
+/// One effect that allows `allowed` and defaults to `def`.
+fn routed_effect(i: &mut Init, allowed: u32, def: u32) {
+    unsafe {
+        let fx = build::add_fx(i.core, i.ctx(), 0, c(b"Route Gain\0"), c(b"RTE\0"));
+        build::fx_routes(i.core, fx, allowed, def);
+        let p = build::fx_add_page(i.core, fx, c(b"Route Gain\0"), c(b"RTE\0"));
+        build::page_add_fx_param(
+            i.core,
+            p,
+            c(b"Gain\0"),
+            c(b"GAIN\0"),
+            DK_PERCENT,
+            0.0,
+            1.27,
+            0.5,
+        );
+    }
+}
+
+fn both_default_master(i: &mut Init) {
+    routed_effect(i, ROUTE_MASTER | ROUTE_SEND, ROUTE_MASTER);
+}
+
+fn both_default_send(i: &mut Init) {
+    routed_effect(i, ROUTE_MASTER | ROUTE_SEND, ROUTE_SEND);
+}
+
+fn master_only(i: &mut Init) {
+    routed_effect(i, ROUTE_MASTER, ROUTE_MASTER);
+}
+
+fn send_only(i: &mut Init) {
+    routed_effect(i, ROUTE_SEND, ROUTE_SEND);
+}
+
+/// The route an effect gets and the status of its load, for each effect (what it allows and its default), saved route (none, master, send, a byte that is no route), whether the send
+/// cells are free or all taken by other effects, and whether the device has a send page. This is the one rule of the route pick; the answers are the ones the code had before the planner
+/// decided it, but for the one agreed change: an effect that only works on a send does not load on a device with no send page (it ran on the master there).
+#[test]
+fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
+    use dkrt_sdk::{E_PLAN_FIT, OK};
+    const M: i32 = 0;
+    const S: i32 = 1;
+    let effects: [(&str, fn(&mut Init)); 4] = [
+        ("both, default master", both_default_master),
+        ("both, default send", both_default_send),
+        ("master only", master_only),
+        ("send only", send_only),
+    ];
+    let saved: [(&str, Option<u8>); 4] = [
+        ("none", None),
+        ("master", Some(0)),
+        ("send", Some(1)),
+        ("junk", Some(7)),
+    ];
+    // (the load, the route word) of `effects` x `saved`, with free cells, with every cell taken, and with no send page
+    let free: [[(i32, i32); 4]; 4] = [
+        [(OK, M), (OK, M), (OK, S), (OK, M)],
+        [(OK, S), (OK, M), (OK, S), (OK, S)],
+        [(OK, M), (OK, M), (OK, M), (OK, M)],
+        [(OK, S), (OK, S), (OK, S), (OK, S)],
+    ];
+    let taken: [[(i32, i32); 4]; 4] = [
+        [(OK, M), (OK, M), (E_PLAN_FIT, 0), (OK, M)],
+        [(E_PLAN_FIT, 0), (OK, M), (E_PLAN_FIT, 0), (E_PLAN_FIT, 0)],
+        [(OK, M), (OK, M), (OK, M), (OK, M)],
+        [(E_PLAN_FIT, 0); 4],
+    ];
+    let none: [[(i32, i32); 4]; 4] = [
+        [(OK, M), (OK, M), (OK, M), (OK, M)],
+        [(OK, M), (OK, M), (OK, M), (OK, M)],
+        [(OK, M), (OK, M), (OK, M), (OK, M)],
+        [(OK, M); 4],
+    ];
+    for p in ALL.iter().filter(|p| p.dyn_types > 0) {
+        for (kind, table) in [("free", &free), ("taken", &taken), ("none", &none)] {
+            let f = fixture_with(p.id, if kind == "none" { image_no_send } else { image });
+            for (e, (en, init)) in effects.iter().enumerate() {
+                for (s, (sn, setting)) in saved.iter().enumerate() {
+                    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+                    let at = if kind == "taken" {
+                        assert_eq!(
+                            l.load(
+                                0,
+                                &Module {
+                                    dsp: Dsp {
+                                        fxs: 2,
+                                        salt: 1,
+                                        ..Dsp::default()
+                                    },
+                                    ..module(3, keys_four, two_send_effects, 1)
+                                }
+                            ),
+                            OK
+                        );
+                        1
+                    } else {
+                        0
+                    };
+                    if let Some(v) = setting {
+                        l.core
+                            .settings
+                            .borrow_mut()
+                            .push((b"fx/route/fake".to_vec(), vec![*v]));
+                    }
+                    let subject = Module {
+                        dsp: Dsp {
+                            fxs: 1,
+                            salt: 5,
+                            ..Dsp::default()
+                        },
+                        ..module(1, keys_b, *init, 5)
+                    };
+                    let got = l.load(at, &subject);
+                    let route = if got == OK {
+                        l.driver.with_instance(|fx| {
+                            let k = fx
+                                .effects()
+                                .iter()
+                                .filter(|(_, r)| matches!(r, Row::Loaded(_)))
+                                .map(|(k, _)| k)
+                                .last()
+                                .unwrap();
+                            fx.dsp().route(k) as i32
+                        })
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        (got, route),
+                        table[e][s],
+                        "device {} {kind}: {en}, saved {sn}",
+                        p.id
+                    );
+                }
+            }
+        }
+    }
 }
