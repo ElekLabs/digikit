@@ -32,6 +32,7 @@ mod payloads;
 mod plan;
 mod port;
 mod provider_reload;
+mod refusal_walk;
 mod seam_tests;
 mod service_versions;
 mod settle;
