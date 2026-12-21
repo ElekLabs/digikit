@@ -5,7 +5,7 @@
 //! An unload (also of a module whose effect is refused, or that is replaced: `detach`) parks the user's values, takes the effects out of the rows and the list, and runs `forget_row` for
 //! each row. Each verb is safe to repeat, so doing either twice changes nothing.
 //!
-//! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state and rows, the send cell and
+//! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the send cell and
 //! amounts, then the link's live values of the row. Everything the DSP, the stock memory or a hook reads goes before the state that only this service reads.
 use super::Fx;
 use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
@@ -56,7 +56,8 @@ impl Fx {
         );
         let sent = self.sends.lease(core, k, &mut effect, b.add(16));
         if sent != OK {
-            self.forget_row(core, owner, k);
+            self.forget_row(core, k);
+            self.knobs.give_back(core, owner, k);
             return sent;
         }
         // from here nothing can fail
@@ -96,15 +97,15 @@ impl Fx {
         }
         self.pages.unlist(core, &self.effects);
         for k in gone.iter() {
-            self.forget_row(core, module.byte(), k);
+            self.forget_row(core, k);
         }
         self.route_view.publish(core, &self.effects);
     }
 
-    /// Everything a load took or published for effect row `k` of module record + 1 `owner`, given back, in the order of the module comment. The one undo of a load and of an unload.
-    unsafe fn forget_row<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
+    /// Everything a load took or published for effect row `k`, given back, in the order of the module comment, except the knob rows: a refused load gives those back itself (`Knobs::give_back`), and an unload leaves them to the loader, which frees a vacating module's rows (`PlatformTable::vacate_consumer`). The one undo of a load and of an unload.
+    unsafe fn forget_row<C: CoreApi>(&mut self, core: &C, k: usize) {
         self.pages.retract(core, k);
-        self.knobs.release(core, owner, k);
+        self.knobs.release(core, k);
         self.sends.release(core, k);
         self.dsp.forget(core, k);
     }

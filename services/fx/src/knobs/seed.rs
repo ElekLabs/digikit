@@ -50,8 +50,8 @@ impl Knobs {
         self.parked_hooks[k] = hook_runs();
     }
 
-    /// The effect of row `k` has left: no glyph points into its module any more, the kit hooks get no ID and no default for the row, and no value is in force; the parameter rows `owner` leased for it go back. Also the undo of a load that was refused after its lease. Safe to repeat.
-    pub unsafe fn release<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
+    /// The effect of row `k` has left: no glyph points into its module any more, the kit hooks get no ID and no default for the row, and no value is in force; its parameter rows stay: the loader frees them when the module vacates (`PlatformTable::vacate_consumer`). Also the undo of a load that was refused after its lease (`give_back`). Safe to repeat.
+    pub unsafe fn release<C: CoreApi>(&mut self, core: &C, k: usize) {
         let inf = info(core);
         if inf.is_null() {
             return;
@@ -74,8 +74,15 @@ impl Knobs {
             j += 1;
         }
         self.nknob[k] = 0;
-        self.give_back_rows(core, owner, iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
         self.publish_counts();
+    }
+
+    /// A load refused after its lease gives back the parameter rows `owner` leased for effect row `k`; an unload does not (the loader frees them at vacate). Safe to repeat.
+    pub unsafe fn give_back<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
+        let inf = info(core);
+        if !inf.is_null() {
+            self.give_back_rows(core, owner, iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
+        }
     }
 
     /// Hand the kit hooks the effect ID of row `k` (0: none) and its defaults. An effect's defaults go first and its ID after them, so a kit load between the two stores cannot restore
