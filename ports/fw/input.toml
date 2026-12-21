@@ -65,3 +65,27 @@ mark = "D"
 context = "ui"
 users = ["core/input"]
 doc = "core/input's walker decides (it offers the event to its key subscribers, `input_keys_info`: the services that react to a key subscribe, none takes the site). Consume: `moveq #1,%d0; rts` (the event reaches no view and no release callback; the runner's idle reset and the Brain+0x94 listeners already ran). Pass: the displaced `lea; movem` and a jump to the end of the site (the tail). Strict liveness at the tail: only the flags (N, Z, V, C) are dead; D0, D1, A0 and A1 are live (the stock code calls a function that may read them), so a routine saves them; D2 and A2 are saved by the displaced `movem` itself."
+
+# The swallow branch of the button decoder (finding 220): a key that a stock view swallowed releases here, and the decoder clears the bit of its swallow map and queues nothing. At the site, on entry,
+# D0 holds the flags word of the record that is not queued, D3 the key's bit, D1 the swallow map byte, D4 the bit index and A2 the key table of the channel. The three displaced instructions
+# `move.l D3,D0; not.l D0; and.l D1,D0` (2003 4680 c081, no PC-relative form) overwrite D0 with the new map byte.
+[[site]]
+name = "cf.input.site.key_release_dropped"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "157be8bc0a941e9aa4c960f56894c227", offset = 0x24e, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "157be8bc0a941e9aa4c960f56894c227", offset = 0x24e, len = 6 }
+rule.st = { kind = "cf_func", hash = "63fa77e17e14c6d4872873d9e0120029", offset = 0x24e, len = 6, mark = "D" }
+mark = "V"
+users = ["core/input"]
+doc = "The release of a key that a stock view swallowed, in the button decoder (finding 220): reached only by fall-through from the `beq.w` at +0x24a. DT2 0x4011e566, DN2 0x4011feda, Syntakt 0x401032e2. D0 holds the flags word of the record that is not queued."
+
+[[hook]]
+name = "cf.input.hook.key_release_dropped"
+site = "cf.input.site.key_release_dropped"
+cpu = "cf"
+mode = "before"
+regs = { in = ["d0", "d4", "a2", "a4"], clobbers = ["d0", "d7", "a0", "ccr"] }   # strict liveness after the displaced instructions (tools.coldfire.liveness, dt2-1.17, dn2-1.12, st-1.42, the same on all three): only d7, a0 and the flags are dead; d0 is written by the displaced `move.l D3,D0`
+mark = "D"
+context = "interrupt"   # [D] IPL 3, the panel UART receive interrupt (finding 220)
+users = ["core/input"]
+doc = "core/input's stub queues a record of the type 0x80 for the key released: a slot of its own store, filled with the key code `*(A2 + D4*4)` (the value the decoder stores in a queued record), the flags word in D0 and the timer word at 0x38(SP), and pushed with the decoder's own queue push (A4) on the queue of the UI loop. Then the displaced instructions run (the tail) and the decoder goes on at the site's end. Held in A4 on all three images: the push, `lea (FUN_40001896).l,A4` on DT2 and DN2, `0x40001c0e` on the Syntakt."
