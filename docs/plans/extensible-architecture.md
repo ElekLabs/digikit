@@ -32,7 +32,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 19 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 20 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -188,6 +188,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 - **Range:** whole numbers in knob steps, plus an optional decimal range for the DSP. Effects use decimals today and machines do not. [experiment]
 - **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. #1058 fixes that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
+- **MIDI numbers:** an optional default CC and NRPN. Left out, a machine's knobs take the numbers the stock machine knobs use, by position, so an author gets MIDI control with no code. The number is only a default: a user's mapping is kept by parameter ID. Used from PR 6b, but the field is in the table from the start.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
 - **#1220 adds two calls,** `dk_machine_param_set_bound` and `dk_machine_page_set_turn_scale`. The table must cover both.
 
@@ -703,7 +704,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 
 ### Phase 6: performance
 
-**Goal:** play parameters from MIDI and snapshots. **Needs:** PR 3e. Morphing needs Phase 4.
+**Goal:** play parameters from MIDI and snapshots. **Needs:** PR 3e, except 6b, which needs 3d. Morphing needs Phase 4.
 
 **PR 6a, snapshots module**
 
@@ -713,23 +714,37 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 4. A missing module's values are kept and shown as missing.
 5. On the Syntakt's analog tracks, recall only, within 4.8.
 
-**Probe 5, on the emulator: can we hook incoming MIDI?**
+**How stock MIDI works** (finding 200, read from the code and not run). Each parameter has a fixed CC and NRPN number. The firmware builds the map when it boots, and no way for a user to remap it was found. A CC on a track's channel is looked up by machine type, and the result goes through the same setter as a knob turn. Our machine types are above the stock range, so the lookup finds nothing and our machines ignore MIDI. Our effects were not traced.
 
-- The CC handler runs in a task above the UI that the installer cannot pause, and it can block partway through (finding 196). Today's rules for safe patching do not cover it.
-- Find a safe way to install and remove a hook there, then pass each CC to the UI task through a queue. Try it under heavy MIDI and during a reload.
-- Compare with a smaller option from finding 200: answer the firmware's own CC lookup for our machines, so stock CC mapping reaches module knobs.
-- If it fails, PR 6b waits. Snapshots do not need it.
+So there are two steps. The first makes module knobs respond like stock ones. The second adds what stock MIDI cannot do.
 
-**PR 6b, MIDI binder**
+**Probe 5, on the emulator: can we answer the stock lookup, and can we hook the handler?**
+
+- Both run in a task above the UI that the installer cannot pause (findings 184 and 196). Today's rules for safe patching do not cover it.
+- *The lookup first,* because it is the smaller change: two functions that turn a CC or NRPN number into a parameter (DT2 `0x400dab9e` and `0x400dac80`; DN2 and the Syntakt have their own). Answer for our machine types from a table that is published last and never locked. Try it under heavy MIDI and during a reload.
+- Check that the stock setter accepts the result: it also tests which page owns the parameter.
+- Trace the same path for effects.
+- *Then the CC handler,* which may block partway through. Find a safe way to install and remove a hook there, and pass each CC to the UI task through a queue.
+- If the lookup fails, PR 6b waits. If the handler fails, 6c waits. Snapshots need neither.
+
+**PR 6b, module knobs on stock MIDI**
+
+1. Answer the lookup for our machines with each parameter's default CC and NRPN. Effects too, if the probe finds the same path.
+2. Simple remapping: a user can give a knob another number, saved by parameter ID. A number that a stock parameter already uses is shown as a clash.
+3. Stock parameters keep their stock numbers. On the Syntakt this covers the digital tracks only, and the analog tracks keep their stock MIDI untouched.
+
+*Needs:* PR 3d, not 3e.
+
+**PR 6c, the MIDI service**
 
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
-2. Add `midi`, owning only bindings: channel, CC, range and target.
-3. Bindings follow the same layers as shortcuts: module default, user, project. Settle this with the open milestones in [shortcuts](shortcuts.md).
+2. Add `midi`, owning only bindings: channel, CC, range and target. One CC can move several parameters, and it can use a channel no track uses.
+3. Bindings follow the same layers as shortcuts: module default, user, project. Settle this with the open milestones in [shortcuts](shortcuts.md). The remapping of 6b becomes one of these layers, so there is one owner of the user's choices.
 4. Add learn mode. Stock mappings keep working, and clashes are shown.
 
-Snapshots go first because they need no new firmware hook.
+The snapshots module and 6b can go in either order. 6c is last.
 
-*Proof:* host tests for scaling, morphing and missing modules, one device run each. **Done when:** a CC moves any parameter and a morph leaves saved values unchanged.
+*Proof:* host tests for scaling, morphing and missing modules, one device run each. **Done when:** a module knob answers its CC with no code from the author, a CC moves any parameter, and a morph leaves saved values unchanged.
 
 ### Phase 7: settle and freeze
 
@@ -766,7 +781,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 ## 8. Proof, risk and order
 
-**Order.** Phase 0, then Phase 1 and PR 2a side by side, then 3a. PRs 2b, 2c and 3b follow as #1220 and the open lanes merge. Then 3c, 3d and 3e. After that Phases 4 and 5 can swap, 6a needs 3e, and 7 is last.
+**Order.** Phase 0, then Phase 1 and PR 2a side by side, then 3a. PRs 2b, 2c and 3b follow as #1220 and the open lanes merge. Then 3c, 3d and 3e. After that Phases 4 and 5 can swap, 6a needs 3e, 6b needs only 3d and probe 5, and 7 is last.
 
 **What we wait for** (state on 2026-12-21)
 
@@ -775,7 +790,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (5): 19. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (5): 20. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -812,7 +827,8 @@ These can run at any time unless noted. No device runs except where noted.
 - High: Phases 0 and 2, PR 3a and the side track.
 - Medium-high: the rest of Phase 3, and Phase 4 on DT2 and DN2.
 - Medium: Phase 5, and snapshots.
-- Low: MIDI, because today's installer cannot patch its hook safely, and modulation on the Syntakt, for lack of interrupt time.
+- Low to medium: module knobs on stock MIDI (6b). The change is small, but it runs in a task the installer cannot pause.
+- Low: the MIDI service (6c), for the same reason and because its handler can block, and modulation on the Syntakt, for lack of interrupt time.
 
 ## 9. What is still unknown
 
@@ -820,7 +836,7 @@ These can run at any time unless noted. No device runs except where noted.
 - Who owns the device's own parameters. Probe 2.
 - Whether p-locks work end to end on module knobs, and whether the stock setter limits values on the Syntakt. Probe 3.
 - What an offset costs in interrupt time, and that it behaves as read. Probe 4.
-- Whether the MIDI task can be hooked safely. Probe 5.
+- Whether the MIDI lookup and handler can be hooked safely, and how effects receive MIDI. Probe 5.
 - Whether `call_module` is safe inside a page hook, and what it costs per draw. PR 2b.
 - Which of the 16 functions behind `call_if_bound` are optional, and on which device. PR 2b.
 - Whether an effect can change route without reloading its module.
