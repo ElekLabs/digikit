@@ -1,5 +1,5 @@
 /* <dk/platform/canvas_record.h>: a recording canvas for the device tests of the stories. It forwards every call to the canvas it wraps and reports the box of each text call (x, y, measured width, 8 rows for
-   the small font and 15 for the large one) to `note`: the device draws text with the firmware font and the host goldens with ours, so a test compares the pixels outside these boxes (the
+   the small font and 17 for the large one: the box and the rows the firmware draws its glyphs below it, finding 203 section 1) to `note`: the device draws text with the firmware font and the host goldens with ours, so a test compares the pixels outside these boxes (the
    boxes come from the draw itself, never from a layout computed again). Used by the fixtures test/design-stories and test/demo-machine. */
 #ifndef DK_PLATFORM_CANVAS_RECORD_H
 #define DK_PLATFORM_CANVAS_RECORD_H
@@ -53,7 +53,7 @@ static int32_t dk_rec_text_width(const dk_canvas *self, const char *t)
 static void dk_rec_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font, const char *t)
 {
     const dk_recorder *r = (const dk_recorder *)self;
-    r->note(r->arg, x, y, r->box->text_width_in(r->box, font, t), font == DK_FONT_LARGE ? 15 : 8);
+    r->note(r->arg, x, y, r->box->text_width_in(r->box, font, t), font == DK_FONT_LARGE ? 17 : 8);
     r->box->text_in(r->box, x, y, font, t);
 }
 /** The recorder's `text_width_in` call (forwarded). */

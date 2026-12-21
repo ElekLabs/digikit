@@ -1,7 +1,7 @@
 /* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists, as the stock firmware draws it (finding 203 section 5 [V]). It fills the height of the box it is given, `style->width`
    (stock 5) columns wide from its left edge: the strip is cleared, the inner columns are a dithered track (a checkerboard, the first inner column lit on the rows an even number above the
    bottom), and the thumb is a rectangle of the full width, cleared and outlined. `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
-   drawn when `count` is not above `visible` (nothing to scroll; with `style->when_fits` the thumb is then the whole strip, as the preset browser draws it, finding 210), or the box is lower than `style->min_height` (stock 3). The thumb is `visible / count` of the strip and sits at `offset /
+   drawn when `count` is not above `visible` (nothing to scroll; with `style->when_fits` the thumb is then the whole strip and one row more, so its bottom edge is not drawn, as the preset browser draws it, finding 210), or the box is lower than `style->min_height` (stock 3). The thumb is `visible / count` of the strip and sits at `offset /
    count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page clamps to it. The box is the bar strip of
    `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
 #ifndef DK_UI_COMPONENTS_SCROLLBAR_H
@@ -68,7 +68,9 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32
     n = count;
     if (n <= visible) {
         top = 0;
-        size = (uint32_t)h;
+        size =
+            (uint32_t)h +
+            1; /* the stock's whole-strip thumb spans one row past the strip: the box's bottom edge is not drawn (finding 210 section 3) */
     } else {
         if (offset > n - visible)
             offset = n - visible;
@@ -77,7 +79,7 @@ static inline void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32
     }
     if (size == 0)
         size = 2;
-    if (top + size > (uint32_t)h)
+    if (n > visible && top + size > (uint32_t)h)
         size = (uint32_t)h - top;
     c->fill_rect(c, 0, (int32_t)top, right, (int32_t)(top + size - 1), 0);
     c->frame_rect(c, 0, (int32_t)top, right, (int32_t)(top + size - 1), 1);

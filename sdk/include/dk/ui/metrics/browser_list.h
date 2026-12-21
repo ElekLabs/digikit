@@ -17,7 +17,7 @@ enum {
         6,                /* compact rows: one row to the next; also the rows a compact row draws */
     DK_BROWSER_ROW_X = 2, /* their text column */
     DK_BROWSER_ROW_GAP =
-        3, /* between the bank and slot and the name: a space of the small font (2 px and its 1 px spacing) */
+        4, /* between the bank and slot and the name: a space of the small font (2 px and its 1 px spacing) and the 1 px stock keeps after it (stock name column 25 after "A:003" ending at 19; finding 210 section 3) */
     DK_BROWSER_TAG_GAP =
         6, /* digikit's: between a compact row's name and its tag at the right (not stock): one character of the small font and one more, so a cut name does not read as part of the tag */
     DK_BROWSER_ABOVE_Y =

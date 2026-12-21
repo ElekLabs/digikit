@@ -6,6 +6,8 @@ import type { FileSource } from './source.ts';
 export interface FontMetrics {
   /** rows of the glyph box */
   height: number;
+  /** rows the glyphs are drawn below the box top (the firmware draws from the baseline) */
+  bearing: number;
   /** pixels between two characters */
   spacing: number;
   /** pixel width of each character from `first`, in order */
@@ -26,13 +28,13 @@ export async function fontMetricsOf(source: FileSource, dir: string, set?: strin
   const m = (await source.load(file)) as {
     FIRST: number;
     LAST: number;
-    small: { height: number; spacing: number; widths: string };
-    large: { height: number; spacing: number; widths: string };
+    small: { height: number; bearing: number; spacing: number; widths: string };
+    large: { height: number; bearing: number; spacing: number; widths: string };
   };
   const count = m.LAST - m.FIRST + 1;
-  const of = (f: { height: number; spacing: number; widths: string }): FontMetrics => {
+  const of = (f: { height: number; bearing: number; spacing: number; widths: string }): FontMetrics => {
     if (f.widths.length !== count) throw new Error(`fonts/metrics.mjs: ${f.widths.length} widths, expected ${count}`);
-    return { height: f.height, spacing: f.spacing, widths: [...f.widths].map(Number) };
+    return { height: f.height, bearing: f.bearing, spacing: f.spacing, widths: [...f.widths].map(Number) };
   };
   return { first: m.FIRST, last: m.LAST, small: of(m.small), large: of(m.large) };
 }

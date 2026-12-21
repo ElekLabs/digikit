@@ -16,8 +16,9 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  *
  * The comparison, per story, over the page rectangle (the canvas of the machines page: 99 x 53 at (25, 11), where the golden has it):
  * - outside the story's text boxes the device pixels equal the golden exactly: fills, frames, glyphs, blits and the place of every text;
- * - inside a text box the letter shapes differ (the device draws the firmware font, the golden ours), so the pixels are not compared; only "the device has ink where the golden has ink" is asserted. Limit: a string at the wrong place inside its own box can pass, and non-text pixels inside a text box are not compared (docs/design/design-system.md section 8).
- * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, 8 rows for the small font and 15 for the large one).
+ * - inside a text box the letter shapes differ in a few corner pixels (the device draws the firmware font, the golden ours), so the pixels are not compared one by one; the box must have the same ink rows (rows holding a lit pixel, rows holding a dark one) and the same first and last lit column as the golden.
+ *   A text drawn a row too high or low, or a column off, fails; a corner pixel of a letter does not (docs/design/design-system.md section 8).
+ * The text boxes are the ones the fixture recorded from the story's own `text` and `text_in` calls (x, y, measured width, 8 rows for the small font and 17 for the large one: the box and the rows the firmware draws its glyphs below it).
  * The strip above the page (rows 0 to 7) holds the fixture's own label and is not compared. A screen story (`DK_STORY_SCREEN`, sdk/stories/story.h) has no label and is compared over the whole screen.
  */
 const REPORT = 0x0f;
@@ -86,7 +87,8 @@ export function designStoriesTest(section: string): void {
       const golden = readGrayPng(fs.readFileSync(new URL(`${r.name}.png`, goldenDir)));
       const screen = await session.frameBytes();
       let different = 0;
-      const boxLit = r.box.map(() => ({ golden: 0, device: 0 }));
+      const shape = () => ({ lit: new Set<number>(), dark: new Set<number>(), first: Infinity, last: -Infinity });
+      const inBox = r.box.map(() => ({ golden: shape(), device: shape() }));
       // a screen story (side panel, search bar) is compared over the whole screen, any other over the page rectangle
       const area = r.screen ? { x: 0, y: 0, w: golden.width, h: golden.height } : PAGE;
       for (let y = 0; y < area.h; y++)
@@ -95,13 +97,19 @@ export function designStoriesTest(section: string): void {
           const d = oledPixel(screen, area.x + x, area.y + y);
           const i = r.box.findIndex((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
           if (i >= 0) {
-            if (g) boxLit[i]!.golden++;
-            if (d) boxLit[i]!.device++;
+            for (const [on, s] of [[g, inBox[i]!.golden], [d, inBox[i]!.device]] as const) {
+              (on ? s.lit : s.dark).add(y);
+              if (on) {
+                s.first = Math.min(s.first, x);
+                s.last = Math.max(s.last, x);
+              }
+            }
           } else if (g !== d) different++;
         }
       if (different) mismatches.push(`${r.name}: ${different} pixels differ outside the text boxes`);
-      boxLit.forEach((b, i) => {
-        if (b.golden > 0 && b.device === 0) mismatches.push(`${r.name}: text box ${i} is empty on the device`);
+      inBox.forEach((b, i) => {
+        const ink = (s: ReturnType<typeof shape>) => `lit ${[...s.lit].toSorted((a, c) => a - c).join(',')} dark ${[...s.dark].toSorted((a, c) => a - c).join(',')} columns ${s.first}..${s.last}`;
+        if (ink(b.golden) !== ink(b.device)) mismatches.push(`${r.name}: text box ${i} (${JSON.stringify(r.box[i])}) golden ${ink(b.golden)}, device ${ink(b.device)}`);
       });
     }
     expect(mismatches, 'the stories whose screen differs from the host golden').toEqual([]);
