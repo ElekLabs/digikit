@@ -1,0 +1,119 @@
+# How a service is wired to the firmware
+
+Status: **design for Em's review, 2026-12-21. Nothing is built.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
+
+**Goal.** Each hook is written once. A firmware function, hook site or behaviour that a device lacks stops the build, unless the service says that it is meant to be missing.
+
+## 1. Today
+
+1. `ports/fw/lfo.toml` describes the spot in the firmware: registers, context, devices. The port files hold its address for each firmware.
+2. `services/lfo/dks/module.toml` says which function goes there (`[[hook]]`).
+3. `services/lfo/dks/src/lib.rs` says the same again in `service!( hooks = [...] )`.
+4. `patchkit service-check` compares 2 and 3.
+
+What a missing part does:
+
+| Missing | Today |
+| --- | --- |
+| a hook site | the service is not packed; a hook marked `optional` is left out in silence |
+| a firmware function | its address is 0 on the device; `machines` guards 16 functions with `call_if_bound`, which skips the call and returns a neutral value |
+| a behaviour | only a facet fails the build, and only `sequencer` has one |
+
+**The 16 guarded functions, checked against the three port sets:** 13 exist on all three devices, so their guard can never act. Three are real differences: `current_track_type` exists only on the Digitakt II, `native_sound_index` and `native_library_sound` only on the Digitone II. One firmware value that `machines` reads, `NATIVE_FONT_OPERAND`, is missing on the Syntakt. `fx` and `project` call three firmware functions in all, and all of them exist on every device they target.
+
+## 2. One list: `module.toml`
+
+The hook, fill and patch lists of `service!` are generated from `module.toml`, as the exports already are (`gen_exports.rs`).
+
+```toml
+# services/lfo/dks/module.toml: written by hand
+[[hook]]
+name = "cf.lfo.hook.wave_name"
+entry = "lfo_ui_name4"
+```
+
+```rust
+// services/lfo/dks/src/gen_hooks.rs: written by `patchkit gen`, never edited
+use crate::hooks;
+
+pub fn hooks() -> [Hook; 3] {
+    [
+        hook("cf.lfo.hook.wave_name", hooks::lfo_ui_name4),
+        ...
+    ]
+}
+```
+
+```rust
+// services/lfo/dks/src/lib.rs
+service!(Owner, "lfo", &KINDS_LFO, parts = [Records, Query], hooks = gen_hooks::hooks());
+```
+
+- An entry without a function in `hooks.rs` does not compile. A service that builds one file per device gets one list per file, from the `devices` of each entry.
+- **Why TOML and not Rust:** the packer, the port builder and the card tools need the list for each device without compiling or running the service.
+- The code of `service-check` that parses the Rust lists and compares them is deleted.
+
+**`optional` goes for known differences.** `lfo` marks its three-letter name hook `optional` because the Digitakt II has no such spot. Nothing says so, and a site lost by mistake on the Digitone II would look the same. It becomes `devices = ["dn2"]`. `optional` stays only for a difference between firmware versions of one device, with a reason.
+
+## 3. A missing address stops the build
+
+The packer knows every firmware name a service file uses and, from the ports, which devices have it. A name that a target device lacks is an error:
+
+```text
+core/services/machines uses cf.page.fn.native_library_sound, which dt2-1.17 does not have.
+Put the call in the facet of the devices that have it, or name it in [[firmware]] with devices = ["dn2"].
+```
+
+`[[firmware]]` is for a file that serves two devices and has a call that only one may make. It starts with the four names of `machines`, and each goes when its facet is built. The packed file is as before: no change to its format, the loader or the flashed image.
+
+`call_if_bound` is then deleted: the 13 guards that never act go at once, the other three with the facet.
+
+## 4. The behaviour that differs: a facet
+
+The three functions are parts of one question that `machines` asks: which sound does this page show? That is one facet:
+
+```rust
+/// The sound a page of the machine shows.
+pub trait ShownSoundFacet {
+    fn shown_sound(view: PageView) -> ShownSound;
+}
+
+impl ShownSoundFacet for Dt2ShownSound { ... }   // asks for the type of the current track
+impl ShownSoundFacet for Dn2ShownSound { ... }   // the browser's sound, or the track's
+impl ShownSoundFacet for StShownSound  { ... }   // the track's
+```
+
+No default methods. `machines` builds one file for the Digitakt II and Digitone II today; with the facet it builds one per device, as `sequencer` does. Names and types are settled when `machines` is restructured (step 3b), after #1220.
+
+## 5. Adding a hook or a device
+
+**A hook:** find the spot with `firmware-query`; describe it in `ports/fw`; `mise run patch:port` finds its address on each firmware; add one `[[hook]]`; `patchkit gen`; write the function. One step fewer than today.
+
+**A device for a service:** add it to `[targets]`. The build then lists what is missing: hook sites, firmware functions, facets. Nothing is packed until each is there or declared as missing.
+
+## 6. Tests
+
+- Generator: from a small `module.toml` with a hook, a fill, a patch, a device filter and two files. Checks the list each file gets.
+- Packer: a function that one target lacks is refused by name; with `[[firmware]]` it is packed; a stale `[[firmware]]` entry is refused.
+- The host suite of a service sees the hooks through the same generated list.
+- **Device tests:** the generated list should compile to the same code. If `patchkit objdiff --strict` shows that, no device test runs. If a file differs, its own tests run.
+
+## 7. Order
+
+1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
+2. The packer rule, with the four names of `machines` declared.
+3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
+
+It starts after the canonical objects and the three restructured services are merged.
+
+## 8. Not in this step
+
+- `users = [...]` in `ports/fw` is a third, hand-kept list of who uses a spot. It could be worked out from the manifests. It changes nothing in what is built, so it is left for later.
+- The names of return addresses for the assembler (`[object.externs]`).
+
+## 9. For Em
+
+1. One list in `module.toml`, with the Rust list generated.
+2. A missing firmware function stops the build, unless it is declared.
+3. `optional` only between firmware versions; a device difference is written as `devices`.
+4. `machines` builds one file per device once it has a facet.

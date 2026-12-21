@@ -382,7 +382,7 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 | Missing | Today | Goal |
 | --- | --- | --- |
 | the site of a hook | the service is not packed, unless the hook is `optional` | the same |
-| the address of a firmware function | arrives as 0; `machines` skips the call in silence (17 places) | the build fails (PR 3d) |
+| the address of a firmware function | arrives as 0; `machines` guards 16 functions and skips the call in silence; 13 of them exist on every device | the build fails (PR 3d) |
 | the behaviour for the device | the build fails where there is a facet; only `sequencer` has one | the build fails; `machines` gets facets in step 3b, `fx` when a device needs one |
 | the device itself, not in `[targets]` | the service is not built for it | the same, and a module that needs it is refused by name |
 
@@ -599,7 +599,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 3d removes what is left of the repeats in steps 3 and 5. A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. Design, for review: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
 
 ### 6.2 Locality targets
 
