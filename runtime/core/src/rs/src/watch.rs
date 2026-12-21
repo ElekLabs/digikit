@@ -8,6 +8,9 @@ use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_sdk::fault::{Hang, DIAG_HEARTBEAT, DIAG_MAGIC, DIAG_WORDS};
 use dkrt_sdk::*;
 
+#[cfg(test)]
+mod tests;
+
 extern "C" {
     /// `core/dsp-link`'s diagnostics: `int dl_diag(u32 *out, u32 n)` writes up to `n` words and returns how many (negative: none). It resolves to 0
     /// when the image has no such function (`[object] optional`).
@@ -33,9 +36,10 @@ const NEVER_BLOCKS: u32 = 30000;
 /// After the DSP was found stopped the poll runs on every pass for this many passes and logs each distinct reply it sees: the two reply
 /// records (the DSP's two rings) alternate, and the breadcrumb of the step that stopped may be in only one of them.
 const STOPPED_SAMPLES: u32 = 400;
-/// A stopped DSP leaves its two reply records one block apart (finding 47, rung C), so after a stop only a heartbeat this many blocks past the
-/// larger one counts as running again (a running DSP adds 1500 a second, and the poll is a second apart).
+/// A stopped DSP can leave the two reply records one block apart (finding 47, rung C).
+/// Require three distinct advances beyond that pair and more than 16 blocks of total progress.
 const RESUME_MARGIN: u32 = 16;
+const RESUME_ADVANCES: u8 = 3;
 
 struct Watch {
     next_diag: u32,
@@ -58,6 +62,9 @@ struct Watch {
     logged_words: [u32; DIAG_WORDS],
     /// After the stop: passes left to sample, and the distinct replies logged so far (the stop event's own is the first).
     sampling: u32,
+    // Keep the heartbeat at the stop fixed while the two alternating records are sampled.
+    stop_hb: u32,
+    advances: u8,
     seen: [[u32; DIAG_WORDS]; 4],
     nseen: usize,
     /// The breadcrumb (word 14) of the reply that showed the stop.
@@ -69,7 +76,7 @@ struct Watch {
     m_fx: u32,
     m_voice: u32,
 }
-static mut W: Watch = Watch {
+const INITIAL: Watch = Watch {
     next_diag: 0,
     next_log: 0,
     next_health: 0,
@@ -86,6 +93,8 @@ static mut W: Watch = Watch {
     logged: false,
     logged_words: [0; DIAG_WORDS],
     sampling: 0,
+    stop_hb: 0,
+    advances: 0,
     seen: [[0; DIAG_WORDS]; 4],
     nseen: 0,
     stop_crumb: 0,
@@ -94,6 +103,7 @@ static mut W: Watch = Watch {
     m_fx: 0,
     m_voice: 0,
 };
+static mut W: Watch = INITIAL;
 /// Passes after the stop before the hang record is written: the two reply records have both been read by then.
 const HANG_WAIT_PASSES: u32 = 40;
 /// 1 once the watch decided the DSP stopped. Read by `dkrt_diag`, the proofs and ABOUT.
@@ -140,15 +150,11 @@ pub unsafe fn tick() {
         return;
     }
     if w.present && w.sampling > 0 {
-        w.sampling -= 1;
-        sample_stopped(w);
-        if w.hang_wait > 0 {
-            w.hang_wait -= 1;
-            // not while the firmware takes or flashes an OS upgrade: a reset in the flash write would leave the container half written (finding 77, section 5);
-            // the stop stays in the log
-            if w.hang_wait == 0 && hang_may_reset(&crate::platform::PLATFORM) {
-                write_hang(w);
-            }
+        let mut buf = [0u32; DIAG_WORDS];
+        let n = read_diag(&mut buf);
+        // A reset during an OS upgrade could interrupt the flash write (finding 77, section 5).
+        if stopped_pass(w, now, &buf, n) && hang_may_reset(&crate::platform::PLATFORM) {
+            write_hang(w);
         }
     }
     if due(now, w.next_diag) {
@@ -201,33 +207,65 @@ fn differs(a: &[u32; DIAG_WORDS], b: &[u32; DIAG_WORDS], n: usize) -> bool {
     false
 }
 
+/// Test recovery before committing a reset, including on the very last pass.
+unsafe fn stopped_pass(w: &mut Watch, now: u32, buf: &[u32; DIAG_WORDS], n: usize) -> bool {
+    w.sampling -= 1;
+    sample_stopped(w, now, buf, n);
+    if w.hang_wait == 0 {
+        return false;
+    }
+    w.hang_wait -= 1;
+    w.hang_wait == 0
+}
+
 /// A pass after the stop: log each reply not seen yet, as error events.
-unsafe fn sample_stopped(w: &mut Watch) {
-    let mut buf = [0u32; DIAG_WORDS];
-    let n = read_diag(&mut buf);
+unsafe fn sample_stopped(w: &mut Watch, now: u32, buf: &[u32; DIAG_WORDS], n: usize) {
     if n == 0 || buf[0] & 0xffff != DIAG_MAGIC {
         return;
     }
     if w.stop_crumb == 0 {
         w.stop_crumb = buf[14];
     }
-    merge_stop(w, &buf);
-    // the larger heartbeat of the two records is the frozen one: the reference for "it moves again" (see `RESUME_MARGIN`)
-    if n > DIAG_HEARTBEAT && (buf[DIAG_HEARTBEAT].wrapping_sub(w.hb) as i32) > 0 {
-        w.hb = buf[DIAG_HEARTBEAT];
+    merge_stop(w, buf);
+    // A tick can reach the reset deadline before the next one-second poll. Check the
+    // actual replies here. Neither one jump nor two alternating records prove recovery.
+    if n > DIAG_HEARTBEAT && observe_return(w, now, buf) {
+        return;
     }
     let mut i = 0;
     while i < w.nseen {
-        if w.seen[i] == buf {
+        if w.seen[i] == *buf {
             return;
         }
         i += 1;
     }
     if w.nseen < w.seen.len() {
-        w.seen[w.nseen] = buf;
+        w.seen[w.nseen] = *buf;
         w.nseen += 1;
-        log_words(&buf, n, logk::F_ERROR);
+        log_words(buf, n, logk::F_ERROR);
     }
+}
+
+unsafe fn observe_return(w: &mut Watch, now: u32, buf: &[u32; DIAG_WORDS]) -> bool {
+    let hb = buf[DIAG_HEARTBEAT];
+    if hb.wrapping_sub(w.hb) as i32 <= 0 {
+        return false;
+    }
+    w.hb = hb;
+    let distance = hb.wrapping_sub(w.stop_hb) as i32;
+    if distance > 1 {
+        w.advances = w.advances.saturating_add(1);
+    }
+    if w.advances < RESUME_ADVANCES || distance <= RESUME_MARGIN as i32 {
+        return false;
+    }
+    w.changed_at = now;
+    w.seen_alive = true;
+    w.sampling = 0;
+    w.hang_wait = 0;
+    write_volatile(addr_of_mut!(DKRT_DSP_STOPPED), 0);
+    ev(logk::DSP_STOPPED, INFO, [hb, buf[2], buf[14], buf[15], 1]);
+    true
 }
 
 unsafe fn poll_diag(w: &mut Watch, now: u32) {
@@ -258,25 +296,16 @@ unsafe fn poll_diag(w: &mut Watch, now: u32) {
     if n > DIAG_HEARTBEAT && buf[0] & 0xffff == DIAG_MAGIC {
         let hb = buf[DIAG_HEARTBEAT];
         let ahead = hb.wrapping_sub(w.hb) as i32;
-        let margin = if dsp_stopped() { RESUME_MARGIN as i32 } else { 0 };
-        if !w.hb_valid || ahead > margin {
+        if dsp_stopped() {
+            observe_return(w, now, &buf);
+        } else if !w.hb_valid || ahead > 0 {
             if w.hb_valid {
                 w.seen_alive = true;
             }
             w.hb = hb;
             w.hb_valid = true;
             w.changed_at = now;
-            if dsp_stopped() {
-                // it moves again
-                write_volatile(addr_of_mut!(DKRT_DSP_STOPPED), 0);
-                w.sampling = 0;
-                w.hang_wait = 0;
-                ev(logk::DSP_STOPPED, INFO, [hb, buf[2], buf[14], buf[15], 1]);
-            }
         } else {
-            if ahead > 0 {
-                w.hb = hb; // the other record of a stopped DSP: the larger value is the reference
-            }
             stall_check(w, now, &buf);
         }
     }
@@ -298,6 +327,8 @@ unsafe fn stall_check(w: &mut Watch, now: u32, buf: &[u32; DIAG_WORDS]) {
         w.seen[0] = *buf;
         w.nseen = 1;
         w.sampling = STOPPED_SAMPLES;
+        w.stop_hb = w.hb;
+        w.advances = 0;
         list_modules();
         w.m_step = 0;
         w.m_fx = 0;
