@@ -67,7 +67,7 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
 
     const before = await stack();
     const staleBefore = await stale();
-    const func = code('FUNC')!;
+    const func = code('FUNC');
     await rt.ui.hold('FUNC', true, { state: () => capture(func), done: (entry: number) => entry !== 0, what: 'the press of FUNC reached the walker', ...WITHIN });
     expect(await swallowed(), 'FUNC alone swallows nothing').toBe(false);
     await rt.ui.hold(key, true, { state: swallowed, done: (on: boolean) => on, what: `the stock view swallowed ${key}: its bit is set in the swallow map`, ...WITHIN });
@@ -84,7 +84,7 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
 
     // PLAY: no view swallows it, so its release reaches the walker and nothing is queued for it
     const deliveredBefore = await delivered();
-    const play = code('PLAY')!;
+    const play = code('PLAY');
     await rt.ui.hold('PLAY', true, { state: () => capture(play), done: (entry: number) => entry !== 0, what: 'the press of PLAY reached the walker and recorded its entry', ...WITHIN });
     await rt.ui.hold('PLAY', false, { state: () => capture(play), done: (entry: number) => entry === 0, what: 'the release of PLAY reached the walker and cleared its entry', ...WITHIN });
     expect(await delivered(), 'PLAY queued no dropped release').toBe(deliveredBefore);
