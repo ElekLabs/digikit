@@ -118,11 +118,11 @@ pub unsafe fn name_hash(name: *const u8) -> u32 {
     h
 }
 
-/// The routes an effect's record allows (`ROUTE_*` bits) and its default route (`ROUTE_*`).
+/// The routes an effect's record allows (`Route::bit`s) and its default route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Routes {
     pub allow: u8,
-    pub dflt: u8,
+    pub dflt: Route,
 }
 
 /// An effect that is loaded: its module, the module id, the routes its record allows and the route it runs on (a send bus when it holds a send cell).

@@ -1,7 +1,6 @@
 //! What another task may read of the routes: the describe words of the effect rows, published as one table.
 use crate::effects::Effects;
-use crate::image::send_layout::*;
-use crate::route::{saved_route, Route};
+use crate::placement::saved_route;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::provider::WordSink;
@@ -38,17 +37,13 @@ impl RouteView {
         };
         for (k, row) in effects.iter() {
             if let Some(e) = row.effect() {
-                let running = if e.route() == Route::Send {
-                    ROUTE_SEND
-                } else {
-                    ROUTE_MASTER
-                };
+                let running = e.route().bit();
                 now.owner[k] = e.module().byte();
                 now.word[k] = k as u32
                     | (running as u32) << 8
-                    | (saved_route(core, e) as u32) << 12
+                    | (saved_route(core, e).bit() as u32) << 12
                     | (e.routes().allow as u32) << 16
-                    | (e.routes().dflt as u32) << 20;
+                    | (e.routes().dflt.bit() as u32) << 20;
             }
         }
         VIEW.with(core, |v| {

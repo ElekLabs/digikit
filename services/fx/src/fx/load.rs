@@ -8,9 +8,9 @@
 //! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state and rows, the send cell and
 //! amounts, then the link's live values of the row. Everything the DSP, the stock memory or a hook reads goes before the state that only this service reads.
 use super::Fx;
-use crate::effects::{Effect, ModuleId, ModuleOwner, Routes, RowSet};
+use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
 use crate::image;
-use crate::route::{routes_of, Route};
+use crate::route::routes_of;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::{iw, rd32};
@@ -49,11 +49,10 @@ impl Fx {
             Ok(codes) => codes,
             Err(refused) => return refused,
         };
-        let (allow, dflt) = routes_of(self.dsp.flags(k));
         let mut effect = Effect::new(
             module,
             ModuleId::of_name(core.module_name(owner)),
-            Routes { allow, dflt },
+            routes_of(self.dsp.flags(k)),
         );
         let sent = self.sends.lease(core, k, &mut effect, b.add(16));
         if sent != OK {
@@ -61,11 +60,8 @@ impl Fx {
             return sent;
         }
         // from here nothing can fail
-        self.dsp.set_route(
-            k,
-            u32::from(effect.route() == Route::Send),
-            self.sends.amounts(k),
-        );
+        self.dsp
+            .set_route(k, effect.route().wire().into(), self.sends.amounts(k));
         let placed = self.effects.place(k, effect);
         debug_assert!(placed, "the row is claimed by the module and not loaded");
         self.knobs.seed(core, owner, k, b);

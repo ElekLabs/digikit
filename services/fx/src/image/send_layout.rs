@@ -1,8 +1,6 @@
 //! Routes, limits and the word names of the info table of the send cells.
 
 /// The routes of an effect (`dkrt_sdk::DkrtFx`), and the bits of the flags word of its record (docs/design/digikit-dkm.md).
-pub(crate) const ROUTE_MASTER: u8 = dkheader::page::DK_ROUTE_MASTER as u8;
-pub(crate) const ROUTE_SEND: u8 = dkheader::page::DK_ROUTE_SEND as u8;
 pub(crate) use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
 
 /// Cells of the send page the image can have at most (`[limits.max] send_slots`).

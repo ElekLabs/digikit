@@ -1,5 +1,10 @@
 //! Host tests: effects set up without a loader. A row is put where a test needs it (the tests of the send cells and the route menu do not run a load).
 use super::*;
+use crate::route::Route;
+
+/// The route bits, as a record's allowed set holds them.
+pub(crate) const ROUTE_MASTER: u8 = Route::Master.bit();
+pub(crate) const ROUTE_SEND: u8 = Route::Send.bit();
 
 /// Effects with every row free: the start of the owner.
 pub(crate) fn empty() -> Effects {
@@ -12,7 +17,10 @@ pub(crate) fn effect(rec: usize, id: &[u8], allow: u8, dflt: u8, send: bool) -> 
     let mut e = Effect::new(
         ModuleOwner::of_record(rec).unwrap(),
         ModuleId::of_bytes(id),
-        Routes { allow, dflt },
+        Routes {
+            allow,
+            dflt: Route::from_bit(dflt).unwrap(),
+        },
     );
     if send {
         e.on_send();

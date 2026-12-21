@@ -1262,7 +1262,7 @@ fn one_send(sel: u32, keys: fn() -> KeysCopy) -> Module {
 
 /// The order of the writes of a load, an unload and a refused load (`Fx::load_effect`, `Fx::unload_module`, `forget_row`). What a hook, the DSP or the firmware's lists read goes in the
 /// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the list. An unload takes the pages out of the list first, then
-/// for each row: the page row, the kit hooks' ID and defaults, the parameter rows, the send cell (its row, then the count of the send page), the link's live values of the row (the first `forget` is the loader's clear of the
+/// for each row: the page row, the kit hooks' ID and defaults the parameter rows, the send cell (its row, then the count of the send page), the link's live values of the row (the first `forget` is the loader's clear of the
 /// DSP row, which runs before `detach`). A refusal gives back what it took through the same calls, and the refusal of the knob rows, which took nothing else, only gives the rows back.
 #[test]
 fn a_load_an_unload_and_a_refusal_write_in_one_order() {
@@ -1386,7 +1386,7 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
         [(OK, M), (OK, M), (OK, M), (OK, M)],
         [(OK, M), (OK, M), (OK, M), (OK, M)],
         [(OK, M), (OK, M), (OK, M), (OK, M)],
-        [(OK, M); 4],
+        [(E_PLAN_FIT, 0); 4],
     ];
     for p in ALL.iter().filter(|p| p.dyn_types > 0) {
         for (kind, table) in [("free", &free), ("taken", &taken), ("none", &none)] {

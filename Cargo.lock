@@ -1396,6 +1396,7 @@ version = "0.1.0"
 name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",

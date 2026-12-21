@@ -18,6 +18,7 @@ pub mod fx;
 pub mod image;
 pub mod knobs;
 pub mod pages;
+pub(crate) mod placement;
 pub mod records;
 pub mod route;
 pub mod route_change;

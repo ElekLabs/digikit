@@ -139,7 +139,7 @@ impl RouteChange {
         };
         let mut key = [0u8; KEY_MAX];
         let kn = e.id().key(b"fx/route/", &mut key);
-        let status = core.settings_put(&key[..kn], &[route.byte()]);
+        let status = core.settings_put(&key[..kn], &[route.wire()]);
         view.publish(core, effects);
         status
     }

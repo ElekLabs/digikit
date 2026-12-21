@@ -28,7 +28,7 @@ pub(crate) const BUSY: &str = "BUSY: TRY AGAIN";
 pub(crate) const ON_STOP: &[u8] = b" ON STOP";
 pub(crate) const PENDING: &[u8] = b" PENDING";
 
-/// The route texts, indexed by `Route::byte` (0 master, 1 send): the one copy of each.
+/// The route texts, indexed by `Route::wire` (0 master, 1 send): the one copy of each.
 pub(crate) const ROUTE_TEXT: [&[u8]; 2] = [b"MASTER", b"SEND"];
 
 /// A line of text on the stack: upper case ASCII, NUL terminated, cut to its size.
@@ -111,5 +111,5 @@ pub(crate) fn toast_start(id: &[u8]) -> Line {
 }
 
 pub(crate) fn route_text(route: Route) -> &'static [u8] {
-    ROUTE_TEXT[route.byte() as usize]
+    ROUTE_TEXT[route.wire() as usize]
 }

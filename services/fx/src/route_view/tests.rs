@@ -1,5 +1,5 @@
 use super::*;
-use crate::effects::fixture::{effect, loaded};
+use crate::effects::fixture::{effect, loaded, ROUTE_MASTER, ROUTE_SEND};
 
 /// The describe words of an effect module: one word for each of its rows that has a page, in row order: the row (bits 0 to 7), then the route it runs on, the route the settings
 /// give it, the routes it allows and its default, four bits each. A module with no such row gets no word.

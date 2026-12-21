@@ -4,7 +4,8 @@ use super::Sends;
 use crate::effects::Effect;
 use crate::image::send_info;
 use crate::image::send_layout::*;
-use crate::route::saved_route;
+use crate::placement;
+use crate::route::Route;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -71,11 +72,22 @@ impl Sends {
         if !inf.is_null() {
             self.give_back_cell(core, inf, k);
         }
-        // an image with no send page (no cells) has every effect on the master, whatever the settings say
-        if inf.is_null() {
+        // the planner decides the route; an effect whose route cannot be given does not load (an image with no send page serves the master only)
+        let cells = if inf.is_null() {
+            0
+        } else {
+            iw(inf, w::CELLS).min(SEND_MAX as u32)
+        };
+        let picked = placement::pick(
+            effect.routes(),
+            placement::setting(core, effect.id()),
+            cells,
+            self.used,
+        );
+        if inf.is_null() && picked.is_ok() {
             return OK;
         }
-        let want = saved_route(core, effect) == ROUTE_SEND;
+        let want = picked == Ok(Route::Send);
         let mut key = [0u8; KEY_MAX];
         let mut a = [0u8; TRACKS];
         let kn = effect.id().key(b"fx/send/", &mut key);
@@ -92,12 +104,12 @@ impl Sends {
         self.amt[k] = a;
         self.dsp[k] = words_of(&a);
         self.want[k] = self.dsp[k];
-        let cells = iw(inf, w::CELLS).min(SEND_MAX as u32) as usize;
+        let cells = cells as usize;
         let mut c = 0;
         while c < cells && self.row[c] != 0 {
             c += 1;
         }
-        if want && !(c < cells && claim_cell(core)) {
+        if picked.is_err() || want && !(c < cells && claim_cell(core)) {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
             // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) names the pool, since the load's `MOD_LOAD` carries only the status.
             core.log(
