@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 
 /// The store, the firmware list and the log of the fake.
 pub(crate) struct Fake {
+    /// The hooks' record and the write job's cell of the service over this fake (the host hands them out as statics: they live as long as the fake does).
+    pub(crate) hooks: Box<HookRecord>,
+    pub(crate) store_job: Box<StoreJob>,
     pub(crate) store: BTreeMap<Vec<u8>, Vec<u8>>,
     pub(crate) recs: BTreeMap<u32, SlotRecord>,
     pub(crate) live_op: u32,
@@ -77,6 +80,8 @@ pub(crate) struct Fake {
 impl Fake {
     pub(crate) fn new() -> Fake {
         Fake {
+            hooks: Box::new(HookRecord::default()),
+            store_job: Box::new(StoreJob::new()),
             store: BTreeMap::new(),
             recs: BTreeMap::new(),
             live_op: 0,
@@ -385,5 +390,24 @@ impl Files for Fake {
         } else {
             dkrt_sdk::proto::E_NOFILE
         }
+    }
+}
+
+// SAFETY: the zero state is the state of a service in a `.bss` cell; a test makes the service with `new`, never from zero bytes.
+unsafe impl Host for Fake {
+    fn open(&mut self) -> Result<(), dkrt_abi::provider::Status> {
+        Ok(())
+    }
+    fn begin_pass(&mut self) {}
+    fn hook_record(&self) -> &'static HookRecord {
+        // SAFETY: the box lives as long as the fake, which outlives every use of the reference in a test (the service is dropped with it).
+        unsafe { &*(&*self.hooks as *const HookRecord) }
+    }
+    fn job(&self) -> &'static StoreJob {
+        // SAFETY: as above.
+        unsafe { &*(&*self.store_job as *const StoreJob) }
+    }
+    fn overlay() -> *const dkrt_abi::service::SettingsOverlay {
+        core::ptr::null()
     }
 }

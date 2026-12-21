@@ -56,7 +56,7 @@ pub(super) fn differed_before<E: Env + ?Sized>(
     false
 }
 
-impl BoundProject {
+impl CurrentProject {
     // ---- bind and unbind (the tick) --------------------------------------------------------------------------------------------------
 
     /// Is the live project still the one the image belongs to? True also when the firmware's live stamp cannot be read.
@@ -80,7 +80,7 @@ impl BoundProject {
         let mut seen_len = [0usize; 16];
         let mut seen_count = 0;
         let had_project = self.is_bound();
-        let BoundProject { live, scratch, .. } = self;
+        let CurrentProject { live, scratch, .. } = self;
         // an image that holds nothing: a header (no 16 KiB on the stack)
         let mut empty = [0u8; dkp::HEADER];
         dkp::reset(&mut empty, 0, 0, &[0; 16], 0);

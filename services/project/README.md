@@ -7,7 +7,7 @@ It owns no record kind and takes five hooks on the stock project paths. The layo
 ```text
 src/project.rs          the owner `Project<H>`: the engine and the host state, `Provider` (start_in sets the overlay, stop takes it away), and the calls the file's entries make
 src/project_service.rs  `ProjectService`: the state of the tick and the tick itself (stage, status bits); `project_service/carry.rs` is its state over a reload
-src/current_project/    the open project (`BoundProject`): its live image, its file, what is unsaved; `module_set.rs` is the module list of an image
+src/current_project/    the open project (`CurrentProject`): its live image, its file, what is unsaved; `module_set.rs` is the module list of an image
 src/project_work/       what is to be done on the card: the hooks' record, the queue, the listing, the plan, the tasks, the busy clock and the write job
 src/module_restore/     loading a project's modules live after a switch (`ModuleRestore`)
 src/project_browser/    what the Project Manager shows: the list, the summary, the modules, the settings and the raw bytes of a project

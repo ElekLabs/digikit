@@ -4,9 +4,9 @@
 //! the whole flow over fakes. Layout: [`dkp`] (the file format over the record codec `dkrt_sdk::settings`, the RAM image and the project scope's `get`, `put` and `remove`),
 //! [`store_name`] (the file names of the store from the stock project names), `current_project` (the open project: its data, its file, what is unsaved), `project_work` (what is to be
 //! done on the card: the queue, the listing, the plan, the tasks, the write job), `module_restore` (loading a project's modules after a switch), `project_browser` (what the Project
-//! Manager shows), `carry` (the bytes a reload carries), `env` (what the service reaches outside itself), [`project_service`] (the root of the state and the tick), `tests/` (host tests).
+//! Manager shows), `carry` (the bytes a reload carries), `env` (what the service reaches outside itself), [`project_service`] (the owner: the pass, start, stop and the carry), `tests/` (host tests).
 //!
-//! [`Project`] is the owner object of the service (the engine and the host state of the service file, `Provider`); the file's cell holds the one instance.
+//! [`ProjectService`] is the owner of the service (its parts and the host state of the service file, `Provider`); the file's cell holds the one instance.
 //!
 //! The five stock hooks only record into [`HookRecord`]; everything else happens in the file's tick, in the UI task.
 #![no_std]
@@ -19,7 +19,6 @@ pub mod dkp;
 mod env;
 mod listing_layout;
 mod module_restore;
-mod project;
 mod project_browser;
 mod project_service;
 mod project_work;
@@ -31,13 +30,12 @@ pub use env::{
 };
 pub use listing_layout::ListingLayout;
 pub use module_restore::{Event, CARD_TRIES_MAX, CARD_WAIT_MS, PLAY_WAIT_MS};
-pub use project::{Host, Project};
 pub use project_browser::{
     ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, ENTRY_CURRENT, ENTRY_DATA,
     ENTRY_UNKNOWN, MODULE_LOADED, MODULE_UNKNOWN, PAGE_MAX, PEEK_RETRY_MS, RAW_MAX,
 };
 pub use project_service::{
-    ProjectService, CARRY_MAX, CARRY_VERSION, ST_DEFERRED, ST_DIRTY, ST_FILE, ST_IGNORED,
+    Host, ProjectService, CARRY_MAX, CARRY_VERSION, ST_DEFERRED, ST_DIRTY, ST_FILE, ST_IGNORED,
 };
 pub use project_work::{
     HookRecord, JobPoll, JobSpec, Pending, StoreJob, BUSY_RERUNS, INDEX_RETRY_MS, IO_MORE,

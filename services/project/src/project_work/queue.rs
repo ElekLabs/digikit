@@ -1,7 +1,7 @@
 //! The work the hooks asked for and the tick has not started yet. UI task only.
 use super::pending::HookRecords;
-use super::{ScanFor, SlotScan};
-use crate::current_project::BoundProject;
+use super::scan::{ScanFor, SlotScan};
+use crate::current_project::CurrentProject;
 use crate::dkp::Ignore;
 use crate::env::Env;
 use dkrt_sdk::logk;
@@ -192,7 +192,7 @@ impl WorkQueue {
     }
 
     /// The next piece of work, or `None` when there is none yet: first the files of cleared and pasted slots, then a save, then a load.
-    pub fn next<E: Env + ?Sized>(&mut self, bound: &BoundProject, env: &mut E) -> Option<Work> {
+    pub fn next<E: Env + ?Sized>(&mut self, bound: &CurrentProject, env: &mut E) -> Option<Work> {
         if let Some(slot) = self.cleared.take_first() {
             return Some(Work::Clear(slot));
         }

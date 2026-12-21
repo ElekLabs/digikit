@@ -1,5 +1,6 @@
 //! The work on the card: what the hooks asked for, how it is listed, planned and done (docs/design/digikit-project.md sections 2 to 6, docs/design/project-structure.md).
 //!
+//! - [`ProjectWork`] (`work.rs`, `work/`): the owner of the rest; one step of the work in a pass, which says what happened ([`Outcome`]).
 //! - [`HookRecord`] (`pending.rs`): what the five hooks of the stock project paths recorded since the last tick.
 //! - [`WorkQueue`] (`queue.rs`): the work the hooks asked for, in the order the tick starts it.
 //! - [`SlotScan`] (`scan.rs`): the listing of the store for the files of one slot; it ends in a [`ScanResult`].
@@ -11,18 +12,21 @@
 mod buffer;
 mod clock;
 mod job;
+mod outcome;
 mod pending;
 pub(crate) mod plan;
 mod queue;
 mod scan;
 mod task;
+mod work;
 mod writer;
 
 pub use buffer::FileBuffer;
-pub use clock::{is_busy, BusyClock, BusyVerdict, RETRY_MS};
+pub use clock::{is_busy, RETRY_MS};
 pub use job::StoreJob;
+pub use outcome::Outcome;
 pub use pending::{HookRecord, Pending};
-pub use queue::{Work, WorkQueue, INDEX_RETRY_MS, REC_WAIT_MS};
-pub use scan::{ScanFor, ScanResult, ScanStep, SlotScan};
-pub use task::{Prepared, TaskRun};
+pub use queue::{INDEX_RETRY_MS, REC_WAIT_MS};
+pub use scan::ScanResult;
+pub use work::ProjectWork;
 pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};

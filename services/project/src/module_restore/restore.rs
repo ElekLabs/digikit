@@ -1,5 +1,5 @@
 //! The restore of one project's module list.
-use crate::current_project::{BoundProject, MODULES_MAX};
+use crate::current_project::{CurrentProject, MODULES_MAX};
 use crate::env::{Env, ModuleId, ModulePath, ModuleWarning, ID_MAX, MODULE_PATH_MAX};
 use crate::module_restore::*;
 use dkrt_sdk::logk;
@@ -43,7 +43,7 @@ pub struct ModuleRestore {
     file: ModulePath,
     /// The busy-card refusals of the entry.
     card_tries: u8,
-    /// The project change the list came from (`BoundProject::epoch`), and the slot of the project, for the log.
+    /// The project change the list came from (`CurrentProject::epoch`), and the slot of the project, for the log.
     epoch: u32,
     slot: u32,
 }
@@ -68,7 +68,7 @@ impl ModuleRestore {
     }
 
     /// One UI pass. A new project (the bound project's data was installed since the last pass) replaces the pending list with its own and starts nothing in this pass.
-    pub fn tick<E: Env + ?Sized>(&mut self, env: &mut E, bound: &BoundProject) {
+    pub fn step<E: Env + ?Sized>(&mut self, env: &mut E, bound: &CurrentProject) {
         if bound.epoch() != self.epoch {
             self.replace(bound);
             return;
@@ -95,7 +95,7 @@ impl ModuleRestore {
 
     /// The pending list becomes the module list of the project that is bound now: none for no project or a stock project. A job of the old list that runs goes on in the runtime;
     /// the next load waits for it (`E_BUSY`).
-    fn replace(&mut self, bound: &BoundProject) {
+    fn replace(&mut self, bound: &CurrentProject) {
         self.epoch = bound.epoch();
         self.slot = bound.slot().as_i32() as u32;
         self.total = crate::dkp::modules(bound.image_bytes())
@@ -110,7 +110,7 @@ impl ModuleRestore {
     }
 
     /// Take the id of entry `at` from the bound image. An id no module can have is skipped (one that is too long is not a module): `false`, and the next pass looks at the next entry.
-    fn read_entry(&mut self, bound: &BoundProject) -> bool {
+    fn read_entry(&mut self, bound: &CurrentProject) -> bool {
         let id = crate::dkp::modules(bound.image_bytes())
             .nth(self.at as usize)
             .and_then(|(id, _)| ModuleId::new(id));

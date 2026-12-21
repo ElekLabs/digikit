@@ -2,7 +2,6 @@
 //! steps and a new service starts over the same card. A save writes a new counter, so the files before and after a save differ by that; what must stay is the data of every
 //! project, the files being whole, and the winner of a slot.
 use crate::*;
-use dkrt_svc_project::*;
 use std::collections::BTreeMap;
 
 pub(crate) struct Case {
@@ -17,7 +16,7 @@ pub(crate) struct Case {
 }
 
 fn put_file(r: &mut Rig, slot: u32, name: &[u8], stamp: u32, counter: u32, v: &[u8]) {
-    r.f.store.insert(
+    r.f().store.insert(
         path(slot, name),
         file_bytes(slot as u8, name, stamp, counter, &[(b"test/owner/k", v)]),
     );
@@ -210,7 +209,7 @@ pub(crate) fn snap(r: &Rig) -> Snap {
     let mut out = [0u8; 64];
     let n = r.p.scope_get(OWNER, b"k", &mut out);
     Snap {
-        store: r.f.store.clone(),
+        store: r.fr().store.clone(),
         slot: r.p.slot(),
         status: r.p.status(),
         data: (n >= 0).then(|| out[..n as usize].to_vec()),
@@ -220,14 +219,11 @@ pub(crate) fn snap(r: &Rig) -> Snap {
 /// The power goes and comes back: the service and its job are dropped and the hooks' record is gone, the card (store and the firmware's records) stays; a new service starts as at
 /// the boot, the setter is called with the current slot, and it settles.
 pub(crate) fn power_cut(r: &mut Rig, current: Option<u32>) {
-    r.f.posted = false;
-    r.f.session = None;
-    r.f.listing = false;
-    r.f.cut_before_close = false;
-    *r.p = ProjectService::new();
-    *r.job = StoreJob::new();
-    r.pend = HookRecord::default();
-    r.p.import_state(&mut r.f, &r.pend, None);
+    r.f().posted = false;
+    r.f().session = None;
+    r.f().listing = false;
+    r.f().cut_before_close = false;
+    r.restart();
     if let Some(slot) = current {
         r.hook_slot(slot);
     }
@@ -259,7 +255,7 @@ fn steps(case: &Case) -> usize {
     let mut idle = 0;
     for step in 1..200 {
         r.pass();
-        idle = if !r.p.busy(&r.job) && !r.f.posted {
+        idle = if !r.p.busy() && !r.f().posted {
             idle + 1
         } else {
             0
@@ -282,16 +278,17 @@ fn the_same_work_twice_leaves_the_same_files_and_state() {
         (case.act)(&mut r);
         r.settle();
         let once = snap(&r);
-        let (writes, commits) = (r.f.ops.len(), r.f.commits);
+        let (writes, commits) = (r.f().ops.len(), r.f().commits);
         (case.act)(&mut r);
         r.settle();
         assert_eq!(snap(&r), once, "{}", case.name);
         assert_eq!(
-            r.f.commits, commits,
+            r.f().commits,
+            commits,
             "{}: the second run writes nothing",
             case.name
         );
-        assert_eq!(r.f.ops.len(), writes, "{}", case.name);
+        assert_eq!(r.f().ops.len(), writes, "{}", case.name);
     }
 }
 
@@ -299,11 +296,11 @@ fn the_same_work_twice_leaves_the_same_files_and_state() {
 fn after_a_power_cut_at_any_step_the_files_are_whole_and_no_project_data_is_lost() {
     for case in cases() {
         let start = (case.setup)();
-        let start_values = stored_values(&start.f.store);
+        let start_values = stored_values(&start.fr().store);
         let mut end = (case.setup)();
         (case.act)(&mut end);
         end.settle();
-        let end_values = stored_values(&end.f.store);
+        let end_values = stored_values(&end.fr().store);
         let last = steps(&case);
         for k in 1..=last {
             for in_write in [false, true] {
@@ -312,9 +309,9 @@ fn after_a_power_cut_at_any_step_the_files_are_whole_and_no_project_data_is_lost
                 for _ in 0..k - 1 {
                     r.pass();
                 }
-                r.f.cut_before_close = in_write;
+                r.f().cut_before_close = in_write;
                 r.pass();
-                if in_write && r.f.session.is_none() {
+                if in_write && r.f().session.is_none() {
                     continue; // this step writes no file
                 }
                 power_cut(&mut r, case.current);
@@ -323,14 +320,14 @@ fn after_a_power_cut_at_any_step_the_files_are_whole_and_no_project_data_is_lost
                     case.name,
                     if in_write { " in a write" } else { "" }
                 );
-                for (file, bytes) in &r.f.store {
+                for (file, bytes) in &r.f().store {
                     assert!(
                         dkrt_svc_project::dkp::check(bytes, DEV).is_ok(),
                         "{what}: {} is not a whole file",
                         String::from_utf8_lossy(file)
                     );
                 }
-                let kept = stored_values(&r.f.store);
+                let kept = stored_values(&r.f().store);
                 // a value that the run that was not cut keeps is never lost by a cut (a superseded one, the older save or the loser of a slot, is gone in both)
                 for value in start_values
                     .iter()
@@ -359,7 +356,7 @@ fn after_a_power_cut_at_any_step_a_load_or_a_rename_ends_as_the_run_that_was_not
                 for _ in 0..k - 1 {
                     r.pass();
                 }
-                r.f.cut_before_close = in_write;
+                r.f().cut_before_close = in_write;
                 r.pass();
                 power_cut(&mut r, case.current);
                 assert_eq!(snap(&r), snap(&end), "{}: cut at step {k}", case.name);

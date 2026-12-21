@@ -4,7 +4,7 @@ use crate::dkp::{self};
 use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_OFF};
 use dkrt_sdk::OK;
 
-impl BoundProject {
+impl CurrentProject {
     // ---- the project scope (UI task) -------------------------------------------------------------------------------------------------
 
     /// `dk_settings_get` on the project scope: no current project is `E_SET_NOKEY`.

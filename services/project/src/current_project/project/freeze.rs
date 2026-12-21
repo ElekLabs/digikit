@@ -4,7 +4,7 @@ use crate::dkp::{self, Image};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 
-impl BoundProject {
+impl CurrentProject {
     /// Freeze the image for a write: its header gets the slot, name and stamp as the firmware lists them now and the write counter `counter`, then its bytes are copied to
     /// `buffer`. Returns their number. A put after this leaves the image dirty (`mark_written`).
     pub fn freeze_into<E: Env + ?Sized>(

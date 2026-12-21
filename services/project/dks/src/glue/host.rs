@@ -7,10 +7,10 @@ use crate::hooks::DKRT_PROJECT_PENDING;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::SettingsOverlay;
 use dkrt_svc_project::{HookRecord, StoreJob};
-use dkrt_svc_project::{Host, Project};
+use dkrt_svc_project::{Host, ProjectService};
 
-/// The owner object of the service file: the engine over this file's host state. The file's cell holds the one instance (`DK_SVC_OWNER`).
-pub type Owner = Project<DkHost>;
+/// The owner object of the service file: the parts of the service over this file's host state. The file's cell holds the one instance (`DK_SVC_OWNER`).
+pub type Owner = ProjectService<DkHost>;
 
 #[repr(C, align(4))]
 pub(super) struct Entry(pub(super) [u8; 304]);

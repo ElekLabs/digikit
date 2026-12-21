@@ -8,7 +8,7 @@ use dkrt_svc_project::*;
 fn read(r: &mut Rig, slot: u32, version: u32, offset: u32, max: usize) -> (i32, u32, Vec<u8>) {
     let mut out = vec![0xEE; max];
     let mut total = 99;
-    let status = r.p.read(&r.f, slot, version, offset, &mut out, &mut total);
+    let status = r.p.read(slot, version, offset, &mut out, &mut total);
     out.truncate(status.max(0) as usize);
     (status, total, out)
 }
@@ -24,8 +24,8 @@ fn rig_with(n: usize) -> (Rig, Vec<u8>, Vec<u8>) {
     let open = file_full(7, b"SONG", 0x77, 3, modules, &data);
     let other = file_full(20, b"TWENTY", 0x2020, 4, modules, &data);
     let mut r = rig_with_files();
-    r.f.store.insert(path(7, b"SONG"), open.clone());
-    r.f.store.insert(path(20, b"TWENTY"), other.clone());
+    r.f().store.insert(path(7, b"SONG"), open.clone());
+    r.f().store.insert(path(20, b"TWENTY"), other.clone());
     r.load(7);
     r.settle();
     (r, open, other)
@@ -45,7 +45,7 @@ fn the_open_project_is_read_from_its_file_and_pages_inside_the_window_read_nothi
         "read from the card, not answered live"
     );
     r.settle();
-    let reads = r.f.reads;
+    let reads = r.f().reads;
     let (status, total, bytes) = read(&mut r, 7, 3, 0, 100);
     assert_eq!((status, total), (100, open.len() as u32));
     assert_eq!(bytes, open[..100]);
@@ -62,7 +62,7 @@ fn the_open_project_is_read_from_its_file_and_pages_inside_the_window_read_nothi
         "at the end: nothing"
     );
     assert_eq!(read(&mut r, 7, 3, 99999, 10).0, 0);
-    assert_eq!(r.f.reads, reads, "paging did not read the card again");
+    assert_eq!(r.f().reads, reads, "paging did not read the card again");
     assert_eq!(r.p.slot(), 7, "reading it binds nothing");
 }
 
@@ -71,19 +71,20 @@ fn the_settings_and_the_raw_bytes_of_one_project_share_a_read() {
     let (mut r, _, other) = rig_with(8);
     let mut page = [ProjectSetting::EMPTY; 4];
     let mut next = 0;
-    let mut ask_settings = |r: &mut Rig| r.p.settings(&r.f, 20, b"a/x", 4, 0, &mut page, &mut next);
+    let mut ask_settings = |r: &mut Rig| r.p.settings(20, b"a/x", 4, 0, &mut page, &mut next);
     assert_eq!(ask_settings(&mut r), E_AGAIN);
     r.settle();
     assert_eq!(ask_settings(&mut r), 4);
     // the first raw request reads the file once more and keeps the page too
     assert_eq!(read(&mut r, 20, 4, 0, 10).0, E_AGAIN);
     r.settle();
-    let reads = r.f.reads;
+    let reads = r.f().reads;
     assert_eq!(read(&mut r, 20, 4, 0, 10).2, other[..10]);
     assert_eq!(ask_settings(&mut r), 4, "the page is still held");
     assert_eq!(read(&mut r, 20, 4, 500, 10).2, other[500..510]);
     assert_eq!(
-        r.f.reads, reads,
+        r.f().reads,
+        reads,
         "neither kind of request read the card again"
     );
 }
@@ -115,12 +116,12 @@ fn another_project_says_try_again_then_gives_a_range_of_its_file() {
     );
     assert_eq!(bytes, other[..RAW_MAX]);
     // a range inside the window needs no read; the next window is another read
-    let reads = r.f.reads;
+    let reads = r.f().reads;
     assert_eq!(read(&mut r, 20, 4, 100, 8000).2, other[100..RAW_MAX]);
-    assert_eq!(r.f.reads, reads);
+    assert_eq!(r.f().reads, reads);
     assert_eq!(read(&mut r, 20, 4, RAW_MAX as u32, 8000).0, E_AGAIN);
     r.settle();
-    assert!(r.f.reads > reads);
+    assert!(r.f().reads > reads);
     let (status, total, bytes) = read(&mut r, 20, 4, RAW_MAX as u32, 8000);
     assert_eq!(total, other.len() as u32);
     assert_eq!(bytes, other[RAW_MAX..RAW_MAX + status as usize]);

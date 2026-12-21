@@ -149,3 +149,17 @@ unsafe impl Host for TestHost {
         &TABLE
     }
 }
+
+/// The stock setter was called with `slot`: what the hook records for the next pass.
+pub fn hook_slot(slot: u32) {
+    HOOKS.with(|h| {
+        h.put_back(
+            &TestHost,
+            &dkrt_svc_project::Pending {
+                slot_val: slot,
+                slot_flag: 1,
+                ..dkrt_svc_project::Pending::new()
+            },
+        )
+    });
+}

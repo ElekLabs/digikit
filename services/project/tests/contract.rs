@@ -9,15 +9,14 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_svc_project::dkp;
-use dkrt_svc_project::Project;
-use dkrt_svc_project::{HookRecord, Pending, StoreJob};
+use dkrt_svc_project::ProjectService;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 
 mod host;
-use host::TestHost;
+use host::{hook_slot, TestHost};
 
-type Owner = Project<TestHost>;
+type Owner = ProjectService<TestHost>;
 
 /// The owner with the lifecycle, tick and state parts: the service has no record kind, no DSP, no query.
 struct ProjectRecipe;
@@ -39,22 +38,15 @@ impl Recipe for ProjectRecipe {
 
 /// A project is current (slot 3): what the stock firmware's project list gives the tick. Once; later calls find it current.
 fn current(p: &mut Owner) {
-    if p.engine().slot() == 3 {
+    if p.slot() == 3 {
         return;
     }
-    let job = StoreJob::new();
-    p.tick(
-        &HookRecord::new(Pending {
-            slot_val: 3,
-            slot_flag: 1,
-            ..Pending::new()
-        }),
-        &job,
-    );
+    hook_slot(3);
+    p.pass();
     for _ in 0..4 {
-        p.tick(&HookRecord::default(), &job);
+        p.pass();
     }
-    assert_eq!(p.engine().slot(), 3);
+    assert_eq!(p.slot(), 3);
 }
 
 /// What the runtime does for the module's `dk_settings_put`: the current project takes the value.
@@ -93,7 +85,7 @@ fn module(sel: u32, init: fn(&mut Init)) -> Module {
 fn state(_: &FakeCore) -> Vec<u32> {
     subject::<Owner, _>(|p| {
         current(p);
-        vec![p.engine().slot() as u32]
+        vec![p.slot() as u32]
     })
 }
 
@@ -101,14 +93,11 @@ fn state(_: &FakeCore) -> Vec<u32> {
 fn survives(_: &FakeCore) -> Vec<u32> {
     subject::<Owner, _>(|p| {
         current(p);
-        let used = dkp::head_of(&p.engine().live_image().0).used as usize;
+        let used = dkp::head_of(&p.live_image().0).used as usize;
         vec![
             p.status(),
             used as u32,
-            p.engine().live_image().0[..used]
-                .iter()
-                .map(|b| *b as u32)
-                .sum(),
+            p.live_image().0[..used].iter().map(|b| *b as u32).sum(),
         ]
     })
 }

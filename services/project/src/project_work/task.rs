@@ -1,7 +1,7 @@
 //! The file operations of one piece of work: [`Task`] is one operation, [`TaskRun`] holds the list and the state of its run. UI task only (the tasks' jobs run in the I/O task).
 use super::is_busy;
 use super::writer::JobSpec;
-use crate::current_project::BoundProject;
+use crate::current_project::CurrentProject;
 use crate::dkp::{self, Image, AREA};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
@@ -101,7 +101,7 @@ impl Task {
     pub fn prepare<E: Env + ?Sized>(
         &mut self,
         env: &mut E,
-        bound: &mut BoundProject,
+        bound: &mut CurrentProject,
         buffer: &mut Image,
     ) -> Prepared {
         let mut spec = JobSpec::new();
@@ -274,7 +274,7 @@ impl TaskRun {
     }
 
     /// The job of the current task ended well: tell the bound project what that means for it. `true` when the live image was written.
-    pub fn task_done(&self, bound: &mut BoundProject) -> bool {
+    pub fn task_done(&self, bound: &mut CurrentProject) -> bool {
         // a save that archived the stale file of the current slot: that file is no longer the reason for `ignored`
         if let (Task::Archive { .. }, Some(end)) = (self.current(), self.save_end) {
             if bound.slot().index() == Some(end.slot) {

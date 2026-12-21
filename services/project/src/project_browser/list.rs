@@ -1,7 +1,7 @@
 //! `dk_project_list`.
 use super::browser::ProjectBrowser;
 use super::entry::{ProjectEntry, ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN};
-use crate::current_project::BoundProject;
+use crate::current_project::CurrentProject;
 use crate::env::Env;
 use crate::store_name;
 
@@ -14,7 +14,7 @@ impl ProjectBrowser {
     pub fn list<E: Env + ?Sized>(
         &self,
         env: &E,
-        current: &BoundProject,
+        current: &CurrentProject,
         first: u32,
         out: &mut [ProjectEntry],
     ) -> usize {

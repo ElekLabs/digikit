@@ -5,7 +5,7 @@ use crate::env::{Env, SlotRecord};
 use dkrt_sdk::logk;
 use dkrt_sdk::E_NOT_FOUND;
 
-impl BoundProject {
+impl CurrentProject {
     /// The project that was current at the start, until it is named: a setter call names it (`None`), else the firmware's slot once its record is listed (`Some(slot)`, to load).
     pub fn start_slot<E: Env + ?Sized>(&mut self, env: &E, setter: Option<u32>) -> Option<u32> {
         if let StartBind::Named = self.start {

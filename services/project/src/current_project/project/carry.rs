@@ -1,9 +1,9 @@
-//! `BoundProject` over a reload: write its fields into the carried bytes, take them back, or start unbound.
+//! `CurrentProject` over a reload: write its fields into the carried bytes, take them back, or start unbound.
 use super::*;
 use crate::carry::{CarryIn, CarryOut};
 use crate::store_name::{Path, PATH_MAX};
 
-impl BoundProject {
+impl CurrentProject {
     /// The most bytes `export` writes.
     pub(crate) const EXPORT_MAX: usize = dkp::AREA + 160;
 

@@ -1,4 +1,4 @@
-//! `BoundProject`: the state and its accessors.
+//! `CurrentProject`: the state and its accessors.
 use crate::current_project::*;
 use crate::dkp::{self, Image};
 use dkrt_sdk::E_NOT_FOUND;
@@ -15,7 +15,7 @@ pub const LOAD_RETRY_MS: u32 = 30_000;
 /// What the service holds of the current project. Owns the live image (the file's own bytes, the data the project scope reads and writes), the slot, the live mirror's stamp
 /// at the bind, the file the image belongs to, the change counter and the dirty and ignored flags. The tick binds and unbinds it (UI task); the project scope changes the image
 /// (UI task too).
-pub struct BoundProject {
+pub struct CurrentProject {
     /// The live image: the file's own bytes, the current project's data.
     live: Image,
     binding: Binding,
@@ -37,9 +37,9 @@ pub struct BoundProject {
     scratch: [u8; 1024],
 }
 
-impl BoundProject {
-    pub const fn new() -> BoundProject {
-        BoundProject {
+impl CurrentProject {
+    pub const fn new() -> CurrentProject {
+        CurrentProject {
             live: Image::new(),
             binding: Binding::None,
             live_stamp: None,

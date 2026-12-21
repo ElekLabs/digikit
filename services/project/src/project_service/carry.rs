@@ -9,40 +9,30 @@
 //!
 //! Layout of the bytes (all integers big-endian): the bound project, the restore, one byte for the deferred flag, the hooks' record. `VERSION` changes when it does.
 //! The reader and the writer of the bytes are in `crate::carry`.
-use super::{ProjectService, Stage};
+use super::{Host, ProjectService};
 use crate::carry::{CarryIn, CarryOut};
-use crate::current_project::BoundProject;
+use crate::current_project::CurrentProject;
 use crate::dkp::Ignore;
-use crate::env::Env;
 use crate::module_restore::ModuleRestore;
-use crate::project_work::{HookRecord, Pending, StoreJob};
+use crate::project_work::Pending;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
 pub const VERSION: u16 = 3;
 
 /// The most bytes `export` writes.
-pub const EXPORT_MAX: usize = BoundProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 4 * 4 + 32;
+pub const EXPORT_MAX: usize =
+    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 4 * 4 + 32;
 
-impl ProjectService {
-    /// Is the service in a state that a copy can take over: no stage runs, no job is posted and no work waits in the queue?
-    pub fn can_carry(&self, job: &StoreJob) -> bool {
-        self.stage == Stage::Idle && !job.is_posted() && self.queue.is_empty()
-    }
-
-    /// Write the state and the hooks' record `hooks` into `out` (at least `EXPORT_MAX`): the count written.
-    pub fn export_state<E: Env + ?Sized>(
-        &self,
-        env: &E,
-        now: u32,
-        hooks: &HookRecord,
-        out: &mut [u8],
-    ) -> usize {
-        let hooks = hooks.read(env);
+impl<H: Host> ProjectService<H> {
+    /// Write the state and the host's hooks' record into `out` (at least `EXPORT_MAX`): the count written.
+    pub fn export_state(&self, out: &mut [u8]) -> usize {
+        let now = self.host.now_ms();
+        let hooks = self.host.hook_record().read(&self.host);
         let mut w = CarryOut::new(out);
-        self.bound.export(now, &mut w);
+        self.current.export(now, &mut w);
         self.restore.export(now, &mut w);
-        w.u8(self.clock.is_deferred() as u8);
+        w.u8(self.work.is_deferred() as u8);
         w.u32(hooks.slot_val);
         w.u32(hooks.slot_flag);
         w.u32(hooks.save_slot);
@@ -52,40 +42,36 @@ impl ProjectService {
         w.finish()
     }
 
-    /// Take the bytes of `export_state` of a copy of the same layout and put its hooks' record into `hooks`. `None` (a first start) gives the start of a project that is named and
+    /// Take the bytes of `export_state` of a copy of the same layout and put its hooks' record into the host's. `None` (a first start) gives the start of a project that is named and
     /// unbound, or in a live job (the runtime's live job runs) one that the tick binds from the firmware's current slot; bytes that do not parse, or hold a value a file's checks refuse, give the same start with one `PROJECT_IGNORED` log line (slot 0x80, `Ignore::CarryDropped`) and one
     /// toast. The fields change in place. The result tells that a carry was taken (`false`: the start is fresh, bound or named as above).
-    pub fn import_state<E: Env + ?Sized>(
-        &mut self,
-        env: &mut E,
-        hooks: &HookRecord,
-        from: Option<&[u8]>,
-    ) -> bool {
-        let taken = from.and_then(|bytes| self.take(env, hooks, bytes));
+    pub fn import_state(&mut self, from: Option<&[u8]>) -> bool {
+        let taken = from.and_then(|bytes| self.take(bytes));
         if taken.is_none() {
             // A start during a live job (the runtime's live bring-up or reload) that took no carry (none handed over, or one the checks refused) binds from the firmware's current
             // slot: the project is already current and the stock setter does not run for it. At boot no job has run, so a start stays named and the setter's next call names the project.
-            if env.live_job().phase != 0 {
-                self.bound.start_live();
+            if self.host.live_job().phase != 0 {
+                self.current.start_live();
             } else {
-                self.bound.start_unbound();
+                self.current.start_unbound();
             }
             self.restore.start_empty();
-            self.clock.restore_deferred(false);
+            self.work.restore_deferred(false);
             // Carried state that was dropped is not silent: `None` is a first start (nothing was carried).
             if from.is_some() {
                 let reason = Ignore::CarryDropped as u32;
-                env.log(logk::PROJECT_IGNORED, [0x80, reason, 0, 0, 0]);
-                env.toast(reason);
+                self.host
+                    .log(logk::PROJECT_IGNORED, [0x80, reason, 0, 0, 0]);
+                self.host.toast(reason);
             }
         }
         taken.is_some()
     }
 
-    fn take<E: Env + ?Sized>(&mut self, env: &E, hooks: &HookRecord, bytes: &[u8]) -> Option<()> {
+    fn take(&mut self, bytes: &[u8]) -> Option<()> {
         let mut r = CarryIn::new(bytes);
-        let now = env.now_ms();
-        self.bound.import(now, env.device(), &mut r)?;
+        let now = self.host.now_ms();
+        self.current.import(now, self.host.device(), &mut r)?;
         self.restore.import(now, &mut r)?;
         let deferred = r.flag()?;
         let record = Pending {
@@ -99,8 +85,8 @@ impl ProjectService {
         if !r.is_done() {
             return None;
         }
-        self.clock.restore_deferred(deferred);
-        hooks.put_back(env, &record);
+        self.work.restore_deferred(deferred);
+        self.host.hook_record().put_back(&self.host, &record);
         Some(())
     }
 }

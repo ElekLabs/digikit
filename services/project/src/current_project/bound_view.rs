@@ -17,7 +17,7 @@ pub struct BoundView {
 
 impl BoundView {
     /// The view after `Effect::AdoptForSave`, the one rule for it: a save into another slot takes the image with it, so the slot has no file yet and the image counts as changed.
-    /// The planner reads it and `BoundProject::apply` installs it.
+    /// The planner reads it and `CurrentProject::apply` installs it.
     pub fn adopted_for_save(self, slot: u32) -> BoundView {
         if self.slot.as_i32() == slot as i32 {
             return self;

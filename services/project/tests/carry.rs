@@ -4,14 +4,14 @@ use core::mem::MaybeUninit;
 use dkrt_abi::provider::{Provider, State};
 use dkrt_sdk::proto::E_SET_OFF;
 use dkrt_sdk::E_BUSY;
-use dkrt_svc_project::{HookRecord, JobSpec, Pending, CARRY_MAX, CARRY_VERSION, ST_DIRTY};
-use dkrt_svc_project::{Host, Project};
+use dkrt_svc_project::{Host, ProjectService};
+use dkrt_svc_project::{JobSpec, Pending, CARRY_MAX, CARRY_VERSION, ST_DIRTY};
 use dkrt_test_support::FakeCore;
 
 mod host;
-use host::{TestHost, POST_STATUS};
+use host::{hook_slot, TestHost, POST_STATUS};
 
-type Owner = Project<TestHost>;
+type Owner = ProjectService<TestHost>;
 
 fn start(core: &FakeCore) -> Box<MaybeUninit<Owner>> {
     let mut slot = Box::new(MaybeUninit::<Owner>::uninit());
@@ -21,19 +21,12 @@ fn start(core: &FakeCore) -> Box<MaybeUninit<Owner>> {
 
 /// A project of slot 3 is current with a value of the project scope put (so the image is dirty).
 fn edited(p: &mut Owner) {
-    let job = p.host().job();
-    p.tick(
-        &HookRecord::new(Pending {
-            slot_val: 3,
-            slot_flag: 1,
-            ..Pending::new()
-        }),
-        job,
-    );
+    hook_slot(3);
+    p.pass();
     for _ in 0..4 {
-        p.tick(&HookRecord::default(), job);
+        p.pass();
     }
-    assert_eq!(p.engine().slot(), 3);
+    assert_eq!(p.slot(), 3);
     assert_eq!(p.scope_put(b"test/ca", b"k", b"unsaved"), 0);
 }
 
@@ -55,7 +48,7 @@ fn a_round_trip_keeps_the_view_status_dirty_epoch_and_image() {
     let bytes = export(old, &core);
     assert!(!bytes.is_empty() && bytes.len() <= CARRY_MAX);
     assert_eq!(State::import(new, &core, Some(&bytes)), Ok(()));
-    let (a, b) = (old.engine(), new.engine());
+    let (a, b) = (&*old, &*new);
     assert_eq!(a.slot(), b.slot());
     assert_eq!(a.status(), b.status());
     assert_eq!(a.current(), b.current());
@@ -112,7 +105,7 @@ fn nothing_or_bytes_of_no_layout_of_ours_start_named_and_unbound() {
         let p = unsafe { slot.assume_init_mut() };
         edited(p);
         State::import(p, &core, from).unwrap();
-        assert_eq!(p.engine().slot(), -1, "{from:?}");
+        assert_eq!(p.slot(), -1, "{from:?}");
 
         assert_eq!(p.status(), 0);
         assert!(p.current().is_err());
@@ -122,9 +115,8 @@ fn nothing_or_bytes_of_no_layout_of_ours_start_named_and_unbound() {
             "module writes go to the settings record"
         );
         // named: no bind from the firmware's slot byte
-        let job = p.host().job();
-        p.tick(&HookRecord::default(), job);
-        assert_eq!(p.engine().slot(), -1);
+        p.pass();
+        assert_eq!(p.slot(), -1);
     }
 }
 
@@ -136,21 +128,15 @@ fn can_stop_is_busy_while_a_stage_runs_or_a_job_is_posted() {
     let p = unsafe { slot.assume_init_mut() };
     assert_eq!(Provider::can_stop(p, &core), Ok(()));
     // the setter named a project: the next pass lists its files
-    let job = p.host().job();
-    p.tick(
-        &HookRecord::new(Pending {
-            slot_val: 3,
-            slot_flag: 1,
-            ..Pending::new()
-        }),
-        job,
-    );
+    hook_slot(3);
+    p.pass();
     assert_eq!(Provider::can_stop(p, &core), Err(E_BUSY));
     for _ in 0..8 {
-        p.tick(&HookRecord::default(), job);
+        p.pass();
     }
     assert_eq!(Provider::can_stop(p, &core), Ok(()), "the work ended");
     POST_STATUS.with(|s| s.set(0));
+    let job = p.host().job();
     let mut spec = JobSpec::new();
     spec.write(
         dkrt_svc_project::store_name::Path::from_bytes(b"projects/1-A.dkp").unwrap(),

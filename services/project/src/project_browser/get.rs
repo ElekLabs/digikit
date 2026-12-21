@@ -3,7 +3,7 @@ use super::browser::ProjectBrowser;
 use super::peek::PeekAnswer;
 use super::reply::Reply;
 use super::summary::ProjectSummary;
-use crate::current_project::BoundProject;
+use crate::current_project::CurrentProject;
 use crate::env::Env;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_NOT_FOUND, OK};
@@ -15,7 +15,7 @@ impl ProjectBrowser {
     pub fn get<E: Env + ?Sized>(
         &mut self,
         env: &E,
-        current: &BoundProject,
+        current: &CurrentProject,
         slot: u32,
         out: &mut ProjectSummary,
     ) -> Reply {

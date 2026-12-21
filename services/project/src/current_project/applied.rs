@@ -3,7 +3,7 @@ use crate::current_project::*;
 use crate::dkp::Ignore;
 use crate::env::SlotRecord;
 
-/// What a plan asks of the bound project; [`BoundProject::apply`] does it.
+/// What a plan asks of the bound project; [`CurrentProject::apply`] does it.
 #[derive(Clone, Copy)]
 pub enum Effect {
     /// Make `slot` current from `file`, a file of the slot that passed the checks (`record` is the firmware's record of the slot).
@@ -24,7 +24,7 @@ pub enum Effect {
     AdoptForSave { slot: u32 },
 }
 
-/// What [`BoundProject::apply`] came to.
+/// What [`CurrentProject::apply`] came to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Applied {
     /// Done: the plan's tasks may run.

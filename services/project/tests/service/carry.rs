@@ -9,23 +9,23 @@ const DROPPED: u32 = Ignore::CarryDropped as u32;
 
 fn export(r: &Rig) -> Vec<u8> {
     let mut out = vec![0u8; CARRY_MAX];
-    let n = r.p.export_state(&r.f, r.f.now, &r.pend, &mut out);
+    let n = r.p.export_state(&mut out);
     out.truncate(n);
     out
 }
 
-/// A new copy on the same fake, whose clock restarted at `now`.
-fn new_copy(r: &mut Rig, now: u32, bytes: Option<&[u8]>) -> ProjectService {
-    let mut p = ProjectService::new();
-    r.f.now = now;
-    p.import_state(&mut r.f, &r.pend, bytes);
-    p
+/// A new copy on the same fake, whose clock restarted at `now`: it replaces the service of the rig.
+fn new_copy(r: &mut Rig, now: u32, bytes: Option<&[u8]>) {
+    r.f().now = now;
+    let fake = std::mem::replace(r.f(), Fake::new());
+    *r.p = ProjectService::new(fake);
+    r.p.import_state(bytes);
 }
 
 fn bound_5() -> (Rig, Vec<u8>) {
     let mut r = Rig::new();
     r.rec(5, b"PROJ", 0x55);
-    r.f.store.insert(
+    r.f().store.insert(
         path(5, b"PROJ"),
         file_bytes(5, b"PROJ", 0x55, 4, &[(b"test/owner/k", b"kept")]),
     );
@@ -38,24 +38,24 @@ fn bound_5() -> (Rig, Vec<u8>) {
 #[test]
 fn a_round_trip_of_a_bound_project_is_silent() {
     let (mut r, bytes) = bound_5();
-    let p = new_copy(&mut r, 1000, Some(&bytes));
-    assert_eq!(p.slot(), 5);
-    assert!(r.f.toasts.is_empty() && r.f.count(PROJECT_IGNORED) == 0);
+    new_copy(&mut r, 1000, Some(&bytes));
+    assert_eq!(r.p.slot(), 5);
+    assert!(r.f().toasts.is_empty() && r.f().count(PROJECT_IGNORED) == 0);
 }
 
 #[test]
 fn a_first_start_is_unbound_and_silent_and_dropped_state_is_one_toast_and_one_log_line() {
     let mut r = Rig::new();
-    let p = new_copy(&mut r, 1000, None);
-    assert_eq!(p.slot(), -1);
-    assert!(r.f.toasts.is_empty() && r.f.count(PROJECT_IGNORED) == 0);
+    new_copy(&mut r, 1000, None);
+    assert_eq!(r.p.slot(), -1);
+    assert!(r.f().toasts.is_empty() && r.f().count(PROJECT_IGNORED) == 0);
     for bytes in [&[1u8, 2, 3][..], &[][..]] {
         let mut r = Rig::new();
-        let p = new_copy(&mut r, 1000, Some(bytes));
-        assert_eq!(p.slot(), -1);
-        assert_eq!(r.f.toasts, [DROPPED]);
-        assert_eq!(r.f.count(PROJECT_IGNORED), 1);
-        assert_eq!(r.f.last(PROJECT_IGNORED), [0x80, DROPPED, 0, 0, 0]);
+        new_copy(&mut r, 1000, Some(bytes));
+        assert_eq!(r.p.slot(), -1);
+        assert_eq!(r.f().toasts, [DROPPED]);
+        assert_eq!(r.f().count(PROJECT_IGNORED), 1);
+        assert_eq!(r.f().last(PROJECT_IGNORED), [0x80, DROPPED, 0, 0, 0]);
     }
 }
 
@@ -81,10 +81,10 @@ fn a_field_that_a_file_check_refuses_drops_the_state_without_a_panic() {
         for (at, v) in edits {
             b[at] = v;
         }
-        r.f.toasts.clear();
-        let p = new_copy(&mut r, 1000, Some(&b));
-        assert_eq!(p.slot(), -1, "{what}");
-        assert_eq!(r.f.toasts, [DROPPED], "{what}");
+        r.f().toasts.clear();
+        new_copy(&mut r, 1000, Some(&b));
+        assert_eq!(r.p.slot(), -1, "{what}");
+        assert_eq!(r.f().toasts, [DROPPED], "{what}");
     }
 }
 
@@ -95,12 +95,12 @@ fn bytes_changed_or_cut_anywhere_never_panic() {
         for v in [0u8, 0x7f, 0xff] {
             let mut b = bytes.clone();
             b[at] = v;
-            let _ = new_copy(&mut r, 1000, Some(&b));
+            new_copy(&mut r, 1000, Some(&b));
         }
     }
     for len in (0..bytes.len()).step_by(97) {
-        let p = new_copy(&mut r, 1000, Some(&bytes[..len]));
-        assert_eq!(p.slot(), -1, "cut at {len}");
+        new_copy(&mut r, 1000, Some(&bytes[..len]));
+        assert_eq!(r.p.slot(), -1, "cut at {len}");
     }
 }
 
@@ -108,56 +108,56 @@ fn bytes_changed_or_cut_anywhere_never_panic() {
 fn the_retry_of_a_failed_load_counts_from_the_new_copys_clock() {
     let (mut r, _) = failed_load_of_5();
     let bytes = export(&r);
-    let mut p = Box::new(new_copy(&mut r, 5, Some(&bytes)));
+    new_copy(&mut r, 5, Some(&bytes));
     assert!(
-        r.f.toasts.len() == 1 && r.f.count(PROJECT_IGNORED) == 1,
+        r.f().toasts.len() == 1 && r.f().count(PROJECT_IGNORED) == 1,
         "only the refused load"
     );
     // the old deadline (31000) is far past the new clock (5): the retry waits for the 30 s that were left
-    r.f.refuse_list = 1;
-    r.f.now = 5 + 29_000;
-    p.tick(&mut r.f, &r.pend, &r.job);
-    assert_eq!(r.f.refuse_list, 1, "29 seconds: not asked");
-    r.f.now = 5 + 30_000;
+    r.f().refuse_list = 1;
+    r.f().now = 5 + 29_000;
+    r.p.pass();
+    assert_eq!(r.f().refuse_list, 1, "29 seconds: not asked");
+    r.f().now = 5 + 30_000;
     for _ in 0..3 {
-        p.tick(&mut r.f, &r.pend, &r.job);
+        r.p.pass();
     }
-    assert_eq!(r.f.refuse_list, 0, "30 seconds: the store was asked");
+    assert_eq!(r.f().refuse_list, 0, "30 seconds: the store was asked");
 }
 
 #[test]
 fn the_wait_of_the_restore_counts_from_the_new_copys_clock() {
     let mut r = Rig::new();
     r.rec(7, b"SONG", 0x77);
-    r.f.store.insert(
+    r.f().store.insert(
         path(7, b"SONG"),
         file_with_modules(7, b"SONG", 0x77, 2, &[(b"a/x", 1)]),
     );
-    r.f.card("machine", "a/x");
-    r.f.playing = true;
+    r.f().card("machine", "a/x");
+    r.f().playing = true;
     r.hook_slot(7);
     for _ in 0..6 {
         r.pass();
     }
     let bytes = export(&r);
-    r.f.playing = false;
-    r.pend.put_back(&r.f, &Pending::new());
-    let mut p = Box::new(new_copy(&mut r, 3, Some(&bytes)));
-    let asked = r.f.live_loads.len();
+    r.f().playing = false;
+    r.f().hook_record().put_back(r.fr(), &Pending::new());
+    new_copy(&mut r, 3, Some(&bytes));
+    let asked = r.f().live_loads.len();
     for _ in 0..6 {
-        p.tick(&mut r.f, &r.pend, &r.job);
+        r.p.pass();
     }
     assert_eq!(
-        r.f.live_loads.len(),
+        r.f().live_loads.len(),
         asked,
         "the wait is not over at the new clock"
     );
-    r.f.now = 3 + PLAY_WAIT_MS + 1;
+    r.f().now = 3 + PLAY_WAIT_MS + 1;
     for _ in 0..6 {
-        p.tick(&mut r.f, &r.pend, &r.job);
+        r.p.pass();
     }
     assert!(
-        r.f.live_loads.len() > asked,
+        r.f().live_loads.len() > asked,
         "asked again when the time left is over"
     );
 }
@@ -209,8 +209,8 @@ fn carried_hooks() -> Pending {
 #[test]
 fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_3() {
     assert_eq!(CARRY_VERSION, 3);
-    let (r, _) = bound_5();
-    r.pend.put_back(&r.f, &carried_hooks());
+    let (mut r, _) = bound_5();
+    r.f().hook_record().put_back(r.fr(), &carried_hooks());
     assert!(
         export(&r) == carried_bytes(),
         "the carried bytes differ from the fixed example"
@@ -221,18 +221,18 @@ fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_3() {
 fn the_fixed_bytes_of_layout_3_decode_to_the_bound_project_and_the_hooks_record() {
     let mut r = Rig::new();
     r.rec(5, b"PROJ", 0x55);
-    let p = new_copy(&mut r, 1000, Some(&carried_bytes()));
-    assert_eq!((p.slot(), p.status(), p.epoch()), (5, ST_FILE, 1));
-    assert_eq!(p.current().unwrap(), (5, n16(b"PROJ")));
+    new_copy(&mut r, 1000, Some(&carried_bytes()));
+    assert_eq!((r.p.slot(), r.p.status(), r.p.epoch()), (5, ST_FILE, 1));
+    assert_eq!(r.p.current().unwrap(), (5, n16(b"PROJ")));
     let mut value = [0u8; 8];
-    assert_eq!(p.scope_get(OWNER, b"k", &mut value), 4);
+    assert_eq!(r.p.scope_get(OWNER, b"k", &mut value), 4);
     assert_eq!(&value[..4], b"kept");
-    let got = r.pend.read(&r.f);
+    let got = r.fr().hook_record().read(r.fr());
     let want = carried_hooks();
     assert_eq!(
         (got.slot_val, got.slot_flag, got.save_slot, got.save_flag),
         (5, 1, 5, 1)
     );
     assert_eq!((got.clear, got.paste), (want.clear, want.paste));
-    assert!(r.f.toasts.is_empty() && r.f.count(PROJECT_IGNORED) == 0);
+    assert!(r.f().toasts.is_empty() && r.f().count(PROJECT_IGNORED) == 0);
 }
