@@ -5,7 +5,7 @@ mod toy;
 use crate::service_cases::*;
 use crate::service_run::ServiceRun;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use toy::{run, run_shaped, Fault, Shape, ToyRecipe};
+use toy::{run, run_shaped, Fault, Shape, ToyRecipe, HELD};
 
 const ALL: [fn(&ServiceRun); 7] = [
     loading_what_is_loaded_changes_nothing::<ToyRecipe>,
@@ -346,6 +346,28 @@ fn a_service_with_state_and_a_changed_module_equal_to_a_is_seen() {
     assert_eq!(
         fails(leaves_no_residue::<ToyRecipe>, Fault::None, Shape::TABLE),
         "toy: a2 loads to the same state as A: the comparison cannot see a leftover"
+    );
+}
+
+/// Every case leaves the service as it found it, so the next case of the same process starts clean: ten rounds of the cases, and a case that panics.
+#[test]
+fn every_case_leaves_the_service_empty_for_the_next_in_the_process() {
+    for _ in 0..10 {
+        for shape in [Shape::TABLE, Shape::COUNTED] {
+            for case in ALL {
+                case(&run_shaped(Fault::None, shape));
+                assert_eq!(HELD.with(|h| h.get()), 0, "a case left an item loaded");
+            }
+        }
+    }
+    let run = run_shaped(Fault::FullWritesFirst, Shape::TABLE);
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run)
+    }));
+    assert_eq!(
+        HELD.with(|h| h.get()),
+        0,
+        "a case that panicked left an item loaded"
     );
 }
 

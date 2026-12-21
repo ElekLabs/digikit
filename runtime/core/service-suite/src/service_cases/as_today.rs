@@ -1,7 +1,6 @@
-//! The cases the suite had before it had names: each runs the function of `contract` (or of the provider driver) that holds its code, under the lock of the service statics, and
-//! leaves the statics empty for the next profile.
+//! The cases the suite had before it had names: each runs the function of `contract` (or of the provider driver) that holds its code, under the lock of the service statics (a `Lifecycle` leaves the service empty when it is dropped).
 use crate::service_run::ServiceRun;
-use dkrt_test_support::contract::{self, locked, Lifecycle};
+use dkrt_test_support::contract::{self, locked};
 use dkrt_test_support::rows_after_stop as stop_case;
 use dkrt_test_support::{state_round_trip as state_case, Provided, Recipe};
 
@@ -10,8 +9,6 @@ macro_rules! as_today {
         pub fn $name<R: Recipe>(run: &ServiceRun) {
             let _g = locked();
             contract::$name::<Provided<R>>(&run.f);
-            // leave the statics empty for the next profile
-            drop(Lifecycle::<Provided<R>>::new(&run.f));
         }
     )*};
 }

@@ -1,6 +1,6 @@
 //! What `local-count` gives the shared suite: four modules of items, and what the service holds.
 use dkrt_abi::provider::ProviderRow;
-use dkrt_fixture_local_count::LocalCount;
+use dkrt_svc_local_count::LocalCount;
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM as ITEM;
 use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, ServiceFixture};
 

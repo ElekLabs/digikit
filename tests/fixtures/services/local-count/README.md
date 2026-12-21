@@ -17,3 +17,23 @@ change (`patchkit objdiff`, `patchkit:objects-check`).
 The kind is generic (a module emits it with `dk_record_add`). The runtime does not know that from a list: the service's kind pair carries the flag (`KIND_GENERIC` in the length word), so
 adding a service with a generic kind changes no code of the runtime. The test modules `tests/fixtures/modules/local-count-user` (three records, three of the four units) and
 `local-count-user-b` (two records: over the limit, refused naming `local-count.counts`) are in folders of their own; `core/runtime:test-assembly` loads them with the service.
+
+## Owns
+
+The items the consumers hold together: the owner `LocalCount` keeps one item for each module that is up, and gives it back when the module goes.
+
+## Offers
+
+The record kind `local_count_item` (generic) and the free `records::validate` that rules its bodies.
+
+## Limits
+
+The pool `counts` (4 items together): the package manager refuses a module whose records would pass it, naming the pool; a record body of other than 4 bytes or with the poison key is refused.
+
+## Firmware
+
+None: the service takes no hook and no fill, and names no firmware.
+
+## Needs
+
+Nothing but the runtime core.

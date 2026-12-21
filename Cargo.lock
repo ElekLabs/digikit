@@ -1231,9 +1231,9 @@ name = "dk-service-rules"
 version = "0.1.0"
 dependencies = [
  "dkrt-abi",
- "dkrt-fixture-local-count",
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
+ "dkrt-svc-local-count",
  "dkrt-svc-machines",
 ]
 
@@ -1338,17 +1338,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-fixture-local-count"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-service-suite",
- "dkrt-svc-rt",
- "dkrt-test-support",
-]
-
-[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
@@ -1431,6 +1420,17 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
+ "dkrt-svc-rt",
+ "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-svc-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]

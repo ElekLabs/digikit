@@ -89,6 +89,8 @@ std::thread_local! {
     static FAULT: Cell<Fault> = const { Cell::new(Fault::None) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static REFUSED: Cell<u32> = const { Cell::new(0) };
+    /// The items the toy holds now, in a static as a service with statics holds them: a case that ends with a module loaded leaves it above 0.
+    pub static HELD: Cell<usize> = const { Cell::new(0) };
     static HOOK_CALLS: Cell<u32> = const { Cell::new(0) };
     static SHAPE: Cell<Shape> = const { Cell::new(Shape::TABLE) };
 }
@@ -139,6 +141,7 @@ impl<C: CoreApi> Provider<C> for Toy {
             self.detaches += 1;
         }
         self.items.retain(|i| i.0 != consumer.get());
+        HELD.with(|h| h.set(self.items.len()));
         if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
             core_release(core);
         }
@@ -199,6 +202,7 @@ impl<C: CoreApi> Records<C> for Toy {
         }
         self.items.retain(|i| i.0 != id);
         self.items.push((id, key));
+        HELD.with(|h| h.set(self.items.len()));
         Ok(())
     }
 }

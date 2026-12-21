@@ -1,5 +1,5 @@
 [package]
-name = "dkrt-fixture-local-count"
+name = "dkrt-svc-local-count"
 version = "0.1.0"
 edition = "2021"
 publish = false

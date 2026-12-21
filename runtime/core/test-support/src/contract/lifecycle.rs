@@ -44,6 +44,22 @@ const BASE: u32 = 0x4000;
 /// The base of the DSP range: the effect claim computes program counters from it.
 const DSP_BASE: u32 = L2_BYTE_BASE + 0x1000;
 
+/// A case leaves the service as it found it, whatever the case did and also when it panicked: every owner is removed and every DSP slot released, the same steps `new` takes at its
+/// start. Cases of one process (plain `cargo test`) share the service's statics, so one that ended with a module loaded would start the next case dirty.
+impl<S: Subject> Drop for Lifecycle<'_, S> {
+    fn drop(&mut self) {
+        // a failure here must not hide the panic of the case that is unwinding
+        let _ = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+            for owner in 1..=REC_CEIL as u8 {
+                unsafe { self.driver.remove(&self.core, owner) };
+            }
+            for rec in 0..REC_CEIL {
+                unsafe { self.driver.dsp_release(&self.core, rec) };
+            }
+        }));
+    }
+}
+
 impl<'f, S: Subject> Lifecycle<'f, S> {
     /// A core of the fixture's profile, and every owner's `remove` once (the service's statics start empty).
     pub fn new(f: &'f Fixture) -> Self {
