@@ -89,11 +89,16 @@ impl Lfo {
         // decide
         let number = self.numbers.number_of(core.boot_index(), record.key());
         slot(number).ok_or(E_TABLE_FULL)?;
-        // defence in depth: `settle` gives each key its own number, so a number is never held by another module (the table refuses it: `E_BUSY`)
+        // `settle` gives each key its own number, so a shape of another module never holds it (defence in depth: `E_TYPE_USED`); a row held with no shape of ours is another
+        // user's of the table, so the table has no row for this key (`E_TABLE_FULL`)
         let held = self.waves.consumer(core, number);
         // the module being replaced (`live_op`) still holds its own until its teardown: the row goes to the new file, and the teardown finds it taken
         if held != 0 && held != owner && u32::from(held) != core.live_op() {
-            return Err(E_TYPE_USED);
+            return Err(if shapes::shape(number).is_some() {
+                E_TYPE_USED
+            } else {
+                E_TABLE_FULL
+            });
         }
         self.range.check(core)?;
         // take
@@ -182,6 +187,11 @@ impl<C: CoreApi> Provider<C> for Lfo {
                     HOST_FW[3].load(Relaxed),
                 ],
             );
+        }
+        // the statics the UI hooks read are part of the state too: a start finds none of an earlier copy's shapes (the lifecycle detached its modules first, so on the card there are none)
+        for i in 0..MAX_SHAPES as u32 {
+            lfo.pictures.retract(RANGE.lo + i);
+            lfo.shapes.free(RANGE.lo + i);
         }
         lfo.waves.open(core)
     }

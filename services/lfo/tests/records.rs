@@ -1254,3 +1254,34 @@ fn the_numbers_follow_the_capacity_of_the_table_not_the_size_of_the_store() {
     assert_eq!(wide[16], 23);
     assert!(wide.iter().all(|&n| n >= 7 && n <= RANGE.hi));
 }
+
+/// A row of the table that another user of it holds is a full pool: the answer says the table has no row (`E_TABLE_FULL`), not that the type is used, and nothing changes.
+#[test]
+fn a_row_held_by_a_stranger_is_a_full_table() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    let number = lfo.number_of(0, KEY_A);
+    let table = dkrt_abi::provider::name_hash(dkrt_svc_lfo::waves::TABLE);
+    {
+        let mut t = core.tables();
+        t.begin_start(PackageId(60));
+        let h = t.open(table).unwrap();
+        let row = vec![0u8; t.tables().table(table).unwrap().desc().row_bytes()];
+        // every free row up to the one of `number`
+        for key in 0..number - u32::from(support::FIRST) + 1 {
+            t.add(h, 60, 0xf000_0000 + key, &row).unwrap();
+        }
+        t.end_start();
+    }
+    assert_eq!(
+        lfo.waves().consumer(&core, number),
+        60,
+        "the stranger holds the row"
+    );
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        E_TABLE_FULL
+    );
+    assert_eq!(used(), 0, "a refusal keeps no shape");
+}
