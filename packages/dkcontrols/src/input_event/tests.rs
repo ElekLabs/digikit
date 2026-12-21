@@ -1,4 +1,5 @@
 use super::*;
+use dkrt_sdk::input::{INPUT_ENCODER, INPUT_ENCODER_LEVEL, INPUT_KEY};
 use crate::EventFlags;
 
 #[test]

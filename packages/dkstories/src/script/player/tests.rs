@@ -43,9 +43,8 @@ fn advance(blocks: u32) -> CStep {
 fn cells_script(cells: &[CCell]) -> CScript {
     CScript {
         component: SCRIPT_CELLS,
-        rows: 0,
-        visible: 0,
-        sens: 0,
+        entries: std::ptr::null(),
+        entry_count: 0,
         has_left: 0,
         has_right: 0,
         own_page_key: NO_PAGE_KEY,

@@ -1,11 +1,6 @@
 //! The cells of a parameter page of a script: what the module shows, read by the page on every event. The script owns the values; a change the page proposes is written back, as a module does.
 use super::c_types::CCell;
-use dkcontrols::{Cell, CellKind, Cells, TurnCurve};
-
-/// `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH` of <dk/ui/controls/focus.h>.
-const FEEL_DETENT: u32 = 0x100;
-const FEEL_CHOICE: u32 = 0x101;
-const FEEL_SWITCH: u32 = 0x102;
+use dkcontrols::{curve_of_feel, Cell, CellKind, Cells};
 
 pub struct StoryCells {
     cells: Vec<Cell>,
@@ -27,7 +22,10 @@ impl StoryCells {
                     }
                 },
                 value: c.value,
-                curve: curve_of(c.feel),
+                curve: curve_of_feel(c.feel).unwrap_or_else(|| {
+                    // a stock role needs the device files' feel tables, which a story does not carry: a script that names one is wrong, loudly
+                    panic!("a story cell has the feel {:#x}: only the digikit feels", c.feel)
+                }),
             })
             .collect();
         StoryCells { cells }
@@ -40,19 +38,6 @@ impl StoryCells {
 
     pub fn value(&self, index: usize) -> i32 {
         self.cells[index].value
-    }
-}
-
-/// The feel of a cell: the three digikit feels. A stock role needs the device's feel tables, which a story does not carry: a script that names one is wrong, loudly.
-fn curve_of(feel: u32) -> TurnCurve {
-    if feel == FEEL_DETENT {
-        TurnCurve::detent()
-    } else if feel == FEEL_CHOICE {
-        TurnCurve::choice(3)
-    } else if feel == FEEL_SWITCH {
-        TurnCurve::switch()
-    } else {
-        panic!("a story cell has the feel {feel:#x}: only DK_FEEL_DETENT, DK_FEEL_CHOICE and DK_FEEL_SWITCH")
     }
 }
 

@@ -1,10 +1,12 @@
-//! One key script being played: the `Focus` of the real behaviours, the cells a parameter page reads and the story's block clock. A frame is a fresh player over the first steps of the script,
-//! so a frame is a pure function of the script.
+//! One key script being played, with the behaviour the device runs for its component, and the story's block clock. A parameter page and a side panel are the `Focus` chain of `dkcontrols`
+//! (what the `dk_focus` glue serves); the browser is the device's own `Browser` of `dkrt-menu-list`, driven through the C entry points of the MODULES view (`list_browser.rs`). A frame is a fresh
+//! player over the first steps of the script, so a frame is a pure function of the script. A scenario proves the behaviours and the model; the C view's wiring of keys to them still needs its device test.
 use super::c_types::*;
+use super::list_browser::ListBrowser;
 use super::story_cells::StoryCells;
 use dkcontrols::{
     control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
-    ComponentId, Focus, PeekAction, ListCursor, PanelSide, RouteResult, SidePanel, TurnCurve,
+    ComponentId, Focus, PanelSide, PeekAction, RouteResult, SidePanel,
 };
 
 /// The view pool's copy of the chords is not a story's business.
@@ -13,9 +15,16 @@ impl ChordSink for NoSink {
     fn set_chords(&mut self, _chords: &'static [Chord], _modal: bool) {}
 }
 
+/// The behaviour of the script's component.
+enum Behaviour {
+    /// A component of a focus chain, focused.
+    Focus(Box<Focus>, ComponentId),
+    /// The MODULES browser.
+    List(ListBrowser),
+}
+
 pub struct Player {
-    focus: Focus,
-    id: ComponentId,
+    behaviour: Behaviour,
     cells: StoryCells,
     now: u32,
     handled: bool,
@@ -35,34 +44,30 @@ impl Player {
             unsafe { std::slice::from_raw_parts(script.cells, script.cell_count as usize) }
         };
         let cells = StoryCells::new(declared);
-        let mut sink = NoSink;
-        let mut focus = Focus::new(&mut sink);
-        let id = if script.component == SCRIPT_LIST {
-            let list = ListCursor::new(
-                script.rows as usize,
-                script.visible as usize,
-                script.sens,
-                TurnCurve::stock_list(),
-            );
-            focus.add(Component::List(list), &mut sink)
-        } else if script.component == SCRIPT_PANEL {
-            let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
-            focus.add(Component::Panel(panel), &mut sink)
-        } else if script.component == SCRIPT_CELLS {
-            let page = if script.own_page_key >= NO_PAGE_KEY {
-                CellPage::new()
-            } else {
-                CellPage::with_page_keys(script.own_page_key as u8)
-                    .expect("a page key of a story script is 0 to 5")
-            };
-            focus.add_cells(page, &cells, &mut sink)
+        let behaviour = if script.component == SCRIPT_LIST {
+            Behaviour::List(ListBrowser::new(script))
         } else {
-            panic!("a story script of component {} has no behaviour", script.component)
-        }
-        .expect("the component of a story script is declared");
+            let mut sink = NoSink;
+            let mut focus = Box::new(Focus::new(&mut sink));
+            let id = if script.component == SCRIPT_PANEL {
+                let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
+                focus.add(Component::Panel(panel), &mut sink)
+            } else if script.component == SCRIPT_CELLS {
+                let page = if script.own_page_key >= NO_PAGE_KEY {
+                    CellPage::new()
+                } else {
+                    CellPage::with_page_keys(script.own_page_key as u8)
+                        .expect("a page key of a story script is 0 to 5")
+                };
+                focus.add_cells(page, &cells, &mut sink)
+            } else {
+                panic!("a story script of component {} has no behaviour", script.component)
+            }
+            .expect("the component of a story script is declared");
+            Behaviour::Focus(focus, id)
+        };
         Player {
-            focus,
-            id,
+            behaviour,
             cells,
             now: 0,
             handled: false,
@@ -84,9 +89,17 @@ impl Player {
         }
         assert!(step.kind == STEP_EVENT, "a story step is an event or an advance");
         let e = &step.event;
-        let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
-            .expect("the event of a story step is a key or an encoder turn");
-        let result = self.focus.route(self.now, &event, 0, &self.cells);
+        let result = match &mut self.behaviour {
+            Behaviour::List(list) => {
+                self.handled = list.input(self.now, e);
+                return;
+            }
+            Behaviour::Focus(focus, _) => {
+                let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
+                    .expect("the event of a story step is a key or an encoder turn");
+                focus.route(self.now, &event, 0, &self.cells)
+            }
+        };
         self.handled = matches!(result, RouteResult::HandledBy(..));
         // the module writes the value the page proposed
         if let RouteResult::HandledBy(_, ComponentAction::Cells(CellAction::Changed { cell, value })) =
@@ -114,30 +127,35 @@ impl Player {
             panel: -1,
             ..CState::default()
         };
-        match self.focus.get(self.id) {
-            Some(Component::List(list)) => {
-                state.selected = list.selected() as u32;
-                state.top = list.top() as u32;
-            }
-            Some(Component::Cells(page)) => {
-                let count = dkcontrols::Cells::count(&self.cells);
-                state.page = page.page(count) as u32;
-                state.peeked = page.peeked(self.now, count).map_or(-1, |c| c as i32);
-                state.key_peek = u32::from(page.key_peeking());
-                for (i, slot) in state.value.iter_mut().enumerate().take(count) {
-                    *slot = self.cells.value(i);
+        match &self.behaviour {
+            Behaviour::List(list) => {
+                state.selected = list.cursor();
+                // `value[row]`: the script's entry on each row, the order the browser shows them in
+                for (row, slot) in state.value.iter_mut().enumerate() {
+                    *slot = list.entry_of_row(row as u32);
                 }
             }
-            Some(Component::Panel(panel)) => {
-                state.panel = panel.open().map_or(-1, |side| {
-                    if side == PanelSide::Left {
-                        0
-                    } else {
-                        1
+            Behaviour::Focus(focus, id) => match focus.get(*id) {
+                Some(Component::Cells(page)) => {
+                    let count = dkcontrols::Cells::count(&self.cells);
+                    state.page = page.page(count) as u32;
+                    state.peeked = page.peeked(self.now, count).map_or(-1, |c| c as i32);
+                    state.key_peek = u32::from(page.key_peeking());
+                    for (i, slot) in state.value.iter_mut().enumerate().take(count) {
+                        *slot = self.cells.value(i);
                     }
-                });
-            }
-            _ => {}
+                }
+                Some(Component::Panel(panel)) => {
+                    state.panel = panel.open().map_or(-1, |side| {
+                        if side == PanelSide::Left {
+                            0
+                        } else {
+                            1
+                        }
+                    });
+                }
+                _ => {}
+            },
         }
         state
     }

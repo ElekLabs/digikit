@@ -6,7 +6,7 @@ pub const STEP_EVENT: u32 = 1;
 /// `dk_story_step.kind`: the block clock moves on by `blocks`.
 pub const STEP_ADVANCE: u32 = 2;
 
-/// `dk_story_script.component`: the list cursor of a browser.
+/// `dk_story_script.component`: the MODULES browser of the device (`dkrt-menu-list`'s `Browser`, as the C view drives it).
 pub const SCRIPT_LIST: u32 = 1;
 /// `dk_story_script.component`: a parameter page of cells.
 pub const SCRIPT_CELLS: u32 = 2;
@@ -48,13 +48,20 @@ pub struct CCell {
     pub feel: u32,
 }
 
+/// `dk_story_entry`: one module of the list a LIST script browses.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CListEntry {
+    pub id: *const std::ffi::c_char,
+    pub name: *const std::ffi::c_char,
+}
+
 /// `dk_story_script`.
 #[repr(C)]
 pub struct CScript {
     pub component: u32,
-    pub rows: u32,
-    pub visible: u32,
-    pub sens: i32,
+    pub entries: *const CListEntry,
+    pub entry_count: u32,
     pub has_left: u32,
     pub has_right: u32,
     pub own_page_key: u32,
@@ -71,7 +78,6 @@ pub struct CState {
     pub now: u32,
     pub handled: u32,
     pub selected: u32,
-    pub top: u32,
     pub page: u32,
     pub peeked: i32,
     pub changed: i32,

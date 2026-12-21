@@ -2,5 +2,6 @@
 //! one frame state after each step. The C side is `sdk/stories/script.h`.
 mod c_types;
 mod export;
+mod list_browser;
 mod player;
 mod story_cells;

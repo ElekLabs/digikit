@@ -1,5 +1,5 @@
 //! The block clock of the stories: `dk_time_blocks`, the import the SDK components read (<dk/core/time.h>). The clock stands at 0 when a story starts, so a plain story's golden does not depend on
-//! when it was drawn. A key-script story (`script_player.rs`) moves it to the moment its script reached before it draws, and the runner puts it back to 0 before the next story (`Draw::run`).
+//! when it was drawn. A key-script story (`script/player.rs`) moves it to the moment its script reached before it draws, and the runner puts it back to 0 before the next story (`Draw::run`).
 use std::cell::Cell;
 
 thread_local! {
