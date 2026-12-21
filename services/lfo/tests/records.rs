@@ -400,6 +400,129 @@ fn a_refused_takeover_leaves_the_old_wave_as_it_was() {
     assert_eq!(lfo.waves().consumer(&core, 7), 2);
 }
 
+/// What the world can see of the service: the wave the LFO plays, the shape, the picture and who holds the row.
+fn seen(
+    core: &FakeCore,
+    lfo: &Owner,
+) -> (
+    Option<[i16; SAMPLES]>,
+    Option<[i16; SAMPLES]>,
+    bool,
+    u8,
+    usize,
+) {
+    (
+        support::playing(core, 7),
+        shape(7),
+        graph::tiles_of(7).is_some(),
+        lfo.waves().consumer(core, 7),
+        used(),
+    )
+}
+
+/// The wave of the module being replaced cannot be put back when the takeover is refused: the table refused both writes. Today the row stays empty and the shape stays in the
+/// table, and nothing says so (the put-back error is dropped).
+#[test]
+fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    let before = support::playing(&core, 7).unwrap();
+    core.live_op.set(1);
+    core.tables().writer_mut().fail_fills(2);
+    let r = apply(
+        &mut lfo,
+        &core,
+        2,
+        KIND_LFO_SHAPE,
+        &body(KEY_A, b"B   ", 100),
+    );
+    core.live_op.set(0);
+    assert!(r < 0, "the refusal is the table's");
+    assert_eq!(
+        support::playing(&core, 7),
+        None,
+        "the row plays the stock sine"
+    );
+    assert_eq!(lfo.waves().consumer(&core, 7), 0, "no module holds it");
+    assert_eq!(
+        shape(7),
+        Some(before),
+        "the service still lists the old shape"
+    );
+}
+
+/// A shape that the module already holds is refused by the table (a leased row is not put twice), and the second try changes nothing.
+#[test]
+fn adding_the_same_shape_twice_changes_nothing_the_second_time() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    core.boot_index.set(0);
+    let b = body(KEY_A, b"A   ", 0);
+    assert_eq!(apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &b), OK);
+    let once = seen(&core, &lfo);
+    let writes = support::writes(&core).len();
+    assert_eq!(apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &b), E_BUSY);
+    assert_eq!(seen(&core, &lfo), once);
+    assert_eq!(
+        support::writes(&core).len(),
+        writes,
+        "the row is not written again"
+    );
+}
+
+/// A module that goes twice leaves the state of going once, and its shape can come back.
+#[test]
+fn removing_a_module_twice_leaves_the_state_of_removing_it_once() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    core.boot_index.set(1);
+    assert_eq!(
+        apply(
+            &mut lfo,
+            &core,
+            2,
+            KIND_LFO_SHAPE,
+            &body(KEY_B, b"B   ", 100)
+        ),
+        OK
+    );
+    detach(&mut lfo, &core, 1);
+    let once = (
+        seen(&core, &lfo),
+        support::playing(&core, 8),
+        shape(8),
+        highest(),
+    );
+    detach(&mut lfo, &core, 1);
+    assert_eq!(
+        (
+            seen(&core, &lfo),
+            support::playing(&core, 8),
+            shape(8),
+            highest()
+        ),
+        once
+    );
+    assert_eq!((once.0 .1, once.0 .2, once.0 .4), (None, false, 1));
+    assert!(once.2.is_some(), "the other module keeps its shape");
+    core.boot_index.set(0);
+    assert_eq!(
+        apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
+        OK
+    );
+    assert_eq!(used(), 2);
+}
+
 /// A leased row is not put again, not even by its own consumer (`PlatformTable::add_at` takes a free row or a held one): a replacement releases first.
 #[test]
 fn a_leased_wave_row_is_busy_for_a_second_put() {
