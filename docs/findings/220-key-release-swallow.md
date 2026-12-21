@@ -1,6 +1,6 @@
 # Key releases the firmware drops: the swallow map of the button decoder (DT2 1.17, DN2 1.12, ST 1.42)
 
-Marks: **[D]** read once or measured once here, **[O]** open, **[C]** corrects an earlier claim. Nothing is **[V]** yet: a second agent checks the bytes next. Addresses are per device; the code is the same on all three (same hash on DT2 and DN2, same shape on ST). Earlier notes: [finding 155](155-key-event-path-module-views-and-naming-screen.md) (key path), [shortcuts plan](../plans/shortcuts.md) 8.5 and 8.5a. Probe: a scratch Vitest over a stock session (`dsp: 'zero'`), `pc.probe` counts at the walker and the decoder, guest reads of the swallow map; nothing committed.
+Marks: **[V]** verified against image bytes by a second agent (2026-12-21), **[D]** read once or measured once here, **[O]** open, **[C]** corrects an earlier claim. The run-time measurements stay [D]. Addresses are per device; the code is the same on all three (same hash on DT2 and DN2, same shape on ST). Earlier notes: [finding 155](155-key-event-path-module-views-and-naming-screen.md) (key path), [shortcuts plan](../plans/shortcuts.md) 8.5 and 8.5a. Probe: a scratch Vitest over a stock session (`dsp: 'zero'`), `pc.probe` counts at the walker and the decoder, guest reads of the swallow map; nothing committed.
 
 ## Result
 
@@ -8,7 +8,7 @@ Marks: **[D]** read once or measured once here, **[O]** open, **[C]** corrects a
 - **Measured on DT2, DN2 and ST [D].** The swallow bit was set by the press, cleared by the release, and the walker was entered for the press and not for the release. The control keys (no swallow) entered the walker for both.
 - **The decoder runs in interrupt context [D]**, at IPL 3 inside the panel UART receive interrupt, not in the UI task. Any hook at the swallow branch runs there.
 
-## 1. The decoder and its swallow branch [D]
+## 1. The decoder and its swallow branch [V]
 
 `cf.input.fn.key_decoder` (`void f(u32 channel, u32 new_mask)`, ports/fw/input.toml) compares the new mask of a channel (8 keys) with the previous one (`prev_mask` byte per channel) and walks the 8 bits. For each changed bit it builds a flags word and queues a 16-byte type-0 record (code at +4, flags at +8, time at +0xc) with the queue post function (`jsr (A4)`).
 
@@ -23,22 +23,25 @@ Release branch (bit now clear), end of the per-bit work, DN2:
 4011fee4  bra.w next_bit            ; skip the post (0x4011fe22)
 ```
 
-The flags word is in D0 at the `bra.w` (tap bit 0x10, FUNC bit 0x2). The mask byte (`key_down` reads it) is updated at the end of the function either way, so `key_down(k)` is right while the event is missing.
+**[C]** The flags word (tap bit 0x10, FUNC bit 0x2) is in D0 only at +0x24e (4011feda on DN2), before the site's own `move.l D3,D0; not.l D0; and.l D1,D0`, which overwrite D0 with the new map byte. It is not in D0 at the `bra.w`. A hook must save D0 first or replace those three instructions. **[V]** The mask byte (`key_down` may read it, **[D]**) is updated at the end of the function either way, so `key_down(k)` is right while the event is missing.
 
 | | DT2 1.17 | DN2 1.12 | ST 1.42 | Mark |
 | --- | --- | --- | --- | --- |
-| Decoder (hash 157be8bc... DT2 and DN2, 63fa77e1... ST, one function each) | 0x4011e318 | 0x4011fc8c | 0x40103094 | **[D]** |
-| Skip site: `bra.w` at decoder +0x258, bytes `6000 ff3c`, preceded by the clear at +0x24e to +0x254 | 0x4011e570 | 0x4011fee4 | 0x401032ec | **[D]** (the bytes read on each image) |
+| Decoder (hash 157be8bc... DT2 and DN2, 63fa77e1... ST, one function each) | 0x4011e318 | 0x4011fc8c | 0x40103094 | **[V]** (640 bytes each; hash unique per image) |
+| Hook site +0x24e, bytes `2003 4680 c081`, reached only by fall-through from the `beq.w` at +0x24a (a swallowed release) | 0x4011e566 | 0x4011feda | 0x401032e2 | **[V]** |
+| Skip site: `bra.w` at decoder +0x258, bytes `6000 ff3c`, preceded by the clear at +0x24e to +0x254 | 0x4011e570 | 0x4011fee4 | 0x401032ec | **[V]** (DN2 0x4011fee4 named; the bytes on each image) |
 | Skip target (next bit) | 0x4011e4ae | 0x4011fe22 | 0x4010322a | **[D]** |
-| Swallow map (one byte per channel, one bit per key) | 0x44dc8624 | 0x445a2e10 | 0x44464fd4 | **[D]** (read at run time) |
-| Mask byte (`key_down` source) | 0x44dc8644 | 0x445a2e30 | 0x44464ff4 | **[D]** |
-| Setter, sets the map bit if the key is down (`void f(u32 key)`, key to bit through a table) | 0x4011e264 | 0x4011fbd8 | 0x40102fe0 | **[D]** |
-| Wrapper, key from the event (callers) | 0x40114934 | 0x401162a8 (28 sites) | 0x400f973c (24 sites) | **[D]** DN2 read here; DT2 and ST from the earlier trace |
-| Wrapper, key by code (callers) | 0x40114958 | 0x401162cc (14 sites) | 0x400f9760 (17 sites) | **[D]** |
+| Swallow map (one byte per channel, one bit per key) | 0x44dc8624 | 0x445a2e10 | 0x44464fd4 | **[V]** |
+| Mask byte (tested by the setter; whether `key_down` reads it is **[D]**) | 0x44dc8644 | 0x445a2e30 | 0x44464ff4 | **[V]** address as tested by the setter |
+| Setter, sets the map bit if the key is down (`void f(u32 key)`, key to bit through a table; `btst` on the mask byte before the OR into the map) | 0x4011e264 | 0x4011fbd8 | 0x40102fe0 | **[V]** |
+| Wrapper, key from the event (callers) | 0x40114934 (35 sites) | 0x401162a8 (28 sites) | 0x400f973c (24 sites) | **[V]** counts |
+| Wrapper, key by code (callers) | 0x40114958 (15 sites) | 0x401162cc (14 sites) | 0x400f9760 (17 sites) | **[V]** counts |
 
 The setter's DN2 callers are MainScreenView::vfunc_2 and the two wrappers. Stock views call a wrapper when they consume a press: MainScreenView, ParameterPageView, PatternGridView, SongEditView, SongModePopup, PatternSelectView, TimeoutView, ModSetupView and the menus, among the 28 and 14 sites. So the set of swallowed keys depends on which view is on top and the key, not on a table; the measurement below found the ones that are reachable from the main screen.
 
-## 2. Context [D]
+## 2. Context
+
+**[V]** on DN2: one caller of the decoder, the UART byte handler 0x4011ffbc (call at 0x40120064); `vector_154_handler` 0x40001f1a drains a 0x3ff-masked receive ring and does `jsr (A0)` per byte at SR 0x2300 (IPL 3, interrupt context). **[V]** ST: ModSetupView::vfunc_2 0x400e0e30 calls the wrapper 0x400f973c at 0x400e11f8. **[D]** DT2 and ST handlers (0x4011e648, 0x401033c4) were confirmed only as 264-byte functions, not as callers of the decoder. The rest of this section is **[D]**.
 
 The decoder has no direct caller. Its one reference is a function pointer given to the UART setup (`FUN_4000243e(0x2625a, handler)` in the init function, DN2 0x400cedfc; DT2 0x400cc9c8 passes 0x4011e648; ST 0x40082578 passes 0x401033c4 to the same kind of setup). The handler (DN2 0x4011ffbc, DT2 0x4011e648, ST 0x401033c4) is a byte-wise state machine on the panel serial stream: the first byte of a frame selects the type (high nibble 2 is "button mask", 3 "encoder", 7 other), then it calls the decoder with the channel and the mask byte. It is called from the receive interrupt (`vector_154_handler`, DN2 0x40001f1a, which drains the receive ring and calls the stored function pointer per byte). So the decoder runs in the interrupt, and the `pc.probe` hits are all at IPL 3 (last column below). The record goes to the UI queue; the UI task pops it later and builds the `KeyEvent` for the runner and the walker (finding 155).
 
@@ -72,4 +75,3 @@ Why these keys: on DT2 and DN2 FUNC + a page key (here FLTR and SRC) is consumed
 - **[O]** The runner's listeners at Brain+0x94 are not known (finding 155), so whether any of them also depends on the missing release is open.
 - **[O]** The full list of swallowing views and keys on each device: the 28 and 14 wrapper sites were counted, not classified.
 - **[O]** Whether any firmware code reads the map bit between the press and the release (only the decoder was found).
-- **[O]** A second agent checks the three skip-site byte sequences and the map and mask addresses against the images.
