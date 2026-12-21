@@ -880,6 +880,64 @@ fn a_module_whose_second_send_effect_is_refused_leaves_nothing_of_the_first() {
     l.unload(0);
 }
 
+/// The knob table of the image (its rows start at code 40) and a check that the knob rows of effect rows 1 and 2 are free: each can be leased and given back. Effect row 0 is the
+/// first module's. A knob row is `image::WORDS` (8) codes.
+fn knob_rows_free(l: &Lifecycle<Provided<FxRecipe>>, what: &str) {
+    let table = (0..8u32)
+        .find(|h| {
+            l.core
+                .as_service(|| l.core.table_info(*h))
+                .is_ok_and(|i| i.first == 40)
+        })
+        .expect("the knob table");
+    for code in 48..64 {
+        assert_eq!(
+            l.core.table_add_at(table, code, 9, code, &[0u8; 96]),
+            0,
+            "{what}: code {code}"
+        );
+        assert_eq!(l.core.table_release(table, code), 0);
+    }
+}
+
+/// A refused load frees the knob rows of the module's first effect, which fx leaves to the loader: the runtime's undo runs the service's `remove` (`package.rs:443`, here
+/// `driver.remove`), and the take-down vacates the module's rows (`take_down.rs:177`, here `tables().vacate`), before the module can load again. Also when the refused load replaces a
+/// module that was unloaded.
+#[test]
+fn a_refused_second_effect_leaves_the_first_effects_knob_rows_free_before_a_new_load() {
+    let _g = locked();
+    let f = fixture(DT2.id);
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    let sends = |sel, keys: fn() -> KeysCopy, n: u32, init: fn(&mut Init), salt| Module {
+        dsp: Dsp {
+            fxs: n,
+            salt,
+            ..Dsp::default()
+        },
+        ..module(sel, keys, init, salt)
+    };
+    let two = sends(3, keys_four, 2, two_send_effects, 3);
+    assert_eq!(
+        l.load(0, &sends(0, keys_a, 1, one_send_effect, 1)),
+        dkrt_sdk::OK
+    );
+    // one cell is free: the first effect takes it and its knob rows, the second finds none
+    assert_eq!(l.load(1, &two), dkrt_sdk::E_PLAN_FIT);
+    knob_rows_free(&l, "a refused load");
+    // a replace: the module of record 1 goes, a larger one takes its place and is refused
+    assert_eq!(
+        l.load(1, &sends(1, keys_b, 1, one_send_effect, 5)),
+        dkrt_sdk::OK
+    );
+    l.unload(1);
+    assert_eq!(l.load(1, &two), dkrt_sdk::E_PLAN_FIT);
+    knob_rows_free(&l, "a refused replace");
+    // the cell is free again for the module that fits
+    l.unload(0);
+    assert_eq!(l.load(1, &two), dkrt_sdk::OK);
+    l.unload(1);
+}
+
 /// A table that refuses the row of a send cell refuses the load with the table's own status, and gives the cell back: the next load, with the row free, takes it.
 #[test]
 fn a_refused_send_row_refuses_the_load_and_gives_the_cell_back() {
