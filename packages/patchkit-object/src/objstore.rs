@@ -9,7 +9,7 @@
 //! `DIGI_OBJECT_REMOTE` names the remote (default `origin`); the branch is `objects`.
 //!
 //! This module is the one owner of "where an object comes from"; [`publish`] adds objects to the branch.
-use crate::dko::{Dko, Provenance, names_path, provenance_path};
+use crate::dko::{Dko, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,10 @@ use std::process::Command;
 use std::sync::Mutex;
 
 pub mod publish;
+
+/// Other local stores of built objects, asked before the cache and the branch: given the repository, the hash of the sources and the object's
+/// file name, each returns the object's text when it holds that build. Empty today; this is the one place to add one.
+pub const LOCAL_STORES: &[fn(&Path, &str, &str) -> Option<String>] = &[];
 
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
@@ -75,45 +79,38 @@ impl Store {
         format!("refs/remotes/{}/{BRANCH}", self.remote)
     }
 
-    /// The text of the object file `object`, which a committed sidecar names. The store's copy of the build the sidecar names wins: the file
-    /// is written when it is missing or differs (a pull that changed the sidecar leaves an old file behind). An object the store does not
-    /// hold is an unpublished local build: its file stands. Fails when there is no sidecar, or the store does not hold the object and the
-    /// file is missing; or the store's object is not the build the sidecar names, or does not parse.
+    /// The text of the object file `object`, which a committed sidecar names: the file when its origin note says it is the build of that
+    /// sidecar, else the store's build, which is written to the file with its note. Fails when neither holds it (see [`current_text`]).
     pub fn object_text(&self, object: &Path) -> Result<String> {
+        let want = wanted(object)?;
+        current_text(object, &want, Some(self))?.ok_or_else(|| not_current(object, &want))
+    }
+
+    /// Make the file `object` the store's build of the sources `want`: a local store first ([`LOCAL_STORES`]), then the cache and the branch.
+    /// The file is written when it is missing or differs, with its origin note and its names. None when no store holds the object.
+    pub fn adopt(&self, object: &Path, want: &str) -> Result<Option<String>> {
         let name = object
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
-        let want = Provenance::read(object)
-            .ok_or_else(|| {
-                err!(
-                    "{}: no provenance sidecar, so the store cannot say which object this is",
-                    object.display()
-                )
-            })?
-            .source_sha256;
-        let local = std::fs::read_to_string(object).ok();
-        let cached = self.cache_file(&want, name);
-        let stored = match std::fs::read_to_string(&cached) {
-            Ok(t) if check(&t, &want, object).is_ok() => Some(t),
-            _ => self.fetch(object, name, &want, &cached)?,
+        let cached = self.cache_file(want, name);
+        let stored = match LOCAL_STORES.iter().find_map(|s| s(&self.top, want, name)) {
+            Some(t) => Some(t),
+            None => match std::fs::read_to_string(&cached) {
+                Ok(t) if check(&t, want, object).is_ok() => Some(t),
+                _ => self.fetch(object, name, want, &cached)?,
+            },
         };
-        match (stored, local) {
-            (Some(s), Some(l)) if s == l => {
-                self.sync_names(object, &want, &l);
-                Ok(l)
-            }
-            (Some(s), _) => {
-                write_atomic(object, &s)?;
-                self.sync_names(object, &want, &s);
-                Ok(s)
-            }
-            (None, Some(l)) => Ok(l),
-            (None, None) => Err(err!(
-                "{}: not in the object store (source {want}) and not built here: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
-                object.display()
-            )),
+        let Some(text) = stored else {
+            return Ok(None);
+        };
+        if std::fs::read_to_string(object).ok().as_deref() != Some(text.as_str()) {
+            write_atomic(object, &text)?;
         }
+        // the note goes after the file: a reader that sees the new file beside an old note finds it unknown, never the reverse
+        Origin::write(object, want, text.as_bytes()).map_err(|e| err!("{e}"))?;
+        self.sync_names(object, want, &text);
+        Ok(Some(text))
     }
 
     /// Make the names sidecar beside `object` the store's (a canonical Rust object has one): written when the store holds it, removed when it
@@ -213,4 +210,44 @@ fn write_atomic(path: &Path, text: &str) -> Result<()> {
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     std::fs::write(&tmp, text).map_err(|e| err!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, path).map_err(|e| err!("{}: {e}", path.display()))
+}
+
+/// The hash of the sources a committed sidecar names for `object`.
+pub fn wanted(object: &Path) -> Result<String> {
+    Ok(Provenance::read(object)
+        .ok_or_else(|| {
+            err!(
+                "{}: no provenance sidecar, so the store cannot say which object this is",
+                object.display()
+            )
+        })?
+        .source_sha256)
+}
+
+/// The one lookup order for a core object file whose sources hash to `want`, the answer to "is the file on disk the object of these sources?":
+/// 1. the file, when its origin note says it was built from `want` (no store is asked);
+/// 2. the store's build of `want` (local stores, the cache, the branch), written to the file with its note;
+/// 3. nothing: None. The caller builds, or reports it with [`not_current`]. The file that is there is never taken in silence.
+///
+/// `store` is None when there is none (`DIGI_OBJECT_STORE=off`, not in a repository). Fails when the store holds a wrong object.
+pub fn current_text(object: &Path, want: &str, store: Option<&Store>) -> Result<Option<String>> {
+    if let Ok(bytes) = std::fs::read(object)
+        && Origin::holds(object, &bytes, want)
+        && let Ok(text) = String::from_utf8(bytes)
+    {
+        return Ok(Some(text));
+    }
+    match store {
+        Some(s) => s.adopt(object, want),
+        None => Ok(None),
+    }
+}
+
+/// The error of an object nobody can supply: names the object, the sources it must be the build of and what the file there is.
+pub fn not_current(object: &Path, want: &str) -> Error {
+    err!(
+        "{}: wanted the object of sources {want}, found {}; it is not in the object store either: `patchkit build` it (m68k toolchain), or wait for CI on main to publish it (a merged change is published by its run)",
+        object.display(),
+        Origin::describe(object)
+    )
 }

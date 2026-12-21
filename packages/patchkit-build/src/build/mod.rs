@@ -37,7 +37,7 @@ pub mod wire;
 mod workbench;
 pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
-use crate::dko::{Dko, Names, Provenance, names_path, provenance_path};
+use crate::dko::{Dko, Names, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -430,16 +430,20 @@ fn source_hash(
     }
 }
 
-/// Is the object file `path` current: its provenance sidecar names `want` as the hash of its sources and, when its toolchain record names a
-/// `selache_rev`, that is the pinned one. Objects without a `selache_rev` (ColdFire, Rust) are judged by the hash alone.
+/// Is the object file `path` current for the sources of hash `want`: its origin note says it is the build of `want` (the one answer,
+/// [`Origin::holds`]), its committed provenance sidecar names `want` too and, when its toolchain record names a `selache_rev`, that is the
+/// pinned one. A file without a matching note is unknown, so not current. Objects without a `selache_rev` (ColdFire, Rust) pass on the rest.
 fn stored_current(path: &Path, want: &str) -> bool {
     if Provenance::read(path).is_none_or(|p| p.source_sha256 != want) {
         return false;
     }
-    let Some(v) = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-    else {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    if !Origin::holds(path, &bytes, want) {
+        return false;
+    }
+    let Some(v) = serde_json::from_slice::<Value>(&bytes).ok() else {
         return false;
     };
     match v.get("toolchain").and_then(|t| t.get("selache_rev")) {
@@ -448,20 +452,37 @@ fn stored_current(path: &Path, want: &str) -> bool {
     }
 }
 
-/// A core object file is the objects store's build of the hash its committed sidecar names (docs/LAYOUT.md "The objects store"): make it so
-/// before judging whether the file is current. A store without the object leaves the file as a local build (and a missing file to be built).
-fn adopt_stored(file: &Path, hash: &str, content: bool) {
-    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
-        let _ = crate::dko::read_object(file);
+/// Is the file the object of `hash`: it is, or the objects store holds the build of `hash` that its committed sidecar names (docs/LAYOUT.md
+/// "The objects store"), which is then written to the file with its note. The file stands as a local build only when the sidecar is not the
+/// hash (a source change not built yet); a store without the object leaves the caller to build. Lookup order: the note, the store, the build.
+fn settled(file: &Path, hash: &str, content: bool) -> bool {
+    if stored_current(file, hash) {
+        return true;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
+        let store = file.parent().and_then(crate::objstore::Store::for_dir);
+        let _ = crate::objstore::current_text(file, hash, store.as_ref());
+        return stored_current(file, hash);
+    }
+    false
 }
 
 fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
-    let same = stored_current(out, hash);
+    let same = settled(out, hash, content);
     if same && content {
         touch(out);
     }
     same
+}
+
+/// The error of an object that is not in the store and cannot be built here: names the object, the wanted hash and what is found.
+fn cannot_supply(file: &Path, hash: &str, built: &Error) -> Error {
+    err!(
+        "{}: wanted the object of sources {hash}, found {}; not in the object store and the build failed: {built}",
+        file.display(),
+        Origin::describe(file)
+    )
 }
 
 /// Is the stored object of every object with sources current with its sources? One entry per such object: (its path, unchanged).
@@ -474,7 +495,6 @@ pub fn module_status(root: &Path, moddir: &Path) -> Result<Vec<(String, bool)>> 
         .map(|o| {
             let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
             let file = object_file_at(&env, moddir, &m, o, &hash);
-            adopt_stored(&file, &hash, m.is_content());
             Ok((
                 o.path.clone(),
                 object_unchanged(&file, &hash, m.is_content()),
@@ -628,7 +648,13 @@ fn write_built(path: &Path, built: &Built) -> Result<()> {
     if let (Some(names), Some(side)) = (&built.names, names_path(path)) {
         write_object(&side, &pretty(&serde_json::to_value(names)?)?)?;
     }
-    Ok(())
+    // the origin note goes last: a reader that sees the new object beside the old note finds it unknown and builds it again
+    Origin::write(
+        path,
+        &built.provenance.source_sha256,
+        to_text(&built.dko)?.as_bytes(),
+    )
+    .map_err(|e| err!("{e}"))
 }
 
 /// The sidecar as canonical JSON text, like the object.
@@ -694,7 +720,7 @@ pub fn load_object(
     let want = source_hash(env, moddir, o, m, header.as_ref())
         .map_err(|e| err!("{}: {rel}: cannot hash the sources: {e}", moddir.display()))?;
     let file = object_file_at(env, moddir, m, o, &want);
-    if stored_current(&file, &want)
+    if settled(&file, &want, m.is_content())
         && let Ok(t) = std::fs::read_to_string(&file)
         && let Some(provenance) = Provenance::read(&file)
     {
@@ -710,7 +736,7 @@ pub fn load_object(
         vec![]
     };
     let built = build_object(env, moddir, o, &defines, m, header.as_ref())
-        .map_err(|e| err!("{}: {rel}: build failed: {e}", moddir.display()))?;
+        .map_err(|e| cannot_supply(&file, &want, &e))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
     if m.is_content() {
@@ -734,12 +760,9 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
     for o in m.built().filter(|o| !o.sources.is_empty()) {
         let hash = source_hash(&env, moddir, o, &m, header.as_ref())?;
         let stored = |h: &str| object_file_at(&env, moddir, &m, o, h);
-        adopt_stored(&stored(&hash), &hash, m.is_content());
-        if !opts.check
-            && opts.defines.is_empty()
-            && !opts.force
-            && object_unchanged(&stored(&hash), &hash, m.is_content())
-        {
+        // a store's build is adopted before the check too: it is then the file the check compares
+        let unchanged = object_unchanged(&stored(&hash), &hash, m.is_content());
+        if !opts.check && opts.defines.is_empty() && !opts.force && unchanged {
             report.objects.push(ObjectReport {
                 path: stored(&hash),
                 status: Status::Unchanged,
@@ -747,7 +770,8 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
             continue;
         }
-        let built = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())?;
+        let built = build_object(&env, moddir, o, &opts.defines, &m, header.as_ref())
+            .map_err(|e| cannot_supply(&stored(&hash), &hash, &e))?;
         let obj = &built.dko;
         let out = match &opts.out {
             Some(d) => d.join(&o.path),
@@ -914,6 +938,9 @@ pub fn link_sources(
 }
 
 #[cfg(test)]
+mod origin_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
@@ -933,6 +960,7 @@ mod tests {
             let p = dir.join(name);
             std::fs::write(&p, format!("{{\"format\": 1{toolchain}}}")).unwrap();
             std::fs::write(provenance_path(&p).unwrap(), "{\"source_sha256\": \"abc\"}").unwrap();
+            Origin::write(&p, "abc", &std::fs::read(&p).unwrap()).unwrap();
             p
         };
         let pinned = write(
