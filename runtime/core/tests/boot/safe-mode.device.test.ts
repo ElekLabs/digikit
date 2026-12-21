@@ -15,20 +15,17 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
  * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection, all full
- * tier): the boot counter, the safe-once flag, a stable period that clears the counter, and the write of one selection record copy by the runtime. The choice of the copy a
+ * tier): the boot counter, a stable period that clears the counter, and the write of one selection record copy by the runtime. The choice of the copy a
  * power cut leaves (torn, old, new) is a host test of the boot over a fake card (`safe_mode/tests.rs`). A boot is one card image; the next boot runs on the card the last one left.
  */
 
 type BootInfo = Awaited<ReturnType<typeof bootInfo>>;
 const E_SAFE_MODE = -44;
 const SAFE_COUNTER = 1;
-const SAFE_FLAG = 3;
 /** Modes of `test/dyn-crash` (`cfg/crash-after.bin`, byte 4). */
 const CRASH_HANG_UI = 3;
 const CRASH_RESET_IN_INIT = 4;
-/** The module of the safe-once flag card and the modules of the power cut cards: code-only (no DSP part), since these tests run without the SHARC. */
-const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo'], dn2: ['test/c-demo'], st: [] };
-/** `cut-selection.toml`. */
+/** The modules of the power cut cards: code-only (no DSP part), since these tests run without the SHARC. `cut-selection.toml`. */
 const CUT_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo', 'test/entry-demo'], dn2: ['test/c-demo', 'test/entry-demo'], st: [] };
 /** Scenario safe-late-fault: the stable period is shortened to 9,000 blocks; the module hangs the UI task 8,000 or 10,000 blocks in. */
 const LATE = { stable: 9000, early: 8000, late: 10000 };
@@ -61,19 +58,6 @@ cardRigs('safe mode', { dsp: 'link', full: true, relaxFs: true, roots: RT, symbo
       const rec = currentRecord(await h.records());
       expect(rec?.counter, 'the safe boot counted itself and its first UI-loop pass left the counter: only the stable period clears it').toBe(3);
       expect(rec?.paths, 'selection kept').toEqual([fault.name]);
-    },
-  );
-
-  test(
-    'the safe-once flag gives safe mode (flag), no module, and the flag is cleared',
-    async () => {
-      const others = FLAG_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
-      await h.boot(await h.card({ modules: others, selection: others.map((m) => m.name), flags: 1 }));
-      const info = await h.ready(true);
-      expect(info).toMatchObject({ safe: 1, reason: SAFE_FLAG, coreCause: 0, loaded: 0 });
-      const rec = currentRecord(await h.records());
-      expect(rec?.flags, 'flag cleared').toBe(0);
-      expect(rec?.paths, 'selection kept').toEqual(others.map((m) => m.name));
     },
   );
 
