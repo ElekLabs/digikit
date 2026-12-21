@@ -134,11 +134,20 @@ static void menu_proposed_modules(const dk_canvas *c)
 {
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
 }
-/* the LEFT panel, in the stock manager's order where it fits (finding 204: SORT, FILTER, SEARCH); FILTER highlighted. The stock VIEW and SEL BANK have no meaning here */
+/* the LEFT panel, in the stock manager's order where it fits (finding 204: SORT, FILTER; SEARCH comes later); FILTER highlighted. The stock VIEW and SEL BANK have no meaning here */
 static void menu_proposed_left_panel(const dk_canvas *c)
 {
-    static const char *const items[] = {"SORT NAME", "FILTER", "SEARCH"};
-    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 3, 0, 0, 1};
+    static const char *const items[] = {"SORT NAME", "FILTER"};
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 2, 0, 0, 1};
+    proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
+    dk_side_panel_draw(c, &panel, 0);
+}
+/* SORT: its keys as check rows, the one in force ticked; the cursor starts on it */
+static void menu_proposed_sort_panel(const dk_canvas *c)
+{
+    static const char *const items[] = {"NAME", "KIND", "LOADED"};
+    static const uint8_t checked[] = {0, 1, 0};
+    const dk_side_panel_view panel = {DK_PANEL_SIDE_LEFT, 1, items, 3, checked, 0, 1};
     proposed_list(c, proposed_all, PROPOSED_ALL, 1, 0, 0);
     dk_side_panel_draw(c, &panel, 0);
 }
@@ -268,7 +277,10 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: MODULES in the stock preset browser's layout: the tall block shows the status in words at the left, the kind at the right and the name; compact rows show check, name and kind tag; modules only, both panels closed (questions 1, 3, 5, 8)",
      DK_STORY_SCREEN},
     {"menu-proposed-left-panel", menu_proposed_left_panel, 0,
-     "proposed: LEFT opens the panel with SORT (keys NAME, KIND, LOADED), FILTER and SEARCH in the stock order; FILTER highlighted (question 2)",
+     "proposed: LEFT opens the panel with SORT (the row names the key in force) and FILTER in the stock order; FILTER highlighted (question 2)",
+     DK_STORY_SCREEN},
+    {"menu-proposed-sort-panel", menu_proposed_sort_panel, 0,
+     "proposed: YES on SORT shows its keys NAME, KIND and LOADED as check rows, the one in force ticked (here KIND); YES on one chooses it and goes back to the first page (question 2)",
      DK_STORY_SCREEN},
     {"menu-proposed-filter-multi", menu_proposed_filter_multi, 0,
      "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2)",
