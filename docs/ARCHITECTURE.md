@@ -4,6 +4,8 @@ This file is the reference for the layers (L0 to L4), what each layer may depend
 
 ## Layers
 
+The layers as a drawing: [architecture-layers.excalidraw](design/diagrams/architecture-layers.excalidraw) (open it at excalidraw.com or with the VS Code extension).
+
 Five layers, L0 to L4, and the port file beside them. The [taxonomy](design/taxonomy.md) defines the terms and card layout. The [repository layout](LAYOUT.md) shows where the layers live.
 
 ```

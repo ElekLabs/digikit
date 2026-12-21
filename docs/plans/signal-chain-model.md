@@ -2,7 +2,7 @@
 
 Status: agreed with Em 2026-12-11 (decisions in section 9). P1 in progress. Marks as in AGENTS.md ([read] seen in the tree or the inputs, [inferred], [open]).
 Today no product code uses `dkchain`: only `packages/patchkit-gen` links it (it generates `ports/bindings/chain`, `git grep dkchain`). The
-[extensible architecture plan](extensible-architecture.md) makes `fx` its first user (Phase 3, PR 3a: the route decision only). The larger device model is not planned for now (Em, 2026-12-21). The boundary between this crate and the service registries is decision 9 below.
+[extensible architecture plan](extensible-architecture.md) makes `fx` its first user (Phase 3, PR 3a: the route decision only). The model then grows one reader at a time: a picture of the signal path in the workbench, then filters (Em, 2026-12-21). The boundary between this crate and the service registries is decision 9 below.
 Inputs: `st-fx/design.md`, `st-fx/sites-and-headroom.md`, `st-preamp/design.md`, and a read of `services/fx/src/fxsend/route.rs`,
 `sdk/sdk.toml`, `devices/{digitakt-ii,syntakt}.toml`, `ports/fw/dsp/fx.toml`, `docs/plans/sdk-versioning-by-service.md`, `docs/design/device-data.md`.
 I did not read `docs/ARCHITECTURE.md` or the `check:layers` config: where the crate sits in the layer list is [open] (section 4).

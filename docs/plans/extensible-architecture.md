@@ -32,7 +32,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 18 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 19 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -332,11 +332,20 @@ This may widen later, one case at a time, when something is shown to be safe.
 
 **Device facts: use what exists, add what is needed** (Em, 2026-12-21).
 
-The first version of this plan wanted a full device model: one crate describing every device's track groups, signal path, places and modulation, read by the services, the packer and the workbench. Its main job was to replace numbers about the device that are typed into service code, such as `TRACKS = 16` in `fx` and `machines`, when the device file already has the number and the Syntakt has 12. It was to go ahead only if it removed at least three of these from each of two services. By reading, `sequencer` has none, `fx` one or two and `machines` two or three [scouted]. That is a large crate for a small clean-up. So for now:
+A device model would describe each device in one place: its tracks, its signal path, where a machine, filter or effect can go, and its modulation. The first version of this plan built all of it at once, mainly to remove numbers typed into service code, such as `TRACKS = 16`. There are only about three to five of those [scouted], and most of the other fields would have had no reader. So it grows from `packages/chain`, one reader at a time:
 
-- `DeviceProfile` stays the one source of device facts. The fixed 16 tracks in `machines` (`paramapi.rs:15`) and `fx` (`fxsend/layout.rs:10`) read its track count.
-- `packages/chain` stays as it is, and `fx` becomes its first user (below).
-- A new fact is added when something in the product reads it. Filters are likely to need the first: where a filter can go, and on which processor.
+1. **Now:** `DeviceProfile` stays the source of the plain facts, and the fixed 16 tracks in `machines` (`paramapi.rs:15`) and `fx` (`fxsend/layout.rs:10`) read its track count. `fx` becomes the first user of the route decision in `packages/chain` (below).
+2. **The signal path in the workbench** (side track S5): a picture of the device's signal path that shows where each loaded module sits. It is the first reader of the stages, and it needs no firmware change.
+3. **Filters** (Phase 5): a filter stage, where a filter can go, and on which processor.
+
+**What it can allow later,** each when something needs it:
+
+- a per-track insert: a new place, with the same decision;
+- a refusal in the packer that names what the device lacks, before anything is loaded;
+- modulation facts, such as one value per track or per voice;
+- a new device that is mostly a data file, and a made-up device to test shared code on.
+
+The full design, with its Syntakt sketch and guard rails, is section 4.8 of this file at `2d11cd8c2f`. Two rules from it stay: every field has a reader when it ships, and the model describes only what is true with no module loaded. It holds no state and no addresses.
 
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
@@ -674,7 +683,9 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 
 **Goal:** prove the parameter model with a third kind. **Needs:** Phase 3 and #1043, whose own review asked for design changes first.
 
-**What #689 gives us.** A resonator filter loaded, appeared in the stock chooser, drew its curve and processed audio on both emulators. Em recalls it working on hardware too, on DT2 or DN2. Take its findings, hook sites, DSP contract, graph and tests. Do not take its service, packer or loader code, which predate today's structure. Close it when this phase starts.
+**What we build.** Filters as a kind of module, with the resonant filter bank of #689 as the first and room for others.
+
+**What #689 gives us.** It cannot be rebased: on 2026-12-21 it is 4,813 commits behind, conflicts in 115 files, and 72 of the files it changes are gone from `main`. It is rebuilt on today's structure instead, from its parts that still hold. A resonator filter loaded, appeared in the stock chooser, drew its curve and processed audio on both emulators. Em recalls it working on hardware too, on DT2 or DN2. Take its findings, hook sites, DSP contract, graph and tests. Do not take its service, packer or loader code, which predate today's structure. Close it when this phase starts.
 
 **One PR,** because the flashed and loaded halves cannot be tested apart
 
@@ -740,6 +751,12 @@ These can run at any time unless noted. No device runs except where noted.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves. Agree the first with the SDK surface plan.
 - **S3, the other services:** after PR 3c, pure moves for `samples`, `project` and `sequencer`, `samples`' request type in place of its long argument lists, one owner in `project`, and the unused core methods. One device run.
 - **S4, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
+- **S5, the signal path in the workbench:** a picture per device, drawn from the `[chain]` tables.
+  1. *The path.* Stages and buses, read-only. The data comes first: a stage reads a list of buses ([signal chain](signal-chain-model.md) decision 8), because today the DT2 `master` lists only the return although it also mixes the tracks. Can start any time, with host tests only.
+  2. *What is where.* The loaded machines and effects at their places, with what is in use and what is free. After PR 3a, from the same route decision that `fx` uses.
+  3. *Changing it.* Switch an effect's route from the picture through `set_route`. Later, if wanted.
+
+  The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
 
 **Small open items carried over from the deleted design documents:** write an explicit `lfo` capability into `devices/syntakt.toml` (agreed 2026-12-16); take the device list of the `lfo` contract test from its `[targets]` instead of `dyn_types`; remove stale mentions of `tools/nx/device-literals.mjs`; name the Syntakt in the `sdk/decl` texts that list only DT2 and DN2; derive hand-set `[uses.*]` numbers from device data where they are device facts; give each SDK status one meaning (4.10); write into `devices/syntakt.toml` that effects are not supported there yet, and settle sample zoom on the Syntakt (both agreed 2026-12-15); update the "service shape" references in the FX host model when PR 3a opens it. Each is done with the next PR that opens the file.
 
@@ -758,7 +775,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (4): 18. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (2), 7 (1), side track (5): 19. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -825,7 +842,7 @@ These can run at any time unless noted. No device runs except where noted.
 10. The Syntakt rule in 4.8, for now (2026-12-21).
 11. New UI code goes in the system package (2026-12-18).
 12. Phases 0 and 1 start in a lane, left uncommitted for review (2026-12-21).
-13. Device facts: keep `DeviceProfile`, use only the route planner, and add facts when filters need them. No full device model for now (2026-12-21).
+13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
 
 **Before PR 2b's `machines` part**
 
@@ -849,7 +866,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 ## 11. Documents to delete
 
-**Deleted in Phase 0.** `docs/design/service-shape.md`, `docs/design/domain-model.md` and the six diagrams in `docs/design/diagrams/`. What was still true moved to `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md`, `docs/design/taxonomy.md` and this plan.
+**Deleted in Phase 0.** `docs/design/service-shape.md`, `docs/design/domain-model.md` and five of the six diagrams in `docs/design/diagrams/`. The layers diagram stays, linked from `docs/ARCHITECTURE.md`. What was still true moved to `docs/ARCHITECTURE.md`, `docs/ENGINEERING.md`, `docs/design/taxonomy.md` and this plan.
 
 **When their open items have a home.** All four still hold some [scouted].
 
