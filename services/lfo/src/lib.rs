@@ -6,12 +6,13 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
-pub mod graph;
 pub mod lfo;
+pub mod picture;
 pub mod query;
-pub mod records;
-pub mod route;
-pub mod shapes;
-pub mod validate;
-pub mod wave;
+pub mod shape;
+pub mod shape_pictures;
+pub mod shape_rule;
+pub mod shape_table;
+pub mod wave_numbers;
+pub mod wave_range;
 pub mod waves;

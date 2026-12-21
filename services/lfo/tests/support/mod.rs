@@ -1,7 +1,7 @@
 #![allow(dead_code)] // each test file uses some of it
 //! Shared by the test files of the service: a core whose image has the platform table `lfo_waves` (`core/lfo-table`) over `FakeRows`, and the views of the rows the LFO would play.
 use dkrt_abi::provider::name_hash;
-use dkrt_svc_lfo::records::SAMPLES;
+use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::waves::{ROW_BYTES, TABLE};
 use dkrt_test_support::{FakeCore, Readers, TableDesc, Write};
 

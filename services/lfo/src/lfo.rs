@@ -2,13 +2,19 @@
 //! ([`Waves`]) and is the `Provider` of the file: `start` (in the file's `init`: it binds the table, and refuses without one), `settle` (the boot's plan of numbers, kept in
 //! the settings key `lfo.shapes`) and `detach` (a module's shapes go: the page's picture first; the lifecycle then vacates its rows, which gives the waves back to the sine). The `Records` part
 //! is in `records.rs`, the `Query` part in `query.rs`. The table of shapes stays a named static (`shapes::SHAPES`: the UI hooks of the file reach it by symbol), and so does the table of the WAVE rows (`wave::WAVE`, set at `start`).
-use crate::records::{MAX_SHAPES, RANGE, SETTING};
-use crate::shapes;
+use crate::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
+use crate::shape_rule::validate;
+use crate::shape_table::{self as shapes, slot};
+use crate::wave_numbers::{save, stored};
+use crate::wave_range::{has_firmware, sync_range, wave_rows};
 use crate::waves::Waves;
 use core::mem::MaybeUninit;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
+use dkrt_abi::mem::rd32;
+use dkrt_abi::provider::{Consumer, Records};
 use dkrt_abi::provider::{ConsumerId, Provider, Status};
 use dkrt_abi::service::SettleCtx;
+use dkrt_abi::service::{check_step, CheckCtx, Problem};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::sticky::{assign, clean, Event, STICKY_KEYS};
 use dkrt_sdk::*;
@@ -82,7 +88,7 @@ fn bind_firmware() {
     #[cfg(target_arch = "m68k")]
     // SAFETY: the four words are the file's own data, resolved by the loader before `init`
     unsafe {
-        crate::wave::set_firmware(
+        crate::wave_range::set_firmware(
             core::ptr::read_volatile(core::ptr::addr_of!(DKRT_LFO_FW[0])),
             [
                 core::ptr::read_volatile(core::ptr::addr_of!(DKRT_LFO_FW[1])),
@@ -91,40 +97,6 @@ fn bind_firmware() {
             ],
         );
     }
-}
-
-fn words(raw: &[u8; MAX_SHAPES * 4]) -> [u32; MAX_SHAPES] {
-    let mut map = [0u32; MAX_SHAPES];
-    let mut i = 0;
-    while i < MAX_SHAPES {
-        map[i] = u32::from_be_bytes([raw[4 * i], raw[4 * i + 1], raw[4 * i + 2], raw[4 * i + 3]]);
-        i += 1;
-    }
-    map
-}
-
-fn stored<C: CoreApi>(core: &C) -> [u32; MAX_SHAPES] {
-    let mut raw = [0u8; MAX_SHAPES * 4];
-    // SAFETY: a plain read of a setting into `raw`
-    let got = unsafe { core.settings_get(SETTING, &mut raw) };
-    // a map saved for fewer waves (an older file, a narrower ceiling) is a map with the rest empty; anything else is no map
-    if got > 0 && got as usize % 4 == 0 && got as usize <= raw.len() {
-        raw[got as usize..].fill(0);
-        words(&raw)
-    } else {
-        [0; MAX_SHAPES]
-    }
-}
-
-fn save<C: CoreApi>(core: &C, map: &[u32; MAX_SHAPES]) -> bool {
-    let mut raw = [0u8; MAX_SHAPES * 4];
-    let mut i = 0;
-    while i < MAX_SHAPES {
-        raw[4 * i..4 * i + 4].copy_from_slice(&map[i].to_be_bytes());
-        i += 1;
-    }
-    // SAFETY: a plain write of a setting
-    unsafe { core.settings_put(SETTING, &raw) == OK }
 }
 
 impl<C: CoreApi> Provider<C> for Lfo {
@@ -149,14 +121,14 @@ impl<C: CoreApi> Provider<C> for Lfo {
             if self.waves.consumer(core, RANGE.lo + i as u32) == owner {
                 // the hook gives the page the stock picture first
                 // SAFETY: `i` is a slot of the table; one writer at a time
-                unsafe { crate::graph::retract(i) };
+                unsafe { crate::shape_pictures::retract(i) };
                 shapes::free(i);
             }
             i += 1;
         }
         // the highest number may be lower now, or no shape is left: the stock pair goes back
         // SAFETY: UI task
-        unsafe { crate::wave::sync_range(core) };
+        unsafe { crate::wave_range::sync_range(core) };
     }
 
     /// The boot's plan of numbers: each shape key of the selection gets a number from the sticky map in the setting `lfo.shapes`, and the map is saved when it changed.
@@ -208,6 +180,160 @@ impl<C: CoreApi> Provider<C> for Lfo {
         // a refused write is tried again at the next boot: the same map gives the same numbers
         if dirty != 0 {
             save(core, &map);
+        }
+    }
+}
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("lfo"), f)
+}
+
+impl<C: CoreApi> Records<C> for Lfo {
+    fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
+        validate(kind, bodies, report)
+    }
+
+    fn check(&mut self, core: &C, step: u32, c: &CheckCtx) -> Result<(), Status> {
+        let refusal = if step == check_step::RECORDS {
+            // the module's shapes meet the rule (`validate`: count, names, key once, samples), and each key is one the module's KEYS entry lists
+            let mut bodies: [&[u8]; MAX_SHAPES + 1] = [&[]; MAX_SHAPES + 1];
+            let mut n = 0;
+            let mut r = OK;
+            let at = core.boot_index();
+            // SAFETY: `c.reg` is the section the registry walker checked.
+            unsafe {
+                each(c.reg, |kind, b| {
+                    if kind == KIND_LFO_SHAPE {
+                        if n <= MAX_SHAPES {
+                            bodies[n] = core::slice::from_raw_parts(b, crate::shape_rule::BODY_LEN);
+                        }
+                        n += 1;
+                        if !self.provided(at, rd32(b)) {
+                            r = E_FORMAT;
+                        }
+                    }
+                });
+            }
+            let mut first = OK;
+            let shown = if n < bodies.len() { n } else { bodies.len() };
+            // more than MAX_SHAPES records: the count problem is the first
+            // a module without shapes has nothing to check (the walker runs this step for every module)
+            if n > 0 {
+                crate::shape_rule::check_set(&bodies[..shown], &mut |p: Problem| {
+                    if first == OK {
+                        first = p.code;
+                    }
+                });
+            }
+            if first != OK {
+                first
+            } else {
+                r
+            }
+        } else if step == check_step::ROWS {
+            // every key has a wave number, and the table has room (the shapes of the module being reloaded are given back before its new file loads). A number is never
+            // held by another module: `settle` gives one number to each key, and the planner refuses a repeated key.
+            let mut r = OK;
+            let mut add = 0;
+            let at = core.boot_index();
+            // SAFETY: as above.
+            unsafe {
+                each(c.reg, |kind, b| {
+                    if kind == KIND_LFO_SHAPE && r == OK {
+                        let number = self.number_of(at, rd32(b));
+                        if slot(number).is_none() || !self.waves().holds(core, number) {
+                            r = E_TABLE_FULL;
+                        }
+                        add += 1;
+                    }
+                });
+            }
+            if r == OK
+                && shapes::used() - self.own_shapes(core, core.live_op() as u8) + add
+                    > self.waves().capacity(core)
+            {
+                r = E_TABLE_FULL;
+            }
+            // the WAVE rows must take the maximum (`sync_range`): the image has the registry's parameter table
+            if r == OK
+                && add > 0
+                && has_firmware()
+                // SAFETY: this is the UI task; `core` is the bound core API
+                && unsafe { wave_rows(core) }.is_none()
+            {
+                r = E_NO_REGISTRY;
+            }
+            r
+        } else {
+            OK
+        };
+        if refusal == OK {
+            Ok(())
+        } else {
+            Err(refusal)
+        }
+    }
+
+    fn apply(
+        &mut self,
+        core: &C,
+        kind: u32,
+        body: &[u8],
+        consumer: &Consumer<'_>,
+    ) -> Result<(), Status> {
+        if kind != KIND_LFO_SHAPE {
+            return Ok(());
+        }
+        if body.len() < crate::shape_rule::BODY_LEN {
+            return Err(E_FORMAT);
+        }
+        let owner = consumer.id().get();
+        // SAFETY: `body` holds `BODY_LEN` bytes, the key is its first word
+        let key = unsafe { rd32(body.as_ptr()) };
+        let i = match slot(self.number_of(core.boot_index(), key)) {
+            Some(i) => i,
+            None => return Err(E_TABLE_FULL),
+        };
+        // defence in depth: `settle` gives each key its own number, so a number is never held by another module (the table refuses it: `E_BUSY`)
+        let number = RANGE.lo + i as u32;
+        let held = self.waves().consumer(core, number);
+        let mut replaced = None;
+        if held != 0 && held != owner {
+            // the module being replaced (`live_op`) still holds its own until its teardown: the row goes to the new file, and the teardown finds it taken
+            if u32::from(held) != core.live_op() {
+                return Err(E_TYPE_USED);
+            }
+            replaced = crate::shape_table::shape(number).map(|old| (held, old));
+            self.waves().release(core, number)?;
+        }
+        let mut name = [0u8; NAME_LEN];
+        name.copy_from_slice(&body[4..4 + NAME_LEN]);
+        let mut samples = [0i16; SAMPLES];
+        let mut s = 0;
+        let mut neg = false;
+        while s < SAMPLES {
+            samples[s] = i16::from_be_bytes([body[8 + 2 * s], body[9 + 2 * s]]);
+            neg |= samples[s] < 0;
+            s += 1;
+        }
+        // the LFO plays the samples from the platform table: a table without the wave refuses before anything changes
+        if let Err(e) = self.waves().put(core, number, owner, key, &samples) {
+            // a refusal changes nothing: the replaced module keeps the wave it had (the release above was only to make room for the put)
+            if let Some((was, old)) = replaced {
+                let _ = self.waves().put(core, number, was, key, &old);
+            }
+            return Err(e);
+        }
+        shapes::put(i, !neg, name, &samples);
+        // the page's picture (UI task): published last, after the table entry
+        // SAFETY: `i` is a slot of the table; one writer at a time (the service's apply and detach)
+        unsafe { crate::shape_pictures::publish(i, &samples, !neg) };
+        // the WAVE maximum reaches the new number (UI task reads it; a write of one word)
+        // SAFETY: UI task
+        match unsafe { sync_range(core) } {
+            OK => Ok(()),
+            e => Err(e),
         }
     }
 }

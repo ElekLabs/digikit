@@ -3,7 +3,7 @@
 //!
 //! [`body_ok`] is the rule of one record (a key, a name of four printable characters). [`check_set`] adds what only a whole module can break: the number of shapes, names the MOD
 //! page cannot tell apart (the short formatter shows the first three characters), and a shape that does nothing as an LFO (flat). It reads no state and has no panic path.
-use crate::records::{MAX_SHAPES, NAME_LEN, SAMPLES};
+use crate::shape::{MAX_SHAPES, NAME_LEN, SAMPLES};
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
 use dkrt_sdk::{E_FORMAT, E_TYPE_USED};
@@ -106,5 +106,13 @@ pub fn check_set(bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
             report(Problem::record(K, index, code, w));
         }
         index += 1;
+    }
+}
+
+/// The rule for the shape records of one module (`validate::check_set`); a kind other than the shape record is accepted. `Records::validate` is this function, and a host tool
+/// that has no core (`patchkit records --check`) calls it directly.
+pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
+    if kind == KIND_LFO_SHAPE {
+        check_set(bodies, report);
     }
 }

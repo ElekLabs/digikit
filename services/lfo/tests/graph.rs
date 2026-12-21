@@ -1,9 +1,8 @@
 //! Host tests of the shape graph (`graph.rs`): the tiles built from 32 samples, and publishing, looking up and withdrawing a graph. The statics of the crate are shared, so each test takes `LOCK`.
-use dkrt_svc_lfo::graph::{
-    build, digest, lookup, publish, retract, tiles_of, Tile, MASK_WORD, TILE_W,
-};
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
+use dkrt_svc_lfo::picture::{build, Tile, MASK_WORD, TILE_W};
+use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
+use dkrt_svc_lfo::shape_pictures::{digest, lookup, publish, retract, tiles_of};
 use std::sync::{Mutex, MutexGuard};
 
 mod support;
@@ -119,7 +118,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
     let mut f = 9u8;
     assert_eq!(
         unsafe { lookup(7, 0x4021_cff8, flag(&mut f)) },
-        dkrt_svc_lfo::graph::STOCK_SIN,
+        dkrt_svc_lfo::shape_pictures::STOCK_SIN,
         "nothing published: the wave is empty and plays the stock sine"
     );
     assert_eq!(digest(), 0);
@@ -157,7 +156,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
     assert!(mask.iter().all(|w| *w == MASK_WORD));
     assert_eq!(
         unsafe { lookup(8, 0x4021_cff8, flag(&mut f)) },
-        dkrt_svc_lfo::graph::STOCK_SIN,
+        dkrt_svc_lfo::shape_pictures::STOCK_SIN,
         "another added wave, empty"
     );
     assert!(
@@ -172,7 +171,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
     unsafe { retract(0) };
     assert_eq!(
         unsafe { lookup(7, 0x4021_cff8, flag(&mut f)) },
-        dkrt_svc_lfo::graph::STOCK_SIN
+        dkrt_svc_lfo::shape_pictures::STOCK_SIN
     );
     assert!(tiles_of(7).is_none());
     assert_eq!(digest(), 0);
@@ -182,8 +181,8 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
 fn a_wave_with_no_shape_gets_the_stock_sin_marker() {
     use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
     use dkrt_sdk::records::KIND_LFO_SHAPE;
-    use dkrt_svc_lfo::graph::STOCK_SIN;
-    use dkrt_svc_lfo::records::NAME_LEN;
+    use dkrt_svc_lfo::shape::NAME_LEN;
+    use dkrt_svc_lfo::shape_pictures::STOCK_SIN;
     use dkrt_test_support::SettleBacking;
     let _g = lock();
     let core = support::core_with_waves(8);

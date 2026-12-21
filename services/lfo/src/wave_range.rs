@@ -1,5 +1,5 @@
 //! `lfo` service, the WAVE maximum: the rows of the stock parameter table that hold the maximum of the LFO WAVE parameter, in the RAM copy the page and the encoder read.
-use crate::shapes::highest;
+use crate::shape_table::highest;
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::*;

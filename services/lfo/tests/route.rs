@@ -1,6 +1,5 @@
 //! `shape_index`, and the tie between `RANGE` and the wave bounds the hook assembler tests inline.
-use dkrt_svc_lfo::records::{MAX_SHAPES, RANGE};
-use dkrt_svc_lfo::route::shape_index;
+use dkrt_svc_lfo::shape::{shape_index, MAX_SHAPES, RANGE};
 use std::path::Path;
 
 #[test]
