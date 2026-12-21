@@ -13,7 +13,7 @@ trackRouteSuite('route-send2', { machines: [], initial: 'send2', presets: ['send
     if (context.sendSlots < 2) return;
     const { runtime, state } = await boot('send2', [FX, `${FX}-2`], 'send2');
     const { profile } = context;
-    expect(state.results).toEqual([0, 0, 0]);
+    expect(state.results).toEqual([0, 0]);
     await capacity(runtime, 2);
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });

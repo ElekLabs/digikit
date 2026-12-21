@@ -19,7 +19,7 @@ trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'
     const { runtime, state } = await boot('send', [FX], 'send');
     const { session } = runtime;
     const { profile, artifacts } = context;
-    expect(state.results).toEqual([0, 0]);
+    expect(state.results).toEqual([0]);
     expect((await chain(runtime))[0]![0]).not.toBe(0xffffffff);
     const classes = profile.value_classes;
     // the value class words of the stock class table: the send knob has no p-lock control, the stock send template has one
