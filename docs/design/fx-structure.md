@@ -123,6 +123,8 @@ src/slots.rs            2           deleted
 
 Nothing, with one exception (section 9): an effect that only works on a send, on an image with no send page. Today it runs on the master there. By the rule agreed on 2026-12-21 it does not load. No image built today is like that: the Digitakt II and Digitone II both have sends, and the Syntakt has no effects.
 
+By the same rule, an image that has the send page but no send slot counts as full: an effect that wants the send is refused there and never moved to the master. An image without a send page offers no send, so an effect that also allows the master runs there, as before. No device of today has zero slots.
+
 ## 7. Tests
 
 **First, before anything moves,** host tests for what has none today:
@@ -148,7 +150,7 @@ Each one passes the host tests on its own.
 6. The planner decides the route. One `Route` type.
 7. The track count from the device profile. Dead code goes: `slots.rs`, `relist`, `tab_of`, `bound_slots`, `Fx::routing`.
 
-**Measures:** import loop 8 of 12 to none; free functions that change state from about 35 to none; `write_knob_row` takes a type in place of 9 arguments (`dks_knob` keeps its 8, because the firmware calls it, and the builder goes in PR 3d); at most +2 KB of code, no more memory.
+**Measures:** import loop 8 of 12 to none; free functions that change state from about 35 to none; `write_knob_row` takes a type in place of 9 arguments (`dks_knob` keeps its 8, because the firmware calls it, and the builder goes in PR 3d); at most +6 KB of code (Em, 2026-12-21; the first owners took 2 KB, spread over many small functions), no more memory.
 
 **Stop and ask if** the packed size goes over, a kit or setting byte would change, or a step needs a change in the runtime.
 
