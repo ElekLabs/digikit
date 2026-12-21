@@ -23,6 +23,17 @@ impl Builder {
         }
     }
 
+    /// Make the builder at `at`, field by field: nothing of it goes over the stack, and the glyph table is zero bytes.
+    ///
+    /// # Safety
+    /// `at` is valid for one `Builder`.
+    pub(crate) unsafe fn make_in(at: *mut Builder) {
+        use core::ptr::addr_of_mut;
+        addr_of_mut!((*at).build).write(Build::empty());
+        addr_of_mut!((*at).gate).write(Gate::new());
+        addr_of_mut!((*at).glyphs).write_bytes(0, 1);
+    }
+
     /// The glyphs the last commit's effect `index` gave its knobs (0: none).
     pub fn glyphs_of(&self, index: usize) -> [u32; FX_KNOBS] {
         self.glyphs.get(index).copied().unwrap_or([0; FX_KNOBS])

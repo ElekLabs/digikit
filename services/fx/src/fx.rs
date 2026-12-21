@@ -29,7 +29,7 @@ impl Fx {
         // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
         unsafe {
             at.write_bytes(0, 1);
-            addr_of_mut!((*at).builder).write(Builder::new());
+            Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).routing).write(Routing::new());
             addr_of_mut!((*at).ui).write(ui);
         }

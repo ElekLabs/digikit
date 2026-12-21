@@ -145,8 +145,7 @@ fn clearing_a_module_sends_the_free_pc_first_and_frees_the_row() {
         .any(|c| matches!(c, ServiceCall::Log { .. })));
 }
 
-/// An effect is torn down on any route (route 0 is the master chain) and is never what holds up a reload or an unload: the service refuses nothing, for its own
-/// module or another's, published row or not.
+/// An effect is never what holds up a reload or an unload: the service refuses nothing, published row or not.
 #[test]
 fn a_published_effect_row_never_refuses_a_teardown() {
     let (_rows, core, mut fx) = core_with_row();

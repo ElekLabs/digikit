@@ -169,7 +169,7 @@ pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: Module
             s.parked_mod[k] = sends::module_hash(effect.id());
             s.parked_kit[k] = kit(core, inf);
             s.parked_hooks[k] = hook_runs();
-            effects.remove(k);
+            effects.unload(k);
             gone |= 1 << k;
         }
     }

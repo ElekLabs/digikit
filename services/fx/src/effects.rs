@@ -291,8 +291,8 @@ impl Effects {
         }
     }
 
-    /// The effect of row `k` is gone: the row stays claimed by its module. False when no effect was loaded (safe to repeat).
-    pub fn remove(&mut self, k: usize) -> bool {
+    /// The effect of row `k` is unloaded: the row stays claimed by its module. False when no effect was loaded (safe to repeat).
+    pub fn unload(&mut self, k: usize) -> bool {
         match self.rows.get_mut(k) {
             Some(row) => match row {
                 Row::Loaded(effect) => {
@@ -307,10 +307,15 @@ impl Effects {
         }
     }
 
-    /// Give back every row `module` holds, loaded or not (safe to repeat).
+    /// Free every row `module` claimed (safe to repeat). A loaded row is not freed: its effect is unloaded first (`unload`), because the page, the knobs and the send cell
+    /// of a loaded effect would otherwise outlive the row that names them.
     pub fn release(&mut self, module: ModuleOwner) {
         for row in self.rows.iter_mut() {
-            if row.module() == Some(module) {
+            debug_assert!(
+                !matches!(*row, Row::Loaded(e) if e.module == module),
+                "a loaded row is unloaded before it is released"
+            );
+            if matches!(*row, Row::Claimed { module: m } if m == module) {
                 *row = Row::Free;
             }
         }

@@ -40,15 +40,15 @@ fn an_effect_is_placed_only_in_a_row_its_module_claimed() {
 }
 
 #[test]
-fn removing_an_effect_leaves_its_row_claimed_and_is_safe_to_repeat() {
+fn unloading_an_effect_leaves_its_row_claimed_and_is_safe_to_repeat() {
     let mut e = empty();
     e.claim(owner(1), 2, MAX_FX);
     let mine = effect(1, b"m1", 1, 1, true);
     assert!(e.place(1, mine));
     assert!(e.is_send(1));
-    assert!(e.remove(1));
-    assert!(!e.remove(1));
-    assert!(!e.remove(0), "a claimed row had no effect");
+    assert!(e.unload(1));
+    assert!(!e.unload(1));
+    assert!(!e.unload(0), "a claimed row had no effect");
     assert_eq!(*e.row(1), Row::Claimed { module: owner(1) });
     assert!(!e.is_send(1));
 }
@@ -59,6 +59,7 @@ fn a_release_frees_every_row_of_the_module_and_only_those() {
     e.claim(owner(1), 2, MAX_FX);
     e.claim(owner(2), 1, MAX_FX);
     assert!(e.place(0, effect(1, b"m1", 1, 1, false)));
+    assert!(e.unload(0));
     e.release(owner(1));
     assert!(e.of_module(owner(1)).is_empty());
     assert_eq!(*e.row(2), Row::Claimed { module: owner(2) });
@@ -71,5 +72,20 @@ fn a_row_past_the_table_is_free() {
     let mut e = empty();
     assert_eq!(*e.row(MAX_FX), Row::Free);
     assert!(!e.place(MAX_FX, effect(1, b"m1", 1, 1, false)));
-    assert!(!e.remove(MAX_FX));
+    assert!(!e.unload(MAX_FX));
+}
+
+/// A loaded row is not a row to release: the loader unloads first, so a release that meets one is a fault in debug builds and leaves the row alone otherwise.
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    should_panic(expected = "unloaded before it is released")
+)]
+fn releasing_a_loaded_row_is_refused() {
+    let mut e = empty();
+    e.claim(owner(1), 1, MAX_FX);
+    let mine = effect(1, b"m1", 1, 1, false);
+    assert!(e.place(0, mine));
+    e.release(owner(1));
+    assert_eq!(*e.row(0), Row::Loaded(mine));
 }
