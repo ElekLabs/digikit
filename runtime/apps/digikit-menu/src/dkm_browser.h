@@ -38,15 +38,48 @@ enum {
     DKM_INPUT_UNHANDLED = 0,
     DKM_INPUT_CONSUMED = 1,
     DKM_INPUT_MOVED = 2,
-    DKM_INPUT_PICKED = 3, /* YES released on a row: the cursor's */
-    DKM_INPUT_BACK = 4,   /* NO released */
-    DKM_INPUT_CHANGED = 5 /* sort or filter changed */
+    DKM_INPUT_PICKED = 3,  /* YES released on a row: the cursor's */
+    DKM_INPUT_BACK = 4,    /* NO released */
+    DKM_INPUT_CHANGED = 5, /* sort or filter changed */
+    DKM_INPUT_INFO =
+        6 /* INFO chosen in the right panel on the cursor's row: gather its facts and dkm_browser_info_open */
 };
 uint32_t dkm_browser_input(dkm_browser *b, uint32_t now, uint32_t kind, uint32_t control,
                            uint32_t flags, int32_t delta, uint32_t coarse);
 
-/* The left panel (SORT and FILTER). Its pages and keys are the model's; the view draws what these say. */
-uint32_t dkm_browser_panel_open(const dkm_browser *b);     /* 1 while the panel is open */
+/* The status word of an entry for the tall block's top left and the INFO page: static text, or NULL when the module has none to say (a pure decision, in the order of what the user must see first). */
+const char *dkm_entry_status(const dkm_entry *e);
+
+/* The sizes of an INFO row's buffers: a value is VALUE_MAX bytes at most, the rows are MAX_ROWS at most, a label fits its own buffer (`info::VALUE_MAX` and `MAX_ROWS` of the Rust crate; a test compares). */
+enum { DKM_INFO_ROWS = 9, DKM_INFO_VALUE = 48, DKM_INFO_LABEL = 12 };
+
+/* What the menu knows of one module for its INFO page (`CInfo` of the Rust crate). Each text is NUL ended and need stay valid for the call of dkm_browser_info_open only (the model copies it), or NULL for a fact the menu does not have: the page says `--`. */
+typedef struct dkm_info {
+    const char *author;
+    const char *size; /* the memory the module takes, as text */
+    const char *dsp;  /* its share of the DSP when it runs alone */
+    const char *cpu;
+    const char *needs;  /* NULL or empty: no NEEDS row */
+    const char *reason; /* the first short pool, for fit 1 */
+    uint32_t version;   /* major << 16 | minor << 8 | patch; read when has_version */
+    uint8_t has_version;
+    uint8_t
+        fit; /* 0 fits next to the checked ones, 1 it does not (reason), 2 not compatible with this device */
+} dkm_info;
+
+/* The INFO page of entry `e` (the cursor's, from DKM_INPUT_INFO) with its facts. It takes the keys until NO closes it; the list and the cursor stay as they were. Opening again replaces the page. */
+void dkm_browser_info_open(dkm_browser *b, const dkm_entry *e, const dkm_info *info);
+uint32_t dkm_browser_info_is_open(const dkm_browser *b);
+uint32_t dkm_browser_info_count(const dkm_browser *b); /* the rows of the page */
+uint32_t dkm_browser_info_top(const dkm_browser *b);   /* the first row in the window */
+/* Row `i`: its label and value into the buffers (cut, NUL ended). Returns 1, or 0 for a row past the last. */
+uint32_t dkm_browser_info_row(const dkm_browser *b, uint32_t i, char *label, uint32_t label_cap,
+                              char *value, uint32_t value_cap);
+
+/* The left panel (SORT and FILTER) and the right panel (LOAD or UNLOAD, INFO). Its pages and keys are the model's; the view draws what these say. */
+uint32_t dkm_browser_panel_side(
+    const dkm_browser *b); /* 0 no panel open, 1 the left panel, 2 the right panel */
+uint32_t dkm_browser_panel_open(const dkm_browser *b);     /* 1 while a panel is open */
 uint32_t dkm_browser_panel_checks(const dkm_browser *b);   /* 1 when its rows are check rows */
 uint32_t dkm_browser_panel_count(const dkm_browser *b);    /* the rows of the page shown */
 uint32_t dkm_browser_panel_selected(const dkm_browser *b); /* the highlighted row */

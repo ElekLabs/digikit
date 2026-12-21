@@ -1,8 +1,8 @@
 extern crate std;
 
-use crate::{Browser, BrowserAction, Category, ModuleEntry};
+use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, ModuleEntry};
 use core::mem::MaybeUninit;
-use dkcontrols::{Control, ControlEvent, EventFlags};
+use dkcontrols::{Control, ControlEvent, EventFlags, PanelSide};
 use dkheader::category;
 use std::string::String;
 use std::vec::Vec;
@@ -313,4 +313,107 @@ fn an_unused_key_is_unhandled_and_the_level_push_and_encoder_clicks_are_consumed
         b.input(0, &press(Control::EncoderClick(2))),
         BrowserAction::Consumed
     );
+}
+
+fn facts() -> InfoFacts<'static> {
+    InfoFacts {
+        author: "dk",
+        version: Some(1 << 16),
+        size: "212K",
+        dsp: "DSP 1%",
+        cpu: "CPU 1%",
+        needs: "DK-OSC",
+        fit: Fit::Fits,
+    }
+}
+
+#[test]
+fn right_opens_the_actions_of_the_module_and_left_or_no_closes_them() {
+    let mut b = mixed();
+    assert_eq!(b.input(0, &press(Control::Right)), BrowserAction::Consumed);
+    assert_eq!(b.panel_side(), Some(PanelSide::Right));
+    assert_eq!(panel_texts(&b), ["LOAD", "INFO"]);
+    assert!(!b.panel_checks());
+    assert_eq!(b.input(0, &press(Control::Left)), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+    b.input(0, &press(Control::Right));
+    assert_eq!(tap(&mut b, Control::No), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+}
+
+#[test]
+fn the_first_action_unloads_a_ticked_module_and_is_the_same_change_as_yes() {
+    let mut b = mixed();
+    let mut entries: Vec<_> = ["wave", "echo", "seq", "reverb"]
+        .iter()
+        .map(|n| ModuleEntry::new(n, n, Category::of(category::FX).unwrap()))
+        .collect();
+    entries[1].loaded = true; // echo, the first row by name
+    b.rebuild(&entries);
+    b.input(0, &press(Control::Right));
+    assert_eq!(panel_texts(&b), ["UNLOAD", "INFO"]);
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::Picked(0));
+    assert!(!b.panel_open(), "a chosen action leaves the panel");
+    b.input(0, &press(Control::Down));
+    b.input(0, &press(Control::Right));
+    assert_eq!(panel_texts(&b), ["LOAD", "INFO"]);
+}
+
+#[test]
+fn right_on_a_list_with_no_row_opens_nothing() {
+    let mut b = browser(&[]);
+    assert_eq!(b.input(0, &press(Control::Right)), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+}
+
+#[test]
+fn info_asks_for_the_module_under_the_cursor_and_the_page_takes_the_keys_until_no() {
+    let mut b = mixed();
+    b.input(0, &press(Control::Down));
+    b.input(0, &release(Control::Down));
+    b.input(0, &press(Control::Right));
+    b.input(0, &press(Control::Down));
+    b.input(0, &release(Control::Down));
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::InfoWanted(1));
+    assert!(!b.info_open(), "the page opens when the view has the facts");
+    let e = *b.entry(1).unwrap();
+    b.open_info(&e, &facts());
+    assert!(b.info_open());
+    assert_eq!(b.info_count(), 9);
+    let (mut l, mut v) = ([0u8; 16], [0u8; 48]);
+    assert_eq!(
+        b.info_row(0, &mut l, &mut v),
+        Some((4, e.category.word().len()))
+    );
+    assert_eq!(b.info_row(9, &mut l, &mut v), None);
+    // DOWN scrolls the page and the list under it stays where it is
+    let at = b.cursor();
+    for _ in 0..6 {
+        b.input(0, &press(Control::Down));
+        b.input(0, &release(Control::Down));
+    }
+    assert!(b.info_top() > 0);
+    assert_eq!(b.cursor(), at);
+    assert_eq!(
+        b.input(0, &press(Control::Trig(0))),
+        BrowserAction::Unhandled
+    );
+    assert_eq!(tap(&mut b, Control::No), BrowserAction::Consumed);
+    assert!(!b.info_open());
+    assert_eq!(
+        tap(&mut b, Control::No),
+        BrowserAction::Back,
+        "NO again closes the view"
+    );
+}
+
+#[test]
+fn opening_info_twice_replaces_the_page_at_its_top() {
+    let mut b = mixed();
+    let e = *b.entry(0).unwrap();
+    b.open_info(&e, &facts());
+    b.input(0, &press(Control::Down));
+    b.open_info(&e, &facts());
+    assert_eq!(b.info_top(), 0);
+    assert_eq!(b.info_count(), 9);
 }

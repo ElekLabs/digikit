@@ -15,7 +15,7 @@ import type { HostName } from '@digi/dk-session';
 
 /**
  * The MODULES browser view on the real firmware (docs/plans: digikit menu build plan, step 4: the sort and filter panel and the filter bar over the step 3 view): SETTINGS > DIGIKIT > MODULES > RIGHT > BROWSER opens a full-screen view of our own (the debug
- * module is loaded: the row is the debug switch), the left panel opens over it and takes its keys, the cursor moves, a long name scrolls, YES checks the module and NO closes the view. What only the firmware shows is the view on the
+ * module is loaded: the row is the debug switch), the left panel opens over it and takes its keys, the cursor moves, a long name scrolls, the right panel opens the module's INFO page, YES checks the module and NO closes the view. What only the firmware shows is the view on the
  * stock screen: that the view stack takes it and gives it back (the log events VIEW_OPENED and VIEW_CLOSED), that the real components draw into the real canvas (the frame changes with the
  * cursor and with the scrolling name) and that the key reaches our callback ahead of the stock list under it (YES flips the menu's own TICK byte). The decisions (which module the cursor is on, the
  * status words, the refusals, the blocks given back on every close) are unit tests (`runtime/platform/ui/host/tests/browser_view.rs`).
@@ -70,6 +70,13 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   await tapFrame('NO', 'NO went back one page');
   await tapFrame('NO', 'NO closed the panel');
   expect(await peek('TICK'), 'the panel took the keys: no module was checked').toBe(ticks0);
+
+  // RIGHT opens the right panel (LOAD or UNLOAD, INFO) and YES on INFO opens the module's page over the list, which takes the keys until NO closes it; no module is checked on the way
+  await tapFrame('RIGHT', 'the right panel opened');
+  await tapFrame('DOWN', 'the cursor moved to INFO');
+  await tapFrame('YES', 'the INFO page opened');
+  await tapFrame('NO', 'NO closed the INFO page');
+  expect(await peek('TICK'), 'the panel and the page took the keys: no module was checked').toBe(ticks0);
 
   // the cursor moves: the first module is the one first by name; DOWN puts the long name in the block
   const first = await frameKey();
