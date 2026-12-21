@@ -25,7 +25,8 @@ const W_DROPPED_LEN = 14;
 const KC_STALE = 6;
 const KD_LOST = 0;
 const KD_DELIVERED = 1;
-const SWALLOW_MAP_BYTES = 8;
+// the swallow map is one byte per channel; the decoder's next table starts 0x10 after it
+const SWALLOW_MAP_BYTES = 16;
 const WITHIN = { withinMs: 10_000 } as const;
 
 cardRigs('dropped key releases: the release of a swallowed key reaches the capture', { devices: devicesOf(() => true), dsp: 'zero', symbols: [...CARD_SYMBOLS, INFO], initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
@@ -50,7 +51,7 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
 
     // the swallow map of the decoder: the literal at the decoder's +0x54 holds its address
     const mapLit = portAnchorAddress(h.device, FIRMWARE[h.device], 'cf.input.site.key_decoder.swallow_map_lit');
-    const swallowed = async () => (await table(await word(mapLit), SWALLOW_MAP_BYTES)).some((b) => b !== 0);
+    const swallowed = async () => Array.from(await read(await word(mapLit), SWALLOW_MAP_BYTES)).some((b) => b !== 0);
     const capture = async (code: number) => word((await word(info + 4 * W_CAPTURE)) + 4 * code);
 
     // the key the stock view swallows under FUNC: a device whose panel has a filter key swallows it on the main screen, the Syntakt's DOWN in the mod setup view (finding 220)
