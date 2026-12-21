@@ -64,10 +64,4 @@ pub(crate) unsafe fn machine_text(
     )
 }
 
-pub(crate) unsafe fn copy_text(dst: *mut u8, src: *const u8, n: usize) {
-    let mut i = 0;
-    while i < n {
-        *dst.add(i) = *src.add(i);
-        i += 1;
-    }
-}
+pub(crate) use dkrt_svc_rows::copy_text;
