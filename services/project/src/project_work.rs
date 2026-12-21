@@ -19,11 +19,10 @@ mod task;
 mod writer;
 
 pub use buffer::FileBuffer;
-pub use clock::{is_busy, BusyClock, BusyVerdict, DEFER_MS, RETRY_MS};
+pub use clock::{is_busy, BusyClock, BusyVerdict, RETRY_MS};
 pub use job::StoreJob;
-pub use pending::{HookRecord, HookRecords, Pending};
-pub use plan::Plan;
+pub use pending::{HookRecord, Pending};
 pub use queue::{Work, WorkQueue, INDEX_RETRY_MS, REC_WAIT_MS};
-pub use scan::{ScanFor, ScanResult, ScanStep, SlotFile, SlotScan, SLOT_FILES_MAX};
-pub use task::{Prepared, SaveEnd, Task, TaskRun, TASK_MAX};
-pub use writer::{JobPoll, JobSpec, StoreWriter, BUSY_RERUNS, IO_MORE};
+pub use scan::{ScanFor, ScanResult, ScanStep, SlotScan};
+pub use task::{Prepared, TaskRun};
+pub use writer::{JobPoll, JobSpec, BUSY_RERUNS, IO_MORE};

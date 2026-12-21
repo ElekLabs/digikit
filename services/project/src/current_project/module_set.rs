@@ -59,29 +59,6 @@ impl ModuleSet {
         }
     }
 
-    pub fn len(&self) -> usize {
-        self.count
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-
-    pub fn id(&self, at: usize) -> &ModuleId {
-        &self.ids[at]
-    }
-
-    pub fn has(&self, id: &ModuleId) -> bool {
-        let mut at = 0;
-        while at < self.count {
-            if self.ids[at] == *id {
-                return true;
-            }
-            at += 1;
-        }
-        false
-    }
-
     /// The list as `dkp::set_modules` takes it: `out[..len]` is filled, the number is returned.
     pub fn list<'a>(&'a self, out: &mut [(&'a [u8], u32); MODULES_MAX]) -> usize {
         let mut at = 0;

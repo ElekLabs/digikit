@@ -22,6 +22,6 @@ mod summary;
 
 pub use data_index::DataIndex;
 pub use entry::{ProjectEntry, ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN};
-pub use peek::{PeekAnswer, PeekCache, PAGE_MAX, PEEK_RETRY_MS, RAW_MAX};
-pub use setting::{ProjectSetting, VALUE_HEAD};
+pub use peek::{PeekCache, PAGE_MAX, PEEK_RETRY_MS, RAW_MAX};
+pub use setting::ProjectSetting;
 pub use summary::{ProjectModule, ProjectSummary, MODULE_LOADED, MODULE_UNKNOWN};
