@@ -1,4 +1,4 @@
-import { pollUntil, readViewStack, viewStackFacts } from '@digi/test-support';
+import { pollUntil } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -11,7 +11,7 @@ import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/devic
  * What only the firmware shows of the dropped key releases of core/input (finding 220): the button decoder drops the release of a key that a stock view swallowed, and core/input queues a
  * record of its own for it. Hold FUNC, press and release a key that the stock view swallows (FLTR on the Digitakt II and the Digitone II, DOWN on the Syntakt): the decoder clears the bit of its
  * swallow map at the release, and the capture entry of the key, which the press set, is 0 after it, because the recovered release reached the capture through the UI loop. Waits are on those
- * two readbacks, never wall time. The stock view stack is what the press left it (the recovered release touches no view), and PLAY, a key that no view swallows, gives the same counters as before it: its release reaches the
+ * two readbacks, never wall time. No module view receives the recovered release (nothing routed, nothing orphaned), and PLAY, a key that no view swallows, gives the same counters as before it: its release reaches the
  * walker and no record is queued. The store, the seam and the rules are unit and assembly tests (`keys/src/dropped_releases`, `key_walk/tests.rs`, `key_release_dropped.rs`, `ui_loop_consumer.rs`).
  */
 const INFO = 'input_keys_info';
@@ -22,6 +22,8 @@ const W_COUNTERS = 11;
 const W_DROPPED = 13;
 const W_DROPPED_LEN = 14;
 // the counters (`Counters`, runtime/platform/input/keys/src/counters.rs) and the dropped ones (`DroppedCounters`)
+const KC_ORPHAN = 2;
+const KC_ROUTED = 3;
 const KC_STALE = 6;
 const KD_LOST = 0;
 const KD_DELIVERED = 1;
@@ -32,10 +34,7 @@ const WITHIN = { withinMs: 10_000 } as const;
 cardRigs('dropped key releases: the release of a swallowed key reaches the capture', { devices: devicesOf(() => true), dsp: 'zero', symbols: [...CARD_SYMBOLS, INFO], initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('hold FUNC, press and release a swallowed key: the swallow bit and the capture entry clear, PLAY is unchanged', async () => {
     const rt = await h.load('key-release-dropped', { modules: [], selection: [] });
-    const facts = viewStackFacts(h.device);
-    if (!facts) throw new Error(`${h.device} has no [ui] facts`);
     const read = emulatorRead(rt.session);
-    const stack = async () => (await readViewStack(read, facts)).map((v) => v.vptr);
     const word = async (at: number) => Buffer.from(await read(at, 4)).readUInt32BE(0);
     const info = planSymbol(h.plan, INFO);
     expect(await word(info + 4 * W_VERSION), 'input_keys_info has the dropped-release counters (version 3)').toBeGreaterThanOrEqual(3);
@@ -45,6 +44,8 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
       const n = lenWord === undefined ? i + 1 : await word(info + 4 * lenWord);
       return (await table(at, n)).readUInt32BE(4 * i);
     };
+    const routed = () => counter(W_COUNTERS, undefined, KC_ROUTED);
+    const orphaned = () => counter(W_COUNTERS, undefined, KC_ORPHAN);
     const stale = () => counter(W_COUNTERS, undefined, KC_STALE);
     const delivered = () => counter(W_DROPPED, W_DROPPED_LEN, KD_DELIVERED);
     const lost = () => counter(W_DROPPED, W_DROPPED_LEN, KD_LOST);
@@ -71,15 +72,15 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
     expect(await swallowed(), 'FUNC alone swallows nothing').toBe(false);
     await rt.ui.hold(key, true, { state: swallowed, done: (on: boolean) => on, what: `the stock view swallowed ${key}: its bit is set in the swallow map`, ...WITHIN });
     expect(await capture(keyCode), 'the press recorded the key for the stock walker').not.toBe(0);
-    // what the stock view did with the chord is its own business; the recovered release must leave it as it is
-    const pressed = await stack();
     await rt.ui.hold(key, false, { state: swallowed, done: (on: boolean) => !on, what: `the decoder cleared the swallow bit at the release of ${key}`, ...WITHIN });
     // the decoder queued no record of its own for this release: the recovered one reaches the capture through the UI loop
     await pollUntil(rt.clock, () => capture(keyCode), (entry: number) => entry === 0, { withinMs: 10_000, message: `the capture entry of ${key} is 0 after its release`, intervalMs: 50 });
     expect(await delivered(), 'one dropped release was delivered').toBe(1);
     expect(await lost(), 'no release was lost for want of a slot').toBe(0);
     await rt.ui.hold('FUNC', false, { state: () => capture(func), done: (entry: number) => entry === 0, what: 'the release of FUNC reached the walker', ...WITHIN });
-    expect(await stack(), 'the recovered release left the stock view stack as the press made it').toEqual(pressed);
+    // no module view holds the key, so the recovered release reaches no view: it is not routed, and nothing is orphaned (the stock view stack changes with the chord's own page, which is not ours to assert)
+    expect(await routed(), 'no module view received the recovered release').toBe(0);
+    expect(await orphaned(), 'no receiver went away with the key down').toBe(0);
 
     // PLAY: no view swallows it, so its release reaches the walker and nothing is queued for it
     const deliveredBefore = await delivered();
