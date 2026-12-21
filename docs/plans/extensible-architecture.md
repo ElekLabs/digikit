@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done; no shipped code is changed.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done. Phase 2 and the first services of Phase 3 are being built; nothing of them is merged.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -34,7 +34,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 24 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 28 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -609,6 +609,25 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
+### Where it stands (2026-12-21)
+
+- **PR 2a** is PR #1353: the merge check is queued. The shared `copy_text` was taken out, because it selected the device tests of `machines` for code that had not changed. It returns with 3b.
+- **Being built, each on top of 2a, with a design Em agreed to:** 3a [fx](../design/fx-structure.md) (tests and moves done, loop 8 to 3; owners next), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) (tests and moves done; one root next), and T1 and T2 below. One shared device run for 3a, 3f and 3g.
+- **Waiting:** 2b for the page scopes, 3b for #1220, 3h for mantra-freeze.
+- The [handover](../handovers/HANDOVER-2026-12-21-architecture.md) has the lanes, the open decisions and the next steps.
+
+### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
+
+Device tests are selected by the built files they load, not by what they prove. PR 2a showed the waste: it moved one function, all 637 functions of `machines` stayed identical, and its device tests ran again.
+
+**T1, the [standard service](../design/service-standard.md).** One layout, a template and a checker that agree with it, and one shared suite. A service writes four example modules; the suite reads the rest from the service. Services move to it with their restructure.
+
+**T2, the same code gives the same file.** An object is laid out in an order that depends on its content and not on the names of its modules, so a move gives identical bytes and the existing cache skips its device tests. Shown on both `machines` objects of PR 2a: 723 and 711 pieces, all equal. It re-keys every device test once, so it merges when other sessions are not proving their work, or with a change that re-keys everything anyway. They are told first.
+
+**T3, tests that borrow a real service.** Twelve effect tests load `machines` only as a sound source, and at least seven of them run with no sound at all. Nine general tests (project, transfer, upload faults, restart, memory audit and others) use a real service only as an example. They change to a small test module or to none, and check the same things as before. The tests of `sequencer` and `shortcuts` are left alone. Starts when the `lfo` lane is free.
+
+**T4, select by the code a test runs.** The merge check already records it and skips nothing. It is switched on for services after the restructure, and only if the records show that it would never have skipped a test that failed.
+
 ### Phase 0: correct the documents (done 2026-12-21)
 
 **Goal:** one agreed document and one set of words. 1 PR, docs only.
@@ -701,7 +720,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 2. Break the import loops, shorten the public lists, remove the test-only methods.
 3. The fixed 16 tracks in `paramapi.rs` reads the device profile.
 4. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-5. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 19.
+5. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 21.
 
 *Proof:* moved-lines and object comparison for the moves, a host test for each fix, one device run covering clicks and pages.
 
@@ -752,7 +771,9 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* moved-lines check and host tests. No device run unless the second step needs one.
 
-**PR 3g, `project` by concept.** One owner in place of `Project<H>` and `ProjectService`, and a name that says what "engine" is. Its internals were not audited closely, so the design starts with a full read.
+**PR 3i, finish half-done project work at the start.** The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
+
+**PR 3g, `project` by concept.** One root in place of `Project<H>` and `ProjectService`, the names "engine" and `BoundProject` go, and the list for the Project Manager is separated from saving. Each piece of work is safe to repeat.
 
 *Proof:* host tests that record today's behaviour first, then one device run that saves, loads and switches a project. Saved files stay the same byte for byte.
 
@@ -871,7 +892,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 22.
+2. Warn when a project's machine numbers do not match the card. Decision 24.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -912,7 +933,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (2), 3 (8), 4 (1), 5 (1), 6 (3), 7 (1), side track (7): 24. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (2), T1 to T3 (3), 3 (9), 4 (1), 5 (1), 6 (3), 7 (1), side track (7): 28. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -987,22 +1008,32 @@ These can run at any time unless noted. No device runs except where noted.
 16. One settings interface with the scope in every write, as in 4.9 (2026-12-21).
 17. The parameter model and the one SDK break, after probes 1 and 2 (2026-12-21).
 18. An effect loads on its route or it does not load. It never moves to another one, for a default route either (2026-12-21).
+19. Architecture before features, a design shown to Em before each piece, and work that is safe to repeat (2026-12-21).
+20. The test steps T1 to T4 (2026-12-21).
 
 **Before PR 3b**
 
-19. Page draw and input: a new entry in the core (recommended), or a written exception.
+21. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **Before Phase 4**
 
-20. How much interrupt time modulation may use, in instructions per block.
+22. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-21. The flash, and whether it includes more machine voices.
+23. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-22. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+24. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+
+**Before PR 3i**
+
+25. The design of the check at the start (3i).
+
+**When someone wants it**
+
+26. Effect routes and send amounts per project (S6).
 
 ## 11. Documents to delete
 
