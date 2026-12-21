@@ -90,15 +90,16 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
         run.set_data_after(slot, true);
         let to = store_name::file_path(slot, &record.name);
         if !bytes_equal(to.as_bytes(), files[win].path.as_bytes()) {
+            let mut superseded = [Path::EMPTY; 3];
+            superseded[0] = files[win].path;
             run.push(Task::WriteLive(WriteLive {
                 to,
                 slot: slot as u8,
                 record,
                 counter: head.counter.wrapping_add(1),
+                superseded,
+                superseded_count: 1,
             }));
-            run.push(Task::Delete {
-                path: files[win].path,
-            });
         }
         return Some(Plan {
             effect: Some(Effect::BindFile {
@@ -214,19 +215,20 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
         let header_same = bound.record_matches_file(slot, &record);
         if bound.dirty || !at_target || !header_same {
             counter = max_counter.wrapping_add(1);
+            let mut superseded = [Path::EMPTY; 3];
+            let mut superseded_count = 0;
+            while superseded_count < extra_count.min(3) {
+                superseded[superseded_count] = extra[superseded_count];
+                superseded_count += 1;
+            }
             run.push(Task::WriteLive(WriteLive {
                 to: target,
                 slot: slot as u8,
                 record,
                 counter,
+                superseded,
+                superseded_count: superseded_count as u8,
             }));
-            let mut at_extra = 0;
-            while at_extra < extra_count.min(3) {
-                run.push(Task::Delete {
-                    path: extra[at_extra],
-                });
-                at_extra += 1;
-            }
         } else {
             counter = max_counter;
             let mut at_extra = 0;

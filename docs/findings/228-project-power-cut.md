@@ -39,7 +39,9 @@ Fixture `rename with a new stamp`: slot 1 holds `002-A.dkp` (name A, stamp 0x9, 
 
 - Not cut: `002-B.dkp` (stamp 0x4d, counter 5, `k="v"`); `002-A.dkp` is gone, not archived; status 1.
 - Cut after pass 1, 2 or 3: only `002-A.dkp` is on the card. After the restart the load of slot 1 reads A, whose stamp (0x9) is not the record's (0x4d): the log says "stamp mismatch, ignored", status 8, no data. The project's data stays in A and is not loaded.
-- Cut after pass 4 (B written, A not yet removed): both files are on the card. After the restart the load picks B (the stamp matches), status 1, data kept; A stays in `projects/` until a later save removes it.
+- Cut after pass 4 (B written, A not yet removed): both files are on the card. After the restart the load picks B (the stamp matches), status 1, data kept. A stays in `projects/` until a later save of slot 1, and that save ARCHIVES it (its stamp 0x9 differs from the record's 0x4d, so it is a stale file of another project, not a superseded copy of this one); it does not remove it. Only the save in which the digikit write itself replaces A (same stamp, new name) removes it.
+
+**[D]** (read once in the code, DT2 1.17; not run): a stock clear keeps the old stamp and sets the name NEW PROJECT (`0x4004234e`); a stock rename does not touch the stamp (`0x400a1246`, `0x40042140`). The new stamp comes from a load from the card (`0x40041c96`, called from `0x40046906`) and reaches the slot with the next save. This contradicts finding 110 section 4, which says the menu rename gives a new stamp; it is marked [C] there, and an emulator run has to confirm which holds. Case (b) assumes the finding 110 reading until then.
 
 ### (c) Paste **[V]**, firmware side **[D]**
 

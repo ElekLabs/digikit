@@ -55,6 +55,36 @@ fn a_busy_store_defers_after_30_seconds_keeps_the_data_dirty_and_the_next_save_w
 }
 
 #[test]
+fn a_delete_that_stays_busy_after_a_good_write_defers_and_a_later_good_save_clears_the_flag() {
+    let mut r = Rig::new();
+    r.rec(12, b"OLD", 9);
+    r.f().store.insert(
+        path(12, b"OLD"),
+        file_bytes(12, b"OLD", 9, 4, &[(b"test/owner/k", b"v")]),
+    );
+    r.load(12);
+    r.put(b"k", b"w");
+    r.rec(12, b"NEW", 9);
+    r.f().fail_delete = Some(E_BUSY);
+    r.hook_save(12);
+    for _ in 0..100 {
+        r.pass();
+        r.f().now += 500;
+        if r.f().count(PROJECT_SAVED) > 0 {
+            break;
+        }
+    }
+    assert_eq!(r.f().count(PROJECT_DEFERRED), 1);
+    assert_ne!(r.p.status() & ST_DEFERRED, 0);
+    // the store frees: the next save writes and removes the old copy, and the flag clears
+    r.f().fail_delete = None;
+    r.hook_save(12);
+    r.settle();
+    assert!(!r.f().store.contains_key(&path(12, b"OLD")));
+    assert_eq!(r.p.status(), ST_FILE);
+}
+
+#[test]
 fn a_busy_store_that_frees_within_a_second_writes_without_an_event() {
     let mut r = Rig::new();
     r.rec(12, b"MY SONG", 5);
