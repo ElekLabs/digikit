@@ -18,7 +18,7 @@ Three mechanisms make it wide today (read from the code, not measured here):
   include scan (`pack-inputs.mjs`), but the shared list is not.
 - **The runtime image.** `runtime/core/sdk/src/{gen_abi,gen_sdk}.rs` and `gen_sdk/**` feed the runtime build, which every device test
   boots. They sit in the area `resident` (`runtime-areas.json`), and the class table of `runtime-abi` narrows only `services` and `dsp`.
-- **TIA.** `tools/nx/tia/wide-class.mjs` never narrows the classes `header`, `data` (`sdk/decl`, `sdk/include`, `runtime/core/abi*`) and `generated`.
+- **TIA.** `tools/nx/tia/wide-class.ts` never narrows the classes `header`, `data` (`sdk/decl`, `sdk/include`, `runtime/core/abi*`) and `generated`.
 
 Step 4 proper already made the nine surface suites (machines, fx, project, shortcuts, sequencer, ui, input, usb_bulk, sdhc_large) list
 `sdk/decl/imports/<provider>.toml` as their source, so a declaration edit selects the suite. The wide part is the rest.
@@ -203,6 +203,8 @@ Their sources, as the two `project.json` files list them: `sdk/stories/*.{c,h}`,
 3. **A seam change keeps its own device test.** A change to the imports (`sdk/decl/imports/ui.toml`), to a view's lifetime (the view pool)
    or to firmware key routing is not covered by the viewers; it selects the device test of that seam (`ui-views`, `ui-demo`, `native-page`,
    `settings-page`, the module that owns the view), as for a service today.
+
+**Status (2026-12-21).** The data-driven mapping is built but parked, unmerged, on branch `ui-surface-selection` (commits `0cf042759f`, `c893935ae9`, `52709c63db`): `surfaces` in `config/gate.json`, `tools/nx/surface-pins.mjs`, and an Nx project `ui-goldens` with implicit dependencies. A review judged it the small mapping this section intends. It is parked because it saves almost nothing yet: real component PRs (#1324, the parameter-page move) also rebuild system-package objects and sidecars, which still select every boot test, and a header-only change would only trade the basic check for the viewers. One review finding holds for any version: the host reference canvas cannot see device-only effects of a header change (stack growth, a canvas method the firmware implements differently or leaves null), so a pinned header change must still select the stories viewers; a stories-only change needs no device run. The next step is a package-bytes rule: when the system package or a sidecar is rebuilt only because UI-surface code changed and every rendered story is unchanged, select the viewers instead of the boot set. It needs its own design and review (risk of under-selection).
 
 **Over-selection today.** The surface has no mapping, so a change in it reaches the wide classes of section 1:
 

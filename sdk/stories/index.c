@@ -1,7 +1,7 @@
 /* The stories of the host runner in one list (story.h): the contract stories of each section (<tier>/contracts.c), then every other story file's list, which is added here. */
 #include "stories.h"
 
-enum { DK_STORY_MAX = 256 };
+enum { DK_STORY_MAX = 512 };
 
 const dk_story *dk_story_list(unsigned *count)
 {
@@ -56,6 +56,10 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_scenarios_demo_fx,
             dk_stories_scenarios_menu_current,
             dk_stories_scenarios_menu_proposed,
+            dk_stories_scenarios_browser,
+            dk_stories_scenarios_cells_peek,
+            dk_stories_scenarios_cells_pages,
+            dk_stories_scenarios_panel,
         };
         n = dk_stories_gather(lists, sizeof lists / sizeof lists[0], all, DK_STORY_MAX);
     }

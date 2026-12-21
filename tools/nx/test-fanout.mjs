@@ -20,8 +20,8 @@ import {
   summarize,
   table,
   THRESHOLDS,
-} from './tia/fanout.mjs';
-import { mapDir, readMap } from './tia/map-files.mjs';
+} from './tia/fanout.ts';
+import { mapDir, readMap } from './tia/map-files.ts';
 
 const here = resolve(fileURLToPath(import.meta.url), '../../..');
 const git = (...args) => execFileSync('git', args, { cwd: here, encoding: 'utf8', maxBuffer: 1 << 28 });
