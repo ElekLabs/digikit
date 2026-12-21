@@ -43,18 +43,21 @@ fn ping_counters() -> (u32, u32) {
     (word(0), word(1))
 }
 
-/// `OP_ADVANCE` of the provider fixture through the command entry the core reaches the package by (`provider_command` of the hooks): the length of the reply and the count it holds.
-fn ping_advance() -> (i32, u32) {
+/// `OP_ADVANCE` of the provider fixture as the command entry runs it (`provider_command` of the hooks): the loader says whether the provider is up at a compatible version, then its row runs
+/// the operation on its owner. The length of the reply or the refusal, and the count the reply holds.
+fn ping_advance(l: &Boot) -> (i32, u32) {
+    let name = dkheader::name_hash("local-ping");
+    // the version of the fixture, 1.2.0
+    if let Err(refused) = l.resident_command(name, 0x0001_0200) {
+        return (refused, 0);
+    }
     let mut reply = [0u8; 4];
     let n = unsafe {
-        crate::package::hooks::provider_command(
-            dkheader::name_hash("local-ping"),
-            0x0001_0200,
+        crate::package::handlers::services().command(
+            name,
             dkrt_fixture_local_ping::OP_ADVANCE,
-            core::ptr::null(),
-            0,
-            reply.as_mut_ptr(),
-            reply.len() as u32,
+            &[],
+            &mut reply,
         )
     };
     (n, u32::from_be_bytes(reply))
@@ -142,8 +145,8 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
             // the provider heard both consumers come up (`Provider::attach`, also without records) and nothing has gone; its query answers the counters
             assert_eq!(ping_counters(), (2, 0), "{}", dev.name);
             // a command runs on the owner of the provider that is up, through its row (the count the state part carries moves), and a refusal of the provider comes back as it is
-            assert_eq!(ping_advance(), (4, 3), "{}", dev.name);
-            assert_eq!(ping_advance(), (4, 4), "{}", dev.name);
+            assert_eq!(ping_advance(&l), (4, 3), "{}", dev.name);
+            assert_eq!(ping_advance(&l), (4, 4), "{}", dev.name);
             // the consumer's import word is the export's address
             let export = l.exports.owned(hash).unwrap().0;
             let found_export = l.m.live.iter().any(|(_, mem)| {
@@ -199,7 +202,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 "its row is gone"
             );
             assert_eq!(
-                ping_advance().0,
+                ping_advance(&l).0,
                 dkrt_sdk::E_MISSING,
                 "{}: a provider that is down takes no command",
                 dev.name

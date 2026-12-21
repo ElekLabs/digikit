@@ -307,7 +307,7 @@ unsafe extern "C" fn overlay_remove(
 // ---- providers -----------------------------------------------------------------------------------------------------------
 
 /// The command of `provider`: the loader says whether the provider is up at that version, then its row runs the operation on its owner.
-pub(crate) unsafe extern "C" fn provider_command(
+unsafe extern "C" fn provider_command(
     provider: u32,
     minimum: u32,
     op: u32,
