@@ -90,6 +90,11 @@ fn on_cursor() -> String {
     big[0].0.clone()
 }
 
+/// Whether a text of the frame starts with `prefix`: the fake screen is narrow, and the side panel and the centred text cut what does not fit.
+fn has_prefix(prefix: &str) -> bool {
+    frame().iter().any(|t| t.0.starts_with(prefix))
+}
+
 fn has(text: &str) -> bool {
     frame().iter().any(|t| t.0 == text)
 }
@@ -301,7 +306,11 @@ fn tick_kind(word: &str) {
     key(KEY_LEFT);
     key(KEY_DOWN);
     tap(KEY_YES); // the FILTER page
-    let at = panel_rows(8).iter().position(|w| w == word).expect(word);
+                  // the fake screen shows 6 panel rows (53 rows at pitch 8), the side panel cuts a text to its room
+    let at = panel_rows(6)
+        .iter()
+        .position(|w| word.starts_with(w.as_str()))
+        .expect(word);
     for _ in 0..at {
         key(KEY_DOWN);
     }
@@ -317,7 +326,7 @@ fn the_left_panel_opens_over_the_list_offers_sort_and_filter_and_gives_every_blo
     unsafe { fk_open_browser() };
     assert!(!has("FILTER"), "closed: its edge tab only");
     assert_eq!(key(KEY_LEFT), 1);
-    assert_eq!(panel_rows(2), ["SORT NAME", "FILTER"]);
+    assert!(has_prefix("SORT NA") && has("FILTER"), "{:?}", frame());
     assert_eq!(key(KEY_RIGHT), 1);
     assert!(!has("FILTER"));
     key(KEY_LEFT);
@@ -327,8 +336,10 @@ fn the_left_panel_opens_over_the_list_offers_sort_and_filter_and_gives_every_blo
     // the panel keeps no memory of its own: open, filtered and closed, the blocks are the view's and the model's
     assert_eq!(unsafe { bh_live() }, before + 2);
     tick_kind("FX");
-    tap(KEY_NO);
-    tap(KEY_NO);
+    tap(KEY_NO); // the FILTER page back to the first
+    tap(KEY_NO); // the panel closes
+    assert_eq!(unsafe { bf_is_open() }, 1);
+    tap(KEY_NO); // the view closes
     assert_eq!(unsafe { bf_is_open() }, 0);
     assert_eq!(unsafe { bh_live() }, before);
 }
@@ -344,7 +355,7 @@ fn sort_by_kind_changes_the_rows_and_the_cursor_stays_on_its_module() {
     tap(KEY_YES); // SORT
     key(KEY_DOWN);
     tap(KEY_YES); // KIND
-    assert!(has("SORT KIND"), "{:?}", frame());
+    assert!(has_prefix("SORT KI"), "{:?}", frame());
     key(KEY_RIGHT);
     assert_eq!(on_cursor(), "GAIN-FX");
     // by kind the machine comes first: the row above the cursor
@@ -366,8 +377,9 @@ fn a_filter_narrows_the_rows_shows_its_bar_and_clear_takes_it_off() {
     assert!(!has("SEQ") && !has("WAVE"), "{:?}", frame());
     // the check column keeps its blits: the rows are the visible ones
     key(KEY_LEFT);
+    key(KEY_DOWN);
+    tap(KEY_YES); // the FILTER page, on <CLEAR>
     tap(KEY_YES);
-    tap(KEY_YES); // <CLEAR>: first row of the page
     key(KEY_RIGHT);
     assert!(!has("FILTER: ") && has("SEQ"), "{:?}", frame());
 }
@@ -381,11 +393,11 @@ fn a_filter_with_no_rows_says_so_and_an_empty_card_keeps_its_own_words() {
     tick_kind("LFO SHAPE");
     key(KEY_RIGHT);
     assert!(
-        has("NO MODULES OF THIS TYPE") && has("FILTER: "),
+        has_prefix("MODULES OF THIS") && has("FILTER: "),
         "{:?}",
         frame()
     );
-    assert!(!has("NO MODULES"), "the card is not empty");
+    assert!(!has_prefix("NO MODULES"), "the card is not empty");
 }
 
 #[test]
