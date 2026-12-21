@@ -1,7 +1,8 @@
 // What the ownership gate reads from the checkout besides the Nx graph (tools/nx/device-owners.mjs):
 // the `users` of a firmware declaration file and the device a device file names.
-import { readFileSync } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
@@ -9,7 +10,7 @@ import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
-import { localObjectBlob, objectsIndex } from './objects-index.mjs';
+import { objectsIndex } from './objects-index.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
 const readIfThere = (path) => {
@@ -20,20 +21,87 @@ const readIfThere = (path) => {
   }
 };
 
-/** The core objects (`.dko.json` and the sidecar of each) whose built bytes differ from the objects index at `base`; every one when the index
- * is unreadable, an object is not built, or the index lacks it. A stale build is caught by `objects-check` before the selection (docs/TESTING.md). */
-export const changedObjectsAgainst = (root, base) => {
-  const all = [...trackedObjects(root).keys()];
-  let index;
+const git = (root, args) =>
+  spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+
+/** The blob id of the object the store holds under `hash` (docs/LAYOUT.md "The objects store"), or undefined when it does not
+ * (an unpublished object counts as different from any other). The branch is fetched once per process when the remote-tracking ref is missing. */
+let fetched = false;
+const storeBlob = (root, hash, name) => {
+  const ref = `refs/remotes/${process.env.DIGI_OBJECT_REMOTE ?? 'origin'}/objects`;
+  const spec = `${ref}:objects/${hash}/${name}`;
+  if (!fetched && git(root, ['rev-parse', '--verify', '-q', ref]).status !== 0) {
+    fetched = true;
+    git(root, ['fetch', '--quiet', process.env.DIGI_OBJECT_REMOTE ?? 'origin', `+objects:${ref}`]);
+  }
+  const done = git(root, ['rev-parse', '--verify', '-q', spec]);
+  return done.status === 0 ? done.stdout.trim() : undefined;
+};
+
+/** The blob id of the object a local build recorded under the hash of its sources (`out/cache/built-objects/<hash>/<name>`, written by
+ * patchkit-build's BuiltObjects), or undefined when this machine has not compiled it. Never the loose file in the tree: nothing says which sources built it. */
+const builtBlob = (root, hash, name) => {
+  const path = join(root, 'out/cache/built-objects', hash, name);
+  if (!existsSync(path)) return undefined;
+  const done = git(root, ['hash-object', '--no-filters', '--', path]);
+  return done.status === 0 ? done.stdout.trim() : undefined;
+};
+
+/** The id of the object built from the sources `hash`: the published one, else the recorded one; undefined when neither is known. */
+const objectId = (root, hash, name, io) =>
+  (io.publishedObject ?? storeBlob)(root, hash, name) ?? (io.builtObject ?? builtBlob)(root, hash, name);
+
+/**
+ * The core objects that changed against the base, decided by hash first. `heads`: path to the hash of the sources now (null: cannot be
+ * computed here); `base`: path to `{ source_sha256, object_blob }` of the objects index at the merge base; `idOf(hash, name)`: the id of the
+ * object built from `hash` (published, else recorded), undefined when unknown. Equal hashes are unchanged; different hashes are unchanged only
+ * when both objects are known and have the same bytes; anything missing counts as changed (fail safe: a missing answer selects).
+ */
+export const changedObjectPaths = ({ paths, heads, base, idOf }) =>
+  paths.filter((path) => {
+    const head = heads[path];
+    const was = base[path];
+    if (typeof head !== 'string' || !was) return true;
+    if (head === was.source_sha256) return false;
+    const mine = idOf(head, basename(path));
+    return mine === undefined || mine !== was.object_blob;
+  });
+
+/** The hash of the sources of each core object now, from `patchkit build --keys` (the build side computes it, no compile): path to hash, null
+ * where it cannot be computed here. Throws when patchkit is not built. */
+const headHashes = (root) => {
+  const bin = join(root, 'dist/patchkit/patchkit');
+  if (!existsSync(bin))
+    throw new Error(`${bin} is not built (nx run patchkit:cli): the source hashes cannot be computed`);
+  const heads = {};
+  for (const tree of ['runtime', 'services']) {
+    const r = spawnSync(bin, ['--root', root, 'build', '--keys', '--tree', tree], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    });
+    if (r.status !== 0) throw new Error(`patchkit build --keys --tree ${tree}: ${r.stderr.trim().split('\n')[0]}`);
+    Object.assign(heads, JSON.parse(r.stdout));
+  }
+  return heads;
+};
+
+/** The core objects (`.dko.json` and its sidecar: the outputs of `build-objects`) that changed against the objects index at `base`, every one
+ * when the index or the source hashes cannot be had (said once): a selection never rests on a missing answer. */
+export const changedObjectsAgainst = (root, base, io = {}) => {
+  const paths = [...trackedObjects(root).keys()];
+  let changed = paths;
   try {
-    index = objectsIndex(root, base);
+    const index = objectsIndex(root, base);
+    changed = changedObjectPaths({
+      paths,
+      heads: headHashes(root),
+      base: index.objects,
+      idOf: (hash, name) => objectId(root, hash, name, io),
+    });
   } catch (error) {
     console.log(`gate: every object counts as changed: ${error.message.split('\n')[0]}`);
   }
-  const changed = all.filter((path) => {
-    const mine = localObjectBlob(root, path);
-    return mine === undefined || index?.objects[path]?.object_blob !== mine;
-  });
   return changed.flatMap((path) => [path, path.replace(/\.dko\.json$/, '.dko.prov.json')]);
 };
 
@@ -123,9 +191,9 @@ export const gateContext = (root, base, io = {}) => {
         return { users: [], wide: true };
       }
     },
-    // The core objects whose bytes differ from the objects index at `base` (`.dko.json` and `.dko.prov.json` paths: the outputs of `build-objects`),
-    // or all of them when the index or the built objects cannot be had: an object that is not proved unchanged counts as changed.
-    changedObjects: () => (io.changedObjects ?? changedObjectsAgainst)(root, base),
+    // The core objects (`.dko.json` and `.dko.prov.json` paths: the outputs of `build-objects`) that changed against the objects index at `base`,
+    // decided by the hash of the sources first, then the bytes; all of them when an answer is missing.
+    changedObjects: () => (io.changedObjects ?? changedObjectsAgainst)(root, base, io),
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.

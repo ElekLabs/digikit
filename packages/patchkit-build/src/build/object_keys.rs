@@ -68,3 +68,27 @@ impl Keys for BuildKeys {
         key
     }
 }
+
+/// The hash of the sources of each built object of the core module in `moddir` now: (repository-relative object path, hash). None where it
+/// cannot be computed here (the ColdFire preprocessor is missing). A content module has no committed objects: it yields nothing.
+pub fn module_keys(root: &Path, moddir: &Path) -> Result<Vec<(String, Option<String>)>> {
+    let env = Env::new(root);
+    let m = manifest(moddir)?;
+    if m.is_content() {
+        return Ok(vec![]);
+    }
+    let header = m.workbench_header(&env.root, moddir)?;
+    let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let (root, moddir) = (canon(root), canon(moddir));
+    Ok(m.built()
+        .filter(|o| !o.sources.is_empty())
+        .map(|o| {
+            let rel = moddir
+                .join(&o.path)
+                .strip_prefix(&root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
+            (rel, source_hash(&env, &moddir, o, &m, header.as_ref()).ok())
+        })
+        .collect())
+}

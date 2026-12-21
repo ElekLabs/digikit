@@ -60,9 +60,10 @@ pub fn module_dirs(root: &Path, rest: &[String]) -> Result<Vec<PathBuf>> {
 }
 
 pub fn build(root: &Path, rest: &[String]) -> Result<()> {
-    const KNOWN: [&str; 10] = [
+    const KNOWN: [&str; 11] = [
         "--check",
         "--check-hash",
+        "--keys",
         "--force",
         "--define",
         "--out",
@@ -90,6 +91,17 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
                 name.clone(),
                 if ok { "unchanged" } else { "needs build" }.into(),
             );
+        }
+        println!("{}", serde_json::Value::Object(m));
+        return Ok(());
+    }
+    if has("--keys") {
+        // path of each core object (repository-relative) to the hash of its sources now, null where it cannot be computed here
+        let mut m = serde_json::Map::new();
+        for (_, d) in &dirs {
+            for (path, key) in build::object_keys::module_keys(root, d)? {
+                m.insert(path, key.map_or(serde_json::Value::Null, Into::into));
+            }
         }
         println!("{}", serde_json::Value::Object(m));
         return Ok(());

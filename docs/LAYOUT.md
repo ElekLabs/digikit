@@ -106,8 +106,9 @@ Use the owner table to find code.
 The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
 them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`source_sha256`, the key that names the build of an object; flags).
 The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
-it is build output like the object, ignored by git (`.gitignore`). The key comes from two places, in this order: a local build computes it from
-the sources (and writes the sidecar), or the **objects index** of the merge base with `origin/main` names it (below). Nothing guesses a key. The
+it is build output like the object, ignored by git (`.gitignore`). The key comes from, in this order: the hash a builder computes from the sources now
+(`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
+can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
 sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
 (`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files.
 
@@ -128,16 +129,35 @@ sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture o
 - Layout: an append-only branch `objects` in this repository, `objects/<source_sha256>/<name>.dko.json` and its sidecar beside it.
   A Rust object has a second sidecar, `<name>.dko.names.json` (the compiler's names of its sections, see
   [patching](PATCHING.md#the-canonical-form-of-a-rust-object)); the store keeps and publishes it with the object, and it is no input of any key.
-- Read (`packages/patchkit-object/src/objstore.rs`, the one owner of where an object comes from): the module library (`module.rs`, the one seam)
-  and `patchkit build` ask the store for the object a sidecar (or the index) names. The store looks in `out/cache/objects/<hash>/`, else in
-  `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`, and checks the sidecar on the
-  branch names the same hash and the object parses. The object file in the tree is then made equal to the stored one (written when missing or
-  different), so a checkout that moves to other sources never leaves the old object in place. An object the store does not hold is a local build not yet
-  published: the file in the tree is used as it is, and a missing one fails naming the object and the hash.
+- The origin note: beside every object file in the tree is `<name>.dko.origin.json` (`dksharc::dko::Origin`; git-ignored, no input of any key):
+  `source_sha256`, the hash of the sources the file was built from, and `object_sha256`, the SHA-256 of the file's own bytes. One form for every
+  kind (ColdFire C and assembly, Rust, SHARC+): the names sidecar exists for Rust only, and the provenance sidecar says what the file should be,
+  not what it is. The sidecar is ignored build output too, so after a checkout it can describe other sources than the object beside it; only a note whose
+  hash and bytes match says the file is the object of the sources. `Origin::holds` is the one answer to "is this file the object of these
+  sources?": `stored_current` and the build, the store, `read_object` (so the packs, the size and diff tools, the library), `publish` and the
+  byte manifest ask it. No note, a note that does not parse or a note of other bytes means unknown, and unknown is replaced. A build, an
+  adoption from the store, `patchkit objects fetch`, the Nx outputs of `build-objects` and the CI objects tar all write or carry the note.
+- Read (`packages/patchkit-object/src/objstore.rs`, the one owner of where an object comes from; `current_text` is the lookup order): the file
+  when its note names the key (`Store::key_of`: the hash a builder computes from the sources now, else the index of the merge base while no
+  object-affecting file differs from it, else a refusal: a sidecar the sources have not vouched for is never trusted); else the store: `out/cache/objects/<hash>/`, else `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`,
+  checking that the sidecar on the branch names the same hash and the object parses. The file is then made equal to the stored one (written
+  when missing or different) and its note is written, so a pull that changes a sidecar never leaves the old object in place. A store entry
+  without a note (all published entries) is accepted: its path names the source hash. Else the build makes it; a reader that cannot build
+  (`read_object`, a pack) fails with one text (`not_current`: the object, the wanted hash, what the file is, `patchkit objects fetch`, waiting
+  for CI after a fresh merge, or installing the toolchain), and a build that finds its toolchain missing says the same; any other build
+  failure is shown as it is. The rule in one sentence: a file whose note matches is used, any other is replaced by the store's build or
+  refused, except where nothing can check it (outside a git repository, or `DIGI_OBJECT_STORE=off`), where it is used with a warning on
+  stderr; and a store object that cannot be written into a read-only checkout is returned with a warning.
 - Build: `patchkit build` writes new or changed objects on a developer's machine (m68k toolchain) for iteration and device tests. Rust objects are
   byte-identical on every host: `rustc_wrapper.rs` replaces cargo's `-C metadata` (which folds in the host triple), and the source hash of a
   Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish, and
-  have nothing to commit: the objects and sidecars stay ignored in the tree.
+  have nothing to commit: the objects, sidecars and notes stay ignored in the tree.
+- Built objects: every core object a build really compiles is also copied to `out/cache/built-objects/<source_sha256>/<name>.dko.json`
+  (`build/built_objects.rs`, `BuiltObjects`, the only writer; the newest 20 per name are kept, none used within a day is removed). Nothing is
+  recorded for an object found unchanged or adopted from the store, for a content module, for a build with defines or `--out`, or when the hash taken before the compile differs from the one the build wrote (the sources changed during it). A different
+  build of the same hash replaces the copy with a warning. The merge gate reads it by hash (published object first, else this copy) to tell
+  whether the object of the changed sources is the same bytes as the base's. It is a separate folder from `out/cache/objects/` because the store prefers
+  that folder over the published object, and a local build must never shadow what CI published.
 - Publish: CI is the only publisher (`ci.yml`, `tools/ci/`). The one command is `patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...]`:
   a dry run by default, over every built object of the tree; with `--index` it adds the index of COMMIT; with `--push` it adds one commit holding
   only new files on top of the branch and pushes without force (a lost race is repeated whole). A file already

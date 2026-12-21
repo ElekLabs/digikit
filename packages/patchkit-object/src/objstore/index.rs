@@ -252,12 +252,16 @@ impl Store {
         }
         if let Some(h) = keys.computed(object) {
             let local = Provenance::read(object).map(|p| p.source_sha256);
-            if local.as_deref() != Some(h.as_str()) && !self.adopt_computed(object, &h)? {
-                return Err(err!(
-                    "{}: the sidecar names {}, the sources hash to {h}, and the store does not hold that build: build this module with the toolchain (`patchkit build`)",
-                    object.display(),
-                    local.as_deref().unwrap_or("nothing")
-                ));
+            if local.as_deref() != Some(h.as_str()) {
+                // a stale or missing sidecar is refused; the store's build of the computed key (and its sidecar) replaces it
+                let held = self.adopt(object, &h)?;
+                if held.is_none() {
+                    return Err(err!(
+                        "{}: the sidecar names {}, the sources hash to {h}, and the store does not hold that build: build this module with the toolchain (`patchkit build`)",
+                        object.display(),
+                        local.as_deref().unwrap_or("nothing")
+                    ));
+                }
             }
             return Ok(h);
         }

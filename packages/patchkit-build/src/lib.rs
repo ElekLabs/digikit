@@ -12,3 +12,5 @@ pub(crate) use patchkit_object::addrmap;
 pub(crate) use patchkit_object::dko;
 pub(crate) use patchkit_object::keys;
 pub(crate) use patchkit_object::link;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use patchkit_object::objstore;

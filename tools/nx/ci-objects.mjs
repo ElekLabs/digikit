@@ -10,9 +10,11 @@
 //      DIGI_CI_MANIFEST  default manifest path (default out/ci-objects/manifest.json)
 // Objects are built with `--force`, never taken from the store, so the manifest is the proof of what the sources produce.
 // The manifest lists `{ path: sha256 }` for every `build/*.dko.json`, every provenance sidecar `build/*.dko.prov.json` (ignored build output,
-// not committed) and every names sidecar `build/*.dko.names.json` (the compiler's names of a canonical Rust object).
-// --pack FILE writes a tar of the built objects (`build/*.dko.json` with their provenance and names sidecars, repository-relative): the pull
-// request's test job unpacks it into its checkout, where the readers of the objects store find an unpublished object as "a local build".
+// not committed), every names sidecar `build/*.dko.names.json` (the compiler's names of a canonical Rust object) and every origin note
+// `build/*.dko.origin.json`.
+// --pack FILE writes a tar of the built objects (`build/*.dko.json` with their provenance sidecars, names sidecars and origin notes,
+// repository-relative): the pull request's test job unpacks it into its checkout, where the readers of the objects store find an unpublished
+// object as "a local build".
 // Before the objects are built, the ColdFire V4e ISA check runs on the toolchain image's libgcc (`patchkit dko isa-check`): the image
 // build cannot run it (the patchkit binary does not exist there yet, PK_NO_ISACHECK in tools/ci/toolchain.Dockerfile).
 import { spawnSync } from 'node:child_process';
@@ -80,7 +82,7 @@ function* buildFiles(dir) {
     if (e.isDirectory()) {
       if (e.name === 'node_modules' || e.name === 'target') continue;
       yield* buildFiles(p);
-    } else if (/\/build\/[^/]+\.dko(\.prov|\.names)?\.json$/.test(p.split('\\').join('/'))) yield p;
+    } else if (/\/build\/[^/]+\.dko(\.prov|\.names|\.origin)?\.json$/.test(p.split('\\').join('/'))) yield p;
   }
 }
 
@@ -128,7 +130,11 @@ function main() {
   const pack = opt('--pack');
   if (pack) {
     const objects = Object.keys(files).filter(
-      (p) => p.endsWith('.dko.json') || p.endsWith('.dko.prov.json') || p.endsWith('.dko.names.json'),
+      (p) =>
+        p.endsWith('.dko.json') ||
+        p.endsWith('.dko.prov.json') ||
+        p.endsWith('.dko.names.json') ||
+        p.endsWith('.dko.origin.json'),
     );
     const list = join(dirname(out), 'objects.list');
     writeFileSync(list, `${objects.join('\n')}\n`);

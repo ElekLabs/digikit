@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { groupImporters, harnessGroupOf, ownedConformance, ownershipSelection } from '../device-owners.mjs';
-import { gateContext } from '../gate-context.mjs';
+import { changedObjectPaths, gateContext } from '../gate-context.mjs';
 import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { portEntryUsers } from '../port-entries.mjs';
 import { checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
@@ -369,6 +369,32 @@ describe('changedFiles', () => {
       ['merge-base', 'x', 'y'],
       ['diff', '--name-only', 'mergebase', 'y'],
     ]);
+  });
+});
+
+describe('changed core objects, hash first', () => {
+  const P = 'runtime/core/build/runtime.dko.json';
+  const base = { [P]: { source_sha256: 'old', object_blob: 'b1' } };
+  const run = (heads, ids = {}, b = base) =>
+    changedObjectPaths({ paths: [P], heads, base: b, idOf: (hash) => ids[hash] });
+
+  it('is unchanged when the hash of the sources is the base hash', () => {
+    expect(run({ [P]: 'old' })).toEqual([]);
+  });
+
+  it('is unchanged when other sources build the same bytes (the published or the recorded object)', () => {
+    expect(run({ [P]: 'new' }, { new: 'b1' })).toEqual([]);
+  });
+
+  it('is changed when the bytes differ', () => {
+    expect(run({ [P]: 'new' }, { new: 'b2' })).toEqual([P]);
+  });
+
+  it('is changed when an answer is missing: no hash here, no base entry, no known bytes', () => {
+    expect(run({ [P]: null })).toEqual([P]);
+    expect(run({})).toEqual([P]);
+    expect(run({ [P]: 'old' }, {}, {})).toEqual([P]);
+    expect(run({ [P]: 'new' })).toEqual([P]);
   });
 });
 
