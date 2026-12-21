@@ -761,7 +761,6 @@
   "tools/nx/modules.mjs: eslint/no-shadow": 2,
   "tools/nx/nx.mjs: typescript/prefer-nullish-coalescing": 3,
   "tools/nx/output-patterns.mjs: typescript/no-unnecessary-condition": 1,
-  "tools/nx/overlap.mjs: typescript/prefer-nullish-coalescing": 3,
   "tools/nx/pack-inputs.mjs: typescript/no-unnecessary-condition": 4,
   "tools/nx/pack-verdicts.mjs: eslint/no-shadow": 1,
   "tools/nx/patchkit-key.mjs: typescript/prefer-nullish-coalescing": 1,
