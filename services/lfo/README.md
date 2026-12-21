@@ -5,18 +5,30 @@ the service gives each shape key a wave number (7 up, as many as the device's ta
 the name and a picture of it. It follows the layout of `services/shortcuts` (read its README for the pattern); the plan is [4.6 of the extensible architecture](../../docs/plans/extensible-architecture.md)
 and the structure is [lfo-structure](../../docs/design/lfo-structure.md).
 
-## The five answers
+## Owns
 
-- **What it owns.** The record kind `lfo_shape` (80 bytes: key, name, 32 samples). The wave number of each shape key, kept across boots in the settings key `lfo.shapes`. The shapes that are kept (`SHAPES`),
-  their pictures for the MOD page (`GRAPHS`) and the maximum of the three WAVE rows of the parameter table (a field of `WaveRange`). One consumer per wave number.
-- **What it offers.** A module's `lfo_shape` record becomes a value of the WAVE parameter. `Q_LIST` lists every shape that a module keeps (key = wave number, body = name). `shape_rule::validate` is
-  the rule `patchkit records --check` runs on a built module.
-- **What limits it.** The pool `shapes`: the rows of the platform table `lfo_waves`, at most 32 for the format and what the device's table has (`[limits] lfo_waves`). A module has 1 to 8 shapes with
-  a name of four printable characters, distinct in their first three (the short formatter shows three), and samples that are not flat. The numbers stay below 0x80 (finding 149).
-- **What firmware it touches.** The UI-task hooks of the MOD page (`cf.lfo.hook.wave_name`, `wave_name3`, `graph_vec`: `dks/src/hooks-ui.s`), and the RAM copy of the parameter table, where the
-  maximum of the three WAVE rows is written (the anchors of `ports/fw/lfo.toml` and `param.toml`). It writes no row of the stock table and nothing in the LFO tick.
-- **What it needs.** The services `rows` (the parameter table and its rows) and `bitmap` (the tile store and its handshake), the platform table `lfo_waves` of `core/lfo-table` (without it the service
-  does not start), and the core's settings for the sticky map.
+The record kind `lfo_shape` (80 bytes: key, name, 32 samples). The wave number of each shape key, kept across boots in the settings key `lfo.shapes`. The shapes that are kept (`SHAPES`),
+their pictures for the MOD page (`GRAPHS`) and the maximum of the three WAVE rows of the parameter table (a field of `WaveRange`). One consumer per wave number.
+
+## Offers
+
+A module's `lfo_shape` record becomes a value of the WAVE parameter. `Q_LIST` lists every shape that a module keeps (key = wave number, body = name). `shape_rule::validate` is
+the rule `patchkit records --check` runs on a built module.
+
+## Limits
+
+The pool `shapes`: the rows of the platform table `lfo_waves`, at most 32 for the format and what the device's table has (`[limits] lfo_waves`). A module has 1 to 8 shapes with
+a name of four printable characters, distinct in their first three (the short formatter shows three), and samples that are not flat. The numbers stay below 0x80 (finding 149).
+
+## Firmware
+
+The UI-task hooks of the MOD page (`cf.lfo.hook.wave_name`, `wave_name3`, `graph_vec`: `dks/src/hooks-ui.s`), and the RAM copy of the parameter table, where the
+maximum of the three WAVE rows is written (the anchors of `ports/fw/lfo.toml` and `param.toml`). It writes no row of the stock table and nothing in the LFO tick.
+
+## Needs
+
+The services `rows` (the parameter table and its rows) and `bitmap` (the tile store and its handshake), the platform table `lfo_waves` of `core/lfo-table` (without it the service
+does not start), and the core's settings for the sticky map.
 
 ## Layout
 
@@ -33,8 +45,10 @@ src/picture.rs         `draw`: the four tiles of a shape, and the interpolation 
 src/wave_range.rs      `WaveRange`: the WAVE maximum (`check`, `follow`)
 src/shape_rule.rs      the rule every shape module meets (`validate`, `check_set`); also run by patchkit
 dks/                   the service file: `lib.rs` (the `service!` call), `hooks.rs` and `hooks-ui.s` (the UI hooks of the MOD page)
-tests/                 host tests over `FakeCore`: `state.rs`, `records.rs` (settle, check, apply, detach, the range, the lookups), `graph.rs`, `route.rs`, `validate.rs`, `query.rs`,
-                       `contract.rs` (the shared suite on both profiles; it compiles `dks/src/lib.rs` by path), `support/`
+tests/contract.rs      the shared service suite (one test for each case, on each device of `[targets]`)
+tests/fixture.rs       what lfo gives the suite: three example shape modules, its state, its hooks (compiles `dks/src/lib.rs` by path)
+tests/file.rs          the service file: the records part is adopted, the row reaches the object through the owner guard
+tests/                 host tests over `FakeCore`: `state.rs`, `records.rs` (settle, check, apply, detach, the range, the lookups), `graph.rs`, `route.rs`, `validate.rs`, `query.rs`, `support/`
 ```
 
 The parts import `shape` and nothing of each other; `lfo.rs` is the one file that knows them all. The service has no `records.rs`: its `Records` part sits in `lfo.rs`, as `Provider` does.
@@ -48,7 +62,7 @@ Only what an interrupt, an assembler hook or a device test reads by symbol stays
 | `shape_table::SHAPES` | the UI lookups and hooks (owner, name, unipolar, samples) | `ShapeTable::keep`, `ShapeTable::free` (UI task) |
 | `shape_pictures::GRAPHS`, `MASK` | the graph hook of the MOD page | `ShapePictures::publish`, `ShapePictures::retract` |
 
-The hooks read these without entering `Lfo` (`tests/contract.rs` asserts it). The WAVE range has no such reader, so it is a field of `WaveRange`; the stock addresses it writes come from the file's
+The hooks read these without entering `Lfo` (the suite's hook case asserts it). The WAVE range has no such reader, so it is a field of `WaveRange`; the stock addresses it writes come from the file's
 words `DKRT_LFO_FW` (on a host, `lfo::HOST_FW`, which a test sets before the service starts).
 
 The tests of the crate share the two statics, so each takes a lock; the owner itself is one per test.
