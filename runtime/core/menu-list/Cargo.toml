@@ -12,3 +12,7 @@ path = "src/lib.rs"
 dkheader = { path = "../../../packages/dkheader" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-sdk = { path = "../sdk" }
+
+[features]
+# A fake `BindingSource` with sample data (`shortcuts::fake`), for the host tests of the page and the stories; never linked into the runtime.
+fake = []

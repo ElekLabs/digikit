@@ -7,9 +7,9 @@ use dkcontrols::{ControlEvent, ListAction, ListCursor, TurnCurve};
 mod tests;
 
 /// The rows the cursor pages by (FUNC with UP or DOWN): the tall block and the compact rows around it.
-const ROWS_ON_SCREEN: usize = 5;
+pub(crate) const ROWS_ON_SCREEN: usize = 5;
 /// The stock list's item sensitivity (finding 202): LEFT and RIGHT adjust by it, which a list of modules does not use.
-const SENSITIVITY: i32 = 16;
+pub(crate) const SENSITIVITY: i32 = 16;
 
 /// The list of modules and the stock list behaviour on it. The view draws from [`ModuleList`]'s queries and changes the browser only through these verbs; the cursor
 /// is a dkcontrols [`ListCursor`] (the stock feel of keys, repeats and the level encoder), and it stays on the same module when the entries change.

@@ -1,0 +1,214 @@
+//! A [`BindingSource`] over plain data, for the tests of the page and the stories. It plays the service and the binding list: it keeps the actions, resolves clashes by load order, captures the chord
+//! that the host delivers while it is armed, and rebinds and resets. The sample data is made up.
+
+extern crate std;
+
+use super::{ActionId, ActionRow, BindingSource};
+use dkrt_sdk::key_pair::KeyPair;
+use dkrt_sdk::key_range::KeyRange;
+use dkrt_sdk::keys;
+use std::vec::Vec;
+
+struct Action {
+    id: ActionId,
+    module: &'static str,
+    label: &'static str,
+    default: KeyPair,
+    keys: KeyPair,
+    page_only: bool,
+}
+
+/// One call the page made, in order, for a test to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Call {
+    CaptureNext,
+    CancelCapture,
+    Rebind(ActionId, KeyPair),
+    Reset(ActionId),
+}
+
+pub struct FakeSource {
+    actions: Vec<Action>,
+    stock: Vec<(KeyPair, &'static str)>,
+    armed: bool,
+    captured: Option<KeyPair>,
+    calls: Vec<Call>,
+}
+
+/// `hold` + one `press` key.
+pub fn chord(hold: u32, press: u32) -> KeyPair {
+    KeyPair::new(hold as u8, KeyRange::single(press as u8))
+}
+
+impl FakeSource {
+    /// No actions and no stock combinations.
+    pub fn empty() -> FakeSource {
+        FakeSource {
+            actions: Vec::new(),
+            stock: Vec::new(),
+            armed: false,
+            captured: None,
+            calls: Vec::new(),
+        }
+    }
+
+    /// Adds an action at the end of the list (its module's actions stay together by the order of the calls).
+    pub fn with_action(
+        mut self,
+        module: &'static str,
+        label: &'static str,
+        keys: KeyPair,
+        page_only: bool,
+    ) -> FakeSource {
+        let id = ActionId(self.actions.len() as u32 + 1);
+        self.actions.push(Action {
+            id,
+            module,
+            label,
+            default: keys,
+            keys,
+            page_only,
+        });
+        self
+    }
+
+    /// Makes `keys` a stock combination that does `what`.
+    pub fn with_stock(mut self, keys: KeyPair, what: &'static str) -> FakeSource {
+        self.stock.push((keys, what));
+        self
+    }
+
+    /// Three modules and nine actions: one clash, one page-only action, one stock combination in use. The firmware's behaviour named here is made up.
+    pub fn sample() -> FakeSource {
+        let trig = KeyRange::new(keys::TRIG1 as u8, 16);
+        FakeSource::empty()
+            .with_action(
+                "TRACK MANAGER",
+                "NEXT TRACK",
+                chord(keys::FUNC, keys::RIGHT),
+                false,
+            )
+            .with_action(
+                "TRACK MANAGER",
+                "PREVIOUS TRACK",
+                chord(keys::FUNC, keys::LEFT),
+                false,
+            )
+            .with_action(
+                "TRACK MANAGER",
+                "SOLO TRACK",
+                KeyPair::new(keys::TRK as u8, trig),
+                false,
+            )
+            .with_action("MANTRA", "NEXT MANTRA", chord(keys::FUNC, keys::DOWN), true)
+            .with_action(
+                "MANTRA",
+                "PREVIOUS MANTRA",
+                chord(keys::FUNC, keys::LEFT),
+                true,
+            )
+            .with_action(
+                "MANTRA",
+                "RANDOM MANTRA",
+                chord(keys::FUNC, keys::SRC),
+                false,
+            )
+            .with_action("LFO", "RETRIGGER LFO", chord(keys::FUNC, keys::PLAY), false)
+            .with_action("LFO", "FREEZE LFO", chord(keys::FUNC, keys::STOP), false)
+            .with_action("LFO", "SWAP SHAPE", chord(keys::PAGE_TRIG, keys::NO), false)
+            .with_stock(chord(keys::FUNC, keys::SRC), "OPEN THE SOURCE MENU")
+            .with_stock(chord(keys::FUNC, keys::FLTR), "OPEN THE FILTER MENU")
+    }
+
+    /// The host plays the matcher: `keys` is the chord the user completed. It is captured only while the source is armed; otherwise it is the user's ordinary key and not the source's business.
+    pub fn complete_chord(&mut self, keys: KeyPair) {
+        if self.armed {
+            self.armed = false;
+            self.captured = Some(keys);
+        }
+    }
+
+    /// The module is gone (unloaded): its actions leave the list.
+    pub fn remove_module(&mut self, module: &str) {
+        self.actions.retain(|a| a.module != module);
+    }
+
+    /// Whether the source waits for a chord.
+    pub fn armed(&self) -> bool {
+        self.armed
+    }
+
+    /// The keys of action `id` now.
+    pub fn keys_of(&self, id: ActionId) -> Option<KeyPair> {
+        self.actions.iter().find(|a| a.id == id).map(|a| a.keys)
+    }
+
+    /// The calls the page made.
+    pub fn calls(&self) -> &[Call] {
+        &self.calls
+    }
+
+    /// The first action before `index` that holds keys that clash with its own: its module wins (load order).
+    fn winner_over(&self, index: usize) -> Option<&'static str> {
+        let keys = self.actions[index].keys;
+        self.actions[..index]
+            .iter()
+            .find(|a| a.keys.clashes(&keys))
+            .map(|a| a.module)
+    }
+}
+
+impl BindingSource for FakeSource {
+    fn len(&self) -> usize {
+        self.actions.len()
+    }
+
+    fn action(&self, index: usize) -> ActionRow<'_> {
+        let a = &self.actions[index];
+        ActionRow {
+            id: a.id,
+            module: a.module,
+            label: a.label,
+            keys: a.keys,
+            clashed_by: self.winner_over(index),
+            page_only: a.page_only,
+            changed: a.keys != a.default,
+        }
+    }
+
+    fn capture_next(&mut self) {
+        self.calls.push(Call::CaptureNext);
+        self.armed = true;
+    }
+
+    fn cancel_capture(&mut self) {
+        self.calls.push(Call::CancelCapture);
+        self.armed = false;
+        self.captured = None;
+    }
+
+    fn take_captured(&mut self) -> Option<KeyPair> {
+        self.captured.take()
+    }
+
+    fn rebind(&mut self, id: ActionId, keys: KeyPair) {
+        self.calls.push(Call::Rebind(id, keys));
+        if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
+            a.keys = keys;
+        }
+    }
+
+    fn reset(&mut self, id: ActionId) {
+        self.calls.push(Call::Reset(id));
+        if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
+            a.keys = a.default;
+        }
+    }
+
+    fn stock_action(&self, keys: &KeyPair) -> Option<&str> {
+        self.stock
+            .iter()
+            .find(|(k, _)| k == keys)
+            .map(|(_, what)| *what)
+    }
+}
