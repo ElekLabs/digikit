@@ -236,6 +236,7 @@ pub fn provider_contract<R: Recipe>(f: &Fixture) {
 /// The state part of a service that adopts it (nothing to check otherwise): what one copy exports another takes and exports again as it was, the bytes fit the room
 /// `export_max` asked for, and `import(None)` gives the start state of a fresh copy. The runtime's own checks (name, version range) are the loader's and sit in its tests.
 fn state_round_trip<R: Recipe>(f: &Fixture) {
+    let _g = crate::contract::locked();
     // the core of the fixture's profile and image: a service that binds an image table at its start (lfo, machines) is refused with `E_NO_REGISTRY` on a bare core
     let mut core = FakeCore::new();
     core.device = f.device;

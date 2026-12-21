@@ -23,6 +23,7 @@ pub fn starting<T>(core: &FakeCore, start: impl FnOnce() -> T) -> T {
 
 /// `rows_after_stop` for the provider `R`: start it on the fixture's image, take it down the way the lifecycle does, and check what its rows hold.
 pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
+    let _g = crate::contract::locked();
     let mut core = FakeCore::new();
     core.device = f.device;
     (f.image)(&mut core);
