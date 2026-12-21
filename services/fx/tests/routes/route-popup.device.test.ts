@@ -3,16 +3,29 @@ import { GAIN, SEND, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { SEND3, SENDONLY, withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
+import { type PatchedSession } from '@digi/test-support/device/test-runtime';
+import { serviceHash } from '@digi/dk-session';
+import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 
 // The FX ROUTING popup in the stock firmware: the stock choice returns the index of a row after the first, and a full send bus offers no SEND. The route legs with PCM are in route-persistence.device.test.ts.
 
+const E_PLAN_FIT = loadCode('E_PLAN_FIT');
+async function refusalAt(runtime: PatchedSession, index: number) {
+  await runtime.session.client.call('run.mode', { mode: 'free' });
+  const { state, detail } = (await runtime.dk.loadStates())[index]!;
+  await runtime.session.client.call('run.mode', { mode: 'paused' });
+  return { state, detail };
+}
+
 const routeKey = `fx/route/${SEND}`;
 const selection = (...indices: number[]) => indices.map((index) => `modules/m${index}.dkm`);
 
 for (const device of DEVICES) {
-  const sendCells = deviceProfile(device).limits.send_slots!;
+  const { send_slots: sendCells, send_rows: sendRows } = deviceProfile(device).limits;
+  // an effect that can run on a send bus claims one `fx.send_rows` row of the fx service wherever its route is. A full bus offers no SEND to an effect on the master route only with one more send-capable effect than send cells; a device with as many rows as cells refuses that effect at the plan instead (E_PLAN_FIT on the pool `fx.send_rows`).
+  const fullBusReachable = sendRows! > sendCells!;
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route popup`, () => {
     const context = withRouteFxSession(device, 'FX routes list/full', {
       image: 'routes',
@@ -22,7 +35,7 @@ for (const device of DEVICES) {
         list: { selection: selection(0, 1, 2), settings: [[routeKey, '00']] },
         // the send cells are taken (the count is the device's `send_slots`); the last effect is on the master route
         full: {
-          selection: sendCells > 1 ? selection(2, 3, 4) : selection(2, 4),
+          selection: sendCells! > 1 ? selection(2, 3, 4) : selection(2, 4),
           settings: [[`fx/route/${SEND3}`, '00']],
         },
       },
@@ -50,12 +63,27 @@ for (const device of DEVICES) {
 
       // the full send bus read from the popup window: no free send cell, so the effect on the master route is not offered SEND
       const fullRuntime = await fixture.reload(context.baseline('full'));
-      const fullIds = sendCells > 1 ? [SEND, SENDONLY, SEND3] : [SEND, SEND3];
-      await inspectFxBoot(fullRuntime, plan, fullIds, artifacts, 'full-boot');
+      const wantedIds = sendCells! > 1 ? [SEND, SENDONLY, SEND3] : [SEND, SEND3];
+      // no row for the last send-capable effect: the plan refuses it on `fx.send_rows` and the others load
+      const fullIds = fullBusReachable ? wantedIds : wantedIds.slice(0, -1);
+      await inspectFxBoot(
+        fullRuntime,
+        plan,
+        fullIds,
+        artifacts,
+        'full-boot',
+        wantedIds.map((_, i) => (i < fullIds.length ? 0 : E_PLAN_FIT)),
+      );
+      // the boot left the session paused: the runtime answers the LOADS request while it runs
+      const refusal = fullBusReachable ? undefined : await refusalAt(fullRuntime, fullIds.length);
+      expect(refusal, 'no refusal where the plan holds every effect; else the send rows of the fx service are short').toEqual(
+        fullBusReachable ? undefined : { state: 'REFUSED', detail: [serviceHash('fx'), serviceHash('send_rows')] },
+      );
       const fullUi = routingUi(fullRuntime, plan, artifacts, slots);
-      const fullRoutes = [...Array<number>(sendCells).fill(SEND_ROUTE), MASTER];
+      const fullRoutes = [...Array<number>(sendCells!).fill(SEND_ROUTE), ...(fullBusReachable ? [MASTER] : [])];
       expect(await fullUi.routes(fullIds.length)).toEqual(fullRoutes);
       expect((await fullUi.sendUsed())!.used, 'every send cell is taken').toBe(sendSlots);
+      if (!fullBusReachable) return;
       await fullUi.open();
       expect(
         (await fullUi.pickEffect(fullIds.length - 1, SEND3)).items,

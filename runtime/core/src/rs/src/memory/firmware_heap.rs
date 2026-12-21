@@ -48,6 +48,11 @@ impl MemorySource for FirmwareHeap {
             len: (bytes + 15) & !15,
         })
     }
+
+    /// The heap's size from its allocator descriptor (`platform::fw_heap_bytes`), `None` when the anchor does not point at one.
+    fn heap_bytes(&self) -> Option<u32> {
+        crate::platform::fw_heap_bytes()
+    }
 }
 
 #[cfg(test)]

@@ -86,65 +86,91 @@ action_kind_trigger = 1   # an action that fires (`on`, `off`): DK_ACTION_TRIGGE
 action_kind_value = 2     # an action that takes a value in a range (`set`): DK_ACTION_VALUE
 
 
-# The `IDENTITY` entry's two enums (tag 21): `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of `[module] type` / `[module] category`
-# in `module.toml`; `patchkit pack` refuses any other. Generated: `dkheader::module_type` and `dkheader::category` (`NAME` constants and `NAMES`), `DK_MODULE_TYPE_*` and `DK_MODULE_CATEGORY_*` in
-# limits.h, and the menu's scan entry (`DKRT_SCAN_KIND_*`, `DKRT_SCAN_CAT_*` of dkrt.h, `SCAN_KIND_*` and `SCAN_CAT_*` of the runtime). The values are in the file: add at the end, never renumber.
+# The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of
+# `[module] type` / `[module] category` in `module.toml`; `patchkit pack` refuses any other. `word` is what a person reads (the tall block's kind, the filter bar), `tag` the short form of a compact row
+# (at most 4 characters). The values are in the file: add at the end, never renumber. The categories are listed in display and sort order, which is not the order of the values.
+# Generated: `dkheader::module_type` and `dkheader::category` (`NAME` constants, `NAMES`, `ROWS`, `word`, `tag`), `DK_MODULE_TYPE_*` and `DK_MODULE_CATEGORY_*` and the `dk_module_*_word`/`_tag`
+# lookups in limits.h and module_words.h, `packages/dk-session/src/gen_module_words.ts`, and the menu's scan entry (`DKRT_SCAN_KIND_*`, `DKRT_SCAN_CAT_*` of dkrt.h, `SCAN_KIND_*` and `SCAN_CAT_*` of the runtime).
 [[limits.format.module_type]]
 name = "machine"
 value = 1
+word = "MACHINE"
+tag = "MACH"
 doc = "a machine: sound-generating voices with a page"
 
 [[limits.format.module_type]]
 name = "fx"
 value = 2
+word = "FX"
+tag = "FX"
 doc = "an effect with its own FX page"
 
 [[limits.format.module_type]]
 name = "lfo-shape"
 value = 3
+word = "LFO SHAPE"
+tag = "LFO"
 doc = "a pack of LFO shapes"
 
 [[limits.format.module_type]]
 name = "tool"
 value = 4
+word = "TOOL"
+tag = "TOOL"
 doc = "a run-time module without machines or effects"
 
 [[limits.format.module_type]]
 name = "raw"
 value = 5
+word = "RAW"
+tag = "RAW"
 doc = "a raw module: its own init and nothing the store describes"
-
-[[limits.format.module_category]]
-name = "other"
-value = 0
-doc = "no group of its own"
 
 [[limits.format.module_category]]
 name = "machines"
 value = 1
+word = "MACHINE"
+tag = "SYN"
 doc = "machines"
 
 [[limits.format.module_category]]
 name = "fx"
 value = 2
+word = "FX"
+tag = "FX"
 doc = "effects"
 
 [[limits.format.module_category]]
 name = "lfo"
 value = 3
+word = "LFO SHAPE"
+tag = "LFO"
 doc = "LFO shapes"
 
 [[limits.format.module_category]]
 name = "tools"
 value = 4
+word = "TOOL"
+tag = "TOOL"
 doc = "tools"
 
 [[limits.format.module_category]]
 name = "core"
 value = 5
+word = "CORE"
+tag = "CORE"
 doc = "the runtime's own modules"
 
 [[limits.format.module_category]]
 name = "test"
 value = 6
+word = "TEST"
+tag = "TEST"
 doc = "modules of the reserved `test/` namespace (fixtures and checks)"
+
+[[limits.format.module_category]]
+name = "other"
+value = 0
+word = "OTHER"
+tag = "?"
+doc = "no group of its own"

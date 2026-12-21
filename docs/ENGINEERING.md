@@ -10,13 +10,15 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Give each lifecycle one path.** Loading, saving, attaching and similar transitions happen in one place, not in several callers that must agree on the order.
 
-**Make operations safe to repeat and safe to fail.** Repeating an operation should give the same result. When one fails, the state stays as it was. The installer works this way: it checks the stock bytes before it writes, and a refusal at any step writes nothing.
+**Make operations safe to repeat and safe to fail.** Repeating an operation should give the same result. When one fails, the state stays as it was. The installer works this way: it checks the stock bytes before it writes, and a refusal at any step writes nothing. An operation with several steps works in three stages: plan reads and decides, claim takes what is needed and gives it back in reverse on a refusal, and publish makes it visible and cannot fail.
 
 **Fix the model, not the symptom.** A flag, a retry or a special case in a caller often means that the owner is missing a state or that two places own the same thing. Find that cause and fix it there. If a workaround has to stay for now, say in the code why it exists and what would remove it.
 
 **Keep decisions apart from effects.** Put decisions in plain code that takes its inputs as arguments, and put firmware, storage, clocks and the network behind interfaces passed in from outside. The decisions can then be tested on the host with fakes. See [service code pattern](ARCHITECTURE.md#service-code-pattern).
 
 **Put policy in the right layer.** The core provides mechanisms, services own firmware concepts, and modules decide how a feature behaves. See [what the core, services and modules own](ARCHITECTURE.md#what-the-core-services-and-modules-own).
+
+**Own what is ours, view what is stock.** Our state has one owner. The firmware's state (projects, kits, sounds, patterns) stays the firmware's: read it through a narrow typed view that keeps no copy, and write it only through the firmware's own setters. Host code and tests hold no stock layouts of their own.
 
 ## Duplication and abstraction
 
@@ -53,6 +55,8 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 **Know the context your code runs in.** Interrupt and audio code does a bounded amount of work, with no allocation and no waiting. An interrupt hook on the main CPU never calls module code: it queues the call, and a task runs it. See [calling module code](ARCHITECTURE.md#calling-module-code).
 
 **Account for every resource.** Memory, DSP time and slots are limited and shared. Declare what a module uses, check that it fits, and give it all back on unload.
+
+**Keep growth within a budget.** A step that adds behaviour to a service adds at most 256 bytes of code and 64 bytes of resident memory per device, and a tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. Over a whole refactor an existing service grows by at most 512 bytes of code and no resident memory. A new service gets a budget of its own. A step that goes over stops for a decision. A pure move proves itself with an identical `patchkit objdiff` and `node tools/nx/moved-lines.mjs --strict`, with no device run.
 
 **Leave the stock path working.** With no module loaded, or after one fails, the firmware should behave as it did before.
 

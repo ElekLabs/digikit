@@ -6838,8 +6838,13 @@
           }
         ]
       },
+      "bind": "static",
+      "bindings": {
+        "c": "dk_fw_mem_heap_desc_lit",
+        "rust": "dkfw::mem::HEAP_DESC_LIT"
+      },
       "cpu": "cf",
-      "doc": "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics.",
+      "doc": "The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).",
       "file": "devices/fw/mem.toml",
       "kind": "site",
       "mark": "D",
@@ -6863,7 +6868,8 @@
       },
       "subsystem": "mem",
       "users": [
-        "core/health"
+        "core/health",
+        "core/runtime"
       ],
       "was": [
         "cf.mem.site.heap_desc_lit",

@@ -299,7 +299,7 @@ run = "node tools/nx/gate.mjs --level all --explain"
 description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
 ["tia:explain"]
-run = "node tools/nx/tia-explain.mjs"
+run = "node tools/nx/tia-explain.ts"
 description = "Test impact analysis (shadow): the device runs the coverage map says a change from the map's commit to HEAD reaches, with the reason per run; -- --base SHA --record FILE --map DIR. Runs nothing"
 
 ["test:ledger"]
