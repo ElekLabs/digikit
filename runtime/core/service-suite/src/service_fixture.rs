@@ -3,10 +3,13 @@
 //! device profile (`service_contract!`).
 //!
 //! An exception, such as data that outlives a module on purpose, is a method of its own with a reason in its answer. A service with no exception overrides none.
-use crate::contract::{Late, Module, ParkedKnobs, Rows};
-use crate::FakeCore;
 use dkrt_abi::provider::{Provider, ProviderRow};
+use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows};
+use dkrt_test_support::FakeCore;
 use std::vec::Vec;
+
+/// (placeholder voice rows, numbers held for absent modules) of a service now.
+pub type AbsentRows = fn(&FakeCore) -> (usize, usize);
 
 /// The four modules of a fixture: the suite loads, reloads and refuses them.
 pub struct Modules {
@@ -96,7 +99,7 @@ pub trait ServiceFixture: 'static {
     }
 
     /// (placeholder voice rows, numbers held for absent modules) now, for a service that parks rows.
-    fn absent_rows() -> Option<fn(&FakeCore) -> (usize, usize)> {
+    fn absent_rows() -> Option<AbsentRows> {
         None
     }
 

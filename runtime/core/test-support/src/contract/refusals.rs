@@ -3,7 +3,7 @@ use super::*;
 
 /// `a_refused_commit_leaves_nothing`: a refused commit, then the loader's `remove`, leaves the state as it was. A row that was used and released holds the service's free values and a
 /// row that never was holds 0, so the state "as it was" is taken after one load and unload of `A` (the rows `bad` claims are the ones `A` released).
-pub(crate) fn a_refused_commit_leaves_nothing<S: Subject>(f: &Fixture) {
+pub fn a_refused_commit_leaves_nothing<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
     l.unload(0);
@@ -32,7 +32,7 @@ pub(crate) fn a_refused_commit_leaves_nothing<S: Subject>(f: &Fixture) {
 
 /// `teardown_refusal_leaves_no_residue`: `teardown_refusal` of a module that is loaded is `OK` or `E_RELOAD_ROUTED` (a module's own state, never a refusal for another record), and once the
 /// module is unloaded it is `OK`: an unload leaves nothing that holds up the reload of the record's next module.
-pub(crate) fn teardown_refusal_leaves_no_residue<S: Subject>(f: &Fixture) {
+pub fn teardown_refusal_leaves_no_residue<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
     let r = unsafe { l.driver.teardown_refusal(&l.core, 1) };
@@ -60,7 +60,7 @@ pub(crate) fn teardown_refusal_leaves_no_residue<S: Subject>(f: &Fixture) {
 /// unload of a module that wrote the same rows leaves (`same_but_ok`: it loads, then unloads; the rows it wrote hold the service's free values, as the undone ones
 /// must). The words that turn a row off are not compared: the undo of a row that was never published sends none. The capacity counts and the service's view are those
 /// of the start. The same with another module loaded, which the refusal leaves alone  (`Late::beside_b`).
-pub(crate) fn a_refusal_during_apply_leaves_nothing<S: Subject>(f: &Fixture) {
+pub fn a_refusal_during_apply_leaves_nothing<S: Subject>(f: &Fixture) {
     let Some(late) = &f.bad_late else {
         return;
     };

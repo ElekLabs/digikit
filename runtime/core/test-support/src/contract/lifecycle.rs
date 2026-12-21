@@ -188,7 +188,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
 
     /// The core's check of the services' tables (invariant 3, `Describe::table_check`) with the records that are loaded now: the loader runs it at the end of every load
     /// attempt and every unload, and so does the suite. A mismatch fails the case.
-    pub(crate) fn tables_agree(&self, after: &str) {
+    pub fn tables_agree(&self, after: &str) {
         let mut fault = TableFault::default();
         let r = unsafe {
             self.driver

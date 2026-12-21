@@ -2,10 +2,10 @@
 //! `tests/fixture.rs`; the macro reads the rest from what the service declared (see `service_fixture`).
 //!
 //! Each test runs its case on every device of the `[targets]` of `dks/module.toml`, so a failure names the case and the device.
-use crate::provider_driver::Recipe;
 use crate::service_fixture::ServiceFixture;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
+use dkrt_test_support::Recipe;
 
 /// Run the case `name` of the suite on each device of the manifest.
 pub fn run_case<F: ServiceFixture, R: Recipe>(name: &str, manifest: &ServiceManifest) {

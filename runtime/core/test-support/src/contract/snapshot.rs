@@ -58,11 +58,11 @@ impl Snapshot {
     }
 
     /// Rows that are MISSING placeholders in this snapshot.
-    pub(crate) fn placeholder_rows(&self, rows: &Rows) -> usize {
+    pub fn placeholder_rows(&self, rows: &Rows) -> usize {
         (rows.placeholder_rows)(&self.rows)
     }
 
-    pub(crate) fn small(&self) -> (Vec<(u32, u16, u16)>, Vec<u32>) {
+    pub fn small(&self) -> (Vec<(u32, u16, u16)>, Vec<u32>) {
         (self.pools.clone(), self.state.clone())
     }
 

@@ -23,8 +23,8 @@ pub use pools::{
     a_full_pool_refuses_by_name_and_changes_nothing, every_pool_is_empty_after_its_modules_leave,
 };
 
-use crate::provider_driver::Recipe;
 use crate::service_run::ServiceRun;
+use dkrt_test_support::Recipe;
 
 /// One list of the cases, handed to the macro `$mode` with it. A case is added here and nowhere else.
 #[macro_export]

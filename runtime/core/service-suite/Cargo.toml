@@ -1,0 +1,20 @@
+[package]
+name = "dkrt-service-suite"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The shared suite of a service: ServiceFixture and service_contract!, the named cases, and the reader of the service's dks/module.toml they need"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkrt-abi = { path = "../abi" }
+dkrt-sdk = { path = "../sdk" }
+dkrt-tables = { path = "../tables" }
+dkrt-test-support = { path = "../test-support" }
+# the one reader of a module.toml: the suite reads the targets, kinds, pools and hooks of the service from it. These crates live here and not in dkrt-test-support so that the unit tests
+# of every other crate do not build them (and do not see the `PartialEq<Value> for u32` that serde_json brings, which breaks `assert_eq!(v, [])`)
+patchkit-module = { path = "../../../packages/patchkit-module" }
+patchkit-contract = { path = "../../../packages/patchkit-contract" }
+patchkit-firmware = { path = "../../../packages/patchkit-firmware" }

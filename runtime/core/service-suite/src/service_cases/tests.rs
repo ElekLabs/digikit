@@ -52,7 +52,7 @@ fn a_stop_that_writes_each_time_is_seen() {
 }
 
 #[test]
-#[should_panic(expected = "the load answered")]
+#[should_panic(expected = "does not say so")]
 fn a_full_pool_that_refuses_under_another_name_is_seen() {
     passes(
         a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>,

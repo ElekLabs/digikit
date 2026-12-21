@@ -3,7 +3,7 @@ use super::*;
 
 /// Whether `leaves_no_residue` may skip "loaded A and a2 differ": only a fixture that declares itself `stateless` and names every area as equal (a service with no state of
 /// its own). Every other service keeps the full assertion, whatever its `salt_same` lists.
-pub(crate) fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool {
+pub fn excuses_equal_loads(stateless: bool, salt_same: &[(&str, &str)]) -> bool {
     stateless
         && ["memory", "dsp", "settings", "state"]
             .iter()

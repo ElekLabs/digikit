@@ -3,7 +3,7 @@ use super::*;
 
 /// `reload_equivalence`: the state after `A` is the state after `A`, unload `A`, `A`; what `B` alone writes is the same after `A`, unload `A`, `B` (and the capacity counts and
 /// the service's view are `B`'s); the capacity counts and the service's view return to their start after the unload.
-pub(crate) fn reload_equivalence<S: Subject>(f: &Fixture) {
+pub fn reload_equivalence<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     let start = l.snapshot();
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
@@ -52,7 +52,7 @@ pub(crate) fn reload_equivalence<S: Subject>(f: &Fixture) {
 }
 
 /// `reload_ten_times`: `reload_equivalence` ten times: no table grows and no sticky value drifts.
-pub(crate) fn reload_ten_times<S: Subject>(f: &Fixture) {
+pub fn reload_ten_times<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
     let first = l.snapshot();

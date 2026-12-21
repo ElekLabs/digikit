@@ -3,8 +3,6 @@
 //! `RowBuilder::records` and its kin ask the owner object for the trait of the part (`P: Records<FakeCore>`), so a generic function cannot call one only when the row has the part.
 //! The macro `service_contract!` calls these probes on the concrete owner type: when the owner implements the part's trait the probe adopts it, and when it does not (a
 //! row never has a part its owner lacks, because `service!` needs the trait) the call is the one that says so. Which parts to adopt is read from the row.
-use crate::provider_driver::RowBuilder;
-use crate::FakeCore;
 use core::marker::PhantomData;
 use dkrt_abi::provider::{
     check, Describe, DspPart, PartLookup, Payloads, Provider, ProviderRow, Query, Records, State,
@@ -12,6 +10,8 @@ use dkrt_abi::provider::{
     PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK, PAYLOADS_NEWEST, PROCESSOR_NEWEST,
     QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
 };
+use dkrt_test_support::FakeCore;
+use dkrt_test_support::RowBuilder;
 
 /// The owner object `P` as a subject of method lookup: the probes are the methods of the traits below.
 pub struct Probe<P>(PhantomData<P>);

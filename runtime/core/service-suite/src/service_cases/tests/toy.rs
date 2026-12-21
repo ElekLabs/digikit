@@ -1,11 +1,8 @@
 //! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
-use crate::contract::{Dsp, Fixture, Init, Module, Rows};
-use crate::provider_driver::{Recipe, RowBuilder};
 use crate::service_fixture::OwnerGuard;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
-use crate::FakeCore;
 use core::cell::Cell;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
@@ -13,6 +10,9 @@ use dkrt_abi::provider::{name_hash, Consumer, ConsumerId, Provider, Records, Sta
 use dkrt_sdk::records::KIND_GENERIC;
 use dkrt_sdk::E_FORMAT;
 use dkrt_tables::{Readers, TableDesc};
+use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
+use dkrt_test_support::FakeCore;
+use dkrt_test_support::{Recipe, RowBuilder};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Fault {
@@ -117,7 +117,7 @@ impl<C: CoreApi> Records<C> for Toy {
 }
 
 fn state(_core: &FakeCore) -> Vec<u32> {
-    crate::subject::subject::<Toy, _>(|t| {
+    dkrt_test_support::subject::<Toy, _>(|t| {
         let mut v: Vec<u32> = t.items.iter().flat_map(|i| [i.0 as u32, i.1]).collect();
         v.push(t.detaches);
         v

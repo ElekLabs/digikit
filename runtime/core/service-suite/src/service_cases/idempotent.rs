@@ -1,10 +1,10 @@
 //! Operations are safe to repeat: loading what is loaded, removing twice and stopping twice change nothing.
-use crate::contract::{expect, locked, Lifecycle};
-use crate::provider_driver::{start_boxed, Provided, Recipe};
 use crate::service_run::ServiceRun;
-use crate::FakeCore;
 use dkrt_abi::provider::Provider;
 use dkrt_sdk::OK;
+use dkrt_test_support::contract::{expect, locked, Lifecycle};
+use dkrt_test_support::FakeCore;
+use dkrt_test_support::{start_boxed, Provided, Recipe};
 
 /// The service is told again that the module `a` is up (the walker's apply of the same section, for the same record): whatever the answer, it holds what it held after the first
 /// time.

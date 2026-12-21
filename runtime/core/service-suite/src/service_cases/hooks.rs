@@ -1,10 +1,12 @@
 //! A hook of the service runs in the context of the firmware code it replaces, which may be inside a part call of the same service: it must not enter the owner then.
-use crate::contract::locked;
-use crate::hook_context::HookContext;
-use crate::provider_driver::Recipe;
 use crate::service_run::ServiceRun;
+use dkrt_test_support::contract::locked;
+use dkrt_test_support::hook_context::HookContext;
+use dkrt_test_support::Recipe;
 
 /// Each `[[hook]]` of the manifest is fired inside a part call (the owner busy): the owner's guard refuses nothing, so the hook never went in.
+// every case has the one signature of the list, so it takes the recipe it does not need
+#[allow(clippy::extra_unused_type_parameters)]
 pub fn a_hook_that_fires_inside_a_call_never_enters_the_owner<R: Recipe>(run: &ServiceRun) {
     let hooks = run.manifest.hooks();
     if hooks.is_empty() {

@@ -55,21 +55,21 @@ mod snapshot;
 mod suite;
 
 use fixture::excuses_equal_loads;
-pub(crate) use kinds::{check_writes_nothing, declares_its_kinds, validates_its_fixtures_records};
-pub(crate) use leaves_nothing::{another_module_is_untouched, expect_small, leaves_no_residue};
-pub(crate) use parked::{
+pub use kinds::{check_writes_nothing, declares_its_kinds, validates_its_fixtures_records};
+pub use leaves_nothing::{another_module_is_untouched, expect_small, leaves_no_residue};
+pub use parked::{
     a_live_unload_and_load_keeps_the_numbers,
     a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row,
     a_reload_that_ends_leaves_no_placeholder, parked_values_belong_to_the_module_and_kit_that_left,
 };
-pub(crate) use refusals::{
+pub use refusals::{
     a_refusal_during_apply_leaves_nothing, a_refused_commit_leaves_nothing,
     teardown_refusal_leaves_no_residue,
 };
-pub(crate) use reload::{reload_equivalence, reload_ten_times};
-pub(crate) use settle::settle_over_the_live_set_changes_nothing;
+pub use reload::{reload_equivalence, reload_ten_times};
+pub use settle::settle_over_the_live_set_changes_nothing;
 use snapshot::Survivors;
-pub(crate) use suite::{expect, profile};
+pub use suite::{expect, profile};
 
 pub use fixture::{Fixture, Late, ParkedKnobs, OWNER_PTR_TAG};
 pub use guard::row_is_guarded;

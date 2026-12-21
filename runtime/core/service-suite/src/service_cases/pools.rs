@@ -1,13 +1,16 @@
 //! The pools a service owns (`[[service.resource]]`). A host test sees the pools whose capacity is a platform table (`limit = "table:NAME"`) as the rows of that table in use.
-use crate::contract::{expect, locked, Lifecycle};
-use crate::provider_driver::{Provided, Recipe};
 use crate::service_run::ServiceRun;
-use crate::FakeCore;
 use dkrt_abi::provider::name_hash;
-use dkrt_sdk::{E_TABLE_FULL, OK};
+use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_POOL, E_TABLE_FULL, OK};
+use dkrt_test_support::contract::{expect, locked, Lifecycle};
+use dkrt_test_support::FakeCore;
+use dkrt_test_support::{Provided, Recipe};
 
 /// The consumer the rows that fill a table are leased to: no module record of a fixture reaches it.
 const STRANGER: u8 = 60;
+
+/// The answers that say a pool is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free.
+const FULL: [i32; 4] = [E_TABLE_FULL, E_POOL, E_PARAM_FULL, E_PAGE_FULL];
 
 /// The platform tables the manifest's pools are, as (pool, table name, table hash).
 fn table_pools(run: &ServiceRun) -> Vec<(String, String, u32)> {
@@ -46,18 +49,16 @@ fn fill(core: &FakeCore, table: u32) {
     t.end_start();
 }
 
-/// With a table of the pool full, loading a module that takes rows of it is refused with `E_TABLE_FULL`, and the service holds what it held before.
+/// With a table of the pool full, loading a module that takes rows of it is refused by a code that says the pool is full, and the service holds what it held before.
 pub fn a_full_pool_refuses_by_name_and_changes_nothing<R: Recipe>(run: &ServiceRun) {
     let _g = locked();
     let f = &run.f;
     for (pool, table, hash) in table_pools(run) {
         let l = Lifecycle::<Provided<R>>::new(f);
-        let start = in_use(&l.core, hash).unwrap_or_else(|| {
-            panic!(
-                "{}: the pool `{pool}` is the table `{table}`, which the image does not have",
-                f.name
-            )
-        });
+        // a table this device's image does not have (the page rows of a device with no pages): the pool is not on this device
+        let Some(start) = in_use(&l.core, hash) else {
+            continue;
+        };
         assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
         let takes = in_use(&l.core, hash) != Some(start);
         l.unload(0);
@@ -69,9 +70,9 @@ pub fn a_full_pool_refuses_by_name_and_changes_nothing<R: Recipe>(run: &ServiceR
         fill(&l.core, hash);
         let before = l.snapshot();
         let refused = l.load(0, &f.a);
-        assert_eq!(
-            refused, E_TABLE_FULL,
-            "{}: the pool `{pool}` is full, and the load answered {refused}",
+        assert!(
+            FULL.contains(&refused),
+            "{}: the pool `{pool}` ({table}) is full, and the load answered {refused}, which does not say so (one of {FULL:?})",
             f.name
         );
         expect(
@@ -89,16 +90,14 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
     let f = &run.f;
     let pools = table_pools(run);
     let l = Lifecycle::<Provided<R>>::new(f);
+    // a table this device's image does not have is not a pool of this device
+    let pools: Vec<_> = pools
+        .into_iter()
+        .filter(|(_, _, hash)| in_use(&l.core, *hash).is_some())
+        .collect();
     let start: Vec<u16> = pools
         .iter()
-        .map(|(pool, table, hash)| {
-            in_use(&l.core, *hash).unwrap_or_else(|| {
-                panic!(
-                    "{}: the pool `{pool}` is the table `{table}`, which the image does not have",
-                    f.name
-                )
-            })
-        })
+        .map(|(_, _, hash)| in_use(&l.core, *hash).unwrap_or(0))
         .collect();
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
     assert_eq!(l.load(1, &f.b), OK, "{}: module B is refused", f.name);

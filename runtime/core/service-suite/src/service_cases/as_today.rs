@@ -1,9 +1,9 @@
 //! The cases the suite had before it had names: each runs the function of `contract` (or of the provider driver) that holds its code, under the lock of the service statics, and
 //! leaves the statics empty for the next profile.
-use crate::contract::{self, locked, Lifecycle};
-use crate::provider_driver::{state_round_trip as state_case, Provided, Recipe};
 use crate::service_run::ServiceRun;
-use crate::service_tables::rows_after_stop as stop_case;
+use dkrt_test_support::contract::{self, locked, Lifecycle};
+use dkrt_test_support::rows_after_stop as stop_case;
+use dkrt_test_support::{state_round_trip as state_case, Provided, Recipe};
 
 macro_rules! as_today {
     ($($name:ident),* $(,)?) => {$(

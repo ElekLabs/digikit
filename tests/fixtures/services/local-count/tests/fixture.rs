@@ -3,8 +3,9 @@ use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::ProviderRow;
 use dkrt_fixture_local_count::LocalCount;
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM;
+use dkrt_service_suite::{Modules, ServiceFixture};
 use dkrt_test_support::contract::{Dsp, Init, Module};
-use dkrt_test_support::{subject, FakeCore, Modules, ServiceFixture};
+use dkrt_test_support::{subject, FakeCore};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../../../runtime/core/test-support/stubs/core_imports.rs"]

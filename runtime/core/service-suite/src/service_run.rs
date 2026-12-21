@@ -1,10 +1,10 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
-use crate::contract::Fixture;
 use crate::service_fixture::{OwnerGuard, ServiceFixture};
 use crate::service_manifest::ServiceManifest;
-use crate::FakeCore;
 use dkrt_abi::provider::{name_hash, ProviderHandle, ProviderRow};
+use dkrt_test_support::contract::Fixture;
+use dkrt_test_support::FakeCore;
 use std::string::String;
 
 /// A service on one device.

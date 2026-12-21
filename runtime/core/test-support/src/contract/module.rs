@@ -14,7 +14,7 @@ pub struct Dsp {
 }
 
 impl Dsp {
-    pub(crate) fn any(&self) -> bool {
+    pub fn any(&self) -> bool {
         self.voices + self.fxs > 0 || self.bank.is_some()
     }
 }
