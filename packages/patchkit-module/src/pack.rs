@@ -486,7 +486,13 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         bytes,
         dkm,
         name: opts.name,
-        cf: service_obj.or(cf.first().map(|c| c.0.clone())),
+        // the address map shows the compiler's names; the bytes above were made from the canonical object
+        cf: service_obj.or(cf.first().map(|c| c.0.clone())).map(|o| {
+            match cf.first().and_then(|(_, r)| m.names.get(&r.path)) {
+                Some(names) => o.named(names),
+                None => o,
+            }
+        }),
         cf_source_sha256: cf
             .first()
             .and_then(|(_, r)| m.provenance.get(&r.path))

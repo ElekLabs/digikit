@@ -887,10 +887,7 @@ pub fn run(rest: &[String]) -> Result<i32> {
         return Err(Error(U.into()));
     }
     let _ = ERASE.set(erase);
-    let read = |f: &str| -> Result<Dko> {
-        Dko::parse(&crate::dko::read_object(std::path::Path::new(f))?)
-            .map_err(|e| Error(format!("{f}: {e}")))
-    };
+    let read = |f: &str| -> Result<Dko> { crate::dko::read_named(std::path::Path::new(f)) };
     let owners = owners_file
         .map(|f| crate::owners::Owners::read(std::path::Path::new(&f)))
         .transpose()?;
