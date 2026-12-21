@@ -28,6 +28,15 @@ impl KeyEvent {
         Self::new(PanelCode::new(word(CODE_AT)), KeyFlags::new(word(FLAGS_AT)))
     }
 
+    /// The event as a firmware-shaped `KeyEvent` that a subscriber can read: its code at +0xc and its flags at +0x10, the rest zero.
+    pub const fn image(self) -> EventImage {
+        EventImage {
+            unused: [0; 3],
+            code: self.code.raw(),
+            flags: self.flags.raw(),
+        }
+    }
+
     pub const fn code(self) -> PanelCode {
         self.code
     }
@@ -36,3 +45,14 @@ impl KeyEvent {
         self.flags
     }
 }
+
+/// The words of a `KeyEvent` that core/input reads and hands to subscribers, laid out as the firmware's (`CODE_AT`, `FLAGS_AT`). Not the firmware's object: the rest of it is zero.
+#[repr(C)]
+pub struct EventImage {
+    unused: [u32; 3],
+    code: u32,
+    flags: u32,
+}
+
+const _: () = assert!(core::mem::offset_of!(EventImage, code) == CODE_AT);
+const _: () = assert!(core::mem::offset_of!(EventImage, flags) == FLAGS_AT);
