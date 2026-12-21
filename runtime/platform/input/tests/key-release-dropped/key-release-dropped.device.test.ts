@@ -35,7 +35,7 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
     const facts = viewStackFacts(h.device);
     if (!facts) throw new Error(`${h.device} has no [ui] facts`);
     const read = emulatorRead(rt.session);
-    const stack = async () => (await readViewStack(read, facts)).map((v) => v.view);
+    const stack = async () => (await readViewStack(read, facts)).map((v) => v.vptr);
     const word = async (at: number) => Buffer.from(await read(at, 4)).readUInt32BE(0);
     const info = planSymbol(h.plan, INFO);
     expect(await word(info + 4 * W_VERSION), 'input_keys_info has the dropped-release counters (version 3)').toBeGreaterThanOrEqual(3);
@@ -78,7 +78,7 @@ cardRigs('dropped key releases: the release of a swallowed key reaches the captu
     expect(await delivered(), 'one dropped release was delivered').toBe(1);
     expect(await lost(), 'no release was lost for want of a slot').toBe(0);
     await rt.ui.hold('FUNC', false, { state: () => capture(func), done: (entry: number) => entry === 0, what: 'the release of FUNC reached the walker', ...WITHIN });
-    // the chord is the stock view's own (it pushes its page); the views it was pushed over are what they were before the script
+    // the chord is the stock view's own (it may push its page or rebuild a view); the classes of the views it sits on are what they were before the script
     const after = await stack();
     expect(after.slice(after.length - before.length), 'the stock view stack under the chord\'s page is what it was before the script').toEqual(before);
 
