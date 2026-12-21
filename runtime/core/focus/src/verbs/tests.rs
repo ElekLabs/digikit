@@ -83,7 +83,14 @@ impl Rig {
     }
 
     fn init(&mut self) {
-        unsafe { init(&self.host, self.state(), core::ptr::null_mut()) };
+        unsafe {
+            init(
+                &self.host,
+                self.state(),
+                core::ptr::null_mut(),
+                core::mem::size_of::<FocusState>() as u32,
+            )
+        };
     }
 
     fn add(&mut self, own_page_key: u32) -> i32 {
@@ -142,7 +149,7 @@ fn an_uninitialised_state_is_refused_by_every_verb() {
 fn a_null_state_cells_or_out_is_refused() {
     let host = FakeHost::default();
     unsafe {
-        init(&host, core::ptr::null_mut(), core::ptr::null_mut());
+        init(&host, core::ptr::null_mut(), core::ptr::null_mut(), 4096);
         assert_eq!(
             add_cells(&host, core::ptr::null_mut(), 6, core::ptr::null()),
             -1
@@ -351,6 +358,23 @@ fn a_full_focus_and_a_bad_page_key_are_refused() {
     }
     assert_eq!(rig.add(6), -1);
     assert_eq!(rig.refusals(), ["dk_focus page key", "dk_focus full"]);
+}
+
+/// The growth rule of `dk_focus`: a module built with a smaller struct than this runtime's state is refused before one byte is written, and logged; the same block with room is initialised.
+#[test]
+fn a_struct_smaller_than_the_state_is_refused_and_left_untouched() {
+    let mut rig = Rig::new(detents(1));
+    let need = core::mem::size_of::<FocusState>() as u32;
+    unsafe {
+        core::ptr::write_bytes(rig.state().cast::<u8>(), 0xA5, need as usize);
+        init(&rig.host, rig.state(), core::ptr::null_mut(), need - 1);
+        let bytes = core::slice::from_raw_parts(rig.state().cast::<u8>(), need as usize);
+        assert!(bytes.iter().all(|b| *b == 0xA5), "a refused init wrote");
+    }
+    assert_eq!(rig.refusals(), ["dk_focus size"]);
+    assert_eq!(rig.add(6), -1);
+    rig.init();
+    assert_eq!(rig.add(6), 0);
 }
 
 #[test]

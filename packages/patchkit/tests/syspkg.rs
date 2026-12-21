@@ -179,12 +179,7 @@ mod artifact {
                 "syspkg",
                 "build",
                 "runtime/core/build/package.dko.json",
-                "--part",
-                "runtime/apps/digikit-menu/build/digikit-menu.dko.json",
-                "--part",
-                "runtime/apps/ui-components/build/ui-components.dko.json",
-                "--part",
-                "runtime/apps/package-shared/build/package-shared.dko.json",
+                "--repo-parts",
                 "--out",
             ])
             .arg(&cli_path)
@@ -343,11 +338,12 @@ mod menu_part {
         read("runtime/apps/package-shared/build/package-shared.dko.json")
     }
 
-    /// `package` with every part the repository links: the menu, the UI components and their shared helpers.
+    /// `package` with every part the repository links (`PACKAGE_PARTS`, the one list the CLI builds from too).
     pub fn with_parts(package: &Dko) -> Dko {
-        [menu(), components(), shared()]
+        patchkit::syspkg::PACKAGE_PARTS
             .iter()
-            .fold(package.clone(), |o, part| with_part(&o, part).unwrap())
+            .map(|path| read(path))
+            .fold(package.clone(), |o, part| with_part(&o, &part).unwrap())
     }
 
     /// The package with both parts the repository links (the menu and the UI components).

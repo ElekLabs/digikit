@@ -30,11 +30,19 @@ impl ChordSink for Unconnected {
 impl FocusState {
     /// Write an empty focus for `view` at `at`.
     ///
+    /// `room` is the size of the caller's struct (what its header was built with). A caller built against a smaller `dk_focus` than this runtime needs is refused before anything is written: the
+    /// state would run past its struct. That is the growth rule of this struct (see focus.h): a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus` import, so such a module is
+    /// refused at load, and this check is the net under it.
+    ///
     /// # Safety
-    /// `at` is null (refused) or valid for writes of a `FocusState`.
-    pub(crate) unsafe fn init<H: Host>(host: &H, at: *mut FocusState, view: *mut u8) {
+    /// `at` is null (refused) or valid for writes of `room` bytes.
+    pub(crate) unsafe fn init<H: Host>(host: &H, at: *mut FocusState, view: *mut u8, room: u32) {
         if at.is_null() || !(at as usize).is_multiple_of(align_of::<FocusState>()) {
             host.refused("dk_focus bad ptr", at as usize as u32);
+            return;
+        }
+        if (room as usize) < size_of::<FocusState>() {
+            host.refused("dk_focus size", room);
             return;
         }
         at.write(FocusState {

@@ -484,8 +484,8 @@ fn merged_of_sources(
                 merged = with_helpers; // __udivdi3 and friends, from the ColdFire libgcc
             }
         }
-        Role::PackagePart { .. } => {} // the package's shared object defines them
-                                       // the package holds them once: a part leaves them undefined, and the owner defines them
+        // the package holds them once: a part leaves them undefined, and the shared object defines them
+        Role::PackagePart { .. } => {}
     }
     tc::read(&merged)
 }

@@ -4,8 +4,12 @@
 macro_rules! c_api {
     ($host:expr $(, $attr:meta)* $(,)?) => {
         $(#[$attr])*
-        pub unsafe extern "C" fn dk_focus_init(focus: *mut $crate::FocusState, view: *mut u8) {
-            $crate::init(&$host, focus, view)
+        pub unsafe extern "C" fn dk_focus_init_sized(
+            focus: *mut $crate::FocusState,
+            view: *mut u8,
+            size: u32,
+        ) {
+            $crate::init(&$host, focus, view, size)
         }
         $(#[$attr])*
         pub unsafe extern "C" fn dk_focus_add_cells(

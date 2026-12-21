@@ -9,8 +9,13 @@
    Order of handling (section 16): the focused component's behaviour (`dk_focus_route`), then the module's own handler, then the view pool's defaults.
 
    - State: the caller owns a fixed-size `dk_focus`; `dk_focus_init` writes its `size` and `version` and the behaviour's empty state; every other call checks both and refuses a state that `dk_focus_init` did not write.
+   - Growth rule: the state is the Rust `Focus` and may grow (a `FOCUS_WORDS` that grows changes `DK_FOCUS_WORDS` and so `sizeof (dk_focus)`). A module is built with the struct of its header, and the header's
+     `dk_focus_init` passes that size to the runtime (`dk_focus_init_sized`), which writes nothing and logs `dk_focus size` when it is smaller than the state it needs. A change of `FOCUS_WORDS` must
+     also raise the `since` of every `dk_focus_*` import in sdk/decl/imports/runtime.toml, so an older module on a newer runtime (the one whose struct is too small) is refused at load and the init refusal is only
+     the net under it; a newer module on an older runtime is refused at load for the same `since`. The assembly seam test checks the floor (`a_focus_that_grows_raises_the_since_of_every_dk_focus_import`).
    - Refusal: a null pointer, a state that was not initialised, a bad argument, or a cell the behaviour cannot step is logged as a warning event of the module (`dk_focus ...`, with a detail value) and changes nothing: the
-     call returns `DK_FOCUS_NONE`, 0 or "not handled". There is no silent no-op: it is in the log.
+     call returns `DK_FOCUS_NONE`, 0 or "not handled". There is no silent no-op: it is in the log. A refusal inside `dk_focus_peeked_cell` or `dk_focus_cells_page`, which a module calls in `draw`, is logged once
+     per draw (the view pool redraws every pass): a module that sees it fixes the state it passed; the log is not rate limited (the same as `dk_ui_style_refused` of the style structs).
    - Time: the glue reads the block clock `dk_time_blocks()` itself. The knob motions settle from the difference of two readings, so a module passes no time and calls no tick. The view pool redraws every open view
      once per UI pass, so a value peek that ended shows in the next frame with no event and no `tick` of the view (`dk_focus_peeked_cell` reads the clock like `dk_focus_route`).
    - The chord push to the view pool is not built: the pool decides by its own table until the shortcuts session adds `dk_ui_view_set_chords` with the page scopes (design-system.md section 16, "The seam to
@@ -39,7 +44,7 @@ enum { DK_FOCUS_NONE = -1 };
     <dk/ui/gen/focus_words.h> from `FOCUS_WORDS` in packages/dkcontrols/src/focus.rs and checked against the 32-bit layout by `tools/nx/check-focus-words.mjs`) and the view it was given: 540 bytes on ColdFire. */
 typedef struct dk_focus {
     uint16_t
-        size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state, no more than `sizeof (dk_focus)`) */
+        size; /**< written by `dk_focus_init`: the bytes of this struct the glue uses (the Rust state; `dk_focus_init` refuses a struct smaller than that, so it is no more than `sizeof (dk_focus)`) */
     uint16_t version;               /**< `DK_FOCUS_VERSION`, written by `dk_focus_init` */
     dk_ui_view *view;               /**< private: the view `dk_focus_init` was given */
     uint32_t words[DK_FOCUS_WORDS]; /**< private: the Rust `Focus` */
@@ -119,8 +124,16 @@ typedef struct dk_chord {
     uint32_t clear; /**< flag bits that must be clear */
 } dk_chord;
 
-/** Make `focus` an empty focus for `view`: writes the size and version and the empty state, and keeps `view`. Safe to repeat. Refused on a null `focus`. */
-void dk_focus_init(dk_focus *focus, dk_ui_view *view);
+/** The import behind `dk_focus_init`: `size` is the bytes of the caller's `dk_focus` (what its header was built with). Refused, nothing written and logged, on a null `focus` or a `size` below what the runtime's
+    state needs. Call `dk_focus_init`, which cannot pass a wrong size. */
+void dk_focus_init_sized(dk_focus *focus, dk_ui_view *view, uint32_t size);
+
+/** Make `focus` an empty focus for `view`: writes the size and version and the empty state, and keeps `view`. Safe to repeat. Refused (logged, nothing written) on a null `focus`, and on a `dk_focus`
+    of this header that is smaller than the runtime's state (a module built against an older header on a newer runtime: see the growth rule above). */
+static inline void dk_focus_init(dk_focus *focus, dk_ui_view *view)
+{
+    dk_focus_init_sized(focus, view, (uint32_t)sizeof(dk_focus));
+}
 
 /** Declare a parameter page of cells (the cells come with each `dk_focus_route` too). The first component added has the focus. The cells there are now are checked here: one that cannot be read (a callback that
     is missing, `is_choice` not 0 or 1, a choice of other than 2 to 16 labels, an unknown `feel`) or whose range (`max - min`, above 0) is smaller than one step of its feel's unit is refused now, with its index in

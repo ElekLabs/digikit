@@ -4033,6 +4033,38 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
     }
 }
 
+/// The growth rule of `dk_focus` (the rule is in focus.h): the state is sized by `DK_FOCUS_WORDS`, so a `FOCUS_WORDS` that grows raises the `since` of every `dk_focus_*` import together (every verb
+/// reads the struct, and `dk_focus_init_sized` is refused by a runtime whose state is larger than the module's struct). A module built against an older, smaller struct is then refused at load by the
+/// newer runtime's floor, and the init check is only the net under that. The imports share one floor, and a module that drives a focus carries it.
+#[test]
+fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
+    let (since, _, _) = sdk_versions();
+    let focus: Vec<(&String, &u32)> = since
+        .iter()
+        .filter(|(n, _)| n.starts_with("dk_focus_"))
+        .collect();
+    assert!(
+        focus.len() >= 5,
+        "the dk_focus imports are not all declared"
+    );
+    let floor = focus.iter().map(|(_, s)| **s).max().unwrap();
+    for (n, s) in &focus {
+        assert_eq!(
+            **s, floor,
+            "{n}: every dk_focus import has the floor of the struct they share"
+        );
+    }
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let file = packed(*dev, FOCUS_USER.leaf, "dkm", FOCUS_USER.nx);
+        let word = be(&file, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
+        assert!(
+            word >= floor,
+            "{}: a module that drives a focus is below the struct's floor",
+            dev.name
+        );
+    }
+}
+
 /// The patched copy of `leaf`, with its DSP section dropped (the host does not load one, so the load reaches `init` and the commit).
 pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
     let mut f = packed(dev, m.leaf, "dkm", m.nx);

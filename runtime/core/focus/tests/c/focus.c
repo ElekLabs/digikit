@@ -43,6 +43,7 @@ int focus_c_run(void)
     dk_focus *focus = &slot.focus;
     page p;
     dk_route out;
+    uint32_t before;
     memset(&p, 0, sizeof p);
     memset(&slot, 0, sizeof slot);
     p.count = 6;
@@ -55,7 +56,15 @@ int focus_c_run(void)
     CHECK(1, dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells) == DK_FOCUS_NONE);
     CHECK(2, test_refused() == 1);
 
-    dk_focus_init(focus, 0);
+    /* a struct smaller than the Rust state (a module built with an older, smaller dk_focus) is refused before anything is written */
+    memset(&slot, 0xA5, sizeof slot);
+    before = test_refused();
+    dk_focus_init_sized(focus, 0, 8);
+    CHECK(17, test_refused() == before + 1 && slot.block[0] == 0xA5 &&
+                  slot.block[sizeof slot - 1] == 0xA5);
+    memset(&slot, 0, sizeof slot);
+    test_set_now(0);
+    dk_focus_init_sized(focus, 0, sizeof slot);
     CHECK(3, focus->size > 0 && focus->version == DK_FOCUS_VERSION);
     dk_component page_id = dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells);
     CHECK(4, page_id == 0);
@@ -80,17 +89,17 @@ int focus_c_run(void)
 
     /* a stock role steps in module words: a range of 0 to 15 words cannot fit its feel (encoder A turns cell 4 on page 1) */
     p.cell[4] = (dk_cell){.min = 0, .max = 15, .value = 0, .feel = DK_ROW_ENCODER};
-    uint32_t before = test_refused();
+    before = test_refused();
     dk_focus_route(focus, &turn_a, &cells, &out);
     CHECK(13, out.handled == 0 && test_refused() == before + 1);
     p.cell[4] = (dk_cell){.min = 0, .max = 127 * 256, .value = 0, .feel = DK_ROW_ENCODER};
-    dk_focus_init(focus, 0);
+    dk_focus_init_sized(focus, 0, sizeof slot);
     CHECK(14, dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells) == 0);
 
     /* a choice and a switch */
     p.cell[0] = (dk_cell){.is_choice = 1, .min = 0, .max = 3, .value = 0, .feel = DK_FEEL_CHOICE};
     p.cell[1] = (dk_cell){.min = 0, .max = 1, .value = 0, .feel = DK_FEEL_SWITCH};
-    dk_focus_init(focus, 0);
+    dk_focus_init_sized(focus, 0, sizeof slot);
     CHECK(15, dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells) == 0);
     dk_input_event b = {.kind = DK_INPUT_ENCODER, .control = 1, .delta = 1};
     dk_focus_route(focus, &b, &cells, &out);

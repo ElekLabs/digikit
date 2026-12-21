@@ -172,7 +172,7 @@ order = [
     "dk_param_cell_draw",
     "dk_param_row_draw",
     "dk_param_page_draw",
-    "dk_focus_init",
+    "dk_focus_init_sized",
     "dk_focus_add_cells",
     "dk_focus_route",
     "dk_focus_peeked_cell",

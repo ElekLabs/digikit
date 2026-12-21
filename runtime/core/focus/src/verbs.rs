@@ -12,12 +12,12 @@ const NONE: i32 = -1;
 /// `own_page_key` of `dk_focus_add_cells`: the page handles no page key (`DK_FOCUS_NO_PAGE_KEY`, the count of the page keys).
 const NO_PAGE_KEY: u32 = dkcontrols::PAGE_KEYS as u32;
 
-/// `dk_focus_init`: make `focus` an empty focus for `view`.
+/// `dk_focus_init_sized`: make `focus`, a struct of `room` bytes, an empty focus for `view`; refused (nothing written) when `room` is below what the state needs.
 ///
 /// # Safety
-/// `focus` is null (refused) or valid for writes of a `dk_focus`.
-pub unsafe fn init<H: Host>(host: &H, focus: *mut FocusState, view: *mut u8) {
-    FocusState::init(host, focus, view);
+/// `focus` is null (refused) or valid for writes of `room` bytes.
+pub unsafe fn init<H: Host>(host: &H, focus: *mut FocusState, view: *mut u8, room: u32) {
+    FocusState::init(host, focus, view, room);
 }
 
 /// `dk_focus_add_cells`: declare a parameter page of `cells`; the component's id, or `NONE` when the call is refused (the focus is then as it was).

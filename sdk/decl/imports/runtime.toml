@@ -559,13 +559,13 @@ returns = "nothing"
 kind = "helper"
 
 [[import]]
-name = "dk_focus_init"
+name = "dk_focus_init_sized"
 service = "runtime"
 since = "0.20.1"
 context = "ui"
-sig = "void (void *focus, void *view)"
-doc = "Make `focus` an empty focus for `view` (the focus chain of one view, the dkcontrols behaviour in the system package): writes its size and version and the empty state. Safe to repeat; a null `focus` is refused (logged, nothing written). Prototype and types in <dk/ui/controls/focus.h>."
-params = { focus = "the module's dk_focus", view = "the view the chords go to (kept for the chord push, not read yet)" }
+sig = "void (void *focus, void *view, u32 size)"
+doc = "Make `focus` an empty focus for `view` (the focus chain of one view, the dkcontrols behaviour in the system package): writes its size and version and the empty state. Safe to repeat. A null `focus`, or a `size` below what the runtime's state needs (a module built with an older, smaller `dk_focus`), is refused: logged, nothing written. Modules call the header's `dk_focus_init`, which passes `sizeof (dk_focus)`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", view = "the view the chords go to (kept for the chord push, not read yet)", size = "sizeof (dk_focus) of the module's header" }
 returns = "nothing"
 kind = "helper"
 
