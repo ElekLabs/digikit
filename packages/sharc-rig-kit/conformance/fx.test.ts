@@ -14,15 +14,16 @@ import {
   FX_ADAPTER_MAX,
   FX_NEGATIVE,
   conformFx,
+  fxGroups,
   fxLabel,
   fxSpecs,
+  groupsWithoutResult,
   jobsFromEnv,
   runPool,
   writeReport,
   type FxReport,
 } from '../src/index.ts';
 
-const GROUPS = ['signals', 'params', 'modulation', 'switching', 'long'];
 const MAX_SHOWN = 6;
 
 const wanted = new Set((process.env.DIGI_CONFORM_MODULES ?? '').split(',').filter(Boolean));
@@ -40,10 +41,11 @@ beforeAll(async () => {
 });
 
 if (specs.length > 0) {
-  describe.each(GROUPS)('effect conformance, group %s', (group) => {
+  // the groups are the ones the generated cases name (src/conform.ts fxGroups), so none can go unasserted
+  describe.each(fxGroups())('effect conformance, group %s', (group) => {
     it.each(specs.map(fxLabel))('%s', (label) => {
       const cases = reports.get(label)!.cases.filter((c) => c.group === group);
-      expect(cases.length, `${label}: no cases in group ${group}`).toBeGreaterThan(0);
+      expect(groupsWithoutResult([group], cases), `${label}: generated group has no result`).toEqual([]);
       const bad = cases.filter((c) => c.failure);
       if (bad.length) {
         const shown = bad
