@@ -88,6 +88,9 @@ impl LeftPanel {
 
     /// The text of row `i` into `out`, cut to its length; returns the bytes written.
     pub(crate) fn item(&self, list: &ModuleList, i: usize, out: &mut [u8]) -> usize {
+        if i >= self.count() {
+            return 0;
+        }
         let mut n = 0;
         let mut put = |s: &str| {
             for b in s.bytes() {
@@ -116,7 +119,9 @@ impl LeftPanel {
 
     /// Whether row `i` is ticked: the sort key in force, or a kind in the filter.
     pub(crate) fn checked(&self, list: &ModuleList, i: usize) -> bool {
-        if self.page == Page::Sort {
+        if i >= self.count() {
+            false
+        } else if self.page == Page::Sort {
             SortKey::ALL[i] == list.sort()
         } else if self.page == Page::Filter && i > 0 {
             Category::of(category::ROWS[i - 1].1).is_some_and(|c| list.filter().contains(c))
@@ -195,3 +200,6 @@ impl LeftPanel {
         self.cursor.select(row);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,8 +3,6 @@
 
 use crate::{Browser, BrowserAction, Category, ModuleEntry, Pending};
 use core::mem::size_of;
-use dkcontrols::{Control, ControlEvent, EventFlags};
-use dkrt_sdk::keys;
 
 #[cfg(test)]
 mod tests;
@@ -92,23 +90,6 @@ pub mod input_result {
     pub const CHANGED: u32 = 5;
 }
 
-/// The logical keys of `sdk/include/dk/shared/keys.h` that the list uses. A table, not a `match`: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses.
-const KEYS: [(u32, Control); 7] = [
-    (keys::YES, Control::Yes),
-    (keys::UP, Control::Up),
-    (keys::NO, Control::No),
-    (keys::LEFT, Control::Left),
-    (keys::DOWN, Control::Down),
-    (keys::RIGHT, Control::Right),
-    (keys::FUNC, Control::Func),
-];
-
-fn control_of_key(key: u32) -> Control {
-    KEYS.iter()
-        .find(|k| k.0 == key)
-        .map_or(Control::Other, |k| k.1)
-}
-
 /// One `dk_input_event` (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them) at the block clock reading `now`. A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a tap); an
 /// encoder turn is the level encoder's (the one list encoder), pushed when `coarse`.
 ///
@@ -123,10 +104,8 @@ pub unsafe fn input(
     delta: i32,
     coarse: u32,
 ) -> u32 {
-    let event = match kind {
-        1 => ControlEvent::key(control_of_key(control), EventFlags::from_bits(flags as u8)),
-        2 => ControlEvent::turn(Control::Level, delta, coarse != 0, coarse != 0),
-        _ => return input_result::UNHANDLED,
+    let Some(event) = dkcontrols::control_event(kind, control, flags, delta, coarse != 0) else {
+        return input_result::UNHANDLED;
     };
     // compares, not a `match`: a match over the variants compiles to a jump table in the code section, which the ColdFire image check refuses
     let action = (*b).input(now, &event);
