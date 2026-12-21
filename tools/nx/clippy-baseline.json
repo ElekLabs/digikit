@@ -35,13 +35,13 @@
     "clippy::unnecessary_unwrap": 1
   },
   "dkrt-svc-fx": {
-    "clippy::manual_c_str_literals": 3,
+    "clippy::bool_assert_comparison": 2,
+    "clippy::manual_c_str_literals": 4,
     "clippy::manual_clamp": 2,
-    "clippy::missing_safety_doc": 35,
+    "clippy::missing_safety_doc": 44,
     "clippy::neg_cmp_op_on_partial_ord": 1,
     "clippy::new_without_default": 1,
-    "clippy::not_unsafe_ptr_arg_deref": 6,
-    "clippy::too_many_arguments": 1
+    "clippy::too_many_arguments": 2
   },
   "dkrt-svc-lfo": {
     "clippy::assertions_on_constants": 1,
@@ -56,14 +56,25 @@
     "clippy::unnecessary_map_or": 1
   },
   "dkrt-svc-machines": {
+    "clippy::assertions_on_constants": 1,
+    "clippy::empty_line_after_doc_comments": 1,
     "clippy::explicit_counter_loop": 1,
     "clippy::if_same_then_else": 1,
-    "clippy::missing_safety_doc": 37,
+    "clippy::manual_c_str_literals": 1,
+    "clippy::missing_safety_doc": 66,
+    "clippy::needless_lifetimes": 1,
+    "clippy::needless_range_loop": 2,
     "clippy::needless_return": 1,
     "clippy::new_without_default": 5,
-    "clippy::not_unsafe_ptr_arg_deref": 6,
+    "clippy::precedence": 7,
     "clippy::result_unit_err": 1,
-    "clippy::too_many_arguments": 2
+    "clippy::too_many_arguments": 2,
+    "clippy::type_complexity": 5,
+    "clippy::unnecessary_cast": 1,
+    "clippy::unusual_byte_groupings": 13,
+    "dead_code": 2,
+    "unused_imports": 2,
+    "unused_mut": 1
   },
   "dkrt-svc-project": {
     "clippy::assertions_on_constants": 1,
@@ -86,7 +97,6 @@
   },
   "dkrt-svc-rt": {
     "clippy::macro_metavars_in_unsafe": 1,
-    "clippy::not_unsafe_ptr_arg_deref": 1,
     "clippy::type_complexity": 1,
     "dead_code": 4,
     "non_upper_case_globals": 2

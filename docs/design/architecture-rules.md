@@ -41,7 +41,7 @@ A long file is a hint and not a fault, so Rust gets no such rule: 42 files are o
 
 `tools/nx/clippy-baseline.json` already lists clippy cases per crate and only shrinks. It counts per lint and crate, so a new case cannot hide behind a fixed one of another lint. The same list form serves ast-grep, and `tools/lint/ratchet.mjs` is the one owner of the comparison.
 
-A clippy count must be the same in every build. `cargo clippy` stops scheduling units after the first failing one, so a deny lint (an error) made the set of linted targets, and so the count, depend on timing. The run passes `--keep-going`; a crate whose own library stops on a deny lint still hides the targets built on it. Rule: a deny is fixed or listed in `CLIPPY_INCOMPLETE` (`tools/nx/cargo.mjs`), and a listed crate is never cached. Still listed: `not_unsafe_ptr_arg_deref` in machines, fx and rt.
+A clippy count must be the same in every build. A deny lint (an error) in a crate's library stops the build of the targets that depend on it (its tests), and whether they are linted then depends on the build state: a clean build counted 49 cases in fx, a warm one 90. Rule: a deny is fixed, or allowed at its site with the reason, never left to stop the build. The run also passes `--keep-going`, so one failing target no longer stops the others from being scheduled. A crate that still stops is listed in `CLIPPY_INCOMPLETE` (`tools/nx/cargo.mjs`) and is not cached; the list is empty today.
 
 ## 4. To try before building
 

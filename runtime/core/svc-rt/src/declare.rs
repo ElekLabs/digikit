@@ -117,7 +117,9 @@ pub fn init_ctx() -> *mut u8 {
 }
 
 #[doc(hidden)]
+#[allow(clippy::not_unsafe_ptr_arg_deref)] // the pointer is only stored, never read through
 pub fn set_init_ctx(ctx: *mut u8) {
+    // called through the module ABI: a pointer argument is the contract, and `unsafe` would not reach the C caller
     // SAFETY: as `init_ctx`.
     unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(INIT_CTX), ctx) }
 }
