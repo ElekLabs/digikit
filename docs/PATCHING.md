@@ -101,8 +101,11 @@ file and every device test key that holds them would change with it. `patchkit b
   interchangeable (equal bytes, equal links, an automorphism of the links takes one to the other); they are told apart one at a time, so the
   result does not depend on the order the compiler listed them. Sections that look alike from what they point at are first told apart by
   who points at them (a static used twice by one function and two used once each). A group whose members are not interchangeable (a ring of
-  three equal functions beside a ring of six) would be ordered by the compiler's order, so the build stops with an error that names two of
-  them. A relocation that names a section the object does not have, and a section of an unknown kind, are errors too.
+  three equal functions beside a ring of six) is ordered by the leaf name of the section without its module path, then the compiler's
+  order, and the build prints one warning for the object that names two of them: a move of one of them may then give the object another
+  file (and re-key the tests that hold it); it never hides a change, and the build does not fail. A relocation that names a section the
+  object does not have (the build keeps no section of size 0, so the address of a static with no bytes is one), and a section of an
+  unknown kind, are errors, with the reason in the message.
 - A section the compiler named (`_R...` paths, `global.N`, `anon.N`) gets a name made of the fingerprint (`.text.@3fa9...`). A local symbol
   with a mangled name is dropped, and a relocation that named it names its section, with the symbol's offset in the addend: the compiler
   writes a call to a function through its symbol or through its section depending on which crate the caller is in, and the target is the

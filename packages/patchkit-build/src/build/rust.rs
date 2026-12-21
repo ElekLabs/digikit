@@ -756,6 +756,15 @@ fn crate_name_of(manifest: &Path) -> Result<String> {
         .replace('-', "_"))
 }
 
+/// The canonical form of the object `elf` built from `manifest`; a tie that is not truly equal is a warning on stderr, never an error.
+fn canonical_of(elf: &[u8], manifest: &Path) -> Result<Canonical> {
+    let canonical = Canonical::of(elf::proto_from_elf(elf)?, &crate_name_of(manifest)?)?;
+    if let Some(w) = &canonical.warning {
+        eprintln!("patchkit: warning: {w}");
+    }
+    Ok(canonical)
+}
+
 /// The canonical prototype (with the compiler's names), source hash and toolchain record of a crate.
 pub fn object_proto(
     env: &Env,
@@ -766,10 +775,7 @@ pub fn object_proto(
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
     let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
-    let canonical = Canonical::of(
-        elf::proto_from_elf(&tc::read(&o)?)?,
-        &crate_name_of(&manifest)?,
-    )?;
+    let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
     for r in &canonical.proto.relocs {
         if r.rtype != "32" {
             return Err(err!(
@@ -796,10 +802,7 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
     let mut roots = vec![];
     build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
-    let canonical = Canonical::of(
-        elf::proto_from_elf(&tc::read(&o)?)?,
-        &crate_name_of(&manifest)?,
-    )?;
+    let canonical = canonical_of(&tc::read(&o)?, &manifest)?;
     let table = super::lines::line_table(&tc::read(&kept)?)?;
     Ok((canonical, table, roots))
 }

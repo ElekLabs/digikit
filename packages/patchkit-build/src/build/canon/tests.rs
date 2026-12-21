@@ -201,6 +201,8 @@ fn two_equal_sections_get_two_names_whatever_their_order() {
     let a = Canonical::of(build(&[0, 1], "aa"), "c").unwrap();
     let b = Canonical::of(build(&[1, 0], "bbbb"), "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
+    // two equal tables are interchangeable: no warning
+    assert_eq!(a.warning, None);
     let compiled: Vec<_> = a
         .proto
         .sections
@@ -229,6 +231,7 @@ fn a_cycle_of_equal_functions_is_the_same_whatever_the_order() {
     let c = Canonical::of(build(&[1, 2, 0], "zzz"), "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
     assert_eq!(shape(&a), shape(&c));
+    assert_eq!(a.warning, None);
     // every function in the ring has its own name, and each points at the next one
     let named: Vec<_> = a.proto.sections.iter().map(|s| s.name.clone()).collect();
     assert_eq!(
@@ -371,15 +374,55 @@ fn rings(sizes: &[usize]) -> Proto {
 }
 
 #[test]
-fn two_rings_of_the_same_size_are_interchangeable() {
-    assert!(Canonical::of(rings(&[3, 3]), "c").is_ok());
+fn two_rings_of_the_same_size_are_interchangeable_and_give_no_warning() {
+    assert_eq!(Canonical::of(rings(&[3, 3]), "c").unwrap().warning, None);
 }
 
 #[test]
-fn equal_sections_that_are_not_interchangeable_stop_the_build() {
+fn a_tie_that_is_not_interchangeable_is_ordered_by_the_leaf_name_and_warns_once() {
     // a ring of three and a ring of six: every section looks alike from both sides, but a section of one cannot take the place of one of the other
-    let e = Canonical::of(rings(&[3, 6]), "c").unwrap_err().to_string();
-    assert!(e.contains("not interchangeable"), "{e}");
+    let c = Canonical::of(rings(&[3, 6]), "mycrate").unwrap();
+    let w = c.warning.clone().expect("a warning");
+    assert!(
+        w.contains("mycrate") && w.contains("not interchangeable"),
+        "{w}"
+    );
+    assert!(w.contains("another file"), "{w}");
+    assert!(w.contains(".text.") && w.contains("4 bytes"), "{w}");
+    assert_eq!(w.lines().count(), 1, "{w}");
+    // every section has its own name, in an order that does not depend on the order the compiler listed them
+    let mut reversed = rings(&[3, 6]);
+    reversed.sections.reverse();
+    let d = Canonical::of(reversed, "mycrate").unwrap();
+    let names = |c: &Canonical| -> Vec<String> {
+        c.proto.sections.iter().map(|s| s.name.clone()).collect()
+    };
+    assert_eq!(names(&c).len(), 9);
+    let unique: std::collections::BTreeSet<_> = names(&c).into_iter().collect();
+    assert_eq!(unique.len(), 9);
+    assert_eq!(names(&c), names(&d));
+}
+
+/// `n` equal functions in rings of three and of four, tied and not interchangeable (a made-up worst case).
+fn many_rings(n: usize) -> Proto {
+    let mut sizes = vec![];
+    let mut left = n;
+    while left > 0 {
+        let size = if sizes.len() % 2 == 0 { 3 } else { 4 }.min(left);
+        sizes.push(size);
+        left -= size;
+    }
+    rings(&sizes)
+}
+
+#[test]
+fn a_few_hundred_tied_sections_take_bounded_time() {
+    let start = std::time::Instant::now();
+    let c = Canonical::of(many_rings(300), "c").unwrap();
+    let took = start.elapsed();
+    eprintln!("300 tied sections: {took:?}");
+    assert!(c.warning.is_some());
+    assert!(took.as_secs() < 60, "{took:?}");
 }
 
 #[test]

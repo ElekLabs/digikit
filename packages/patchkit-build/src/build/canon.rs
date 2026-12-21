@@ -25,11 +25,19 @@
 //! once each); only those get a new fingerprint, so a small edit changes the fingerprints of the sections that reach it and no others. The fingerprint is no copy of `patchkit objdiff`'s signature: that one pairs the items of two
 //! objects by their normalized names (so a name is the identity of a target), this one must not depend on any name.
 //!
-//! Sections that still share a fingerprint must be interchangeable (same bytes, same links, for example two equal tables, or two equal
-//! functions that call each other): an automorphism of the object takes one to the other, so whichever gets a name first, the result is the same
-//! bytes. The tie is broken one section at a time (the one with the smallest path-free name, then the first in the input), refining after
-//! each, so that every section ends with its own fingerprint and name. Each tie is checked: if two sections of a group are not
-//! interchangeable, the order would follow the compiler's and a move could change the object, so the build stops with an error naming them.
+//! Sections that still share a fingerprint are interchangeable when they are truly equal (same bytes, same links, for example two equal
+//! tables, or two equal functions that call each other): an automorphism of the object takes one to the other, so whichever gets a name
+//! first, the result is the same bytes. The tie is broken one section at a time (the one with the smallest path-free name, then the
+//! first in the input), refining after each, so that every section ends with its own fingerprint and name.
+//!
+//! A tie that is not truly equal (two sections that look alike from what they hold and what they point at, though one is used where the
+//! other is not) never fails the build. It is ordered the same way, by the leaf name of the section without its path, then the input
+//! order, and [`Canonical::warning`] says so once for the object: such a tie can only make a move or a rename give the object another
+//! file (and so re-key the tests that hold it), never hide a change. Whether two tied sections are truly equal is decided by swapping
+//! them in the links (exact) and, for a ring of equal sections that no one swap fits, by telling either one apart and comparing the
+//! refined prints of the whole graph (a necessary condition: an automorphism passes it, and a pair that passes it without being
+//! equal only goes without the warning). That second test runs at most [`RING_CHECKS`] times for an object; after that a pair no swap fits
+//! counts as not interchangeable (one warning too many at worst), so the time stays bounded however many sections are tied.
 
 use super::elf::{PReloc, PSection, PSymbol, Proto, RelocTo};
 use crate::error::*;
@@ -42,6 +50,9 @@ pub const GENERATION: u32 = 2;
 
 type Print = [u8; 32];
 
+/// How many times an object may refine the whole graph to tell a ring of equal sections from sections that merely look alike.
+const RING_CHECKS: usize = 64;
+
 /// Section name prefixes by kind of storage; the part after one is the name the compiler gave the item.
 const PREFIXES: [&str; 5] = [".text.", ".rodata.", ".data.rel.ro.", ".data.", ".bss."];
 
@@ -53,6 +64,15 @@ const KIND_ORDER: [&str; 4] = ["text", "rodata", "data", "bss"];
 pub struct Canonical {
     pub proto: Proto,
     pub names: Names,
+    /// Set when the object has a tie that is not truly equal (see the module documentation): one line for the build to print.
+    pub warning: Option<String>,
+}
+
+/// Sections that look alike but are not interchangeable, as `separate` found them: the first pair and how many ties there were.
+#[derive(Default)]
+struct Ties {
+    pair: Option<(usize, usize)>,
+    count: usize,
 }
 
 /// The target of a relocation, from the point of view of a section.
@@ -156,7 +176,8 @@ impl Graph {
                     Some(&t) => (Target::Section(t), r.addend),
                     None => {
                         return Err(err!(
-                            "the relocation at {:#x} of section {} points at section {n}, which the object does not have",
+                            "the relocation at {:#x} of section {} points at section {n}, which the object does not have: the build keeps no \
+                             section that is empty (size 0, such as the address of a static with no bytes) or not loaded",
                             r.offset,
                             r.section
                         ));
@@ -334,11 +355,32 @@ impl Graph {
         g.prints
     }
 
-    /// Can `a` and `b` take each other's place? Whichever of two such sections gets a name first, the object has the same bytes. True
-    /// when swapping them is an automorphism of the links (two equal tables), or when telling either one apart gives the same prints
-    /// everywhere (a ring of equal functions: a rotation takes one to the other).
-    fn interchangeable(&self, a: usize, b: usize) -> bool {
-        self.swappable(a, b) || self.individualised(a) == self.individualised(b)
+    /// The first of `others` that cannot take the place of `first`: whichever of two interchangeable sections gets a name first, the
+    /// object has the same bytes. A section can when swapping the two is an automorphism of the links (two equal tables), or when
+    /// telling either one apart gives the same prints everywhere (a ring of equal functions: a rotation takes one to the other).
+    /// The second test refines the whole graph, so it runs at most `budget` times for an object, then a pair that no swap fits counts
+    /// as not interchangeable (the warning is then possibly one too many, never one too few).
+    fn not_interchangeable(
+        &self,
+        first: usize,
+        others: &[usize],
+        budget: &mut usize,
+    ) -> Option<usize> {
+        let mut told_apart: Option<Vec<Print>> = None;
+        others.iter().copied().find(|&m| {
+            if m == first || self.swappable(first, m) {
+                return false;
+            }
+            if *budget < 2 {
+                return true;
+            }
+            *budget -= 1;
+            let own = told_apart.get_or_insert_with(|| {
+                *budget -= 1;
+                self.individualised(first)
+            });
+            *own != self.individualised(m)
+        })
     }
 
     /// Is swapping `a` and `b` an automorphism of the links (every section points where it did, with `a` and `b` exchanged)?
@@ -375,9 +417,11 @@ impl Graph {
     }
 
     /// Give every section its own print: the first of the smallest group of equal prints (by the path-free name, then the input order)
-    /// is told apart from the rest, and the prints are refined again. Sections that still share a print must be interchangeable; if
-    /// two are not, which of them gets which name would depend on the compiler's order, and the build stops.
-    fn separate(&mut self, proto: &Proto) -> Result<()> {
+    /// is told apart from the rest, and the prints are refined again. A group whose members are not interchangeable is noted in the
+    /// result and ordered the same way: it never stops the build.
+    fn separate(&mut self, proto: &Proto) -> Ties {
+        let mut ties = Ties::default();
+        let mut budget = RING_CHECKS;
         let mut times = 0u32;
         loop {
             let mut count: HashMap<Print, usize> = HashMap::new();
@@ -385,7 +429,7 @@ impl Graph {
                 *count.entry(*p).or_default() += 1;
             }
             let Some(group) = count.iter().filter(|(_, n)| **n > 1).map(|(p, _)| *p).min() else {
-                return Ok(());
+                return ties;
             };
             let members: Vec<usize> = (0..self.prints.len())
                 .filter(|&i| self.prints[i] == group)
@@ -394,16 +438,9 @@ impl Graph {
                 .iter()
                 .min_by_key(|&&i| (leaf(&proto.sections[i].name), i))
                 .expect("a group has members");
-            if let Some(&other) = members
-                .iter()
-                .find(|&&m| m != first && !self.interchangeable(first, m))
-            {
-                return Err(err!(
-                    "the sections {} and {} have the same content and the same links but are not interchangeable (one is pointed at \
-                     where the other is not): their order would follow the compiler's, not the code",
-                    proto.sections[first].name,
-                    proto.sections[other].name
-                ));
+            if let Some(other) = self.not_interchangeable(first, &members, &mut budget) {
+                ties.count += 1;
+                ties.pair.get_or_insert((first, other));
             }
             times += 1;
             self.prints[first] = hash(&[&self.prints[first], b"separate", &times.to_be_bytes()]);
@@ -416,6 +453,26 @@ impl Graph {
 /// The name of a section without crate and module path, for the tie-break only.
 fn leaf(name: &str) -> String {
     patchkit_object::objdiff::norm_name(split_prefix(name).1)
+}
+
+/// A section as a person reads it: its kind, its demangled name with the module path, its size. A constant the compiler numbered has
+/// no name to give, so the size and the first bytes stand for it.
+fn readable(s: &PSection) -> String {
+    let (prefix, tail) = split_prefix(&s.name);
+    let name = patchkit_object::objdiff::full_name(tail);
+    let head: String = s.data.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}{name} ({} bytes, starts {head})", s.size)
+}
+
+/// The one line for an object with ties that are not truly equal.
+fn tie_warning(object: &str, a: &PSection, b: &PSection, count: usize) -> String {
+    format!(
+        "the object of crate {object} has {count} tie(s) between sections with the same content and the same links that are not \
+         interchangeable, for example {} and {}: they are ordered by their names without the module path, so a move or a rename of \
+         one of them may give the object another file (and so re-key the tests that hold it); no change is hidden",
+        readable(a),
+        readable(b)
+    )
 }
 
 impl Canonical {
@@ -436,7 +493,15 @@ impl Canonical {
             .collect::<Result<Vec<usize>>>()?;
         graph.refine(false);
         graph.refine_ties();
-        graph.separate(&proto)?;
+        let ties = graph.separate(&proto);
+        let warning = ties.pair.map(|(a, b)| {
+            tie_warning(
+                crate_name,
+                &proto.sections[a],
+                &proto.sections[b],
+                ties.count,
+            )
+        });
 
         let mut order: Vec<usize> = (0..proto.sections.len()).collect();
         // the strictest alignment first inside a kind, so that the padding between sections stays small
@@ -537,6 +602,7 @@ impl Canonical {
                 relocs: relocs.into_iter().map(|(_, r)| r).collect(),
             },
             names: Names::new(section_names),
+            warning,
         })
     }
 }

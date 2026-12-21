@@ -637,6 +637,41 @@ opt-level = "s"
     (build::to_text(&object).unwrap(), linked.image, map)
 }
 
+/// The address of a static with no bytes (an empty array, a unit struct) is a relocation to a section that the object does not keep (the
+/// build drops sections of size 0). That never built (the link of the object stopped on the missing section); now the build says why.
+#[test]
+fn coldfire_rust_object_that_takes_the_address_of_an_empty_static_is_refused_with_the_reason() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_ready() {
+        return;
+    }
+    let dir = patchkit::build::toolchain::TempDir::new("pk-rust-empty-test-").unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let manifest = dir.path().join("Cargo.toml");
+    std::fs::write(
+        &manifest,
+        "[package]\nname = \"cf-empty-proof\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\ncrate-type = [\"staticlib\"]\n[workspace]\n[profile.release]\npanic = \"abort\"\nopt-level = \"s\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("src/lib.rs"),
+        r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { loop {} }
+static EMPTY: [u8; 0] = [];
+#[no_mangle]
+pub extern "C" fn empty_address() -> usize { &EMPTY as *const [u8; 0] as usize }
+"#,
+    )
+    .unwrap();
+    let e = rust::object_proto(&env, &manifest, &[])
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("empty") && e.contains("EMPTY"), "{e}");
+}
+
 /// Moving a function to another module and renaming it and a static gives the same object and the same laid-out bytes (so the packed
 /// file and every key that holds them stay); changing one instruction gives another.
 #[test]

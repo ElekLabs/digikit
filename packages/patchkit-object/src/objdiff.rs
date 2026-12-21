@@ -142,7 +142,7 @@ fn norm_name_with(name: &str, erase: &[String]) -> String {
 }
 
 /// A name with its module path: `_RNvNtCs..4dkrt3foo4rd32` is `dkrt::foo::rd32`. A name that is not Rust-mangled stays exact.
-pub(crate) fn full_name(name: &str) -> String {
+pub fn full_name(name: &str) -> String {
     if !name.starts_with("_R") {
         return name.to_string();
     }
