@@ -38,7 +38,7 @@
         ]
       },
       {
-        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
+        "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/route_menu/tests.rs, sends/tests.rs)",
         "files": [
           "route-popup.device.test.ts"
         ],

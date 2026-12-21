@@ -12,7 +12,7 @@ import { trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), PCM legs (the send knob words, pages and settings are the link leg in track-send-knobs.device.test.ts): one session per device runs the stock and master cases and the send knob PCM in this order after one base capture, so a boot and a plan are paid once.
 // What the host proves (not repeated here): which effects get a send cell and the send limit (services/fx/tests/table.rs, contract.rs), the template and
-// send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/fxsend/tests.rs), and the gain law of
+// send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/sends/tests.rs), and the gain law of
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in track-send-kit.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
 trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true }, (t) => {

@@ -3060,7 +3060,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
 }
 
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
-/// (`services/fx/src/fxpage/facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
+/// (`services/fx/src/image/facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
 /// The machines service's own device table: the click id of encoder A of each device (the shared device profile has no such field).
 fn rust_click_ids(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
