@@ -4,7 +4,7 @@
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers the stories include, the renderer and the canvas code it links.",
+      "description": "The story goldens (`mise run stories:check`): renders every story of sdk/stories on the host reference canvas for each device with a screen and compares the pixels with sdk/stories/golden. Cached on the stories, the SDK headers and the screen source (`runtime/apps/digikit-menu/src/browser_screen.c`) the stories include, the renderer and the canvas code it links.",
       "inputs": [
         "hostTests",
         "jsToolchain",
@@ -13,6 +13,7 @@
         "{workspaceRoot}/sdk/stories/**/*",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/design/**/*",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/browser_screen.{c,h}",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
         "{workspaceRoot}/devices/*.toml",
