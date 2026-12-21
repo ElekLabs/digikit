@@ -81,6 +81,8 @@ fn load_effect<C: CoreApi>(&mut self, core: &C, module: ModuleOwner, record: &Ef
 
 Unload is the same list backwards, in one place.
 
+**Safe to repeat** (Em, 2026-12-21). Loading an effect that is loaded, or removing a module twice, leaves the same state as once. A refused load can be tried again. Tests do each twice.
+
 **The route is decided by `packages/chain`.** `Planner::place` also picks a DSP row, which the loader has already done, so the part that picks the route becomes `Planner::route` and `place` calls it. `placement.rs` turns the effect, the saved route and the rows in use into the planner's `Wish` and `Used`. The generated tables in `ports/bindings/chain` are compiled into `fx`, and the one for the running device is chosen once, at start, as the other device facts are. `swap` learns to check for room.
 
 ## 4. Files

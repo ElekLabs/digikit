@@ -1,6 +1,6 @@
 # The structure of the lfo service
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** PR 3f of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353; nothing was run.
+Status: **agreed with Em, 2026-12-21; being built.** PR 3f of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353; nothing was run.
 
 ## 1. What is wrong today
 
@@ -53,6 +53,8 @@ fn add_shape<C: CoreApi>(&mut self, core: &C, module: ConsumerId, record: &Shape
 ```
 
 A wave that cannot be put back for the replaced module is logged. Today that error is dropped.
+
+**Safe to repeat.** Adding the same shape twice, or removing a module twice, leaves the same state as once. A test does both.
 
 ## 4. Files
 

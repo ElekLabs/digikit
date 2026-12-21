@@ -1,6 +1,6 @@
 # The structure of the project service
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** PR 3g of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353; nothing was run. What the service does is in [digikit project](digikit-project.md).
+Status: **agreed with Em, 2026-12-21; being built.** PR 3g of the [extensible architecture plan](../plans/extensible-architecture.md). Read in the code at the head of PR #1353; nothing was run. What the service does is in [digikit project](digikit-project.md).
 
 ## 1. What is wrong today, and what is not
 
@@ -44,6 +44,10 @@ fn pass(&mut self) {
 }
 ```
 
+**Safe to repeat** (Em, 2026-12-21). Each piece of work means "make the card match this". `ProjectWork` looks at the card, works out what is missing and does only that. Running it twice, or stopping after any step and starting again, ends with the same files as running it once. Most of it works this way today: a second load finds nothing to do, and an archive that exists already is not written again. A save always writes, because each Elektron save has a new stamp and our file must carry it.
+
+One step breaks the rule. Writing the new file and deleting an old copy are one task, so a failed delete leaves the project unsaved and the next save writes it all again. They become two tasks, and a failed delete only repeats the delete.
+
 ## 3. Files
 
 ```text
@@ -71,15 +75,14 @@ src/name.rs                              src/store_name.rs
 
 ## 5. Tests
 
-First, for what has none: a fixed byte example of the reload state, and the offsets that the assembly hooks write to. The other tests, about 3,600 lines over fakes, already record the behaviour. They must pass with only names and imports changed. A test that needs more than that stops the work.
+First, for what has none: a fixed byte example of the reload state, the offsets that the assembly hooks write to, and the rule above: for load, save, clear, paste and rename, the work run twice, and stopped after each step and started again. A test that shows a fault goes to Em before anything about saving changes. The other tests, about 3,600 lines over fakes, already record the behaviour. They must pass with only names and imports changed. A test that needs more than that stops the work.
 
 *Proof:* `moved-lines` and `objdiff` for the moves. In the shared device run: save, load, switch project, and reload the service with unsaved changes.
 
-**Order of the commits:** the two tests; folders and names; the browser separated; the two roots merged; argument types and the constant; README.
+**Order of the commits:** the tests; write and delete split; folders and names; the browser separated; the two roots merged; argument types and the constant; README.
 
 **Measures:** two roots to one; forwarded calls from 12 to none; exported names from about 100 to what is used; loops to none; no more memory, at most +256 bytes of code.
 
 ## 6. Seen on the way, not changed here
 
 - A setting changed between picking another project and the new one being loaded goes to the old project's data in memory, which is then replaced. The card's copy keeps it. PR 2b should decide what is right.
-- If a save succeeds and the clean-up of an old file then fails, the project is saved again next time. Harmless.
