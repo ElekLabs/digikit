@@ -188,11 +188,6 @@ impl<C: CoreApi> Provider<C> for Lfo {
                 ],
             );
         }
-        // the statics the UI hooks read are part of the state too: a start finds none of an earlier copy's shapes (the lifecycle detached its modules first, so on the card there are none)
-        for i in 0..MAX_SHAPES as u32 {
-            lfo.pictures.retract(RANGE.lo + i);
-            lfo.shapes.free(RANGE.lo + i);
-        }
         lfo.waves.open(core)
     }
 

@@ -65,4 +65,6 @@ Only what an interrupt, an assembler hook or a device test reads by symbol stays
 The hooks read these without entering `Lfo` (the suite's hook case asserts it). The WAVE range has no such reader, so it is a field of `WaveRange`; the stock addresses it writes come from the file's
 words `DKRT_LFO_FW` (on a host, `lfo::HOST_FW`, which a test sets before the service starts).
 
-The tests of the crate share the two statics, so each takes a lock; the owner itself is one per test.
+A start does not clear these statics: the shapes and pictures of an earlier copy are withdrawn by the lifecycle (each module's unload frees its shapes and retracts its pictures before the service
+stops), not by `start_in`. A test that starts the service twice in one process leaves them empty itself (the suite does after every case). The tests of the crate that call the table or the pictures
+directly share the two statics, so each takes a lock; the owner itself is one per test.
