@@ -25,8 +25,8 @@ pub fn services() -> ServiceTable {
 /// row as a loaded service file has it, the shapes of the lfo service).
 #[cfg(test)]
 pub(crate) mod test_seams {
-    pub(crate) use dkrt_svc_lfo::records::{MAX_SHAPES, SAMPLES};
-    pub(crate) use dkrt_svc_lfo::shapes::{shape, used};
+    pub(crate) use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
+    pub(crate) use dkrt_svc_lfo::shape_table::{shape, used};
     pub(crate) use dkrt_svc_machines::assign::seed_for_test;
     /// The room (and so the load scratch bytes) the machines service gives a module with a header table.
     pub(crate) use dkrt_svc_machines::build::CollectionSize;

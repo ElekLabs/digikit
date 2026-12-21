@@ -1,7 +1,7 @@
 //! The rule for the records of a built module: for each record kind, the validator of the service that owns the kind.
 //!
 //! `dkheader::KINDS` names the owner of each kind (`[[service.record]]` of the service manifests). The services are Rust crates and the map from an owner's name to its crate is generated
-//! from the manifests (`dk-service-rules`, `patchkit gen`); `patchkit catalog-check` fails for an owner without a rule. The rule of a service is the free `validate` of its `records.rs` (`dkrt_svc_lfo::records::validate`), which is the function the
+//! from the manifests (`dk-service-rules`, `patchkit gen`); `patchkit catalog-check` fails for an owner without a rule. The rule of a service is the free `validate` at its crate root (`dkrt_svc_lfo::validate`), which is the function the
 //! service's `Records::validate` runs, so patchkit needs no core and no host fake to call it.
 //!
 //! What the validators cover is what the records' own bytes decide: each service's `validate` module names its checks. What needs the device, the module's image, another record kind or the registry

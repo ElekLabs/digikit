@@ -1,7 +1,7 @@
 #![allow(dead_code)] // each test file uses some of it
 //! Shared by the test files of the service: a core whose image has the platform table `lfo_waves` (`core/lfo-table`) over `FakeRows`, and the views of the rows the LFO would play.
 use dkrt_abi::provider::name_hash;
-use dkrt_svc_lfo::records::SAMPLES;
+use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::waves::{ROW_BYTES, TABLE};
 use dkrt_test_support::{FakeCore, Readers, TableDesc, Write};
 
@@ -53,4 +53,14 @@ pub fn playing(core: &FakeCore, wave: u32) -> Option<[i16; SAMPLES]> {
 /// The writes the table made so far, in order.
 pub fn writes(core: &FakeCore) -> Vec<Write> {
     core.tables().writer().log().to_vec()
+}
+
+/// The words the loader resolves for the file (`DKRT_LFO_FW`: the stock parameter table, then the rows of the three WAVE parameters), which the service reads when it starts. Zero: no firmware.
+pub fn set_firmware(table: u32, rows: [u32; 3]) {
+    for (w, v) in dkrt_svc_lfo::lfo::HOST_FW
+        .iter()
+        .zip([table, rows[0], rows[1], rows[2]])
+    {
+        w.store(v, core::sync::atomic::Ordering::Relaxed);
+    }
 }

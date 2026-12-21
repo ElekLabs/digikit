@@ -36,7 +36,7 @@ Measured over `crate::` paths between top-level modules, tests excluded [V]. The
 
 **[C]** The table counts the largest loop. The tool that holds the ratchet (`tools/nx/layercheck/service-loops.mjs`, baseline `config/service-loops-baseline.json`) counts every module that lies on a cycle of any length, so its numbers are larger where a service has more than one loop or a loop of three or more: `fx` 8 of 11, `lfo` 8 of 9, `machines` 11 of 30, `samples` 8 of 11, `sequencer` 2 of 30 (the table said none), and 0 for `bitmap`, `project`, `rows` and `shortcuts`. The tool reads each `use` tree (groups, nesting, renames, `super::`) and leaves `#[cfg(test)]` modules out; its first version missed grouped imports, and reading them added edges to `machines` but no module to a loop of any service [V]. It also reads `#[path]` modules, a `super::` inside an inline `mod`, `'"'` and raw strings, a `#[cfg(test)] mod x;` anywhere (and `pub(crate)` or other attributes on an inline one) and paths with no `use`; that left `sequencer` at 2 of 30 (one edge, from a `#[cfg(test)] pub(crate) mod fake`) and `fx` at 11 modules (`test_lock` is a test module) [V]. Not read: a path a `macro_rules!` builds from its arguments.
 
-In `lfo` the cause is the crate's constants, which sit in `records.rs:26-40`. In `machines` it is the owner file, which its own parts import.
+In `lfo` the cause was the crate's constants, which sat in `records.rs:26-40`; the split into `shape`, `shape_table` and the other parts took the loop away: `lfo` is 0 of 10 now (the 8 of 9 above is the count before the split) [C]. In `machines` it is the owner file, which its own parts import.
 
 ## 3. Files that hold several concepts
 
