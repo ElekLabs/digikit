@@ -8,12 +8,15 @@ static ui_settings_rows reg;
 static int rebuilds;
 static int calls[8];
 static void *last_arg[8];
+static uint32_t seen[8]; /* the running source inside open (tests/c/owner_runtime.c) */
+uint32_t rt_source(void);
 
 static void open_a(void *arg)
 {
     int tag = (int)(intptr_t)arg;
     calls[tag]++;
     last_arg[tag] = arg;
+    seen[tag] = rt_source();
 }
 
 void sr_reset(void)
@@ -122,4 +125,8 @@ int sr_rebuilds(void)
 int sr_dirty(void)
 {
     return ui_rows_dirty(&reg);
+}
+uint32_t sr_seen(int tag)
+{
+    return seen[tag];
 }

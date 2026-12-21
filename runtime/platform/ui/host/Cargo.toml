@@ -11,6 +11,14 @@ path = "src/lib.rs"
 [dependencies]
 # core/input's KeyCapture, the real owner that tests/c/views.c runs through src/key_capture.rs
 dkrt-input-keys = { path = "../../input/keys" }
+# the model behind the MODULES browser view (tests/c/browser_fake.c runs the menu's view over it)
+dkrt-menu-list = { path = "../../../core/menu-list" }
+# the view pool of core/ui, the real owner that tests/c/views.c runs through src/views_pool.rs
+dkrt-ui-views = { path = "../views" }
+# the generated logical key numbers, for the key default table of tests/views.rs
+dkrt-sdk = { path = "../../../core/sdk" }
+
+[dev-dependencies]
 
 [build-dependencies]
 cc = "1"

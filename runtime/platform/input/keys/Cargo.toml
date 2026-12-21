@@ -9,3 +9,5 @@ description = "KeyCapture of core/input: who receives each key's up. Pure, no al
 path = "src/lib.rs"
 
 [dependencies]
+# the input constants of sdk/decl ([input]): plain no_std numbers
+dkrt-sdk = { path = "../../../core/sdk" }

@@ -226,6 +226,7 @@ fn checked_header(file: &[u8], (resident_major, resident_minor): (u16, u16)) -> 
 pub struct Artifact {
     bytes: Vec<u8>,
     header: Header,
+    body: BodyHeader,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -263,11 +264,20 @@ impl Artifact {
         let mut image = body[HEADER_BYTES..HEADER_BYTES + placed.image as usize].to_vec();
         dkrt_sdk::syspkg::body::relocate(&mut image, placed.reloc_table(body), 0)
             .map_err(|e| err!("invalid system package relocations: {e:?}"))?;
-        Ok(Self { bytes, header })
+        Ok(Self {
+            bytes,
+            header,
+            body: placed,
+        })
     }
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// The bytes stage 1 asks the heap for: the one measure of what the package takes, `BodyHeader::placed_bytes` (the placer's own function).
+    pub fn placed_bytes(&self) -> u64 {
+        self.body.placed_bytes()
     }
 
     pub fn metadata(&self) -> Metadata {
@@ -316,7 +326,7 @@ pub fn run_envelope(root: &Path, args: &[String]) -> Result<()> {
     if let Some(dir) = Path::new(out).parent() {
         std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
     }
-    std::fs::write(out, &bytes).map_err(|e| err!("{out}: {e}"))?;
+    write_output(Path::new(out), &bytes).map_err(|e| err!("{out}: {e}"))?;
     println!("{out}: {} bytes", bytes.len());
     Ok(())
 }
@@ -377,6 +387,19 @@ pub fn save_firmware(
         return Err(err!("{}: {}", companion.display(), e.error));
     }
     Ok(Some(companion))
+}
+
+/// Write `bytes` to `path` through a temp file in the same folder that is renamed into place, so a reader sees the old file or the new
+/// one, never an empty or partial file.
+#[cfg(target_arch = "wasm32")]
+fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_output(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let (staged, _) = stage_output(path, bytes)?;
+    staged.persist(path).map(|_| ()).map_err(|e| e.error)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -543,7 +566,10 @@ pub fn run(args: &[String]) -> Result<()> {
     if let Some(dir) = std::path::Path::new(out).parent() {
         std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
     }
-    std::fs::write(out, &file).map_err(|e| err!("{out}: {e}"))?;
+    write_output(std::path::Path::new(out), &file).map_err(|e| err!("{out}: {e}"))?;
     println!("{out}: {} bytes, table {major}.{minor}", file.len());
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

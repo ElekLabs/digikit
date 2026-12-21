@@ -46,7 +46,7 @@ fn main() {
         .file(sdk_src.join("settings/field.c"))
         // the canvas contract's driver: the calls of every case, with the boxes of dk_canvas_sub
         .file(root.join("../../../../sdk/tests/canvas/sub_driver.c"));
-    // The pure logic of core/ui (no firmware): the SETTINGS rows, the view pool, the canvas mapping and the text input checks.
+    // The pure logic of core/ui (no firmware): the SETTINGS rows, the canvas mapping and the text input checks. The view pool is the Rust crate dkrt-ui-views (src/views_pool.rs).
     // panel_keys.c is not linked: tests/c/views.c has its own ui_key_of_code.
     let ui_src = root.join("../src");
     println!("cargo:rerun-if-changed={}", ui_src.display());
@@ -54,17 +54,16 @@ fn main() {
         "settings_rows.c",
         "dialog_slot.c",
         "dialog_queue.c",
-        "view_pool.c",
         "menu_owners.c",
         "key_defer.c",
         "key_map.c",
         "canvas_map.c",
         "text_input.c",
+        "owner_call.c",
+        "answer_queue.c",
+        "refusals.c",
+        "open_refused.c",
     ] {
-        build.file(ui_src.join(f));
-    }
-    // the pool's close and route paths (core/input's KeyCapture is the Rust crate behind src/key_capture.rs)
-    for f in ["view_route.c", "view_unwind.c"] {
         build.file(ui_src.join(f));
     }
     build.compile("dkuisample");

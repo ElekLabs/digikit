@@ -19,8 +19,9 @@ mod stubs;
 pub mod file;
 pub use file::DK_SVC_OWNER;
 
-/// The owner of the file: the service over the file's own key routine.
-type Shortcuts = file::Owner;
+/// The owner over the support's fake routine: the contract compares fresh starts, and the address of a real host function (the file's key routine) is a different word in every process.
+/// That `file::Owner` subscribes `dk_shortcuts_key` is checked in `file.rs`.
+type Shortcuts = support::Owner;
 
 /// The parts the file adopts, read from the row its `service!` call declares.
 struct ShortcutsRecipe;

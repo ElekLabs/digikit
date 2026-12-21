@@ -312,5 +312,8 @@ const _: api::DkSequencerTrackLengthFn = dk_sequencer_track_length;
 const _: api::DkSequencerPageFn = dk_sequencer_page;
 const _: api::DkSequencerPositionFn = dk_sequencer_position;
 
+mod trigs;
+pub use trigs::{dk_sequencer_edit_trigs, dk_sequencer_trigs};
+
 #[cfg(test)]
 pub(crate) mod tests;

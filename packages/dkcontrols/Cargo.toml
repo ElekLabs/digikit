@@ -11,5 +11,7 @@ description = "How a knob turns: the curve from encoder counts to a value step a
 name = "dkcontrols"
 path = "src/lib.rs"
 
-# No dependencies: it builds for ColdFire (the services), the host and wasm32.
+# The one dependency is dkrt-sdk, a plain no_std crate of numbers and function types: the input event bits are declared once in sdk/decl ([input]) and generated there.
+# It builds for ColdFire (the services), the host and wasm32.
 [dependencies]
+dkrt-sdk = { path = "../../runtime/core/sdk" }

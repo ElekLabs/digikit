@@ -1,6 +1,6 @@
 # Sequencer stage 2, Change: trig shaping
 
-Status: revised for Em, 2026-12-12 (branch `plan/rhythm-generators`): the first module is now `mantra`, with pluggable generators (section 1.1). The first draft merged as #1105. Em's decisions of 2026-12-12 are folded in. Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Static evidence only: `fw.py` on DT2 1.17, DN2 1.12, Syntakt 1.42; nothing was run. Marks: **[D]** read once, **[O]** open (finding 196 convention).
+Status (2026-12-20): M1 and the mantra steps of section 12 are built and merged, except Freeze (12.10, waits for the page API of docs/plans/shortcuts.md step 3); the order and what waits on what are in 12.7. M2 (edits), the owner screen and user generators are later (section 9, 12.6). History: the first draft merged as #1105; Em's decisions of 2026-12-12 made `mantra` the first module (section 1.1). Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Marks: **[D]** read once, **[O]** open (finding 196 convention).
 
 ## 1. Goal and design
 
@@ -60,7 +60,7 @@ Stock offers A:B conditions and a step probability (the A:B maximum is not print
 | every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
-| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work (service shape 2.9, step 4) |
+| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work ([extensible architecture](extensible-architecture.md), PR 3h) |
 | generate a trig on an empty step | Create | event alloc and schedule | later; also needs a declared capability **[O]**, same as Repeat |
 
 A gate runs at the call site before any event exists, so it shares `Verdict::Skip` with Silence. Silence stays first and wins: a silenced track never reaches a rule.
@@ -172,6 +172,8 @@ Order decided by Em (M1 revised 2026-12-12):
 | 9 | **Bake**: write the resolved result into the recorded trigs and release the rule. Fixed offsets bake exactly; per-pass gates (probability, every Nth) either freeze one outcome or map onto the firmware's own trig conditions where an equivalent exists, checked per device. Needs a pattern-write path, probably through the project service, so it is its own milestone | keep a shaped result | low until the write path is read | own milestone |
 | 10 | **Owner screen**: a sequencer screen to choose, per track, which module owns it (none, mantra, a later module), over `TrackOwners::owner` | user control of combination | medium | follow-up |
 
+**Status (2026-12-20):** steps 1 to 5 are done (M1 and the workbench page; see 12.7). Step 9 became mantra's Freeze (12.10): the service half is merged. Steps 6, 7, 8 and 10 are not started and wait for a module that needs them.
+
 M1 is small: about 200 lines of service code, about 300 lines of module C and generated SDK calls; the device run is the long pole. M2 waits for a module that needs edits. M1 has high confidence on DT2 and DN2. **Confidence for the edit site is low-to-medium** until step 6: the call site and the exit join are verified by reading, but the idx rule and the Syntakt layout are open.
 
 ## 10. Tests (pyramid)
@@ -221,7 +223,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
 - **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
 - **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt 1.42 is located (finding 196 section 15) and the service reads it (2026-12-16); its device test counts the step counter against the answer. One rule on all three devices: the previous pattern while the track's flag byte is positive, else the live one (finding 196 section 15). Mantra's 16-step fallback is reached only when the call answers `E_NOT_FOUND` (a host build, or a port without the values) or `E_BUSY` (no live pattern yet); on the three devices the call answers before the first play.
-- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
+- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session ([extensible architecture](extensible-architecture.md), PR 3h).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
 - **Correction (2026-12-16):** the builder's step runs to the track length while the list is the pass, so the mask is indexed by `step % list count`, as the firmware's builder does; the service keeps the count beside each published mask (finding 196 section 5).
@@ -350,26 +352,35 @@ A generator follows one convention, modelled on shader playgrounds such as Shade
 - **The two existing generators moved to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken). The density of both is `max = "length"`: the slider of the workbench page runs to the length of the selected track, and the generator holds the value to it (a density above the length already meant the length, so the patterns are the same). Generators are found by name in `dk_generators` and stored by the hash of the name, so nothing depends on the order of the folders (the interim map of a lane's `generator` choice went with the lanes, 12.8a).
 - **Size:** the first part took about a day; the rest is part of 12.8.
 
-### 12.10 Bake: record the generated trigs into the pattern (Em, 2026-12-14)
+### 12.10 Freeze: record what mantra plays into the pattern (Em, 2026-12-14; design approved 2026-12-18)
 
-A bake writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit.
-- **What a bake keeps:** the current pass's mask, or a chosen pass from the preview. The rested steps' trigs are cleared and the playing ones kept, with their locks as they are. A generator whose pattern changes every pass (spiral) bakes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a bake may write conditions instead; that is a refinement, not the first version.
-- **Bake is a trigger action** (shortcuts.md 8.8b) with a default key binding, and a page command.
-- **What the firmware does today** ([finding 205](../findings/205-trig-leds-and-trig-writes.md), DT2, **[D]**): its setters keep the note records right, so a bake calls them. Trig edits have no undo; UNDO CLEAR restores a one-slot clipboard of the whole track. What marks the project as changed is **[O]**.
-- **The risk:** a safe pattern-write path. It writes the trig bits and the note records (2.2), goes through the project service so the project's dirty or save state and undo stay correct, and never writes mid-pass (the bar line or a stopped transport). Start with a static read of how the firmware itself writes and undoes trigs (the panel's trig toggle and its undo), and settle whether undo can cover a bake.
-- **No hard need on project:** bake must not make the sequencer service or mantra hard-depend on the project service; both work without it. Either the bake path sits where a hard need on project is acceptable (for example a separate bake module), or it uses a soft need (today's meaning: never refuses its consumer, used if loaded; load-if-available is deferred, docs/plans/shortcuts.md 8.8b). Decide when 12.10 is planned **[O]**.
-- **Tests:** unit tests of mask to trig bits over a fake pattern; one device test that a baked track with mantra off sounds like the generated pass.
-- Its own milestone, after 12.8 and 12.9. It is the mantra form of item 9, Bake, in section 9.
+A **Freeze** writes what mantra plays into the track's real trigs and turns mantra off for the track, so the result stays as ordinary trigs to edit. The service half is built (the trig edit below); the mantra half (the gesture, the page) is the next step.
+- **What it does: mute, not clear.** Every trig the track's mask rests is **muted** (the firmware's own muted trig: the trig stays with its notes and locks and does not sound, the grid shows the stock look of a muted trig); the trigs that play are left as they are. A cleared step would lose its notes and locks, a muted one loses nothing and the user can unmute it by hand. A generator whose pattern changes every pass (spiral) freezes one pass faithfully. Where a pattern repeats on a cycle that a stock trig condition expresses (A:B), a later version may write conditions instead.
+- **The gesture is the stock one, named Freeze** ([finding 213](../findings/213-euclid-freeze-and-trig-setters.md) section 1): on the Euclidean page FUNC held with the EUC on/off knob turned left runs the firmware's "FREEZE TRACK" (the generated pattern becomes trigs). Mantra's first cell is the ON knob: FUNC + ON turned left freezes the track and then switches mantra off for it; ON turned left alone only switches it off, as the stock knob does. The words on the page are "Freeze". No mantra code is in the service step.
+- **The service call is `dk_sequencer_edit_trigs`** (plus `dk_sequencer_trigs` to read): three step masks, to set, to clear and to mute, applied through the firmware's per-step setters (finding 213 section 3), in the UI task, for a track the caller owns by the rule of the step masks. `TrigEdit::mute_rested(mask, list, length)` builds a Freeze from the mask mantra publishes, indexed `step % list` by the one rule the interrupt uses. Steps that would change nothing make no call, so a Freeze made twice does nothing the second time. A set on a muted trig unmutes it (it keeps its notes and locks), so a frozen track can be given its trigs back. A step is refused (`E_RANGE`) at or past the smaller of the track's length (the wrap rule, a step list included) and the setters' length (the track's own in a mode other than 0, else the pattern's); the whole edit lands in the pattern that played when it began. No undo exists (the setters have none, UNDO CLEAR does not cover it).
+- **No need of the project service.** The setters mark the project as changed themselves and queue the save form of each step (finding 213 section 5), so the project's "changed" byte and the saved project follow with no help; sequencer and mantra stay free of a hard need on it. Measured: a project saved after an edit and loaded again holds the edit.
+- **One go, no state, and why.** One call edits one track completely, in the UI task, and returns the result. The firmware's setters notify the UI and the save mirror inside each call and cannot be batched (finding 213 section 3), so the cost is 1 to 4 ms a changed step: while the transport plays 128 steps hold the UI task for about 0.3 s (sets), 0.45 s (mutes) and up to 0.8 s (clears on DT2), emulator figures of section 11 of the finding. A version that spreads the edit over UI passes would need a state (the steps left, the track, cancel, what a pattern change in between means) and a rule for the edit changing while it is half made, all to save one stutter of the screen. Em accepted the cost: the call belongs to a deliberate action of the user (the Freeze gesture), one track per call, made in the UI task; a module's pass callback is fine for a few steps, never every pass.
+- **While it plays** the interrupt reads a step without a lock. A step the mask rests never reaches the builder, so muting it cannot be heard; the other cases are analysed in finding 213 section 10: at worst one trig of the edited step sounds as before, as after or with part of its mute once, and nothing is read through a pointer that the setters move.
+- **Tests:** unit tests of the rules (`TrigEdit`, the verbs over a fake pattern, the export checks) and one device test per device (`sequencer-trig-edit.device.test.ts`): the pattern data, the key LEDs, a save and load, an edit while playing.
 
 ### 12.7 Order
 
-1. 12.1 track length: merged (#1155). 12.2 alongside: done (2026-12-16), with the first part of 12.9 (generators in `generators/<name>/`).
-2. The key-handling steps the editor waits on (docs/plans/shortcuts.md section 8.13): step 1, key capture (merged, #1189); step 2a, action and key-binding tables (merged, #1212); step 2b, the service binds from the tables (PR #1222); step 2c, key capture in Rust (PR #1230); then step 3, view-scoped tables, and step 4, opt-in pass-through, the encoder hook and mantra's page using them.
-3. 12.3 and 12.4 as one step (12.8), with the generator convention (12.9): the device page as the editor, per-track configuration, the workbench mantra page with the wasm preview. The first part of 12.9 is done. Done 2026-12-16: the per-track storage, `mantra.proto` with the preview (12.8a, device side). Next: the SolidJS workbench page on those queries, which touches no keys. Only the device page waits for steps 3 and 4 of item 2.
-4. 12.5 the effective pattern on the LEDs.
-5. 12.10 bake.
-6. 12.6 later, planned separately.
+Done:
 
-Related: docs/plans/shortcuts.md 8.17 (actions and binders) describes how mantra's generator parameters become value or choice actions later; docs/design/domain-model.md (draft, Syntakt/machines session) is related.
+1. 12.1 track length (#1155; Syntakt #1257), 12.2 the generated descriptor header and the first part of 12.9, generators in `generators/<name>/` (#1262).
+2. 12.8a settings per track and the workbench page (#1270).
+3. 12.5 the rested steps on the trig keys, and the first pass of every start shaped (#1291).
+4. 12.8 the device knob page, with `dk_sequencer_page` and `dk_sequencer_position` (#1319).
+5. 12.10, service half: `dk_sequencer_trigs` and `dk_sequencer_edit_trigs` (#1323).
+
+Next:
+
+6. **12.10 Freeze in mantra:** FUNC held with the On cell turned left mutes the rested trigs (`TrigEdit::mute_rested`) and turns mantra off for the track. It waits for the page API of docs/plans/shortcuts.md step 3 (the FUNC bit on an encoder turn), which also converts `mantra_page.c` and stops a plain trig under the page.
+7. Mantra moves to `dk_focus` and to the design system's components in the system package, when those land (docs/design/design-system.md section 16); the page's input code is one file.
+8. Em's hardware check (docs/HARDWARE-CHECKS.md, "Mantra, generative rests").
+
+Later, not planned: 12.6 user generators (parked by Em, 2026-12-16); M2 edits, Syntakt edits and the owner screen (section 9).
+
+Related: mantra's generator settings become parameters, not value actions ([extensible architecture](extensible-architecture.md), Phase 3); [shortcuts](shortcuts.md) 8.17 describes the earlier form.
 
 Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.

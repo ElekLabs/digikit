@@ -361,6 +361,7 @@ const NO_TESTS = new Set([
   'patchkit-src-id',
   'patchkit-wasm',
   'dkstories', // its checks are the story goldens (test-host)
+  'dkrt-ui-views', // its tests are host/tests/views.rs of dkui-host, which runs the pool through the C harness
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -415,7 +416,7 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
-  'dkrt-menu-list': [],
+  'dkrt-menu-list': ['{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_browser.h'], // a test compares the header's DKM_INPUT_* values
   'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],

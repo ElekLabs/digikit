@@ -157,7 +157,7 @@ order = [
     "dk_sequencer_shape_release",
     "dk_sequencer_track_owner",
     "dk_sequencer_track_length",
-    "dk_ui_view_set_input",
+    "dk_ui_view_toggle",
     "dk_ui_popup_open",
     "dk_ui_popup_close",
     "dk_ui_progress_open",
@@ -165,4 +165,6 @@ order = [
     "dk_ui_progress_close",
     "dk_sequencer_page",
     "dk_sequencer_position",
+    "dk_sequencer_trigs",
+    "dk_sequencer_edit_trigs",
 ]

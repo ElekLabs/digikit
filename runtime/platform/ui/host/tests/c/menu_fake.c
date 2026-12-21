@@ -7,6 +7,7 @@
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
 #include "../../../../../apps/digikit-menu/src/menu.c"
+#include "../../../../../apps/digikit-menu/src/browser_view.c"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ static struct {
     int live_cur;
     /* counters of the calls the menu makes into the table */
     int stock_rows, health_calls, status_calls;
+    int debug; /* 1: a debug module is loaded (dkrt_diag) */
 } fk;
 static int settings_runs, settings_acts;
 
@@ -297,6 +299,7 @@ int fk_menu_held(void)
 void dkrt_diag(DkrtDiag *out)
 {
     memset(out, 0, sizeof *out);
+    out->debug_on = (uint32_t)fk.debug;
 }
 
 int32_t dkrt_scan(DkrtScan *out, uint32_t max)
@@ -389,8 +392,12 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 
 /* ---- control for the tests ---------------------------------------------------------------------------------------------- */
 
+void bf_reset(void);
+
 void fk_reset(void)
 {
+    browser_view_close();
+    bf_reset();
     memset(&fk, 0, sizeof fk);
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
@@ -436,6 +443,13 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
         e->claims[e->claims_n].name = DKRT_USES_MACHINE_ROWS_POOL;
         e->claims[e->claims_n++].units = machines;
     }
+    /* what the scan reports for the module: the type its claims suggest (an entry from a file packed with an IDENTITY would say the same) */
+    e->kind = fx_slots   ? DKRT_SCAN_KIND_FX
+              : machines ? DKRT_SCAN_KIND_MACHINE
+                         : DKRT_SCAN_KIND_TOOL;
+    e->category = fx_slots   ? DKRT_SCAN_CAT_FX
+                  : machines ? DKRT_SCAN_CAT_MACHINES
+                             : DKRT_SCAN_CAT_TOOLS;
     fk.arena[fk.n] = arena;
     fk.n++;
 }
@@ -702,4 +716,18 @@ void fk_unload_module(const char *path)
 void fk_set_refresh(int k)
 {
     dk_ui_menu_refresh(g_set[k]);
+}
+
+/* ---- the browser view --------------------------------------------------------------------------------------------------- */
+
+void fk_debug(int on)
+{
+    fk.debug = on;
+}
+
+/* The BROWSER row of the MODULES side panel: the menu's own function, as the panel's action calls it. */
+void fk_open_browser(void)
+{
+    refit();
+    panel_browser(0, 0);
 }
