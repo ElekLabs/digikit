@@ -8,7 +8,6 @@ export const toSample = (snap) => {
     busy: m.busy.overall,
     idle: (m.cores.total * (100 - m.busy.overall)) / 100,
     load: m.load,
-    reserve: m.reserve,
     emu: { budgeted: m.emulatorCores.used, actual, budget: m.emulatorCores.budget },
     laneCpu: snap.laneCpu,
     otherTop: snap.otherTop,
