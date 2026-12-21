@@ -17,6 +17,7 @@ mod paste;
 mod read;
 mod refusals;
 mod rename;
+mod repeat;
 mod rig;
 mod save;
 mod scope;
