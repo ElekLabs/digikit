@@ -257,7 +257,11 @@ fn full_table<R: Recipe>(run: &ServiceRun, pool: &Pool, table: &str, hash: u32, 
         ),
         f,
         &before,
-        &l.snapshot(),
+        // a value the service leaves in a free row after a release is the same after a refusal (`kept`, `rows.kept`)
+        &l.snapshot()
+            .without_kept(&before, &|a, v| (f.kept)(&l.core, a, v), &|i, v| {
+                (f.rows.kept)(&l.core, i, v)
+            }),
     );
 }
 
@@ -310,7 +314,11 @@ fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32, _w
         ),
         f,
         &before,
-        &l.snapshot(),
+        // a value the service leaves in a free row after a release is the same after a refusal (`kept`, `rows.kept`)
+        &l.snapshot()
+            .without_kept(&before, &|a, v| (f.kept)(&l.core, a, v), &|i, v| {
+                (f.rows.kept)(&l.core, i, v)
+            }),
     );
 }
 

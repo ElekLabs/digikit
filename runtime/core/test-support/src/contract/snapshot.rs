@@ -50,6 +50,30 @@ impl Snapshot {
         out
     }
 
+    /// This snapshot with each memory word that differs from `start` and that `kept` names, and each byte of the service's row tables that `kept_rows` names (a value the service leaves
+    /// in a free row on purpose), put back to `start`'s: what a step changed, but for the values the fixture says are free values of the service.
+    pub fn without_kept(
+        &self,
+        start: &Snapshot,
+        kept: &dyn Fn(u32, u32) -> bool,
+        kept_rows: &dyn Fn(usize, u8) -> bool,
+    ) -> Snapshot {
+        let mut out = self.clone();
+        for (k, v) in &self.mem {
+            let s = start.mem.get(k).copied().unwrap_or(0);
+            if *v != s && kept(*k, *v) {
+                out.mem.insert(*k, s);
+            }
+        }
+        out.mem.retain(|_, v| *v != 0);
+        for (i, b) in self.rows.iter().enumerate() {
+            if start.rows.get(i).is_some_and(|s| s != b) && kept_rows(i, *b) {
+                out.rows[i] = start.rows[i];
+            }
+        }
+        out
+    }
+
     /// `without_placeholders`, and the rows in the order of their types (`Rows::by_type`).
     pub fn by_type(&self, rows: &Rows) -> Snapshot {
         let mut out = self.without_placeholders(rows);

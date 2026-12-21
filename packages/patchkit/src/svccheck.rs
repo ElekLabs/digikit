@@ -1308,29 +1308,79 @@ pub fn run(args: &[String]) -> Result<()> {
             "usage: patchkit service-check DIR... [--sdk sdk/decl]"
         ));
     }
-    let mut bad = 0;
+    let mut results = vec![];
     for d in &dirs {
-        let found = check(d, &sdk)?;
-        for p in &found {
-            eprintln!("{p}");
-        }
-        if found.is_empty() {
-            println!("{}: ok", d.display());
-        }
-        bad += found.len();
+        results.push((d.clone(), check(d, &sdk)?));
     }
-    if bad > 0 {
+    let report = report(&results);
+    for l in &report.stdout {
+        println!("{l}");
+    }
+    for l in &report.stderr {
+        eprintln!("{l}");
+    }
+    if report.bad > 0 {
         return Err(err!(
-            "{bad} problem{} in the service structure",
-            if bad == 1 { "" } else { "s" }
+            "{} problem{} in the service structure: {}",
+            report.bad,
+            if report.bad == 1 { "" } else { "s" },
+            report.failed.join(", ")
         ));
     }
     Ok(())
 }
 
+/// What `run` prints for the folders it checked, in the order given.
+struct Report {
+    /// `DIR: ok` for each folder without a problem.
+    stdout: Vec<String>,
+    /// The problems of each folder, closed by a `DIR: N problems` line, so a problem is never read as belonging to the folder after it.
+    stderr: Vec<String>,
+    bad: usize,
+    /// The folders with a problem.
+    failed: Vec<String>,
+}
+
+fn report(results: &[(PathBuf, Vec<String>)]) -> Report {
+    let mut r = Report {
+        stdout: vec![],
+        stderr: vec![],
+        bad: 0,
+        failed: vec![],
+    };
+    for (d, found) in results {
+        if found.is_empty() {
+            r.stdout.push(format!("{}: ok", d.display()));
+            continue;
+        }
+        r.stderr.extend(found.iter().cloned());
+        r.stderr.push(format!(
+            "{}: {} problem{}",
+            d.display(),
+            found.len(),
+            if found.len() == 1 { "" } else { "s" }
+        ));
+        r.bad += found.len();
+        r.failed.push(d.display().to_string());
+    }
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_problem_is_closed_by_its_folder_and_the_failing_folders_are_named() {
+        let results = vec![
+            (PathBuf::from("services/a"), vec!["a: x".to_string()]),
+            (PathBuf::from("services/b"), vec![]),
+        ];
+        let r = report(&results);
+        assert_eq!(r.stderr, ["a: x", "services/a: 1 problem"]);
+        assert_eq!(r.stdout, ["services/b: ok"]);
+        assert_eq!((r.bad, r.failed), (1, vec!["services/a".to_string()]));
+    }
 
     /// The `patches` list of `service!` has the length of each patch between its name and its function; `service-check` reads the names and the filter as for a hook.
     #[test]
