@@ -20,7 +20,7 @@ that is not allowed. No contract bump: the contract is still fx 1.0, because the
 ## What the runtime does with it **[D]**
 
 `fxsend::apply` (when the effect row is registered, at the boot): the route is the stored `fx/route/<module id>` when it is 0 or 1 and the effect allows it, else the manifest's default. An effect with no setting and `route = "send"` starts as a send effect. A send route needs a free send cell
-(`send_slots`, CAPACITY `SEND_SLOTS`); an effect past the limit stays on the master, also a send-only one **[O]** (the menu does not offer a send past the limit, but a default can exceed it). On an image without send cells (the Digitone II until step 6) every effect stays on the master and the page lists
+(`send_slots`, CAPACITY `SEND_SLOTS`); an effect past the limit stays on the master, also a send-only one (**[C]** since 2026-12-21 it does not load: `E_PLAN_FIT`, and the log names the send) (the menu does not offer a send past the limit, but a default can exceed it). On an image without send cells (the Digitone II until step 6) every effect stays on the master and the page lists
 it as saved. The fx service's Describe part gives, for the MODULES reply, one word per effect row of a module that has a page, in row order: the row, the route in force, the route the settings give now, the allowed routes and the default (the old `dkrt_fx` export answers `E_NOT_FOUND`). `dkrt_settings_flush()` writes the settings record at once
 (a restart needs the write to land first; the 2 s delay would lose it).
 
@@ -44,6 +44,6 @@ All 47 checks pass (135 s, 29 emulators, 8 parts of one boot each; the write-wat
 ## Open **[O]**
 
 - **[C]** The Digitone II has one send cell since step 6 (finding 67): `fx-routes-dn2` runs the whole scenario with the limit 1 (the `full` boot has two effects and `NO SEND SLOT` on the second). The FX view's order needs no hook on either device (`fxpage::relist`).
-- A send-only effect past the send slots runs on the master (above). A module with two effects shares one route setting.
+- **[C]** An effect past the send slots does not load (above); it never moves to the master. A module with two effects shares one route setting.
 - A power cycle within 2 s of a settings change loses the change (the write waits 2 s). A restart through `dkrt_restart` (MODULES' APPLY & RESTART, the mailbox) does not: it writes a pending settings record first (`settings::flush_if_dirty`; scenario `settings-dt2` part `restart`: a put and at once a restart keep the value).
 - A second agent checks the record flags and the list order against the image bytes before the marks become **[V]**.
