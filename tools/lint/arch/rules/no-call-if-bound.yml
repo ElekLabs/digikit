@@ -1,0 +1,17 @@
+# A firmware function that no port binds makes `call_if_bound` a silent no-op with a neutral answer, so a device without the part passes unseen.
+# The call goes through the facet of the device, which fails the build or says so loudly (docs/design/architecture-rules.md "Rust"). It is ast-grep
+# and not clippy's `disallowed-methods` because the function lives in a service file crate (services/*/dks) that is not a member of the workspace:
+# clippy neither runs on it nor can resolve its path.
+id: no-call-if-bound
+language: Rust
+severity: error
+message: '`call_if_bound` hides a firmware function that no port binds; call it through the facet of the device so a missing part fails loudly.'
+files:
+  - 'services/**/*.rs'
+  - 'runtime/**/*.rs'
+ignores:
+  - '**/tests/**'
+  - '**/tests.rs'
+rule:
+  kind: call_expression
+  has: { field: function, regex: '^(crate::guard::)?call_if_bound$' }
