@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use crate::dko_names::{NAMES_SUFFIX, Names, names_path};
+pub use crate::dko_origin::{ORIGIN_SUFFIX, Origin, origin_path};
 
 pub const FORMAT: u32 = 1;
 

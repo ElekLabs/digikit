@@ -8,7 +8,8 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { loadCode, stateName } from '@digi/regression/runtime/load-states.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { E_NOMEM, geometryOf, packSynth } from '@digi/regression/runtime/synth.ts';
+import { packSynth } from '@digi/regression/runtime/packsynth.ts';
+import { E_NOMEM, geometryOf } from '@digi/regression/runtime/synth.ts';
 import { pollUntil } from '@digi/test-support';
 import { SYMBOLS } from '../capacity/capacity-helpers.ts';
 
