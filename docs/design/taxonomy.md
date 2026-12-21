@@ -47,7 +47,7 @@ One meaning per word. A second use gets a new word.
 | parameter store | the service that owns a set of parameter values: `machines`, `fx`. |
 | action | something a module offers that fires, such as "open page". It holds no value. |
 | binding | a link from an input (a key, a MIDI message) to an action or a parameter. A shortcut is a key binding. |
-| binder | a service that owns the bindings of one kind of input: `shortcuts` for keys. |
+| input service | a service that watches one kind of input and acts on its bindings: `shortcuts` for keys. |
 | modulator | something that adds an offset to a parameter without changing the user's value. Ours is an "extra LFO"; "LFO" alone is the device's. |
 | snapshot | a saved set of parameter values to recall or morph to. Never "scene", which Elektron uses for a feature of its own. |
 | generator | a module that makes or filters trigs, as mantra does. |

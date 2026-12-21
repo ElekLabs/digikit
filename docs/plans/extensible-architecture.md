@@ -173,7 +173,8 @@ An LFO is a modulator, not a sound unit.
 - `dk_module_machines` and `dk_module_effects`: what the module adds. `machines` reads the first and `fx` the second, which also holds routes and mix. Filters get a table of their own later.
 - `dk_module_parameters`: every knob, whatever it belongs to.
 - `dk_module_pages`: custom pages only. A plain knob page is made by the service.
-- `dk_module_actions` and `dk_module_key_bindings`: as today.
+- `dk_module_actions`: as today.
+- `dk_module_bindings`: the module's default bindings, from any source. It replaces `dk_module_key_bindings`.
 
 ```c
 const dk_machine_def dk_module_machines[] = {
@@ -186,7 +187,7 @@ const dk_parameter_def dk_module_parameters[] = {
 };
 ```
 
-**One table or several?** The same information with the same reader is one table. Different information or a different owner is a separate one. So there is no general table with a kind: a machine cannot be given a route, and a new kind adds a table and changes none. Protobuf is for data that leaves the module, to the workbench and in an export, where one typed list does have a kind. It cannot hold the glyph and function addresses that the loader fills in, and the device would have to decode it.
+**One table or several?** The same information with the same reader is one table. Different information or a different owner is a separate one. So machines and effects have a table each: a machine cannot be given a route. Bindings share one table with a kind: each one says that a source controls a target. Protobuf is for data that leaves the module, to the workbench and in an export, where one typed list does have a kind. It cannot hold the glyph and function addresses that the loader fills in, and the device would have to decode it.
 
 **One way in.** Everything that controls a module goes through the same path: a source (a key, a note, a CC, an NRPN number, a snapshot, an LFO) names a target (an action or a parameter), and the directory reaches the owner. A module declares a target once and every source can use it.
 
@@ -239,13 +240,24 @@ The firmware rebuilds its working copy every audio block and adds its LFOs there
 
 **Conflicts.** Offsets add up. For base values the last write wins. Both are shown in the workbench.
 
-**Actions, parameters and bindings.** An **action** fires. A **parameter** holds a value. A **binding** says what controls one of them: a key, a MIDI note, a CC or an NRPN number. A module says what it offers and never what controls it, apart from its default keys. The value kind of action (`DK_ACTION_VALUE`) goes once parameters can be set, so the value and choice actions of [shortcuts](shortcuts.md) 8.17 become parameters. Its binder design stays.
+**Actions, parameters and bindings.** An **action** fires. A **parameter** holds a value. A **binding** says what controls one of them: a key, a MIDI note, a CC or an NRPN number. A module says what it offers and never what controls it, apart from its default keys. The value kind of action (`DK_ACTION_VALUE`) goes once parameters can be set, so the value and choice actions of [shortcuts](shortcuts.md) 8.17 become parameters. Its binders become the input services below.
 
-**How bindings are kept** (Em, 2026-12-21). `shortcuts` and `midi` are services a user may load or leave out, so neither may need the other, and no module may need `midi`.
+**How bindings are kept** (Em, 2026-12-21). `shortcuts` and `midi` are services a user may load or leave out, so neither may need the other, and no table may belong to one of them.
 
-1. **What a module offers** is const data in the module: `dk_module_actions` and `dk_module_parameters`. It is there whichever services are loaded, and it costs nothing at run time.
-2. **The directory** is in the system package, which is always loaded. It finds an action or a parameter of a loaded module by a stable ID, fires the one and sets the other. It reads the tables from the loaded module and keeps no copy. The core knows every loaded module, so the directory also finds the ones that need no service. A service cannot: it hears only about modules that need it [checked].
-3. **A binder** is a service that owns the bindings of one kind of input: `shortcuts` for keys, `midi` for MIDI. It keeps its own bindings and asks the directory to act. Binders do not know each other.
+1. **What a module offers** is const data in the module: its actions and parameters. It is there whichever services are loaded.
+2. **What controls it by default** is one table, `dk_module_bindings`, for every kind of source:
+
+```c
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def), .source = DK_SOURCE_KEY,
+     .key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}, .target = "mantra"},
+    {.size = sizeof(dk_binding_def), .source = DK_SOURCE_CC, .cc = 20, .target = "decay"},
+};
+```
+
+3. **The directory** is in the system package, which is always loaded. It finds an action or a parameter of a loaded module by a stable ID, fires the one and sets the other. The core knows every loaded module, so it also finds the ones that need no service. A service cannot: it hears only about modules that need it [checked].
+4. **The binding list** is beside it. It holds the modules' defaults and the user's changes, decides which applies, saves the changes and keeps those of missing modules. It treats the source as a kind and a few bytes and does not know what a key or a CC is.
+5. **An input service** watches its input, reads the bindings of its own kind and asks the directory to act. `shortcuts` does keys and `midi` does CC, NRPN and notes. What is special to an input stays with it: chords, stock keys and clashes in `shortcuts`; channels and learn mode in `midi`.
 
 ```rust
 struct TargetId { module: ModuleId, item: ItemId }      // stable: the module ID and the action or parameter ID
@@ -258,24 +270,21 @@ enum Target {
 enum TrackRef { OfChannel, Selected, Fixed(u8) }        // which track a value goes to
 struct ValueMap { from: i32, to: i32 }                  // the part of the range used; from above to turns it round
 
-struct Binding<I> { input: I, target: Target }          // I is the binder's own input type
-
-struct KeyChord { hold: LogicalKey, press: KeyRange }   // shortcuts; its targets are actions today
-struct MidiInput { channel: ChannelRef, source: MidiSource }
-enum MidiSource { Cc(u8), Nrpn(u16), Note(u8) }         // midi
+struct Source { kind: SourceKind, code: [u8; 4] }       // the input service reads the code
+struct Binding { source: Source, target: Target }
 ```
 
-- **One model, one table per binder.** The target, the layers and the refusals are shared code. The input type is the binder's own, so a new kind of input changes no other binder.
-- **Kinds are in the types.** `Target` says what is controlled and the input type says what controls it, so an action cannot be given a track. Saved settings write the kind as a number. A binder skips a kind it does not know and keeps the setting.
-- **A key on a parameter** (step, toggle or set) fits the model and is not planned yet. `dk_key_binding_def` names an action only, and a field can be appended.
-- **Layers:** the project's choice wins, then the choice for all projects (saved on the card), then the module's default. A user's MIDI mapping is saved in the project, with an option to use it for all projects. Only changes are saved, and a reset deletes the setting. Without the `project` service, every choice is saved on the card.
-- **Saved by the binder that owns them,** one setting per binding, keyed by module ID and item ID, as [shortcuts](shortcuts.md) section 9 decided for keys. A CC may control several parameters, and a parameter may have several controls, so a MIDI key also carries a number. The module never reads or writes them, so removing or updating it loses nothing. The settings overlay covers only modules' own settings today; the shortcuts manager extends it to a service, and `midi` uses the same change.
-- **No default MIDI table in modules yet.** A module knob answers the stock CC for its position (PR 6b), and a user can map the rest. A table is added when a module needs one, and it never makes the module need `midi`.
+- **A new input** adds a kind and a small service. A binding whose service is not loaded waits. A kind nobody knows is kept and skipped.
+- **A key on a parameter** (step, toggle or set) fits the table and is not planned yet.
+- **Which one applies:** the project's choice, then the choice for all projects, then the module's default.
+- **How the user's changes are saved.** As digikit settings, one per binding, by the system package. The name holds the module ID and a hash of the action or parameter ID (a name has room for 47 characters), and a number, because one parameter may have several controls. The value is a few fixed bytes with a version: the source, the target's kind, the track and the range. With the `project` service loaded they go into the project's `.dkp` file. Without it, or with "use for all projects", they go into the settings record on the card. A reset deletes the setting. Only changes are saved.
+- **Two changes are needed** in the settings code [checked]. The project layer covers only modules' own settings today (`package/settings_overlay.rs`), so it must take the binding list's too. And a write to it also updates the card's copy as the last used value, which would carry one project's mapping into the others, so the list needs a write to the project alone.
+- **Room:** the card's record is 8 KiB for all settings. At about 60 bytes each, 50 bindings take 3 KiB [estimate]. The list has a limit, declared as a pool, and says so when it is full.
 
 What happens when something is missing:
 
-- **No `midi`:** module knobs still answer their stock CCs, because `machines` does that. The user's own mappings wait in settings.
-- **No `shortcuts`:** actions still work from MIDI and from the module's own page. A module with default keys brings `shortcuts` with it today (Em, 2026-12-15), and that stays.
+- **No `midi`:** module knobs still answer their stock CCs, because `machines` does that. MIDI bindings wait.
+- **No `shortcuts`:** actions still work from MIDI and from the module's own page. A module with a key in its table brings `shortcuts` with it, as today (Em, 2026-12-15). A MIDI source never makes a module need `midi`.
 - **Neither:** the module plays and its knobs work.
 - **The module is missing:** its bindings are kept, shown as missing, and work again when it returns.
 - **An action or parameter is gone from a newer version:** the binding is kept and marked. It is never moved to something else.
@@ -795,8 +804,8 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 **PR 6c, the MIDI service**
 
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
-2. Add `midi`, owning only MIDI bindings (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.
-3. The directory takes over the list of actions from `shortcuts`, which [shortcuts](shortcuts.md) 8.17 planned for the second binder. The binding layers become shared code. Both wait for the shortcuts manager (its section 9).
+2. Add `midi`, a small service that reads the bindings of its own kinds (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.
+3. The directory and the binding list are there already: they come with the shortcuts manager ([shortcuts](shortcuts.md) section 9), their first user.
 4. Save a mapping in the project, with the option to use it for all projects.
 5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
 
@@ -918,8 +927,7 @@ These can run at any time unless noted. No device runs except where noted.
 11. New UI code goes in the system package (2026-12-18).
 12. Phases 0 and 1 start in a lane, left uncommitted for review (2026-12-21).
 13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
-14. Bindings are kept as 4.4 says: a directory in the system package, one model shared by the binders, no module that needs `midi`, and a "use for all projects" option for MIDI (2026-12-21).
-
+14. Bindings are kept as 4.4 says: one table in the module for every kind of source, a directory and one binding list in the system package, small input services, no module that needs `midi`, and a "use for all projects" option (2026-12-21). This replaces the part of [shortcuts](shortcuts.md) section 9 where `shortcuts` owns the user's changes.
 15. What a module declares, and who owns the values, as in 4.4: a table per kind, one parameter table, values as knob steps, IDs that are never removed, `machines` for the sound and `fx` for the kit (2026-12-21).
 
 **Before PR 2b's `machines` part**
