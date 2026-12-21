@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phase 0 is done; no code is changed.** Agreed and open decisions are in [section 10](#10-decisions-for-em). The parameter model stays provisional until probes 1 and 2 end.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done; no shipped code is changed.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -32,7 +32,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 21 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 24 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -274,7 +274,7 @@ struct Source { kind: SourceKind, code: [u8; 4] }       // the input service rea
 struct Binding { source: Source, target: Target }
 ```
 
-- **How a service gets its bindings.** It asks the core, through `CoreApi`, for the bindings of its kind and a count that changes with the list. It reads them when it starts and again when the count has moved, and may keep a derived table for fast matching, as `shortcuts` needs in its key hook. The core pushes nothing and does not know who listens.
+- **How a service gets its bindings** (agreed with the shortcuts session; the calls are specified in [shortcuts](shortcuts.md) section 9). It asks the core, through `CoreApi`, for the bindings of its kind and a count that changes with the list. `fire` runs an action as its module, and `action` reads its scope, kind and label, so a service stores no callback and reads no module. It reads them when it starts and again when the count has moved, and may keep a derived table for fast matching, as `shortcuts` needs in its key hook. The core pushes nothing and does not know who listens.
 - **Without the system package** there is no loader, so no module and no service runs either. The list needs no fallback in a service.
 - **A page scope** belongs to the action (`scope` in `dk_action_def`), not to the binding. Capturing a chord stays in `shortcuts`.
 - **A new input** adds a kind and a small service. A binding whose service is not loaded waits. A kind nobody knows is kept and skipped.
@@ -408,7 +408,7 @@ A device model would describe each device in one place: its tracks, its signal p
 
 **What it can allow later,** each when something needs it:
 
-- a per-track insert: a new place, with the same decision;
+- a per-track insert of our own effects: a new place, with the same decision. It needs a DSP hook on each device, and an effect may run once per track, so its cost is measured first. Not planned yet;
 - a refusal in the packer that names what the device lacks, before anything is loaded;
 - modulation facts, such as one value per track or per voice;
 - a new device that is mostly a data file, and a made-up device to test shared code on.
@@ -637,9 +637,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 **If one fails:** for 1, keep builder calls, but one shared family for every kind. For 2, `machines` and `fx` each offer the same calls themselves, and snapshots talk to both.
 
-**Results so far** (2026-12-21). Both hold, with the changes now in 4.4. Probe 1 on paper: `shot` fits, seven of the eight shipped modules are as plain as `pluck`, and 18 of the 20 machine and effect calls become data. Probe 2: 19 host tests over every load order. Left: pack `pluck`, `ascend` and `shot` both ways, compare the size and the rows.
-
-**Done when:** the rows match, the size is known, and Em approves the final model.
+**Result: both hold, and Em approved the model (2026-12-21).** [Finding 226](../findings/226-parameter-declaration-probe.md): the tables give the same rows and DSP words as the builder calls on every device, checked on the host. Packed size changes by +50 bytes for `pluck`, -50 for `ascend` and -450 for `shot`. Two differences are accepted: the DN2 page tab of `pluck` becomes "PLK", and page callbacks take `arg` first. [Finding 227](../findings/227-parameter-store-probe.md): 19 host tests over every load order. Nothing ran on an emulator or device, and today's builder calls were copied by hand for the comparison, so PR 3d compares against the shipped modules. The prototypes stay in their lanes; the tests of probe 2 land with PR 3e.
 
 Three more probes need the emulator. Each runs just before the phase that depends on it, and is described there.
 
@@ -661,7 +659,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 1. `sequencer` returns a named refusal when a device has no pass counter.
 2. A dropped shortcut call is logged.
 3. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 17.
+4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 19.
 
 *Proof:* host tests, then one device run covering clicks and pages.
 
@@ -847,7 +845,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 21.
+2. Warn when a project's machine numbers do not match the card. Decision 22.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -868,6 +866,9 @@ These can run at any time unless noted. No device runs except where noted.
   3. *Changing it.* Switch an effect's route from the picture through `set_route`. Later, if wanted.
 
   The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
+- **S6, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
+- **S7, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2d and 3a.
+- **S8, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.
 
 **Small open items carried over from the deleted design documents:** write an explicit `lfo` capability into `devices/syntakt.toml` (agreed 2026-12-16); take the device list of the `lfo` contract test from its `[targets]` instead of `dyn_types`; remove stale mentions of `tools/nx/device-literals.mjs`; name the Syntakt in the `sdk/decl` texts that list only DT2 and DN2; derive hand-set `[uses.*]` numbers from device data where they are device facts; give each SDK status one meaning (4.10); write into `devices/syntakt.toml` that effects are not supported there yet, and settle sample zoom on the Syntakt (both agreed 2026-12-15); update the "service shape" references in the FX host model when PR 3a opens it. Each is done with the next PR that opens the file.
 
@@ -886,7 +887,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (4), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (5): 21. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (4), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (8): 24. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -959,26 +960,24 @@ These can run at any time unless noted. No device runs except where noted.
 14. Bindings are kept as 4.4 says: one table in the module for every kind of source, a directory and one binding list in the system package, small input services, no module that needs `midi`, and a "use for all projects" option (2026-12-21). This replaces the part of [shortcuts](shortcuts.md) section 9 where `shortcuts` owns the user's changes.
 15. What a module declares, and who owns the values, as in 4.4: a table per kind, one parameter table, values as knob steps, IDs that are never removed, `machines` for the sound and `fx` for the kit (2026-12-21).
 16. One settings interface with the scope in every write, as in 4.9 (2026-12-21).
+17. The parameter model and the one SDK break, after probes 1 and 2 (2026-12-21).
+18. An effect loads on its route or it does not load. It never moves to another one, for a default route either (2026-12-21).
 
 **Before PR 2b's `machines` part**
 
-17. Page draw and input: a new entry in the core (recommended), or a written exception.
-
-**After Phase 1**
-
-18. The final parameter model and the one SDK break.
+19. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **Before Phase 4**
 
-19. How much interrupt time modulation may use, in instructions per block.
+20. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-20. The flash, and whether it includes more machine voices.
+21. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-21. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+22. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
 
 ## 11. Documents to delete
 
