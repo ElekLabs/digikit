@@ -31,6 +31,12 @@ int32_t position_result;
 uint32_t position_step;
 /* The page of 16 steps the trig keys show: 0 or more, or a negative status. */
 int32_t page_result;
+/* The Freeze: the calls made and the track of the last, and what the service answers (0 to do it, or a refusal). */
+uint32_t freeze_calls;
+uint32_t freeze_track;
+int32_t freeze_result;
+/* Runs inside each Freeze call (0: none): a test looks at the world as the service sees it at that moment. */
+void (*freeze_probe)(void);
 uint32_t logs;
 
 uint32_t dk_device_track_count(void)
@@ -78,6 +84,15 @@ int32_t dk_sequencer_page(dk_sequencer *seq)
 {
     (void)seq;
     return page_result;
+}
+int32_t dk_sequencer_freeze_rests(dk_sequencer *seq, uint32_t track)
+{
+    (void)seq;
+    ++freeze_calls;
+    freeze_track = track;
+    if (freeze_probe)
+        freeze_probe();
+    return freeze_result;
 }
 int32_t dk_sequencer_shape_claim(dk_sequencer *seq, uint32_t tracks)
 {
