@@ -7,7 +7,6 @@ use dkrt_abi::provider::DspPart;
 use dkrt_sdk::{E_NO_REGISTRY, OK};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
-use dkrt_svc_fx::knobs;
 use dkrt_test_support::FakeCore;
 use std::sync::Mutex;
 use std::vec::Vec;
@@ -249,7 +248,10 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
         assert_eq!(image::bind_facts(&core, &facts(2), [0, 0]), OK);
         assert!(image::available(&core));
         // pages reserved by the image, none in use
-        assert_eq!(knobs::counts(&core, Fx::new().effects()), (3, 0));
+        assert_eq!(
+            dkrt_svc_fx::pages::counts(&core, Fx::new().effects()),
+            (3, 0)
+        );
         // the send cells the image reserves come from the table, none in use
         assert_eq!(
             (dkrt_svc_fx::image::slots(&core), Fx::new().sends().used()),

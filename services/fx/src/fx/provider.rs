@@ -4,7 +4,7 @@ use crate::declared::CollectionSize;
 use crate::effects::ModuleOwner;
 use crate::records::validate;
 use crate::route_menu;
-use crate::{dsp_guard, dsp_rows, image, knobs, pages, route_view};
+use crate::{dsp_guard, dsp_rows, image, pages, route_view};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::dsp::{DspSec, Job};
@@ -30,8 +30,7 @@ impl<C: CoreApi> Provider<C> for Fx {
         }
         // SAFETY: inside `start_in`, where the core issues the table handles
         let tables = unsafe { image::open_rows(core) }?;
-        image::fs().knob_rows = tables.knobs;
-        Fx::make_in(slot, route_menu::attach(), tables.sends);
+        Fx::make_in(slot, route_menu::attach(), tables);
         Ok(())
     }
 
@@ -44,7 +43,15 @@ impl<C: CoreApi> Provider<C> for Fx {
         self.routing.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
             // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
-            unsafe { pages::remove(core, &mut self.effects, &mut self.sends, module) };
+            unsafe {
+                pages::remove(
+                    core,
+                    &mut self.effects,
+                    &mut self.sends,
+                    &mut self.knobs,
+                    module,
+                )
+            };
         }
     }
 }
@@ -53,7 +60,7 @@ impl<C: CoreApi> Ticker<C> for Fx {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LATE {
             // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
-            unsafe { knobs::tick(core, &self.effects, &self.dsp, &mut self.sends) };
+            unsafe { self.tick_values(core) };
             // the end of the reload a pick queued
             route_menu::poll(&mut self.routing, core, self.ui);
         }
@@ -204,6 +211,7 @@ impl<C: CoreApi> Records<C> for Fx {
                 &mut self.effects,
                 &mut self.dsp,
                 &mut self.sends,
+                &mut self.knobs,
                 module,
                 body.as_ptr(),
                 &glyphs,

@@ -3,12 +3,12 @@ use super::*;
 use crate::dsp_rows::DspRows;
 use crate::effects::{Effect, Effects, ModuleId, ModuleOwner, Routes};
 use crate::image::*;
-use crate::knobs::knob_glyphs;
-use crate::knobs::*;
+use crate::knobs::Knobs;
 use crate::route::{routes_of, Route};
 use crate::route_view;
 use crate::sends::Sends;
 use core::ptr::addr_of_mut;
+use dkrt_svc_rows::copy_text;
 
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
@@ -22,6 +22,7 @@ pub unsafe fn apply<C: CoreApi>(
     effects: &mut Effects,
     dsp: &mut DspRows,
     sends: &mut Sends,
+    knobs: &mut Knobs,
     module: ModuleOwner,
     b: *const u8,
     glyphs: &[u32],
@@ -45,60 +46,17 @@ pub unsafe fn apply<C: CoreApi>(
         return E_PAGE_FULL;
     }
     let n = rd32(b.add(8)) as usize;
-    let first = iw(inf, w::P_FIRST) + (k * WORDS) as u32;
     let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
     // strings
     copy_text(s.tab[k].as_mut_ptr(), b.add(16), 8);
     copy_text(s.title[k].as_mut_ptr(), b.add(24), TEXT);
     let tab = dkrt_svc_rows::make_rep(s.rep_tab[k].as_mut_ptr(), s.tab[k].as_ptr(), false);
     let title = dkrt_svc_rows::make_rep(s.rep_title[k].as_mut_ptr(), s.title[k].as_ptr(), false);
-    // the page's nine codes: 0 where no knob stands
-    let mut codes = [0u32; 9];
-    let mut j = 0;
-    while j < WORDS {
-        let wi = k * WORDS + j;
-        let (code, tpl, def_n) = if j < n {
-            let kr = b.add(KNOB_AT + j * KNOB_REC);
-            let (lo, hi) = (
-                f32::from_bits(rd32(kr.add(8))),
-                f32::from_bits(rd32(kr.add(12))),
-            );
-            copy_text(s.name[wi].as_mut_ptr(), kr.add(20), TEXT);
-            copy_text(s.short[wi].as_mut_ptr(), kr.add(20 + TEXT), 8);
-            let pos = rd32(kr) as usize;
-            let tpl = if rd32(kr.add(4)) == 1 {
-                iw(inf, w::TPL_BIPOLAR)
-            } else {
-                iw(inf, w::TPL_PERCENT)
-            };
-            let d = raw_of(f32::from_bits(rd32(kr.add(16))), lo, hi);
-            s.min[k][j] = lo.to_bits();
-            s.span[k][j] = (hi - lo).to_bits();
-            codes[pos] = first + j as u32;
-            (first + j as u32, tpl, d)
-        } else if j == WORDS - 1 {
-            copy_text(s.name[wi].as_mut_ptr(), b"Mix\0".as_ptr(), 4);
-            copy_text(s.short[wi].as_mut_ptr(), b"MIX\0".as_ptr(), 4);
-            codes[8] = first + j as u32;
-            (
-                first + j as u32,
-                iw(inf, w::TPL_MIX),
-                rd32(b.add(4)) as i32 * 256,
-            )
-        } else {
-            j += 1;
-            continue; // a word without a knob
-        };
-        let idx = value_index(inf, k, j);
-        let r = write_knob_row(core, s, owner, k, j, code, tpl, idx, def_n);
-        if r != OK {
-            // the rows already leased for this effect go back: the failed apply leaves nothing of it (`remove` only finds an effect that has its owner, which is set below), and a retry
-            // meets free rows
-            give_back_knob_rows(core, s, owner, first, j);
-            return r;
-        }
-        j += 1;
-    }
+    // the knobs' parameter rows: a failed lease leaves nothing of the effect, and a retry meets free rows
+    let codes = match knobs.lease(core, owner, k, b) {
+        Ok(codes) => codes,
+        Err(refused) => return refused,
+    };
     // the send cell, before anything of the effect is published: a refusal gives the knob rows back and leaves nothing of the effect (the loader undoes the rest of the load)
     let (allow, dflt) = routes_of(dsp.flags(k));
     let mut effect = Effect::new(
@@ -108,7 +66,7 @@ pub unsafe fn apply<C: CoreApi>(
     );
     let sent = sends.lease(core, k, &mut effect, s.tab[k].as_ptr());
     if sent != OK {
-        give_back_knob_rows(core, s, owner, first, WORDS);
+        knobs.give_back(core, owner, k);
         return sent;
     }
     // from here nothing can fail: the route and amounts go to the DSP row, the effect takes its row
@@ -119,29 +77,8 @@ pub unsafe fn apply<C: CoreApi>(
     );
     let placed = effects.place(k, effect);
     debug_assert!(placed, "the row is claimed by the module and not loaded");
-    s.nknob[k] = n as u8;
-    let id = rd32(b.add(12));
-    publish_row(core, inf, k, id);
-    let live = kit(core, inf);
-    // the effect that left this row comes back (a reload or a live load after an unload), and the live kit is the one it left, with no kit loaded or initialised since:
-    // the row's values in the array are the user's, so they stay and the next tick sends them
-    let back = live != 0
-        && id != 0
-        && s.parked_id[k] == id
-        && s.parked_mod[k] == crate::effects::name_hash(core.module_name(owner))
-        && s.parked_kit[k] == live
-        && s.parked_hooks[k] == hook_runs()
-        && core.rd16(live + iw(inf, w::ARRAY_OFF) + 2 * iw(inf, w::MARK_INDEX))
-            == iw(inf, w::MARK_VALUE) as i32;
-    s.parked_id[k] = 0;
-    s.parked_mod[k] = 0;
-    if live != 0 && !back {
-        // a kit object is live already and holds nothing of this effect (the init hook ran before the effect was here): its defaults now
-        seed_row(core, inf, k, live + iw(inf, w::ARRAY_OFF));
-        mark(core, inf, live + iw(inf, w::ARRAY_OFF));
-        s.seeds += 1;
-    }
-    dsp.set_mix(k, mix_value(rd32(b.add(4)) as i32 * 256));
+    knobs.seed(core, owner, k, b);
+    dsp.set_mix(k, knobs.mix_word(k));
     // the page row: codes, then the strings; the owner and the list publish it
     let mut c = 0;
     while c < 9 {
@@ -152,7 +89,7 @@ pub unsafe fn apply<C: CoreApi>(
     core.wr(row + 4, title);
     rebuild_list(core, inf, effects);
     route_view::publish(core, effects);
-    knob_glyphs::register(first, glyphs, n, RAW_MAX);
+    knobs.register_glyphs(core, k, glyphs, n);
     OK
 }
 
@@ -161,20 +98,17 @@ pub unsafe fn remove<C: CoreApi>(
     core: &C,
     effects: &mut Effects,
     sends: &mut Sends,
+    knobs: &mut Knobs,
     module: ModuleOwner,
 ) {
     let inf = info(core);
     if inf.is_null() {
         return;
     }
-    let s = fs();
     let mut gone = 0u32;
     for k in effects.of_module(module).iter() {
         if let Some(effect) = effects.effect(k) {
-            s.parked_id[k] = s.id[k];
-            s.parked_mod[k] = effect.id().hash();
-            s.parked_kit[k] = kit(core, inf);
-            s.parked_hooks[k] = hook_runs();
+            knobs.park(core, k, effect.id().hash());
             effects.unload(k);
             gone |= 1 << k;
         }
@@ -187,8 +121,6 @@ pub unsafe fn remove<C: CoreApi>(
     while k < MAX_FX {
         if gone & (1 << k) != 0 {
             let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
-            // no glyph may point into the image of the module that left
-            knob_glyphs::forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
             let mut c = 0;
             while c < 9 {
                 core.wr(row + 8 + 4 * c as u32, 0);
@@ -202,22 +134,7 @@ pub unsafe fn remove<C: CoreApi>(
             );
             core.wr(row, empty);
             core.wr(row + 4, empty);
-            // the defaults go to 0 before the row's table is published: the kit hooks must not keep the defaults of the effect that left
-            let mut j = 0;
-            while j < WORDS {
-                s.def[k][j] = 0;
-                j += 1;
-            }
-            publish_row(core, inf, k, 0);
-            j = 0;
-            while j < WORDS {
-                s.cur[k][j] = 0;
-                s.def[k][j] = 0;
-                s.dsp[k][j] = -1;
-                s.want[k][j] = -1;
-                j += 1;
-            }
-            s.nknob[k] = 0;
+            knobs.release(core, k);
             fx_forget(core, k);
             sends.release(core, k);
             route_view::publish(core, effects);
@@ -226,21 +143,15 @@ pub unsafe fn remove<C: CoreApi>(
     }
 }
 
-/// Hand the kit hooks of the effect pages the effect ID of row `k` (0: none) and its defaults. An effect's defaults go first and its ID after them, so a kit
-/// load between the two stores cannot restore values against defaults that are not there yet; a row's ID goes to 0 first for the same reason.
-unsafe fn publish_row<C: CoreApi>(core: &C, inf: *const u32, k: usize, id: u32) {
-    let s = fs();
-    let (ids, defs) = (iw(inf, w::IDS), iw(inf, w::DEFS));
-    if id == 0 {
-        core.wr_half(ids + 2 * k as u32, 0);
+/// Pages in use and the pages the image reserved (for CAPACITY-like reports and tests): (reserved, used).
+pub unsafe fn counts<C: CoreApi>(core: &C, effects: &Effects) -> (u32, u32) {
+    let inf = info(core);
+    if inf.is_null() {
+        return (0, 0);
     }
-    let mut j = 0;
-    while j < WORDS {
-        core.wr_half(defs + 2 * (k * WORDS + j) as u32, s.def[k][j] as u32);
-        j += 1;
-    }
-    if id != 0 {
-        core.wr_half(ids + 2 * k as u32, id);
-    }
-    s.id[k] = id;
+    let used = effects
+        .iter()
+        .filter(|(_, row)| row.effect().is_some())
+        .count() as u32;
+    (iw(inf, w::PAGES), used)
 }

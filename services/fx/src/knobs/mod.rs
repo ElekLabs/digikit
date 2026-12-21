@@ -1,11 +1,12 @@
 //! The knobs of the effect pages: the values in the kit's array against the DSP rows, the parameter rows, the glyphs.
 mod kit_values;
-pub(crate) mod knob_glyphs;
-mod knob_row;
+mod knob_glyphs;
 mod knobs;
+mod lease;
+mod seed;
 #[cfg(test)]
 mod tests;
+mod tick;
 pub(crate) use kit_values::*;
 pub use knob_glyphs::glyph_entry;
-pub(crate) use knob_row::*;
-pub use knobs::*;
+pub use knobs::Knobs;

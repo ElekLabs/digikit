@@ -15,7 +15,6 @@ use dkrt_svc_fx::declared::{ROUTE_MASTER, ROUTE_SEND};
 use dkrt_svc_fx::effects::Row;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
-use dkrt_svc_fx::knobs;
 use dkrt_test_support::contract::{
     locked, Dsp, Fixture, Init, Late, Lifecycle, Module, ParkedKnobs, Rows,
 };
@@ -348,7 +347,7 @@ fn image(core: &mut FakeCore) {
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.
 fn state(core: &FakeCore) -> Vec<u32> {
     subject::<Fx, _>(|fx| {
-        let (reserved, used) = unsafe { knobs::counts(core, fx.effects()) };
+        let (reserved, used) = unsafe { dkrt_svc_fx::pages::counts(core, fx.effects()) };
         let mut v = vec![reserved, used, fx.sends().used()];
         for k in 0..4 {
             let (page, held) = match fx.effects().row(k) {
@@ -619,11 +618,12 @@ fn a_signed_knob_lowers_to_the_range_0_to_7f00_with_its_default_in_the_middle() 
             "BIAS mirror, raw range, default"
         );
         assert_eq!(record(first + 7), [7, 0, 0x7f00, 0x7f00], "MIX starts wet");
-        // SAFETY: the owner's state is a static of this binary; the guard above serialises the tests
-        let st = unsafe { &*addr_of!(image::DKRT_FXP) };
-        assert_eq!(st.min[0][0], (-64.0f32).to_bits(), "float minimum of BIAS");
-        assert_eq!(st.span[0][0], 127.0f32.to_bits(), "float span of BIAS");
-        assert_eq!(st.def[0][0], def_raw as i32);
+        let (range, def) = l
+            .driver
+            .with_instance(|fx| (fx.knobs().range(0, 0), fx.knobs().default_raw(0, 0)));
+        assert_eq!(range.0, (-64.0f32).to_bits(), "float minimum of BIAS");
+        assert_eq!(range.1, 127.0f32.to_bits(), "float span of BIAS");
+        assert_eq!(def, def_raw as i32);
         l.unload(0);
     }
 }

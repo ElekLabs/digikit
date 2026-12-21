@@ -198,6 +198,16 @@ pub struct RowTables {
     pub sends: dkrt_svc_rows::RowTable,
 }
 
+impl RowTables {
+    /// Both tables closed: every verb refuses (a host test that opens none).
+    pub const fn closed() -> RowTables {
+        RowTables {
+            knobs: dkrt_svc_rows::RowTable::CLOSED,
+            sends: dkrt_svc_rows::RowTable::CLOSED,
+        }
+    }
+}
+
 /// The platform tables of the effects' knob rows and of the send rows, opened for the service that is starting (`CoreApi::table` answers only inside `start_in`; the handles are issued
 /// to each start). The core's refusal (`E_MISSING`: the image has no such table) when it has no such table.
 pub unsafe fn open_rows<C: CoreApi>(core: &C) -> Result<RowTables, i32> {

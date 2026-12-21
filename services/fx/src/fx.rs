@@ -6,17 +6,20 @@ use crate::declared::Builder;
 use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
+use crate::image::RowTables;
+use crate::knobs::Knobs;
 use crate::route_menu::Routing;
 use crate::sends::Sends;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use dkrt_svc_rows::RowTable;
+use dkrt_abi::core_api::CoreApi;
 
 /// The fx service: no row held, nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
     effects: Effects,
     dsp: DspRows,
     sends: Sends,
+    knobs: Knobs,
     builder: Builder,
     guard: FxGuard,
     routing: Routing,
@@ -27,14 +30,15 @@ pub struct Fx {
 impl Fx {
     /// Make the owner in `slot`, in place: all-zero bytes are the state of `effects`, `dsp` and `guard` (no row held, no word published, nothing logged), and the fields that start
     /// otherwise are written after them. Nothing of the state goes over the stack.
-    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize, send_rows: RowTable) {
+    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize, tables: RowTables) {
         let at = slot.as_mut_ptr();
         // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
         unsafe {
             at.write_bytes(0, 1);
             Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).routing).write(Routing::new());
-            (*at).sends.bind(send_rows);
+            (*at).sends.bind(tables.sends);
+            (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
         }
     }
@@ -43,7 +47,7 @@ impl Fx {
     /// it in its cell.
     pub fn new() -> Fx {
         let mut slot = MaybeUninit::<Fx>::uninit();
-        Fx::make_in(&mut slot, 0, RowTable::CLOSED);
+        Fx::make_in(&mut slot, 0, RowTables::closed());
         // SAFETY: `make_in` wrote every field
         unsafe { slot.assume_init() }
     }
@@ -61,6 +65,21 @@ impl Fx {
     /// The owner of the effect rows.
     pub fn effects(&self) -> &Effects {
         &self.effects
+    }
+
+    /// The UI-loop pass over the values of the knobs and the send amounts: the DSP rows that are free to take a value are asked once, and both owners work from that set.
+    ///
+    /// # Safety
+    /// The UI task runs it.
+    pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
+        let live = self.dsp.live_rows(core);
+        self.knobs.tick(core, &self.effects, live);
+        self.sends.tick(core, &self.effects, live);
+    }
+
+    /// The knobs.
+    pub fn knobs(&self) -> &Knobs {
+        &self.knobs
     }
 
     /// The send cells.
