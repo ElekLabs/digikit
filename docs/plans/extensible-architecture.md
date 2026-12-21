@@ -274,6 +274,9 @@ struct Source { kind: SourceKind, code: [u8; 4] }       // the input service rea
 struct Binding { source: Source, target: Target }
 ```
 
+- **How a service gets its bindings.** It asks the core, through `CoreApi`, for the bindings of its kind and a count that changes with the list. It reads them when it starts and again when the count has moved, and may keep a derived table for fast matching, as `shortcuts` needs in its key hook. The core pushes nothing and does not know who listens.
+- **Without the system package** there is no loader, so no module and no service runs either. The list needs no fallback in a service.
+- **A page scope** belongs to the action (`scope` in `dk_action_def`), not to the binding. Capturing a chord stays in `shortcuts`.
 - **A new input** adds a kind and a small service. A binding whose service is not loaded waits. A kind nobody knows is kept and skipped.
 - **A key on a parameter** (step, toggle or set) fits the table and is not planned yet.
 - **Which one applies:** the project's choice, then the choice for all projects, then the module's default.
@@ -805,7 +808,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
 2. Add `midi`, a small service that reads the bindings of its own kinds (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.
-3. The directory and the binding list are there already: they come with the shortcuts manager ([shortcuts](shortcuts.md) section 9), their first user.
+3. The directory and the binding list are there already, and `dk_module_key_bindings` was replaced then, after the page scopes merged: they come with the shortcuts manager ([shortcuts](shortcuts.md) section 9), their first user.
 4. Save a mapping in the project, with the option to use it for all projects.
 5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
 
