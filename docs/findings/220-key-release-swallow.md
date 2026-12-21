@@ -70,8 +70,22 @@ Why these keys: on DT2 and DN2 FUNC + a page key (here FLTR and SRC) is consumed
 - `core/input`'s capture entry of such a key stays `FIRMWARE` after the release until the next new down (counted `KC_STALE`); a subscriber's `held` state stays set (a chord whose hold key or trigger is that key never gets its `off`).
 - Nothing in the walker's path can recover it; the only place with the release is the decoder, in the interrupt.
 
+## The UI event queue and its dispatch
+
+Verified against the image bytes by a second agent on 2026-12-21 **[V]** unless marked.
+
+- **Push.** DT2/DN2 0x40001896, ST 0x40001c0e, `f(Queue*, u32 item)`; the item is a pointer to a record. It raises SR to 0x2700, stores the item at buf (+0x14)[wr], sets wr = (wr+1) & mask (mask at +0x10, wr at +0x18), increments count (+4), posts the waiter through &q+8 and restores SR. There is no full check. The queue holds 0x400 items (init `pea 0x400` at DT2 0x4003324e, DN2 0x4002e8d0, ST 0x4000a658).
+- **Queue objects:** DT2 0x40966f3c, DN2 0x4059e214, ST 0x405d4a7c. The decoder's RAM pointer to the queue (DT2 0x402b45a0, DN2 0x4029f0d0, ST 0x402d5318) is set by DT2 0x4011e108 (called from the main task at 0x40033996), DN2 0x4011fa7c (0x4002ee9c), ST 0x40102ef8 (0x4000ad36), with the same queue the loop pops. Every reader of that pointer pushes through it (DT2 0x4011df48, 0x4011e318; DN2 0x4011f8bc, 0x4011fc8c; ST 0x40102d38, 0x40103094).
+- **Type-0 key record, 16 bytes:** +0 type, cleared to 0; +4 key code (translated: the tables DT2 0x4020b150 and DN2 0x401f3dec give scan index + 1, ST 0x401d7a48 is a real permutation); +8 flags (8 or the modifier word, plus 0x40/0x20 on the first/second hold); +0xc timer from 0xfc07000c.
+- **Record storage.** Key records come from a static ring of 128 slots: DT2 index 0x44dc760c, slots 0x44dc7610 (the index advances by 0x10 and resets past 0x7f0); DN2 index 0x445a1df8, slots 0x445a1dfc; ST index 0x44463fbc, slots 0x44463fc0. A second ring of 64 slots holds type-1 encoder records (DT2 index 0x44dc759c, base 0x44dc719c, cap 0x3f0). More than 128 unpopped key records would overwrite slots that are still queued.
+- **Pop and dispatch.** Only the main OS task pops this queue: loop head and pop at DT2 0x40033d00/0x40033d06, DN2 0x4002f178/0x4002f17e, ST 0x4000b2d2/0x4000b2d8; the pop blocks while count is 0. Dispatch is a jump table on the byte at record+0, bounded by `moveq #0x29` (ST `#0x24`) and `cmp.l D0,D1; bcs` to the loop head: types above the bound are skipped with no assert and no log. Type 0x80 is skipped on all three devices. What each table entry does was not decoded **[O]**; the first agent's list of handled types is **[D]**.
+- **Other pops.** The other uses of the pop routine take other queues (DT2 9 sites, DN2 10, ST by literal references); register-held pops (for example DT2 0x4011f08e on 0x44e15c14) use other static queues.
+- **Anchors.** `cf.view.site.ui_loop` and `cf.view.hook.ui_loop` cover the pop `jsr`: the cf_words pattern `4eb9 40001928 588f 7229 2440 7192 b280 65e8` matches once on DT2 (0x40033d06) and DN2 (0x4002f17e); ST resolves by the cf_func hash 79e8b624e678 (one function, 0x4000abd6) at +0x702 = 0x4000b2d8, with the queue literal at +0x6fe.
+- **No code in the repo peeks queue records.** `safe_key` uses `key_down` (the bitmap) and `queue_room` (runtime/platform/input/src/cf/input.c) reads only count and mask.
+
 ## 5. Open
 
 - **[O]** The runner's listeners at Brain+0x94 are not known (finding 155), so whether any of them also depends on the missing release is open.
 - **[O]** The full list of swallowing views and keys on each device: the 28 and 14 wrapper sites were counted, not classified.
 - **[O]** Whether any firmware code reads the map bit between the press and the release (only the decoder was found).
+- **[O]** What each entry of the main task's dispatch table does (section "The UI event queue and its dispatch"); only that types above the bound and type 0x80 are skipped is [V].

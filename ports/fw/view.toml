@@ -121,7 +121,7 @@ rule.dn2 = { kind = "cf_words", as = "code", words = ["*", "*", 0x40001928, 0x58
 rule.st = { kind = "cf_func", hash = "79e8b624e678d28f4d2a312510ee44f1", offset = 0x6fe, len = 4, mark = "D" }
 mark = "D"
 users = ["core/runtime"]
-doc = "The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key)."
+doc = "The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220)."
 
 [[struct]]
 name = "cf.view.struct.View"
