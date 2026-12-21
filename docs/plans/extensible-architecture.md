@@ -388,6 +388,12 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 
 The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
 
+**Size on the device** (Em, 2026-12-21: do not bloat memory or the card). On 2026-12-21 the seven services of a Digitakt II hold about 323 KB of code and data and 149 KB of other memory. The restructured `fx`, `lfo` and `project` add 8 KB of code and data (2.5%), most of it in `fx`, and use slightly less other memory. From here on:
+
+- every PR reports code, data and memory of each service it changes, against main;
+- memory does not grow without Em's OK, and a service that grows by more than 1 KB of code says why;
+- the steps that delete a second way of doing something (3b to 3e) are expected to give back what `fx` took. Their total is reported at the end of the phase.
+
 **Code size.** `sequencer` builds one file per device. `fx` and `machines` build one for both DT2 and DN2 and choose at run time from generated tables, and `machines` builds a second one for the Syntakt [scouted]. That stays until a facet in one of them needs otherwise. Every PR reports its size.
 
 ### 4.8 Devices built differently
@@ -599,7 +605,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 3d removes what is left of the repeats in steps 3 and 5. Design, for review: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
 
 ### 6.2 Locality targets
 

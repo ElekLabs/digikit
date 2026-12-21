@@ -1,6 +1,6 @@
 # How a service is wired to the firmware
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
+Status: **agreed with Em, 2026-12-21. Not built yet.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
 
 **Goal.** Each hook is written once. A firmware function, hook site or behaviour that a device lacks stops the build, unless the service says that it is meant to be missing.
 
@@ -91,14 +91,32 @@ No default methods. `machines` builds one file for the Digitakt II and Digitone 
 
 **A device for a service:** add it to `[targets]`. The build then lists what is missing: hook sites, firmware functions, facets. Nothing is packed until each is there or declared as missing.
 
-## 6. Tests
+## 6. Structure and size
+
+**Structure.** Each fact and each job has one place:
+
+- where a spot is: `ports/fw`; what a service puts there: its `module.toml`; what the code does: `hooks.rs`, which reads the arguments and asks the owner;
+- the generator turns the list into Rust and decides nothing; the packer checks it against the ports and generates nothing;
+- a facet answers one question about a device and holds no state. What is the same on all devices stays outside of it.
+
+A facet is made when two devices really differ, and never ahead of need. A difference that is only a number stays data.
+
+**Size.** This step may not make a service larger, on the card or in memory:
+
+- the generated list holds the same entries as the list it replaces, and nothing is added to the packed file or the loader;
+- the 13 guards go, and with them their code;
+- the choice of a facet is made at build time, so there is no table of functions and no branch for other devices. The file of `machines` for one device holds only the code of that device, and a card holds only the file of its device.
+
+If a step grows a service all the same, it stops and the reason is shown first.
+
+## 7. Tests
 
 - Generator: from a small `module.toml` with a hook, a fill, a patch, a device filter and two files. Checks the list each file gets.
 - Packer: a function that one target lacks is refused by name; with `[[firmware]]` it is packed; a stale `[[firmware]]` entry is refused.
 - The host suite of a service sees the hooks through the same generated list.
 - **Device tests:** the generated list should compile to the same code. If `patchkit objdiff --strict` shows that, no device test runs. If a file differs, its own tests run.
 
-## 7. Order
+## 8. Order
 
 1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
 2. The packer rule, with the four names of `machines` declared.
@@ -106,12 +124,12 @@ No default methods. `machines` builds one file for the Digitakt II and Digitone 
 
 It starts after the canonical objects and the three restructured services are merged.
 
-## 8. Not in this step
+## 9. Not in this step
 
 - `users = [...]` in `ports/fw` is a third, hand-kept list of who uses a spot. It could be worked out from the manifests. It changes nothing in what is built, so it is left for later.
 - The names of return addresses for the assembler (`[object.externs]`).
 
-## 9. For Em
+## 10. Agreed (Em, 2026-12-21)
 
 1. One list in `module.toml`, with the Rust list generated.
 2. A missing firmware function stops the build, unless it is declared.
