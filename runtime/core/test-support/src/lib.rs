@@ -33,10 +33,10 @@ pub use driver::{Driver, Subject};
 pub use load_scratch::load_scratch;
 pub use mem_rows::MemRows;
 pub use provider_driver::{
-    provider_contract, start_boxed, start_in_as_service, Provided, ProviderDriver, Recipe,
-    RowBuilder, Started,
+    provider_contract, start_boxed, start_in_as_service, state_round_trip, Provided,
+    ProviderDriver, Recipe, RowBuilder, Started,
 };
-pub use service_tables::{starting, SERVICE_PACKAGE};
+pub use service_tables::{rows_after_stop, starting, SERVICE_PACKAGE};
 pub use settle_backing::SettleBacking;
 use std::boxed::Box;
 use std::string::String;

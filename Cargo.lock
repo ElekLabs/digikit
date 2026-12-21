@@ -1343,6 +1343,8 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
+ "dkrt-svc-rt",
  "dkrt-test-support",
 ]
 
@@ -1386,6 +1388,21 @@ name = "dkrt-sdk"
 version = "0.1.0"
 dependencies = [
  "dkheader",
+]
+
+[[package]]
+name = "dkrt-service-suite"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-fit",
+ "dkrt-sdk",
+ "dkrt-tables",
+ "dkrt-test-support",
+ "patchkit-contract",
+ "patchkit-firmware",
+ "patchkit-module",
 ]
 
 [[package]]

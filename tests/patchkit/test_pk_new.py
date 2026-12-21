@@ -79,8 +79,10 @@ def test_a_service_template_is_the_crate_layout_with_every_token_replaced(tmp_pa
         "dks/src/lib.rs",
         "src/lib.rs",
         "src/records.rs",
-        "src/slots.rs",
-        "tests/records.rs",
+        "src/records/tests.rs",
+        "src/sweep_gen.rs",
+        "tests/contract.rs",
+        "tests/fixture.rs",
     ]
     for f in files:
         assert not pk_new.TOKEN_RE.search((base / f).read_text()), f
@@ -88,7 +90,7 @@ def test_a_service_template_is_the_crate_layout_with_every_token_replaced(tmp_pa
         tomllib.loads((base / "Cargo.toml").read_text())["package"]["name"]
         == "dkrt-svc-sweep-gen"
     )
-    assert "pub struct SweepGen;" in (base / "src/records.rs").read_text()
+    assert "pub struct SweepGen {" in (base / "src/sweep_gen.rs").read_text()
 
 
 @pytest.mark.parametrize("name", ["alice/sweep", "Sweep", "1sweep", "sweep-gen"])

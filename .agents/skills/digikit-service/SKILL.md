@@ -43,10 +43,14 @@ Policy (who wins, ordering, conflicts) lives in the service. The platform only g
 
 ## The provider contract
 
-Copy `services/shortcuts` (its README says it is the template) or, for a service that reaches device-only calls through a `Host` trait, `services/project`. The layout:
+Start with `mise run module:new -- service NAME`: it writes the standard service of `docs/design/service-standard.md` (a service that passes `patchkit service-check` and the shared suite as it is, after one `patchkit gen`). The layout, the same for every service:
 
-- `services/NAME/src/` is a host-testable crate. One owner object holds private state. Its parts sit beside it, one file per concept.
+- `README.md`: five answers under the headings Owns, Offers, Limits, Firmware, Needs.
+- `src/lib.rs` holds docs, `mod` and `pub use` only. `src/NAME.rs` is the owner (private state, verb methods); its parts sit beside it, one file per concept (`src/<noun>.rs`, tests in `src/<noun>/tests.rs`). A service with record kinds exports the free `validate` at the crate root.
+- `tests/contract.rs` is the shared suite and nothing else; `tests/fixture.rs` gives four example modules and what the service holds; what only this service does goes in `tests/<behaviour>.rs`; device tests in `tests/device/`.
 - `services/NAME/dks/` is the service file: `lib.rs` (the `service!` call), hooks, builder exports, generated `gen_exports.rs` (never edit), and `module.toml`.
+
+A service that does not follow yet is listed in `tools/lint/service-layout-baseline.json`; the list only shrinks. For a service that reaches device-only calls through a `Host` trait, read `services/project`.
 
 **The `service!` macro** (`runtime/core/svc-rt/src/service.rs`, doc comment on top) emits the module record, the ABI word, the owner cell `DK_SVC_OWNER`, the part tables and `dk_svc_declare`. Its form:
 
@@ -94,7 +98,7 @@ A service that stores a module's callback (a key handler, a step, a completion) 
 
 Design bar: most proof is unit tests over fakes, some assembly tests, few device tests. When a test is hard to write low, change the code's shape (inject a fake, split the pure part).
 
-1. **Unit:** a trait seam with a fake, tests beside the code (`services/NAME/tests/`: `state.rs`, `records.rs`, `contract.rs` for the shared provider suite, `file.rs` for the file's own code). `pnpm nx:pilot run dkrt-svc-NAME:rust-tests`.
+1. **Unit:** a trait seam with a fake, tests beside the code. The shared suite is `tests/contract.rs`: `dkrt_service_suite::service_contract!(fixture::NameFixture)` makes one test for each case (load, unload and reload leave nothing, loading what is loaded and removing or stopping twice change nothing, a full pool is refused by name, every pool is empty after its modules leave, a hook never enters the owner, the kinds match the manifest) and runs it on every device of `[targets]`. It reads the parts from the row of the `service!` call and the kinds, pools, hooks and devices from `dks/module.toml`; the fixture (`tests/fixture.rs`, a `ServiceFixture`) gives the four modules and `state`. An exception (data that outlives a module, a word a release may leave) is a method of the fixture with a reason. Example: `tests/fixtures/services/local-count/tests/fixture.rs`. The old entry `dkrt_test_support::provider_contract` stays for the services that have not moved. `pnpm nx:pilot run dkrt-svc-NAME:rust-tests`.
 2. **Assembly:** one case that fits and one typical refusal on the canonical fixtures: `pnpm nx:pilot run core/runtime:test-assembly`. Fixtures in `tests/fixtures/modules` (DRY: reuse `local-ping*`, add a variant only for a distinct identity).
 3. **Device:** one firmware fact per test, waits on events or state (`rt.listen()`, `events.until`), never fixed time; the test record names the fact. On card rigs run inside `h.usb`. Example: `services/shortcuts/tests/device/shortcuts.device.test.ts`. Run `pnpm nx:pilot run PROJECT:test-device--FILE--<device>` on each device (device ids are in `devices/*.toml`). One device workload at a time.
 
