@@ -257,3 +257,34 @@ fn inside_a_kind_modules_are_in_name_order() {
         .collect();
     assert_eq!(machines, ["Beta", "Zeta"]);
 }
+
+fn bar(l: &ModuleList<'static>) -> std::string::String {
+    let mut out = [0u8; 64];
+    let n = l.filter_bar(&mut out);
+    std::string::String::from_utf8(out[..n].to_vec()).unwrap()
+}
+
+#[test]
+fn the_bar_shows_only_while_a_filter_is_on_and_counts_what_it_hides() {
+    let mut v = card();
+    v[0].pending = Pending::Load; // Zeta, machine
+    v[1].pending = Pending::Unload; // alpha, fx
+    let mut l = list(&v);
+    assert_eq!(bar(&l), "", "no filter, no bar");
+    l.set_filter(c(category::FX), 0);
+    assert_eq!(bar(&l), "FX +1 HIDDEN");
+    l.toggle_category(c(category::MACHINES), 0);
+    assert_eq!(bar(&l), "MACHINE+FX", "nothing pending is hidden: no count");
+    l.clear_filter(0);
+    assert_eq!(bar(&l), "");
+}
+
+#[test]
+fn the_bar_text_is_cut_to_its_buffer() {
+    let mut l = list(&card());
+    l.toggle_category(c(category::MACHINES), 0);
+    l.toggle_category(c(category::FX), 0);
+    let mut out = [0u8; 5];
+    assert_eq!(l.filter_bar(&mut out), 5);
+    assert_eq!(&out, b"MACHI");
+}
