@@ -28,7 +28,8 @@ import {
   type GuardPlan,
 } from './memaudit-kit.ts';
 import { needsOf } from './dkm.ts';
-import { dynType, type PanelMachine } from './project-kit.ts';
+import { dynType } from './machine-type.ts';
+import type { PanelMachine } from './panel-project.ts';
 import { dmaHoles } from './write-safety.ts';
 import { DSP_GRANULE, fullSetOnBoot, geometryOf, LOADED, usageOf, type SynthSpec, type Want } from './synth.ts';
 import { packSynth } from './packsynth.ts';
