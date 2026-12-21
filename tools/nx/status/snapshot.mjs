@@ -51,7 +51,6 @@ export const takeSnapshot = (deps) => {
       busy: deps.busy,
       emulators,
       capacity: deps.capacity,
-      reserve: deps.reserve,
     }),
     runs,
     live,

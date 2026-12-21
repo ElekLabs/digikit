@@ -2,6 +2,7 @@
 //! wave table receives the samples, and that it ignores a record of another service. The statics of the crate (the shape table, the settled keys) are shared,
 //! so each test takes `LOCK` and starts from an empty table.
 //! The runtime's own tests (`handlers/lfo_tests.rs` in the runtime crate) drive the same service through the collector, the registry walkers and the planner.
+use dkrt_abi::core_api::LOG_INFO;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
@@ -13,7 +14,7 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::records::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES, SETTING};
 use dkrt_svc_lfo::shapes::{highest, interp, name_into, name_of, shape, unipolar_of, used};
 use dkrt_svc_lfo::wave::{set_firmware, wave_max};
-use dkrt_test_support::{FakeCore, SettleBacking, Write};
+use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking, Write};
 use std::sync::{Mutex, MutexGuard};
 use std::vec::Vec;
 
@@ -183,6 +184,26 @@ fn the_numbers_are_kept_in_the_settings_key_across_boots() {
     // the next boot loads only B: it keeps number 8
     settle(&mut lfo, &core, &[&[KEY_B]]);
     assert_eq!(lfo.number_of(0, KEY_B), 8);
+}
+
+#[test]
+fn a_number_given_to_a_shape_is_logged() {
+    let (_g, core, mut lfo) = fresh();
+    settle(&mut lfo, &core, &[&[KEY_A]]);
+    let logged: Vec<_> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::Log { kind, flags, args }
+                if *kind == logk::MACHINE_TYPE_ASSIGNED && *flags == LOG_INFO =>
+            {
+                Some(*args)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(logged.len(), 1);
+    assert_eq!((logged[0][0], logged[0][1]), (KEY_A >> 8, 7));
 }
 
 #[test]
