@@ -17,14 +17,19 @@ void browser_screen_draw(const dk_canvas *c, const browser_screen *s)
     dk_browser_list_advance(&list.canvas, &view, s->scroll, &style);
     dk_title_bar_draw(&part[0].canvas, "MODULES", 0);
     dk_browser_list_draw(&list.canvas, &view, &style);
+    /* an edge tab is part of the list's layer and the bar covers it at the foot, as the approved look has it; an open panel is an overlay over everything */
+    if (s->left && !s->left->open)
+        dk_side_panel_draw(c, s->left, 0);
+    if (s->right && !s->right->open)
+        dk_side_panel_draw(c, s->right, 0);
     if (s->bar) {
         dk_sub_canvas foot =
             dk_layout_place(c, (int32_t)c->width, DK_SEARCH_BAR_H, DK_ALIGN_LEFT, DK_ALIGN_BOTTOM);
         dk_search_bar_advance(&foot.canvas, s->bar, s->bar_scroll, bar_style);
         dk_search_bar_draw_scrolling(&foot.canvas, s->bar, s->bar_scroll, bar_style);
     }
-    if (s->left)
+    if (s->left && s->left->open)
         dk_side_panel_draw(c, s->left, 0);
-    if (s->right)
+    if (s->right && s->right->open)
         dk_side_panel_draw(c, s->right, 0);
 }
