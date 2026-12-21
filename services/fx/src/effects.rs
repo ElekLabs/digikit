@@ -51,13 +51,11 @@ impl ModuleId {
     /// `name` is a NUL terminated string or has 32 readable bytes.
     pub unsafe fn of_name(name: *const u8) -> ModuleId {
         let mut bytes = [0u8; 32];
-        let mut n = 0;
-        while n < 31 && *name.add(n) != 0 {
-            bytes[n] = *name.add(n);
-            n += 1;
-        }
         let mut len = 0;
         while len < 32 && *name.add(len) != 0 {
+            if len < 31 {
+                bytes[len] = *name.add(len);
+            }
             len += 1;
         }
         ModuleId {
@@ -171,12 +169,19 @@ impl Row {
 pub struct RowSet(u32);
 
 impl RowSet {
+    #[inline]
     pub fn contains(&self, row: usize) -> bool {
         row < MAX_FX && self.0 & (1 << row) != 0
     }
 
     pub fn len(&self) -> usize {
-        self.0.count_ones() as usize
+        let mut n = 0;
+        for k in 0..MAX_FX {
+            if self.contains(k) {
+                n += 1;
+            }
+        }
+        n
     }
 
     pub fn is_empty(&self) -> bool {
@@ -184,18 +189,50 @@ impl RowSet {
     }
 
     /// The rows, lowest first.
-    pub fn iter(&self) -> impl Iterator<Item = usize> {
-        let bits = self.0;
-        (0..MAX_FX).filter(move |k| bits & (1 << k) != 0)
+    pub fn iter(&self) -> RowIter {
+        RowIter {
+            bits: self.0,
+            at: 0,
+        }
     }
 
     /// The `n`-th row, lowest first.
     pub fn nth(&self, n: usize) -> Option<usize> {
-        self.iter().nth(n)
+        let mut seen = 0;
+        for k in 0..MAX_FX {
+            if self.contains(k) {
+                if seen == n {
+                    return Some(k);
+                }
+                seen += 1;
+            }
+        }
+        None
     }
 
     fn insert(&mut self, row: usize) {
         self.0 |= 1 << row;
+    }
+}
+
+/// The rows of a `RowSet`, lowest first.
+pub struct RowIter {
+    bits: u32,
+    at: usize,
+}
+
+impl Iterator for RowIter {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        while self.at < MAX_FX {
+            let k = self.at;
+            self.at += 1;
+            if self.bits & (1 << k) != 0 {
+                return Some(k);
+            }
+        }
+        None
     }
 }
 
@@ -219,8 +256,8 @@ impl Effects {
     /// The rows module `module` holds (claimed or loaded), lowest first: its effect records are the rows in record order.
     pub fn of_module(&self, module: ModuleOwner) -> RowSet {
         let mut set = RowSet::default();
-        for (k, row) in self.iter() {
-            if row.module() == Some(module) {
+        for k in 0..self.rows.len() {
+            if self.rows[k].module() == Some(module) {
                 set.insert(k);
             }
         }
@@ -235,7 +272,7 @@ impl Effects {
             if taken.len() == n {
                 break;
             }
-            if self.rows[k] == Row::Free {
+            if matches!(self.rows[k], Row::Free) {
                 self.rows[k] = Row::Claimed { module };
                 taken.insert(k);
             }
@@ -246,12 +283,7 @@ impl Effects {
     /// The effect of a claimed row is loaded. False (nothing changes) unless the row is claimed by the effect's module.
     pub fn place(&mut self, k: usize, effect: Effect) -> bool {
         match self.rows.get_mut(k) {
-            Some(row)
-                if *row
-                    == (Row::Claimed {
-                        module: effect.module,
-                    }) =>
-            {
+            Some(row) if matches!(*row, Row::Claimed { module } if module == effect.module) => {
                 *row = Row::Loaded(effect);
                 true
             }
@@ -259,19 +291,19 @@ impl Effects {
         }
     }
 
-    /// The effect of row `k` is gone: the row stays claimed by its module. The effect that left, or `None` when none was loaded (safe to repeat).
-    pub fn remove(&mut self, k: usize) -> Option<Effect> {
+    /// The effect of row `k` is gone: the row stays claimed by its module. False when no effect was loaded (safe to repeat).
+    pub fn remove(&mut self, k: usize) -> bool {
         match self.rows.get_mut(k) {
-            Some(row) => match *row {
+            Some(row) => match row {
                 Row::Loaded(effect) => {
                     *row = Row::Claimed {
                         module: effect.module,
                     };
-                    Some(effect)
+                    true
                 }
-                _ => None,
+                _ => false,
             },
-            None => None,
+            None => false,
         }
     }
 
@@ -301,15 +333,17 @@ impl Effects {
 
     /// Rows held by a module, loaded or not (CAPACITY).
     pub fn held(&self) -> usize {
-        self.iter()
-            .filter(|(_, row)| row.module().is_some())
-            .count()
+        self.rows.len() - self.free_below(MAX_FX)
     }
 
     /// Rows below `limit` that nobody holds.
     pub fn free_below(&self, limit: usize) -> usize {
-        self.iter()
-            .filter(|(k, row)| *k < limit && **row == Row::Free)
-            .count()
+        let mut n = 0;
+        for k in 0..self.rows.len().min(limit) {
+            if matches!(self.rows[k], Row::Free) {
+                n += 1;
+            }
+        }
+        n
     }
 }

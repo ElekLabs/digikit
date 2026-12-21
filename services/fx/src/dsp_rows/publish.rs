@@ -18,15 +18,20 @@ impl DspRows {
         want: &mut u32,
         write: bool,
     ) -> Option<RowWrite> {
-        let mut found = None;
-        for k in rows.iter() {
-            if *want < FX_STEPS {
-                found = Some(k);
-                break;
+        // each row of the module takes `FX_STEPS` steps; the steps of the rows passed are taken off `want` for the next service
+        let mut frow = MAX_FX;
+        for k in 0..MAX_FX {
+            if rows.contains(k) {
+                if *want < FX_STEPS {
+                    frow = k;
+                    break;
+                }
+                *want -= FX_STEPS;
             }
-            *want -= FX_STEPS;
         }
-        let frow = found?;
+        if frow == MAX_FX {
+            return None;
+        }
         if !write {
             return Some(RowWrite {
                 win: 0,

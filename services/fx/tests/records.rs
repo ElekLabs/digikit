@@ -82,7 +82,7 @@ fn a_claimed_effect_publishes_its_words_in_order() {
             flags: 2,
         },
     );
-    unsafe {
+    {
         // effect ordinal 0 of the module is the claimed row 1; ordinal 1 does not exist
         assert_eq!((fx.dsp().flags(1), fx.dsp().par(1)), (2, par));
         let at = FX_ROW_WORDS * (FIRST_ROW + 1);

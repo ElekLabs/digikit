@@ -127,8 +127,13 @@ impl DspRows {
     pub unsafe fn claim(&mut self, c: &mut Claim, rows: RowSet) {
         let (job, base) = (c.job, c.base);
         let mut state_at = c.state_at;
-        for (f, frow) in rows.iter().enumerate() {
+        let mut f = 0;
+        for frow in 0..MAX_FX {
+            if !rows.contains(frow) {
+                continue;
+            }
             let e = job.fxs.add(FX_REC as usize * f);
+            f += 1;
             self.pc[frow] =
                 L2_SW_BASE + (base + rd32(e.add(FX_PROCESS as usize)) - L2_BYTE_BASE) / 2;
             self.desc[frow] = base + rd32(e.add(FX_DESC as usize));
@@ -148,16 +153,18 @@ impl DspRows {
 
     /// Give back the words of `rows` (their module's claim ends).
     pub fn release(&mut self, rows: RowSet) {
-        for k in rows.iter() {
-            self.published[k] = 0;
-            self.pc[k] = 0;
-            self.desc[k] = 0;
-            self.state[k] = 0;
-            self.par[k] = [0; 8];
-            self.mix[k] = MIX_ONE;
-            self.route[k] = 0;
-            self.amt[k] = [0; 4];
-            self.flags[k] = 0;
+        for k in 0..MAX_FX {
+            if rows.contains(k) {
+                self.published[k] = 0;
+                self.pc[k] = 0;
+                self.desc[k] = 0;
+                self.state[k] = 0;
+                self.par[k] = [0; 8];
+                self.mix[k] = MIX_ONE;
+                self.route[k] = 0;
+                self.amt[k] = [0; 4];
+                self.flags[k] = 0;
+            }
         }
     }
 
@@ -169,11 +176,16 @@ impl DspRows {
     pub unsafe fn clear<C: CoreApi>(&mut self, core: &C, rows: RowSet) -> bool {
         if dynfx(core).is_null() {
             // Missing info is harmless only when no owned row was published.
-            return !rows.iter().any(|k| self.published[k] != 0);
+            for k in 0..MAX_FX {
+                if rows.contains(k) && self.published[k] != 0 {
+                    return false;
+                }
+            }
+            return true;
         }
         let first = fxiw(core, F_FIRST);
-        for k in rows.iter() {
-            if self.published[k] != 0 {
+        for k in 0..MAX_FX {
+            if rows.contains(k) && self.published[k] != 0 {
                 let at = FX_ROW_WORDS * (first + k as u32);
                 // one sequence per row: the pc first, so the chain skips the row at once, then the rest; the next effect on the row starts on the master route with
                 // no amounts (finding 62)

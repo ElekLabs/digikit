@@ -46,9 +46,9 @@ fn removing_an_effect_leaves_its_row_claimed_and_is_safe_to_repeat() {
     let mine = effect(1, b"m1", 1, 1, true);
     assert!(e.place(1, mine));
     assert!(e.is_send(1));
-    assert_eq!(e.remove(1), Some(mine));
-    assert_eq!(e.remove(1), None);
-    assert_eq!(e.remove(0), None, "a claimed row had no effect");
+    assert!(e.remove(1));
+    assert!(!e.remove(1));
+    assert!(!e.remove(0), "a claimed row had no effect");
     assert_eq!(*e.row(1), Row::Claimed { module: owner(1) });
     assert!(!e.is_send(1));
 }
@@ -71,5 +71,5 @@ fn a_row_past_the_table_is_free() {
     let mut e = empty();
     assert_eq!(*e.row(MAX_FX), Row::Free);
     assert!(!e.place(MAX_FX, effect(1, b"m1", 1, 1, false)));
-    assert_eq!(e.remove(MAX_FX), None);
+    assert!(!e.remove(MAX_FX));
 }

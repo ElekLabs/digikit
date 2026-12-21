@@ -67,7 +67,7 @@ pub unsafe fn choice_in<C: CoreApi>(
     })
 }
 
-/// Save `route` as the setting of effect row `k` (`fx/route/<module id>`): the status of the put. A row with no effect saves nothing (`E_NOT_FOUND`-like status 1). UI task.
+/// Save `route` as the setting of effect row `k` (`fx/route/<module id>`): the status of the put. A row with no loaded effect has no module id: nothing is saved and the status is 1. UI task.
 pub unsafe fn save_route<C: CoreApi>(core: &C, effects: &Effects, k: usize, route: Route) -> i32 {
     let Some(e) = effects.effect(k) else {
         return 1;

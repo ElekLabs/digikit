@@ -164,11 +164,12 @@ pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: Module
     let s = fs();
     let mut gone = 0u32;
     for k in effects.of_module(module).iter() {
-        if let Some(effect) = effects.remove(k) {
+        if let Some(effect) = effects.effect(k) {
             s.parked_id[k] = s.id[k];
             s.parked_mod[k] = sends::module_hash(effect.id());
             s.parked_kit[k] = kit(core, inf);
             s.parked_hooks[k] = hook_runs();
+            effects.remove(k);
             gone |= 1 << k;
         }
     }
