@@ -122,7 +122,7 @@ impl ServiceFixture for FxFixture {
     fn hooks(h: &mut Hooks) {
         h.elsewhere(
             &HOOKS,
-            "assembler on the ColdFire core (dks/src/hooks.rs); the host runs no m68k. The tables the hooks read are the host tests of tests/table.rs, kit_defaults.rs and \
+            "assembler on the ColdFire core (dks/src/hooks.rs); the host runs no m68k. The tables the hooks read are the host tests of tests/bound_table.rs, kit_defaults.rs and \
              page_rows.rs, and the hooks run in the device tests of tests/pages, tests/send and tests/routes",
         );
     }

@@ -1,6 +1,12 @@
+//! The effect rows of the DSP loader: what the DSP is told for each row (`DspRows`), the checks. Who holds a row is `Effects`.
+//!
 //! `DspRows`: the words published to the DSP for each effect row, and the claim, the clearing and the release of a module's rows. The owner of each row is `Effects`: the methods
 //! here get the rows as arguments.
-use super::*;
+mod check;
+mod publish;
+use crate::image::{dyndsp, dynfx, fx_free_rows, fx_slot, fxiw};
+pub(crate) use check::*;
+
 use crate::effects::RowSet;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -13,15 +19,15 @@ use dkrt_abi::service::Claim;
 /// runs on the master), and the flags word of its record (`FXF_*`: the routes the effect may run on and its default route; 0 = master only). All-zero bytes are the start: nothing
 /// published, every word 0.
 pub struct DspRows {
-    pub(super) published: [u8; MAX_FX],
-    pub(super) pc: [u32; MAX_FX],
-    pub(super) desc: [u32; MAX_FX],
-    pub(super) state: [u32; MAX_FX],
-    pub(super) par: [[u32; 8]; MAX_FX],
-    pub(super) mix: [u32; MAX_FX],
-    pub(super) route: [u32; MAX_FX],
-    pub(super) amt: [[u32; 4]; MAX_FX],
-    pub(super) flags: [u32; MAX_FX],
+    published: [u8; MAX_FX],
+    pc: [u32; MAX_FX],
+    desc: [u32; MAX_FX],
+    state: [u32; MAX_FX],
+    par: [[u32; 8]; MAX_FX],
+    mix: [u32; MAX_FX],
+    route: [u32; MAX_FX],
+    amt: [[u32; 4]; MAX_FX],
+    flags: [u32; MAX_FX],
 }
 
 impl DspRows {

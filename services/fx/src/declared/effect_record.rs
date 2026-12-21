@@ -1,6 +1,6 @@
 //! The check of one EFFECT record: ranges, texts, knob positions and defaults.
 use crate::image::info;
-use crate::image::layout::*;
+use crate::image::page_sizes::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::{cstr_len, rd32};

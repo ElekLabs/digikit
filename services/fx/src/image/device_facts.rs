@@ -1,4 +1,4 @@
-//! The device facts of the effect pages: what the device files' `[fx]` say, generated into `tables.rs` (`patchkit gen`, kind `rust-fx-tables`) and picked by the device id of the core.
+//! The device facts of the effect pages: what the device files' `[fx]` say, generated into `gen_device_facts.rs` (`patchkit gen`, kind `rust-fx-tables`) and picked by the device id of the core.
 
 /// The facts of one device's effect pages (constants: the kit object's layout, the page numbers, the value indices). Every number is the device file's; the service adds its own
 /// constants (row size, list capacity, mark value) and the parameter codes of its rows (`rows_info`) when it binds the table.
@@ -48,10 +48,12 @@ pub struct DeviceFacts {
 
 /// The facts of the device with `[digikit] id` `device`, or none (a device without effect pages).
 pub fn device_facts(device: u32) -> Option<&'static DeviceFacts> {
-    super::tables::DEVICES.iter().find(|f| f.device == device)
+    super::gen_device_facts::DEVICES
+        .iter()
+        .find(|f| f.device == device)
 }
 
 /// The facts of every device that has effect pages.
 pub fn all_device_facts() -> &'static [DeviceFacts] {
-    &super::tables::DEVICES
+    &super::gen_device_facts::DEVICES
 }

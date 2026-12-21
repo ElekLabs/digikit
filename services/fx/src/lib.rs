@@ -4,8 +4,8 @@
 //! Every function that needs the core takes it by reference (`core: &C`, `C: CoreApi`): the file passes its `ImportCore` (a zero-sized type over the `dkc_*` imports) and a host test
 //! passes a `FakeCore`.
 //! Layout (README.md): `fx` (the owner `Fx` and `fx/provider.rs`, the parts of the contract), `declared/` (the builder calls' collection, its lowering and commit, the rule for the effect records),
-//! `effects` (`Effects`: who holds each effect row), `dsp_rows/` (`DspRows`: the words published to the DSP, and the loader's checks) and `dsp_guard`, `knobs/`, `pages/` and `sends/` (the knobs, the page rows and list, the send cells), `route_choice`, `route`, `route_change` (the pick, its save and the reload it waits for) and `route_view`, `route_menu/`
-//! (FX ROUTING: the popups), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`, exported here), `row_refusal` (the status of a refused parameter row), `text` (`copy_text`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
+//! `effects` (`Effects`: who holds each effect row), `dsp_rows` (`DspRows`: the words published to the DSP, and the loader's checks) and `dsp_guard`, `knobs`, `pages` and `sends` (the knobs, the page rows and list, the send cells), `route_choice`, `route`, `route_change` (the pick, its save and the reload it waits for) and `route_view`, `route_menu`
+//! (FX ROUTING: the popups), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`, exported here), `refused_row_status` (the status of a refused parameter row), `text_copy` (`copy_text`, `copy_cstr`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
 //! `tests/` (host tests over `FakeCore`).
 #![no_std]
 #[cfg(test)]
@@ -20,15 +20,15 @@ pub mod knobs;
 pub mod pages;
 pub(crate) mod placement;
 pub mod records;
+pub(crate) mod refused_row_status;
 pub mod route;
 pub mod route_change;
 pub mod route_choice;
 pub mod route_menu;
 pub mod route_view;
-pub(crate) mod row_refusal;
 pub mod sends;
 pub mod slots;
-pub(crate) mod text;
+pub(crate) mod text_copy;
 pub use records::validate;
 #[cfg(test)]
 pub(crate) mod test_lock;

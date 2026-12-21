@@ -11,7 +11,7 @@ use dkrt_test_support::{FakeCore, Provided};
 pub use fixture::file::{builder, DK_SVC_OWNER};
 use fixture::*;
 
-/// The words of the table of the effect pages that name where a write lands (the word map of `image/words.rs`: they are what the hooks read).
+/// The words of the table of the effect pages that name where a write lands (the word map of `image/bound_table_words.rs`: they are what the hooks read).
 const T_ROWS: usize = 3;
 const T_ROW_SIZE: usize = 4;
 const T_PAGES: usize = 6;

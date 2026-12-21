@@ -1,5 +1,5 @@
 //! The send cells of the bound table: how many this image has. Nothing here keeps state; the send owner and the route list read it.
-use super::facts::device_facts;
+use super::device_facts::device_facts;
 use super::info;
 use super::send_layout::{w, AMOUNTS, SEND_MAX};
 use dkrt_abi::core_api::CoreApi;
@@ -21,7 +21,7 @@ pub(crate) unsafe fn send_info<C: CoreApi>(core: &C) -> *const u32 {
 /// The cells of the send page of this image (a page with no cell is `Some(0)`), or none when the image has no send page: no bound table, or a device whose facts name no track FX page.
 pub(crate) unsafe fn page_cells<C: CoreApi>(core: &C) -> Option<u32> {
     let inf = info(core);
-    if inf.is_null() || iw(inf, super::words::w::TRACK_PAGE) == 0 {
+    if inf.is_null() || iw(inf, super::bound_table_words::w::TRACK_PAGE) == 0 {
         return None;
     }
     Some(iw(inf, w::CELLS).min(SEND_MAX as u32))

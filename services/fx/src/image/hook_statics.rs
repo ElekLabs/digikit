@@ -46,3 +46,7 @@ pub static mut DKRT_FXP_LOAD_SRC: u32 = 0;
 pub static mut DKRT_FXP_SAVE_DST: u32 = 0;
 #[no_mangle]
 pub static mut DKRT_FXP_NINIT: u32 = 0;
+
+/// Four-byte alignment for a buffer that `make_rep` writes in words.
+#[repr(C, align(4))]
+pub struct Aligned16(pub [u8; 16]);

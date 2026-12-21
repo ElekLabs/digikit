@@ -6,7 +6,7 @@ use crate::image::send_layout::*;
 use crate::image::{page_cells, send_info};
 use crate::placement;
 use crate::route::Route;
-use crate::text::copy_cstr;
+use crate::text_copy::copy_cstr;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -151,7 +151,7 @@ impl Sends {
                     self.row[c] = 0;
                     self.cell[k] = 0;
                     core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
-                    return crate::row_refusal::of(core, &self.rows, refused);
+                    return crate::refused_row_status::of(core, &self.rows, refused);
                 }
             }
             effect.on_send();

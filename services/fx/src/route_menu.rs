@@ -9,7 +9,13 @@
 //! A callback of the UI reaches the steps as an `Event` through the owner's `Reentry` queue (`RouteMenu::run`), so a pick that arrives while a call of the service runs is queued, never lost.
 //!
 //! `RouteMenu` keeps no state of its own: what the next step needs (the rows listed, the effect chosen) and the route change itself are in `RouteChange`, a field of the owner.
-use super::*;
+mod menu_text;
+#[cfg(test)]
+mod tests;
+mod ui_bridge;
+pub use menu_text::*;
+pub(crate) use ui_bridge::{apply, attach, poll};
+
 use crate::effects::Effects;
 use crate::route::Route;
 use crate::route_change::{Done, Request, RouteChange, Tail};

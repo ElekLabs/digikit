@@ -122,7 +122,7 @@ space = "dsp"
 # The device facts of the effect pages (`[fx]` of the device files) as statics of the service: the table the hooks read is made from them and from `rows_info` when the file starts.
 [[gen]]
 kind = "rust-fx-tables"
-path = "../src/image/tables.rs"
+path = "../src/image/gen_device_facts.rs"
 
 [[object]]
 path = "build/fx-dsp-dt2.dko.json"

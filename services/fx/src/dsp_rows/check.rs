@@ -131,3 +131,6 @@ pub(crate) fn table_check(effects: &Effects, used: &RecordMask, out: &mut TableF
     }
     0
 }
+
+#[cfg(test)]
+mod tests;
