@@ -28,16 +28,6 @@ pub struct Entry {
     pub object_blob: String,
 }
 
-impl Entry {
-    /// The sidecar this entry stands for.
-    pub fn provenance(&self) -> Provenance {
-        Provenance {
-            source_sha256: self.source_sha256.clone(),
-            cflags: self.cflags.clone(),
-        }
-    }
-}
-
 /// The index of one commit: repository-relative object path (`runtime/core/build/x.dko.json`) to its entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Index {
@@ -264,9 +254,22 @@ impl Store {
                 hot.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
             ));
         }
-        let text = serde_json::to_string_pretty(&entry.provenance())
-            .map(|t| t + "\n")
-            .map_err(|e| err!("{e}"))?;
+        // the store's own sidecar text of that build: the bytes a local build wrote
+        let side_name = side
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let text = self.show(&entry.source_sha256, side_name)?;
+        match serde_json::from_str::<Provenance>(&text) {
+            Ok(p) if p.source_sha256 == entry.source_sha256 => {}
+            _ => {
+                return Err(err!(
+                    "{}: the store's sidecar for source {} does not name that source",
+                    object.display(),
+                    entry.source_sha256
+                ));
+            }
+        }
         if have.as_deref() != Some(text.as_str()) {
             super::write_atomic(&side, &text)?;
         }

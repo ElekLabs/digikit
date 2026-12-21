@@ -104,24 +104,43 @@ Use the owner table to find code.
 ## The objects store
 
 The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
-them. The small sidecar `<name>.dko.prov.json` stays committed and holds `source_sha256`, the key: it names the build of its object. CI and
-Pages cannot compute that hash (it needs the m68k preprocessor), which is why the sidecar stays. The object files in the tree are ignored build
-output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) is a plain committed file.
+them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`source_sha256`, the key that names the build of an object; flags).
+The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
+it is build output like the object, ignored by git (`.gitignore`). The key comes from two places, in this order: a local build computes it from
+the sources (and writes the sidecar), or the **objects index** of the merge base with `origin/main` names it (below). Nothing guesses a key. The
+sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
+(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files.
+
+- Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
+  path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout
+  and auth. A commit that changed no file that can change an object gets the index of the nearest older one, copied (`patchkit objects
+  plan`, `index-copy`), so every commit of main has one.
+- Reader (`packages/patchkit-object/src/objstore/index.rs`, the one owner of module to key): `patchkit objects fetch`, the module library and
+  every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base. A missing
+  index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
+  object differs since (`affects_objects`: everything but documents, apps, tests, CI files, content modules and the Nx and developer tools);
+  otherwise it fails and says what to do (wait for `objects-publish`, or build). A tree whose sources changed since the merge base cannot be
+  named by the index and fails the same way: build it (`patchkit build`, m68k toolchain) or take the CI artifact of the pull request.
+  `patchkit objects index [REV]` prints the index that stands for REV.
+- A builder that computed the key from the sources asks the store for that exact build and writes the store's object and sidecar when it holds
+  them (`Store::adopt_computed`), so a checkout with toolchains and no sidecar costs nothing but the fetch.
 
 - Layout: an append-only branch `objects` in this repository, `objects/<source_sha256>/<name>.dko.json` and its sidecar beside it.
   A Rust object has a second sidecar, `<name>.dko.names.json` (the compiler's names of its sections, see
   [patching](PATCHING.md#the-canonical-form-of-a-rust-object)); the store keeps and publishes it with the object, and it is no input of any key.
-- Read (`packages/patchkit/src/objstore.rs`, the one owner of where an object comes from): the module library (`module.rs`, the one seam)
-  and `patchkit build` ask the store for the object a committed sidecar names. The store looks in `out/cache/objects/<hash>/`, else in
+- Read (`packages/patchkit-object/src/objstore.rs`, the one owner of where an object comes from): the module library (`module.rs`, the one seam)
+  and `patchkit build` ask the store for the object a sidecar (or the index) names. The store looks in `out/cache/objects/<hash>/`, else in
   `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`, and checks the sidecar on the
   branch names the same hash and the object parses. The object file in the tree is then made equal to the stored one (written when missing or
-  different), so a pull that changes a sidecar never leaves the old object in place. An object the store does not hold is a local build not yet
+  different), so a checkout that moves to other sources never leaves the old object in place. An object the store does not hold is a local build not yet
   published: the file in the tree is used as it is, and a missing one fails naming the object and the hash.
 - Build: `patchkit build` writes new or changed objects on a developer's machine (m68k toolchain) for iteration and device tests. Rust objects are
   byte-identical on every host: `rustc_wrapper.rs` replaces cargo's `-C metadata` (which folds in the host triple), and the source hash of a
-  Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish.
-- Publish: CI is the only publisher (`ci.yml`, `tools/ci/`). The one command is `patchkit objects publish [--push] [--remote NAME] [OBJECT.dko.json...]`:
-  a dry run by default; with `--push` it adds one commit holding only new files on top of the branch and pushes without force. A file already
+  Rust object includes `rustc_wrapper::GENERATION`, so a change of the wrapper re-keys every Rust object. Developers never publish, and
+  have nothing to commit: the objects and sidecars stay ignored in the tree.
+- Publish: CI is the only publisher (`ci.yml`, `tools/ci/`). The one command is `patchkit objects publish [--push] [--remote NAME] [--index COMMIT] [OBJECT.dko.json...]`:
+  a dry run by default, over every built object of the tree; with `--index` it adds the index of COMMIT; with `--push` it adds one commit holding
+  only new files on top of the branch and pushes without force (a lost race is repeated whole). A file already
   there with other bytes is an error, so publishing never conflicts and never rewrites history. No hook or task runs it on a developer's machine.
 - The toolchain image: `ghcr.io/eleklabs/digikit-toolchain:<hash>` (`tools/ci/toolchain.Dockerfile`; sources and licences in
   `tools/ci/TOOLCHAIN-SOURCES.md`) holds the m68k GCC, the pinned nightly and codegen-gcc, installed artifacts only. The tag is
@@ -132,29 +151,35 @@ output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tes
   uv are fixed releases checked against their sha256; the Dockerfile holds the pins, so the tag hashes them. The libgcc of the image gets the
   ColdFire V4e ISA check (`patchkit dko isa-check`) at the start of every object build (`ci-objects.mjs`), because the image build has no
   patchkit binary (`PK_NO_ISACHECK`).
-- CI (`ci.yml`): job `objects` checks every sidecar against its sources (`patchkit build --check-hash`) and lists the sidecars whose object the
-  store lacks. On a pull request that lists some, job `objects-build` builds every core object in the image (`tools/nx/ci-objects.mjs`,
-  `DIGI_OBJECT_STORE=off`, so the build reads nothing from the store), fails when the sources give a sidecar other than the committed
-  one, and uploads the objects as artifact `ci-objects`; nothing is published. The image is pulled; when it is not in the registry and the
+- CI (`ci.yml`): job `objects` computes the plan (`patchkit objects plan`): `build` when a file that can change an object differs since the
+  nearest published index, else `copy`; it lists the modules whose source hash differs from the base index (`patchkit build --check-hash`,
+  Rust and DSP objects, no toolchain). On `build` for a pull request or merge group, job `objects-build` builds every core object in the image
+  (`tools/nx/ci-objects.mjs`, `DIGI_OBJECT_STORE=off`, so the build reads nothing from the store) and uploads the objects and their sidecars as
+  artifact `ci-objects`; nothing is published, and the merge group does not publish. The image is pulled; when it is not in the registry and the
   pull request changes the pins or the recipe, the job builds it from the Dockerfile (2 to 3 hours, not pushed); otherwise it fails. The
-  `test` job unpacks the artifact over its checkout, next to the sidecars, where every reader takes it as a local build not yet published
-  (patchkit's store, the port-user scan, the layer check), so the readers see the real objects and no check is weakened. `test` runs after
-  `objects-build` and `objects-publish` and fails when objects are missing and the job that produces them did not succeed. On a push to
-  `main`, job `objects-publish` does the same build, publishes the objects (`patchkit objects publish --push`, `contents: write`, one
-  publisher at a time, only adding) and then checks that every committed sidecar's object is on the branch.
-- Sequence of a merge: the PR merges with its sidecars; `main` CI builds and publishes (about 10 to 15 minutes from the image, one run at a
-  time); Pages (`pages.yml`) waits for the sidecars of its commit to be on the branch (`check-objects-published.mjs --wait`, up to 90 minutes)
-  before it builds, so the site never reads an object that is not published yet. A merge that changes the pins also starts the image build on
-  the same push (2 to 3 hours): the publish job waits for the image.
-- The race on `main` and how to recover: until the publish ends, a checkout of `main` has sidecars whose objects are not on the branch.
-  - Pages fails loudly when the objects are still missing after its wait (the publish failed, or the image build took longer): fix the
-    cause, re-run `objects-publish`, then re-run Pages.
-  - `test` on `main` fails when `objects-publish` failed or was skipped with objects missing; re-run it after the publish.
-  - A developer who pulls a merged sidecar before the publish ended gets "not in the object store ... wait for CI on main" or
-    "objects missing from the store": wait for the publish, or `patchkit build` the object locally (m68k toolchain).
-- Readers that list core objects take the committed sidecars as the inventory and read the object files `patchkit build` leaves in the tree:
-  `tools/nx/tracked-objects.mjs`, `object-state.mjs` (the sidecars must not change during a gate run), `explain.mjs` and `gate-context.mjs`
-  (a changed sidecar counts as a changed object unless the store holds the same bytes for the old and the new hash), `byte-manifest.mjs`.
+  `test` job unpacks the artifact over its checkout, where every reader takes it as a local build not yet published (patchkit's store, the
+  port-user scan, the layer check); on `copy` the readers take the keys from the index of the merge base. `test` runs after the object jobs and
+  fails when the job that produces what the plan needs did not succeed. On a push to `main`, job `objects-publish` (plan `build`) does the same
+  build, publishes the objects and the index of the commit (`patchkit objects publish --push --index HEAD`, `contents: write`, one publisher at
+  a time, only adding), and `objects-index` (plan `copy`) publishes the standing index as the commit's own; both then check that the index of
+  the commit and every object it names are on the branch (`check-objects-published.mjs`).
+- Sequence of a merge: the PR merges; `main` CI builds and publishes (about 10 to 15 minutes from the image, one run at a time; a queued run
+  that a newer push replaces is covered by the walk-back, which falls to a build when a source changed in between); Pages (`pages.yml`) waits for
+  the index of its commit and its objects (`check-objects-published.mjs --wait`, up to 90 minutes) before it builds, so the site never reads an
+  object that is not published yet. A merge that changes the pins also starts the image build on the same push (2 to 3 hours): the publish
+  job waits for the image.
+- The race on `main` and how to recover: until the publish ends, `main` has no index of its newest commit.
+  - Pages fails loudly when the index or the objects are still missing after its wait (the publish failed, or the image build took longer): fix
+    the cause, re-run `objects-publish` (or `objects-index`), then re-run Pages.
+  - `test` on `main` fails when the object job of its plan failed; re-run it after the publish.
+  - A developer without toolchains who pulls main before the publish ended gets "no objects index for ... the nearest older one is ...": wait
+    for the publish, or `patchkit build` the objects locally (m68k toolchain).
+- A branch that still tracks sidecars (created before this change): merge main, then `tools/devtools/drop-sidecars.sh` (`--dry-run` lists them);
+  it removes them from the index, resolving the modify/delete conflicts, and keeps the files as ignored build output. Repeating it does nothing.
+- Readers that list core objects take the inventory from the module manifests (`tools/nx/tracked-objects.mjs`) and read the object files
+  `patchkit build` leaves in the tree: `object-state.mjs` (a built object or sidecar must not change during a gate run), `explain.mjs` and
+  `gate-context.mjs` (an object whose bytes differ from the base index's `object_blob`, or that is not built, counts as a changed object),
+  `byte-manifest.mjs`, `port-uses-scan.mjs`. The index comes from `tools/nx/objects-index.mjs`, which only runs `patchkit objects index`.
 
 ## Generated and ignored outputs
 

@@ -63,9 +63,10 @@ pub fn check_module(
                 None
             } else {
                 let want = source_hash(&env, moddir, o, &m, header.as_ref())?;
-                let rel = moddir
+                let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+                let rel = canon(moddir)
                     .join(&o.path)
-                    .strip_prefix(root)
+                    .strip_prefix(canon(root))
                     .map(|p| p.to_string_lossy().replace('\\', "/"))
                     .unwrap_or_default();
                 Some(verdict(&want, base.get(&rel).map(String::as_str)))
