@@ -162,7 +162,7 @@ impl Role {
     /// What the role adds to the source hash: nothing for [`Role::Alone`], so the hashes of every other object stay as they were.
     fn hash_into(&self, h: &mut Sha256) {
         if let Role::PackagePart { name } = self {
-            h.update(b"\0package-part\0");
+            h.update(b"\0package-part-2\0");
             h.update(name.as_bytes());
         }
     }
