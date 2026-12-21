@@ -101,6 +101,13 @@ No default methods. `machines` builds one file for the Digitakt II and Digitone 
 
 A facet is made when two devices really differ, and never ahead of need. A difference that is only a number stays data.
 
+**Names, places and test selection.** A test is picked because a built file it loads has changed, and a built file changes only when its code does. So the layout decides how wide a selection is, and no list has to be kept by hand:
+
+- a file is named after the concept it holds, and a device only ever names an implementation: `src/shown_sound_facet/{dt2,dn2,st}.rs`. No `device_utils.rs` and no folder per device with a bit of everything in it;
+- with one file of `machines` per device, a change to the Digitone II part leaves the Digitakt II file alone, and with it all Digitakt II tests;
+- `gen_hooks.rs` lies beside `hooks.rs` in the service. The generator writes only the services whose list changed, so a new hook in one service touches no other;
+- a test lies with the feature it checks, and the devices it runs on follow from the service's `[targets]`. No list of devices, files or tags is added for this step.
+
 **Size.** This step may not make a service larger, on the card or in memory:
 
 - the generated list holds the same entries as the list it replaces, and nothing is added to the packed file or the loader;

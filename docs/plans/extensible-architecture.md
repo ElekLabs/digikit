@@ -388,6 +388,8 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 
 The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
 
+**Placement decides test selection** (Em, 2026-12-21: selection not too wide, convention over configuration). Files and folders are named after a concept or feature, and a test lies beside the feature it checks. What a test needs is worked out from where it lies and from the manifest of its service, not from a hand-kept record. Every PR lists the device tests the merge check picks; a test that loads nothing the PR changed is a fault in the inputs, and is fixed there and not skipped by hand. The selection rules themselves belong to the session that reworks the device tests ("Agent orchestration and implementation review").
+
 **Size on the device** (Em, 2026-12-21: do not bloat memory or the card). On 2026-12-21 the seven services of a Digitakt II hold about 323 KB of code and data and 149 KB of other memory. The restructured `fx`, `lfo` and `project` add 8 KB of code and data (2.5%), most of it in `fx`, and use slightly less other memory. From here on:
 
 - every PR reports code, data and memory of each service it changes, against main;
