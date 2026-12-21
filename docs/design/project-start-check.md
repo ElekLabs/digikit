@@ -1,6 +1,6 @@
 # Finish half-done project work at the start
 
-Status: **the rule of section 2 was corrected on 2026-12-21 after the emulator checks ([finding 229](../findings/229-project-slot-records.md)) and is for Em's review. Nothing is built.** PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md). The faults are in finding 228. Measured on the emulator on both devices; not on hardware.
+Status: **parked (Em, 2026-12-21) until the restructured `fx`, `lfo` and `project` are merged.** The faults are rare: they need a power cut at the wrong moment, or projects changed while digikit was not running, and none has been reported from a device. Then one of two is chosen: the rule of section 2, or an ID of ours in the bytes of a project file that Elektron does not use, which would end the guessing (being tested: finding 230). The second writes into Elektron's project file and needs Em's OK. The facts are in findings 228 and [229](../findings/229-project-slot-records.md). PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md).
 
 ## 1. What goes wrong
 

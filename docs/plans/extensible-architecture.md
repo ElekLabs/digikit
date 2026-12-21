@@ -816,7 +816,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* moved-lines check and host tests. No device run unless the second step needs one.
 
-**PR 3i, finish half-done project work at the start.** The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
+**PR 3i, finish half-done project work at the start.** *Parked by Em on 2026-12-21 until 3g is merged; see the status of the [design](../design/project-start-check.md).* The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
 
 **PR 3g, `project` by concept.** One root in place of `Project<H>` and `ProjectService`, the names "engine" and `BoundProject` go, and the list for the Project Manager is separated from saving. Each piece of work is safe to repeat.
 
