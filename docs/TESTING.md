@@ -866,12 +866,7 @@ selection replays the samples into another directory and compares with `--diff`.
 
 ### Re-proving after main moves
 
-A PR whose local device gate passed merges on that gate plus green CI, unless what landed on main since its gate overlaps its areas ([merge workflow plan](plans/merge-workflow.md), item 1). Overlap means:
-
-- the same Nx project, service or module;
-- or a shared interface: the runtime ABI and version (`runtime/core/abi*`, `runtime/core/include`, `packages/runtime-abi`), the SDK headers and `sdk/decl`, the `ports/` and `devices/` data, `packages/dk-session`, `packages/test-support`, and the emulator crates (`packages/emulator`).
-
-On overlap, re-prove only the overlapping device tasks. After any merge of main into a branch, `mise run test:integration` reruns on the merged head. Run `node tools/nx/overlap.mjs --gated <sha of the gated head>` to see it: it prints the shared-interface paths touched on main and on the branch, the projects both sides changed (a file's project is its owner in the Nx graph), a verdict, and the device targets to re-prove. Name the result (the overlap, or none) in the PR text. The shared-interface list is `SHARED_INTERFACES` in `tools/nx/overlap.mjs`.
+A PR whose local device gate passed merges on that gate plus green CI. When `main` moved since the gate, merge `origin/main` into the branch and run `node tools/nx/gate.mjs --tier merge --explain` in the gating lane ([merge queue](#merge-queue) step 4): a selected device task whose Nx key is unchanged by what main added is a `cache hit` (the same inputs passed), and only the `cache rerun` tasks are re-proved. There is no list of shared interfaces: a path matters to a device task when it is one of that task's inputs (its test files and their imports, the built images, daemons and data it depends on, the files named in `device-test-keys.mjs`), so the keys say what overlaps. A path that a device run reads but its key does not list is an input to add where the task is defined; the passive read audit names such a path. After any merge of main into a branch, `mise run test:integration` reruns on the merged head. Name the rerun lines (or "none") in the PR text.
 
 ### Merge queue
 

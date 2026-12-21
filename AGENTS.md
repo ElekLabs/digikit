@@ -95,8 +95,9 @@ Four steps, no judging which tests to run:
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
-   moved since the gate, `node tools/nx/overlap.mjs --gated <gate sha>` names what to re-prove ([testing](docs/TESTING.md) "Re-proving
-   after main moves"); after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
+   moved since the gate, merge `origin/main` into the branch and run `node tools/nx/gate.mjs --tier merge --explain`: its `cache rerun`
+   lines are the device tasks to re-prove, the `cache hit` lines need nothing ([testing](docs/TESTING.md) "Merge queue" step 4);
+   after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
    tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).
 
