@@ -1,5 +1,6 @@
 use super::*;
 use crate::bus::{Bus, Format, Layout};
+use crate::reach::Reach;
 use crate::site::{Context, Site};
 use crate::slots::Slots;
 use crate::stage::{Cpu, Stage};
@@ -156,4 +157,26 @@ fn a_site_budget_bounds_the_cost() {
     let p = Planner::place(&c, &w, &used).unwrap();
     used.add(&p);
     assert_eq!(Planner::place(&c, &w, &used), Err(Refusal::Budget));
+}
+
+#[test]
+fn the_route_is_asked_of_a_reach_and_what_is_taken() {
+    let reach = Reach::new(BOTH, Slots::new(3, 1));
+    let both = Wish::new(1, BOTH, Route::Master);
+    let none = Used::new();
+    let one_send = Used::counted(0b1, [0, 1, 0]);
+    assert_eq!(Planner::route(&reach, &both, &none), Ok(Route::Master));
+    let send = both.with_saved(Some(Route::Send));
+    assert_eq!(Planner::route(&reach, &send, &none), Ok(Route::Send));
+    assert_eq!(
+        Planner::route(&reach, &send, &one_send),
+        Err(Refusal::NoSlot),
+        "a full route is a refusal, not another route"
+    );
+    let only_send = Wish::new(1, Route::Send.bit(), Route::Send);
+    let no_send = Reach::new(Route::Master.bit(), Slots::new(3, 0));
+    assert_eq!(
+        Planner::route(&no_send, &only_send, &none),
+        Err(Refusal::NoSite)
+    );
 }

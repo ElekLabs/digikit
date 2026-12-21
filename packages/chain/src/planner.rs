@@ -2,6 +2,7 @@
 
 use crate::chain::Chain;
 use crate::placement::Placement;
+use crate::reach::Reach;
 use crate::refusal::Refusal;
 use crate::route::Route;
 use crate::used::Used;
@@ -11,27 +12,27 @@ use crate::wish::Wish;
 pub struct Planner;
 
 impl Planner {
-    /// The routes of `allowed` (a mask) that the chain can serve now: a site exists and the device offers rows on it.
-    pub fn effective_routes(chain: &Chain<'_>, allowed: u8) -> u8 {
+    /// The routes of `allowed` (a mask) that the device can serve now: a site exists and the device offers rows on it.
+    pub fn effective_routes(reach: &Reach, allowed: u8) -> u8 {
         Route::ALL
             .into_iter()
             .filter(|r| {
-                r.in_mask(allowed) && chain.site_for(*r).is_some() && chain.slots().limit(*r) > 0
+                r.in_mask(allowed) && r.in_mask(reach.routes()) && reach.slots().limit(*r) > 0
             })
             .fold(0, |m, r| m | r.bit())
     }
 
-    /// Place an effect. The route is the saved one when the chain can serve it and the module allows it, else the default, else the
-    /// lowest-numbered route that can be served. The row is the lowest free one.
-    pub fn place(chain: &Chain<'_>, wish: &Wish, used: &Used) -> Result<Placement, Refusal> {
+    /// The route of an effect. It is the saved one when the device can serve it and the module allows it, else the default, else the lowest-numbered route that can be
+    /// served; a route with no free row is a refusal, never another route.
+    pub fn route(reach: &Reach, wish: &Wish, used: &Used) -> Result<Route, Refusal> {
         let allowed = wish.allowed() & Route::ALL_BITS;
         if allowed == 0 {
             return Err(Refusal::RouteNotAllowed);
         }
-        if allowed & chain.routes() == 0 {
+        if allowed & reach.routes() == 0 {
             return Err(Refusal::NoSite);
         }
-        let effective = Self::effective_routes(chain, allowed);
+        let effective = Self::effective_routes(reach, allowed);
         if effective == 0 {
             return Err(Refusal::NoSlot);
         }
@@ -41,9 +42,15 @@ impl Planner {
             .or(Some(wish.default_route()).filter(|r| r.in_mask(effective)))
             .or_else(|| Route::ALL.into_iter().find(|r| r.in_mask(effective)))
             .ok_or(Refusal::NoSlot)?;
-        if !chain.slots().fits(route, used.count(route), used.total()) {
+        if !reach.slots().fits(route, used.count(route), used.total()) {
             return Err(Refusal::NoSlot);
         }
+        Ok(route)
+    }
+
+    /// Place an effect: its route (`route`) and the lowest free row.
+    pub fn place(chain: &Chain<'_>, wish: &Wish, used: &Used) -> Result<Placement, Refusal> {
+        let route = Self::route(&chain.reach(), wish, used)?;
         let row = (0..chain.slots().total())
             .find(|r| used.rows() & (1 << r) == 0)
             .ok_or(Refusal::NoSlot)?;
