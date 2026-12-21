@@ -8,7 +8,7 @@ use dkrt_abi::service::ApplyCtx;
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, Owner, OwnerId, PoolKey, ResourceDecl, ResourceLedger, Want,
 };
-use dkrt_fixture_local_count::LocalCount;
+use dkrt_svc_local_count::LocalCount;
 use dkrt_sdk::records::{
     KINDS_LOCAL_COUNT, KIND_GENERIC, KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM,
 };

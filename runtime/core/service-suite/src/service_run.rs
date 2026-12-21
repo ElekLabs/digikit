@@ -1,9 +1,10 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
-use crate::service_fixture::{OwnerGuard, ServiceFixture};
+use crate::service_fixture::{Changed, OwnerGuard, ServiceFixture};
 use crate::service_manifest::device_name;
 use crate::service_manifest::ServiceManifest;
-use dkrt_abi::provider::{name_hash, ProviderHandle, ProviderRow};
+use dkheader::name_hash;
+use dkrt_abi::provider::{ProviderHandle, ProviderRow};
 use dkrt_test_support::contract::Fixture;
 use dkrt_test_support::FakeCore;
 use std::cell::RefCell;
@@ -19,6 +20,10 @@ pub struct ServiceRun {
     pub owner: Option<OwnerGuard>,
     /// Fire one hook of the manifest by name.
     pub fire_hook: fn(&str) -> bool,
+    /// How often the service's entry of a hook has run (`ServiceFixture::hook_calls`).
+    pub hook_calls: fn(&str) -> u32,
+    /// The counted pools the fixture says are judged elsewhere, each with its reason (`ServiceFixture::pools_judged_elsewhere`).
+    pub judged_elsewhere: &'static [(&'static str, &'static str)],
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
     not_applicable: RefCell<Vec<String>>,
 }
@@ -36,6 +41,8 @@ impl ServiceRun {
             manifest,
             owner,
             fire_hook,
+            hook_calls: |_| 0,
+            judged_elsewhere: &[],
             not_applicable: RefCell::new(Vec::new()),
         }
     }
@@ -60,9 +67,18 @@ impl ServiceRun {
     /// The service `F` on `device` (a `DeviceProfile::id` of the manifest's `[targets]`).
     pub fn of<F: ServiceFixture>(manifest: &ServiceManifest, device: u32) -> ServiceRun {
         let m = F::modules();
-        // no changed module: `a` again, which no area can tell from itself
-        let same = m.a_changed.is_none();
-        let a_changed = m.a_changed.unwrap_or_else(|| F::modules().a);
+        let (a_changed, nothing) = match m.a_changed {
+            Changed::Module(changed) => (changed, None),
+            // no changed module: `a` again, which no area can tell from itself
+            Changed::Nothing(why) => {
+                assert!(
+                    !why.trim().is_empty(),
+                    "{}: `Changed::Nothing` needs the reason that no module can differ",
+                    manifest.name()
+                );
+                (F::modules().a, Some(why))
+            }
+        };
         let kinds = row_kinds(F::row());
         let name: &'static str = String::leak(manifest.name().into());
         let f = Fixture {
@@ -82,27 +98,29 @@ impl ServiceRun {
             rows: F::rows(),
             absent_rows: F::absent_rows(),
             live: F::live(),
-            salt_same: if same { SAME } else { F::salt_same() },
-            stateless: same,
+            salt_same: nothing.map_or_else(F::salt_same, equal_everywhere),
+            stateless: nothing.is_some(),
             survives: F::survives(),
             bad: m.refused,
             bad_late: F::bad_late(),
             rules: F::rules(),
             parked_knobs: F::parked_knobs(),
         };
-        ServiceRun::new(f, manifest.clone(), F::owner(), F::fire_hook)
+        let mut run = ServiceRun::new(f, manifest.clone(), F::owner(), F::fire_hook);
+        run.hook_calls = F::hook_calls;
+        run.judged_elsewhere = F::pools_judged_elsewhere();
+        run
     }
 }
 
-/// The areas of two loads of one module: equal in all of them, and the reason.
-const SAME: &[(&str, &str)] = &[
-    ("memory", NO_CHANGED),
-    ("dsp", NO_CHANGED),
-    ("settings", NO_CHANGED),
-    ("state", NO_CHANGED),
-    ("survives", NO_CHANGED),
-];
-const NO_CHANGED: &str = "the fixture gives no changed module: a second load is the same module";
+/// The areas of two loads of one module: equal in all of them, for the reason the fixture gave.
+fn equal_everywhere(why: &'static str) -> &'static [(&'static str, &'static str)] {
+    Vec::leak(
+        ["memory", "dsp", "settings", "state", "survives"]
+            .map(|area| (area, why))
+            .to_vec(),
+    )
+}
 
 fn image_of<F: ServiceFixture>(core: &mut FakeCore) {
     F::image(core)

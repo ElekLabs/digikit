@@ -5,7 +5,7 @@ pub fn rule(owner: &str) -> Option<crate::Rule> {
     match owner {
         "fx" => Some(dkrt_svc_fx::validate),
         "lfo" => Some(dkrt_svc_lfo::validate),
-        "local-count" => Some(dkrt_fixture_local_count::validate),
+        "local-count" => Some(dkrt_svc_local_count::validate),
         "machines" => Some(dkrt_svc_machines::validate),
         _ => None,
     }

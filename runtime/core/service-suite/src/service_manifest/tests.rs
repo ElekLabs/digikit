@@ -104,3 +104,24 @@ fn a_pool_has_the_source_of_its_limit_and_a_record_its_claims() {
     assert_eq!(m.pools()[0].limit, Limit::Profile("fx_slots".into()));
     assert_eq!(m.records()[0].claims, [("rows".to_string(), 1)]);
 }
+
+/// A hook declared for one device is one of that device's hooks only.
+#[test]
+fn a_hook_for_one_device_is_a_hook_of_that_device_only() {
+    let text = DEMO.replace(
+        "entry = \"demo_entry\"",
+        "entry = \"demo_entry\"\ndevices = [\"dt2\"]\n[[hook]]\nname = \"cf.demo.hook.other\"\nentry = \"demo_other\"",
+    );
+    let m = ServiceManifest::parse(&text).expect("reads");
+    let id = |n: &[u8; 4]| {
+        ALL.iter()
+            .find(|p| p.name == u32::from_be_bytes(*n))
+            .unwrap()
+            .id
+    };
+    assert_eq!(
+        m.hooks_on(id(b"dt2\0")),
+        ["cf.demo.hook.wave_name", "cf.demo.hook.other"]
+    );
+    assert_eq!(m.hooks_on(id(b"dn2\0")), ["cf.demo.hook.other"]);
+}

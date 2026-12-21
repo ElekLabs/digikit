@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkServiceLoops, counts } from '../layercheck/service-loops.mjs';
+import { checkServiceLoops, counts, scan } from '../layercheck/service-loops.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -88,5 +88,111 @@ describe('service import loops: the forms of a use', () => {
   it('sees a super:: from the mod.rs of a folder module as the crate root', () => {
     const root = repo({ 'lib.rs': '', 'a/mod.rs': 'use super::{b};', 'a/g.rs': '', 'b.rs': 'use crate::a::X;' });
     expect(counts(root).demo.looped).toBe(2);
+  });
+});
+
+describe('service import loops: what the reader must not be fooled by', () => {
+  const loops = (files) => counts(repo({ 'lib.rs': '', 'b.rs': 'use crate::a::X;', 'c.rs': '', ...files })).demo.looped;
+
+  it('follows a #[path] module as a child of the module that declares it', () => {
+    expect(loops({ 'a.rs': '#[path = "shared/g.rs"]\nmod g;', 'shared/g.rs': 'use crate::b::B;' })).toBe(2);
+    // a file that is loaded by #[path] from the module root of a folder: the path is relative to the declaring file's folder
+    expect(
+      loops({ 'a/mod.rs': '#[cfg(unix)]\n#[path = "../shared/g.rs"]\nmod g;', 'shared/g.rs': 'use crate::b::B;' }),
+    ).toBe(2);
+  });
+
+  it('does not run in a circle through a #[path] file that loads itself', () => {
+    expect(loops({ 'a.rs': '#[path = "a.rs"] mod again;' })).toBe(0);
+  });
+
+  it('reads a module that lib.rs loads by #[path] under the name it is declared with', () => {
+    const root = repo({
+      'lib.rs': '#[path = "other.rs"]\nmod a;',
+      'other.rs': 'use crate::b::B;',
+      'b.rs': 'use crate::a::A;',
+    });
+    expect(counts(root).demo).toEqual({ looped: 2, of: 2 });
+  });
+
+  it('reads super:: inside an inline mod as the file module, one level up for each level of nesting', () => {
+    // in a.rs `mod inner { use super::super::b::X; }`: inner -> a -> crate root, so it reaches b
+    expect(loops({ 'a.rs': 'mod inner { use super::super::b::X; }' })).toBe(2);
+    // `super::b` there is `a::b`, a name inside a: no edge
+    expect(loops({ 'a.rs': 'mod inner { use super::b::X; }' })).toBe(0);
+    expect(loops({ 'a.rs': 'mod inner { mod deeper { fn f() { super::super::super::b::go(); } } }' })).toBe(2);
+    // the block after the inline mod is the file's module again
+    expect(loops({ 'a.rs': 'mod inner { fn f() {} }\nuse super::b::X;' })).toBe(2);
+  });
+
+  it('does not take the quote of a char literal for the start of a string', () => {
+    expect(loops({ 'a.rs': 'fn q(c: char) -> bool { c == \'"\' }\nuse crate::b::X;\nconst S: &str = "x";' })).toBe(2);
+    expect(loops({ 'a.rs': "fn q() -> char { '\\'' }\nuse crate::b::X;\nconst S: &str = \"'\";" })).toBe(2);
+    // and a lifetime is not a char literal: the quote does not swallow the code up to the next quote
+    expect(loops({ 'a.rs': "fn f<'a>(x: &'a str) -> &'a str { x }\nuse crate::b::X;" })).toBe(2);
+  });
+
+  it('does not read a path in a raw string, and reads the code after it', () => {
+    expect(loops({ 'a.rs': 'const S: &str = r#"use crate::b::X; " still inside"#;' })).toBe(0);
+    expect(loops({ 'a.rs': 'const S: &str = r"use crate::b::X;";\nconst T: &[u8] = br##"crate::b::go()"##;' })).toBe(0);
+    expect(loops({ 'a.rs': 'const S: &str = r#"x " y"#;\nuse crate::b::X;\nconst T: &str = "z";' })).toBe(2);
+  });
+
+  it('leaves out the file that #[cfg(test)] mod x; loads, wherever it lies', () => {
+    expect(loops({ 'a.rs': '#[cfg(test)]\nmod helper;', 'a/helper.rs': 'use crate::b::X;' })).toBe(0);
+    expect(
+      loops({
+        'a.rs': '#[cfg(test)] mod helper;',
+        'a/helper/mod.rs': 'use crate::b::X;',
+        'a/helper/more.rs': 'use crate::b::X;',
+      }),
+    ).toBe(0);
+    expect(
+      loops({
+        'a/mod.rs': '#[cfg(test)]\n#[allow(dead_code)]\npub(crate) mod helper;',
+        'a/helper.rs': 'use crate::b::X;',
+      }),
+    ).toBe(0);
+    expect(
+      loops({ 'a.rs': '#[cfg(test)] #[path = "../fixtures/f.rs"] mod f;', 'fixtures/f.rs': 'use crate::b::X;' }),
+    ).toBe(0);
+    // not a test: the same file declared without the attribute
+    expect(loops({ 'a.rs': 'mod helper;', 'a/helper.rs': 'use crate::b::X;' })).toBe(2);
+    // a module that lib.rs declares for tests is not one of the service's modules
+    const root = repo({
+      'lib.rs': '#[cfg(test)]\nmod fixtures;',
+      'fixtures.rs': 'use crate::b::X;',
+      'b.rs': 'use crate::fixtures::F;',
+    });
+    expect(counts(root).demo).toEqual({ looped: 0, of: 1 });
+  });
+
+  it('leaves out an inline test module that has another attribute beside cfg(test)', () => {
+    expect(loops({ 'a.rs': '#[cfg(test)]\n#[allow(unused)]\nmod t { use crate::b::X; }' })).toBe(0);
+    expect(loops({ 'a.rs': '#[cfg(not(test))]\nmod t { use crate::b::X; }' })).toBe(2);
+  });
+
+  it.each([
+    ['a call', 'fn f() { crate::b::go(); }'],
+    ['a type', 'struct S(crate::b::T);'],
+    ['a generic argument', 'fn f(_: Vec<crate::b::T>) {}'],
+    ['a qualified path', 'fn f() { <crate::b::T as Tr>::go(); }'],
+    ['an as', 'fn f(x: u8) { let _ = x as crate::b::W; }'],
+    ['a line break after ::', 'fn f() { crate::\n        b::go(); }'],
+    ['a super path', 'mod m { fn f() { super::super::b::go(); } }'],
+    ['an expression in a macro call', 'fn f() { println!("{}", crate::b::K); }'],
+  ])('sees a path with no use: %s', (_, text) => {
+    expect(loops({ 'a.rs': text })).toBe(2);
+  });
+
+  it('does not take pub(crate) or a bare crate for a path', () => {
+    expect(loops({ 'a.rs': 'pub(crate) fn f() {}\nfn g() -> usize { let crate_b = 1; crate_b }' })).toBe(0);
+  });
+
+  it('scan blanks comments with nesting, and keeps the text of a string for #[path]', () => {
+    const { code, strings } = scan('/* a /* b */ still comment */ x // y\n#[path = "q/r.rs"] mod m;');
+    expect(code).not.toMatch(/comment|y/);
+    expect(code).toMatch(/#\[path = "0"\] mod m;/);
+    expect(strings).toEqual(['q/r.rs']);
   });
 });

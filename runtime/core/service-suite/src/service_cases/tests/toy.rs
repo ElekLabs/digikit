@@ -4,9 +4,10 @@ use crate::service_fixture::OwnerGuard;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use core::cell::Cell;
+use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
-use dkrt_abi::provider::{name_hash, Consumer, ConsumerId, Provider, Records, Status};
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Status};
 use dkrt_sdk::records::KIND_GENERIC;
 use dkrt_sdk::E_FORMAT;
 use dkrt_tables::{Readers, TableDesc};
@@ -29,6 +30,8 @@ pub enum Fault {
     TakesNoRow,
     /// The fixture's `fire_hook` fires nothing and says so.
     HookNeverFires,
+    /// The fixture's `fire_hook` calls no entry and answers `true`.
+    HookDoesNothing,
     /// The service answers a full counted pool with a code that does not say it is full.
     ClaimAnswersOtherCode,
     /// The service does not give back the units it claimed.
@@ -44,10 +47,12 @@ pub struct Shape {
     pub counted: Option<&'static str>,
     /// The service also claims one unit of `slots` at run time (`pool_claim`) for each record.
     pub runtime_claim: bool,
-    /// The records of the manifest claim `slots` (`claims = { slots = 1 }`).
-    pub record_claims: bool,
+    /// A pool `borrowed` that draws from `slots`: a pool a host test cannot judge.
+    pub unjudged: bool,
     /// A `[[hook]]` in the manifest.
     pub hook: bool,
+    /// The hook is for this device only (`devices = ["dn2"]`).
+    pub hook_for: Option<&'static str>,
 }
 
 impl Shape {
@@ -56,24 +61,27 @@ impl Shape {
         table_pool: true,
         counted: None,
         runtime_claim: false,
-        record_claims: false,
+        unjudged: false,
         hook: true,
+        hook_for: None,
     };
     /// No pool and no hook.
     pub const BARE: Shape = Shape {
         table_pool: false,
         counted: None,
         runtime_claim: false,
-        record_claims: false,
+        unjudged: false,
         hook: false,
+        hook_for: None,
     };
     /// A counted pool of 3, claimed by the records and by the service at run time.
     pub const COUNTED: Shape = Shape {
         table_pool: false,
         counted: Some("3"),
         runtime_claim: true,
-        record_claims: true,
+        unjudged: false,
         hook: false,
+        hook_for: None,
     };
 }
 
@@ -81,6 +89,9 @@ std::thread_local! {
     static FAULT: Cell<Fault> = const { Cell::new(Fault::None) };
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static REFUSED: Cell<u32> = const { Cell::new(0) };
+    /// The items the toy holds now, in a static as a service with statics holds them: a case that ends with a module loaded leaves it above 0.
+    pub static HELD: Cell<usize> = const { Cell::new(0) };
+    static HOOK_CALLS: Cell<u32> = const { Cell::new(0) };
     static SHAPE: Cell<Shape> = const { Cell::new(Shape::TABLE) };
 }
 
@@ -130,6 +141,7 @@ impl<C: CoreApi> Provider<C> for Toy {
             self.detaches += 1;
         }
         self.items.retain(|i| i.0 != consumer.get());
+        HELD.with(|h| h.set(self.items.len()));
         if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
             core_release(core);
         }
@@ -190,6 +202,7 @@ impl<C: CoreApi> Records<C> for Toy {
         }
         self.items.retain(|i| i.0 != id);
         self.items.push((id, key));
+        HELD.with(|h| h.set(self.items.len()));
         Ok(())
     }
 }
@@ -261,9 +274,6 @@ fn manifest(len: u32, shape: Shape) -> ServiceManifest {
     if shape.table_pool {
         claims.push("rows = 1");
     }
-    if shape.record_claims {
-        claims.push("slots = 1");
-    }
     let mut text = format!(
         r#"
 [module]
@@ -305,8 +315,14 @@ name = "dk_service_query_v1"
             "[[service.resource]]\nname = \"slots\"\ntitle = \"slots\"\nlimit = {limit}\nlimit_kind = \"budget\"\nlabel = \"SLOT\"\nunit = \"slots\"\n"
         );
     }
+    if shape.unjudged {
+        text += "[[service.resource]]\nname = \"borrowed\"\ntitle = \"borrowed\"\ndraws_from = \"slots\"\nlimit_kind = \"budget\"\nlabel = \"BORR\"\nunit = \"slots\"\n";
+    }
     if shape.hook {
         text += "[[hook]]\nname = \"cf.toy.hook.x\"\nentry = \"x\"\n";
+        if let Some(device) = shape.hook_for {
+            text += &format!("devices = [\"{device}\"]\n");
+        }
     }
     ServiceManifest::parse(&text).expect("the toy manifest")
 }
@@ -315,10 +331,18 @@ fn fire(_name: &str) -> bool {
     if fault() == Fault::HookNeverFires {
         return false;
     }
+    if fault() == Fault::HookDoesNothing {
+        return true;
+    }
+    HOOK_CALLS.with(|c| c.set(c.get() + 1));
     if fault() == Fault::HookEntersOwner && BUSY.with(|b| b.get()) {
         REFUSED.with(|r| r.set(r.get() + 1));
     }
     true
+}
+
+fn hook_calls(_name: &str) -> u32 {
+    HOOK_CALLS.with(|c| c.get())
 }
 
 fn guard() -> OwnerGuard {
@@ -376,5 +400,7 @@ pub fn run_shaped(f: Fault, shape: Shape) -> ServiceRun {
         rules: false,
         parked_knobs: None,
     };
-    ServiceRun::new(fixture, m, shape.hook.then(guard), fire)
+    let mut run = ServiceRun::new(fixture, m, shape.hook.then(guard), fire);
+    run.hook_calls = hook_calls;
+    run
 }

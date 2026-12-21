@@ -1,7 +1,7 @@
 //! The rule of the `local_count_item` records and the owner over `FakeCore`.
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
-use dkrt_fixture_local_count::records::{key_of, validate, what, BODY_LEN};
-use dkrt_fixture_local_count::{LocalCount, POISON_KEY};
+use dkrt_svc_local_count::records::{key_of, validate, what, BODY_LEN};
+use dkrt_svc_local_count::{LocalCount, POISON_KEY};
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM;
 use dkrt_test_support::FakeCore;
 

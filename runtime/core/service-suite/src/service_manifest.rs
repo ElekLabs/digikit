@@ -3,7 +3,7 @@
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
 use patchkit_contract::service_resource::{Aggregate, Quantity};
-use patchkit_module::module::Module;
+use patchkit_module::module::{entry_devices, Module};
 use std::path::Path;
 use std::string::String;
 use std::vec::Vec;
@@ -52,6 +52,8 @@ pub struct ServiceManifest {
     records: Vec<Record>,
     pools: Vec<Pool>,
     hooks: Vec<String>,
+    /// For each hook, the devices it is for (short names, `dt2`); none: every device.
+    hook_devices: Vec<Vec<String>>,
 }
 
 impl ServiceManifest {
@@ -125,6 +127,15 @@ impl ServiceManifest {
                 })
                 .collect(),
             hooks: m.hooks.iter().map(|h| h.name.clone()).collect(),
+            hook_devices: m
+                .hooks
+                .iter()
+                .map(|h| {
+                    // the one reader of a hook's devices (`devices`, or the devices a `when` capability names)
+                    entry_devices(&format!("[[hook]] {:?}", h.name), &h.devices, &h.when)
+                        .map_err(|e| e.to_string())
+                })
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -153,9 +164,20 @@ impl ServiceManifest {
         &self.pools
     }
 
-    /// The names of the hooks the service takes (`[[hook]]`).
+    /// The names of the hooks the service takes (`[[hook]]`), on any device.
     pub fn hooks(&self) -> &[String] {
         &self.hooks
+    }
+
+    /// The names of the hooks that are for `device` (a `DeviceProfile::id`): a hook that declares other devices only is not one of them.
+    pub fn hooks_on(&self, device: u32) -> Vec<&str> {
+        let short = device_name(device);
+        self.hooks
+            .iter()
+            .zip(&self.hook_devices)
+            .filter(|(_, d)| d.is_empty() || d.contains(&short))
+            .map(|(h, _)| h.as_str())
+            .collect()
     }
 }
 

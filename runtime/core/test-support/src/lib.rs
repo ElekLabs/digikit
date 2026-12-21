@@ -184,7 +184,7 @@ pub struct FakeCore {
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
-    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_FULL`.
+    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
     pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,

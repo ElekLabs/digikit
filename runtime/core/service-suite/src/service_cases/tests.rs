@@ -5,7 +5,7 @@ mod toy;
 use crate::service_cases::*;
 use crate::service_run::ServiceRun;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use toy::{run, run_shaped, Fault, Shape, ToyRecipe};
+use toy::{run, run_shaped, Fault, Shape, ToyRecipe, HELD};
 
 const ALL: [fn(&ServiceRun); 7] = [
     loading_what_is_loaded_changes_nothing::<ToyRecipe>,
@@ -157,6 +157,33 @@ fn a_table_pool_that_no_module_fills_is_a_failure_that_names_it() {
     );
 }
 
+/// A hook declared for another device is not judged on this one, and it is named with the reason.
+#[test]
+fn a_hook_for_another_device_is_not_judged_here() {
+    let shape = Shape {
+        hook_for: Some("dn2"),
+        ..Shape::TABLE
+    };
+    let run = run_shaped(Fault::HookNeverFires, shape);
+    a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>(&run);
+    assert_eq!(
+        run.skipped(),
+        ["a hook that fires inside a call never enters the owner: no [[hook]] of module.toml is for dt2: [\"cf.toy.hook.x\"]"]
+    );
+}
+
+#[test]
+fn a_fire_hook_that_answers_true_and_calls_nothing_is_seen() {
+    assert_eq!(
+        fails(
+            a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>,
+            Fault::HookDoesNothing,
+            Shape::TABLE
+        ),
+        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml, and `fire_hook` answered true but the service's entry did not run (`hook_calls` did not rise): `fire_hook` must call the entry, and `hook_calls` must count its calls"
+    );
+}
+
 #[test]
 fn a_hook_that_the_fixture_never_fires_is_a_failure_that_names_it() {
     assert_eq!(
@@ -169,20 +196,66 @@ fn a_hook_that_the_fixture_never_fires_is_a_failure_that_names_it() {
     );
 }
 
+const NEVER_CLAIMED: &str = "toy (dt2): the pool `slots` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if only the package manager judges it at load, list it in `pools_judged_elsewhere` of the fixture with that reason";
+
+/// The hole: a counted pool passed although no service code ran against it.
 #[test]
-fn a_counted_pool_that_no_record_claims_is_a_failure_that_names_it() {
+fn a_counted_pool_that_the_service_never_claims_is_a_failure_that_says_what_to_add() {
     let shape = Shape {
-        record_claims: false,
         runtime_claim: false,
         ..Shape::COUNTED
     };
+    for case in [
+        a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>,
+        every_pool_is_empty_after_its_modules_leave::<ToyRecipe>,
+    ] {
+        assert_eq!(fails(case, Fault::None, shape), NEVER_CLAIMED);
+    }
+}
+
+/// A pool that only the package manager judges is listed with its reason, and then it is said by name.
+#[test]
+fn a_counted_pool_the_fixture_lists_is_named_with_its_reason() {
+    let shape = Shape {
+        runtime_claim: false,
+        ..Shape::COUNTED
+    };
+    let mut run = run_shaped(Fault::None, shape);
+    run.judged_elsewhere = &[("slots", "the package manager judges it at load")];
+    a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run);
+    every_pool_is_empty_after_its_modules_leave::<ToyRecipe>(&run);
     assert_eq!(
-        fails(
-            a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>,
-            Fault::None,
-            shape
-        ),
-        "toy (dt2): the pool `slots` is on this device (limit 3) and no example module fills it: no record of the fixture's modules claims it, and the service made no `pool_claim` of it"
+        run.skipped(),
+        [
+            "a full pool refuses by name, the pool `slots`: judged elsewhere, the fixture says: the package manager judges it at load",
+            "every pool is empty after its modules leave, the pool `slots`: judged elsewhere, the fixture says: the package manager judges it at load",
+        ]
+    );
+}
+
+/// A listed pool that the service does claim at run time, a name that is no pool and a table pool are stale entries.
+#[test]
+fn a_stale_entry_of_the_list_is_a_failure() {
+    let fail = |shape: Shape, list: &'static [(&'static str, &'static str)]| {
+        let mut run = run_shaped(Fault::None, shape);
+        run.judged_elsewhere = list;
+        let e = catch_unwind(AssertUnwindSafe(|| {
+            a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run)
+        }))
+        .expect_err("the stale entry passed");
+        e.downcast_ref::<String>().cloned().expect("a text")
+    };
+    assert_eq!(
+        fail(Shape::COUNTED, &[("slots", "judged by the package manager")]),
+        "toy (dt2): the fixture lists the pool `slots` in `pools_judged_elsewhere`, and the service claims 2 unit(s) of it at run time (`pool_claim`): remove the entry"
+    );
+    assert_eq!(
+        fail(Shape::COUNTED, &[("slotz", "typo")]),
+        "toy (dt2): the fixture lists the pool `slotz` in `pools_judged_elsewhere`, and module.toml has no such pool: remove the entry"
+    );
+    assert_eq!(
+        fail(Shape::TABLE, &[("rows", "a table")]),
+        "toy (dt2): the fixture lists the pool `rows` in `pools_judged_elsewhere`, and it is a table pool, which the suite judges itself: remove the entry"
     );
 }
 
@@ -194,7 +267,7 @@ fn a_counted_pool_that_the_service_refuses_under_another_name_is_seen() {
             Fault::ClaimAnswersOtherCode,
             Shape::COUNTED
         ),
-        "toy (dt2): the pool `slots` is full, and the service's claim answered -5, which does not say so (one of [-78, -16])"
+        "toy (dt2): the pool `slots` is full, and the service's claim answered -5, which does not say so (one of [-78])"
     );
 }
 
@@ -227,9 +300,9 @@ fn a_service_with_no_pool_and_no_hook_says_what_does_not_apply_and_why() {
     );
 }
 
-/// A pool of the ledger that is tested says nothing of what the host cannot judge, and a pool that is not on the device is named.
+/// A pool that is not on the device is named with the reason of the device's own data.
 #[test]
-fn a_pool_not_on_the_device_or_not_judged_by_a_host_test_is_named() {
+fn a_pool_not_on_the_device_is_named() {
     let shape = Shape {
         counted: Some("0"),
         ..Shape::COUNTED
@@ -240,15 +313,61 @@ fn a_pool_not_on_the_device_or_not_judged_by_a_host_test_is_named() {
         run.skipped(),
         ["a full pool refuses by name, the pool `slots`: not on this device: its limit is 0 here"]
     );
+}
+
+/// A pool a host test cannot judge (`draws_from`) is written in the fixture with its reason, or the case fails and names it.
+#[test]
+fn a_pool_the_host_cannot_judge_is_listed_or_a_failure() {
     let shape = Shape {
-        counted: Some("init"),
+        unjudged: true,
         ..Shape::COUNTED
     };
-    let run = run_shaped(Fault::None, shape);
+    assert_eq!(
+        fails(
+            a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>,
+            Fault::None,
+            shape
+        ),
+        "toy (dt2): the pool `borrowed` draws from `slots`, whose limit a host test does not model, so the suite does not run it: list it in `pools_judged_elsewhere` of the fixture with the reason"
+    );
+    let mut run = run_shaped(Fault::None, shape);
+    run.judged_elsewhere = &[("borrowed", "the package manager counts it against `slots`")];
     a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run);
     assert_eq!(
         run.skipped(),
-        ["a full pool refuses by name, the pool `slots`, the ledger: its limit is given by the service at `start` (`init`): a host test cannot read it"]
+        ["a full pool refuses by name, the pool `borrowed`: judged elsewhere, the fixture says: the package manager counts it against `slots` (draws from `slots`, whose limit a host test does not model)"]
+    );
+}
+
+/// The hole: a service that has state and gives no module that differs from `a` passed every residue check. Now the fixture says which (`Changed`), and a module that equals `a`
+/// with no reason in `salt_same` fails.
+#[test]
+fn a_service_with_state_and_a_changed_module_equal_to_a_is_seen() {
+    assert_eq!(
+        fails(leaves_no_residue::<ToyRecipe>, Fault::None, Shape::TABLE),
+        "toy: a2 loads to the same state as A: the comparison cannot see a leftover"
+    );
+}
+
+/// Every case leaves the service as it found it, so the next case of the same process starts clean: ten rounds of the cases, and a case that panics.
+#[test]
+fn every_case_leaves_the_service_empty_for_the_next_in_the_process() {
+    for _ in 0..10 {
+        for shape in [Shape::TABLE, Shape::COUNTED] {
+            for case in ALL {
+                case(&run_shaped(Fault::None, shape));
+                assert_eq!(HELD.with(|h| h.get()), 0, "a case left an item loaded");
+            }
+        }
+    }
+    let run = run_shaped(Fault::FullWritesFirst, Shape::TABLE);
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run)
+    }));
+    assert_eq!(
+        HELD.with(|h| h.get()),
+        0,
+        "a case that panicked left an item loaded"
     );
 }
 

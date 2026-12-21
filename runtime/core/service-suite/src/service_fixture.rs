@@ -15,14 +15,22 @@ pub type AbsentRows = fn(&FakeCore) -> (usize, usize);
 pub struct Modules {
     /// A module of the service.
     pub a: Module,
-    /// A module with the keys of `a` and other content in every table the service fills: what `a` leaves behind after its unload shows as a difference to what this leaves.
-    /// `None` when a module cannot differ from another of the same keys (a service whose items are their keys): the suite then uses `a` again, and knows that no area can
-    /// differ, so it does not ask for it.
-    pub a_changed: Option<Module>,
+    /// A module with the keys of `a` and other content in every table the service fills (`Changed::Module`): what `a` leaves behind after its unload shows as a difference to what
+    /// this leaves. Or, with its reason, that no module can differ from another of the same keys (`Changed::Nothing`, a service whose items are their keys).
+    pub a_changed: Changed,
     /// Another module, with other keys and the same shape.
     pub b: Module,
     /// A module the service must refuse at its commit: a record it checks, or a builder call it refuses.
     pub refused: Module,
+}
+
+/// The module that is `a` with other content, or why there is none. A service says one of the two: there is no way to say nothing.
+pub enum Changed {
+    /// A module with the keys of `a` and other content in every table the service fills.
+    Module(Module),
+    /// No module can differ from another of the same keys, for this reason (a sentence a reviewer reads). The suite then uses `a` again, and knows that no area can differ, so it
+    /// does not ask for it.
+    Nothing(&'static str),
 }
 
 /// How the owner's guard (`DK_SVC_OWNER`) of the service file is reached: the file's start and stop, the closure that holds the owner busy, and the count of calls refused.
@@ -78,6 +86,13 @@ pub trait ServiceFixture: 'static {
     /// comparison. Say why where you override it.
     fn survives() -> Option<fn(&FakeCore) -> Vec<u32>> {
         None
+    }
+
+    /// The counted pools of `module.toml` that the service never claims at run time (`pool_claim`): the package manager alone judges them when a module loads, or a host test
+    /// cannot (`draws_from`, `aggregate = "max"`, no limit of its own), each with the reason. A pool that the suite can judge and that is not listed fails the case; so does a
+    /// listed pool that the service does claim, and a name that `module.toml` does not have.
+    fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
+        &[]
     }
 
     /// The service's row tables in statics of its own.
@@ -138,9 +153,16 @@ pub trait ServiceFixture: 'static {
         None
     }
 
-    /// Fire the hook `name` once, with arguments that make it do its work; `false` when the fixture does not know the hook. Needed for each `[[hook]]` of the manifest.
+    /// Fire the hook `name` once, with arguments that make it do its work; `false` when the fixture does not know the hook. Needed for each `[[hook]]` of the manifest that is for
+    /// the device.
     fn fire_hook(_name: &str) -> bool {
         false
+    }
+
+    /// How many times the service's entry of the hook `name` has run (a counter beside the call of the entry that `fire_hook` makes). The suite reads it before and after
+    /// `fire_hook` and fails when it did not rise: an answer of `true` without a call proves nothing. Needed with `fire_hook`.
+    fn hook_calls(_name: &str) -> u32 {
+        0
     }
 }
 
