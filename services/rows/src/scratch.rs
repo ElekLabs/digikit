@@ -62,29 +62,22 @@ impl<'a> Carver<'a> {
     /// # Safety
     /// All-zero bytes are a valid `T`.
     pub unsafe fn take<T>(&mut self, n: usize) -> &'a mut [T] {
-        match self.take_bytes(align_of::<T>(), size_of::<T>(), n) {
-            Some(at) => core::slice::from_raw_parts_mut(at as *mut T, n),
-            None => &mut [],
-        }
-    }
-
-    /// `take` for any element type: the place of `n` elements of `size` bytes aligned to `align`, `None` when `take` gives the empty slice. One copy of the arithmetic for all element
-    /// types.
-    #[inline(never)]
-    fn take_bytes(&mut self, align: usize, size: usize, n: usize) -> Option<*mut u8> {
         // aligned in the address a laying run uses (a block that starts 16-aligned, as the arena's do, gives the offsets the sizing run counted)
         let origin = self.base as usize;
-        let start = ((origin + self.at + align - 1) & !(align - 1)) - origin;
-        let end = match n.checked_mul(size).and_then(|b| start.checked_add(b)) {
+        let a = align_of::<T>();
+        let start = ((origin + self.at + a - 1) & !(a - 1)) - origin;
+        let end = match n
+            .checked_mul(size_of::<T>())
+            .and_then(|b| start.checked_add(b))
+        {
             Some(end) => end,
             None => usize::MAX,
         };
         self.at = if end == usize::MAX { self.at } else { end };
         if self.sizing || n == 0 || end > self.len {
-            return None;
+            return &mut [];
         }
-        // SAFETY: `start + n * size <= len`, inside the block
-        Some(unsafe { self.base.add(start) })
+        core::slice::from_raw_parts_mut(self.base.add(start) as *mut T, n)
     }
 
     /// The bytes taken so far, alignment padding included: for a sizing carver, the block the laying run needs.
