@@ -467,7 +467,7 @@ fn with_dsp_fill(test: &str, asm_name: &str, asm: &str) -> (PathBuf, PathBuf, Pa
     fs::create_dir_all(&table).unwrap();
     fs::write(
         table.join("dyndsp-dt2.s"),
-        "dyndsp_info:\n    DSP_IMPORT _dv_diag\n    DSP_IMPORT _fw_frame\n",
+        "dyndsp_info:\n    DSP_IMPORT _dv_diag\n    DSP_IMPORT _fw_frame\n    DSP_IMPORT _dv_rec_v2, _dv_rec\n",
     )
     .unwrap();
     fs::create_dir_all(dir.join("dks/dsp")).unwrap();
@@ -484,14 +484,14 @@ fn a_dsp_fill_needs_dispatch_code_and_imports_that_the_dyndsp_table_has() {
     // a DSP fill is not a Rust function: the service! call does not list it, and the check wants the dispatch code and a DSP object
     let found_in =
         |d: &Path, s: &Path, a: &Path| patchkit::svccheck::check_with_root(d, s, a).unwrap();
-    let asm = ".EXTERN _dv_diag;\n.EXTERN _fw_frame;\n";
+    let asm = ".EXTERN _dv_diag;\n.EXTERN _fw_frame;\n.EXTERN _dv_rec_v2;\n";
     let (dir, sdk, ad) = with_dsp_fill("dsp-ok", "dispatch-dt2.s", asm);
     assert_eq!(found_in(&dir, &sdk, &ad), Vec::<String>::new());
 
     let (dir, sdk, ad) = with_dsp_fill(
         "dsp-bad-import",
         "dispatch-dt2.s",
-        ".EXTERN _dv_diag;\n.EXTERN _dv_nowhere;\n",
+        ".EXTERN _dv_diag;\n.EXTERN _dv_rec;\n.EXTERN _dv_nowhere;\n",
     );
     let found = found_in(&dir, &sdk, &ad);
     assert!(
@@ -502,6 +502,10 @@ fn a_dsp_fill_needs_dispatch_code_and_imports_that_the_dyndsp_table_has() {
         "{found:?}"
     );
     assert!(!mentions(&found, "_dv_diag"), "{found:?}");
+    assert!(
+        mentions(&found, "`.EXTERN _dv_rec` is not a DSP_IMPORT"),
+        "{found:?}"
+    );
 
     let (dir, sdk, ad) = with_dsp_fill("dsp-no-asm", "notes.txt", "");
     assert!(mentions(&found_in(&dir, &sdk, &ad), "holds no .s file"));

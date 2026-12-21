@@ -40,6 +40,10 @@
 // status: 0 running, 1 done (every chunk taken, last one flagged, caches invalidated), 3 destination out of range.
 // It is written in every block while a transfer is active (xid != 0): the engine clears the record each block.
 //
+// On DT2 the record prefix supplies real USB audio. Its private extension begins
+// at DK_REPLY_STOCK with 32 consecutive diagnostic words, then 3 ACK/stats words.
+// The two dispatch pointer tables on DT2 point directly at each ring's extension.
+// The following sparse diagnostic offsets apply only to the original DN2 transport.
 // Diagnostics (dl_diag, findings 45, 48 and 77): the fault table. In every block, whatever else is in the image, 32 words go into the record, two in
 // each of the slot rows 1 to 16 (slot row r starts at record byte 0x1c + 0x54 r; the words are at +0x44 and +0x48, inside the entries 11 and 12 that
 // no DSP code writes and the ColdFire reads only for parameters 36 to 39, the place of the acknowledgement in row 0). Word j (0 to 31) is at
@@ -89,7 +93,15 @@
 #define DL_MAGIC 0xD15C
 #define DL_ACK_MAGIC 0xA5D1
 #define DL_DG_MAGIC 0xD1A6
+#ifdef DK_REPLY_STOCK
+#define DL_ACK_OFF DK_REPLY_ACK
+#define DL_DG(j, legacy) j
+#define DL_REC_PTR I2
+#else
 #define DL_ACK_OFF 0x60
+#define DL_DG(j, legacy) legacy
+#define DL_REC_PTR I4
+#endif
 #define DL_SHL1C_CFG 0x3E000
 #define DL_STATS_MAGIC 0x57A7
 #define DL_STATS_WORDS 100
@@ -131,6 +143,17 @@ _dl_hook:
     M6 = 1;
     L2 = 0;
     L3 = 0;
+#ifdef DK_REPLY_STOCK
+    // The stock engine clears its own prefix. Define the whole private block afresh,
+    // including absent providers and an idle ACK/stats tag on both alternating rings.
+    R3 = I4;
+    R0 = DK_REPLY_STOCK;
+    R3 = R3 + R0;
+    I2 = R3;
+    R0 = 0;
+    LCNTR = 35, DO _dl_clear_reply UNTIL LCE;
+_dl_clear_reply: DM(I2, M6) = R0;
+#endif
     R0 = DM(-3, I6);                      // the receive ring in use
     R3 = DL_TAIL_OFF;
     R0 = R3 + R0;
@@ -429,67 +452,71 @@ _dl_stadv:
     IF GE R5 = PASS R4;
     DM(_dl_stpage) = R5;
 _dl_nost:
-    R3 = I4;                              // the record pointer
+    R3 = I4;
+#ifdef DK_REPLY_STOCK
+    R0 = DK_REPLY_STOCK;
+    R3 = R3 + R0;
+#endif
     I2 = R3;
     R0 = DM(_dl_beat);
     R0 = R0 + 1;
     DM(_dl_beat) = R0;
-    DM(46, I2) = R0;                      // word 1
+    DM(DL_DG(1, 46), I2) = R0;                      // word 1
     R0 = 0x20D1A6;                        // DL_DG_MAGIC | 32 << 16
-    DM(45, I2) = R0;                      // word 0
+    DM(DL_DG(0, 45), I2) = R0;                      // word 0
     R3 = _dv_diag;                        // 0 when core/dsp-voice is not in the image
     R3 = PASS R3;
     IF EQ JUMP _dl_novd;
     I3 = R3;
     R0 = DM(0, I3);
-    DM(66, I2) = R0;                      // word 2
+    DM(DL_DG(2, 66), I2) = R0;                      // word 2
     R0 = DM(1, I3);
-    DM(67, I2) = R0;                      // word 3
+    DM(DL_DG(3, 67), I2) = R0;                      // word 3
     R0 = DM(2, I3);
-    DM(87, I2) = R0;                      // word 4
+    DM(DL_DG(4, 87), I2) = R0;                      // word 4
     R0 = DM(3, I3);
-    DM(88, I2) = R0;                      // word 5
+    DM(DL_DG(5, 88), I2) = R0;                      // word 5
     R0 = DM(4, I3);
-    DM(108, I2) = R0;                      // word 6
+    DM(DL_DG(6, 108), I2) = R0;                      // word 6
     R0 = DM(5, I3);
-    DM(109, I2) = R0;                      // word 7
+    DM(DL_DG(7, 109), I2) = R0;                      // word 7
     R0 = DM(6, I3);
-    DM(129, I2) = R0;                      // word 8
+    DM(DL_DG(8, 129), I2) = R0;                      // word 8
     R0 = DM(7, I3);
-    DM(130, I2) = R0;                      // word 9
+    DM(DL_DG(9, 130), I2) = R0;                      // word 9
     R0 = DM(8, I3);
-    DM(150, I2) = R0;                      // word 10
+    DM(DL_DG(10, 150), I2) = R0;                      // word 10
     R0 = DM(9, I3);
-    DM(151, I2) = R0;                      // word 11
+    DM(DL_DG(11, 151), I2) = R0;                      // word 11
     R0 = DM(10, I3);
-    DM(171, I2) = R0;                      // word 12
+    DM(DL_DG(12, 171), I2) = R0;                      // word 12
     R0 = DM(11, I3);
-    DM(172, I2) = R0;                      // word 13
+    DM(DL_DG(13, 172), I2) = R0;                      // word 13
     R0 = DM(12, I3);
-    DM(192, I2) = R0;                      // word 14: the last breadcrumb
+    DM(DL_DG(14, 192), I2) = R0;                      // word 14: the last breadcrumb
     R0 = DM(13, I3);
-    DM(193, I2) = R0;                      // word 15: dispatches to registered types
+    DM(DL_DG(15, 193), I2) = R0;                      // word 15: dispatches to registered types
     R0 = DM(14, I3);
-    DM(213, I2) = R0;                      // word 16: routines that returned
+    DM(DL_DG(16, 213), I2) = R0;                      // word 16: routines that returned
     R0 = DM(15, I3);
-    DM(214, I2) = R0;                      // word 17: guard faults (16 bits) | last kind << 16 | disabled types << 24
+    DM(DL_DG(17, 214), I2) = R0;                      // word 17: guard faults (16 bits) | last kind << 16 | disabled types << 24
     R0 = DM(16, I3);
-    DM(234, I2) = R0;                      // word 18: type | voice << 16 of the last fault
+    DM(DL_DG(18, 234), I2) = R0;                      // word 18: type | voice << 16 of the last fault
     R0 = DM(17, I3);
-    DM(235, I2) = R0;                      // word 19: the 8 parameter words of the faulting call, pairs: knob 0 | knob 1 << 16
+    DM(DL_DG(19, 235), I2) = R0;                      // word 19: the 8 parameter words of the faulting call, pairs: knob 0 | knob 1 << 16
     R0 = DM(18, I3);
-    DM(255, I2) = R0;                      // word 20
+    DM(DL_DG(20, 255), I2) = R0;                      // word 20
     R0 = DM(19, I3);
-    DM(256, I2) = R0;                      // word 21
+    DM(DL_DG(21, 256), I2) = R0;                      // word 21
     R0 = DM(20, I3);
-    DM(276, I2) = R0;                      // word 22
+    DM(DL_DG(22, 276), I2) = R0;                      // word 22
     R0 = DM(21, I3);
-    DM(277, I2) = R0;                      // word 23: the type the guard disabled last
+    DM(DL_DG(23, 277), I2) = R0;                      // word 23: the type the guard disabled last
     R3 = _dv_rec;                         // the two reply records, for core/dsp-voice's breadcrumbs: [0] this block's, [1] the one before
     I3 = R3;
     R0 = DM(0, I3);
     DM(1, I3) = R0;
-    R0 = I4;
+    R0 = DL_REC_PTR;
     DM(0, I3) = R0;
     R0 = _dk_step;                        // the module step word, for the site's clear before a module call
     DM(2, I3) = R0;
@@ -499,37 +526,37 @@ _dl_novd:
     IF EQ JUMP _dl_nofx;
     I3 = R3;
     R0 = DM(0, I3);
-    DM(297, I2) = R0;                     // word 24: core/fx's `last`
+    DM(DL_DG(24, 297), I2) = R0;                     // word 24: core/fx's `last`
     R0 = DM(4, I3);
-    DM(318, I2) = R0;                     // word 26: module calls of the master route
+    DM(DL_DG(26, 318), I2) = R0;                     // word 26: module calls of the master route
     R0 = DM(5, I3);
-    DM(319, I2) = R0;                     // word 27: module calls of the send route
+    DM(DL_DG(27, 319), I2) = R0;                     // word 27: module calls of the send route
     R0 = DM(1, I3);
     R4 = 0xffff;
     R0 = R0 AND R4;
     R5 = DM(2, I3);
     R5 = LSHIFT R5 BY 16;
     R0 = R0 OR R5;
-    DM(339, I2) = R0;                     // word 28: faults (16 bits) | row of the last fault (byte offset + 1) << 16
+    DM(DL_DG(28, 339), I2) = R0;                     // word 28: faults (16 bits) | row of the last fault (byte offset + 1) << 16
     R0 = DM(3, I3);
-    DM(361, I2) = R0;                     // word 31: the row switched off last (byte offset + 1)
+    DM(DL_DG(31, 361), I2) = R0;                     // word 31: the row switched off last (byte offset + 1)
     R3 = _fx_rec;
     I3 = R3;
     R0 = DM(0, I3);
     DM(1, I3) = R0;
-    R0 = I4;
+    R0 = DL_REC_PTR;
     DM(0, I3) = R0;
     R0 = _dk_step;
     DM(2, I3) = R0;
 _dl_nofx:
     R0 = DM(_dk_step);                    // the module step: the last module call of the block stored it (the sites clear it before each call)
-    DM(298, I2) = R0;                     // word 25
+    DM(DL_DG(25, 298), I2) = R0;                     // word 25
     R3 = 0;
     DM(_dk_step) = R3;                    // a block without a module call carries 0
     R0 = DM(_dk_rec);
-    DM(360, I2) = R0;                     // word 30: the record of the block before
+    DM(DL_DG(30, 360), I2) = R0;                     // word 30: the record of the block before
     R0 = I4;
-    DM(340, I2) = R0;                     // word 29: this block's record
+    DM(DL_DG(29, 340), I2) = R0;                     // word 29: this block's record
     DM(_dk_rec) = R0;
 _dl_nodiag:
     R0 = DM(_dl_svm5);
@@ -546,7 +573,7 @@ _dl_nodiag:
     R5 = DM(_dl_sv5);
     R6 = DM(_dl_sv6);
 #ifdef DL_CHAIN_SP
-    // another DSP object (DN2) hangs its own block work on this tail: _dl_tail_chain saves every register itself and ends in the same
+    // another DSP object can add block work to this tail: _dl_tail_chain saves every register itself and ends in the same
     // `_dl_back` (it is 0 when that module is not in the image). R10 is free here, the epilogue reloads it from the frame.
     R10 = _dl_tail_chain;
     R10 = PASS R10;

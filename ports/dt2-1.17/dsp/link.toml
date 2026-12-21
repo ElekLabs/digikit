@@ -11,6 +11,17 @@ sha256 = "418515de8832faaa693bd7424adcd86687fea642b49c15f3490d48a0a2481f56"
 mark = "D"
 rule = "fw/dsp/link:sharc_func"
 
+[[anchor]]
+name = "dsp.link.site.live_boot_wire_size"
+cpu = "sharc"
+kind = "code"
+addr = 0x28390140
+pm = 0x1c80a0
+len = 4
+sha256 = "16ed86153ec020d82d62c405ffde99410370ce4cf94951ecd73ee98cd7ba41a4"
+mark = "D"
+rule = "fw/dsp/link:sharc_func"
+
 [[hook]]
 name = "dsp.link.hook.block_tail"
 site = "dsp.link.site.block_tail"

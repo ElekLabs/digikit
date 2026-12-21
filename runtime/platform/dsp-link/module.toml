@@ -29,9 +29,22 @@ path = "build/gen/dl-limits.h"
 
 # ColdFire: the hook on the frame sender and the sender's state (both devices; the anchors differ per device).
 [[object]]
+path = "build/dsp-link-cf-dt2.dko.json"
+sources = ["src/cf/link-dt2.c", "src/cf/tramp.s", "src/cf/reply-dt2.c"]
+devices = ["dt2"]
+place = "cf.expansion"
+
+[object.externs]
+original_reply_driver = "hook.cf.link.site.live_reply_driver.tail"
+dl_stock_send = "cf.link.fn.frame"
+dl_tx_lit = "cf.link.site.tx_queue_lit"
+dl_rec_lit = "cf.link.site.reply_copy_lit"
+
+[[object]]
 path = "build/dsp-link-cf.dko.json"
 sources = ["src/cf/dsp-link.c", "src/cf/tramp.s"]
 place = "cf.expansion"
+devices = ["dn2"]
 
 [object.externs]
 dl_stock_send = "cf.link.fn.frame"
@@ -44,7 +57,7 @@ sources = ["src/dsp/dt2.s"]
 place = "dsp.l2"
 devices = ["dt2"]
 # window 1 and window 2 (row registries a module of the image binds to a window with `window = N` in its `[[registry]]`; base and row count); 0 when no registry is registered
-optional = ["_dl_win1_base", "_dl_win1_rows", "_dl_win2_base", "_dl_win2_rows", "_dv_diag", "_dv_rec", "_fx_diag", "_fx_rec"]
+optional = ["_dl_win1_base", "_dl_win1_rows", "_dl_win2_base", "_dl_win2_rows", "_dv_diag", "_dv_rec", "_fx_diag", "_fx_rec", "_dl_tail_chain"]
 
 [object.externs]
 _dl_back = "hook.dsp.link.site.block_tail.tail"
@@ -84,3 +97,25 @@ resource = "dsp.link.site.block_tail"
 
 [[claim]]
 resource = "cf.link.site.block_isr.frame_call"
+
+# The full negotiated frame goes on the wire; the stock caller still receives
+# exactly its requested 2748-byte copy.
+[[op]]
+op = "hook"
+hook = "cf.link.hook.live_reply_driver"
+to = "dl_reply_driver"
+devices = ["dt2"]
+
+[[claim]]
+resource = "cf.link.site.live_reply_driver"
+devices = ["dt2"]
+
+[[op]]
+op = "write"
+anchor = "dsp.link.site.live_boot_wire_size"
+hex = "840fc00b"
+devices = ["dt2"]
+
+[[claim]]
+resource = "dsp.link.site.live_boot_wire_size"
+devices = ["dt2"]

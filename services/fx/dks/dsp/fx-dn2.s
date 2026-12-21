@@ -32,6 +32,9 @@
 .EXTERN _fx_c;
 .EXTERN _fx_diag;
 .EXTERN _fx_rec;
+#define FX_REC _fx_rec
+#define FX_CRUMB 297
+#define FX_HEADER 45
 .EXTERN _fxs_idle;
 .EXTERN _fxs_return;
 .EXTERN _fxs_bus;

@@ -67,3 +67,12 @@ rule = { kind = "sharc_func", reloc_hash = "a95cb4e7dc05e772358467386ca46cac960c
 mark = "D"
 users = ["core/sample-pool"]
 doc = "DN2 1.12 R4=0xabc before SPI2 descriptor construction. Private boot-only wire-size change; never resize armed descriptors."
+
+[[site]]
+name = "dsp.link.site.live_boot_wire_size"
+cpu = "sharc"
+devices = ["dt2"]
+rule = { kind = "sharc_func", reloc_hash = "a46fb4338c02998f4cdc1d2fbdb0f5f18c69cd3f4971f8563c92a3666f640cd8", offset = 0xa7, len = 4 }
+mark = "D"
+users = ["core/dsp-link"]
+doc = "DT2 OS1.17 boot wire size for the Core reply extension. Bound to the stock DSP function hash."
