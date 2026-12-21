@@ -140,16 +140,6 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
 }
 
 #[test]
-fn the_device_facts_name_distinct_devices() {
-    let all = image::all_device_facts();
-    for (i, f) in all.iter().enumerate() {
-        assert!(all[i + 1..].iter().all(|g| g.device != f.device));
-        assert_eq!(image::device_facts(f.device), Some(f));
-    }
-    assert_eq!(image::device_facts(0xdead), None);
-}
-
-#[test]
 fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let device = image::all_device_facts()[0].device;

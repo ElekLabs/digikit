@@ -16,6 +16,7 @@ pub const RANGE: Range = Range {
     lo: 7,
     hi: 7 + MAX_SHAPES as u32 - 1,
 };
+const _: () = assert!(RANGE.hi < 0x80, "the numbers stay below the stock sign bit");
 /// Bytes of a shape record's body: the key, the name and the samples (the record is [`LEN_LFO_SHAPE`] bytes with its 8-byte header).
 pub const BODY_LEN: usize = LEN_LFO_SHAPE as usize - 8;
 /// Bytes of the name of a shape.

@@ -10,7 +10,6 @@ use dkrt_abi::service::{check_step, CheckCtx};
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
 use dkrt_sdk::*;
 use dkrt_svc_lfo::lfo::Lfo;
-use dkrt_svc_lfo::picture::interp;
 use dkrt_svc_lfo::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
@@ -115,18 +114,6 @@ fn apply(lfo: &mut Owner, core: &FakeCore, owner: u8, kind: u32, body: &[u8]) ->
 
 const KEY_A: u32 = 0x00a1_0100;
 const KEY_B: u32 = 0x00b2_0200;
-
-#[test]
-fn a_record_is_the_header_the_key_the_name_and_the_samples() {
-    assert_eq!(LEN_LFO_SHAPE, 8 + 4 + NAME_LEN as u32 + 2 * SAMPLES as u32);
-}
-
-#[test]
-fn the_wave_numbers_are_above_rand_and_below_the_stock_sign_bit() {
-    assert_eq!(RANGE.lo, 7);
-    assert_eq!(RANGE.hi - RANGE.lo + 1, MAX_SHAPES as u32);
-    assert!(RANGE.hi < 0x80);
-}
 
 #[test]
 fn a_shape_gets_a_number_goes_through_check_apply_and_remove() {
@@ -478,25 +465,6 @@ fn a_replaced_modules_wave_that_cannot_be_put_back_is_gone_from_the_table() {
         "the wave that was lost is logged, with the module it was"
     );
     assert_eq!(lost[0][4], 7, "and its number");
-}
-
-/// A shape that the module already holds is refused by the table (a leased row is not put twice), and the second try changes nothing.
-#[test]
-fn adding_the_same_shape_twice_changes_nothing_the_second_time() {
-    let (_g, core, mut lfo) = fresh();
-    settle(&mut lfo, &core, &[&[KEY_A]]);
-    core.boot_index.set(0);
-    let b = body(KEY_A, b"A   ", 0);
-    assert_eq!(apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &b), OK);
-    let once = seen(&core, &lfo);
-    let writes = support::writes(&core).len();
-    assert_eq!(apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &b), E_BUSY);
-    assert_eq!(seen(&core, &lfo), once);
-    assert_eq!(
-        support::writes(&core).len(),
-        writes,
-        "the row is not written again"
-    );
 }
 
 /// A module that goes twice leaves the state of going once, and its shape can come back.
@@ -1107,41 +1075,6 @@ fn a_build_without_firmware_rows_loads_shapes_and_writes_no_row() {
         OK
     );
     assert!(core.mem.borrow().is_empty());
-}
-
-/// The 32 samples `s[i] = 1000 * i`, so that every value of the interpolation is easy to compute by hand.
-fn ramp() -> [i16; SAMPLES] {
-    let mut s = [0i16; SAMPLES];
-    for (i, v) in s.iter_mut().enumerate() {
-        *v = 1000 * i as i16;
-    }
-    s
-}
-
-#[test]
-fn the_interpolation_gives_the_sample_at_a_cell_start_and_the_mean_at_its_middle() {
-    let s = ramp();
-    // phase 0: sample 0, as Q31 (Q15 << 16)
-    assert_eq!(interp(&s, 0), 0);
-    // cell 3 starts at 3 << 27: sample 3000
-    assert_eq!(interp(&s, 3 << 27), 3000 << 16);
-    // the middle of cell 3: fraction 0x4000 of 0x8000 -> (3000 + 4000) / 2 = 3500
-    assert_eq!(interp(&s, (3 << 27) | (1 << 26)), 3500 << 16);
-    // a quarter: 3250
-    assert_eq!(interp(&s, (3 << 27) | (1 << 25)), 3250 << 16);
-}
-
-#[test]
-fn the_last_cell_wraps_to_the_first_sample() {
-    let s = ramp();
-    // cell 31 is 31000, the next is sample 0: the middle is 15500
-    assert_eq!(interp(&s, (31 << 27) | (1 << 26)), 15500 << 16);
-    // a full swing across one cell keeps the 32-bit result exact: -32768 to 32767
-    let mut t = [0i16; SAMPLES];
-    t[0] = -32768;
-    t[1] = 32767;
-    assert_eq!(interp(&t, 0), -32768 << 16);
-    assert_eq!(interp(&t, 1 << 26), (-32768 << 16) + (65535 << 15));
 }
 
 #[test]

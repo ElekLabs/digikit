@@ -105,3 +105,6 @@ pub fn interp(s: &[i16; SAMPLES], phase: u32) -> i32 {
     let (a, b) = unsafe { (*s.get_unchecked(i) as i32, *s.get_unchecked(j) as i32) };
     (a << 16).wrapping_add(b.wrapping_sub(a).wrapping_mul(f).wrapping_shl(1))
 }
+
+#[cfg(test)]
+mod tests;
