@@ -161,3 +161,78 @@ fn the_wait_of_the_restore_counts_from_the_new_copys_clock() {
         "asked again when the time left is over"
     );
 }
+
+/// The bytes of a reload (layout version 3) of project 5 "PROJ" bound to its file, no unsaved change, a restore that is idle, and a hooks' record that holds a setter call, a
+/// save, a clear of slot 2 and 5 and a paste over slot 127. Fixed: a change of any of them is a change of the layout and of `CARRY_VERSION`.
+/// Fields in order: the bound project (tag 1, slot 5, deadline 0, live stamp 0xaaaa0001, a file of device 0x1234, slot 5, name "PROJ", stamp 0x55, counter 4, used 75, its path, clean, named start,
+/// epoch 1), the 16 KiB image, the restore, the deferred flag and the hooks' record.
+const CARRIED_BEFORE_IMAGE: &str = "01000000050000000001aaaa0001011234050450524f4a00000000000000000000000000000055000000040000004b1570726f6a656374732f3030362d50524f4a2e646b70000000000000000000000000000000000000000000000000000000000000000000000000000100000001";
+/// The used bytes of the image (the rest of its 16 KiB is zero): a project file of slot 5 holding `test/owner` `k` = `kept`.
+const CARRIED_IMAGE: &str = "444b504a00011234050450524f4a00000000000000000000000000000055000000040000004b208f888102001e0a746573742f6f776e65720c746573742f6f776e65722f6b00046b657074";
+const CARRIED_AFTER_IMAGE: &str = "000000000000000000000000000000010000000500000000050000000100000005000000012400000000000000000000000000000000000000000000000000000000000080";
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&s[at..at + 2], 16).unwrap())
+        .collect()
+}
+
+fn carried_bytes() -> Vec<u8> {
+    let mut bytes = unhex(CARRIED_BEFORE_IMAGE);
+    let image = unhex(CARRIED_IMAGE);
+    bytes.extend_from_slice(&image);
+    bytes.resize(bytes.len() + dkrt_svc_project::dkp::AREA - image.len(), 0);
+    bytes.extend_from_slice(&unhex(CARRIED_AFTER_IMAGE));
+    bytes
+}
+
+fn carried_hooks() -> Pending {
+    Pending {
+        slot_val: 5,
+        slot_flag: 1,
+        save_slot: 5,
+        save_flag: 1,
+        clear: {
+            let mut clear = [0u8; 16];
+            clear[0] = 0x24;
+            clear
+        },
+        paste: {
+            let mut paste = [0u8; 16];
+            paste[15] = 0x80;
+            paste
+        },
+    }
+}
+
+#[test]
+fn the_state_of_a_bound_project_encodes_to_the_fixed_bytes_of_layout_3() {
+    assert_eq!(CARRY_VERSION, 3);
+    let (r, _) = bound_5();
+    r.pend.put_back(&r.f, &carried_hooks());
+    assert!(
+        export(&r) == carried_bytes(),
+        "the carried bytes differ from the fixed example"
+    );
+}
+
+#[test]
+fn the_fixed_bytes_of_layout_3_decode_to_the_bound_project_and_the_hooks_record() {
+    let mut r = Rig::new();
+    r.rec(5, b"PROJ", 0x55);
+    let p = new_copy(&mut r, 1000, Some(&carried_bytes()));
+    assert_eq!((p.slot(), p.status(), p.epoch()), (5, ST_FILE, 1));
+    assert_eq!(p.current().unwrap(), (5, n16(b"PROJ")));
+    let mut value = [0u8; 8];
+    assert_eq!(p.scope_get(OWNER, b"k", &mut value), 4);
+    assert_eq!(&value[..4], b"kept");
+    let got = r.pend.read(&r.f);
+    let want = carried_hooks();
+    assert_eq!(
+        (got.slot_val, got.slot_flag, got.save_slot, got.save_flag),
+        (5, 1, 5, 1)
+    );
+    assert_eq!((got.clear, got.paste), (want.clear, want.paste));
+    assert!(r.f.toasts.is_empty() && r.f.count(PROJECT_IGNORED) == 0);
+}
