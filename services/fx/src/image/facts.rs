@@ -40,6 +40,8 @@ pub struct DeviceFacts {
     /// The owner numbers of the blocks of `rows_info` that hold the effect knobs and the send knobs (the second and third `[[rows.block]]` of the device file).
     pub knob_block: u32,
     pub send_block: u32,
+    /// The tracks of the device (`[digikit] tracks`).
+    pub tracks: u32,
     /// The value indices (the first `values_n` are used).
     pub value_indices: [u8; 32],
 }
