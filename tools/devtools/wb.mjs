@@ -398,8 +398,9 @@ const prepTasks = REFERENCE_INPUTS
           ? []
           : ['dkmidi:build', 'dkaudio:build']
         : deviceCommand
-          ? // a flash installs modules built from this checkout, never an older library: `--library DIR` is the caller's own choice
-            words[0] === 'flash' && !opts.library
+          ? // a flash installs modules built from this checkout, never an older library: `--library DIR` is the caller's own choice;
+            // a restore installs none (a stock image has no runtime to set up) and a dry run writes nothing
+            words[0] === 'flash' && !opts.library && !opts.restore
             ? ['wb:device-inputs', 'flash:inputs']
             : ['wb:device-inputs']
           : [];

@@ -5,7 +5,7 @@ use dkrt_sdk::logk::BOOT_START;
 use dkrt_sdk::proto::{
     CAP_FOLDERS, CAP_LOG, CAP_MODULES, CMD_MODULES, CMD_RESTART, CMD_RETRY, SVC_LOG,
 };
-use dkupload::{Error as UploadError, Info, Session, Status, Transport, file_hash};
+use dkupload::{BootReport, Error as UploadError, Info, Session, Status, Transport, file_hash};
 use patchkit::error::{Error, Result};
 use patchkit::flash::Prepared;
 use patchkit::syspkg::{self, Artifact, InstallAction, InstallRefusal};
@@ -318,17 +318,24 @@ struct Midi<'a> {
 struct MidiBoot {
     endpoint: Option<(midir::MidiOutput, String)>,
     port_disappeared: bool,
-    /// The device stopped answering INFO after the restart request. Hosts that keep the
-    /// port listed during the restart (macOS with the Syntakt) show only this.
-    went_silent: bool,
     log: Option<[u8; 32]>,
+    /// The INFO boot report read before the restart. Silence is no evidence: an INFO
+    /// that went unanswered while the old boot still ran would count, and the old boot
+    /// answers the identity check too. Hosts that keep the port listed during the
+    /// restart (macOS with the Syntakt) show only a changed report.
+    report: Option<BootReport>,
 }
 
 impl MidiBoot {
-    fn ready(&self, port_present: Option<bool>, current_log: Option<[u8; 32]>) -> bool {
+    fn ready(
+        &self,
+        port_present: Option<bool>,
+        current_log: Option<[u8; 32]>,
+        current_report: Option<BootReport>,
+    ) -> bool {
         (self.port_disappeared && port_present == Some(true))
-            || self.went_silent
             || matches!((self.log, current_log), (Some(old), Some(new)) if old != new)
+            || matches!((self.report, current_report), (Some(old), Some(new)) if new.is_later_than(&old))
     }
 }
 
@@ -352,12 +359,6 @@ impl<'a> Midi<'a> {
             link: open(name)?,
             boot: None,
         })
-    }
-
-    fn note_silence(session: &mut Session<Self>) {
-        if let Some(boot) = session.transport.boot.as_mut() {
-            boot.went_silent = true;
-        }
     }
 
     fn wait(
@@ -387,7 +388,6 @@ impl<'a> Midi<'a> {
                 match open(session.transport.name) {
                     Ok(link) => session.transport.link = link,
                     Err(_) => {
-                        Self::note_silence(session);
                         std::thread::sleep(Duration::from_millis(400));
                         continue;
                     }
@@ -400,14 +400,12 @@ impl<'a> Midi<'a> {
                         Ok(true) => return Ok(()),
                         Ok(false) => reconnect = false,
                         Err(e) if unanswered(&e) => {
-                            Self::note_silence(session);
                             reconnect = true;
                         }
                         Err(e) => return upload(Err(e), expectation),
                     }
                 }
                 Err(e) if unanswered(&e) => {
-                    Self::note_silence(session);
                     reconnect = true;
                 }
                 Err(e) => return upload(Err(e), "reading INFO after the package restart"),
@@ -456,8 +454,8 @@ impl PackageTransport for Midi<'_> {
             session.transport.boot = Some(MidiBoot {
                 endpoint,
                 port_disappeared: false,
-                went_silent: false,
                 log,
+                report: initial.boot,
             });
         }
         Ok(())
@@ -469,13 +467,15 @@ impl PackageTransport for Midi<'_> {
             identity,
             |s, info, port_present| {
                 let should_read_log = s.transport.boot.as_ref().is_some_and(|boot| {
-                    boot.log.is_some() && !boot.ready(port_present, None) && info.has_cap(CAP_LOG)
+                    boot.log.is_some()
+                        && !boot.ready(port_present, None, info.boot)
+                        && info.has_cap(CAP_LOG)
                 });
                 let log = should_read_log.then(|| log_boot_start(s)).flatten();
                 Ok(s.transport
                     .boot
                     .as_ref()
-                    .is_some_and(|boot| boot.ready(port_present, log)))
+                    .is_some_and(|boot| boot.ready(port_present, log, info.boot)))
             },
             "a new boot",
         );

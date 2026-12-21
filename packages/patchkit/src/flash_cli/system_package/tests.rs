@@ -302,6 +302,25 @@ fn an_unreadable_or_disappeared_package_is_replaceable_but_upload_verification_s
     }
 }
 
+fn boot_report(counter: u32, stable: bool) -> BootReport {
+    BootReport {
+        sequence: 3,
+        counter,
+        reason: 0,
+        core_cause: 0,
+        stable,
+    }
+}
+
+fn midi_boot(report: Option<BootReport>) -> MidiBoot {
+    MidiBoot {
+        endpoint: None,
+        port_disappeared: false,
+        log: None,
+        report,
+    }
+}
+
 #[test]
 fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
     let mut target = Target::new(Status::Ok, 0);
@@ -313,35 +332,35 @@ fn midi_boot_proof_requires_the_endpoint_to_return_or_a_changed_boot_log() {
     let mut session = Session::new(&mut target);
     let log = log_boot_start(&mut session);
     assert_eq!(log, Some(event));
-    let mut boot = MidiBoot {
-        endpoint: None,
-        port_disappeared: false,
-        went_silent: false,
-        log,
-    };
-    assert!(!boot.ready(None, None));
-    assert!(!boot.ready(Some(true), log));
+    let mut boot = midi_boot(None);
+    boot.log = log;
+    assert!(!boot.ready(None, None, None));
+    assert!(!boot.ready(Some(true), log, None));
 
     session.transport.log_page[40] = 1;
-    assert!(boot.ready(Some(true), log_boot_start(&mut session)));
+    assert!(boot.ready(Some(true), log_boot_start(&mut session), None));
     session.transport.log_page.pop();
-    assert!(!boot.ready(Some(true), log_boot_start(&mut session)));
+    assert!(!boot.ready(Some(true), log_boot_start(&mut session), None));
 
     boot.port_disappeared = true;
-    assert!(!boot.ready(Some(false), None));
-    assert!(!boot.ready(None, None));
-    assert!(boot.ready(Some(true), None));
+    assert!(!boot.ready(Some(false), None, None));
+    assert!(!boot.ready(None, None, None));
+    assert!(boot.ready(Some(true), None, None));
 }
 
 #[test]
-fn a_device_that_went_silent_and_answered_again_has_rebooted_even_if_its_port_stayed_listed() {
-    let mut boot = MidiBoot {
-        endpoint: None,
-        port_disappeared: false,
-        went_silent: false,
-        log: None,
-    };
-    assert!(!boot.ready(Some(true), None));
-    boot.went_silent = true;
-    assert!(boot.ready(Some(true), None));
+fn an_old_boot_answering_after_a_spurious_timeout_is_not_a_restart() {
+    // a dropped INFO changes nothing the proof reads: the old boot answers with its own report
+    let old = boot_report(7, true);
+    let boot = midi_boot(Some(old));
+    assert!(!boot.ready(Some(true), None, Some(old)));
+    assert!(!boot.ready(Some(true), None, None));
+}
+
+#[test]
+fn a_changed_boot_report_is_a_restart_whether_or_not_the_device_went_silent_first() {
+    // after silence (the port stayed listed), and without any (a fast boot): the new boot is not yet stable
+    let boot = midi_boot(Some(boot_report(7, true)));
+    assert!(boot.ready(Some(true), None, Some(boot_report(7, false))));
+    assert!(boot.ready(Some(true), None, Some(boot_report(8, false))));
 }
