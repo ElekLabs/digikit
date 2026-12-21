@@ -25,6 +25,8 @@ const STACK: u32 = 0xf000;
 /// The firmware's queue push, a stand-in: it counts its calls at `PUSHED`, keeps the queue at `PUSHED + 4` and the item at `PUSHED + 8`.
 const PUSH: u32 = 0x8000;
 const PUSHED: u32 = 0xa000;
+/// The runtime's `dk_log_event`, a stand-in that returns at once (the capture logs a full store).
+const LOG: u32 = 0x8100;
 /// The literal of the UI loop's `pea <queue>` and the queue it holds.
 const QUEUE_LIT: u32 = 0xa100;
 const QUEUE: u32 = 0x0004_0000;
@@ -58,10 +60,12 @@ impl Rig {
                 .map(|(_, dko)| dko)
         };
         let (capture, stub) = (object("key-capture")?, object("key-release")?);
-        let capture = link::link(capture, BASE, &BTreeMap::new()).unwrap();
+        let log = BTreeMap::from([("dk_log_event".to_string(), LOG as u64)]);
+        let capture = link::link(capture, BASE, &log).unwrap();
         let stub_base =
             (BASE + capture.image.len() as u64 + capture.bss_size).next_multiple_of(0x100);
         let mut externs: BTreeMap<String, u64> = capture.symbols.clone();
+        externs.extend(log);
         externs.insert("input_release_tail".to_string(), TAIL as u64);
         externs.insert("input_queue_lit".to_string(), QUEUE_LIT as u64);
         let stub = link::link(stub, stub_base, &externs).unwrap();
@@ -74,6 +78,7 @@ impl Rig {
         for (i, w) in PUSH_CODE.iter().enumerate() {
             ram.write16(PUSH + 2 * i as u32, *w).unwrap();
         }
+        ram.write16(LOG, 0x4e75).unwrap();
         ram.write32(QUEUE_LIT, QUEUE).unwrap();
         for bit in 0..8 {
             ram.write32(TABLE + 4 * bit, 0x40 + bit).unwrap();
