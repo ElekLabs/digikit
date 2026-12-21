@@ -7,3 +7,8 @@ description = "The model of the DIGIKIT MODULES list: category filter, sort and 
 
 [lib]
 path = "src/lib.rs"
+
+[dependencies]
+dkheader = { path = "../../../packages/dkheader" }
+dkcontrols = { path = "../../../packages/dkcontrols" }
+dkrt-sdk = { path = "../sdk" }

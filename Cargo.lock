@@ -1375,6 +1375,11 @@ dependencies = [
 [[package]]
 name = "dkrt-menu-list"
 version = "0.1.0"
+dependencies = [
+ "dkcontrols",
+ "dkheader",
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "dkrt-sdk"
@@ -1545,6 +1550,8 @@ name = "dkstories"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "dkcontrols",
+ "dkrt-menu-list",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
@@ -1558,6 +1565,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkrt-input-keys",
+ "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-ui-views",
 ]
