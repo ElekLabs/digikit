@@ -17,6 +17,7 @@
 //! Library entry points for the command line and the desktop app: [`build_module`], [`module_status`], [`link_sources`], and
 //! [`load_object`], which the module library uses to build a stale object on demand.
 
+mod built_objects;
 pub mod canon;
 pub mod cf;
 pub mod elf;
@@ -39,6 +40,7 @@ pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
 use crate::dko::{Dko, Names, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
+use built_objects::BuiltObjects;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -289,6 +291,10 @@ const KEEP_ENTRIES: usize = 3;
 /// it and be about to read it.
 const EVICT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
 
+/// Entries of one object kept in `out/cache/built-objects` (the newest), and the age under which an entry is never evicted.
+const KEEP_BUILT: usize = 20;
+const EVICT_BUILT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(86400);
+
 /// The directory of a content module's objects in the cache. A build with defines has its own directory, so objects of different
 /// define sets never share a file.
 fn module_cache_dir(env: &Env, m: &ModuleToml) -> PathBuf {
@@ -311,6 +317,13 @@ fn object_file_at(env: &Env, moddir: &Path, m: &ModuleToml, o: &ObjectToml, hash
     }
 }
 
+/// The file name of the object `o` (the name in `out/cache/built-objects/<hash>/`).
+fn built_name(o: &ObjectToml) -> String {
+    Path::new(&o.path)
+        .file_name()
+        .map_or_else(|| o.path.clone(), |n| n.to_string_lossy().into_owned())
+}
+
 /// Mark a cache entry as used now.
 fn touch(file: &Path) {
     if let Ok(f) = std::fs::File::options().append(true).open(file) {
@@ -318,8 +331,8 @@ fn touch(file: &Path) {
     }
 }
 
-/// Remove all but the newest [`KEEP_ENTRIES`] entries of the object `rel` under the module cache directory `dir`.
-fn evict(dir: &Path, rel: &str) {
+/// Remove all but the newest `keep` entries of the object `rel` under the directory `dir`, except those used within `min_age`.
+fn evict(dir: &Path, rel: &str, keep: usize, min_age: std::time::Duration) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -330,11 +343,8 @@ fn evict(dir: &Path, rel: &str) {
         .collect();
     entries.sort_by(|a, b| b.0.cmp(&a.0));
     let now = std::time::SystemTime::now();
-    for (used, f) in entries.into_iter().skip(KEEP_ENTRIES) {
-        if now
-            .duration_since(used)
-            .is_ok_and(|age| age < EVICT_MIN_AGE)
-        {
+    for (used, f) in entries.into_iter().skip(keep) {
+        if now.duration_since(used).is_ok_and(|age| age < min_age) {
             continue;
         }
         let _ = std::fs::remove_file(&f);
@@ -756,8 +766,20 @@ pub fn load_object(
     let built = build_or_explain(env, moddir, o, &defines, m, header.as_ref(), (&file, &want))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
+    BuiltObjects::new(&env.root).record(
+        m.is_content(),
+        &env.defines,
+        &built_name(o),
+        &want,
+        &built,
+    );
     if m.is_content() {
-        evict(&module_cache_dir(env, m), &o.path);
+        evict(
+            &module_cache_dir(env, m),
+            &o.path,
+            KEEP_ENTRIES,
+            EVICT_MIN_AGE,
+        );
     }
     Ok((text, built.provenance, built.names))
 }
@@ -833,6 +855,15 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                     moddir.display()
                 ));
             }
+            if current && opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             report.objects.push(ObjectReport {
                 path: out,
                 status: Status::Current,
@@ -840,8 +871,22 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
         } else {
             write_built(&out, &built)?;
+            if opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             if opts.out.is_none() && m.is_content() {
-                evict(&module_cache_dir(&env, &m), &o.path);
+                evict(
+                    &module_cache_dir(&env, &m),
+                    &o.path,
+                    KEEP_ENTRIES,
+                    EVICT_MIN_AGE,
+                );
             }
             report.objects.push(ObjectReport {
                 path: out,
