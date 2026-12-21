@@ -171,8 +171,6 @@
 #define DKRT_SCAN_KIND_TOOL 4
 /* DkrtScan.kind: a raw module: its own init and nothing the store describes */
 #define DKRT_SCAN_KIND_RAW 5
-/* DkrtScan.category: no group of its own */
-#define DKRT_SCAN_CAT_OTHER 0
 /* DkrtScan.category: machines */
 #define DKRT_SCAN_CAT_MACHINES 1
 /* DkrtScan.category: effects */
@@ -185,6 +183,8 @@
 #define DKRT_SCAN_CAT_CORE 5
 /* DkrtScan.category: modules of the reserved `test/` namespace (fixtures and checks) */
 #define DKRT_SCAN_CAT_TEST 6
+/* DkrtScan.category: no group of its own */
+#define DKRT_SCAN_CAT_OTHER 0
 /* Paths of the saved selection in the v1 card format ([limits.format] sel_v1_paths of sdk/sdk.toml). */
 #define DKRT_SEL_V1_PATHS 8
 /* Paths a saved selection holds in all: the first DKRT_SEL_V1_PATHS in the head record, the rest in a tail file ([limits.max] selection_paths of sdk/sdk.toml). */

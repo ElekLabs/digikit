@@ -22,4 +22,4 @@ conflicts = []
 # SETTINGS item list rebuild and asks the package for its rows through the `ui.settings_rows` hook, which is this object's `dk_app_settings_rows` (it adds the DIGIKIT row after SYSTEM, dk_ui_stock_row).
 [package_part]
 path = "build/digikit-menu.dko.json"
-sources = ["src/menu.c"]
+sources = ["src/menu.c", "src/browser_view.c"]

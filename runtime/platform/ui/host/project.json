@@ -23,7 +23,7 @@
         "{workspaceRoot}/runtime/platform/ui/src/key_defer.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/canvas_map.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/text_input.{c,h}",
-        "{workspaceRoot}/runtime/apps/digikit-menu/src/menu.c",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/*.{c,h}",
         "{workspaceRoot}/modules/tool/digikit/remote/src/c/remote.c",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/tests/canvas/*",
