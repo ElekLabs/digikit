@@ -1,6 +1,6 @@
 import { word } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
-import { type RuntimePlan } from './runtime-plan.ts';
+import type { RuntimePlan } from './runtime-plan.ts';
 import { machineHash } from './machine-hash.ts';
 import { serviceSymbol } from './service-symbols.ts';
 
