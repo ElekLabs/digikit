@@ -45,7 +45,8 @@ runtimeTests('the load table names a runtime function and a loaded module functi
     loads.map((l) => l.dspBase),
     'dyn-demo and the debug module have no DSP part',
   ).toEqual([undefined, undefined]);
-  expect(load.fini, 'the module has a fini function').toBeGreaterThan(load.base);
+  // 0: the module has none. A function may lie at the very start of the file, so its address may equal the load base
+  expect(load.fini, 'the module has a fini function').toBeGreaterThanOrEqual(load.base);
 
   const runtimeFn = planSymbol(plan, 'dkrt_module');
   const [inRuntime, inModule, inside] = await resolveAddresses(
