@@ -1,6 +1,5 @@
 //! The send cell of an effect: the route and amount words a load leaves, and the cell and page row that come back with a reload.
 mod fixture;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{FXW_AMT0, FXW_ROUTE, FX_ROW_WORDS, WIN_FX};
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_svc_fx::fx::Fx;

@@ -64,17 +64,27 @@ fn text(r: &mut [u8], at: usize, field: usize, s: &[u8]) {
 const KNOB_AT: usize = 48;
 const KNOB_REC: usize = 52;
 
-fn knob(
-    r: &mut [u8],
-    j: usize,
+/// What a knob of an effect record holds.
+struct Knob<'a> {
     pos: u32,
     disp: u32,
     lo: f32,
     hi: f32,
     def: f32,
-    name: &[u8],
-    short: &[u8],
-) {
+    name: &'a [u8],
+    short: &'a [u8],
+}
+
+fn knob(r: &mut [u8], j: usize, k: Knob) {
+    let Knob {
+        pos,
+        disp,
+        lo,
+        hi,
+        def,
+        name,
+        short,
+    } = k;
     let k = KNOB_AT + j * KNOB_REC;
     put32(r, k, pos);
     put32(r, k + 4, disp);
@@ -94,8 +104,32 @@ fn good() -> Vec<u8> {
     put32(&mut r, 12, 7);
     text(&mut r, 16, 8, b"REV");
     text(&mut r, 24, 24, b"Reverb");
-    knob(&mut r, 0, 0, 0, 0.0, 1.0, 0.5, b"Size", b"SIZE");
-    knob(&mut r, 1, 3, 1, -1.0, 1.0, 0.0, b"Tone", b"TONE");
+    knob(
+        &mut r,
+        0,
+        Knob {
+            pos: 0,
+            disp: 0,
+            lo: 0.0,
+            hi: 1.0,
+            def: 0.5,
+            name: b"Size",
+            short: b"SIZE",
+        },
+    );
+    knob(
+        &mut r,
+        1,
+        Knob {
+            pos: 3,
+            disp: 1,
+            lo: -1.0,
+            hi: 1.0,
+            def: 0.0,
+            name: b"Tone",
+            short: b"TONE",
+        },
+    );
     r
 }
 
@@ -143,7 +177,19 @@ fn an_effect_record_with_a_bad_row_mix_count_or_id_is_refused() {
     put32(&mut r, 8, 7);
     put32(&mut r, 12, 0xffff);
     for (j, pos) in [1u32, 2, 4, 5, 6].into_iter().enumerate() {
-        knob(&mut r, j + 2, pos, 0, 0.0, 1.0, 0.5, b"K", b"K");
+        knob(
+            &mut r,
+            j + 2,
+            Knob {
+                pos,
+                disp: 0,
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.5,
+                name: b"K",
+                short: b"K",
+            },
+        );
     }
     assert_eq!(check(&r), OK);
 }
@@ -193,13 +239,42 @@ fn the_texts_of_an_effect_record_are_printable_and_fit_their_fields() {
 #[test]
 fn a_knob_of_an_effect_record_has_its_own_position_a_range_and_a_default_inside_it() {
     let _g = lock();
-    let first =
-        |pos, disp, lo, hi, def| edited(|r| knob(r, 0, pos, disp, lo, hi, def, b"Size", b"SIZE"));
+    let first = |pos, disp, lo, hi, def| {
+        edited(|r| {
+            knob(
+                r,
+                0,
+                Knob {
+                    pos,
+                    disp,
+                    lo,
+                    hi,
+                    def,
+                    name: b"Size",
+                    short: b"SIZE",
+                },
+            )
+        })
+    };
     for (what, r) in [
         ("position 8", first(8, 0, 0.0, 1.0, 0.5)),
         (
             "the same position twice",
-            edited(|r| knob(r, 1, 0, 0, 0.0, 1.0, 0.5, b"Tone", b"TONE")),
+            edited(|r| {
+                knob(
+                    r,
+                    1,
+                    Knob {
+                        pos: 0,
+                        disp: 0,
+                        lo: 0.0,
+                        hi: 1.0,
+                        def: 0.5,
+                        name: b"Tone",
+                        short: b"TONE",
+                    },
+                )
+            }),
         ),
         ("display kind 2", first(0, 2, 0.0, 1.0, 0.5)),
         ("min equal to max", first(0, 0, 1.0, 1.0, 1.0)),
@@ -215,8 +290,32 @@ fn a_knob_of_an_effect_record_has_its_own_position_a_range_and_a_default_inside_
     }
     // the ends of the range are inside it
     let mut r = good();
-    knob(&mut r, 0, 7, 0, 0.0, 1.0, 1.0, b"Size", b"SIZE");
-    knob(&mut r, 1, 0, 1, -1.0, 1.0, -1.0, b"Tone", b"TONE");
+    knob(
+        &mut r,
+        0,
+        Knob {
+            pos: 7,
+            disp: 0,
+            lo: 0.0,
+            hi: 1.0,
+            def: 1.0,
+            name: b"Size",
+            short: b"SIZE",
+        },
+    );
+    knob(
+        &mut r,
+        1,
+        Knob {
+            pos: 0,
+            disp: 1,
+            lo: -1.0,
+            hi: 1.0,
+            def: -1.0,
+            name: b"Tone",
+            short: b"TONE",
+        },
+    );
     assert_eq!(check(&r), OK);
 }
 

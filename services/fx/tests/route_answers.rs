@@ -1,6 +1,5 @@
 //! The route an effect gets and the status of its load, over what it allows, the saved route and the send cells.
 mod fixture;
-use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::profiles::ALL;
 use dkrt_svc_fx::declared::{ROUTE_MASTER, ROUTE_SEND};
 use dkrt_svc_fx::effects::Row;
@@ -9,6 +8,9 @@ use dkrt_test_support::Provided;
 #[allow(unused_imports)]
 pub use fixture::file::{builder, DK_SVC_OWNER};
 use fixture::*;
+
+/// How a case sets its effect up.
+type Setup = fn(&mut Init);
 
 /// One effect that allows `allowed` and defaults to `def`.
 fn routed_effect(i: &mut Init, allowed: u32, def: u32) {
@@ -53,7 +55,7 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
     use dkrt_sdk::{E_PLAN_FIT, OK};
     const M: i32 = 0;
     const S: i32 = 1;
-    let effects: [(&str, fn(&mut Init)); 4] = [
+    let effects: [(&str, Setup); 4] = [
         ("both, default master", both_default_master),
         ("both, default send", both_default_send),
         ("master only", master_only),

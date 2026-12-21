@@ -113,6 +113,10 @@ pub fn submit(event: Event) -> Post {
 }
 
 /// The steps' UI for the owner's `Reentry::apply` (`route_menu::apply`).
+///
+/// # Safety
+///
+/// `ui` is the handle `dk_fx_routing_attach` returned; `title` points to a `Line`, `items` to `n` lines, all valid for the call.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_fx_ui_choice(
     ui: usize,
@@ -125,6 +129,11 @@ pub unsafe extern "C" fn dk_fx_ui_choice(
     DkUi(ui as *mut u8).choice(&*title, core::slice::from_raw_parts(items, n), step)
 }
 
+/// `dk_fx_ui_toast`: an export of the service file.
+///
+/// # Safety
+///
+/// `ui` is the handle `dk_fx_routing_attach` returned; `text` points to a `Line` valid for the call.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_fx_ui_toast(ui: usize, text: *const Line) {
     DkUi(ui as *mut u8).toast(&*text)
@@ -143,6 +152,10 @@ unsafe extern "C" fn route_done(_: *mut u8, index: i32) {
 }
 
 /// The SETTINGS row, from `Fx::start` in `init`: core/ui's handle, or 0 when the image has no core/ui or the list is full (all rows of <dk/platform/ui.h> taken); fx then has no row.
+///
+/// # Safety
+///
+/// Call it from `init` only, where the loader's context for the core's UI table is current.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_fx_routing_attach() -> usize {
     let mut ui: *mut u8 = core::ptr::null_mut();

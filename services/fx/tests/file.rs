@@ -43,7 +43,7 @@ impl Drop for Started {
     }
 }
 
-const NAME: *const u8 = b"A\0".as_ptr();
+const NAME: *const u8 = c"A".as_ptr().cast();
 
 #[test]
 fn without_an_owner_a_builder_call_has_no_handle() {
