@@ -71,7 +71,11 @@ impl Names {
         match found {
             Some(Ok(n)) if n.object_sha256 == sha256_hex(&bytes) => Some(n),
             Some(Ok(_)) => {
-                say_once(&format!("{} belongs to another build of {}", side.display(), object.display()));
+                say_once(&format!(
+                    "{} belongs to another build of {}",
+                    side.display(),
+                    object.display()
+                ));
                 None
             }
             Some(Err(e)) => {

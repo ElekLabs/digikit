@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub mod gen_host_dir;
-mod names;
 pub mod host_dir;
+mod names;
 pub mod snapshot;
 
 pub use names::{AddrNames, NAMES_FORMAT, names_path};

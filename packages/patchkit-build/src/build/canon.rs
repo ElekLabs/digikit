@@ -343,7 +343,15 @@ impl Graph {
 
     /// Is swapping `a` and `b` an automorphism of the links (every section points where it did, with `a` and `b` exchanged)?
     fn swappable(&self, a: usize, b: usize) -> bool {
-        let swap = |i: usize| if i == a { b } else if i == b { a } else { i };
+        let swap = |i: usize| {
+            if i == a {
+                b
+            } else if i == b {
+                a
+            } else {
+                i
+            }
+        };
         let key = |e: &Edge, map: bool| {
             let to = match &e.to {
                 Target::Extern(n) => (0, n.clone(), 0),
@@ -495,12 +503,17 @@ impl Canonical {
             // every section a relocation names is in the object (`Graph::new` checked)
             let of_section = |n: &str| {
                 by_old.get(n).copied().ok_or_else(|| {
-                    err!("section {n}, named by a relocation of {}, is not in the object", r.section)
+                    err!(
+                        "section {n}, named by a relocation of {}, is not in the object",
+                        r.section
+                    )
                 })
             };
             let i = of_section(&r.section)?;
             let (to, addend) = match &r.to {
-                RelocTo::Section(n) => (RelocTo::Section(new_name[of_section(n)?].clone()), r.addend),
+                RelocTo::Section(n) => {
+                    (RelocTo::Section(new_name[of_section(n)?].clone()), r.addend)
+                }
                 RelocTo::Symbol(n) => match dropped.get(n.as_str()) {
                     Some(&(t, v)) => (RelocTo::Section(new_name[t].clone()), r.addend + v as i64),
                     None => (RelocTo::Symbol(n.clone()), r.addend),

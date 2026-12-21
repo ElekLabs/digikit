@@ -1,6 +1,6 @@
 use super::*;
-use std::path::PathBuf;
 use crate::dko::{DkoReloc, DkoSection, DkoSymbol};
+use std::path::PathBuf;
 
 fn object() -> Dko {
     Dko {
@@ -81,7 +81,11 @@ fn on_disk(tag: &str, names: Option<Names>, object_text: &str) -> PathBuf {
     let file = dir.join("x.dko.json");
     std::fs::write(&file, object_text).unwrap();
     if let Some(n) = names {
-        std::fs::write(names_path(&file).unwrap(), serde_json::to_string(&n).unwrap()).unwrap();
+        std::fs::write(
+            names_path(&file).unwrap(),
+            serde_json::to_string(&n).unwrap(),
+        )
+        .unwrap();
     }
     file
 }
