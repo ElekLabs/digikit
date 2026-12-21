@@ -4,5 +4,5 @@ use dkrt_abi::service::Problem;
 /// The rule for the effect records of one module (`rule::effects`); a kind other than the effect record is accepted. `Records::validate` is this function, and a host tool
 /// that has no core (`patchkit records --check`) calls it directly.
 pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
-    crate::rule::effects(kind, bodies, report)
+    crate::declared::effects(kind, bodies, report)
 }

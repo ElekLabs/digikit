@@ -2,7 +2,7 @@
 //! `dkrt_svc_fx::routing` in the UI task. `dk_ui_open`, `dk_ui_settings_row`, `dk_ui_choice` and `dk_ui_toast` are optional imports of core/ui (`requires` in sdk/sdk.toml): without core/ui the loader binds them
 //! to the absent stub, so the file loads and has no row. A host build (the assembly test of the runtime runs the declarations of `service!`) has no SDK to link: the calls are stubs with the answer of a missing service.
 use core::sync::atomic::{AtomicUsize, Ordering};
-use dkrt_svc_fx::routing::{Event, Line, Step, Ui, LIST_MAX};
+use dkrt_svc_fx::route_menu::{Event, Line, Step, Ui, LIST_MAX};
 use dkrt_svc_rt::Post;
 
 #[cfg(target_arch = "m68k")]
@@ -112,7 +112,7 @@ pub fn submit(event: Event) -> Post {
     post
 }
 
-/// The steps' UI for the owner's `Reentry::apply` (`routing::apply`).
+/// The steps' UI for the owner's `Reentry::apply` (`route_menu::apply`).
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_fx_ui_choice(
     ui: usize,

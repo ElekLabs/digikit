@@ -10,7 +10,8 @@ use dkrt_svc_fx::fx::Fx;
 
 #[rustfmt::skip]
 mod gen_exports;
-pub mod builder;
+pub mod exports;
+pub use exports as builder;
 pub mod glyph;
 mod hooks;
 pub mod ui;

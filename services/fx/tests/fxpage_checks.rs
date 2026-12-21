@@ -1,10 +1,10 @@
-//! Host tests of the effect page checks over `FakeCore`: which EFFECT records `fxpage::check_record` accepts and which device facts `fxpage::bind_facts` binds.
+//! Host tests of the effect page checks over `FakeCore`: which EFFECT records `declared::check_record` accepts and which device facts `image::bind_facts` binds.
 //! Both read no firmware address: the record is a byte array and the facts are constants. The tests share the bound table of the module
 //! (`DKRT_FXP_TAB`), so each takes the lock and unbinds before and after.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::{E_FORMAT, OK};
-use dkrt_svc_fx::fxpage;
+use dkrt_svc_fx::{declared, image};
 use dkrt_test_support::FakeCore;
 use std::sync::Mutex;
 
@@ -17,19 +17,19 @@ struct Bound<'a> {
 
 fn lock() -> Bound<'static> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    unsafe { fxpage::unbind() };
+    unsafe { image::unbind() };
     Bound { _guard: g }
 }
 
 impl Drop for Bound<'_> {
     fn drop(&mut self) {
-        unsafe { fxpage::unbind() };
+        unsafe { image::unbind() };
     }
 }
 
 /// The facts of a device with the chain's rows and the kit's 32 values.
-fn facts() -> fxpage::DeviceFacts {
-    fxpage::DeviceFacts {
+fn facts() -> image::DeviceFacts {
+    image::DeviceFacts {
         device: FakeCore::new().device_id(),
         slots: MAX_FX as u32,
         values_n: 32,
@@ -87,7 +87,7 @@ fn knob(
 
 /// An effect record of row 1 with the id 7, the tab REV and two knobs (one of them bipolar).
 fn good() -> Vec<u8> {
-    let mut r = vec![0u8; fxpage::LEN_EFFECT as usize];
+    let mut r = vec![0u8; image::LEN_EFFECT as usize];
     put32(&mut r, 0, 1);
     put32(&mut r, 4, 64);
     put32(&mut r, 8, 2);
@@ -103,8 +103,8 @@ fn check(r: &[u8]) -> i32 {
     let f = facts();
     let core = core_for();
     unsafe {
-        assert_eq!(fxpage::bind_facts(&core, &f, [0, 0]), OK);
-        fxpage::check_record(&core, r.as_ptr())
+        assert_eq!(image::bind_facts(&core, &f, [0, 0]), OK);
+        declared::check_record(&core, r.as_ptr())
     }
 }
 
@@ -223,24 +223,24 @@ fn a_knob_of_an_effect_record_has_its_own_position_a_range_and_a_default_inside_
 #[test]
 fn facts_are_bound_only_when_the_sizes_fit_what_the_service_holds_state_for() {
     let _g = lock();
-    let bound = |f: fxpage::DeviceFacts| {
+    let bound = |f: image::DeviceFacts| {
         let core = core_for();
-        let r = unsafe { fxpage::bind_facts(&core, &f, [0, 0]) } == OK;
-        unsafe { fxpage::unbind() };
+        let r = unsafe { image::bind_facts(&core, &f, [0, 0]) } == OK;
+        unsafe { image::unbind() };
         r
     };
     assert!(bound(facts()));
     for (what, f) in [
         (
             "more pages than the chain has rows",
-            fxpage::DeviceFacts {
+            image::DeviceFacts {
                 slots: MAX_FX as u32 + 1,
                 ..facts()
             },
         ),
         (
             "more values than value indices",
-            fxpage::DeviceFacts {
+            image::DeviceFacts {
                 values_n: 33,
                 ..facts()
             },
@@ -250,5 +250,5 @@ fn facts_are_bound_only_when_the_sizes_fit_what_the_service_holds_state_for() {
     }
     // no `rows_info` in the image, or none for another device: nothing to bind
     let core = FakeCore::new();
-    assert!(!unsafe { fxpage::available(&core) });
+    assert!(!unsafe { image::available(&core) });
 }

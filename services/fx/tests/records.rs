@@ -6,7 +6,7 @@ use dkrt_abi::provider::{Consumer, ConsumerId, DspPart, Provider, Records, Ticke
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY};
 use dkrt_svc_fx::fx::Fx;
-use dkrt_svc_fx::fxpage;
+use dkrt_svc_fx::image;
 use dkrt_svc_fx::rows::frows;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
@@ -35,10 +35,10 @@ fn core_with_row() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
 #[test]
 fn without_effect_pages_a_record_is_refused_and_the_tick_is_silent() {
     let (_rows, core, mut fx) = core_with_row();
-    let rec = [0u8; fxpage::LEN_EFFECT as usize];
+    let rec = [0u8; image::LEN_EFFECT as usize];
     let consumer = Consumer::new(ConsumerId::new(REC as u8 + 1), &[]);
     assert_eq!(
-        Records::apply(&mut fx, &core, fxpage::KIND_EFFECT, &rec, &consumer),
+        Records::apply(&mut fx, &core, image::KIND_EFFECT, &rec, &consumer),
         Err(E_NO_REGISTRY)
     );
     assert_eq!(
@@ -47,7 +47,7 @@ fn without_effect_pages_a_record_is_refused_and_the_tick_is_silent() {
         "a kind of another service is not its business"
     );
     assert_eq!(
-        Records::apply(&mut fx, &core, fxpage::KIND_EFFECT, &rec[..8], &consumer),
+        Records::apply(&mut fx, &core, image::KIND_EFFECT, &rec[..8], &consumer),
         Err(E_FORMAT),
         "a body shorter than a record is refused before it is read"
     );
@@ -68,11 +68,11 @@ fn a_declared_effect_publishes_its_words_in_order() {
     unsafe {
         // effect ordinal 0 of the module is the claimed row 1; ordinal 1 does not exist
         assert_eq!(
-            dkrt_svc_fx::dsp::fx_set_declared(&core, REC, 0, Some(2), Some(par)),
+            dkrt_svc_fx::dsp_rows::fx_set_declared(&core, REC, 0, Some(2), Some(par)),
             true
         );
         assert_eq!(
-            dkrt_svc_fx::dsp::fx_set_declared(&core, REC, 1, Some(2), None),
+            dkrt_svc_fx::dsp_rows::fx_set_declared(&core, REC, 1, Some(2), None),
             false
         );
         let d = frows();
@@ -207,10 +207,9 @@ fn section(n: usize) -> Vec<u8> {
     let mut s = vec![0u8; 16];
     s[12..16].copy_from_slice(&(n as u32).to_be_bytes());
     for _ in 0..n {
-        let mut rec = vec![0u8; fxpage::LEN_EFFECT as usize];
+        let mut rec = vec![0u8; image::LEN_EFFECT as usize];
         rec[0..4].copy_from_slice(&dkrt_sdk::records::SERVICE_EFFECT.to_be_bytes());
-        rec[4..8]
-            .copy_from_slice(&((fxpage::KIND_EFFECT << 16) | fxpage::LEN_EFFECT).to_be_bytes());
+        rec[4..8].copy_from_slice(&((image::KIND_EFFECT << 16) | image::LEN_EFFECT).to_be_bytes());
         s.extend(rec);
     }
     s
@@ -250,7 +249,7 @@ fn the_count_step_refuses_more_effects_than_the_chain_takes() {
 fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     use dkrt_abi::service::check_step;
     let _lock = dkrt_test_support::contract::locked();
-    unsafe { fxpage::unbind() };
+    unsafe { image::unbind() };
     let mut fx = Fx::new();
     let core = FakeCore::new();
     assert_eq!(
@@ -263,12 +262,12 @@ fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     );
     // with the effect pages of the image (the blocks of `rows_info` for a device that has them), a record of zero bytes breaks the rule (no name, no knob rows)
     let mut with = FakeCore::new();
-    with.device = dkrt_svc_fx::fxpage::all_device_facts()[0].device;
+    with.device = dkrt_svc_fx::image::all_device_facts()[0].device;
     with.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     with.place_param_blocks(dkrt_svc_rows::param_blocks);
     assert_eq!(
         run_check(&mut fx, &with, check_step::EFFECTS, &section(1)),
         Err(E_FORMAT)
     );
-    unsafe { fxpage::unbind() };
+    unsafe { image::unbind() };
 }

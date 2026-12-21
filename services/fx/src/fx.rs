@@ -1,9 +1,9 @@
 //! The owner object of the `fx` service. It holds the collection of one module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`); the effect pages, the
-//! send cells and the effect rows are tables the service keeps by name (`fxpage::DKRT_FXP*`, `fxsend::DKRT_FXS`, `rows::DKRT_FROWS`: see README.md for the reader of each).
+//! send cells and the effect rows are tables the service keeps by name (`image::DKRT_FXP*`, `sends::DKRT_FXS`, `rows::DKRT_FROWS`: see README.md for the reader of each).
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
-use crate::builder::Builder;
-use crate::dsp::FxGuard;
-use crate::routing::Routing;
+use crate::declared::Builder;
+use crate::dsp_guard::FxGuard;
+use crate::route_menu::Routing;
 
 /// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {

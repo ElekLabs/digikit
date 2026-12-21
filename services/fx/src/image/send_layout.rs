@@ -17,7 +17,7 @@ pub(crate) const ZERO_PASSES: u8 = 3;
 pub(crate) const SOUND_ARRAY: u32 = 0x14;
 pub(crate) const KEY_MAX: usize = 48;
 
-/// Words of the bound table of the effect pages (`fxpage::w`; byte offset / 4).
+/// Words of the bound table of the effect pages (`image::w`; byte offset / 4).
 pub(crate) mod w {
     pub const TPL_PERCENT: usize = 16;
     pub const CELLS: usize = 39;

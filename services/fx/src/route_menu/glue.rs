@@ -1,0 +1,77 @@
+//! The popup glue: the owner's calls into the UI of the service file (`dks/src/ui.rs`), which exists on the ColdFire only.
+use super::{Event, Routing};
+use dkrt_abi::core_api::CoreApi;
+
+/// The UI of core/ui for the owner's `Reentry::apply` and tick: the functions of the service file (`dks/src/ui.rs`), linked with this crate. A host build has none.
+#[cfg(target_arch = "m68k")]
+mod handle {
+    use crate::route_menu::{Line, Step, Ui};
+    extern "C" {
+        fn dk_fx_ui_choice(
+            ui: usize,
+            title: *const Line,
+            items: *const Line,
+            n: usize,
+            step: u32,
+        ) -> bool;
+        fn dk_fx_ui_toast(ui: usize, text: *const Line);
+    }
+    pub struct HandleUi(pub usize);
+    impl Ui for HandleUi {
+        fn choice(&mut self, title: &Line, items: &[Line], step: Step) -> bool {
+            // SAFETY: the pointers are live for the call
+            unsafe { dk_fx_ui_choice(self.0, title, items.as_ptr(), items.len(), step as u32) }
+        }
+        fn toast(&mut self, text: &Line) {
+            // SAFETY: as above
+            unsafe { dk_fx_ui_toast(self.0, text) }
+        }
+    }
+}
+#[cfg(target_arch = "m68k")]
+use handle::HandleUi;
+
+/// Run `event` with the UI of `handle` (the `ui` of the owner): nothing for no UI.
+pub(crate) fn apply<C: CoreApi>(routing: &mut Routing, core: &C, handle: usize, event: Event) {
+    #[cfg(target_arch = "m68k")]
+    {
+        if handle != 0 {
+            routing.run(core, &mut HandleUi(handle), event);
+        }
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = (routing, core, handle, event);
+    }
+}
+
+/// `Routing::poll_job` with the UI of `handle`; nothing for no UI.
+pub(crate) fn poll<C: CoreApi>(routing: &mut Routing, core: &C, handle: usize) {
+    #[cfg(target_arch = "m68k")]
+    {
+        if handle != 0 {
+            routing.poll_job(core, &mut HandleUi(handle));
+        }
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        let _ = (routing, core, handle);
+    }
+}
+
+/// The UI handle for the FX ROUTING row, from the service file (`dks/src/ui.rs`: `dk_ui_open` and `dk_ui_settings_row`, both optional imports): 0 when the image has no UI or refuses the
+/// row. A host build has no file, so no row.
+pub(crate) fn attach() -> usize {
+    #[cfg(target_arch = "m68k")]
+    {
+        extern "C" {
+            fn dk_fx_routing_attach() -> usize;
+        }
+        // SAFETY: a function of the service file, linked with this crate; `init` runs it in the UI task
+        unsafe { dk_fx_routing_attach() }
+    }
+    #[cfg(not(target_arch = "m68k"))]
+    {
+        0
+    }
+}

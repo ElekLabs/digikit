@@ -11,11 +11,11 @@ use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_sdk::records::{KINDS_FX, KIND_EFFECT, SERVICE_EFFECT};
-use dkrt_svc_fx::builder::{ROUTE_MASTER, ROUTE_SEND};
+use dkrt_svc_fx::declared::{ROUTE_MASTER, ROUTE_SEND};
 use dkrt_svc_fx::fx::Fx;
-use dkrt_svc_fx::fxpage::{self, DeviceFacts};
-use dkrt_svc_fx::fxsend;
+use dkrt_svc_fx::image::{self, DeviceFacts};
 use dkrt_svc_fx::rows::{self, FxRows};
+use dkrt_svc_fx::{knobs, sends};
 use dkrt_test_support::contract::{
     locked, Dsp, Fixture, Init, Late, Lifecycle, Module, ParkedKnobs, Rows,
 };
@@ -116,7 +116,7 @@ const ID_A: u32 = 0x0000_1001;
 const ID_B: u32 = 0x0000_1002;
 /// The parameter code that has a glyph of the effect pages' table, among the codes of the first page words (the test finds it by asking each).
 fn glyph_code() -> Option<(u32, u32)> {
-    (0..0x400).find_map(|code| dkrt_svc_fx::fxpage::glyph_entry(code).map(|e| (code, e.glyph)))
+    (0..0x400).find_map(|code| dkrt_svc_fx::knobs::glyph_entry(code).map(|e| (code, e.glyph)))
 }
 
 /// `dyn_fx_gain` whose GAIN knob has a glyph.
@@ -260,12 +260,12 @@ const ENABLE: [(u32, u32, u32); 4] = [
 /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
 ///   image has no stock entries, so the cell holds the number of entries).
 fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
     if addr >= rows && addr < rows + 0x2c * MAX_FX as u32 && matches!((addr - rows) % 0x2c, 0 | 4) {
         return true;
     }
-    let list = addr_of!(fxpage::DKRT_FXP_LIST_BUF) as u32;
-    let count = unsafe { core.rd(addr_of!(fxpage::DKRT_FXP_COUNT) as u32) };
+    let list = addr_of!(image::DKRT_FXP_LIST_BUF) as u32;
+    let count = unsafe { core.rd(addr_of!(image::DKRT_FXP_COUNT) as u32) };
     addr >= list + 4 * count && addr < list + 4 * 8
 }
 
@@ -280,9 +280,9 @@ fn kept_rows(_core: &FakeCore, at: usize, value: u8) -> bool {
 /// owns, one live value on its first parameter word.
 const LIVE: Option<fn(&FakeCore)> = Some(|core| unsafe {
     for k in 0..MAX_FX {
-        if dkrt_svc_fx::dsp::fx_owner_of(core, k) != 0 {
+        if dkrt_svc_fx::dsp_rows::fx_owner_of(core, k) != 0 {
             let slot =
-                dkrt_svc_fx::dsp::fx_slot(core, k, FXW_P0).expect("the image has effect rows");
+                dkrt_svc_fx::dsp_rows::fx_slot(core, k, FXW_P0).expect("the image has effect rows");
             core.link_set(slot, 0x3f00_0000);
         }
     }
@@ -349,18 +349,18 @@ fn image(core: &mut FakeCore) {
     core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core.set_dynfx(6, 4);
-    unsafe { assert_eq!(fxpage::bind_facts(core, &facts(0), [0, 0]), dkrt_sdk::OK) };
+    unsafe { assert_eq!(image::bind_facts(core, &facts(0), [0, 0]), dkrt_sdk::OK) };
 }
 
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.
 fn state(core: &FakeCore) -> Vec<u32> {
     let mut v = unsafe {
-        let (reserved, used) = fxpage::counts(core);
-        vec![reserved, used, fxsend::used()]
+        let (reserved, used) = knobs::counts(core);
+        vec![reserved, used, sends::used()]
     };
     for k in 0..4 {
-        v.push(fxpage::page_owner(k) as u32);
-        v.push(unsafe { dkrt_svc_fx::dsp::fx_owner_of(core, k) } as u32);
+        v.push(image::page_owner(k) as u32);
+        v.push(unsafe { dkrt_svc_fx::dsp_rows::fx_owner_of(core, k) } as u32);
     }
     v
 }
@@ -435,7 +435,7 @@ fn an_unloaded_effect_leaves_no_defaults_in_the_table_of_the_kit_hooks() {
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     // the table's words as the firmware sees them: the halfwords the service wrote through the core
     let defs = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_DEFS) as u32;
+        let at = addr_of!(image::DKRT_FXP_DEFS) as u32;
         (0..64)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()
@@ -458,11 +458,11 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
     let _g = locked();
     let f = fixture(DT2.id);
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
     let words = || unsafe { (FwMem::rd(&l.core, rows), FwMem::rd(&l.core, rows + 4)) };
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
     let (tab, title) = words();
-    let empty = addr_of!(fxpage::DKRT_FXP_EMPTY) as u32 + 12;
+    let empty = addr_of!(image::DKRT_FXP_EMPTY) as u32 + 12;
     assert!(
         tab != empty && title != empty,
         "a loaded page has its strings"
@@ -471,7 +471,7 @@ fn an_unloaded_effect_page_row_points_to_the_empty_string() {
     assert_eq!(words(), (empty, empty));
     // the string is what `make_rep` writes for "": length 0, capacity 0, refcount 0xffffffff (all big-endian words), then the NUL
     // `make_rep` writes the buffer in the host's memory (the static itself), not through the core
-    let at = addr_of!(fxpage::DKRT_FXP_EMPTY) as *const u8;
+    let at = addr_of!(image::DKRT_FXP_EMPTY) as *const u8;
     assert_eq!(
         at as usize % 4,
         0,
@@ -496,7 +496,7 @@ fn a_loaded_effect_page_row_holds_its_codes_and_the_parameter_records_of_its_kno
     );
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+    let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
     let codes: Vec<u32> = (0..9)
         .map(|i| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * i) })
         .collect();
@@ -577,7 +577,7 @@ fn a_signed_knob_lowers_to_the_range_0_to_7f00_with_its_default_in_the_middle() 
         let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
         let m = module(0, keys_a, init, 1);
         assert_eq!(l.load(0, &m), dkrt_sdk::OK);
-        let rows = addr_of!(fxpage::DKRT_FXP_ROWS) as u32;
+        let rows = addr_of!(image::DKRT_FXP_ROWS) as u32;
         let first = 40; // the effect knob block of `image`
         let code = |at: u32| unsafe { FwMem::rd(&l.core, rows + 8 + 4 * at) };
         assert_eq!(
@@ -599,7 +599,7 @@ fn a_signed_knob_lowers_to_the_range_0_to_7f00_with_its_default_in_the_middle() 
         );
         assert_eq!(record(first + 7), [7, 0, 0x7f00, 0x7f00], "MIX starts wet");
         // SAFETY: the owner's state is a static of this binary; the guard above serialises the tests
-        let st = unsafe { &*addr_of!(fxpage::DKRT_FXP) };
+        let st = unsafe { &*addr_of!(image::DKRT_FXP) };
         assert_eq!(st.min[0][0], (-64.0f32).to_bits(), "float minimum of BIAS");
         assert_eq!(st.span[0][0], 127.0f32.to_bits(), "float span of BIAS");
         assert_eq!(st.def[0][0], def_raw as i32);
@@ -616,11 +616,11 @@ fn the_defaults_table_holds_the_defaults_of_each_row_in_chain_order_and_follows_
     let f = fixture(any_dsp_device());
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     let ids = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_IDS) as u32;
+        let at = addr_of!(image::DKRT_FXP_IDS) as u32;
         (0..3).map(|i| unsafe { l.core.rd16(at + 2 * i) }).collect()
     };
     let defs = || -> Vec<i32> {
-        let at = addr_of!(fxpage::DKRT_FXP_DEFS) as u32;
+        let at = addr_of!(image::DKRT_FXP_DEFS) as u32;
         (0..24)
             .map(|i| unsafe { l.core.rd16(at + 2 * i) })
             .collect()
@@ -717,7 +717,7 @@ fn the_effects_of_a_load_get_route_1_and_zero_amounts() {
         "the route word of the two effect rows"
     );
     assert_eq!(d.fx_amt[..2], [[0; 4]; 2], "no send amount");
-    assert_eq!(fxsend::used(), 2, "two send cells in use");
+    assert_eq!(sends::used(), 2, "two send cells in use");
     // what the DSP is sent: the route word and the amount words of each row, in the words 18 to 22 of the row
     let wire = l.core.link.borrow().t.words();
     let sent = |at: u32| {
@@ -796,7 +796,7 @@ fn a_send_effect_without_a_free_cell_refuses_the_load_and_changes_nothing() {
     // room is made: the module loads, and its effect has the cell
     l.unload(0);
     assert_eq!(l.load(1, &third), dkrt_sdk::OK);
-    assert_eq!(fxsend::used(), 1);
+    assert_eq!(sends::used(), 1);
     l.unload(1);
 }
 
@@ -831,7 +831,7 @@ fn a_module_whose_second_send_effect_is_refused_leaves_nothing_of_the_first() {
         dkrt_sdk::E_PLAN_FIT
     );
     assert_eq!(state(&l.core), view, "cells, pages, owners and rows");
-    assert_eq!(fxsend::used(), 1);
+    assert_eq!(sends::used(), 1);
     l.unload(0);
 }
 
@@ -867,10 +867,10 @@ fn a_refused_send_row_refuses_the_load_and_gives_the_cell_back() {
     assert_eq!(held, 0, "the test's lease");
     let view = state(&l.core);
     assert_eq!(l.load(0, &one), dkrt_sdk::E_BUSY);
-    assert_eq!((state(&l.core), fxsend::used()), (view, 0));
+    assert_eq!((state(&l.core), sends::used()), (view, 0));
     assert_eq!(l.core.table_release(table, 90), 0);
     assert_eq!(l.load(0, &one), dkrt_sdk::OK);
-    assert_eq!(fxsend::used(), 1);
+    assert_eq!(sends::used(), 1);
     l.unload(0);
 }
 
@@ -882,7 +882,7 @@ const KIT_B: u32 = 0x4000_3000;
 fn with_kit(core: &mut FakeCore) {
     unsafe {
         assert_eq!(
-            fxpage::bind_facts(core, &facts(KIT_CELL), [0, 0]),
+            image::bind_facts(core, &facts(KIT_CELL), [0, 0]),
             dkrt_sdk::OK
         )
     };
@@ -907,11 +907,11 @@ fn parked_knobs() -> ParkedKnobs {
         get: |core| unsafe { core.rd16(kit_array(core.rd(KIT_CELL))) },
         set: |core, v| unsafe { core.wr16(kit_array(core.rd(KIT_CELL)), v) },
         kit_loaded: |_| unsafe {
-            let n = core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NLOAD);
+            let n = core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD);
             core::ptr::write_volatile(n, core::ptr::read_volatile(n) + 1);
         },
         kit_reset: || unsafe {
-            core::ptr::write_volatile(core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NLOAD), 0)
+            core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0)
         },
     }
 }
@@ -925,7 +925,7 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     // the effect with the default route "send": a send cell
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
-    assert_eq!(fxsend::used(), 1, "the effect has its send cell");
+    assert_eq!(sends::used(), 1, "the effect has its send cell");
     l.core.live_op.set(1);
     assert_eq!(
         l.driver.with_instance(
@@ -935,12 +935,12 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
         "an effect with a send route is torn down"
     );
     l.unload(0);
-    assert_eq!(fxsend::used(), 0, "the cell is given back with the module");
-    assert_eq!(fxpage::page_owner(0), 0);
+    assert_eq!(sends::used(), 0, "the cell is given back with the module");
+    assert_eq!(image::page_owner(0), 0);
     l.core.live_op.set(0);
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
-    assert_eq!(fxsend::used(), 1, "the route comes back");
-    assert_eq!(fxpage::page_owner(0), 1);
+    assert_eq!(sends::used(), 1, "the route comes back");
+    assert_eq!(image::page_owner(0), 1);
     l.unload(0);
 }
 
@@ -1002,7 +1002,7 @@ fn image_with_sounds(core: &mut FakeCore) {
         send_index: SEND_INDEX,
         ..facts(KIT_CELL)
     };
-    unsafe { assert_eq!(fxpage::bind_facts(core, &facts, [0, 0]), dkrt_sdk::OK) };
+    unsafe { assert_eq!(image::bind_facts(core, &facts, [0, 0]), dkrt_sdk::OK) };
 }
 
 /// The halfword of the send knob of cell `cell` in track `track` of `kit`.
@@ -1021,10 +1021,10 @@ impl FreshTables {
     fn zero() {
         // SAFETY: the test holds the lock of the suite
         unsafe {
-            *core::ptr::addr_of_mut!(fxpage::DKRT_FXP) = core::mem::zeroed();
-            *core::ptr::addr_of_mut!(fxsend::DKRT_FXS) = core::mem::zeroed();
-            core::ptr::write_volatile(core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NLOAD), 0);
-            core::ptr::write_volatile(core::ptr::addr_of_mut!(fxpage::DKRT_FXP_NINIT), 0);
+            *core::ptr::addr_of_mut!(image::DKRT_FXP) = core::mem::zeroed();
+            *core::ptr::addr_of_mut!(sends::DKRT_FXS) = core::mem::zeroed();
+            core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
+            core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         }
         rows::reset();
     }
