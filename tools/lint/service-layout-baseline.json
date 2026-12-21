@@ -5,7 +5,6 @@
     "README.md: limits",
     "README.md: firmware",
     "README.md: needs",
-    "src/lib.rs: exports validate",
     "tests/contract.rs: only the suite",
     "tests/fixture/mod.rs"
   ],
