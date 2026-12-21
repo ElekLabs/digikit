@@ -21,7 +21,6 @@
 mod apply;
 mod choices;
 mod effect;
-mod layout;
 mod naming;
 mod route;
 mod state;
@@ -29,10 +28,10 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod tick;
+pub use crate::image::send_layout::*;
 pub use apply::*;
 use choices::*;
 pub use effect::*;
-pub use layout::*;
 pub use naming::*;
 pub use route::*;
 pub use state::*;

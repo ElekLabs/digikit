@@ -1,5 +1,4 @@
 //! Effect-row part of the DSP loader (the `DspPart` of the owner is in `part.rs`): the chain rows, their owners, one-word writes and the clearing of a module's effect rows.
-mod part;
 use crate::rows::frows;
 use dkheader::fx;
 use dkrt_abi::core_api::CoreApi;

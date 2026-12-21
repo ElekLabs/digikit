@@ -1,0 +1,241 @@
+//! The parts of the service contract the owner `Fx` has: `Provider`, `Ticker`, `Reentry` and `Describe`, the `Records` part (the effect records of the `register` section) and the `DspPart`.
+use super::Fx;
+use crate::builder::CollectionSize;
+use crate::dsp;
+use crate::fxpage;
+use crate::fxsend;
+use crate::records::validate;
+use crate::routing;
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::dsp::{DspSec, Job};
+use dkrt_abi::keys::KeysCopy;
+use dkrt_abi::provider::{
+    Consumer, ConsumerId, Describe, Provider, Reentry, Status, Ticker, WordSink,
+};
+use dkrt_abi::provider::{DspPart, Records};
+use dkrt_abi::record_mask::RecordMask;
+use dkrt_abi::service::{check_step, CheckCtx, ModuleCommitCtx, Problem};
+use dkrt_abi::service::{tick_phase, Claim, RowWrite, TableFault};
+use dkrt_sdk::fault::DIAG_WORDS;
+use dkrt_sdk::*;
+
+impl<C: CoreApi> Provider<C> for Fx {
+    /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts, the parameter blocks of `rows_info` and the firmware words of the
+    /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
+    fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
+        // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
+        let r = unsafe { fxpage::bind(core, fxpage::firmware()) };
+        if r != dkrt_sdk::OK {
+            return Err(r);
+        }
+        let mut fx = Fx::new();
+        fx.ui = routing::attach();
+        slot.write(fx);
+        Ok(())
+    }
+
+    // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
+    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page, list, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
+    // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`fxpage::apply`).
+    fn detach(&mut self, core: &C, consumer: ConsumerId) {
+        self.builder.end();
+        // the wait of a reload that tore this effect down some other way is over
+        self.routing.effect_gone(core, consumer.get());
+        // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
+        unsafe { fxpage::remove(core, consumer.get()) };
+    }
+}
+
+impl<C: CoreApi> Ticker<C> for Fx {
+    fn tick(&mut self, core: &C, phase: u32) {
+        if phase == tick_phase::LATE {
+            // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
+            unsafe { fxpage::tick(core) };
+            // the end of the reload a pick queued
+            routing::poll(&mut self.routing, core, self.ui);
+        }
+    }
+}
+
+impl<C: CoreApi> Reentry<C> for Fx {
+    type Event = routing::Event;
+    /// A pick and a list asked for while a call of the service runs: the UI task makes one at a time, so a few wait at most.
+    const QUEUE: usize = 4;
+
+    /// A UI callback's step, run with the owner free (a pick that arrived inside another call of the service waited for it).
+    fn apply(&mut self, core: &C, event: routing::Event) {
+        routing::apply(&mut self.routing, core, self.ui, event);
+    }
+}
+
+impl<C: CoreApi> Describe<C> for Fx {
+    fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
+        // SAFETY: reads the rows this crate owns
+        unsafe { dsp::table_check(used, out) }
+    }
+
+    /// One word for each effect row of module record `who` - 1 that has a page (`fxsend::describe`); none for a module with no such row.
+    fn describe(core: &C, who: ConsumerId, out: &mut WordSink) {
+        fxsend::describe(core, who.get(), out)
+    }
+}
+
+/// The records of this service in a validated `register` section (a kind number is local to its service).
+unsafe fn each(reg: *const u8, f: impl FnMut(u32, *const u8)) {
+    dkrt_abi::registry::each_of(reg, dkheader::name_hash("fx"), f)
+}
+
+impl<C: CoreApi> Records<C> for Fx {
+    fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
+        validate(kind, bodies, report)
+    }
+
+    fn scratch_bytes(&self, _core: &C, keys: &KeysCopy) -> usize {
+        CollectionSize::of(keys).bytes()
+    }
+
+    fn begin(&mut self, _core: &C, module: usize, keys: &KeysCopy, scratch: &mut [u8]) {
+        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`Builder::end`)
+        // first; `size` is the one `scratch_bytes` counted
+        unsafe {
+            self.builder()
+                .begin(module, &CollectionSize::of(keys), scratch)
+        }
+    }
+
+    fn commit(&mut self, core: &C, module: usize, c: &ModuleCommitCtx) -> Result<(), Status> {
+        // SAFETY: `c.sink` is the loader's sink.
+        unsafe { self.builder().commit(core, module, c) }
+    }
+
+    fn check(&mut self, core: &C, step: u32, c: &CheckCtx) -> Result<(), Status> {
+        if step == check_step::COUNTS {
+            // the most effects the chain takes
+            let mut ne = 0u32;
+            // SAFETY: `c.reg` is the section the registry walker checked.
+            unsafe {
+                each(c.reg, |kind, _| {
+                    if kind == fxpage::KIND_EFFECT {
+                        ne += 1;
+                    }
+                });
+            }
+            if ne as usize > MAX_FX {
+                return Err(E_FORMAT);
+            }
+            Ok(())
+        } else if step == check_step::EFFECTS {
+            // effect pages need the blocks of `rows_info` and the device's facts; the records meet the rule of `validate` (each record, and an effect has one page)
+            let mut bodies: [&[u8]; MAX_FX + 1] = [&[]; MAX_FX + 1];
+            let mut n = 0;
+            // SAFETY: as above; a record of this kind holds `BODY_LEN` bytes after its header.
+            unsafe {
+                each(c.reg, |kind, b| {
+                    if kind == fxpage::KIND_EFFECT {
+                        if n <= MAX_FX {
+                            bodies[n] = core::slice::from_raw_parts(b, crate::rule::BODY_LEN);
+                        }
+                        n += 1;
+                    }
+                });
+            }
+            if n == 0 {
+                return Ok(());
+            }
+            // SAFETY: reads the image's table through the core
+            if unsafe { fxpage::info(core) }.is_null() {
+                return Err(E_NO_REGISTRY);
+            }
+            let mut first = OK;
+            let shown = if n < bodies.len() { n } else { bodies.len() };
+            crate::rule::effects(fxpage::KIND_EFFECT, &bodies[..shown], &mut |p: Problem| {
+                if first == OK {
+                    first = p.code;
+                }
+            });
+            if first == OK {
+                Ok(())
+            } else {
+                Err(first)
+            }
+        } else {
+            Ok(())
+        }
+    }
+
+    /// An effect record, in file order: its page, parameter rows and list entry are written (the effect's row in the chain is claimed).
+    fn apply(
+        &mut self,
+        core: &C,
+        kind: u32,
+        body: &[u8],
+        consumer: &Consumer<'_>,
+    ) -> Result<(), Status> {
+        if kind != fxpage::KIND_EFFECT {
+            return Ok(());
+        }
+        if body.len() < crate::rule::BODY_LEN {
+            return Err(E_FORMAT);
+        }
+        // SAFETY: `body` holds the `BODY_LEN` bytes of a record; the pages and send cells are this crate's tables
+        let glyphs = self
+            .builder()
+            .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
+        let r = unsafe { fxpage::apply(core, consumer.id().get(), body.as_ptr(), &glyphs) };
+        if r == OK {
+            Ok(())
+        } else {
+            Err(r)
+        }
+    }
+}
+
+impl<C: CoreApi> DspPart<C> for Fx {
+    fn check_sections(&mut self, core: &C, sec: &DspSec, job: &mut Job) -> Result<(), Status> {
+        // SAFETY: `sec` was validated by the loader (the header and the section bounds); the entries are read inside it
+        unsafe { dsp::check_sections(core, sec, job) }
+    }
+
+    fn check_rows(&mut self, core: &C, sec: &DspSec) -> Result<(), Status> {
+        // SAFETY: as above
+        unsafe { dsp::check_rows(core, sec) }
+    }
+
+    fn claim(&mut self, core: &C, c: &mut Claim) {
+        // SAFETY: `c` is the loader's claim of one module: its job entries lie in the section checked before
+        unsafe { dsp::claim(core, c) }
+    }
+
+    fn release(&mut self, core: &C, module: usize) {
+        // SAFETY: the rows are the service's own table
+        unsafe { dsp::release(core, module) }
+    }
+
+    fn clear(&mut self, core: &C, module: usize) -> bool {
+        // SAFETY: as above
+        unsafe { dsp::clear_fx_rows(core, module) }
+    }
+
+    fn row_step(
+        &mut self,
+        core: &C,
+        module: usize,
+        want: &mut u32,
+        write: bool,
+    ) -> Option<RowWrite> {
+        // SAFETY: as above
+        unsafe { dsp::row_step(core, module, want, write) }
+    }
+
+    // every site but the voice's names an effect row (the master route, the send route, or a site this runtime does not know), by its byte offset in the table
+    fn attribute(&mut self, core: &C, site: u32, id: u32) -> Option<usize> {
+        // SAFETY: as above
+        unsafe { dsp::attribute(core, site, id) }
+    }
+
+    fn diag(&mut self, core: &C, words: &[u32; DIAG_WORDS]) {
+        // SAFETY: as above
+        unsafe { dsp::diag(core, self.guard(), words) }
+    }
+}

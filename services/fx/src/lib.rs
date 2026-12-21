@@ -14,6 +14,7 @@ pub mod dsp;
 pub mod fx;
 pub mod fxpage;
 pub mod fxsend;
+pub mod image;
 pub mod records;
 pub mod routing;
 pub mod rows;
