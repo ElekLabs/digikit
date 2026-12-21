@@ -1,5 +1,5 @@
 //! The owner `__CAMEL__`: what the consumers that came up hold, counted. Its state is private and changes through its methods; the `Provider` and `Records` parts are one block each.
-use crate::validate::{key_of, validate};
+use crate::records::{key_of, validate};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Query, Records, Status};
 use dkrt_abi::service::Problem;

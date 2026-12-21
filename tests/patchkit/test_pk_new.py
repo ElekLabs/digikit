@@ -78,9 +78,9 @@ def test_a_service_template_is_the_crate_layout_with_every_token_replaced(tmp_pa
         "dks/module.toml",
         "dks/src/lib.rs",
         "src/lib.rs",
+        "src/records.rs",
+        "src/records/tests.rs",
         "src/sweep_gen.rs",
-        "src/validate.rs",
-        "src/validate/tests.rs",
         "tests/contract.rs",
         "tests/fixture.rs",
     ]

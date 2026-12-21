@@ -30,7 +30,7 @@ services/__NAME__/
   Cargo.toml           package dkrt-svc-__KEBAB__: the neutral crate, host-tested over FakeCore
   src/lib.rs           docs, `mod` lines and `pub use` (the owner and the free `validate`) only
   src/__NAME__.rs      the owner and its parts (Provider, Records, ...)
-  src/validate.rs      the rule for the records of one module (and src/validate/tests.rs beside it)
+  src/records.rs       the rule for the records of one module (and src/records/tests.rs beside it)
   src/<noun>.rs        one concept per file; a type that grows past ~400 lines becomes a folder of verb files
   tests/contract.rs    the shared suite (`service_contract!`) and nothing else
   tests/fixture.rs     four example modules and what the service holds (`ServiceFixture`)
@@ -58,7 +58,7 @@ at load and `patchkit records --check` runs it on a built module, so the load an
 Make it a real service:
 
 1. Declare (the service is the file `__NAME__.dks`; the template declares one kind and one pool already) its record kinds as `[[service.record]]` (`name`, `kind`, `len`, `claims`) and its pools as `[[service.resource]]` (`name`, `limit` as a number, `table:<name>`, `profile:<key>` or `init`, `limit_kind`, `label`, `unit`) in `dks/module.toml`, then `patchkit gen`; it writes the `[[service]]` row of `sdk/decl`, the kind tables of the SDK, the catalogue `sdk/gen/catalogue.json`, the record rule (`packages/service-rules`) and the declarations of the file (`packages/service-declarations`).
-2. Nothing else names the service: the workspace takes the folder (`services/*`), and a service file needs no entry in the runtime's dependencies or `owners.toml`. A service that owns a record kind exports the free function `validate` at its crate root.
+2. Nothing else names the service: the workspace takes the folder (`services/*`), and a service file needs no entry in the runtime's dependencies or `owners.toml`. A service that owns a record kind has the free function `validate` in `records` (`records::validate`, which `patchkit gen` names in the rule table).
 3. A service that takes hooks: one `[[hook]]` in `dks/module.toml` for each, the `service!(..., parts = [...], hooks = [("cf.x.hook.y", hooks::entry), ("cf.x.hook.z", hooks::z_ddr, sample_pool = "ddr"), ("cf.x.hook.w", hooks::w, optional)])` list (an entry with a capability filter `key = "word"` of `[capabilities]` in `devices/*.toml` is for the devices that have it, matching `when = { key = "word" }` of its `[[hook]]`; `optional` matches `optional = true`: a hook only some firmwares have, installed where the port declares its site),
    and the entry as assembler in `dks/src/hooks.rs`. A hook that takes the whole control flow of its site (no handler in `ports/fw/`) may continue in the stock code of the site with the exit `tail = true`;
    its assembler refers to `dk_tail_<8 hex digits of name_hash(hook)>`, which the port file resolves to code generated from the user's firmware (docs/PATCHING.md "Raw hooks").
