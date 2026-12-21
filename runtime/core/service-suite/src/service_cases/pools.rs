@@ -1,21 +1,18 @@
-//! The pools a service owns (`[[service.resource]]`), judged the way the runtime judges them. A pool is one of three kinds, by where its capacity comes from:
+//! The pools a service owns (`[[service.resource]]`), judged the way the runtime judges them. A pool is one of these, by where its capacity comes from:
 //!
 //! - a table pool (`limit = "table:NAME"`): the rows of a platform table. The suite fills the table and loads a module; the refusal is the one of the table.
-//! - a counted pool (a number, `profile:KEY`): the resource ledger judges it when a module loads (`dkrt_fit::ledger`, the package manager's rule). The suite declares the pool with
-//!   the limit of the device, claims what the example modules claim and one unit too many; and where the service claims at run time (`CoreApi::pool_claim`), it loads the modules
-//!   against a pool at the size of the first claim.
-//! - a pool the host cannot judge (`init`, `aggregate = "max"`, `draws_from`, no limit of its own): the suite says so by name.
+//! - a counted pool (a number, `profile:KEY`, `init`): the service takes its units at run time (`CoreApi::pool_claim`), and the case runs that code. It loads module A, sees what
+//!   the service holds, then sets the pool to the size of that and loads B: the load is refused by a code that says the pool is full, and nothing changes. What the package manager
+//!   judges at load from the numbers of `module.toml` (`dkrt_fit::ledger`) is the tests of that crate's, not the service's: such a pool, and a pool the host cannot judge
+//!   (`draws_from`, `aggregate = "max"`, no limit of its own), is written in the fixture (`ServiceFixture::pools_judged_elsewhere`) with the reason, so that a review sees it.
 //!
-//! A pool that exists on the device and that no example module fills is a failure that names the pool: it would never be tested. A pool that is not on the device, or a part that
-//! does not apply, is said by name with its reason (`ServiceRun::not_applicable`).
+//! What the suite does not run and the fixture does not say fails the case, and the message says what to add. A part that `module.toml` does not declare, or a pool that is not on
+//! the device (its profile has no such key, or its limit is 0 here), is said by name with its reason (`ServiceRun::not_applicable`).
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
-use dkrt_abi::provider::name_hash;
-use dkrt_fit::ledger::{
-    Aggregate, ClaimError, Owner, OwnerId, PoolKey, ResourceDecl, ResourceLedger, Want,
-};
-use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_POOL, E_TABLE_FULL, OK};
-use dkrt_test_support::contract::{expect, locked, Lifecycle, Module};
+use dkheader::name_hash;
+use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_TABLE_FULL, OK};
+use dkrt_test_support::contract::{expect, locked, Lifecycle};
 use dkrt_test_support::FakeCore;
 use dkrt_test_support::{Provided, Recipe};
 
@@ -23,8 +20,13 @@ use dkrt_test_support::{Provided, Recipe};
 const STRANGER: u8 = 60;
 
 /// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
-/// answer of its own kind of pool only: the registry's row codes for the tables of its rows, `E_TABLE_FULL` for any table, `E_POOL` for a counted pool the service keeps itself and
-/// `E_PLAN_FIT` for the ledger's.
+/// answer of its own kind of pool only: the registry's row codes for the tables of its rows (`E_TABLE_FULL` for any table, `E_PARAM_FULL` and `E_PAGE_FULL` for the parameter and
+/// page rows), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
+/// - the runtime: `claim` in `runtime/core/src/rs/src/package/lifecycle/service_claims.rs` (`E_MISSING` when the service is not up, else `E_PLAN_FIT`);
+/// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
+/// - the service that claims at run time and passes the answer to the loader: `services/fx/src/fxsend/apply.rs` (`apply` answers `E_PLAN_FIT`, "the `send_slots` pool").
+///
+/// `E_POOL` is not one of them: `services/samples` answers it for the slots of its own track table, which is no `[[service.resource]]` of its manifest.
 fn full_codes(pool: &Pool) -> Vec<i32> {
     match &pool.limit {
         Limit::Table(t) => {
@@ -37,7 +39,7 @@ fn full_codes(pool: &Pool) -> Vec<i32> {
             }
             codes
         }
-        _ => vec![E_PLAN_FIT, E_POOL],
+        _ => vec![E_PLAN_FIT],
     }
 }
 
@@ -45,40 +47,44 @@ fn full_codes(pool: &Pool) -> Vec<i32> {
 enum Judged {
     /// The rows of the platform table `table` (hash `hash`).
     Table { table: String, hash: u32 },
-    /// A pool of the ledger with this limit on the device; `None` for `init`, which the service gives at `start`.
-    Counted { limit: Option<u32> },
+    /// A pool whose units the service takes at run time.
+    Counted,
+    /// A pool that is not on this device, and why.
+    Absent(String),
+    /// A pool that a host test cannot judge, and why: the fixture must list it.
+    Unjudged(String),
 }
 
-/// The kind of `pool` on this run's device, or why the part does not apply to it.
-fn judge(run: &ServiceRun, pool: &Pool) -> Result<Judged, String> {
+/// The kind of `pool` on this run's device.
+fn judge(run: &ServiceRun, pool: &Pool) -> Judged {
     if let Some(parent) = &pool.draws_from {
-        return Err(format!(
+        return Judged::Unjudged(format!(
             "draws from `{parent}`, whose limit a host test does not model"
         ));
     }
     if pool.max {
-        return Err("`aggregate = \"max\"` counts the largest claim of a consumer: a host test does not model it".into());
+        return Judged::Unjudged("`aggregate = \"max\"` counts the largest claim of a consumer: a host test does not model it".into());
     }
     match &pool.limit {
-        Limit::None => Err("has no limit of its own".into()),
-        Limit::Init => Ok(Judged::Counted { limit: None }),
-        Limit::Number(n) => Ok(Judged::Counted { limit: Some(*n) }),
+        Limit::None => Judged::Unjudged("has no limit of its own".into()),
+        Limit::Init => Judged::Counted,
+        Limit::Number(0) => Judged::Absent("its limit is 0 here".into()),
+        Limit::Number(_) => Judged::Counted,
         Limit::Profile(key) => {
-            let hash = dkheader::name_hash(key);
+            let hash = name_hash(key);
             match dkrt_abi::profiles::limits(run.f.device)
                 .iter()
                 .find(|(k, _)| *k == hash)
             {
-                None => Err(format!(
-                    "not on this device: its profile has no key `{key}`"
-                )),
-                Some((_, n)) => Ok(Judged::Counted { limit: Some(*n) }),
+                None => Judged::Absent(format!("its profile has no key `{key}`")),
+                Some((_, 0)) => Judged::Absent(format!("its profile limit `{key}` is 0 here")),
+                Some(_) => Judged::Counted,
             }
         }
-        Limit::Table(t) => Ok(Judged::Table {
+        Limit::Table(t) => Judged::Table {
             table: t.clone(),
             hash: name_hash(t),
-        }),
+        },
     }
 }
 
@@ -106,25 +112,6 @@ fn fill(core: &FakeCore, table: u32) {
     t.end_start();
 }
 
-/// The units of `pool` that the records of `m` claim: the keys of each kind the module lists, times what one record of the kind claims.
-fn module_claims(run: &ServiceRun, pool: &Pool, m: &Module) -> u32 {
-    m.groups
-        .iter()
-        .map(|(kind, keys)| {
-            let per: u32 = run
-                .manifest
-                .records()
-                .iter()
-                .filter(|r| r.kind == *kind)
-                .flat_map(|r| r.claims.iter())
-                .filter(|(p, _)| *p == pool.name)
-                .map(|(_, n)| *n)
-                .sum();
-            per * keys.len() as u32
-        })
-        .sum()
-}
-
 /// The units the service holds of `pool` that it took at run time (`CoreApi::pool_claim`).
 fn claimed(core: &FakeCore, pool: &Pool, service: &str) -> u32 {
     let (s, p) = (name_hash(service), name_hash(&pool.name));
@@ -140,11 +127,76 @@ fn who(case: &str, pool: &Pool) -> String {
     format!("{case}, the pool `{}`", pool.name)
 }
 
+/// "name (device)": what a failure message starts with.
+fn at(run: &ServiceRun) -> String {
+    format!("{} ({})", run.f.name, run.device())
+}
+
 const REFUSES: &str = "a full pool refuses by name";
 const EMPTY: &str = "every pool is empty after its modules leave";
 
-/// With a table of the pool full, loading a module that takes rows of it is refused by a code that says the pool is full, and the service holds what it held before. A counted pool is
-/// judged by the ledger as the package manager judges it at load, and by the service's own claim where it makes one.
+/// The reason the fixture gives for `pool` being judged elsewhere (`ServiceFixture::pools_judged_elsewhere`).
+fn listed(run: &ServiceRun, pool: &Pool) -> Option<&'static str> {
+    run.judged_elsewhere
+        .iter()
+        .find(|(name, _)| *name == pool.name)
+        .map(|(_, why)| *why)
+}
+
+/// An entry of the fixture's list that is not a pool of `module.toml`, or is a table pool (which the suite judges itself, so the entry says nothing true): a stale entry.
+fn check_listing(run: &ServiceRun) {
+    for (name, _) in run.judged_elsewhere {
+        match run.manifest.pools().iter().find(|p| p.name == *name) {
+            None => panic!(
+                "{}: the fixture lists the pool `{name}` in `pools_judged_elsewhere`, and module.toml has no such pool: remove the entry",
+                at(run)
+            ),
+            Some(Pool { limit: Limit::Table(_), .. }) => panic!(
+                "{}: the fixture lists the pool `{name}` in `pools_judged_elsewhere`, and it is a table pool, which the suite judges itself: remove the entry",
+                at(run)
+            ),
+            Some(_) => {}
+        }
+    }
+}
+
+/// A pool that a host test cannot judge: the fixture says so with a reason, or the case fails and names what to add.
+fn unjudged(run: &ServiceRun, pool: &Pool, why: &str, what: &str) {
+    match listed(run, pool) {
+        Some(reason) => run.not_applicable(what, &format!("judged elsewhere, the fixture says: {reason} ({why})")),
+        None => panic!(
+            "{}: the pool `{}` {why}, so the suite does not run it: list it in `pools_judged_elsewhere` of the fixture with the reason",
+            at(run),
+            pool.name
+        ),
+    }
+}
+
+/// Whether the case judges the counted `pool` by the service's own claims. It does when the service holds units of it (`held`, with modules A and B loaded). When it holds none,
+/// no service code runs against the pool: the fixture must say that only the package manager judges it (`pools_judged_elsewhere`), or the case fails. A listed pool that the
+/// service does claim is a failure too: the entry is stale.
+fn claims_at_run_time(run: &ServiceRun, pool: &Pool, held: u32, what: &str) -> bool {
+    match (listed(run, pool), held > 0) {
+        (Some(reason), false) => {
+            run.not_applicable(what, &format!("judged elsewhere, the fixture says: {reason}"));
+            false
+        }
+        (Some(_), true) => panic!(
+            "{}: the fixture lists the pool `{}` in `pools_judged_elsewhere`, and the service claims {held} unit(s) of it at run time (`pool_claim`): remove the entry",
+            at(run),
+            pool.name
+        ),
+        (None, false) => panic!(
+            "{}: the pool `{}` is on this device and the service never claims it (`pool_claim`) while modules A and B load, so no service code is run against it: if only the package manager judges it at load, list it in `pools_judged_elsewhere` of the fixture with that reason",
+            at(run),
+            pool.name
+        ),
+        (None, true) => true,
+    }
+}
+
+/// With a table of the pool full, loading a module that takes rows of it is refused by a code that says the pool is full, and the service holds what it held before. A counted pool
+/// is judged by the service's own claim: the pool is as large as what module A holds, and loading B is refused.
 pub fn a_full_pool_refuses_by_name_and_changes_nothing<R: Recipe>(run: &ServiceRun) {
     let _g = locked();
     let pools = run.manifest.pools();
@@ -152,12 +204,14 @@ pub fn a_full_pool_refuses_by_name_and_changes_nothing<R: Recipe>(run: &ServiceR
         run.not_applicable(REFUSES, "no [[service.resource]] in module.toml");
         return;
     }
+    check_listing(run);
     for pool in pools {
         let what = who(REFUSES, pool);
         match judge(run, pool) {
-            Err(why) => run.not_applicable(&what, &why),
-            Ok(Judged::Table { table, hash }) => full_table::<R>(run, pool, &table, hash, &what),
-            Ok(Judged::Counted { limit }) => full_counted::<R>(run, pool, limit, &what),
+            Judged::Absent(why) => run.not_applicable(&what, &format!("not on this device: {why}")),
+            Judged::Unjudged(why) => unjudged(run, pool, &why, &what),
+            Judged::Table { table, hash } => full_table::<R>(run, pool, &table, hash, &what),
+            Judged::Counted => full_counted::<R>(run, pool, &what),
         }
     }
 }
@@ -207,112 +261,23 @@ fn full_table<R: Recipe>(run: &ServiceRun, pool: &Pool, table: &str, hash: u32, 
     );
 }
 
-fn full_counted<R: Recipe>(run: &ServiceRun, pool: &Pool, limit: Option<u32>, what: &str) {
+fn full_counted<R: Recipe>(run: &ServiceRun, pool: &Pool, what: &str) {
     let f = &run.f;
-    if limit == Some(0) {
-        run.not_applicable(what, "not on this device: its limit is 0 here");
-        return;
-    }
-    let (ua, ub) = (
-        module_claims(run, pool, &f.a),
-        module_claims(run, pool, &f.b),
-    );
-    // what the service claims at run time, when it does, with module A loaded
-    let held = {
+    // what the service holds of the pool with module A loaded, and with B beside it
+    let (with_a, with_both) = {
         let l = Lifecycle::<Provided<R>>::new(f);
         assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
-        claimed(&l.core, pool, run.manifest.name())
+        let with_a = claimed(&l.core, pool, run.manifest.name());
+        assert_eq!(l.load(1, &f.b), OK, "{}: module B is refused", f.name);
+        (with_a, claimed(&l.core, pool, run.manifest.name()))
     };
-    assert!(
-        ua + ub > 0 || held > 0,
-        "{} ({}): the pool `{}` is on this device (limit {}) and no example module fills it: no record of the fixture's modules claims it, and the service made no `pool_claim` of it",
-        f.name,
-        run.device(),
-        pool.name,
-        limit.map_or("set at start".to_string(), |l| l.to_string())
-    );
-    if let (Some(limit), true) = (limit, ua > 0) {
-        ledger_refuses_one_unit_too_many(run, pool, limit, ua, ub);
-    } else if limit.is_none() {
-        run.not_applicable(
-            &format!("{what}, the ledger"),
-            "its limit is given by the service at `start` (`init`): a host test cannot read it",
-        );
-    } else {
-        run.not_applicable(
-            &format!("{what}, the ledger"),
-            "no record of module A claims it",
-        );
+    if claims_at_run_time(run, pool, with_both, what) {
+        runtime_claim_refuses::<R>(run, pool, with_a, what);
     }
-    if held > 0 {
-        runtime_claim_refuses::<R>(run, pool, held, what);
-    } else {
-        run.not_applicable(
-            &format!("{what}, the service's own claim"),
-            "the service made no `pool_claim` of it when module A loaded",
-        );
-    }
-}
-
-/// The ledger of the package manager, with the pool as the service declares it: A fits (it must, or the module could never load), what is free fits, and one unit more is refused
-/// as `E_PLAN_FIT` and changes nothing.
-fn ledger_refuses_one_unit_too_many(run: &ServiceRun, pool: &Pool, limit: u32, ua: u32, ub: u32) {
-    let name = format!("{} ({})", run.f.name, run.device());
-    let owner = Owner::Package(OwnerId(1));
-    let key = PoolKey::new(owner, name_hash(&pool.name));
-    let mut ledger = ResourceLedger::new();
-    ledger
-        .declare(
-            owner,
-            &ResourceDecl::new(name_hash(&pool.name), limit, Aggregate::Sum),
-        )
-        .expect("the pool is declared");
-    let (a, b, stranger) = (OwnerId(2), OwnerId(3), OwnerId(4));
-    // a module that does not fit alone could never load: the fixture is wrong, and the ledger is right
-    ledger.claim(a, &[Want::new(key, ua)]).unwrap_or_else(|e| {
-        panic!(
-            "{name}: module A claims {ua} of `{}` (limit {limit}) and the ledger refuses it ({e:?})",
-            pool.name
-        )
-    });
-    if ub > 0 {
-        // B beside A may or may not fit: either is the ledger's own answer
-        let _ = ledger.claim(b, &[Want::new(key, ub)]);
-    }
-    let free = limit - ledger.pool_report(key).map_or(0, |r| r.used());
-    if free > 0 {
-        ledger
-            .claim(stranger, &[Want::new(key, free)])
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{name}: the free {free} units of `{}` are refused ({e:?})",
-                    pool.name
-                )
-            });
-    }
-    let used = ledger.pool_report(key).map(|r| r.used());
-    let code = match ledger.claim(stranger, &[Want::new(key, 1)]) {
-        Err(ClaimError::Short(_)) => E_PLAN_FIT,
-        other => panic!(
-            "{name}: one unit more than the limit {limit} of the pool `{}` was not refused as short ({other:?})",
-            pool.name
-        ),
-    };
-    assert!(
-        full_codes(pool).contains(&code),
-        "{name}: the pool `{}` answers {code}, which does not say it is full",
-        pool.name
-    );
-    assert_eq!(
-        used,
-        ledger.pool_report(key).map(|r| r.used()),
-        "{name}: a refused claim changed the pool `{}`",
-        pool.name
-    );
 }
 
 /// The service claims units of its pool as it applies the records: with the pool as large as what A holds, loading B is refused by a code that says it is full and changes nothing.
-fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32, what: &str) {
+fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32, _what: &str) {
     let f = &run.f;
     let l = Lifecycle::<Provided<R>>::new(f);
     l.core.pool_limit.set(Some(held));
@@ -324,21 +289,18 @@ fn runtime_claim_refuses<R: Recipe>(run: &ServiceRun, pool: &Pool, held: u32, wh
     );
     let before = l.snapshot();
     let refused = l.load(1, &f.b);
-    if refused == OK {
-        // B takes nothing of the pool: it cannot be refused by it
-        l.unload(1);
-        run.not_applicable(
-            &format!("{what}, the service's own claim"),
-            "module B claims no unit of it beyond A",
-        );
-        return;
-    }
+    assert_ne!(
+        refused,
+        OK,
+        "{}: module B was loaded into the pool `{}` of {held}, which A fills: B claims no unit beyond A, so the full pool is never seen; give module B a record that claims",
+        at(run),
+        pool.name
+    );
     let codes = full_codes(pool);
     assert!(
         codes.contains(&refused),
-        "{} ({}): the pool `{}` is full, and the service's claim answered {refused}, which does not say so (one of {codes:?})",
-        f.name,
-        run.device(),
+        "{}: the pool `{}` is full, and the service's claim answered {refused}, which does not say so (one of {codes:?})",
+        at(run),
         pool.name
     );
     expect(
@@ -361,21 +323,23 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
         run.not_applicable(EMPTY, "no [[service.resource]] in module.toml");
         return;
     }
+    check_listing(run);
     let l = Lifecycle::<Provided<R>>::new(f);
     let mut tables = Vec::new();
     let mut counted = Vec::new();
     for pool in pools {
         let what = who(EMPTY, pool);
         match judge(run, pool) {
-            Err(why) => run.not_applicable(&what, &why),
-            Ok(Judged::Table { table, hash }) => match in_use(&l.core, hash) {
+            Judged::Absent(why) => run.not_applicable(&what, &format!("not on this device: {why}")),
+            Judged::Unjudged(why) => unjudged(run, pool, &why, &what),
+            Judged::Table { table, hash } => match in_use(&l.core, hash) {
                 None => run.not_applicable(
                     &what,
                     &format!("not on this device: the image has no table `{table}`"),
                 ),
                 Some(start) => tables.push((pool, table, hash, start)),
             },
-            Ok(Judged::Counted { .. }) => counted.push(pool),
+            Judged::Counted => counted.push(pool),
         }
     }
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);
@@ -390,11 +354,17 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
         );
     }
     let service = run.manifest.name();
-    for pool in &counted {
-        if claimed(&l.core, pool, service) == 0 {
-            run.not_applicable(&who(EMPTY, pool), "the service made no `pool_claim` of it");
-        }
-    }
+    let counted: Vec<_> = counted
+        .into_iter()
+        .filter(|pool| {
+            claims_at_run_time(
+                run,
+                pool,
+                claimed(&l.core, pool, service),
+                &who(EMPTY, pool),
+            )
+        })
+        .collect();
     l.unload(0);
     l.unload(1);
     for (pool, table, hash, start) in tables {
