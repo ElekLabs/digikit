@@ -101,8 +101,9 @@ export function checkMachineGallery(spec: MachineSpec): void {
     throw new Error(`${spec.module}: ${gaps.join('; ')}; run \`mise run module:check ${spec.module}\` to write it`);
 }
 
-/** What decides the behaviour of the routine: two modules built from the same sources and parameters run once. */
-export const machineKey = (s: MachineSpec): string => JSON.stringify([s.device, s.sources, s.params]);
+/** What decides the behaviour of the routine and the cases run on it: two modules built from the same sources, parameters, fixtures and sample records run once. */
+export const machineKey = (s: MachineSpec): string =>
+  JSON.stringify([s.device, s.sources, s.params, s.fixtures, s.sampleRecords]);
 
 export interface FxSpec {
   module: string;

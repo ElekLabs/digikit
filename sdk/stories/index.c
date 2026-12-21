@@ -60,6 +60,10 @@ const dk_story *dk_story_list(unsigned *count)
             dk_stories_scenarios_demo_fx,
             dk_stories_scenarios_menu_current,
             dk_stories_scenarios_menu_proposed,
+            dk_stories_scenarios_browser,
+            dk_stories_scenarios_cells_peek,
+            dk_stories_scenarios_cells_pages,
+            dk_stories_scenarios_panel,
         };
         n = dk_stories_gather(lists, sizeof lists / sizeof lists[0], all, DK_STORY_MAX);
     }

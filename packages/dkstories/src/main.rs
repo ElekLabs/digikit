@@ -7,6 +7,7 @@ mod glyph_set;
 mod image;
 mod render;
 mod screen;
+mod script;
 mod story;
 mod story_clock;
 mod surface;
