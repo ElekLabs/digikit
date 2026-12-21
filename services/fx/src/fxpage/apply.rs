@@ -84,6 +84,12 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
         }
         j += 1;
     }
+    // the send cell, before anything of the effect is published: a refusal gives the knob rows back and leaves nothing of the effect (the loader undoes the rest of the load)
+    let sent = fxsend::apply(core, k, owner, s.tab[k].as_ptr());
+    if sent != OK {
+        give_back_knob_rows(core, s, owner, first, WORDS);
+        return sent;
+    }
     s.nknob[k] = n as u8;
     let id = rd32(b.add(12));
     publish_row(core, inf, k, id);
@@ -117,7 +123,7 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
     core.wr(row + 4, title);
     s.owner[k] = owner;
     rebuild_list(core, inf);
-    fxsend::apply(core, k, owner, s.tab[k].as_ptr());
+    fxsend::publish(core);
     glyphs::register(first, glyphs, n, RAW_MAX);
     OK
 }

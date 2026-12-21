@@ -60,7 +60,7 @@ Stock offers A:B conditions and a step probability (the A:B maximum is not print
 | every Nth pass, pass k of N, probability (rule words, later) | Change gate | call site | all three |
 | note shift, velocity and length change, spread | Change edit | call-through or exit | DT2, DN2; Syntakt **[O]** |
 | nudge (timing) | Change edit | out_time pointer, argument word 5 | **[O]**, later |
-| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work (service shape 2.9, step 4) |
+| ratchet, retrig, roll | Repeat | schedule site, DT2 0x400d82fe | DT2 only declared; clone proven in the emulator **[D]**. Each stage needs one declared capability in `[capabilities]`, since the anchors are DT2-only **[O]**; converts with the facet work ([extensible architecture](extensible-architecture.md), PR 3h) |
 | generate a trig on an empty step | Create | event alloc and schedule | later; also needs a declared capability **[O]**, same as Repeat |
 
 A gate runs at the call site before any event exists, so it shares `Verdict::Skip` with Silence. Silence stays first and wins: a silenced track never reaches a rule.
@@ -223,7 +223,7 @@ M1 is proven on DT2 and DN2 (#1122). Em reviewed the follow-ups on 2026-12-13; t
 - **Why:** the `steps` setting must match the track's real length by hand. When it does not, steps past it always play and nothing warns.
 - **What:** a sequencer service call `dk_sequencer_track_length(seq, track, *len)`, read in task context, owned by one service owner (`TrackLength`) that applies the firmware's rule: the track's u16 at +0x48c when the pattern mode byte (pattern +0x1db79) is non-zero, else the pattern's u16 at +0x1db74, with the step list at track +0x5a4 overriding both for the wrap. Four port values (the three offsets and the mode). Mantra reads it each pass and the `steps` setting goes away.
 - **Devices:** DT2 1.17 and DN2 1.12 read the same fields **[D]**. Syntakt 1.42 is located (finding 196 section 15) and the service reads it (2026-12-16); its device test counts the step counter against the answer. One rule on all three devices: the previous pattern while the track's flag byte is positive, else the live one (finding 196 section 15). Mantra's 16-step fallback is reached only when the call answers `E_NOT_FOUND` (a host build, or a port without the values) or `E_BUSY` (no live pattern yet); on the three devices the call answers before the first play.
-- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session (service shape 2.9, step 4).
+- **Capability, not error:** the Syntakt track length must become a declared device capability in `[capabilities]` (`devices/*.toml`), so code branches on the capability, not on `E_NOT_FOUND`. `E_NOT_FOUND` stays only as a guard, and mantra's fallback of 16 comes from device data **[O]**. This converts with the facet work of the Syntakt/machines session ([extensible architecture](extensible-architecture.md), PR 3h).
 - **Tests:** unit over `FakeCore` for the rule (both modes, the step-list override); the mantra device test drops its `steps` setting.
 - **Size:** about a day; medium confidence (Syntakt open).
 - **Correction (2026-12-16):** the builder's step runs to the track length while the list is the pass, so the mask is indexed by `step % list count`, as the firmware's builder does; the service keeps the count beside each published mask (finding 196 section 5).
@@ -381,6 +381,6 @@ Next:
 
 Later, not planned: 12.6 user generators (parked by Em, 2026-12-16); M2 edits, Syntakt edits and the owner screen (section 9).
 
-Related: docs/plans/shortcuts.md 8.17 (actions and binders) describes how mantra's generator parameters become value or choice actions later; docs/design/domain-model.md (draft, Syntakt/machines session) is related.
+Related: mantra's generator settings become parameters, not value actions ([extensible architecture](extensible-architecture.md), Phase 3); [shortcuts](shortcuts.md) 8.17 describes the earlier form.
 
 Shortcuts milestone c (the workbench list of every module's shortcuts with clash and stock marks, docs/plans/shortcuts.md) is independent and can go before or after 12.8.

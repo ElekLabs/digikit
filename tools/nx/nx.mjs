@@ -5,13 +5,16 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  LAUNCHER_NICE,
   MODE_CORES,
   NARROW_RUN,
   benchHolders,
   budget,
+  heavyJobShare,
   idleCores,
   jobShare,
   nextestThreads,
+  niceCommand,
   reserve,
   workCores,
 } from './resources.mjs';
@@ -237,9 +240,21 @@ async function main() {
   env.NX_PARALLEL ??= process.env.DIGI_NX_PARALLEL || String(b.nxTasks);
   env.REGRESSION_JOBS ??= String(b.workers);
   env.DIGI_JOBS ??= String(b.jobs);
-  // One heavy run's share of the cores, from the holders of the shared benchlock now (resources.mjs jobShare).
+  // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
+  // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
+  // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
+  const heavyPrefix =
+    runsTasks(args) &&
+    isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args)) &&
+    !nothingAffected(args, queryNx(env))
+      ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
+      : undefined;
+  // One run's share of the cores: a heavy run divides by the heavy-run slots (resources.mjs heavyJobShare); any other run by the
+  // holders of the shared benchlock now (jobShare).
   const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
-  const share = jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
+  const share = heavyPrefix
+    ? heavyJobShare(b.budget)
+    : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
   env.CARGO_BUILD_JOBS ??= String(share);
   try {
     if (env.NEXTEST_TEST_THREADS === undefined) {
@@ -262,7 +277,7 @@ async function main() {
 
   let command = ['pnpm', 'exec', 'nx', ...args];
   if (runsTasks(args)) {
-    command = [...(process.platform === 'win32' ? [] : ['nice', '-n', '10']), ...command];
+    command = niceCommand(LAUNCHER_NICE, command);
     const remote = usesRemote(args, env);
     if (remote)
       command = [
@@ -275,13 +290,7 @@ async function main() {
         '--',
         ...command,
       ];
-    // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
-    // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before.
-    const heavy =
-      isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args)) && !nothingAffected(args, queryNx(env))
-        ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), command, process.env)
-        : undefined;
-    if (heavy) command = heavy;
+    if (heavyPrefix) command = [...heavyPrefix, ...command];
     console.error(
       `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );

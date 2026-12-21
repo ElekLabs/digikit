@@ -204,6 +204,8 @@ Their sources, as the two `project.json` files list them: `sdk/stories/*.{c,h}`,
    or to firmware key routing is not covered by the viewers; it selects the device test of that seam (`ui-views`, `ui-demo`, `native-page`,
    `settings-page`, the module that owns the view), as for a service today.
 
+**Status (2026-12-21).** The data-driven mapping is built but parked, unmerged, on branch `ui-surface-selection` (commits `0cf042759f`, `c893935ae9`, `52709c63db`): `surfaces` in `config/gate.json`, `tools/nx/surface-pins.mjs`, and an Nx project `ui-goldens` with implicit dependencies. A review judged it the small mapping this section intends. It is parked because it saves almost nothing yet: real component PRs (#1324, the parameter-page move) also rebuild system-package objects and sidecars, which still select every boot test, and a header-only change would only trade the basic check for the viewers. One review finding holds for any version: the host reference canvas cannot see device-only effects of a header change (stack growth, a canvas method the firmware implements differently or leaves null), so a pinned header change must still select the stories viewers; a stories-only change needs no device run. The next step is a package-bytes rule: when the system package or a sidecar is rebuilt only because UI-surface code changed and every rendered story is unchanged, select the viewers instead of the boot set. It needs its own design and review (risk of under-selection).
+
 **Over-selection today.** The surface has no mapping, so a change in it reaches the wide classes of section 1:
 
 | PR | Change | Device runs printed | What rule 1 or 2 would select |

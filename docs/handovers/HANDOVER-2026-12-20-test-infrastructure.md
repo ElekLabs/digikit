@@ -46,7 +46,7 @@ Follows [the 2026-12-17 handover](HANDOVER-2026-12-17-test-infrastructure.md), w
 | Item | Next step |
 | --- | --- |
 | Device data selected per table | Split out of #1296 (which keeps impact analysis in TS and `patchkit size` placed bytes) and parked on branch `chore/test-tooling-cleanups`: its review found false greens (views used by iteration or computed names, incomplete reader detection). Make it fail safe (wide whenever unsure) before it returns |
-| SDK surface selection mapping | Build the surface → users → tests mapping on #1317's layout ([plan](../plans/sdk-surface-selection.md)) |
+| SDK surface selection mapping | The UI-surface mapping is built and parked on branch `ui-surface-selection` (it saves little while system-package rebuilds select the boot set). Next: a package-bytes rule that selects the viewers when only UI-surface code rebuilt the package and every story is unchanged; needs its own design and review. Other surfaces: build the mapping on #1317's layout ([plan](../plans/sdk-surface-selection.md), section 8 "Status") |
 | Fresh coverage map | One full gate with coverage at a recent head, then read the shadow numbers and switch narrowing on |
 | Impact analysis on harness code | Host coverage of foundation helpers per device test (#1322 changed 27 Syntakt targets, the gate selected 3) |
 | Contract tests M1 to M7 | [step 8b inventory](../plans/one-to-one-declarations.md); first the boot summary reader and the module-call phase rules |

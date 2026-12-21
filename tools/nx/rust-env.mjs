@@ -13,7 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'smol-toml';
 import { sha256Of } from './digest.mjs';
 import { benchlockCommand } from './bench-lock.mjs';
-import { compileJobs } from './resources.mjs';
+import { BUILD_NICE, compileJobs, niceCommand } from './resources.mjs';
 import { archiveNextestJunit } from './junit-archive.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -162,12 +162,13 @@ const main = (argv) => {
   }
   const [head, ...rest] = cmd;
   const run = head === 'cargo' ? ['rustup', ['run', TOOLCHAIN, 'cargo', ...rest]] : [head, rest];
-  // A cargo build is heavy work: it holds a shared slot of the build lock. Tests (nextest) and the other commands do not.
-  const locked =
-    head === 'cargo' && rest[0] === 'build'
-      ? benchlockCommand('build', 'cargo build', [run[0], ...run[1]], env)
-      : undefined;
-  const [bin, ...args] = locked ?? [run[0], ...run[1]];
+  // A cargo build is heavy work: it holds a shared slot of the build lock and runs at a lower priority than emulators, with or
+  // without the lock. Tests (nextest) and the other commands do neither.
+  const isBuild = head === 'cargo' && rest[0] === 'build';
+  const plain = [run[0], ...run[1]];
+  const direct = isBuild ? niceCommand(BUILD_NICE, plain) : plain;
+  const locked = isBuild ? benchlockCommand('build', 'cargo build', direct, env) : undefined;
+  const [bin, ...args] = locked ?? direct;
   const child = spawn(bin, args, { stdio: 'inherit', env, cwd: ROOT });
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => child.kill(signal));
   child.on('error', (error) => {
