@@ -37,10 +37,16 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 
 const RT = rootsOf('rt-dynfx');
-const inventory = [SINE, GAIN];
-const presets = {
-  stock: { selection: ['modules/m0.dkm'] },
-  effect: { selection: ['modules/m0.dkm', 'modules/m1.dkm'] },
+// The card of a leg: its machine modules (named by the leg), then the effect. `stock` selects the machines only, `effect` adds the effect.
+const cardOf = (machines: readonly string[]) => {
+  const files = (count: number) => Array.from({ length: count }, (_, i) => `modules/m${i}.dkm`);
+  return {
+    inventory: [...machines, GAIN],
+    presets: {
+      stock: { selection: files(machines.length) },
+      effect: { selection: files(machines.length + 1) },
+    },
+  };
 };
 
 // Legs of one flow. `pages` asserts what the ColdFire and the firmware show (the page list, the strings, the kit and row words, the stock pixels and
@@ -51,6 +57,8 @@ const presets = {
 export interface Leg {
   readonly name: string;
   readonly dsp: 'link' | 'sharc';
+  /** The machine modules on the card: `[SINE]` for a leg that measures the sound of a track, `[]` for one that reads firmware state only. */
+  readonly machines: readonly string[];
   readonly removalPcm?: boolean;
 }
 
@@ -60,6 +68,8 @@ for (const device of devices ?? DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages${leg.dsp === 'sharc' ? `, ${leg.name}` : ''}`, () => {
     const audio = leg.dsp === 'sharc';
     const removalPcm = audio && leg.removalPcm === true;
+    const { inventory, presets } = cardOf(leg.machines);
+    const sine = leg.machines.includes(SINE);
 
     describe('image with the page hook', () => {
       const context = withPreparedFxSession(device, `FX pages stock/effect/deselect ${leg.name}`, {
@@ -91,7 +101,7 @@ for (const device of devices ?? DEVICES) {
         // `fxp_rows` and the other cells of the page hooks are the fx service file's (`symbolsOf`, bound after each boot by `inspectFxBoot`)
         const sym = (name: string) => symbolsOf(fixture.runtime, plan)(name);
         const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
-          const state = await inspectFxBoot(runtime, plan, effect ? [SINE, GAIN] : [SINE], artifacts, tag, undefined, {
+          const state = await inspectFxBoot(runtime, plan, effect ? [...leg.machines, GAIN] : [...leg.machines], artifacts, tag, undefined, {
             afterEpoch,
           });
           return state;
@@ -111,7 +121,7 @@ for (const device of devices ?? DEVICES) {
         const stock = fixture.runtime;
         await inspect(stock, 'stock-boot', false);
         if (!audio) await expectNoPages(stock, plan, false);
-        await selectSine(stock, profile);
+        if (sine) await selectSine(stock, profile);
         const indices = [...profile.fx.value_indices, profile.fx.mark_index];
         const stockKit = pageKit(stock, profile);
         // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); the stock set is the
@@ -148,7 +158,7 @@ for (const device of devices ?? DEVICES) {
         // A clean effect card discards stock pokes; the fixture exports safety evidence first.
         const effect = await fixture.reload(context.baseline('effect'));
         await inspect(effect, 'effect-boot', true);
-        await selectSine(effect, profile);
+        if (sine) await selectSine(effect, profile);
         if (!audio) {
           await openPages(effect);
           const hashes: string[] = [];
@@ -230,7 +240,7 @@ for (const device of devices ?? DEVICES) {
         }
         // Real guest SELECT/restart retains writes from the effect boot.
         await context.evidence(effect, 'effect-before-deselect');
-        await withPausedFxProtocol(effect, (dk) => dk.select(['modules/m0.dkm']));
+        await withPausedFxProtocol(effect, (dk) => dk.select(presets.stock.selection));
         const epoch = (await effect.session.status()).epoch;
         expect(typeof epoch).toBe('number');
         await rpc(effect.session, 'run.mode', { mode: 'free' });
@@ -243,7 +253,7 @@ for (const device of devices ?? DEVICES) {
           await effect.session.client.guardSet(context.baseline('effect').guard);
           await inspect(reboot, 'gone-boot', false, Number(epoch));
           if (!audio) await expectNoPages(reboot, plan, false);
-          await selectSine(reboot, profile);
+          if (sine) await selectSine(reboot, profile);
           if (!audio) {
             expect(await stockPages(reboot, artifacts, 'gone'), 'stock pixels after effect removal').toEqual(
               stockHashes,

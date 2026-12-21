@@ -9,7 +9,10 @@
 
 use super::lines::LineTable;
 use super::toolchain::{self as tc, Env};
-use super::{ModuleToml, ObjectToml, cf, kind_of, manifest, read_cached_object, rust, workbench};
+use super::{
+    ModuleToml, ObjectToml, cf, kind_of, manifest, read_cached_named, read_cached_object, rust,
+    workbench,
+};
 use crate::dko::Dko;
 use crate::error::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +64,20 @@ fn side_build(
 ) -> Result<Side> {
     let paths = m.source_paths(moddir, o, header);
     let (proto, table, roots) = if kind_of(&o.sources) == super::Kind::Rust {
-        rust::object_lines(env, &paths[0], &o.cargo_flags())?
+        let (canonical, mut table, roots) = rust::object_lines(env, &paths[0], &o.cargo_flags())?;
+        // the table names the sections as the compiler did; the object is canonical
+        let canonical_of: BTreeMap<&str, &str> = canonical
+            .names
+            .sections
+            .iter()
+            .map(|(c, old)| (old.as_str(), c.as_str()))
+            .collect();
+        for r in &mut table.ranges {
+            if let Some(c) = canonical_of.get(r.section.as_str()) {
+                r.section = c.to_string();
+            }
+        }
+        (canonical.proto, table, roots)
     } else {
         let (proto, table) = cf::object_lines(
             env,
@@ -192,7 +208,8 @@ pub fn write_plan(env: &Env, plan: &Path, out: &Path) -> Result<PathBuf> {
         let at = |name: &str| symbols.get(&format!("{owner}:.sec.{name}"))?.as_u64();
         let mut count = 0;
         for o in m.built().filter(|o| has_lines(o)) {
-            let shipped = Dko::parse(&read_cached_object(env, dir, &m, &o.path)?)?;
+            // named as `apply` named the plan's symbols
+            let shipped = read_cached_named(env, dir, &m, &o.path)?;
             // the base: some section of the object has a symbol of the plan (not every one has)
             let zero = crate::addrmap::section_places(&shipped)?;
             let Some(base) = shipped
@@ -214,10 +231,12 @@ pub fn write_plan(env: &Env, plan: &Path, out: &Path) -> Result<PathBuf> {
                 continue; // the sections' names are those of another object (another device, another part of the package)
             }
             let side = side_build(env, dir, &m, header.as_ref(), o)?;
-            let places: BTreeMap<String, u64> = crate::addrmap::section_places_at(&shipped, base)?
-                .into_iter()
-                .filter(|(name, _)| side.same.contains(name))
-                .collect();
+            // the side build's sections are the object's own (canonical) names, at the places the plan's names found
+            let places: BTreeMap<String, u64> =
+                crate::addrmap::section_places_at(&side.shipped, base)?
+                    .into_iter()
+                    .filter(|(name, _)| side.same.contains(name))
+                    .collect();
             unmapped += side
                 .text_sections()
                 .filter(|n| !places.contains_key(*n))

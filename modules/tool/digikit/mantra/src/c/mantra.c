@@ -160,6 +160,14 @@ int32_t mantra_pattern_page(void)
     return dk_sequencer_page(sequencer);
 }
 
+int32_t mantra_freeze(uint32_t track)
+{
+    const driven_track *t = track_at(track);
+    if (!t || !driven_track_is_driven(t))
+        return DK_E_NOT_FOUND;
+    return dk_sequencer_freeze_rests(sequencer, track);
+}
+
 uint32_t mantra_length(uint32_t track)
 {
     const driven_track *t = track_at(track);
