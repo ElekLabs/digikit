@@ -1,12 +1,19 @@
-//! The owner object of the `fx` service. It holds the collection of one module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`); the effect pages, the
-//! send cells and the effect rows are tables the service keeps by name (`image::DKRT_FXP*`, `sends::DKRT_FXS`, `rows::DKRT_FROWS`: see README.md for the reader of each).
+//! The owner object of the `fx` service. It owns the rows of the effect chain (`Effects`: who holds each row, its route and the routes it may take; `DspRows`: the words published to the
+//! DSP), the collection of one module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`). The effect pages and the send cells are tables the service keeps by name
+//! (`image::DKRT_FXP*`, `sends::DKRT_FXS`: see README.md for the reader of each); they ask `Effects` for the owner of a row.
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
 use crate::declared::Builder;
 use crate::dsp_guard::FxGuard;
+use crate::dsp_rows::DspRows;
+use crate::effects::Effects;
 use crate::route_menu::Routing;
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 
-/// The fx service: nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
+/// The fx service: no row held, nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
+    effects: Effects,
+    dsp: DspRows,
     builder: Builder,
     guard: FxGuard,
     routing: Routing,
@@ -15,14 +22,26 @@ pub struct Fx {
 }
 
 impl Fx {
-    /// An owner with nothing collected and nothing logged, and no table bound (`start` binds it).
-    pub const fn new() -> Fx {
-        Fx {
-            builder: Builder::new(),
-            guard: FxGuard::new(),
-            routing: Routing::new(),
-            ui: 0,
+    /// Make the owner in `slot`, in place: all-zero bytes are the state of `effects`, `dsp` and `guard` (no row held, no word published, nothing logged), and the fields that start
+    /// otherwise are written after them. Nothing of the state goes over the stack.
+    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize) {
+        let at = slot.as_mut_ptr();
+        // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
+        unsafe {
+            at.write_bytes(0, 1);
+            addr_of_mut!((*at).builder).write(Builder::new());
+            addr_of_mut!((*at).routing).write(Routing::new());
+            addr_of_mut!((*at).ui).write(ui);
         }
+    }
+
+    /// An owner with no row held, nothing collected and nothing logged, and no table bound (`start` binds it). A host test makes one this way; the file's `start_in` makes
+    /// it in its cell.
+    pub fn new() -> Fx {
+        let mut slot = MaybeUninit::<Fx>::uninit();
+        Fx::make_in(&mut slot, 0);
+        // SAFETY: `make_in` wrote every field
+        unsafe { slot.assume_init() }
     }
 
     /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
@@ -35,9 +54,14 @@ impl Fx {
         (&mut self.routing, self.ui)
     }
 
-    /// What the guard's diagnostics have logged already.
-    pub(crate) fn guard(&mut self) -> &mut FxGuard {
-        &mut self.guard
+    /// The owner of the effect rows.
+    pub fn effects(&self) -> &Effects {
+        &self.effects
+    }
+
+    /// The words published to the DSP.
+    pub fn dsp(&self) -> &DspRows {
+        &self.dsp
     }
 }
 
@@ -48,3 +72,5 @@ impl Default for Fx {
 }
 
 mod provider;
+#[cfg(test)]
+mod tests;

@@ -4,7 +4,7 @@
 //! Every function that needs the core takes it by reference (`core: &C`, `C: CoreApi`): the file passes its `ImportCore` (a zero-sized type over the `dkc_*` imports) and a host test
 //! passes a `FakeCore`.
 //! Layout (README.md): `fx` (the owner `Fx` and `fx/provider.rs`, the parts of the contract), `declared/` (the builder calls' collection, its lowering and commit, the rule for the effect records),
-//! `dsp_rows/` (the effect rows of the DSP loader) and `dsp_guard`, `knobs/`, `pages/` and `sends/` (the knobs, the page rows and list, the send cells), `effects`, `route` and `route_view`, `route_menu/`
+//! `effects` (`Effects`: who holds each effect row), `dsp_rows/` (`DspRows`: the words published to the DSP, and the loader's checks) and `dsp_guard`, `knobs/`, `pages/` and `sends/` (the knobs, the page rows and list, the send cells), `route_choice`, `route` and `route_view`, `route_menu/`
 //! (FX ROUTING), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
 //! `tests/` (host tests over `FakeCore`).
 #![no_std]
@@ -20,9 +20,9 @@ pub mod knobs;
 pub mod pages;
 pub mod records;
 pub mod route;
+pub mod route_choice;
 pub mod route_menu;
 pub mod route_view;
-pub use dsp_rows::fx_rows as rows;
 pub mod sends;
 pub mod slots;
 #[cfg(test)]

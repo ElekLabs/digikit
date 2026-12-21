@@ -1,6 +1,7 @@
 //! The parts of the service contract the owner `Fx` has: `Provider`, `Ticker`, `Reentry` and `Describe`, the `Records` part (the effect records of the `register` section) and the `DspPart`.
 use super::Fx;
 use crate::declared::CollectionSize;
+use crate::effects::ModuleOwner;
 use crate::records::validate;
 use crate::route_menu;
 use crate::{dsp_guard, dsp_rows, image, knobs, pages, route_view};
@@ -27,9 +28,7 @@ impl<C: CoreApi> Provider<C> for Fx {
         if r != dkrt_sdk::OK {
             return Err(r);
         }
-        let mut fx = Fx::new();
-        fx.ui = route_menu::attach();
-        slot.write(fx);
+        Fx::make_in(slot, route_menu::attach());
         Ok(())
     }
 
@@ -40,8 +39,10 @@ impl<C: CoreApi> Provider<C> for Fx {
         self.builder.end();
         // the wait of a reload that tore this effect down some other way is over
         self.routing.effect_gone(core, consumer.get());
-        // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
-        unsafe { pages::remove(core, consumer.get()) };
+        if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
+            // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
+            unsafe { pages::remove(core, &mut self.effects, module) };
+        }
     }
 }
 
@@ -49,7 +50,7 @@ impl<C: CoreApi> Ticker<C> for Fx {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LATE {
             // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
-            unsafe { knobs::tick(core) };
+            unsafe { knobs::tick(core, &self.effects, &self.dsp) };
             // the end of the reload a pick queued
             route_menu::poll(&mut self.routing, core, self.ui);
         }
@@ -63,14 +64,13 @@ impl<C: CoreApi> Reentry<C> for Fx {
 
     /// A UI callback's step, run with the owner free (a pick that arrived inside another call of the service waited for it).
     fn apply(&mut self, core: &C, event: route_menu::Event) {
-        route_menu::apply(&mut self.routing, core, self.ui, event);
+        route_menu::apply(&mut self.routing, core, &self.effects, self.ui, event);
     }
 }
 
 impl<C: CoreApi> Describe<C> for Fx {
     fn table_check(&self, _core: &C, used: &RecordMask, out: &mut TableFault) -> u32 {
-        // SAFETY: reads the rows this crate owns
-        unsafe { dsp_rows::table_check(used, out) }
+        dsp_rows::table_check(&self.effects, used, out)
     }
 
     /// One word for each effect row of module record `who` - 1 that has a page (`route_view::describe`); none for a module with no such row.
@@ -103,8 +103,20 @@ impl<C: CoreApi> Records<C> for Fx {
     }
 
     fn commit(&mut self, core: &C, module: usize, c: &ModuleCommitCtx) -> Result<(), Status> {
+        let (effects, dsp) = (&self.effects, &mut self.dsp);
+        let owner = ModuleOwner::of_record(module);
+        // the declarations of each effect record go to its row: the record's ordinal in the module's rows, lowest first
+        let mut declare = |ordinal: u32, flags: Option<u32>, par: Option<[u32; 8]>| match owner
+            .and_then(|m| effects.of_module(m).nth(ordinal as usize))
+        {
+            Some(row) => {
+                dsp.set_declared(row, flags, par);
+                true
+            }
+            None => false,
+        };
         // SAFETY: `c.sink` is the loader's sink.
-        unsafe { self.builder().commit(core, module, c) }
+        unsafe { self.builder.commit(core, module, c, &mut declare) }
     }
 
     fn check(&mut self, core: &C, step: u32, c: &CheckCtx) -> Result<(), Status> {
@@ -180,7 +192,19 @@ impl<C: CoreApi> Records<C> for Fx {
         let glyphs = self
             .builder()
             .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
-        let r = unsafe { pages::apply(core, consumer.id().get(), body.as_ptr(), &glyphs) };
+        let Some(module) = ModuleOwner::of_byte(consumer.id().get()) else {
+            return Err(E_FORMAT);
+        };
+        let r = unsafe {
+            pages::apply(
+                core,
+                &mut self.effects,
+                &mut self.dsp,
+                module,
+                body.as_ptr(),
+                &glyphs,
+            )
+        };
         if r == OK {
             Ok(())
         } else {
@@ -197,22 +221,36 @@ impl<C: CoreApi> DspPart<C> for Fx {
 
     fn check_rows(&mut self, core: &C, sec: &DspSec) -> Result<(), Status> {
         // SAFETY: as above
-        unsafe { dsp_rows::check_rows(core, sec) }
+        unsafe { dsp_rows::check_rows(core, &self.effects, sec) }
     }
 
     fn claim(&mut self, core: &C, c: &mut Claim) {
-        // SAFETY: `c` is the loader's claim of one module: its job entries lie in the section checked before
-        unsafe { dsp_rows::claim(core, c) }
+        let Some(module) = ModuleOwner::of_record(c.rec) else {
+            return;
+        };
+        // SAFETY: `core` is the loader's; `c` is its claim of one module: its job entries lie in the section checked before
+        unsafe {
+            let limit = dsp_rows::fx_free_rows(core) as usize;
+            let rows = self.effects.claim(module, c.job.nfx as usize, limit);
+            self.dsp.claim(c, rows);
+        }
     }
 
-    fn release(&mut self, core: &C, module: usize) {
-        // SAFETY: the rows are the service's own table
-        unsafe { dsp_rows::release(core, module) }
+    fn release(&mut self, _core: &C, module: usize) {
+        if let Some(module) = ModuleOwner::of_record(module) {
+            let rows = self.effects.of_module(module);
+            self.dsp.release(rows);
+            self.effects.release(module);
+        }
     }
 
     fn clear(&mut self, core: &C, module: usize) -> bool {
-        // SAFETY: as above
-        unsafe { dsp_rows::clear_fx_rows(core, module) }
+        let Some(module) = ModuleOwner::of_record(module) else {
+            return true;
+        };
+        let rows = self.effects.of_module(module);
+        // SAFETY: the link and the table are the core's, used on the loader's task
+        unsafe { self.dsp.clear(core, rows) }
     }
 
     fn row_step(
@@ -222,18 +260,20 @@ impl<C: CoreApi> DspPart<C> for Fx {
         want: &mut u32,
         write: bool,
     ) -> Option<RowWrite> {
+        let module = ModuleOwner::of_record(module)?;
+        let rows = self.effects.of_module(module);
         // SAFETY: as above
-        unsafe { dsp_rows::row_step(core, module, want, write) }
+        unsafe { self.dsp.next_step(core, rows, want, write) }
     }
 
     // every site but the voice's names an effect row (the master route, the send route, or a site this runtime does not know), by its byte offset in the table
     fn attribute(&mut self, core: &C, site: u32, id: u32) -> Option<usize> {
         // SAFETY: as above
-        unsafe { dsp_guard::attribute(core, site, id) }
+        unsafe { dsp_guard::attribute(core, &self.effects, site, id) }
     }
 
     fn diag(&mut self, core: &C, words: &[u32; DIAG_WORDS]) {
         // SAFETY: as above
-        unsafe { dsp_guard::diag(core, self.guard(), words) }
+        unsafe { dsp_guard::diag(core, &self.effects, &mut self.guard, words) }
     }
 }

@@ -3,15 +3,16 @@
 //! The logic runs over `CoreApi` and the small trait `Ui`; the service file implements `Ui` with the UI SDK (`dks/src/ui.rs`) and calls the three steps from its callbacks:
 //!
 //! - `list` (the SETTINGS row): one row for each effect with a page, `NAME: SEND` or `NAME: MASTER`;
-//! - `pick_effect` (a row of the list): the routes the effect may take now (`effects::effect`);
+//! - `pick_effect` (a row of the list): the routes the effect may take now (`route_choice::choice`);
 //! - `pick_route` (a route): on a change, save `fx/route/<module id>` first, then queue the reload of the effect's module; the reload registers the effect again and reads the key.
 //!
 //! A callback of the UI reaches the steps as an `Event` through the owner's `Reentry` queue (`Routing::run`), so a pick that arrives while a call of the service runs is queued, never lost.
 //!
 //! The steps keep what the next step needs (the rows listed, the effect chosen) in `Routing`, a field of the owner.
 use super::*;
-use crate::effects::{self, Effect};
+use crate::effects::Effects;
 use crate::route::Route;
+use crate::route_choice::{self, Choice};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
@@ -90,23 +91,29 @@ impl Routing {
     }
 
     /// Run the step a UI callback asked for.
-    pub fn run<C: CoreApi, U: Ui>(&mut self, core: &C, ui: &mut U, event: Event) {
+    pub fn run<C: CoreApi, U: Ui>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut U,
+        event: Event,
+    ) {
         match event {
-            Event::List => self.list(core, ui),
-            Event::Effect(i) => self.pick_effect(core, ui, i as usize),
-            Event::Route(i) => self.pick_route(core, ui, i as usize),
+            Event::List => self.list(core, effects, ui),
+            Event::Effect(i) => self.pick_effect(core, effects, ui, i as usize),
+            Event::Route(i) => self.pick_route(core, effects, ui, i as usize),
         }
     }
 
     /// The SETTINGS row was opened: the list of the effects. A toast when no effect has a page.
-    pub fn list<C: CoreApi, U: Ui>(&mut self, core: &C, ui: &mut U) {
+    pub fn list<C: CoreApi, U: Ui>(&mut self, core: &C, effects: &Effects, ui: &mut U) {
         let mut lines = [Line::new(); MAX_FX];
         self.listed = 0;
         // SAFETY: the UI task runs the callbacks of the service
-        let sends = unsafe { effects::saved_sends(core) };
+        let sends = unsafe { route_choice::saved_sends(core, effects) };
         for k in 0..MAX_FX {
             // SAFETY: as above
-            let Some(effect) = (unsafe { effects::effect_in(core, k, sends) }) else {
+            let Some(effect) = (unsafe { route_choice::choice_in(core, effects, k, sends) }) else {
                 continue;
             };
             lines[self.listed]
@@ -127,8 +134,14 @@ impl Routing {
     }
 
     /// Row `index` of the list was chosen: the routes the effect may take now.
-    pub fn pick_effect<C: CoreApi, U: Ui>(&mut self, core: &C, ui: &mut U, index: usize) {
-        let Some((k, effect)) = self.chosen(core, index) else {
+    pub fn pick_effect<C: CoreApi, U: Ui>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut U,
+        index: usize,
+    ) {
+        let Some((k, effect)) = self.chosen(core, effects, index) else {
             ui.toast(&Line::of("NO EFFECTS LOADED"));
             return;
         };
@@ -165,13 +178,19 @@ impl Routing {
     /// Route `index` of the second popup was chosen. A change saves the route first (a failed save queues nothing), then queues the reload of the effect's module; the job runs
     /// later from the UI loop and reads the key. A busy job refuses the reload: the old route is written back, so the same pick can be made again. The toast of a queued
     /// reload comes from `poll_job`, when the job has ended.
-    pub fn pick_route<C: CoreApi, U: Ui>(&mut self, core: &C, ui: &mut U, index: usize) {
+    pub fn pick_route<C: CoreApi, U: Ui>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        ui: &mut U,
+        index: usize,
+    ) {
         if index >= self.offered_len {
             return;
         }
         let route = self.offered[index];
         // SAFETY: the UI task runs the callbacks of the service
-        let Some(effect) = (unsafe { effects::effect(core, self.row) }) else {
+        let Some(effect) = (unsafe { route_choice::choice(core, effects, self.row) }) else {
             ui.toast(&Line::of("NO EFFECTS LOADED"));
             return;
         };
@@ -187,7 +206,7 @@ impl Routing {
         if deferred {
             if route != effect.saved {
                 // SAFETY: as above
-                if unsafe { effects::save_route(core, self.row, route) } != 0 {
+                if unsafe { route_choice::save_route(core, effects, self.row, route) } != 0 {
                     ui.toast(line.put(b"NOT SAVED"));
                     return;
                 }
@@ -202,7 +221,7 @@ impl Routing {
         }
         if route != effect.saved {
             // SAFETY: as above
-            if unsafe { effects::save_route(core, self.row, route) } != 0 {
+            if unsafe { route_choice::save_route(core, effects, self.row, route) } != 0 {
                 ui.toast(line.put(b"NOT SAVED"));
                 return;
             }
@@ -210,7 +229,7 @@ impl Routing {
             let queued = unsafe { core.live(LIVE_RELOAD, core.module_path(effect.owner)) };
             if queued == E_BUSY {
                 // SAFETY: as above; the old value was readable, so this put is the one that could fail only the same way
-                unsafe { effects::save_route(core, self.row, effect.saved) };
+                unsafe { route_choice::save_route(core, effects, self.row, effect.saved) };
                 ui.toast(&Line::of(BUSY));
                 return;
             }
@@ -302,10 +321,15 @@ impl Routing {
     }
 
     /// The effect of list row `index`, when it still is the one that was listed.
-    fn chosen<C: CoreApi>(&self, core: &C, index: usize) -> Option<(usize, Effect)> {
+    fn chosen<C: CoreApi>(
+        &self,
+        core: &C,
+        effects: &Effects,
+        index: usize,
+    ) -> Option<(usize, Choice)> {
         let (k, owner) = *self.rows[..self.listed].get(index)?;
         // SAFETY: the UI task runs the callbacks of the service
-        let effect = unsafe { effects::effect(core, k as usize) }?;
+        let effect = unsafe { route_choice::choice(core, effects, k as usize) }?;
         (effect.owner == owner).then_some((k as usize, effect))
     }
 }

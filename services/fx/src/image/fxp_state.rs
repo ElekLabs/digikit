@@ -4,7 +4,7 @@ use super::*;
 use core::ptr::addr_of_mut;
 use dkrt_abi::dsp::MAX_FX;
 
-/// The effect pages' state: who owns each page (module record + 1), the values in force, and the strings the rows point to.
+/// The effect pages' state: the values in force and the strings the rows point to. Who owns a page is `Effects`.
 #[repr(C, align(4))]
 pub struct FxpState {
     pub magic: u32,
@@ -15,7 +15,6 @@ pub struct FxpState {
     pub sent: u32,
     pub errors: u32,
     pub seeds: u32,
-    pub owner: [u8; MAX_FX],
     /// Knobs of the page (the words p0 .. p(n-1)); MIX is word 7.
     pub nknob: [u8; MAX_FX],
     /// The raw value (0 .. 0x7f00, as the kit's array holds it) in force, the one handed to the link as the word's live value (`want`) and the one the DSP has
@@ -63,20 +62,4 @@ pub(crate) fn fs() -> &'static mut FxpState {
 /// The platform table of the send knobs' rows, as `bind_rows` opened it (closed: every verb refuses).
 pub(crate) fn send_rows() -> dkrt_svc_rows::RowTable {
     fs().send_rows
-}
-
-/// The module record + 1 that owns the page of effect row `k` (0: no page).
-#[inline]
-pub fn page_owner(k: usize) -> u8 {
-    if k < MAX_FX {
-        fs().owner[k]
-    } else {
-        0
-    }
-}
-
-/// Host tests: effect row `k` belongs to module record `owner` - 1 (0: free), as `apply` leaves it.
-#[cfg(test)]
-pub(crate) fn set_page_owner_for_test(k: usize, owner: u8) {
-    fs().owner[k] = owner;
 }

@@ -1,6 +1,7 @@
 //! The knobs: the UI-loop pass that sends changed values to the effect rows and notes what the DSP has taken.
 use super::*;
-use crate::dsp_rows as fxdsp;
+use crate::dsp_rows::{self as fxdsp, DspRows};
+use crate::effects::Effects;
 use crate::image::*;
 use crate::sends;
 use dkrt_abi::core_api::CoreApi;
@@ -14,28 +15,26 @@ pub(crate) fn has_word(s: &FxpState, k: usize, j: usize) -> bool {
 }
 
 /// Once per UI-loop pass: note which values the DSP has taken, put the values in a new kit's array, and hand the changed values to the link; then the send effects' amounts.
-pub unsafe fn tick<C: CoreApi>(core: &C) {
-    let s = fs();
-    let mut any = false;
-    let mut k = 0;
-    while k < MAX_FX {
-        any |= s.owner[k] != 0;
-        k += 1;
-    }
-    if !any {
+pub unsafe fn tick<C: CoreApi>(core: &C, effects: &Effects, dsp: &DspRows) {
+    if !effects.iter().any(|(_, row)| row.effect().is_some()) {
         return;
     }
     let inf = info(core);
     if inf.is_null() {
         return;
     }
-    confirm(core);
-    values(core, inf);
-    sends::tick(core);
+    confirm(core, effects);
+    values(core, effects, dsp, inf);
+    sends::tick(core, effects, dsp);
 }
 
 /// The effect pages' values: the kit's array against the DSP rows.
-pub(crate) unsafe fn values<C: CoreApi>(core: &C, inf: *const u32) {
+pub(crate) unsafe fn values<C: CoreApi>(
+    core: &C,
+    effects: &Effects,
+    dsp: &DspRows,
+    inf: *const u32,
+) {
     let s = fs();
     let mut k;
     let kit = kit(core, inf);
@@ -48,7 +47,7 @@ pub(crate) unsafe fn values<C: CoreApi>(core: &C, inf: *const u32) {
         // firmware cleared without them): the defaults, and the mark, before anything is read from it (a zero is never sent)
         k = 0;
         while k < MAX_FX {
-            if s.owner[k] != 0 {
+            if effects.is_loaded(k) {
                 seed_row(core, inf, k, arr);
             }
             k += 1;
@@ -66,7 +65,7 @@ pub(crate) unsafe fn values<C: CoreApi>(core: &C, inf: *const u32) {
     s.polls = s.polls.wrapping_add(1);
     k = 0;
     while k < MAX_FX {
-        if s.owner[k] != 0 {
+        if effects.is_loaded(k) {
             let mut j = 0;
             while j < WORDS {
                 if has_word(s, k, j) {
@@ -83,7 +82,7 @@ pub(crate) unsafe fn values<C: CoreApi>(core: &C, inf: *const u32) {
                         s.changes += 1;
                     }
                     // only when the row is in the DSP and no load is going on; the link sends the newest value of the word when it is free
-                    if n != s.want[k][j] && fxdsp::fx_live(core, k) {
+                    if n != s.want[k][j] && dsp.live(core, k) {
                         set_knob(core, s, k, j, n);
                     }
                 }
@@ -129,11 +128,11 @@ pub(crate) unsafe fn set_knob<C: CoreApi>(
 }
 
 /// Note the values the DSP has taken: a word whose live value the link confirms is the DSP's.
-unsafe fn confirm<C: CoreApi>(core: &C) {
+unsafe fn confirm<C: CoreApi>(core: &C, effects: &Effects) {
     let s = fs();
     let mut k = 0;
     while k < MAX_FX {
-        if s.owner[k] != 0 {
+        if effects.is_loaded(k) {
             let mut j = 0;
             while j < WORDS {
                 let n = s.want[k][j];
@@ -154,19 +153,14 @@ unsafe fn confirm<C: CoreApi>(core: &C) {
 }
 
 /// Pages in use and the pages the image reserved (for CAPACITY-like reports and tests): (reserved, used).
-pub unsafe fn counts<C: CoreApi>(core: &C) -> (u32, u32) {
+pub unsafe fn counts<C: CoreApi>(core: &C, effects: &Effects) -> (u32, u32) {
     let inf = info(core);
     if inf.is_null() {
         return (0, 0);
     }
-    let s = fs();
-    let mut used = 0;
-    let mut k = 0;
-    while k < MAX_FX {
-        if s.owner[k] != 0 {
-            used += 1;
-        }
-        k += 1;
-    }
+    let used = effects
+        .iter()
+        .filter(|(_, row)| row.effect().is_some())
+        .count() as u32;
     (iw(inf, w::PAGES), used)
 }

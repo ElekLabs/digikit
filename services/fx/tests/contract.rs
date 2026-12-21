@@ -12,9 +12,9 @@ use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_sdk::records::{KINDS_FX, KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_svc_fx::declared::{ROUTE_MASTER, ROUTE_SEND};
+use dkrt_svc_fx::effects::Row;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
-use dkrt_svc_fx::rows::{self, FxRows};
 use dkrt_svc_fx::{knobs, sends};
 use dkrt_test_support::contract::{
     locked, Dsp, Fixture, Init, Late, Lifecycle, Module, ParkedKnobs, Rows,
@@ -269,18 +269,11 @@ fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
     addr >= list + 4 * count && addr < list + 4 * 8
 }
 
-/// The bytes of the service's row table that differ from the start after a release, on purpose: the MIX word of a released effect row is 1.0f (`MIX_ONE`, the mix of a
-/// row without a page; the start state holds 0 because no row was ever released).
-fn kept_rows(_core: &FakeCore, at: usize, value: u8) -> bool {
-    let mix = core::mem::offset_of!(FxRows, fx_mix);
-    at >= mix && at < mix + 4 * MAX_FX && value == MIX_ONE.to_le_bytes()[(at - mix) % 4]
-}
-
 /// What the effect pages do while an effect runs: a changed knob queues the new value on the link (`link_set`) for the row of the effect. For each row a module
 /// owns, one live value on its first parameter word.
 const LIVE: Option<fn(&FakeCore)> = Some(|core| unsafe {
     for k in 0..MAX_FX {
-        if dkrt_svc_fx::dsp_rows::fx_owner_of(core, k) != 0 {
+        if subject::<Fx, _>(|fx| fx.effects().row(k).module().is_some()) {
             let slot =
                 dkrt_svc_fx::dsp_rows::fx_slot(core, k, FXW_P0).expect("the image has effect rows");
             core.link_set(slot, 0x3f00_0000);
@@ -354,15 +347,44 @@ fn image(core: &mut FakeCore) {
 
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.
 fn state(core: &FakeCore) -> Vec<u32> {
-    let mut v = unsafe {
-        let (reserved, used) = knobs::counts(core);
-        vec![reserved, used, sends::used()]
-    };
-    for k in 0..4 {
-        v.push(image::page_owner(k) as u32);
-        v.push(unsafe { dkrt_svc_fx::dsp_rows::fx_owner_of(core, k) } as u32);
-    }
-    v
+    subject::<Fx, _>(|fx| {
+        let (reserved, used) = unsafe { knobs::counts(core, fx.effects()) };
+        let mut v = vec![reserved, used, sends::used()];
+        for k in 0..4 {
+            let (page, held) = match fx.effects().row(k) {
+                Row::Loaded(e) => (e.module().byte(), e.module().byte()),
+                Row::Claimed { module } => (0, module.byte()),
+                Row::Free => (0, 0),
+            };
+            v.push(page as u32);
+            v.push(held as u32);
+        }
+        v
+    })
+}
+
+/// The words the service publishes for each effect row, as bytes: the loader's rows of the effect chain that the contract compares before a load and after the unload.
+fn dsp_rows_bytes() -> Vec<u8> {
+    subject::<Fx, _>(|fx| {
+        let d = fx.dsp();
+        let mut words = Vec::new();
+        for k in 0..MAX_FX {
+            words.push(u32::from(d.published(k)));
+            words.extend([d.pc(k), d.route(k), d.flags(k)]);
+            words.extend(d.desc_state_mix(k));
+            words.extend(d.par(k));
+            words.extend(d.amt(k));
+        }
+        words.iter().flat_map(|w| w.to_le_bytes()).collect()
+    })
+}
+
+/// The bytes of `dsp_rows_bytes` that differ from the start after a release, on purpose: the MIX word of a released effect row is 1.0f (`MIX_ONE`, the mix of a row without a
+/// page; the start state holds 0 because no row was ever released). The MIX word is the third of the three words after the four of a row's start.
+fn kept_rows(_core: &FakeCore, at: usize, value: u8) -> bool {
+    const ROW_WORDS: usize = 1 + 3 + 3 + 8 + 4;
+    let word = at / 4 % ROW_WORDS;
+    word == 1 + 3 + 2 && value == MIX_ONE.to_le_bytes()[at % 4]
 }
 
 fn module(sel: u32, keys: fn() -> KeysCopy, init: fn(&mut Init), salt: u32) -> Module {
@@ -396,8 +418,7 @@ fn fixture(device: u32) -> Fixture {
         // the fx rows are the service's own table, not the loader's `DspState`: nothing of the loader's state is kept
         kept_dsp: |_, _, _| false,
         rows: Rows {
-            bytes: || rows::bytes().to_vec(),
-            reset: rows::reset,
+            bytes: dsp_rows_bytes,
             kept: kept_rows,
             ..Rows::NONE
         },
@@ -710,13 +731,14 @@ fn the_effects_of_a_load_get_route_1_and_zero_amounts() {
         ..module(3, keys_four, two_send_effects, 1)
     };
     assert_eq!(l.load(0, &m), dkrt_sdk::OK);
-    let d = rows::frows();
-    assert_eq!(
-        d.fx_route[..2],
-        [1, 1],
-        "the route word of the two effect rows"
-    );
-    assert_eq!(d.fx_amt[..2], [[0; 4]; 2], "no send amount");
+    let (route, amt) = l.driver.with_instance(|fx| {
+        (
+            [fx.dsp().route(0), fx.dsp().route(1)],
+            [fx.dsp().amt(0), fx.dsp().amt(1)],
+        )
+    });
+    assert_eq!(route, [1, 1], "the route word of the two effect rows");
+    assert_eq!(amt, [[0; 4]; 2], "no send amount");
     assert_eq!(sends::used(), 2, "two send cells in use");
     // what the DSP is sent: the route word and the amount words of each row, in the words 18 to 22 of the row
     let wire = l.core.link.borrow().t.words();
@@ -936,11 +958,11 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
     );
     l.unload(0);
     assert_eq!(sends::used(), 0, "the cell is given back with the module");
-    assert_eq!(image::page_owner(0), 0);
+    assert_eq!(page_owner(&l, 0), 0);
     l.core.live_op.set(0);
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
     assert_eq!(sends::used(), 1, "the route comes back");
-    assert_eq!(image::page_owner(0), 1);
+    assert_eq!(page_owner(&l, 0), 1);
     l.unload(0);
 }
 
@@ -1026,7 +1048,7 @@ impl FreshTables {
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         }
-        rows::reset();
+        dkrt_svc_fx::route_view::reset_published();
     }
 }
 
@@ -1034,6 +1056,12 @@ impl Drop for FreshTables {
     fn drop(&mut self) {
         Self::zero();
     }
+}
+
+/// The module record + 1 that has a loaded effect (a page) in row `k` (0: none).
+fn page_owner(l: &Lifecycle<'_, Provided<FxRecipe>>, k: usize) -> u8 {
+    l.driver
+        .with_instance(|fx| fx.effects().effect(k).map_or(0, |e| e.module().byte()))
 }
 
 /// One pass of the UI loop.

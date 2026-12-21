@@ -1,11 +1,12 @@
 //! Register and remove the send cell of an effect row.
 use super::*;
 use crate::dsp_rows as fxdsp;
+use crate::effects::{Effect, Effects};
 use crate::image;
 use crate::route_view::publish;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
-use dkrt_abi::mem::{cstr_len, iw};
+use dkrt_abi::mem::iw;
 use dkrt_sdk::{logk, E_PLAN_FIT, OK};
 
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
@@ -21,49 +22,46 @@ pub(crate) fn release_cell<C: CoreApi>(core: &C) {
     core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
 }
 
-/// Effect row `k` (module record `owner - 1`, tab string `tab`) has been registered: read its route and amounts from the settings and, for an effect whose saved route is the send
-/// bus, give it a cell of the send page. The route and the four amount words go to the DSP with the row (`dsp::fx_set_route`). `OK`, or the refusal when the saved route is the send
+/// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route and amounts from the settings and, for an effect whose saved route is the send bus, give it a
+/// cell of the send page and mark `effect` as running on it. The caller sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
 /// bus and no cell can be given: `E_PLAN_FIT` (the `send_slots` pool) when the image has no free cell or the ledger's pool is spent, else the table's own status for its refused row. A refusal leaves
-/// this service's state of row `k` as it was before and sends nothing to the DSP. The caller publishes (`publish`) once the page row has its owner.
-pub unsafe fn apply<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) -> i32 {
-    if k >= dsp::MAX_FX || owner == 0 {
+/// this service's state of row `k` as it was before. The caller places the effect (`Effects::place`) and publishes (`publish`) once the page row has its owner.
+pub unsafe fn apply<C: CoreApi>(core: &C, k: usize, effect: &mut Effect, tab: *const u8) -> i32 {
+    if k >= dsp::MAX_FX {
         return OK;
     }
-    let r = apply_row(core, k, owner, tab);
+    let r = apply_row(core, k, effect, tab);
     if r != OK {
         clear_row(k);
     }
     r
 }
 
-unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) -> i32 {
+/// The four amount words effect row `k` publishes with its route.
+pub(crate) fn dsp_amounts(k: usize) -> [u32; 4] {
+    ss().dsp[k]
+}
+
+unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, effect: &mut Effect, tab: *const u8) -> i32 {
     let s = ss();
+    let owner = effect.module().byte();
     let inf = info(core);
     if !inf.is_null() {
         release(core, inf, k);
     }
-    let (allow, dflt) = routes_of(fxdsp::fx_flags_of(core, k));
-    s.allow[k] = allow;
-    s.dflt[k] = dflt;
-    let name = core.module_name(owner);
-    let mut n = 0;
-    while n < 31 && *name.add(n) != 0 {
-        s.id[k][n] = *name.add(n);
-        n += 1;
-    }
-    while n < 32 {
-        s.id[k][n] = 0;
-        n += 1;
-    }
-    s.idlen[k] = cstr_len(name, 32) as u8;
     // an image with no send page (no cells) has every effect on the master, whatever the settings say
     if inf.is_null() {
         return OK;
     }
-    let want = saved_route(core, k) == ROUTE_SEND;
+    let want = saved_route(core, effect) == ROUTE_SEND;
     let mut key = [0u8; KEY_MAX];
     let mut a = [0u8; TRACKS];
-    let kn = key_of(&mut key, b"fx/send/", &s.id[k], s.idlen[k] as usize);
+    let kn = key_of(
+        &mut key,
+        b"fx/send/",
+        effect.id().padded(),
+        effect.id().as_bytes().len(),
+    );
     if core.settings_get(&key[..kn], &mut a) != TRACKS as i32 {
         a = [0u8; TRACKS];
     }
@@ -99,7 +97,6 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) -
         return E_PLAN_FIT;
     }
     if want {
-        s.route[k] = 1;
         s.cell[k] = c as u8 + 1;
         s.row[c] = k as u8 + 1;
         s.used += 1;
@@ -148,21 +145,20 @@ unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, owner: u8, tab: *const u8) -
                 // the table refused the row: the cell is given back and the load is refused
                 s.row[c] = 0;
                 s.cell[k] = 0;
-                s.route[k] = 0;
                 s.used -= 1;
                 release_cell(core);
                 return refused;
             }
         }
+        effect.on_send();
     }
-    fxdsp::fx_set_route(core, k, s.route[k] as u32, s.dsp[k]);
     OK
 }
 
 /// Give back the cell of effect row `k` (if it has one).
 unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
     let s = ss();
-    if s.route[k] == 0 {
+    if s.cell[k] == 0 {
         return;
     }
     let c = s.cell[k] as usize - 1;
@@ -171,7 +167,6 @@ unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
     image::send_rows().release(core, code);
     s.row[c] = 0;
     s.cell[k] = 0;
-    s.route[k] = 0;
     s.used -= 1;
     release_cell(core);
     let mut t = 0;
@@ -183,9 +178,9 @@ unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
 }
 
 /// The effect row `k` is gone (its module was removed): its cell and its state.
-pub unsafe fn remove<C: CoreApi>(core: &C, k: usize) {
+pub unsafe fn remove<C: CoreApi>(core: &C, effects: &Effects, k: usize) {
     remove_row(core, k);
-    publish(core);
+    publish(core, effects);
 }
 
 unsafe fn remove_row<C: CoreApi>(core: &C, k: usize) {
@@ -200,14 +195,10 @@ unsafe fn remove_row<C: CoreApi>(core: &C, k: usize) {
     clear_row(k);
 }
 
-/// This service's own state of effect row `k` (route choices, amounts, module id) back to nothing.
+/// This service's own state of effect row `k` (amounts) back to nothing.
 fn clear_row(k: usize) {
     let s = ss();
-    s.allow[k] = 0;
-    s.dflt[k] = 0;
     s.amt[k] = [0; TRACKS];
     s.dsp[k] = [0; 4];
     s.want[k] = [0; 4];
-    s.idlen[k] = 0;
-    s.id[k] = [0; 32];
 }

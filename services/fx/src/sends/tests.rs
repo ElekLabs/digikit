@@ -1,14 +1,13 @@
 use super::*;
-use crate::effects::{allowed_choices, save_route};
+use crate::effects::fixture::{effect, loaded};
 use crate::route::Route;
+use crate::route_choice::{allowed_choices, save_route};
 use crate::route_view::{publish, reset_published};
 
-/// The offsets that the device tests read from `DKRT_FXS` (`fx-track-route.device.test.ts`).
+/// The offset that the device tests read from `DKRT_FXS` (`track-send-kit.device.test.ts`).
 #[test]
 fn the_layout_the_device_tests_read_is_unchanged() {
     assert_eq!(core::mem::offset_of!(SendState, restores), 16);
-    assert_eq!(core::mem::offset_of!(SendState, allow), 40);
-    assert_eq!(core::mem::offset_of!(SendState, dflt), 44);
 }
 
 /// The four DSP amount words take the 16 track amounts as bytes: track t is byte t % 4 of word t / 4 (low byte first).
@@ -58,26 +57,25 @@ fn the_saved_route_falls_back_to_the_default() {
     use dkrt_test_support::FakeCore;
     let _g = crate::test_lock::hold();
     let core = FakeCore::new();
+    let both = effect(1, b"mod0", ROUTE_MASTER | ROUTE_SEND, ROUTE_MASTER, false);
+    let master_only = effect(1, b"mod0", ROUTE_MASTER, ROUTE_MASTER, false);
     unsafe {
-        let s = ss();
-        s.id[3][..4].copy_from_slice(b"mod0");
-        s.idlen[3] = 4;
-        s.allow[3] = ROUTE_MASTER | ROUTE_SEND;
-        s.dflt[3] = ROUTE_MASTER;
-        assert_eq!(saved_route(&core, 3), ROUTE_MASTER, "no entry: the default");
+        assert_eq!(
+            saved_route(&core, &both),
+            ROUTE_MASTER,
+            "no entry: the default"
+        );
         core.settings
             .borrow_mut()
             .push((b"fx/route/mod0".to_vec(), std::vec![1]));
-        assert_eq!(saved_route(&core, 3), ROUTE_SEND);
-        s.allow[3] = ROUTE_MASTER;
+        assert_eq!(saved_route(&core, &both), ROUTE_SEND);
         assert_eq!(
-            saved_route(&core, 3),
+            saved_route(&core, &master_only),
             ROUTE_MASTER,
             "the effect no longer allows send"
         );
-        s.allow[3] = ROUTE_MASTER | ROUTE_SEND;
         core.settings.borrow_mut()[0].1 = std::vec![7];
-        assert_eq!(saved_route(&core, 3), ROUTE_MASTER, "7 is no route");
+        assert_eq!(saved_route(&core, &both), ROUTE_MASTER, "7 is no route");
     }
 }
 
@@ -101,25 +99,24 @@ fn describe_gives_one_word_for_each_effect_row_of_the_consumer() {
     let _g = crate::test_lock::hold();
     let core = FakeCore::new();
     let both = ROUTE_MASTER | ROUTE_SEND;
+    let rows: std::vec::Vec<_> = [
+        (0, 1usize, both, true),
+        (2, 1, ROUTE_MASTER, false),
+        (3, 2, both, false),
+    ]
+    .iter()
+    .map(|&(k, rec, allow, send)| {
+        let id = [b'm', b'0' + k as u8];
+        (k, effect(rec, &id, allow, ROUTE_MASTER, send))
+    })
+    .collect();
+    let effects = loaded(&rows);
     unsafe {
-        let s = ss();
-        for (k, owner, allow, running_send) in [
-            (0, 2u8, both, true),
-            (2, 2, ROUTE_MASTER, false),
-            (3, 3, both, false),
-        ] {
-            crate::image::set_page_owner_for_test(k, owner);
-            s.id[k][..2].copy_from_slice(&[b'm', b'0' + k as u8]);
-            s.idlen[k] = 2;
-            s.allow[k] = allow;
-            s.dflt[k] = ROUTE_MASTER;
-            s.route[k] = running_send as _;
-        }
         // row 0 is saved as master while it runs on the send bus (a change waiting for its reload)
         core.settings
             .borrow_mut()
             .push((b"fx/route/m0".to_vec(), std::vec![0]));
-        publish(&core);
+        publish(&core, &effects);
     }
     let words = |who: u8| {
         let mut buf = [0u32; 8];
@@ -154,9 +151,6 @@ fn describe_gives_one_word_for_each_effect_row_of_the_consumer() {
         std::vec::Vec::<u32>::new(),
         "a free row has owner 0, which is no consumer"
     );
-    for k in [0, 2, 3] {
-        crate::image::set_page_owner_for_test(k, 0);
-    }
     reset_published();
 }
 
@@ -181,36 +175,27 @@ fn describe_is_one_state_when_the_effect_changes_between_its_reads() {
             | (ROUTE_MASTER as u32) << 20
     };
     // before: effect row 0 of record 1 runs on the send bus and allows both; after: another module (record 2) holds the row, on the master, allowing the master only
-    fn state(owner: u8, send: bool, allow: u8) {
-        let s = ss();
-        crate::image::set_page_owner_for_test(0, owner);
-        s.id[0][..2].copy_from_slice(b"m0");
-        s.idlen[0] = 2;
-        s.allow[0] = allow;
-        s.dflt[0] = ROUTE_MASTER;
-        s.route[0] = send as _;
+    fn state(rec: usize, send: bool, allow: u8) -> crate::effects::Effects {
+        loaded(&[(0, effect(rec, b"m0", allow, ROUTE_MASTER, send))])
     }
     for at in 1..=6 {
         let core = FakeCore::new();
-        state(2, true, both);
-        unsafe { publish(&core) };
+        unsafe { publish(&core, &state(1, true, both)) };
         assert_eq!(words(&core), std::vec![word(ROUTE_SEND, both)]);
         core.host.interrupt_at_restore(at, || {
             let core = FakeCore::new();
-            state(3, false, ROUTE_MASTER);
-            unsafe { publish(&core) };
+            unsafe { publish(&core, &state(2, false, ROUTE_MASTER)) };
         });
         let got = words(&core);
         assert!(
             got == std::vec![word(ROUTE_SEND, both)] || got.is_empty(),
             "restore {at}: {got:x?} is a mix of the two states"
         );
-        crate::image::set_page_owner_for_test(0, 0);
         reset_published();
     }
 }
 
-/// `rows::reset` is the host tests' return to the start: the table published before it is gone too, so a later `describe` does not answer with the effects of the run before.
+/// `reset_published` is the host tests' return to the start: the table published before it is gone too, so a later `describe` does not answer with the effects of the run before.
 #[test]
 fn reset_forgets_the_published_effect_words() {
     use dkrt_abi::provider::{ConsumerId, Describe, WordSink};
@@ -218,11 +203,10 @@ fn reset_forgets_the_published_effect_words() {
     let _g = crate::test_lock::hold();
     let core = FakeCore::new();
     unsafe {
-        let s = ss();
-        crate::image::set_page_owner_for_test(0, 2);
-        s.allow[0] = ROUTE_MASTER;
-        s.dflt[0] = ROUTE_MASTER;
-        publish(&core);
+        publish(
+            &core,
+            &loaded(&[(0, effect(1, b"", ROUTE_MASTER, ROUTE_MASTER, false))]),
+        );
     }
     let words = |core: &FakeCore| {
         let mut buf = [0u32; 8];
@@ -231,9 +215,8 @@ fn reset_forgets_the_published_effect_words() {
         sink.words().len()
     };
     assert_eq!(words(&core), 1, "published");
-    crate::dsp_rows::fx_rows::reset();
+    reset_published();
     assert_eq!(words(&core), 0, "reset forgot the published table");
-    crate::image::set_page_owner_for_test(0, 0);
 }
 
 /// The saved send value is the 16 amount bytes (track 1 first) under `fx/send/<id>`; the route is one byte under `fx/route/<id>` (1 send, 0 master). The device test
@@ -243,15 +226,14 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
     use dkrt_test_support::FakeCore;
     let _g = crate::test_lock::hold();
     let core = FakeCore::new();
+    let effects = loaded(&[(1, effect(1, b"mod1", ROUTE_MASTER, ROUTE_MASTER, false))]);
     unsafe {
         let s = ss();
-        s.id[1][..4].copy_from_slice(b"mod1");
-        s.idlen[1] = 4;
         s.amt[1] = [0; TRACKS];
         s.amt[1][0] = 40;
         s.amt[1][1] = 100;
-        put_amounts(&core, 1);
-        save_route(&core, 1, Route::Send);
+        put_amounts(&core, effects.effect(1).unwrap(), 1);
+        save_route(&core, &effects, 1, Route::Send);
         let put = |key: &[u8]| {
             core.settings
                 .borrow()
@@ -264,7 +246,7 @@ fn the_saved_send_value_is_the_packed_amounts_and_the_route_is_one_byte() {
         want.resize(TRACKS, 0);
         assert_eq!(put(b"fx/send/mod1"), Some(want));
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![1]));
-        save_route(&core, 1, Route::Master);
+        save_route(&core, &effects, 1, Route::Master);
         assert_eq!(put(b"fx/route/mod1"), Some(std::vec![0]));
         s.amt[1] = [0; TRACKS];
         reset_published();

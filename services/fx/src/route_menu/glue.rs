@@ -1,5 +1,6 @@
 //! The popup glue: the owner's calls into the UI of the service file (`dks/src/ui.rs`), which exists on the ColdFire only.
 use super::{Event, Routing};
+use crate::effects::Effects;
 use dkrt_abi::core_api::CoreApi;
 
 /// The UI of core/ui for the owner's `Reentry::apply` and tick: the functions of the service file (`dks/src/ui.rs`), linked with this crate. A host build has none.
@@ -32,16 +33,22 @@ mod handle {
 use handle::HandleUi;
 
 /// Run `event` with the UI of `handle` (the `ui` of the owner): nothing for no UI.
-pub(crate) fn apply<C: CoreApi>(routing: &mut Routing, core: &C, handle: usize, event: Event) {
+pub(crate) fn apply<C: CoreApi>(
+    routing: &mut Routing,
+    core: &C,
+    effects: &Effects,
+    handle: usize,
+    event: Event,
+) {
     #[cfg(target_arch = "m68k")]
     {
         if handle != 0 {
-            routing.run(core, &mut HandleUi(handle), event);
+            routing.run(core, effects, &mut HandleUi(handle), event);
         }
     }
     #[cfg(not(target_arch = "m68k"))]
     {
-        let _ = (routing, core, handle, event);
+        let _ = (routing, core, effects, handle, event);
     }
 }
 

@@ -1,5 +1,6 @@
 //! What another task may read of the routes: the describe words of the effect rows, published as one table.
-use crate::image;
+use crate::effects::Effects;
+use crate::route::Route;
 use crate::sends::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
@@ -24,29 +25,25 @@ static VIEW: Shared<View> = Shared::new(View {
 
 /// Publish the describe words of every effect row: the state and the saved route are read outside a section (the settings are a call out), then copied in one (`VIEW`). Call it
 /// when a change of the page owners, the routes or the saved routes is complete. UI task.
-pub unsafe fn publish<C: CoreApi>(core: &C) {
-    let s = ss();
+pub unsafe fn publish<C: CoreApi>(core: &C, effects: &Effects) {
     let mut now = View {
         owner: [0; dsp::MAX_FX],
         word: [0; dsp::MAX_FX],
     };
-    let mut k = 0;
-    while k < dsp::MAX_FX {
-        let owner = image::page_owner(k);
-        if owner != 0 {
-            let running = if s.route[k] != 0 {
+    for (k, row) in effects.iter() {
+        if let Some(e) = row.effect() {
+            let running = if e.route() == Route::Send {
                 ROUTE_SEND
             } else {
                 ROUTE_MASTER
             };
-            now.owner[k] = owner;
+            now.owner[k] = e.module().byte();
             now.word[k] = k as u32
                 | (running as u32) << 8
-                | (saved_route(core, k) as u32) << 12
-                | (s.allow[k] as u32) << 16
-                | (s.dflt[k] as u32) << 20;
+                | (saved_route(core, e) as u32) << 12
+                | (e.routes().allow as u32) << 16
+                | (e.routes().dflt as u32) << 20;
         }
-        k += 1;
     }
     VIEW.with(core, |v| {
         v.owner = now.owner;

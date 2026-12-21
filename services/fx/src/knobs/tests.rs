@@ -105,9 +105,8 @@ fn the_layout_the_device_tests_read_is_unchanged() {
     assert_eq!(core::mem::offset_of!(FxpState, sent), 16);
     assert_eq!(core::mem::offset_of!(FxpState, errors), 20);
     assert_eq!(core::mem::offset_of!(FxpState, seeds), 24);
-    assert_eq!(core::mem::offset_of!(FxpState, owner), 28);
-    assert_eq!(core::mem::offset_of!(FxpState, cur), 36);
-    assert_eq!(core::mem::offset_of!(FxpState, dsp), 292);
+    assert_eq!(core::mem::offset_of!(FxpState, cur), 32);
+    assert_eq!(core::mem::offset_of!(FxpState, dsp), 288);
 }
 
 /// Several turns before the link is free end as one write of the newest value, and the word counts as the DSP's when the link confirms it.

@@ -97,15 +97,12 @@ export async function pageState(runtime: Pick<TestRuntime, 'session'>, plan: Run
   const base = sym('DKRT_FXP');
   const words = async (offset: number, count: number) =>
     Promise.all(Array.from({ length: count }, (_, i) => word(runtime.session, base + offset + 4 * i)));
-  const owner = Buffer.alloc(4);
-  owner.writeUInt32BE(await word(runtime.session, base + 28));
   return {
     count: await word(runtime.session, sym('DKRT_FXP_COUNT')),
-    owner: [...owner],
     sent: await word(runtime.session, base + 16),
     errors: await word(runtime.session, base + 20),
-    current: await words(36, 8),
-    dsp: await words(292, 8),
+    current: await words(32, 8),
+    dsp: await words(288, 8),
   };
 }
 
@@ -121,7 +118,6 @@ export async function expectNoPages(
   }
   const state = await pageState(runtime, plan);
   expect(state.count, 'stock page list is selected').toBe(0);
-  expect(state.owner, 'no page is owned').toEqual([0, 0, 0, 0]);
 }
 
 export function changed(before: number[], after: number[]) {

@@ -1,5 +1,7 @@
 //! Host tests of what the fx service owns of the DSP diagnostics and the table checks: the effect guard's words (`DspPart::diag`), the check of the effect table
 //! against the module records (`Describe::table_check`), the fault sites (`DspPart::attribute`) and the state bytes of a DSP section (`dsp_check_sections`).
+mod claimed;
+use claimed::{claim_row, claim_rows};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{DspSec, Job, FX_DESC_BYTES, FX_DESC_MAGIC, FX_REC, FX_ROW_WORDS};
 use dkrt_abi::provider::{Describe, DspPart};
@@ -8,7 +10,7 @@ use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_FX_SEND, SITE_VOICE};
 use dkrt_sdk::logk;
 use dkrt_svc_fx::fx::Fx;
-use dkrt_svc_fx::rows::{self, frows};
+use dkrt_svc_fx::route_view::reset_published;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -27,15 +29,15 @@ fn records(recs: &[usize]) -> RecordMask {
     m
 }
 
-/// A core with the effect table starting at row `FIRST_ROW`, the service's rows at the start, an owner whose guard has seen nothing, and effect row 1 owned by module record `REC`.
+/// A core with the effect table starting at row `FIRST_ROW`, an owner that holds no row and whose guard has seen nothing, but effect row 1, claimed by module record `REC`.
 fn core() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    rows::reset();
+    reset_published();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
-    frows().fx_owner[1] = REC as u8 + 1;
-    frows().mod_fx[REC] = 1 << 1;
-    (rows_lock, core, Fx::new())
+    let mut fx = Fx::new();
+    claim_row(&mut fx, &core, REC, 1);
+    (rows_lock, core, fx)
 }
 
 fn diag(fx: &mut Fx, core: &FakeCore, words: &[u32; DIAG_WORDS]) {
@@ -162,7 +164,7 @@ fn check(fx: &Fx, core: &FakeCore, used: &RecordMask) -> (u32, TableFault) {
 
 #[test]
 fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() {
-    let (_rows, core, fx) = core();
+    let (_rows, core, mut fx) = core();
     let used = records(&[REC]);
     assert_eq!(check(&fx, &core, &used).0, 0);
     // an owned row of a record that is not used
@@ -176,56 +178,15 @@ fn the_table_check_accepts_a_consistent_table_and_names_each_kind_of_mismatch() 
             b: REC as u32 + 1
         }
     );
-    // an owned row whose record has no bit for it
-    frows().mod_fx[REC] = 0;
-    let (r, f) = check(&fx, &core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 0x401,
-            b: REC as u32 + 1
-        }
-    );
-    // a bit for a row that nobody owns
-    frows().mod_fx[REC] = 1 << 1 | 1 << 2;
-    let (r, f) = check(&fx, &core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 0x402,
-            b: 0
-        }
-    );
-    // a bit past the table
-    frows().mod_fx[REC] = 1 << 1 | 1 << 20;
-    let (r, f) = check(&fx, &core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 0x400 | 20,
-            b: 0xff
-        }
-    );
-    // a record that is not used holds rows
-    frows().mod_fx[REC] = 1 << 1;
-    frows().mod_fx[5] = 1 << 3;
-    assert_ne!(check(&fx, &core, &used).0, 0);
     // an owner past the records
-    frows().mod_fx[5] = 0;
-    frows().fx_owner[2] = 200;
+    claim_rows(&mut fx, &core, 199, 1); // the lowest free row, row 0
     let (r, f) = check(&fx, &core, &used);
     assert_ne!(r, 0);
     assert_eq!(
         f,
         TableFault {
             module: 0,
-            a: 0x402,
+            a: 0x400,
             b: 200
         }
     );
@@ -325,7 +286,7 @@ fn the_section_check_adds_the_states_of_the_effects_rounded_to_eight() {
 #[test]
 fn without_the_table_of_the_effect_chain_the_service_has_no_rows_and_no_slot() {
     let _rows = locked();
-    rows::reset();
+    reset_published();
     let core = FakeCore::new();
     unsafe {
         assert_eq!(dkrt_svc_fx::dsp_rows::fx_free_rows(&core), 0);

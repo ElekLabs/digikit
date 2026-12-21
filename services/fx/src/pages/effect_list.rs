@@ -1,12 +1,11 @@
 //! The page list of the FX view.
+use crate::effects::Effects;
 use crate::image::*;
-use crate::sends;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 
-pub(crate) unsafe fn rebuild_list<C: CoreApi>(core: &C, inf: *const u32) {
-    let s = fs();
+pub(crate) unsafe fn rebuild_list<C: CoreApi>(core: &C, inf: *const u32, effects: &Effects) {
     let list = iw(inf, w::LIST);
     let stock = iw(inf, w::STOCK);
     // the stock count is the byte of `moveq N,D1` in the view builder
@@ -22,7 +21,7 @@ pub(crate) unsafe fn rebuild_list<C: CoreApi>(core: &C, inf: *const u32) {
     while pass < 2 {
         let mut k = 0;
         while k < iw(inf, w::PAGES) as usize && k < MAX_FX {
-            if s.owner[k] != 0 && n < cap && sends::is_send(k) == (pass == 0) {
+            if effects.is_loaded(k) && n < cap && effects.is_send(k) == (pass == 0) {
                 core.wr(list + 4 * n, iw(inf, w::FIRST) + k as u32);
                 n += 1;
             }
@@ -35,10 +34,10 @@ pub(crate) unsafe fn rebuild_list<C: CoreApi>(core: &C, inf: *const u32) {
 }
 
 /// Build the page list again (a route changed the order).
-pub unsafe fn relist<C: CoreApi>(core: &C) {
+pub unsafe fn relist<C: CoreApi>(core: &C, effects: &Effects) {
     let inf = info(core);
     if !inf.is_null() {
-        rebuild_list(core, inf);
+        rebuild_list(core, inf, effects);
     }
 }
 

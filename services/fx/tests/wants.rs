@@ -1,4 +1,6 @@
 //! The rows an effect module's builder calls take (`RowWants`) and the event the commit logs for `module:check`.
+mod claimed;
+use claimed::claim_row;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Records;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -75,11 +77,11 @@ fn a_collection_with_no_effect_takes_nothing() {
 #[test]
 fn the_declare_pass_logs_the_rows_for_module_check() {
     let _rows = locked();
-    dkrt_svc_fx::rows::reset();
+    dkrt_svc_fx::route_view::reset_published();
     let mut core = FakeCore::new();
     core.set_dynfx(6, 4);
-    dkrt_svc_fx::rows::frows().fx_owner[1] = 1;
     let mut fx = Fx::new();
+    claim_row(&mut fx, &core, 0, 1);
     unsafe {
         let mut k = KeysCopy::empty();
         k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();

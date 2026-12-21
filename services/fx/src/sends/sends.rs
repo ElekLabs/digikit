@@ -1,5 +1,6 @@
 //! The send state `SendState` and its static `DKRT_FXS`, the info table of the send cells, and the route an effect row has in the settings.
 use super::*;
+use crate::effects::Effect;
 use crate::image;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
@@ -20,16 +21,10 @@ pub struct SendState {
     pub puts: u32,
     /// The tracks (bit mask) whose Sound array gets the stored amounts before it is read.
     pub restore: u32,
-    /// Per effect row: the routes the effect allows (`ROUTE_*` bits) and its default route (`ROUTE_*`), from its record.
-    pub allow: [u8; dsp::MAX_FX],
-    pub dflt: [u8; dsp::MAX_FX],
-    /// Per effect row: 1 when it runs on a send bus, its cell + 1, the length of its module id and the id.
-    pub route: [u8; dsp::MAX_FX],
+    /// Per effect row: its cell + 1 (0: none, the effect runs on the master; `Effects` holds the route the effect runs on, the module id and the routes it allows).
     pub cell: [u8; dsp::MAX_FX],
-    pub idlen: [u8; dsp::MAX_FX],
     /// Per cell: its effect row + 1.
     pub row: [u8; SEND_MAX],
-    pub id: [[u8; 32]; dsp::MAX_FX],
     /// The amounts, one byte for each track.
     pub amt: [[u8; TRACKS]; dsp::MAX_FX],
     /// The amount words the DSP row has taken, and the ones handed to the link as live values.
@@ -48,12 +43,6 @@ pub static mut DKRT_FXS: SendState = unsafe { core::mem::zeroed() };
 
 pub(crate) fn ss() -> &'static mut SendState {
     unsafe { &mut *addr_of_mut!(DKRT_FXS) }
-}
-
-/// Does effect row `k` run on a send bus (the FX view lists the send effects before the master effects).
-#[inline]
-pub fn is_send(k: usize) -> bool {
-    k < dsp::MAX_FX && ss().route[k] != 0
 }
 
 /// Send effects loaded (CAPACITY `used`).
@@ -118,11 +107,16 @@ pub(crate) fn routes_of(flags: u32) -> (u8, u8) {
     )
 }
 
-/// The route effect row `k` has in the settings, as `ROUTE_*`: the stored one when the effect allows it, else its default. UI task.
-pub(crate) unsafe fn saved_route<C: CoreApi>(core: &C, k: usize) -> u8 {
-    let s = ss();
+/// The route `effect` has in the settings, as `ROUTE_*`: the stored one when the effect allows it, else its default. UI task.
+pub(crate) unsafe fn saved_route<C: CoreApi>(core: &C, effect: &Effect) -> u8 {
+    let routes = effect.routes();
     let mut key = [0u8; KEY_MAX];
-    let kn = key_of(&mut key, b"fx/route/", &s.id[k], s.idlen[k] as usize);
+    let kn = key_of(
+        &mut key,
+        b"fx/route/",
+        effect.id().padded(),
+        effect.id().as_bytes().len(),
+    );
     let mut v = [0u8; 4];
     if core.settings_get(&key[..kn], &mut v) == 1 {
         let r = if v[0] == 1 {
@@ -132,9 +126,9 @@ pub(crate) unsafe fn saved_route<C: CoreApi>(core: &C, k: usize) -> u8 {
         } else {
             0
         };
-        if r != 0 && s.allow[k] & r != 0 {
+        if r != 0 && routes.allow & r != 0 {
             return r;
         }
     }
-    s.dflt[k]
+    routes.dflt
 }

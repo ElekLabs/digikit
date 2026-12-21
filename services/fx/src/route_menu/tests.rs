@@ -1,5 +1,7 @@
 //! The FX ROUTING steps over `FakeCore` and a fake `Ui`: the list text, the routes offered, what a pick writes and queues, and the toasts.
 use super::*;
+use crate::effects::fixture::{effect as effect_of, empty, put};
+use crate::effects::Effects;
 use crate::image;
 use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 use dkrt_test_support::FakeCore;
@@ -13,6 +15,8 @@ const DEVICE: u32 = 1;
 struct Arena {
     _lock: MutexGuard<'static, ()>,
     core: FakeCore,
+    /// The rows a test gives (the owner of the rows is `Effects`).
+    effects: core::cell::RefCell<Effects>,
 }
 
 impl Arena {
@@ -40,19 +44,20 @@ impl Arena {
         unsafe {
             assert_eq!(image::bind_facts(&core, &facts, [0, 0]), OK);
         }
-        Arena { _lock: lock, core }
+        Arena {
+            _lock: lock,
+            core,
+            effects: core::cell::RefCell::new(empty()),
+        }
     }
 
     /// Effect row `k` of module `id` (record `k`, so owner `k + 1`) that allows `allow`, saved as `saved` (None: no entry; the default is master).
     fn effect(&self, k: usize, id: &str, allow: u8, saved: Option<u8>) {
-        let s = fxsend_state();
-        s.id[k] = [0; 32];
-        s.id[k][..id.len()].copy_from_slice(id.as_bytes());
-        s.idlen[k] = id.len() as u8;
-        s.allow[k] = allow;
-        s.dflt[k] = MASTER;
-        // SAFETY: the lock is held
-        unsafe { (*core::ptr::addr_of_mut!(image::DKRT_FXP)).owner[k] = k as u8 + 1 };
+        put(
+            &mut self.effects.borrow_mut(),
+            k,
+            effect_of(k, id.as_bytes(), allow, MASTER, false),
+        );
         let mut path = std::format!("modules/{id}.dkm").into_bytes();
         path.push(0);
         let mut loaded = self.core.loaded.borrow_mut();
@@ -88,11 +93,6 @@ impl Drop for Arena {
             *core::ptr::addr_of_mut!(crate::sends::DKRT_FXS) = core::mem::zeroed();
         }
     }
-}
-
-fn fxsend_state() -> &'static mut crate::sends::SendState {
-    // SAFETY: the tests hold the lock
-    unsafe { &mut *core::ptr::addr_of_mut!(crate::sends::DKRT_FXS) }
 }
 
 const MASTER: u8 = dkheader::page::DK_ROUTE_MASTER as u8;
@@ -135,7 +135,7 @@ fn the_list_has_a_row_for_each_effect_with_its_name_and_saved_route() {
     a.effect(0, "fx/freqshift", BOTH, Some(0));
     a.effect(2, "fx/gain-send", BOTH, Some(1));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
     assert_eq!(ui.choices.len(), 1);
     assert_eq!(ui.choices[0].0, "FX ROUTING");
     assert_eq!(ui.choices[0].2, Step::Effect);
@@ -148,7 +148,7 @@ fn a_name_that_fits_shows_whole_in_the_list_and_a_longer_one_is_cut_in_the_middl
     a.effect(0, "x/nineteen-characters", BOTH, Some(0));
     a.effect(1, "x/abcdefghijklmnopqrstuvwxyz", BOTH, Some(1));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
     // 19 characters stay; 26 become 19 with `..` in the middle
     assert_eq!(
         items(&ui),
@@ -176,11 +176,11 @@ fn the_title_and_the_toasts_keep_a_long_name_within_their_limits() {
     a.effect(0, "x/a-very-long-effect-nam", BOTH, Some(1));
     a.effect(1, "x/a-very-long-sendonly-nam", SEND, None);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
-    routing.pick_effect(&a.core, &mut ui, 0);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 0);
     assert_eq!(ui.choices[1].0, "A-VERY-L..ECT-NAM ROUTE");
     assert!(ui.choices[1].0.len() <= 23, "DK_UI_ROW");
-    routing.pick_effect(&a.core, &mut ui, 1);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 1);
     assert_eq!(ui.toasts, ["A-VERY..Y-NAM: NO ROUTE FREE"]);
     assert!(ui.toasts[0].len() <= 31, "DK_UI_TOAST");
 }
@@ -190,12 +190,15 @@ fn a_pick_saves_nothing_when_the_row_changed_owner_since_the_effect_was_chosen()
     let a = Arena::new(2);
     a.effect(0, "fx/gain-send", BOTH, Some(MASTER));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
-    routing.pick_effect(&a.core, &mut ui, 0);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 0);
     // the module of the row was reloaded (or replaced) while the popup was open: the row has a new owner
-    // SAFETY: the lock is held
-    unsafe { (*core::ptr::addr_of_mut!(image::DKRT_FXP)).owner[0] = 7 };
-    routing.pick_route(&a.core, &mut ui, 1);
+    put(
+        &mut a.effects.borrow_mut(),
+        0,
+        effect_of(6, b"fx/gain-send", BOTH, MASTER, false),
+    );
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, 1);
     assert_eq!(
         a.setting("fx/gain-send"),
         Some(std::vec![MASTER]),
@@ -210,9 +213,9 @@ fn a_list_or_effect_pick_says_busy_when_a_dialog_is_already_open() {
     a.effect(0, "fx/gain-send", BOTH, Some(MASTER));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     ui.busy = true;
-    routing.list(&a.core, &mut ui);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
     assert_eq!(ui.toasts, ["BUSY: TRY AGAIN"]);
-    routing.pick_effect(&a.core, &mut ui, 0);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 0);
     assert_eq!(ui.toasts, ["BUSY: TRY AGAIN", "BUSY: TRY AGAIN"]);
 }
 
@@ -222,9 +225,9 @@ fn a_send_only_effect_with_no_cell_free_offers_nothing_and_says_so() {
     a.effect(0, "fx/gain-send", SEND, Some(1));
     a.effect(1, "fx/send-only", SEND, Some(0));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
     // the second effect is the second row of the list: its only route is taken by the first
-    routing.pick_effect(&a.core, &mut ui, 1);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 1);
     assert_eq!(ui.choices.len(), 1, "no route popup, only the list");
     assert_eq!(ui.toasts.len(), 1);
     assert!(
@@ -245,8 +248,8 @@ fn a_send_only_effect_with_a_cell_free_offers_the_send_route_alone() {
     a.effect(0, "fx/gain-send", SEND, Some(1));
     a.effect(1, "fx/send-only", SEND, Some(0));
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
-    routing.list(&a.core, &mut ui);
-    routing.pick_effect(&a.core, &mut ui, 1);
+    routing.list(&a.core, &a.effects.borrow(), &mut ui);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 1);
     assert_eq!(ui.choices.len(), 2);
     assert_eq!(ui.choices[1].2, Step::Route);
     assert_eq!(ui.choices[1].1, ["SEND"]);
@@ -255,8 +258,8 @@ fn a_send_only_effect_with_a_cell_free_offers_the_send_route_alone() {
 /// An effect "fx/gain-send" on row 0 that allows both routes, saved as send, listed and chosen: the route popup offers SEND first, then MASTER.
 fn chosen(a: &Arena, routing: &mut Routing, ui: &mut FakeUi) {
     a.effect(0, "fx/gain-send", BOTH, Some(SAVED_SEND));
-    routing.list(&a.core, ui);
-    routing.pick_effect(&a.core, ui, 0);
+    routing.list(&a.core, &a.effects.borrow(), ui);
+    routing.pick_effect(&a.core, &a.effects.borrow(), ui, 0);
     assert_eq!(ui.choices[1].1, ["SEND", "MASTER"]);
 }
 
@@ -276,7 +279,7 @@ fn a_changed_route_is_saved_first_and_then_the_reload_of_its_module_is_queued() 
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_MASTER]));
     assert_eq!(
         *a.core.live_calls.borrow(),
@@ -293,7 +296,7 @@ fn the_toast_of_a_pick_comes_once_when_its_reload_has_ended() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     routing.poll_job(&a.core, &mut ui);
     assert!(ui.toasts.is_empty(), "the job still runs");
     job_ends(&a, OK);
@@ -307,7 +310,7 @@ fn a_reload_the_playing_transport_refused_is_asked_again_for_the_stop() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     job_ends(&a, E_RELOAD_PLAYING);
     routing.poll_job(&a.core, &mut ui);
     routing.poll_job(&a.core, &mut ui);
@@ -323,7 +326,7 @@ fn a_reload_that_failed_for_another_reason_says_restart_and_keeps_the_saved_rout
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     job_ends(&a, -1);
     routing.poll_job(&a.core, &mut ui);
     assert_eq!(ui.toasts, ["GAIN-SEND: RESTART TO APPLY"]);
@@ -336,7 +339,7 @@ fn a_busy_loader_refuses_the_pick_and_the_old_route_is_written_back() {
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
     a.core.live_result.set(E_BUSY);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_SEND]));
     assert_eq!(ui.toasts, ["BUSY: TRY AGAIN"]);
     // nothing waits: a later job end says nothing
@@ -351,7 +354,7 @@ fn a_reload_the_runtime_cannot_queue_says_restart_and_keeps_the_saved_route() {
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
     a.core.live_result.set(-1);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     assert_eq!(ui.toasts, ["GAIN-SEND: RESTART TO APPLY"]);
     assert_eq!(a.setting("fx/gain-send"), Some(std::vec![SAVED_MASTER]));
 }
@@ -361,7 +364,7 @@ fn the_route_that_is_saved_already_is_shown_and_queues_no_reload() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, SEND_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, SEND_ITEM);
     assert_eq!(ui.toasts, ["GAIN-SEND: SEND"]);
     assert!(a.core.live_calls.borrow().is_empty());
 }
@@ -371,9 +374,9 @@ fn the_route_picked_again_while_its_reload_waits_says_pending() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
-    routing.pick_effect(&a.core, &mut ui, 0);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 0);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     assert_eq!(ui.toasts, ["GAIN-SEND: MASTER PENDING"]);
     assert_eq!(a.core.live_calls.borrow().len(), 1, "no second job");
 }
@@ -383,11 +386,11 @@ fn a_pick_while_the_reload_waits_for_the_stop_saves_it_and_asks_the_runtime_agai
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     job_ends(&a, E_RELOAD_PLAYING);
     routing.poll_job(&a.core, &mut ui);
-    routing.pick_effect(&a.core, &mut ui, 0);
-    routing.pick_route(&a.core, &mut ui, SEND_ITEM);
+    routing.pick_effect(&a.core, &a.effects.borrow(), &mut ui, 0);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, SEND_ITEM);
     assert_eq!(
         ui.toasts.last().map(String::as_str),
         Some("GAIN-SEND: SEND ON STOP")
@@ -402,7 +405,7 @@ fn the_teardown_by_the_job_the_pick_queued_does_not_end_the_wait() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     // the job runs (phase 1) and takes the effect down
     routing.effect_gone(&a.core, 1);
     job_ends(&a, OK);
@@ -415,7 +418,7 @@ fn an_effect_that_goes_away_some_other_way_while_its_reload_waits_ends_the_wait(
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     // no job runs now: another unload or reload took the effect down
     a.core.live_job.set([0, 0, 0, 0, 0]);
     routing.effect_gone(&a.core, 1);
@@ -429,7 +432,7 @@ fn the_teardown_of_another_effect_leaves_the_wait_alone() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    routing.pick_route(&a.core, &mut ui, MASTER_ITEM);
+    routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     a.core.live_job.set([0, 0, 0, 0, 0]);
     routing.effect_gone(&a.core, 2);
     job_ends(&a, OK);

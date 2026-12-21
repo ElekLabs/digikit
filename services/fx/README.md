@@ -7,18 +7,19 @@ of the effect pages. The design is in `docs/design/digikit-registry.md` ("Effect
 Layout (the template is `services/shortcuts`, see its README for the pattern):
 
 ```text
-src/fx.rs         the owner `Fx`: the builder collection and the guard memory (private)
+src/fx.rs         the owner `Fx`: `Effects`, `DspRows`, the builder collection, the guard memory and the routing steps' state (all private); made in place from zero bytes (`Fx::make_in`)
 src/fx/provider.rs the parts of the contract over the owner: `Provider` (start, detach), `Ticker`, `Reentry`, `Describe`, `Records` (begin, commit, check, apply) and `DspPart`
 src/records.rs    the free `validate`, the entry that `patchkit records --check` calls
 src/declared/     the builder calls (`dk_fx_add`, `dk_fx_add_page`, `dk_fx_page_add_param`, `dk_fx_set_routes`, `dk_fx_set_mix`): `collection` (what one module's `init` declared), `builder` (the collection and
                   the gate, given out by `Fx::builder()`), `lowering` (to the effect records), `commit` (the commit, which declares the route flags and defaults), `row_wants` (the rows a module's
                   effects take), `effect_rule` and `effect_record` (the rule for the effect records, shared by `Records::check` and `validate`)
-src/dsp_rows/     the effect rows of the DSP loader: `dsp_rows` (owners, claim, clear), `publish` (the words of a row), `check` (the section and table checks), `fx_rows` (`DKRT_FROWS`)
+src/effects.rs    `Effects`: who holds each effect row (`Row`: free, claimed by a module, or loaded with its `Effect`: module id, allowed routes, route it runs on). The one owner of "who owns row k"
+src/dsp_rows/     the effect rows of the DSP loader: `dsp_rows` (`DspRows`: the words published for each row; claim, release, clear), `publish` (the steps of a row's words), `check` (the section and table checks), `dynfx` (the image's effect table)
 src/dsp_guard.rs  the effect guard: the fault sites and the diagnostics (`FxGuard`)
 src/knobs/        the knobs: the tick that sends changed values, the parameter rows, the kit's values and the glyphs of the knobs
 src/pages/        the page rows and the list of the FX view: `pages` (apply and remove an effect's page), `effect_list`
 src/sends/        the send cells and amounts: cells, settings, the tick over the 16 Sound objects (`DKRT_FXS`)
-src/effects.rs, route.rs, route_view.rs   what the route menu asks of an effect row, the route type, and the describe words of the effect rows (the MODULES reply)
+src/route_choice.rs, route.rs, route_view.rs   what the route menu asks of an effect row, the route type, and the describe words of the effect rows (the MODULES reply)
 src/route_menu/   FX ROUTING: the SETTINGS list of the effects, the routes offered and what a pick does, over `CoreApi` and the `Ui` trait (`route_menu/tests.rs`: FakeCore and a fake UI)
 src/image/        the device facts, the generated tables (`tables.rs`), the word map and sizes, the hook statics (`DKRT_FXP_*`) and the state the hooks and the parts share (`DKRT_FXP`)
 src/slots.rs      docs only: the file fills no pointer slot (`patchkit service-check` wants the file because the manifest has DSP `[[fill]]`s)
@@ -29,20 +30,20 @@ tests/            host tests over `FakeCore`: `contract.rs` (the shared suite th
                   rule), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell); `stubs/` (the `dkc_*` imports as host functions)
 ```
 
-State: the owner holds what is private to it (the builder's collection and gate, what the guard has logged). Four tables stay named statics in the concept file that owns them, written only
-through that concept's functions, because something outside the service reads them by symbol:
+State: the owner holds what is private to it: the rows (`Effects`: who holds each, its module id, route and allowed routes; `DspRows`: the words published to the DSP), the builder's collection and
+gate, what the guard has logged. The other tables are named statics in the concept file that owns them, written only through that concept's functions, because something outside the service reads
+them by symbol (each asks `Effects` for the owner of a row and keeps none of its own):
 
 | Static | File | Reader |
 | --- | --- | --- |
-| `DKRT_FROWS` | `src/dsp_rows/fx_rows.rs` | `core/dsp-link` (`_dl_win2_base = "window2.rows"` in its module.toml), the contract suite (`rows.kept`), the runtime's host tests of cleanup and invariants |
 | `DKRT_FXP` | `src/image/fxp_state.rs` | the device tests `fx-kit-persist` and the shot module's link test (`sent`, `errors`, `seeds`) |
 | `DKRT_FXS` | `src/sends/sends.rs` | the device test `fx-track-route` (`allow`, `dflt`) |
 | `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_LIST_BUF`, `DKRT_FXP_COUNT`, `DKRT_FXP_IDS`, `DKRT_FXP_DEFS`, `DKRT_FXP_*` counters and cells | `src/image/symbols.rs` | the assembler of the nine hooks (`dks/src/hooks.rs`) |
 
 `DKRT_FXP` and `DKRT_FXS` hold more than the counters the device tests read: the strings (`tab`, `title`, `name`, `short`, the `rep_*` placeholders) that the page and parameter rows
 of the firmware's tables point at, and the values the tick and the nine assembler hooks reach by symbol with no owner object in hand. The firmware, the DSP and the hooks read them by
-address, so the address must be one fixed, named object (not an instance block that `start` could place elsewhere). `DKRT_FROWS` is read by the DSP code through `core/dsp-link`.
-Only the owner's private data (the builder's collection and gate, the guard's log) is in the owner object.
+address, so the address must be one fixed, named object (not an instance block that `start` could place elsewhere). The effect rows (`Effects`, `DspRows`) have no reader outside the
+service: the DSP is told their words through the link, so they are the owner's private data, with the builder's collection and gate and the guard's log.
 
 `DKRT_FXP_FW` is the other way: two words of the hooks' assembler (the stock page list of the FX view and the `moveq` of its builder, resolved by the port file) that `Fx::start` copies into
 `DKRT_FXP_TAB` (`image::firmware`). A host build has none.

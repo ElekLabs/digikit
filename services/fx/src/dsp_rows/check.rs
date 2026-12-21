@@ -1,5 +1,6 @@
 //! The checks of the DSP section and of the effect table against the module records.
 use super::*;
+use crate::effects::{Effects, ModuleOwner};
 use dkheader::fx;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::Job;
@@ -71,30 +72,32 @@ pub(crate) unsafe fn check_sections<C: CoreApi>(
 }
 
 /// The effect rows (below the image's limit) that the module being reloaded owns (`CoreApi::live_op`: its record + 1; 0 when no live job runs).
-pub(crate) unsafe fn own_rows<C: CoreApi>(core: &C) -> u32 {
-    let (d, op, limit) = (frows(), core.live_op() as u8, fx_free_rows(core));
-    let mut n = 0;
-    let mut k = 0;
-    while op != 0 && k < MAX_FX {
-        if d.fx_owner[k] == op && (k as u32) < limit {
-            n += 1;
-        }
-        k += 1;
-    }
-    n
+pub(crate) unsafe fn own_rows<C: CoreApi>(core: &C, effects: &Effects) -> u32 {
+    let (op, limit) = (core.live_op() as u8, fx_free_rows(core));
+    let Some(module) = ModuleOwner::of_byte(op) else {
+        return 0;
+    };
+    effects
+        .of_module(module)
+        .iter()
+        .filter(|k| (*k as u32) < limit)
+        .count() as u32
 }
 
 /// DSP section: the image must have the chain's table, and a free row for each record.
-pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> Result<(), Status> {
+pub(crate) unsafe fn check_rows<C: CoreApi>(
+    core: &C,
+    effects: &Effects,
+    sec: &DspSec,
+) -> Result<(), Status> {
     let nfx = sec.nfx;
-    let d = frows();
     // effect rows: the image must have the chain's table, and a free row for each record
     if nfx > 0 {
         if dynfx(core).is_null() {
             return Err(E_NO_DSP);
         }
         // the module being reloaded (`CoreApi::live_op`) still owns its rows at the check: the teardown that comes before the load frees them, so they count as free
-        let free = capacity::free_rows(&d.fx_owner, fx_free_rows(core)) + own_rows(core);
+        let free = effects.free_below(fx_free_rows(core) as usize) as u32 + own_rows(core, effects);
         let r = capacity::dsp_rows(nfx, free);
         if r != OK {
             return Err(r);
@@ -106,20 +109,15 @@ pub(crate) unsafe fn check_rows<C: CoreApi>(core: &C, sec: &DspSec) -> Result<()
 /// Bytes of a row of the effect table, as the DSP reports a row (its byte offset in the table).
 pub(crate) const ROW_BYTES: u32 = FX_ROW_WORDS * 4;
 
-/// The effect table against the module records (`Describe::table_check`): an owned row belongs to a used record whose `mod_fx` has its bit, and every bit of `mod_fx` is
-/// a row the record owns and the record is used. The mismatch is in `out` as (record, `0x400 | row`, the row's owner).
-pub(crate) unsafe fn table_check(used: &RecordMask, out: &mut TableFault) -> u32 {
-    let r = frows();
-    let mut k = 0;
-    while k < MAX_FX {
-        let o = r.fx_owner[k];
-        if o != 0
-            && (o as usize > dkrt_abi::REC_CEIL
-                || !used.contains(o as usize - 1)
-                || r.mod_fx[o as usize - 1] & (1 << k) == 0)
-        {
+/// The effect table against the module records (`Describe::table_check`): a row held by a module belongs to a record that is used. The mismatch is in `out` as (record,
+/// `0x400 | row`, the row's owner byte).
+pub(crate) fn table_check(effects: &Effects, used: &RecordMask, out: &mut TableFault) -> u32 {
+    for (k, row) in effects.iter() {
+        let Some(module) = row.module() else { continue };
+        let o = module.byte();
+        if o as usize > dkrt_abi::REC_CEIL || !used.contains(module.record()) {
             let m = if (o as usize) <= dkrt_abi::REC_CEIL {
-                o as u32 - 1
+                module.record() as u32
             } else {
                 0
             };
@@ -130,30 +128,6 @@ pub(crate) unsafe fn table_check(used: &RecordMask, out: &mut TableFault) -> u32
             };
             return 1;
         }
-        k += 1;
-    }
-    let mut i = 0;
-    while i < dkrt_abi::REC_CEIL {
-        k = 0;
-        while k < 32 {
-            if r.mod_fx[i] & (1 << k) != 0
-                && (k >= MAX_FX || !used.contains(i) || r.fx_owner[k] != i as u8 + 1)
-            {
-                let o = if k < MAX_FX {
-                    r.fx_owner[k] as u32
-                } else {
-                    0xff
-                };
-                *out = TableFault {
-                    module: i as u32,
-                    a: 0x400 | k as u32,
-                    b: o,
-                };
-                return 2;
-            }
-            k += 1;
-        }
-        i += 1;
     }
     0
 }

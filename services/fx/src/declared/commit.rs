@@ -10,6 +10,8 @@ impl Builder {
     /// The commit of module record `rec` (`Records::commit`): `PREPARE` checks the collection and measures its records, `WRITE` writes them; `DECLARE` (after the registry walker's
     /// check) declares the route flags and defaults of the effects' DSP rows. The collection is closed after the `DECLARE` pass.
     ///
+    /// `declare` takes the declarations of one effect record: its ordinal in the module, its route flags and the defaults of its words; false when the module has no such row.
+    ///
     /// # Safety
     /// `c.sink` is the loader's sink.
     pub unsafe fn commit<C: CoreApi>(
@@ -17,6 +19,7 @@ impl Builder {
         core: &C,
         rec: usize,
         c: &ModuleCommitCtx,
+        declare: &mut dyn FnMut(u32, Option<u32>, Option<[u32; 8]>) -> bool,
     ) -> Result<(), Status> {
         let b = &self.build;
         if !self.gate.is_open_for(rec) {
@@ -58,13 +61,7 @@ impl Builder {
                 } else {
                     None
                 };
-                if !crate::dsp_rows::fx_set_declared(
-                    core,
-                    rec,
-                    fx.index,
-                    Some(fx_flags_of_decl(fx)),
-                    par,
-                ) {
+                if !declare(fx.index, Some(fx_flags_of_decl(fx)), par) {
                     return Err(E_FORMAT); // no such effect in the module's DSP section
                 }
                 f += 1;

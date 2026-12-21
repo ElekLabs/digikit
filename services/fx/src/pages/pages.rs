@@ -1,9 +1,11 @@
 //! Apply and remove the pages of a module: rows, parameters and list entries.
 use super::*;
-use crate::dsp_rows as fxdsp;
+use crate::dsp_rows::{self as fxdsp, DspRows};
+use crate::effects::{Effect, Effects, ModuleId, ModuleOwner, Routes};
 use crate::image::*;
 use crate::knobs::knob_glyphs;
 use crate::knobs::*;
+use crate::route::Route;
 use crate::route_view;
 use crate::sends;
 use core::ptr::addr_of_mut;
@@ -13,15 +15,23 @@ use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::{iw, rd32};
 use dkrt_sdk::*;
 
-/// Fill the page, the parameter rows and the list for the EFFECT record at `b` of module `owner` (module record + 1). The effect's row in the chain has been
-/// claimed by `dsp::reserve`; the page and parameter rows belong to that row's number. `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
-pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32]) -> i32 {
+/// Fill the page, the parameter rows and the list for the EFFECT record at `b` of module `module`, and place its effect in the row the DSP part claimed for it (`Effects::place`); the page
+/// and parameter rows belong to that row's number. `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
+pub unsafe fn apply<C: CoreApi>(
+    core: &C,
+    effects: &mut Effects,
+    dsp: &mut DspRows,
+    module: ModuleOwner,
+    b: *const u8,
+    glyphs: &[u32],
+) -> i32 {
     let inf = info(core);
     if inf.is_null() {
         return E_NO_REGISTRY;
     }
     let s = fs();
-    let Some(k) = fxdsp::fx_row_of(core, owner, rd32(b)) else {
+    let owner = module.byte();
+    let Some(k) = effects.of_module(module).nth(rd32(b) as usize) else {
         return E_FORMAT; // no such effect in the module's DSP section
     };
     if k >= iw(inf, w::PAGES) as usize
@@ -30,7 +40,7 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
     {
         return E_PAGE_FULL;
     }
-    if s.owner[k] != 0 {
+    if effects.is_loaded(k) {
         return E_PAGE_FULL;
     }
     let n = rd32(b.add(8)) as usize;
@@ -89,11 +99,25 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
         j += 1;
     }
     // the send cell, before anything of the effect is published: a refusal gives the knob rows back and leaves nothing of the effect (the loader undoes the rest of the load)
-    let sent = sends::apply(core, k, owner, s.tab[k].as_ptr());
+    let (allow, dflt) = sends::routes_of(dsp.flags(k));
+    let mut effect = Effect::new(
+        module,
+        ModuleId::of_name(core.module_name(owner)),
+        Routes { allow, dflt },
+    );
+    let sent = sends::apply(core, k, &mut effect, s.tab[k].as_ptr());
     if sent != OK {
         give_back_knob_rows(core, s, owner, first, WORDS);
         return sent;
     }
+    // from here nothing can fail: the route and amounts go to the DSP row, the effect takes its row
+    dsp.set_route(
+        k,
+        u32::from(effect.route() == Route::Send),
+        sends::dsp_amounts(k),
+    );
+    let placed = effects.place(k, effect);
+    debug_assert!(placed, "the row is claimed by the module and not loaded");
     s.nknob[k] = n as u8;
     let id = rd32(b.add(12));
     publish_row(core, inf, k, id);
@@ -116,7 +140,7 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
         mark(core, inf, live + iw(inf, w::ARRAY_OFF));
         s.seeds += 1;
     }
-    fxdsp::fx_set_mix(core, k, mix_value(rd32(b.add(4)) as i32 * 256));
+    dsp.set_mix(k, mix_value(rd32(b.add(4)) as i32 * 256));
     // the page row: codes, then the strings; the owner and the list publish it
     let mut c = 0;
     while c < 9 {
@@ -125,38 +149,34 @@ pub unsafe fn apply<C: CoreApi>(core: &C, owner: u8, b: *const u8, glyphs: &[u32
     }
     core.wr(row, tab);
     core.wr(row + 4, title);
-    s.owner[k] = owner;
-    rebuild_list(core, inf);
-    route_view::publish(core);
+    rebuild_list(core, inf, effects);
+    route_view::publish(core, effects);
     knob_glyphs::register(first, glyphs, n, RAW_MAX);
     OK
 }
 
-/// Give back the pages of module `owner`: out of the list first, then the rows back to the reserved state.
-pub unsafe fn remove<C: CoreApi>(core: &C, owner: u8) {
+/// Give back the pages of module `module`: its effects leave their rows (which it still holds), out of the list first, then the rows back to the reserved state.
+pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: ModuleOwner) {
     let inf = info(core);
     if inf.is_null() {
         return;
     }
     let s = fs();
     let mut gone = 0u32;
-    let mut k = 0;
-    while k < MAX_FX {
-        if s.owner[k] == owner {
-            s.owner[k] = 0;
+    for k in effects.of_module(module).iter() {
+        if let Some(effect) = effects.remove(k) {
             s.parked_id[k] = s.id[k];
-            s.parked_mod[k] = sends::module_hash(k);
+            s.parked_mod[k] = sends::module_hash(effect.id());
             s.parked_kit[k] = kit(core, inf);
             s.parked_hooks[k] = hook_runs();
             gone |= 1 << k;
         }
-        k += 1;
     }
     if gone == 0 {
         return;
     }
-    rebuild_list(core, inf);
-    k = 0;
+    rebuild_list(core, inf, effects);
+    let mut k = 0;
     while k < MAX_FX {
         if gone & (1 << k) != 0 {
             let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
@@ -192,7 +212,7 @@ pub unsafe fn remove<C: CoreApi>(core: &C, owner: u8) {
             }
             s.nknob[k] = 0;
             fxdsp::fx_forget(core, k);
-            sends::remove(core, k);
+            sends::remove(core, effects, k);
         }
         k += 1;
     }

@@ -1,6 +1,7 @@
 //! The UI-loop pass: stored amounts into the Sound arrays and turns back to the settings.
 use super::*;
-use crate::dsp_rows as fxdsp;
+use crate::dsp_rows::{self as fxdsp, DspRows};
+use crate::effects::{Effect, Effects};
 use crate::image;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
@@ -16,16 +17,21 @@ pub(crate) fn words_of(amt: &[u8; TRACKS]) -> [u32; 4] {
     out
 }
 
-pub(crate) unsafe fn put_amounts<C: CoreApi>(core: &C, k: usize) {
+pub(crate) unsafe fn put_amounts<C: CoreApi>(core: &C, effect: &Effect, k: usize) {
     let s = ss();
     let mut key = [0u8; KEY_MAX];
-    let kn = key_of(&mut key, b"fx/send/", &s.id[k], s.idlen[k] as usize);
+    let kn = key_of(
+        &mut key,
+        b"fx/send/",
+        effect.id().padded(),
+        effect.id().as_bytes().len(),
+    );
     core.settings_put(&key[..kn], &s.amt[k]);
     s.puts += 1;
 }
 
 /// Once per UI-loop pass (after the effect pages' own tick).
-pub unsafe fn tick<C: CoreApi>(core: &C) {
+pub unsafe fn tick<C: CoreApi>(core: &C, effects: &Effects, dsp_rows: &DspRows) {
     let s = ss();
     if s.used == 0 {
         return;
@@ -50,12 +56,12 @@ pub unsafe fn tick<C: CoreApi>(core: &C) {
         }
     }
     if quiet {
-        tracks(core, inf);
+        tracks(core, effects, inf);
     }
     // the amounts go to the link as live values; the DSP's own copy follows the link's confirmation
     let mut k = 0;
     while k < dsp::MAX_FX {
-        if s.route[k] != 0 && fxdsp::fx_live(core, k) {
+        if effects.is_send(k) && dsp_rows.live(core, k) {
             let want = words_of(&s.amt[k]);
             let mut j = 0;
             while j < 4 {
@@ -80,7 +86,7 @@ pub unsafe fn tick<C: CoreApi>(core: &C) {
 }
 
 /// The 16 Sound arrays: the stored amounts back into those that need them, a turn of the knob in the others.
-pub(crate) unsafe fn tracks<C: CoreApi>(core: &C, inf: *const u32) {
+pub(crate) unsafe fn tracks<C: CoreApi>(core: &C, effects: &Effects, inf: *const u32) {
     let s = ss();
     let kit = image::kit(core, inf);
     if kit == 0 {
@@ -134,8 +140,10 @@ pub(crate) unsafe fn tracks<C: CoreApi>(core: &C, inf: *const u32) {
     }
     let mut k = 0;
     while k < dsp::MAX_FX {
-        if changed & (1 << k) != 0 {
-            put_amounts(core, k);
+        if let Some(effect) = effects.effect(k) {
+            if changed & (1 << k) != 0 {
+                put_amounts(core, effect, k);
+            }
         }
         k += 1;
     }

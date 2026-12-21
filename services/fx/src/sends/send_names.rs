@@ -1,6 +1,6 @@
 //! Setting keys and module name hashes.
 use super::*;
-use dkrt_abi::dsp;
+use crate::effects::ModuleId;
 
 /// `prefix` and the module id of effect row `k` into `buf`: the key's length.
 pub(crate) fn key_of(buf: &mut [u8; KEY_MAX], prefix: &[u8], id: &[u8; 32], idlen: usize) -> usize {
@@ -41,11 +41,10 @@ pub unsafe fn name_hash(name: *const u8) -> u32 {
     h
 }
 
-/// The name hash of the module that owns effect row `k` (kept at `apply`); 0 for a row nobody owns.
-pub fn module_hash(k: usize) -> u32 {
-    let s = ss();
-    if k >= dsp::MAX_FX || s.idlen[k] == 0 {
+/// The name hash of the module whose id is `id`; 0 for an empty id.
+pub fn module_hash(id: &ModuleId) -> u32 {
+    if id.as_bytes().is_empty() {
         return 0;
     }
-    unsafe { name_hash(s.id[k].as_ptr()) }
+    unsafe { name_hash(id.padded().as_ptr()) }
 }

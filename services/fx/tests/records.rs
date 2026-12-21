@@ -1,13 +1,16 @@
 //! Host tests of the `fx` service over `FakeCore`: the handlers that need no firmware page (record refusal, the row words in publishing order, the clear
 //! sequence). The page rows, the send cells and the kit tables are written through `FwMem`: `tests/contract.rs` loads and unloads whole effects and compares them
 //! (the contract suite); the device tests (`core/fx`) cover the firmware's own use of them.
+mod claimed;
+use claimed::{claim_row, claim_row_with, claim_rows, pc_of, publish_row, EffectRecord};
 use dkrt_abi::dsp::{FXW_ENABLED, FXW_P0, FXW_PC, FX_FREE_PC, FX_ROW_WORDS, MIX_ONE, WIN_FX};
 use dkrt_abi::provider::{Consumer, ConsumerId, DspPart, Provider, Records, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY};
+use dkrt_svc_fx::effects::{ModuleOwner, Row};
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image;
-use dkrt_svc_fx::rows::frows;
+use dkrt_svc_fx::route_view::reset_published;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -21,14 +24,13 @@ const FIRST_ROW: u32 = 6;
 /// has not bound a table (no `rows_info` here).
 fn core_with_row() -> (MutexGuard<'static, ()>, FakeCore, Fx) {
     let rows_lock = locked();
-    dkrt_svc_fx::rows::reset();
+    reset_published();
     let mut core = FakeCore::new();
     core.set_dynfx(FIRST_ROW, 4);
-    let d = frows();
-    d.fx_owner[1] = REC as u8 + 1;
-    d.fx_pub[1] = 1;
-    d.fx_pc[1] = 0x1234;
-    (rows_lock, core, Fx::new())
+    let mut fx = Fx::new();
+    claim_row(&mut fx, &core, REC, 1);
+    publish_row(&mut fx, &core, REC, 0);
+    (rows_lock, core, fx)
 }
 
 /// An image without effect pages refuses an effect record before it writes anything, and its tick does nothing: the fx service runs over a fake core.
@@ -60,23 +62,29 @@ fn without_effect_pages_a_record_is_refused_and_the_tick_is_silent() {
     );
 }
 
-/// A declared effect takes its flags and defaults on its claimed row, and the loader reads its words in the row's publishing order.
+/// A claimed effect row takes its flags and words from the DSP section's record, and the loader reads its words in the row's publishing order.
 #[test]
-fn a_declared_effect_publishes_its_words_in_order() {
-    let (_rows, core, mut fx) = core_with_row();
+fn a_claimed_effect_publishes_its_words_in_order() {
+    let _rows = locked();
+    reset_published();
+    let mut core = FakeCore::new();
+    core.set_dynfx(FIRST_ROW, 4);
+    let mut fx = Fx::new();
     let par = [10, 11, 12, 13, 14, 15, 16, 17];
+    claim_row_with(
+        &mut fx,
+        &core,
+        REC,
+        1,
+        EffectRecord {
+            process: 0x10,
+            par,
+            flags: 2,
+        },
+    );
     unsafe {
         // effect ordinal 0 of the module is the claimed row 1; ordinal 1 does not exist
-        assert_eq!(
-            dkrt_svc_fx::dsp_rows::fx_set_declared(&core, REC, 0, Some(2), Some(par)),
-            true
-        );
-        assert_eq!(
-            dkrt_svc_fx::dsp_rows::fx_set_declared(&core, REC, 1, Some(2), None),
-            false
-        );
-        let d = frows();
-        assert_eq!((d.fx_flags[1], d.fx_par[1]), (2, par));
+        assert_eq!((fx.dsp().flags(1), fx.dsp().par(1)), (2, par));
         let at = FX_ROW_WORDS * (FIRST_ROW + 1);
         let mut step = |n: u32| {
             let mut want = n;
@@ -88,7 +96,7 @@ fn a_declared_effect_publishes_its_words_in_order() {
         assert_eq!(step(11), Some((WIN_FX, at + FXW_ENABLED, 1)));
         assert_eq!(
             step(17),
-            Some((WIN_FX, at + FXW_PC, 0x1234)),
+            Some((WIN_FX, at + FXW_PC, pc_of(0x10))),
             "the pc goes last: it makes the row visible"
         );
         assert!(step(18).is_none(), "the row has 18 steps");
@@ -119,13 +127,17 @@ fn clearing_a_module_sends_the_free_pc_first_and_frees_the_row() {
     assert!(wire
         .iter()
         .any(|w| w.1 == at + dkrt_abi::dsp::FXW_MIX && w.2 == MIX_ONE));
-    assert_eq!(frows().fx_pub[1], 0);
+    assert!(!fx.dsp().published(1));
     // nothing published any more: a second clear sends nothing
     let n = wire.len();
     assert!(DspPart::clear(&mut fx, &core, REC));
     assert_eq!(core.link.borrow().t.words().len(), n);
     DspPart::release(&mut fx, &core, REC);
-    assert_eq!(frows().fx_owner[1], 0);
+    assert!(!fx
+        .effects()
+        .of_module(ModuleOwner::of_record(REC).unwrap())
+        .contains(1));
+    assert_eq!(*fx.effects().row(1), Row::Free);
 
     assert!(!core
         .calls()
@@ -137,17 +149,12 @@ fn clearing_a_module_sends_the_free_pc_first_and_frees_the_row() {
 /// module or another's, published row or not.
 #[test]
 fn a_published_effect_row_never_refuses_a_teardown() {
-    let (_rows, core, fx) = core_with_row();
-    let owner = REC as u8 + 1;
+    let (_rows, core, mut fx) = core_with_row();
     // the owner keeps the default `can_stop`: it holds up nothing, whoever goes down
     let ask = |fx: &Fx| Provider::can_stop(fx, &core);
-    for route in [0, 1] {
-        frows().fx_route[1] = route;
-        assert_eq!(ask(&fx), Ok(()), "route {route} of module {owner}");
-    }
-    assert_eq!(ask(&fx), Ok(()));
-    frows().fx_pub[1] = 0;
-    assert_eq!(ask(&fx), Ok(()));
+    assert_eq!(ask(&fx), Ok(()), "a published row");
+    assert!(DspPart::clear(&mut fx, &core, REC));
+    assert_eq!(ask(&fx), Ok(()), "a row claimed and not published");
 }
 
 /// The rows the module being reloaded owns count as free in the check of its new file (the teardown that precedes the load frees them), and the rows of another module
@@ -157,10 +164,9 @@ fn the_rows_of_the_module_being_reloaded_count_as_free_in_the_row_check() {
     use dkrt_abi::dsp::DspSec;
     let (_rows, mut core, mut fx) = core_with_row();
     core.set_dynfx(FIRST_ROW, 4);
-    let d = frows();
-    for k in 0..4 {
-        d.fx_owner[k] = if k < 3 { REC as u8 + 1 } else { REC as u8 + 2 };
-    }
+    // all four rows are taken: three by `REC`, the fourth by another module
+    claim_rows(&mut fx, &core, REC, 2);
+    claim_rows(&mut fx, &core, REC + 1, 1);
     let sec = |nfx: u32| DspSec {
         s: core::ptr::null(),
         version: 5,
