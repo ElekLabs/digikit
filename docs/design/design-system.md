@@ -253,15 +253,15 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 ### Contract coverage (audit 2026-12-21)
 
-The UI-surface selection rule (sdk-surface-selection.md section 8: a component change whose re-rendered story goldens are unchanged selects no device run) is only as safe as the stories are complete. The audit lists each public header against its stories (counts from the tree, `sdk/stories`, after the stories added with it).
+The UI-surface selection rule (sdk-surface-selection.md section 8: a component change whose re-rendered story goldens are unchanged selects no device run) is only as safe as the stories are complete. The audit lists each public header against its stories (counts from the tree, `sdk/stories`, after the stories added with it; a story is a table row counted with `grep -cE '^\s*\{"[a-z0-9-]+",'` over the tier's `.c` files).
 
 | Tier | Headers | Showcase and edge stories | Contract story file (device viewer) | Notes |
 | --- | --- | --- | --- | --- |
-| `dk/ui/widgets` | 11 | 11 / 11 files, 40 stories | 11 / 11, in `test/design-stories-widgets` | every widget has a clamp, NULL-glyph, size or style story besides its showcase |
+| `dk/ui/widgets` | 11 | 11 / 11 files, 42 stories | 11 / 11, in `test/design-stories-widgets` | every widget has a clamp, NULL-glyph, size or style story besides its showcase |
 | `dk/ui/components` | 18 | 18 / 18 files, 117 stories | 18 / 18, in `test/design-stories-components` | states read per component against its captions: selected, empty, long text (cut), scroll ends, paging, unavailable, style |
 | `dk/ui/layout` | 11 | 11 / 11 files, 24 stories | none by design (geometry, no pixels of its own) | edge cases: oversized, short and narrow boxes, overflowing columns |
 | `dk/ui/controls` (`focus.h`) | 1 | none: a draft, not built, no pixels | none | behaviour only, see below |
-| scenarios (`sdk/stories/scenarios`) | | 4 files, 54 stories | not on the viewer | `menu_*`, `demo_*`; key-script scenarios of the browser, cells and side panel are PR #1349 |
+| scenarios (`sdk/stories/scenarios`) | | 8 files, 86 stories | not on the viewer | `menu_*` (2 files, 26) and `demo_*` (2 files, 29) drawn scenarios; key-script scenarios `browser`, `cells` and `panel` (23, merged with #1349) and `track_toggle` (8, this PR) |
 
 `stories:check` (`tools/nx/check-stories.mjs`) keeps the first three columns true: a header without showcase or contract story, or a contract list that differs from the viewer sources, fails it. What it cannot see is a state a component has and no story draws, so the audit compared each header's states with the story captions. Gaps found and filled with this audit (8 stories, 24 goldens):
 
@@ -276,7 +276,7 @@ The UI-surface selection rule (sdk-surface-selection.md section 8: a component c
 | `dk_layout_list_rows` with fewer rows than fit and with more than fit | `list-rows-counts` |
 | `dk_layout_row_columns` with columns wider than the row, and with no flex column | `row-columns-overflow` |
 
-Behaviours (`packages/dkcontrols`). Fifteen behaviours have unit tests beside them (`cell_page`, `component`, `dialog_result`, `focus`, `knob_motion`, `list_cursor`, `page_peek`, `side_panel`, `text_field`, `track_toggle`, `turn_curve`; and, added with this audit, `chord`, `control`, `control_event`, `cells`: the chord match rule, the key slots, the first-press and tap rules, and the cell range rule `span`/`fits`). The files not listed are plain data (`*_action`, `*_id`, `*_result`, `focus_error`, `turn_step`, `value_unit`, `key_timing`, `event_flags`) or traits (`chord_sink`, `chord_walk` is the test walker).
+Behaviours (`packages/dkcontrols`). Seventeen modules have unit tests beside them (counted as `find packages/dkcontrols/src -name tests.rs`): `cell_page`, `component`, `dialog_result`, `feel`, `focus`, `input_event`, `knob_motion`, `list_cursor`, `page_peek`, `side_panel`, `text_field`, `track_toggle`, `turn_curve` and, added with this audit, `chord`, `control`, `control_event`, `cells` (the chord match rule, the key slots, the first-press and tap rules, and the cell range rule `span`/`fits`). The files not listed are plain data (`*_action`, `*_id`, `*_result`, `focus_error`, `turn_step`, `value_unit`, `key_timing`, `event_flags`, `char_set`) or traits (`chord_sink`; `chord_walk` is the test walker).
 
 Gaps left:
 

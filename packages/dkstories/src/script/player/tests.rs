@@ -108,4 +108,8 @@ fn a_toggle_screen_switches_the_cell_of_its_page_and_keeps_the_state_across_page
     // the page changes: the cells shown are the second page's, and the first page's state stays
     player.step(&key(keys::DOWN, INPUT_FLAG_DOWN));
     assert_eq!(player.state().page, 1);
+    // back on the first page the cell switched there is still on
+    player.step(&key(keys::UP, INPUT_FLAG_DOWN));
+    let back = player.state();
+    assert_eq!((back.page, back.value[2]), (0, 1));
 }
