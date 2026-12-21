@@ -184,7 +184,7 @@ fn exports_and_symbol_sections_keep_their_names() {
 #[test]
 fn two_equal_sections_get_two_names_whatever_their_order() {
     let build = |order: &[usize], path: &str| {
-        let n = |i: usize| format!("_RNvCs1_5crate{}{}", path.len(), format!("{path}{i}"));
+        let n = |i: usize| format!("_RNvCs1_5crate{}{path}{i}", path.len());
         let mut p = Proto::default();
         for &i in order {
             let name = format!(".text.{}", n(i));
@@ -239,7 +239,7 @@ fn a_cycle_of_equal_functions_is_the_same_whatever_the_order() {
         3
     );
     for r in &a.proto.relocs {
-        assert!(matches!(&r.to, RelocTo::Symbol(n) if n.starts_with(".text.@")));
+        assert!(matches!(&r.to, RelocTo::Section(n) if n.starts_with(".text.@")));
     }
 }
 
@@ -247,9 +247,9 @@ fn a_cycle_of_equal_functions_is_the_same_whatever_the_order() {
 fn a_cycle_with_a_different_member_is_another_object() {
     let ring = |bytes: [u8; 3]| {
         let mut p = Proto::default();
-        for i in 0..3usize {
+        for (i, byte) in bytes.iter().enumerate() {
             let name = format!(".text._RNvCs1_1c{i}");
-            p.sections.push(section(&name, "text", &[bytes[i]; 4]));
+            p.sections.push(section(&name, "text", &[*byte; 4]));
             p.symbols.push(local(&format!("_RNvCs1_1c{i}"), &name, 0));
             p.relocs
                 .push(call(&name, 0, sym(&format!("_RNvCs1_1c{}", (i + 1) % 3))));
@@ -282,23 +282,43 @@ fn the_names_give_the_compiler_names_back() {
     let mut want: Vec<_> = p.sections.iter().map(|s| s.name.clone()).collect();
     want.sort();
     assert_eq!(back, want);
-    for (canonical, old) in &c.names.symbols {
-        assert!(p.symbols.iter().any(|s| &s.name == old), "{canonical}");
-        assert!(canonical.contains('+'));
-    }
 }
 
 #[test]
-fn symbols_at_one_place_become_one_symbol() {
+fn a_call_through_a_symbol_and_through_its_section_is_one_object() {
+    // the compiler writes a call to a function of another crate through its symbol and a call within a crate through its section
+    let through_symbol = object("rows", &[0, 1, 2, 3]);
+    let mut through_section = object("rows", &[0, 1, 2, 3]);
+    let leaf = through_section.sections[1].name.clone();
+    through_section.relocs[0].to = RelocTo::Section(leaf);
+    let a = Canonical::of(through_symbol, "c");
+    let b = Canonical::of(through_section, "c");
+    assert_eq!(shape(&a), shape(&b));
+    // no symbol of the compiler is left, and no relocation names one
+    assert!(a.proto.symbols.iter().all(|s| !s.name.starts_with("_R")));
+    assert!(
+        a.proto
+            .relocs
+            .iter()
+            .all(|r| !matches!(&r.to, RelocTo::Symbol(n) if n.starts_with("_R")))
+    );
+}
+
+#[test]
+fn a_symbol_inside_a_section_moves_its_offset_into_the_addend() {
     let mut p = object("rows", &[0, 1, 2, 3]);
-    let first = p.sections[0].name.clone();
-    p.symbols.push(local("_RNvCs1_5alias", &first, 0));
-    let c = Canonical::of(p, "c");
-    let at: Vec<_> = c
-        .proto
-        .symbols
+    let table = p
+        .sections
         .iter()
-        .filter(|s| s.name.ends_with("+0") && s.name.starts_with(&c.proto.sections[0].name))
-        .collect();
-    assert!(at.len() <= 1);
+        .find(|s| s.kind == "rodata")
+        .unwrap()
+        .name
+        .clone();
+    p.symbols.push(local("_RNvCs1_5inner", &table, 2));
+    p.relocs
+        .push(call(&p.sections[0].name.clone(), 4, sym("_RNvCs1_5inner")));
+    let c = Canonical::of(p, "c");
+    let r = c.proto.relocs.iter().find(|r| r.offset == 4).unwrap();
+    assert_eq!(r.addend, 2);
+    assert!(matches!(&r.to, RelocTo::Section(n) if n.starts_with(".rodata.@")));
 }

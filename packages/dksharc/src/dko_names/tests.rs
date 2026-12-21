@@ -21,12 +21,6 @@ fn object() -> Dko {
                 global: false,
             },
             DkoSymbol {
-                name: "@aa+0".into(),
-                section: Some(".text.@aa".into()),
-                value: 0,
-                global: false,
-            },
-            DkoSymbol {
                 name: "dk_exported".into(),
                 section: Some(".text.@aa".into()),
                 value: 0,
@@ -37,17 +31,17 @@ fn object() -> Dko {
             section: ".text.@aa".into(),
             offset: 0,
             rtype: "cf.32".into(),
-            symbol: "@aa+0".into(),
+            symbol: ".sec..text.@aa".into(),
             addend: 0,
         }],
     }
 }
 
 fn names() -> Names {
-    Names::new(
-        BTreeMap::from([(".text.@aa".into(), ".text._RNvCs1_3foo3bar".into())]),
-        BTreeMap::from([("@aa+0".into(), "_RNvCs1_3foo3bar".into())]),
-    )
+    Names::new(BTreeMap::from([(
+        ".text.@aa".into(),
+        ".text._RNvCs1_3foo3bar".into(),
+    )]))
 }
 
 #[test]
@@ -55,19 +49,15 @@ fn named_gives_back_the_compiler_names_and_keeps_exports() {
     let o = object().named(&names());
     assert_eq!(o.sections[0].name, ".text._RNvCs1_3foo3bar");
     assert_eq!(o.symbols[0].name, ".sec..text._RNvCs1_3foo3bar");
-    assert_eq!(o.symbols[1].name, "_RNvCs1_3foo3bar");
-    assert_eq!(o.symbols[2].name, "dk_exported");
+    assert_eq!(o.symbols[1].name, "dk_exported");
     assert_eq!(o.relocs[0].section, ".text._RNvCs1_3foo3bar");
-    assert_eq!(o.relocs[0].symbol, "_RNvCs1_3foo3bar");
+    assert_eq!(o.relocs[0].symbol, ".sec..text._RNvCs1_3foo3bar");
     assert_eq!(o.sections[0].hex, "4e75");
 }
 
 #[test]
 fn a_table_that_holds_none_of_the_names_changes_nothing() {
-    assert_eq!(
-        object().named(&Names::new(BTreeMap::new(), BTreeMap::new())),
-        object()
-    );
+    assert_eq!(object().named(&Names::new(BTreeMap::new())), object());
 }
 
 #[test]

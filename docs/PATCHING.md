@@ -89,6 +89,33 @@ mise run patch:mem -- core/rows core/rows --device dt2 --firmware 1.17    # byte
   after, and the SHARC+ listing of DSP sites. Its output contains disassembly of firmware code: keep it out of
   commits.
 
+### The canonical form of a Rust object
+
+A Rust object does not depend on where its code lives. The compiler names each function and static after its module path and numbers its
+constants in the order it meets them, so a move or a rename changes names and order though the code is the same, and the object, the packed
+file and every device test key that holds them would change with it. `patchkit build` therefore writes a Rust object in a canonical form
+(`packages/patchkit-build/src/build/canon.rs`, one owner, `Canonical::of`):
+
+- Sections are placed by kind, then the strictest alignment first, then by a fingerprint of their content and of what they point at
+  (colour refinement over the relocations, so a cycle of calls gives the same result as a chain). Sections that still share a fingerprint are
+  interchangeable (equal bytes, equal links); they are told apart one at a time, so the result does not depend on the order the compiler
+  listed them. The one case where order stays the compiler's is a pair of sections that refinement cannot tell apart and that are not
+  interchangeable (a zeroed static used twice by one function and once by another): the file can then differ from another build of the same
+  code, never wrongly.
+- A section the compiler named (`_R...` paths, `global.N`, `anon.N`) gets a name made of the fingerprint (`.text.@3fa9...`). A local symbol
+  with a mangled name is dropped, and a relocation that named it names its section, with the symbol's offset in the addend: the compiler
+  writes a call to a function through its symbol or through its section depending on which crate the caller is in, and the target is the
+  same. Exports, `#[no_mangle]` names, C and assembly symbols, undefined symbols and sections named after a symbol (`.text.dk_machine_add`,
+  `.bss.DKRT_ASSIGN`) keep theirs. The crate's name is part of every fingerprint, so two objects of two crates (a package and its part) never
+  give one name to two items.
+- The compiler's section names go to `x.dko.names.json` beside the object (`dksharc::dko::Names`, never part of a key or a pack). `Dko::named`
+  gives them back with the section order unchanged. The readers that show names take them: the address maps of `pack` and `apply` (crash
+  reports and profiles show `dkrt_svc_machines::rows::vrows`, as before), the plan's symbols, `objdiff`, `owners`, `size` and `lines`.
+  A reader with no sidecar shows the canonical names. The objects store keeps and publishes the sidecar with its object.
+- The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
+
+`canon::GENERATION` is part of the source hash of a Rust object: raise it with every change of the form, which re-keys every Rust object.
+
 ### Compare two objects after a move
 
 Cargo uses the staged dependency path when identifying a Rust crate. If a directory rename must preserve ColdFire object bytes, set `staged-dir = "old-name"` under `[package.metadata.patchkit]` in the moved dependency’s Cargo manifest. Use its previous directory name. Patchkit accepts ASCII letters, digits, hyphens and underscores. The E8 [byte manifest](../tools/nx/README.md#byte-manifests-for-repository-moves) verifies the resulting build.

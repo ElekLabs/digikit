@@ -5,11 +5,13 @@
 //! code is the same, so the object, the packed file and every key that holds them change with it. [`Canonical::of`] removes what the
 //! path and the numbering put in:
 //!
-//! - **Names.** A section whose name is the compiler's (a mangled path, `global.N`, `anon.N`, `.L...`) and a local symbol with a
-//!   mangled name get a name made of the content: `.text.@<16 hex digits of the section's fingerprint>`, and `<section>+<offset>` for a
-//!   symbol. Every name that is not the compiler's stays exactly as it is: exports, `#[no_mangle]` and C and assembly symbols,
-//!   undefined symbols, and sections named after a symbol (`.text.dk_machine_add`, `.bss.DKRT_ASSIGN`). The compiler's names go to
-//!   [`Names`], the sidecar of the object, for the readers that show names.
+//! - **Names.** A section whose name is the compiler's (a mangled path, `global.N`, `anon.N`, `.L...`) gets a name made of the content:
+//!   `.text.@<16 hex digits of the section's fingerprint>`. A local symbol with a mangled name is dropped and the relocations that name it
+//!   point at its section instead (with the symbol's offset in the addend): whether the compiler wrote a call to a function through its
+//!   symbol or through its section depends on which crate the caller is in, and the target is the same. Every name that is not the
+//!   compiler's stays exactly as it is: exports, `#[no_mangle]` and C and assembly symbols, undefined symbols, and sections named after
+//!   a symbol (`.text.dk_machine_add`, `.bss.DKRT_ASSIGN`). The compiler's section names go to [`Names`], the sidecar of the object, for
+//!   the readers that show names.
 //! - **Order.** Sections are placed by kind (text, rodata, data, bss, as the linker needs them), then the strictest alignment first (the
 //!   padding between sections stays small), then by fingerprint.
 //!
@@ -52,8 +54,8 @@ pub struct Canonical {
 enum Target {
     /// An undefined symbol, by name.
     Extern(String),
-    /// Section (by index) and the offset the symbol or the section symbol has in it.
-    Place(usize, u64),
+    /// A section, by index; the offset in it is the addend.
+    Section(usize),
 }
 
 struct Edge {
@@ -134,21 +136,23 @@ impl Graph {
             let Some(&i) = index.get(r.section.as_str()) else {
                 continue;
             };
-            let to = match &r.to {
-                RelocTo::Section(n) => index.get(n.as_str()).map(|&t| Target::Place(t, 0)),
-                RelocTo::Symbol(n) => defined
-                    .get(n.as_str())
-                    .map(|&(t, v)| Target::Place(t, v))
-                    .or_else(|| Some(Target::Extern(n.clone()))),
+            // a symbol of a section and the section itself are one target, the offset moving into the addend
+            let (to, addend) = match &r.to {
+                RelocTo::Section(n) => match index.get(n.as_str()) {
+                    Some(&t) => (Target::Section(t), r.addend),
+                    None => continue,
+                },
+                RelocTo::Symbol(n) => match defined.get(n.as_str()) {
+                    Some(&(t, v)) => (Target::Section(t), r.addend + v as i64),
+                    None => (Target::Extern(n.clone()), r.addend),
+                },
             };
-            if let Some(to) = to {
-                edges[i].push(Edge {
-                    offset: r.offset,
-                    rtype: r.rtype,
-                    addend: r.addend,
-                    to,
-                });
-            }
+            edges[i].push(Edge {
+                offset: r.offset,
+                rtype: r.rtype,
+                addend,
+                to,
+            });
         }
         for e in &mut edges {
             e.sort_by(|a, b| (a.offset, a.rtype, a.addend).cmp(&(b.offset, b.rtype, b.addend)));
@@ -209,10 +213,9 @@ impl Graph {
                             buf.extend_from_slice(&(n.len() as u32).to_be_bytes());
                             buf.extend_from_slice(n.as_bytes());
                         }
-                        Target::Place(t, v) => {
+                        Target::Section(t) => {
                             buf.push(1);
                             buf.extend_from_slice(&self.prints[*t]);
-                            buf.extend_from_slice(&v.to_be_bytes());
                         }
                     }
                 }
@@ -289,7 +292,13 @@ impl Canonical {
             let mut s = proto.sections[i].clone();
             if compiler_named_section(&s.name) {
                 let renamed = format!("{}@{}", split_prefix(&s.name).0, hex16(&graph.prints[i]));
-                section_names.insert(renamed.clone(), s.name.clone());
+                // 64 bits of a SHA-256: two sections of one object sharing them is a chance of about 1e-13, and would break the layout
+                assert!(
+                    section_names
+                        .insert(renamed.clone(), s.name.clone())
+                        .is_none(),
+                    "two sections have the fingerprint of {renamed}"
+                );
                 s.name = renamed;
             }
             new_name[i] = s.name.clone();
@@ -307,50 +316,48 @@ impl Canonical {
             .map(|(k, s)| (s.name.as_str(), k))
             .collect();
 
+        // the compiler-named local symbols: dropped, their relocations go to the section (the later one of a name wins, as in the linker)
+        let mut dropped: HashMap<&str, (usize, u64)> = HashMap::new();
         let mut symbols: Vec<PSymbol> = vec![];
-        let mut symbol_names: BTreeMap<String, String> = BTreeMap::new();
-        let mut renamed: HashMap<String, String> = HashMap::new();
         for s in &proto.symbols {
-            let mut s = s.clone();
-            if let Some(&i) = s.section.as_deref().and_then(|n| by_old.get(n)) {
-                if compiler_named_symbol(&s) {
-                    let name = format!("{}+{}", new_name[i], s.value);
-                    let old = std::mem::replace(&mut s.name, name.clone());
-                    // aliases of one place: the smallest compiler name stands for it
-                    let first = symbol_names
-                        .entry(name.clone())
-                        .or_insert_with(|| old.clone());
-                    if old < *first {
-                        *first = old.clone();
-                    }
-                    renamed.insert(old, name);
+            let at = s.section.as_deref().and_then(|n| by_old.get(n));
+            if compiler_named_symbol(s) {
+                if let Some(&i) = at {
+                    dropped.insert(s.name.as_str(), (i, s.value));
                 }
+                continue;
+            }
+            let mut s = s.clone();
+            if let Some(&i) = at {
                 s.section = Some(new_name[i].clone());
             }
             symbols.push(s);
         }
         symbols.sort_by(|a, b| (&a.name, &a.section, a.value).cmp(&(&b.name, &b.section, b.value)));
-        // aliases of one place came out under one name
-        symbols.dedup_by(|a, b| a.name == b.name && a.section == b.section && a.value == b.value);
 
         let mut relocs: Vec<(usize, PReloc)> = proto
             .relocs
             .iter()
             .filter_map(|r| {
                 let i = *by_old.get(r.section.as_str())?;
-                let to = match &r.to {
-                    RelocTo::Section(n) => {
-                        RelocTo::Section(new_name[*by_old.get(n.as_str())?].clone())
-                    }
-                    RelocTo::Symbol(n) => {
-                        RelocTo::Symbol(renamed.get(n).cloned().unwrap_or_else(|| n.clone()))
-                    }
+                let (to, addend) = match &r.to {
+                    RelocTo::Section(n) => (
+                        RelocTo::Section(new_name[*by_old.get(n.as_str())?].clone()),
+                        r.addend,
+                    ),
+                    RelocTo::Symbol(n) => match dropped.get(n.as_str()) {
+                        Some(&(t, v)) => {
+                            (RelocTo::Section(new_name[t].clone()), r.addend + v as i64)
+                        }
+                        None => (RelocTo::Symbol(n.clone()), r.addend),
+                    },
                 };
                 Some((
                     i,
                     PReloc {
                         section: new_name[i].clone(),
                         to,
+                        addend,
                         ..r.clone()
                     },
                 ))
@@ -363,7 +370,7 @@ impl Canonical {
                 symbols,
                 relocs: relocs.into_iter().map(|(_, r)| r).collect(),
             },
-            names: Names::new(section_names, symbol_names),
+            names: Names::new(section_names),
         }
     }
 }
