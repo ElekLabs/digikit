@@ -35,6 +35,17 @@ impl TurnCurve {
         }
     }
 
+    /// The stock list encoder's config, class E of finding 201: lockout on, rows not x256, 6 counts per row, coarse steps of 4, and the list's push factor of 8 as the coarse multiplier (finding 202 section 2). What a [`ListCursor`](crate::ListCursor) turns with.
+    pub const fn stock_list() -> TurnCurve {
+        TurnCurve::new(
+            false,
+            TurnStep::new(0, 6, 1, false),
+            TurnStep::new(0, 6, 4, false),
+            1,
+            8,
+        )
+    }
+
     /// A digikit feel: whole integers, and no dead zone at rest (a resting knob answers its first detent: with a small range, or a two-state switch, the stock dead zone reads as
     /// a dead knob).
     const fn digikit(mut self) -> TurnCurve {

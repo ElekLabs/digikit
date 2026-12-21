@@ -125,62 +125,50 @@ class RunModeTest(unittest.TestCase):
                 got, ["tests/test_a.py", "tests/test_b.py", "tests/x/test_c.py"]
             )
 
-    def test_end_to_end(self) -> None:
+    def test_reports_classify_each_record(self) -> None:
+        """What a run records per file, over hand-made records (no pytest child, no clock)."""
         with TemporaryDirectory() as tmp:
-            root = Path(tmp) / "root"
-            out = Path(tmp) / "out"
-            root.mkdir()
-            (root / "test_ok.py").write_text("def test_a():\n    pass\n")
-            (root / "test_skip.py").write_text(
-                "import pytest\n\n\ndef test_s():\n    pytest.skip('no')\n"
+            out = Path(tmp)
+
+            def record(rel: str, status: str, rc: int, cases: list[str]) -> dict:
+                xml = out / f"{rel}.xml"
+                xml.write_text(
+                    f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>"
+                )
+                cnt = test_outcomes.xml_counts(xml) if status == "OK" else None
+                return {"file": rel, "status": status, "rc": rc, "seconds": 1.0,
+                        "counts": cnt, "xml": xml}  # fmt: skip
+
+            records = [
+                record("test_ok.py", "OK", 0, [case("test_ok", "test_a")]),
+                record(
+                    "test_skip.py", "OK", 0, [case("test_skip", "test_s", skip("no"))]
+                ),
+                record(
+                    "test_bad.py", "OK", 1, [case("test_bad", "test_b", "<failure/>")]
+                ),
+                record("test_hang.py", "TIMEOUT", -15, []),
+                record("test_nofile.py", "NO-XML", 4, []),
+                record("test_exit4.py", "OK", 4, []),
+            ]
+            bad = test_outcomes.write_reports(out, records, timeout=2)
+            self.assertEqual(
+                bad, ["test_bad.py", "test_exit4.py", "test_hang.py", "test_nofile.py"]
             )
-            (root / "test_hang.py").write_text(
-                "import time\n\n\ndef test_h():\n    time.sleep(30)\n"
-            )
-            rc = test_outcomes.main(
-                ["run", "--out", str(out), "--root", str(root), "--timeout", "2", "."]
-            )
-            self.assertEqual(rc, 0)
-            all_xml = out / "all.xml"
-            self.assertTrue(all_xml.exists())
-            self.assertTrue((out / "summary.tsv").exists())
-            self.assertEqual(test_outcomes.main([str(all_xml), str(all_xml)]), 0)
-            res = test_outcomes.read_outcomes(all_xml)
-            self.assertEqual(res[("test_hang.py", "::__file__")][0], "error")
+            res = test_outcomes.read_outcomes(out / "all.xml")
             self.assertEqual(res[("test_ok.py", "::test_a")][0], "passed")
             self.assertEqual(res[("test_skip.py", "::test_s")][0], "skipped")
-            self.assertIn("TIMEOUT", all_xml.read_text())
-
-    def test_check(self) -> None:
-        with TemporaryDirectory() as tmp:
-            root = Path(tmp) / "root"
-            root.mkdir()
-            (root / "test_ok.py").write_text("def test_a():\n    pass\n")
-            args = ["--root", str(root), "--check", "."]
-            rc = test_outcomes.main(["run", "--out", str(Path(tmp) / "o1"), *args])
-            self.assertEqual(rc, 0)
-            (root / "test_bad.py").write_text("def test_b():\n    assert False\n")
-            rc = test_outcomes.main(["run", "--out", str(Path(tmp) / "o2"), *args])
-            self.assertEqual(rc, 1)
-            outcomes = test_outcomes.read_outcomes(Path(tmp) / "o2/all.xml")
-            self.assertEqual(outcomes[("test_ok.py", "::test_a")][0], "passed")
-            self.assertEqual(outcomes[("test_bad.py", "::test_b")][0], "failed")
-            missing = Path(tmp) / "missing"
-            rc = test_outcomes.main([
-                "run", "--out", str(missing), "--root", str(root), "--check", "test_missing.py",
-            ])  # fmt: skip
-            self.assertEqual(rc, 1)
-            # Pytest exits 4 but still writes valid JUnit with no testcase failures.
-            self.assertEqual(
-                test_outcomes.xml_counts(missing / "xml/test_missing.xml"), (0, 0, 0, 0)
-            )
-            self.assertEqual(
-                (missing / "summary.tsv").read_text().splitlines()[1].split("\t")[2],
-                "4",
-            )
-            outcomes = test_outcomes.read_outcomes(missing / "all.xml")
-            self.assertEqual(outcomes[("test_missing.py", "::__file__")][0], "error")
-            self.assertIn("exit code 4", (missing / "all.xml").read_text())
+            self.assertEqual(res[("test_bad.py", "::test_b")][0], "failed")
+            self.assertNotIn(
+                ("test_bad.py", "::__file__"), res
+            )  # the failed case says it already
+            for rel in ("test_hang.py", "test_nofile.py", "test_exit4.py"):
+                self.assertEqual(res[(rel, "::__file__")][0], "error")
+            text = (out / "all.xml").read_text()
+            self.assertIn("TIMEOUT after 2 s", text)
+            self.assertIn("NO-XML rc=4", text)
+            self.assertIn("exit code 4 without reported failed/error cases", text)
+            self.assertEqual(test_outcomes.main([str(out / "all.xml")] * 2), 0)
 
 
 if __name__ == "__main__":

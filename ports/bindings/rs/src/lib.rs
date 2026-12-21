@@ -280,6 +280,12 @@ pub mod mem {
         pub fn new(size: u32) -> *mut u8;
     }
 
+    unsafe extern "C" {
+        /// The 4-byte literal at +0x1e of operator new (`tst.l desc`): the address of the heap allocator descriptor. core/health walks it for heap statistics; core/runtime reads the count of 16-byte blocks at +0x14 (the heap's size).
+        #[link_name = "cf.mem.site.heap.desc_lit"]
+        pub static HEAP_DESC_LIT: u8;
+    }
+
     /// Before operator new returns: the hook may write the block (`size` bytes, the requested size) before the caller sees it. D0 = 0 on failure: leave it alone. Runs in the allocating task, outside the heap mutex.
     pub type NewExitHook = unsafe extern "C" fn(block: *mut u8, size: u32);
 }

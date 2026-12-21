@@ -50,7 +50,7 @@ import {
 import { projectsOfNodes } from './project-graph.mjs';
 import { meetsSets, patchSetsOf } from './device-tables.mjs';
 import { recordDir, runMeta, selectionRecord, writeSelection } from './selection-record.mjs';
-import { runShadow } from './tia/shadow.mjs';
+import { runShadow } from './tia/shadow.ts';
 import { diffArgs } from './lock-touched.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };

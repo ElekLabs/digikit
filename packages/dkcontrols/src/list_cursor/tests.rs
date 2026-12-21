@@ -2,20 +2,12 @@ use super::*;
 use crate::chord_walk::{
     assert_a_release_without_tap_is_no_tap, assert_chords, assert_releases_have_their_press, ROLES,
 };
-use crate::{EventFlags, TurnCurve, TurnStep};
+use crate::{EventFlags, TurnCurve};
 
 const DOWN: u8 = EventFlags::DOWN;
 
-/// The stock list encoder's config, class E of finding 201: lockout on, rows not x256, 6 counts per row, coarse steps of 4; the list's push factor of 8 is the coarse multiplier (finding 202 section 2).
 fn cursor(count: usize, visible: usize, sens: i32) -> ListCursor {
-    let normal = TurnStep::new(0, 6, 1, false);
-    let coarse = TurnStep::new(0, 6, 4, false);
-    ListCursor::new(
-        count,
-        visible,
-        sens,
-        TurnCurve::new(false, normal, coarse, 1, 8),
-    )
+    ListCursor::new(count, visible, sens, TurnCurve::stock_list())
 }
 
 fn press(control: Control) -> ControlEvent {
