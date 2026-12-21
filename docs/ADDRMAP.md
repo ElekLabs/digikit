@@ -49,6 +49,8 @@ Where the files are:
 | Module map | `M.addrmap.json` beside `M.dkm` (`dist/modules/<device>/` from `nx run <module>:pack`; `patchkit pack --addrmap FILE`); the desktop keeps the map of each module it compiles as `out/modules/<device>/<author/name>.addrmap.json` |
 | Dev map | `out/addrmap/<device>-<version>.dev.json` (`uv run python -m tools.coldfire.addrmap_export dt2-1.17`); derived from firmware, never committed |
 
+A Rust module's map holds canonical names (`@<hash>`) for what the compiler named, so that a move of code leaves it as it was (it is an input of the device test keys); the readable names are in `M.addrmap.names.json` beside it (`dkaddrmap::AddrNames`, tied to the map by the SHA-256 of its text). `AddrMap::read` (`patchkit addr --map`) and `tools/devtools/addrmap-file.ts` join them; without a matching file the canonical names show, with one line on stderr ([patching](PATCHING.md#the-canonical-form-of-a-rust-object)).
+
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
 
 ## Peer CPU

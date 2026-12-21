@@ -2,7 +2,15 @@
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
 import { dirname } from 'node:path';
 import { profileFilesOf } from './device-files.mjs';
-import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
+import {
+  packOut,
+  packMap,
+  packMapNames,
+  servicesOut,
+  manifestClosure,
+  manifestArgs,
+  packDevices,
+} from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
@@ -164,6 +172,7 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
     outputs: devices.flatMap((d) => [
       `{workspaceRoot}/${packOut(d, m)}`,
       `{workspaceRoot}/${packMap(d, m)}`,
+      `{workspaceRoot}/${packMapNames(d, m)}`,
       `{workspaceRoot}/${servicesOut(d, m)}`,
     ]),
     options: {

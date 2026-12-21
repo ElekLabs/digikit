@@ -98,20 +98,28 @@ file and every device test key that holds them would change with it. `patchkit b
 
 - Sections are placed by kind, then the strictest alignment first, then by a fingerprint of their content and of what they point at
   (colour refinement over the relocations, so a cycle of calls gives the same result as a chain). Sections that still share a fingerprint are
-  interchangeable (equal bytes, equal links); they are told apart one at a time, so the result does not depend on the order the compiler
-  listed them. The one case where order stays the compiler's is a pair of sections that refinement cannot tell apart and that are not
-  interchangeable (a zeroed static used twice by one function and once by another): the file can then differ from another build of the same
-  code, never wrongly.
+  interchangeable (equal bytes, equal links, an automorphism of the links takes one to the other); they are told apart one at a time, so the
+  result does not depend on the order the compiler listed them. Sections that look alike from what they point at are first told apart by
+  who points at them (a static used twice by one function and two used once each). A group whose members are not interchangeable (a ring of
+  three equal functions beside a ring of six) would be ordered by the compiler's order, so the build stops with an error that names two of
+  them. A relocation that names a section the object does not have, and a section of an unknown kind, are errors too.
 - A section the compiler named (`_R...` paths, `global.N`, `anon.N`) gets a name made of the fingerprint (`.text.@3fa9...`). A local symbol
   with a mangled name is dropped, and a relocation that named it names its section, with the symbol's offset in the addend: the compiler
   writes a call to a function through its symbol or through its section depending on which crate the caller is in, and the target is the
   same. Exports, `#[no_mangle]` names, C and assembly symbols, undefined symbols and sections named after a symbol (`.text.dk_machine_add`,
   `.bss.DKRT_ASSIGN`) keep theirs. The crate's name is part of every fingerprint, so two objects of two crates (a package and its part) never
   give one name to two items.
-- The compiler's section names go to `x.dko.names.json` beside the object (`dksharc::dko::Names`, never part of a key or a pack). `Dko::named`
-  gives them back with the section order unchanged. The readers that show names take them: the address maps of `pack` and `apply` (crash
-  reports and profiles show `dkrt_svc_machines::rows::vrows`, as before), the plan's symbols, `objdiff`, `owners`, `size` and `lines`.
-  A reader with no sidecar shows the canonical names. The objects store keeps and publishes the sidecar with its object.
+- The compiler's section names go to `x.dko.names.json` beside the object (`dksharc::dko::Names`, never part of a key or a pack). It records the
+  SHA-256 of the object file it was made for: a sidecar of another build, or none for a canonical object, is not used, and the reader shows the
+  canonical names and says so once on stderr. `Dko::named` gives the names back with the section order unchanged. The readers that show
+  names take them: the plan's symbols, `objdiff`, `owners`, `size` and `lines`.
+- The address map of a pack is split the same way. `<leaf>.addrmap.json` holds what a move leaves alone: kept names (exports, `no_mangle`,
+  C and assembly) with address and size, and canonical names (`@<hash>`) for the rest, so it is an input of the device test keys (a test looks
+  up a kept name, `serviceSymbol`, and a rename of one changes the map). `<leaf>.addrmap.names.json` (`dkaddrmap::AddrNames`, tied to the map
+  by the SHA-256 of its text, no input of any key) holds canonical name -> the compiler's readable name. The one reader per language joins
+  them: `AddrMap::read` (`patchkit addr`, so the Python tools: `addrnames.py`, `dklog.py`) and `tools/devtools/addrmap-file.ts` (the profile
+  report, module cost, coverage). A map read without a matching names file shows the canonical names and says so once. The ship map of
+  `apply` is written with the readable names.
 - The compiler may still produce other code after a move (inlining, merged strings); the file then differs, as it should.
 
 `canon::GENERATION` is part of the source hash of a Rust object: raise it with every change of the form, which re-keys every Rust object.

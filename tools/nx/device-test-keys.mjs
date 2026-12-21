@@ -186,10 +186,12 @@ const SHARED_BUILT = [
   '**/build/*.dko.json',
   'dist/modules/*/*.dkm',
   'dist/modules/*/*.dks',
-  // the sidecar of a pack (`<leaf>.services.json`): tests read it besides the pack. Not the address map (`<leaf>.addrmap.json`): it holds
-  // the readable names of the compiler (module paths), which a move changes in code that packs to the same bytes. The tests that read it look
-  // up an exported name and take its address (`serviceSymbol`), and the address is a function of the pack, which is in the key.
+  // the sidecars of a pack: tests read the services file and the address map besides the pack. The map (`<leaf>.addrmap.json`) holds the kept names
+  // (exports, `no_mangle`, C and assembly) with address and size, and canonical names for what the compiler named, so a move leaves it as it
+  // was and a rename of a kept name, which a test looks up (`serviceSymbol`), changes it. The compiler's readable names are in
+  // `<leaf>.addrmap.names.json`, which is no input of a key (the globs below do not match it).
   'dist/modules/*/*.services.json',
+  'dist/modules/*/*.addrmap.json',
   // per device: `forDevice` takes a device run's own ports and every device's in a full key. Only the production port file: the full key is the conformance
   // all-modules variant's, which loads the card's `ports/<device>-<version>.dkport` and never the port file of the test image (`ports-test`), nor dksample.wasm.
   'dist/ports/{device}-*.dkport',
@@ -286,9 +288,9 @@ export const forDevice = (inputs, device, runs) => {
 // they keep the SDK and the toolchain as inputs (record flag `compiles`, `patchModules`, or any Python tool the test names: the Python devtools may build or pack).
 export const COMPILE_INPUTS = [...SHARED_SDK_INPUTS, '{workspaceRoot}/tools/patchkit/toolchain/**/*'];
 // The pack outputs of module ids (`.dks` for a service leaf, else `.dkm`; `services`: the set of `serviceLeaves`). `sidecars`: the files besides the
-// pack: `services.json` only. The address map (`addrmap.json`) is written by the same pack task but is no part of a key: it holds the compiler's
-// readable names, which a move changes while the pack stays the same (see SHARED_BUILT).
-export const PACK_SIDECARS = ['services.json'];
+// pack; a pack alias (`pack-aliases`) writes the pack and `services.json` only, no address map. The names file of the map
+// (`addrmap.names.json`) is no part of a key (see SHARED_BUILT).
+export const PACK_SIDECARS = ['services.json', 'addrmap.json'];
 export const packOutputs = (ids, services, sidecars = PACK_SIDECARS) =>
   [...new Set(ids.map((id) => id.split('/').at(-1)))].flatMap((leaf) =>
     [services?.has(leaf) ? 'dks' : 'dkm', ...sidecars].map((ext) => ({

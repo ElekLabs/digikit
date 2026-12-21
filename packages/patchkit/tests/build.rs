@@ -602,6 +602,12 @@ fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
 /// The object of a small ColdFire Rust crate whose body is `lib` (a staged copy in its own directory), as `patchkit build` writes it, and
 /// the bytes the linker lays out from it.
 fn rust_object_of(env: &Env, lib: &str) -> (String, Vec<u8>) {
+    let (object, image, _) = rust_object_and_map_of(env, lib);
+    (object, image)
+}
+
+/// [`rust_object_of`] and the text of the module map of the object (what `patchkit pack --addrmap` writes, which a test key holds).
+fn rust_object_and_map_of(env: &Env, lib: &str) -> (String, Vec<u8>, String) {
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-canon-test-").unwrap();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let manifest = dir.path().join("Cargo.toml");
@@ -625,7 +631,10 @@ opt-level = "s"
     let (canonical, _, info) = rust::object_proto(env, &manifest, &[]).unwrap();
     let object = cf::dko_from_proto(&canonical.proto, info).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
-    (build::to_text(&object).unwrap(), linked.image)
+    let map = patchkit::addrmap::module_map(Some(&object), None, None, "test/canon", "00")
+        .unwrap()
+        .to_json();
+    (build::to_text(&object).unwrap(), linked.image, map)
 }
 
 /// Moving a function to another module and renaming it and a static gives the same object and the same laid-out bytes (so the packed
@@ -668,4 +677,60 @@ pub extern "C" fn entry(x: u32) -> u32 {{
     let (changed, changed_image) = rust_object_of(&env, &crate_with("a", "bump", "TABLE", 2));
     assert_ne!(object, changed, "one instruction did not change the object");
     assert_ne!(image, changed_image);
+}
+
+/// The address map of a pack is an input of a device test key: a move leaves it as it was, and a change of a name a test looks up (an
+/// exported function or a `no_mangle` static, read by name from the map) changes it, though the bytes of the pack may not.
+#[test]
+fn coldfire_rust_address_map_follows_the_names_that_stay_not_the_ones_that_move() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_ready() {
+        return;
+    }
+    let crate_with = |module: &str, function: &str, slot_a: &str, slot_b: &str, written: &str| {
+        format!(
+            r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
+pub mod {module} {{
+    #[inline(never)]
+    pub fn {function}(x: u32) -> u32 {{ x.wrapping_mul(3).wrapping_add(1) }}
+}}
+#[no_mangle]
+pub static mut {slot_a}: u32 = 0;
+#[no_mangle]
+pub static mut {slot_b}: u32 = 0;
+#[no_mangle]
+pub extern "C" fn entry(x: u32) -> u32 {{
+    unsafe {{ {written} = {module}::{function}(x); {written} }}
+}}
+"#
+        )
+    };
+    let map_of = |lib: String| rust_object_and_map_of(&env, &lib).2;
+    let map = map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_A"));
+    // a move and a rename of what the compiler names: the same map, byte for byte
+    assert_eq!(
+        map,
+        map_of(crate_with(
+            "deeper_module",
+            "bump_it_up",
+            "SLOT_A",
+            "SLOT_B",
+            "SLOT_A"
+        ))
+    );
+    assert!(!map.contains("bump"), "a compiler name is in the map");
+    assert!(map.contains("SLOT_A") && map.contains("entry"));
+    // a `no_mangle` static with another name
+    assert_ne!(
+        map,
+        map_of(crate_with("a", "bump", "SLOT_X", "SLOT_B", "SLOT_X"))
+    );
+    // two equal statics that trade names: what `entry` writes is the other one now, though the two sections are alike
+    assert_ne!(
+        map,
+        map_of(crate_with("a", "bump", "SLOT_A", "SLOT_B", "SLOT_B"))
+    );
 }
