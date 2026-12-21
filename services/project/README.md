@@ -6,19 +6,33 @@ It owns no record kind and takes five hooks on the stock project paths. The layo
 
 ## The five answers
 
-- **What it owns.** The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot), the image of the current
-  project, and the table of the runtime's settings overlay. It owns no record kind and no pool; the overlay and the files take memory from the core's arena only.
-- **What it offers.** `dk_project_current` and `dk_project_status` (the open project and its state bits), `dk_project_list`, `dk_project_get`, `dk_project_modules`,
-  `dk_project_settings` and `dk_project_read` (what the Project Manager shows), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
-  current project's data first (`sdk/sdk.toml`, `surface.toml`).
-- **What limits it.** 128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; at most 9 file operations in one piece of work;
-  a busy store is asked again every second for 30 s (`RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
-  project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A save always writes a new write counter; everything else is safe to repeat.
-- **What firmware it touches.** Five hooks on the stock project paths (`ports/fw/project.toml`): the setter of the current slot, the end of a save, the end of a clear of one
-  slot and of many, and the end of a paste. They only record into `HookRecord`. It reads the firmware's slot byte once at a live start, and the firmware's project records
-  (`ListingLayout`) with no lock. It writes no firmware state.
-- **What it needs.** The runtime's store and listing calls, the settings record (`record_get`), the live job for the modules of a project (`live_load`), the log, the toast and
-  the block clock. No other service.
+### Owns
+
+The `.dkp` files of the store (`projects/<number>-<name>.dkp`, and `projects/archive/` for the copies of projects that left a slot), the image of the current
+project, and the table of the runtime's settings overlay. It owns no record kind and no pool; the overlay and the files take memory from the core's arena only.
+
+### Offers
+
+`dk_project_current` and `dk_project_status` (the open project and its state bits), `dk_project_list`, `dk_project_get`, `dk_project_modules`,
+`dk_project_settings` and `dk_project_read` (what the Project Manager shows), and the settings overlay: the runtime's `dk_settings_get`, `put` and `remove` read and write the
+current project's data first (`sdk/sdk.toml`, `surface.toml`).
+
+### Limits
+
+128 slots (`store_name::SLOTS`); one image of 16 KiB (`dkp::AREA`); 9 archive copies of one name and stamp; at most 9 file operations in one piece of work;
+a busy store is asked again every second for 30 s (`RETRY_MS`, `DEFER_MS`); the Project Manager keeps one summary, one page of 4 settings and a window of 4096 bytes of another
+project's file; the carry of a reload is at most `CARRY_MAX` bytes of layout 3. A save always writes a new write counter; everything else is safe to repeat.
+
+### Firmware
+
+Five hooks on the stock project paths (`ports/fw/project.toml`): the setter of the current slot, the end of a save, the end of a clear of one
+slot and of many, and the end of a paste. They only record into `HookRecord`. It reads the firmware's slot byte once at a live start, and the firmware's project records
+(`ListingLayout`) with no lock. It writes no firmware state.
+
+### Needs
+
+The runtime's store and listing calls, the settings record (`record_get`), the live job for the modules of a project (`live_load`), the log, the toast and
+the block clock. No other service.
 
 ## Files
 
