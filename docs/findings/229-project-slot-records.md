@@ -1,9 +1,7 @@
 # 229: project slot records and the save stamp, for the start check (DT2 1.17, DN2 1.12)
 
 Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Task: sections 4 and 5 of
-[the start check design](../design/project-start-check.md). **Status: the static part is read (section 1 to 3). The emulator runs of section 4 were
-not made: no device-run slot came within the 60 minutes the brief allows (the heavy-run queue held 11 sessions; after 55 minutes one was still ahead, and the build and the emulator slot were still to come).** Every row of the tables in section 4 is
-**[O]** until the commands there are run. Nothing below was measured on the emulator or on hardware.
+[the start check design](../design/project-start-check.md). **Status: read in the code (sections 1 to 3) and measured on the emulator on 2026-12-21 (section 4), both devices, DSP off.** Not run on hardware.
 
 ## 1. Where the stamp is made **[D]** (static, both devices)
 
@@ -24,6 +22,7 @@ not made: no device-run slot came within the 60 minutes the brief allows (the he
   and calls the writer only when that returns 0; what it tests is **[O]**, it is the candidate for "an edit makes a new stamp").
 - The rename callback (`0x400a1246` / `0x4009b3bc`) calls the name writer `0x40042140` and not the stamp writer. Finding 110 measured a new live stamp after a rename of the
   current project on DN2; the static path does not show it, so it comes through the notification it posts to the `Brain` path **[O]**.
+- **[C] The next item is wrong about the result:** the reset itself leaves the stamp, but after the clear job the record holds the stamp of the blank project (section 4).
 - Clear (`0x4004234e`) writes "NEW PROJECT" to record+8, 5 to record+4 and the magic `0xbeefbace` to record+0; it does not touch record+0x18 (the stamp), and
   does not call a stamp function **[D]**. The listing record keeps the old stamp unless the listing refresh copies another one from the card header after the
   clear (the card write follows the reset in the job).
@@ -47,13 +46,24 @@ not made: no device-run slot came within the 60 minutes the brief allows (the he
 
 ## 3. The listing record **[V]** (finding 110 section 5), what the clear and the paste leave
 
-A cleared slot has record byte 0 nonzero, byte 1 equal to 0 (the in-memory magic) or 1 (a header read from the card), the u32 at +4 equal to 5, the name
-"NEW PROJECT" and the stamp it had before the clear (statically **[D]**; the values on the emulator are **[O]**, section 4). A project the user names "NEW PROJECT"
-differs only in +4 (the record format word) if the word is 5 only after a reset; whether a header read back from the card gives the same word is **[O]**. Until
-section 4 is run, the answer to "can a cleared slot be told from a project named NEW PROJECT" is: not by name, and not by stamp unless the clear changes it; the
-word at +4 and byte 1 are the candidates **[O]**.
+**[D] (measured, both devices)** A cleared slot cannot be told from a saved project that the user named "NEW PROJECT": byte 0 is 1, byte 1 is 0, the word at +4 is 5, the name is "NEW PROJECT", and the stamp is the one of the blank project. A saved project has the same 1, 0 and 5. A slot never used has byte 0 = 0, +4 = 0xffffffff, no name and stamp 0.
 
-## 4. What was not run, with the exact commands
+## 4. Measured on the emulator **[D]**
+
+DT2 1.17 and DN2 1.12 gave the same values in every step.
+
+| Question | Result |
+| --- | --- |
+| 1 Clear | The name becomes "NEW PROJECT" and the stamp becomes that of the blank project, in the list and on the card, and after a restart. Slot 2 went from "IMAGINARY.T", 0x66793b6c, to "NEW PROJECT", 0x56650daa. **[C]** It does not keep the old stamp. A project that already had the blank project's stamp looks unchanged but for the name. Clearing several at once was not run. |
+| 2 Rename | The stamp stays, for the current project and for another one, in the list and on the card. **[C]** finding 110 section 4. A load of another project gives the open project a new stamp (0x66793b6c); the slot gets it with the next save. |
+| 3 Cleared, unused, named NEW PROJECT | See section 3. A deleted slot was not run. |
+| 4 Paste | The name and the stamp of the source, for an unused and for a cleared slot. |
+| 5 Generator | After each of two starts the state is 0x0daa96f5 and the blank project has the stamp 0x56650daa, on both devices. The first project saved after a start has that stamp, and "save as" repeats it in every slot. |
+| 6 List complete at our first pass | Not run. |
+
+**What 5 does and does not show.** The emulator starts from a restored state, so two starts are equal by construction. That two devices with different firmware have the same value says more: the state does not come from an address, a timer or the panel. With the code (no seed, section 2) it makes a repeat on hardware likely. It has not been measured there.
+
+### How it was run
 
 A scratch device test of the stock flows is kept at `out/scratch/slot-records.device.test.ts` (not committed; it needs `digikit/debug` only). It writes one line per step
 into `$SLOTS_LOG`: current slot byte, live stamp and name, generator state, records of slots 0..6 and 0x80 (byte 0, byte 1, +4, name, stamp), and the card headers
@@ -71,14 +81,6 @@ DIGI_DEVICE=dn2 DIGI_PATCHKIT_LIVE=1 DIGI_EMU_DSP=zero SLOTS_LOG=out/scratch/dn2
 # generator after two boots: the same with SLOTS_MODE=boot
 ```
 
-| Question | Result per device | Mark |
-| --- | --- | --- |
-| 1 Clear one and several: stamp in the list, on the card, after a restart | not run | [O] |
-| 2 Rename non-current and current, load, save: where the stamp changes | not run (statically: only the load writes a live stamp; the save copies it into the header) | [O] |
-| 3 Fields of a cleared, a never used, a deleted slot and a project named NEW PROJECT | not run | [O] |
-| 4 Paste: name and stamp of the destination | not run (statically: a copy of the whole record, both are the source's) | [O] |
-| 5 Generator value after a cold boot, two boots, stamp of the first new project | not run | [O] |
-| 6 Listing complete when the first UI pass of our services runs | not run | [O] |
 
 ## 5. What only hardware can show **[O]**
 

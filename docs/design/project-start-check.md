@@ -1,6 +1,6 @@
 # Finish half-done project work at the start
 
-Status: **the rule is agreed with Em, 2026-12-21. Nothing is built: the checks in section 4 come first, and their results go to Em.** PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md). The faults are in finding 228 (lane `arch-project`). The firmware facts below were read once in the code of DT2 1.17 and DN2 1.12 **[D]**; nothing was run.
+Status: **the rule of section 2 was corrected on 2026-12-21 after the emulator checks ([finding 229](../findings/229-project-slot-records.md)) and is for Em's review. Nothing is built.** PR 3i of the [extensible architecture plan](../plans/extensible-architecture.md). The faults are in finding 228. Measured on the emulator on both devices; not on hardware.
 
 ## 1. What goes wrong
 
@@ -8,22 +8,28 @@ When a project is cleared, renamed, pasted or saved, Elektron does its part firs
 
 | Cut after | What the user finds |
 | --- | --- |
-| clear | the old digikit data loads into the cleared project, because Elektron keeps the old stamp |
+| clear | the old data stays beside the cleared project. It loads into it only when both have the same stamp, which happens (below) |
 | rename | our file has the old name |
 | paste | the copy has no digikit data |
 | save into a used slot | the changes since the last save are gone, as with any cut save |
 
+**Elektron's stamp is no proof of identity.** It comes from a generator that starts from the same value: the first new project after each start had the same stamp, on both devices, and so has every cleared slot. "Save as" and paste repeat it too. Today digikit pairs a file with a project by slot and stamp alone.
+
 ## 2. The rule
 
-**Make our files match Elektron's list.** At the start, digikit compares each slot with its file and does what is missing. Doing it twice changes nothing. Nothing is ever deleted: a file that no longer belongs to a slot goes to the archive.
+**A file belongs to a project when slot, name and stamp all match.** At the start, digikit compares each slot with its file and finishes what is missing. Doing it twice changes nothing. Nothing is ever deleted, and where we cannot be sure, a copy goes to the archive first.
 
 | Elektron's list says | Our file | What we do |
 | --- | --- | --- |
 | slot is empty | there is one | archive it |
-| "NEW PROJECT", same stamp | has another name | the project was cleared: archive it |
-| another name, same stamp | has the old name | the project was renamed: rename our file |
-| same name and stamp as another slot's file | none | the project was pasted: copy that file |
-| another stamp | there is one | leave it, as today: we cannot know |
+| same name and stamp | there is one | nothing: it is ours |
+| "NEW PROJECT" | has another name | cleared: archive it |
+| another name, same stamp | there is one | renamed, or replaced while digikit was not running. Copy it to the archive, then keep it under the new name |
+| same name, another stamp | there is one | loaded and saved without digikit, or replaced. As today: not loaded, and archived at the next save |
+| both differ | there is one | another project: archive it |
+| name and stamp match the file of exactly one other slot, and the name is not "NEW PROJECT" | none | pasted: copy that file |
+
+A project that the user really named "NEW PROJECT" cannot be told from a cleared one. If it was renamed to that by hand, its data goes to the archive and can be fetched back.
 
 ## 3. How it fits
 
@@ -37,18 +43,15 @@ fn plan_check(slot: u32, record: Option<SlotRecord>, files: &[SlotFile], twins: 
 - Only slots with a file, or whose name and stamp match another slot's file, need a look.
 - It logs what it did for each slot, and shows one message if it archived anything.
 
-## 4. What has to be checked first
+## 4. What is still open
 
-One emulator run each, before anything is built:
+1. On a real device: the stamp of the first new project after two power-ups. One minute with the debug module, together with the next hardware session. The rule holds either way.
+2. Whether Elektron's list is complete before our services start. Looked at with the first test of the build.
+3. Clearing several projects at once: the hook is tested on the host; the stamps were not read.
 
-1. A clear keeps the stamp in the list and on the card.
-2. A rename keeps the stamp, and a load from the card gives the open project a new one. Finding 110 says that a rename makes a new stamp; the code says otherwise.
-3. How a cleared slot differs from a project the user really named "NEW PROJECT". If it does not, the second row needs a question to the user in place of the archive.
-4. Elektron's list is complete before our services start.
+## 5. The pairing at load, too
 
-## 5. Stamps can repeat
-
-The stamp is a 30-bit number from a simple generator that never gets a seed. If it starts at the same value at every power-up, two projects made on different days can get the same stamp. Saving one project into several slots also gives them all the same stamp. We use the stamp to decide whether a file belongs to a project, so a repeat could pair a project with another one's data. The check in 4 includes how the generator starts. Name and stamp together are safer than the stamp alone; whether that is enough is decided after the check.
+The three places in `project_work/plan.rs` that compare stamps ask one function, `belongs(record, file)`, with the name and the stamp. A project that was renamed without digikit then no longer finds its data by the stamp alone, which the fourth row above repairs at the start.
 
 ## 6. Tests
 
@@ -59,5 +62,5 @@ The stamp is a 30-bit number from a simple generator that never gets a seed. If 
 
 ## 7. For Em
 
-1. The rule and the table in section 2.
-2. Copying a missing file for a pasted project. It is right after a cut paste. It would also give digikit data back to a copy that was made while digikit was not running, which seems wanted.
+1. Name and stamp together decide what belongs to a project.
+2. Where it could be a rename or another project, we keep the data and put a copy in the archive.
