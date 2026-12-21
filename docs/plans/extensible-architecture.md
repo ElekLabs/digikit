@@ -32,7 +32,7 @@ Contents: [1 Summary](#1-summary) · [2 The brief](#2-the-brief-and-where-it-is-
 
 **The method.** Design first. Features are used early only as probes, on paper and on the host, where being wrong is cheap.
 
-**The size.** 20 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
+**The size.** 21 PRs [estimate] and one planned flash. There are good stopping points after Phases 2, 3 and 4.
 
 ## 2. The brief, and where it is answered
 
@@ -281,7 +281,7 @@ struct Binding { source: Source, target: Target }
 - **A key on a parameter** (step, toggle or set) fits the table and is not planned yet.
 - **Which one applies:** the project's choice, then the choice for all projects, then the module's default.
 - **How the user's changes are saved.** As digikit settings, one per binding, by the system package. The name holds the module ID and a hash of the action or parameter ID (a name has room for 47 characters), and a number, because one parameter may have several controls. The value is a few fixed bytes with a version: the source, the target's kind, the track and the range. They use the two setting scopes that exist: **project** is the project's `.dkp` file, and **device** is the settings record on the card, for all projects. The owner is the runtime, with a prefix of its own. A change goes to project scope when the `project` service is loaded, and to device scope without it or with "use for all projects". A reset deletes the setting. Only changes are saved.
-- **Two changes are needed** in the settings code [checked]. The project layer covers only modules' own settings today (`package/settings_overlay.rs`), so it must take the binding list's too. And a write to it also updates the card's copy as the last used value, which would carry one project's mapping into the others, so the list needs a write to the project alone. The scope is therefore an argument of the write. Today no type names it and the path a caller takes decides.
+- **It uses the one settings interface** (4.9), with the scope named in every write. Today a project write also updates the card's copy as the last used value [checked], which would carry one project's mapping into the others.
 - **Room.** A project file holds up to 16 KiB and the device record 8 KiB, each for all its settings. At about 60 bytes each, 50 bindings take 3 KiB [estimate]. The device record is a fixed area at the end of the store with one buffer in the flashed core, so making it larger needs a flash and moves the area on existing cards. If device-scope bindings outgrow it, they move to a file of their own in the store, which needs neither. The list has a limit, declared as a pool, and says so when it is full.
 
 What happens when something is missing:
@@ -443,6 +443,23 @@ Switching reloads the module today. Whether it can be done without that is open,
 - Remove `link_drain`, `table_put` and `Payloads` in PR S3. Keep `table_row` if a `ParameterStore` wants it. `legacy_state` goes once `machines` stops using it, and its flashed half waits for the Phase 5 flash.
 - Finish removing machine and effect knowledge from the DSP loader through #1043, not in parallel with it.
 
+**One settings interface** (Em, 2026-12-21). Today the path a caller takes decides where a setting is saved: a module writes to the project and the card, a service and the runtime write to the card, and no type names the scope. One owner, `Settings` in the system package, replaces the three.
+
+```rust
+enum Scope { Project, Device }
+
+settings.get(owner, key)               // the value that applies: project, then device
+settings.get_from(scope, owner, key)   // that scope only
+settings.put(scope, owner, key, value)
+settings.remove(scope, owner, key)
+```
+
+- It decides where a value goes. The project layer and the device record are behind it, and nothing else writes them.
+- A project write with no project service returns a named refusal. The caller chooses what to do, so a scope never changes in silence.
+- A module's `dk_settings_put` stays as it is for authors: it saves to the project and remembers the value on the card, so that a new project starts with the last used values. That is a named choice inside the interface, not a side effect.
+- An effect's route and send amounts, and the number maps, stay in device scope. Saving routes per project would change existing projects and is a decision of its own.
+- `CoreApi` changes, so every service is rebuilt. The flashed runtime keeps storing the device record, so there is no flash.
+
 ### 4.10 The module contract
 
 One coordinated break, in Phase 3, for the calls that load from the card. Each service and the system package takes its own version step, as [versioning by service](sdk-versioning-by-service.md) agreed. Calls that run in flashed code wait for the Phase 5 flash if their arguments or errors change. Probe 1 lists which call is which. The differences are in [finding 208](../findings/208-architecture-audit.md), section 9 [scouted].
@@ -546,6 +563,7 @@ All [scouted] unless marked.
 - **Glyph drawing glue** (`dks/src/glyph.rs` in both): about 40 lines alike. Home: `services/bitmap`. PR 2a.
 - **Saving and loading the number map** (`machines`, `lfo`, #689's filters). Home: `dkrt_sdk::sticky`. Phase 5, with the third user.
 - **The "needs no DSP" rule** (about four places) and the lists of module kinds in `module-path.ts`, `pk_new.py` and the site. Home: the module types already declared in `sdk/decl`. PR 2c.
+- **Saving a setting:** three paths, for modules, services and the runtime. Home: `Settings` in the system package. PR 2d.
 - **Page canvas** (`runtime/platform/ui`, `machines`). Home: the design-system work, which moves the parameter page into the system package.
 - **Device file readers.** Home: `packages/devices` for TypeScript, one Rust crate. Side track.
 - **Kit and sound layouts in tests.** Home: helpers built from device data. Side track.
@@ -643,7 +661,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 1. `sequencer` returns a named refusal when a device has no pass counter.
 2. A dropped shortcut call is logged.
 3. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 16.
+4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 17.
 
 *Proof:* host tests, then one device run covering clicks and pages.
 
@@ -654,6 +672,14 @@ Three more probes need the emulator. Each runs just before the phase that depend
 3. Fail the build when a required value is missing on a device. This is step 9 of [one-to-one declarations](one-to-one-declarations.md), already decided. Do it once, with its owner.
 
 *Proof:* generated output is unchanged. No device run expected.
+
+**PR 2d, one settings interface.** After page-scopes. Before the shared binding list, its first new user.
+
+1. Add `Settings` with `Scope` (4.9) over the project layer and the device record.
+2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same.
+3. Remove the paths it replaces from `CoreApi`.
+
+*Proof:* host tests that record where each caller saves today, then pass unchanged, and tests for each scope with and without a project. One device run that saves, switches project and reloads.
 
 **Done when:** section 3.4 is empty, except for any exception written down.
 
@@ -821,7 +847,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 20.
+2. Warn when a project's machine numbers do not match the card. Decision 21.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -860,7 +886,7 @@ These can run at any time unless noted. No device runs except where noted.
 - **#1058** (DT2 polyphony): a draft with 93 merge conflicts. Its LFO rule is replaced by 3d. Decide what else to keep before 3d.
 - **#1043** (DSP loader): a draft with a rework under way. Blocks Phase 5 only.
 
-**PRs.** 0 (1), 2 (3), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (5): 20. The common module suite has its own plan and is not counted.
+**PRs.** 0 (1), 2 (4), 3 (5), 4 (1), 5 (1), 6 (3), 7 (1), side track (5): 21. The common module suite has its own plan and is not counted.
 
 **Proof, cheapest first**
 
@@ -932,26 +958,27 @@ These can run at any time unless noted. No device runs except where noted.
 13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
 14. Bindings are kept as 4.4 says: one table in the module for every kind of source, a directory and one binding list in the system package, small input services, no module that needs `midi`, and a "use for all projects" option (2026-12-21). This replaces the part of [shortcuts](shortcuts.md) section 9 where `shortcuts` owns the user's changes.
 15. What a module declares, and who owns the values, as in 4.4: a table per kind, one parameter table, values as knob steps, IDs that are never removed, `machines` for the sound and `fx` for the kit (2026-12-21).
+16. One settings interface with the scope in every write, as in 4.9 (2026-12-21).
 
 **Before PR 2b's `machines` part**
 
-16. Page draw and input: a new entry in the core (recommended), or a written exception.
+17. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **After Phase 1**
 
-17. The final parameter model and the one SDK break.
+18. The final parameter model and the one SDK break.
 
 **Before Phase 4**
 
-18. How much interrupt time modulation may use, in instructions per block.
+19. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-19. The flash, and whether it includes more machine voices.
+20. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-20. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+21. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
 
 ## 11. Documents to delete
 
