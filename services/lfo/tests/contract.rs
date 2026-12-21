@@ -4,13 +4,11 @@ use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::ALL;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE};
-use dkrt_svc_lfo::lfo::HOST_FW;
 use dkrt_svc_lfo::shape::SAMPLES;
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{name_of, shape, used};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
-use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 
 mod support;
@@ -113,14 +111,7 @@ fn image(core: &mut FakeCore) {
             core.wr(COPY + 60 * c + 16, def);
         }
     }
-    set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
-}
-
-/// The words the loader resolves for the file (`DKRT_LFO_FW`): read when the service starts.
-fn set_firmware(table: u32, rows: [u32; 3]) {
-    for (w, v) in HOST_FW.iter().zip([table, rows[0], rows[1], rows[2]]) {
-        w.store(v, Ordering::Relaxed);
-    }
+    support::set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
 }
 
 /// The table of shapes: how many, who owns the numbers the keys of the modules got, the name and the first and last samples of what is kept.
@@ -217,7 +208,7 @@ fn the_lfo_service_passes_the_contract_on_every_device_with_a_dsp() {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
-            set_firmware(0, [0; 3]);
+            support::set_firmware(0, [0; 3]);
         }
     }
     let _reset = Reset;

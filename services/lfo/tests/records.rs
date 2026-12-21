@@ -29,13 +29,20 @@ static LOCK: Mutex<()> = Mutex::new(());
 fn fresh() -> (MutexGuard<'static, ()>, FakeCore, Owner) {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let core = support::core_with_waves(8);
-    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
-    for owner in 0..=8u8 {
-        detach(&mut lfo, &core, owner);
-    }
-    Provider::settle(&mut lfo, &core, &SettleBacking::new().ctx());
-    assert_eq!(used(), 0);
+    support::set_firmware(0, [0; 3]);
+    let lfo = started(&core);
     (g, core, lfo)
+}
+
+/// A started owner object with no module in the table and the boot's keys settled.
+fn started(core: &FakeCore) -> Owner {
+    let mut lfo = *dkrt_test_support::start_boxed::<Owner>(core).unwrap();
+    for owner in 0..=8u8 {
+        detach(&mut lfo, core, owner);
+    }
+    Provider::settle(&mut lfo, core, &SettleBacking::new().ctx());
+    assert_eq!(used(), 0);
+    lfo
 }
 
 /// A module goes down as the lifecycle takes it: `Provider::detach`, then the platform tables vacate the module's rows (a consumer id is the record + 1).
@@ -891,9 +898,10 @@ fn image_with_rows(core: &mut FakeCore) {
     }
 }
 
-/// The service knows the stock addresses (`Lfo::bind_wave_rows`, as `Lfo::start_in` gives them from the file's words).
-fn bind_rows(lfo: &mut Owner) {
-    lfo.bind_wave_rows(STOCK, CODES.map(|c| STOCK + 60 * c));
+/// The service knows the stock addresses: it starts again with the words the loader would resolve for the file (`Lfo::start_in` reads them).
+fn bind_rows(core: &FakeCore, lfo: &mut Owner) {
+    support::set_firmware(STOCK, CODES.map(|c| STOCK + 60 * c));
+    *lfo = started(core);
 }
 
 /// The maximum words of the three WAVE rows in the copy.
@@ -905,7 +913,7 @@ fn wave_words(core: &FakeCore) -> [u32; 3] {
 fn the_wave_rows_of_the_copy_follow_the_highest_loaded_shape_and_go_back_to_stock() {
     let (_g, mut core, mut lfo) = fresh();
     image_with_rows(&mut core);
-    bind_rows(&mut lfo);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     assert_eq!(wave_words(&core), [0x600; 3], "no shape: the stock maximum");
     core.boot_index.set(1);
@@ -970,7 +978,7 @@ fn the_wave_rows_of_the_copy_follow_the_highest_loaded_shape_and_go_back_to_stoc
 fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_the_rows_at_stock() {
     let (_g, mut core, mut lfo) = fresh();
     image_with_rows(&mut core);
-    bind_rows(&mut lfo);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
     core.boot_index.set(0);
     assert_eq!(
@@ -1003,7 +1011,7 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
     // the new owner object (`Provider::start_in` makes it from zero bytes) and the consumers back in the other order
     image_with_rows(&mut core);
     let mut lfo = *dkrt_test_support::start_boxed::<Owner>(&core).unwrap();
-    bind_rows(&mut lfo);
+    bind_rows(&core, &mut lfo);
     assert_eq!(
         (lfo.number_of(0, KEY_A), lfo.number_of(0, KEY_B)),
         (0, 0),
@@ -1049,7 +1057,7 @@ fn a_service_started_again_numbers_the_same_keys_with_the_same_waves_and_finds_t
 fn an_image_without_the_registry_table_refuses_a_shape_and_writes_nothing() {
     let (_g, core, mut lfo) = fresh();
     // the service has the firmware addresses, the image has no rows_info
-    bind_rows(&mut lfo);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A]]);
     core.boot_index.set(0);
     let sec = section(&[(KEY_A, 0)]);
@@ -1074,7 +1082,7 @@ fn an_image_without_the_registry_table_refuses_a_shape_and_writes_nothing() {
 fn a_range_that_refuses_leaves_no_wave_shape_or_picture() {
     let (_g, core, mut lfo) = fresh();
     // the service has the firmware addresses, the image has no rows_info
-    bind_rows(&mut lfo);
+    bind_rows(&core, &mut lfo);
     settle(&mut lfo, &core, &[&[KEY_A]]);
     core.boot_index.set(0);
     assert_eq!(

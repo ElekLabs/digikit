@@ -21,13 +21,6 @@ unsafe fn at(i: usize) -> *mut Graph {
 /// The owner of the published pictures: the only writer of `GRAPHS`. The readers below run without it, as the hook of the MOD page does. The owner `Lfo` holds the one value.
 pub struct ShapePictures(());
 
-impl Default for ShapePictures {
-    /// The value an owner holds. The pictures are statics, so there is one set whoever holds it: only an owner (or a test of this file's readers) makes one.
-    fn default() -> ShapePictures {
-        ShapePictures(())
-    }
-}
-
 impl ShapePictures {
     /// Publishes the four `tiles` of the shape at wave number `number` (the tile store and handshake are `dkrt_svc_bitmap::publish`). Safe to repeat. Does nothing for a
     /// number outside the range.

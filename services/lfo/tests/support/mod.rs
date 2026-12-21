@@ -54,3 +54,13 @@ pub fn playing(core: &FakeCore, wave: u32) -> Option<[i16; SAMPLES]> {
 pub fn writes(core: &FakeCore) -> Vec<Write> {
     core.tables().writer().log().to_vec()
 }
+
+/// The words the loader resolves for the file (`DKRT_LFO_FW`: the stock parameter table, then the rows of the three WAVE parameters), which the service reads when it starts. Zero: no firmware.
+pub fn set_firmware(table: u32, rows: [u32; 3]) {
+    for (w, v) in dkrt_svc_lfo::lfo::HOST_FW
+        .iter()
+        .zip([table, rows[0], rows[1], rows[2]])
+    {
+        w.store(v, core::sync::atomic::Ordering::Relaxed);
+    }
+}

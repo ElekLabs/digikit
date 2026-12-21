@@ -33,6 +33,12 @@ fn triangle() -> [i16; SAMPLES] {
 
 /// What the stock image shows of the TRI tiles, without a picture of them: the geometry of the build (the comparison with the image is `packages/patchkit/tests/lfo_graph.rs`). A sampled triangle is one pixel per column on a diagonal, with the peak
 /// (row 0 upright) in column 7; the mirrored tile has every row `14 - row`.
+/// The owner's value: the pictures are statics, so any value is the one set. The service makes it inside `Lfo`, from zero bytes.
+fn pictures() -> ShapePictures {
+    // SAFETY: `ShapePictures` has no field with a byte pattern to avoid
+    unsafe { core::mem::zeroed() }
+}
+
 #[test]
 fn a_sampled_triangle_is_one_pixel_per_column_on_its_diagonal() {
     let t = draw(&triangle());
@@ -122,7 +128,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
         "nothing published: the wave is empty and plays the stock sine"
     );
     assert_eq!(digest(), 0);
-    ShapePictures::default().publish(7, &draw(&triangle()), false);
+    pictures().publish(7, &draw(&triangle()), false);
     assert_eq!(tiles_of(7).unwrap(), draw(&triangle()));
     assert!(
         unsafe { lookup(7, 0, flag(&mut f)) }.is_null(),
@@ -168,7 +174,7 @@ fn a_graph_is_published_looked_up_and_withdrawn() {
         "RAND stays the firmware's"
     );
     assert_ne!(digest(), 0);
-    ShapePictures::default().retract(7);
+    pictures().retract(7);
     assert_eq!(
         unsafe { lookup(7, 0x4021_cff8, flag(&mut f)) },
         dkrt_svc_lfo::shape_pictures::STOCK_SIN
@@ -255,9 +261,9 @@ fn a_unipolar_shape_sets_the_flag_byte() {
     for i in 0..SAMPLES {
         s[i] = (i as i32 * 1000) as i16;
     }
-    ShapePictures::default().publish(8, &draw(&s), true);
+    pictures().publish(8, &draw(&s), true);
     let mut f = 0u8;
     assert!(!unsafe { lookup(8, 0x4021_cff8, &mut f) }.is_null());
     assert_eq!(f, 1);
-    ShapePictures::default().retract(8);
+    pictures().retract(8);
 }

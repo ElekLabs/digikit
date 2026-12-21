@@ -15,6 +15,7 @@ pub mod fx;
 pub mod fxpage;
 pub mod fxsend;
 pub mod records;
+pub use records::validate;
 pub mod routing;
 pub mod rows;
 pub mod rule;

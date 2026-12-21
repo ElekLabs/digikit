@@ -5,5 +5,6 @@
 
 pub mod local_count;
 pub mod records;
+pub use records::validate;
 
 pub use local_count::{LocalCount, POISON_KEY};

@@ -72,7 +72,7 @@ impl Lfo {
 
     /// The stock parameter table and the rows of the three WAVE parameters: where the maximum of the WAVE parameter is written (`init` gives them from the file's words; a host
     /// build with no firmware gives none, and the service then writes no row).
-    pub fn bind_wave_rows(&mut self, table: u32, rows: [u32; 3]) {
+    fn bind_wave_rows(&mut self, table: u32, rows: [u32; 3]) {
         self.range.bind(table, rows);
     }
 

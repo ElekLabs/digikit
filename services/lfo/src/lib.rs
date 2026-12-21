@@ -18,3 +18,4 @@ pub mod shape_table;
 pub mod wave_numbers;
 pub mod wave_range;
 pub mod waves;
+pub use shape_rule::validate;
