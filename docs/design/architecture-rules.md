@@ -1,6 +1,6 @@
 # Architecture rules that a tool checks
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** Step T5 of the [extensible architecture plan](../plans/extensible-architecture.md), after the restructure lanes that are open now. It fills in section 4.13 there.
+Status: **agreed with Em, 2026-12-21. Not built yet:** it waits for the open restructure lanes. Step T5 of the [extensible architecture plan](../plans/extensible-architecture.md), after the restructure lanes that are open now. It fills in section 4.13 there.
 
 **Today.** TypeScript has rules for loops and layers (oxlint: `import/no-cycle`, `no-restricted-imports`). Rust, where most of the faults of [finding 208](../findings/208-architecture-audit.md) are, has almost none: no `clippy.toml`, no workspace lints, and none of 102 `Cargo.toml` files opts in to any. `check:layers` rules between crates, not inside one.
 
