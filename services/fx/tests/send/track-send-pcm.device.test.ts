@@ -15,14 +15,14 @@ import { trackRouteSuite } from './track-send-support.ts';
 // send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/fxsend/tests.rs), and the gain law of
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in track-send-kit.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
-trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true, dsp: 'sharc' /* PCM compares */ }, (t) => {
+trackRouteSuite('route-pcm', { machines: [SINE], initial: 'machines', presets: ['machines', 'master', 'send'], base: true, dsp: 'sharc' /* PCM compares */ }, (t) => {
   const { context, triggerFrame, base, pcm, chain, amounts, capacity } = t;
-  const boot = t.booter('sine');
+  const boot = t.booter('machines');
   test('preserves stock pixels, stock PCM and master effects without a send amount', async () => {
     // stock FX pixels and PCM equal the image without the hook
     console.info('track FX leg:', 'stock FX pixels and PCM equal the image without the hook');
     {
-      const { runtime, state } = await boot('stock', [SINE], 'sine');
+      const { runtime, state } = await boot('stock', [SINE], 'machines');
       expect(state.results).toEqual([0]);
       // no effect is loaded, so the fx service is not on the card and the stock key list is untouched: there is no `DKRT_FXP_SEND_COUNT` to read
       await selectSine(runtime, context.profile);
@@ -56,7 +56,7 @@ trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'sen
     // dry input remains available as a separate send PCM control
     console.info('track FX leg:', 'dry input remains available as a separate send PCM control');
     {
-      const { runtime } = await boot('dry', [SINE], 'sine');
+      const { runtime } = await boot('dry', [SINE], 'machines');
       await selectSine(runtime, context.profile);
       const file = path.join(context.artifacts, 'dry.wav');
       await trackNote(runtime, file, triggerFrame);

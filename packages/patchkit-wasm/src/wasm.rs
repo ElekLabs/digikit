@@ -461,7 +461,8 @@ pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
 }
 
 /// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects, and the text of its address
-/// map (`patchkit pack --addrmap`).
+/// map (`patchkit pack --addrmap`). The page builds its modules from C, which has no compiler-named section, so the map has no canonical
+/// name (`@hash`) to give a readable one to and there is no names text to carry.
 pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<(Vec<u8>, String)> {
     let (reg, lib) = load(bundle)?;
     let parts: Bundle = serde_json::from_slice(bundle)?;

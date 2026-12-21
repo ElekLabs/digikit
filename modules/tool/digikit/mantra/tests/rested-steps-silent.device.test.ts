@@ -1,8 +1,6 @@
 import path from 'node:path';
 import { windowRms } from '@digi/signal';
 import { hasDsp, pollUntil } from '@digi/test-support';
-import { createServiceClient, type ServiceClient } from '@digi/module-ui';
-import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-queries.ts';
 import { expect, test } from 'vitest';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { panelLedIndex, portHasAnchor } from '@digi/regression/runtime/device-data.ts';
@@ -16,9 +14,8 @@ import { readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { playBars, programTrack, setPatternLength, setStepList } from '@digi/regression/runtime/sequencer-song.ts';
 import { AUDIBLE_RATIO, soundsOver, withinDbOfPeak } from '@digi/regression/runtime/tone-level.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { generators } from '../workbench/gen/generators.ts';
-import { Mantra } from '../workbench/gen/mantra_pb.js';
 import { generatorSteps } from './generator-mask.ts';
+import { answer, asking as askingOf, driveTrack, gravityVariant, TRACK } from './mantra-device.ts';
 
 /**
  * What only the firmware shows: a step mask the module publishes decides which programmed trigs of a track sound, and unloading the module gives them back. Track 1 has a trig on every
@@ -45,13 +42,10 @@ const AUDIBLE_DB = 40;
 const WINDOW_FRAMES = 6000;
 const SILENT_MS = 1000;
 const DRAINED = { drained: true } as const;
-/** The 0-based track the module drives: track 1 of the pattern. */
-const TRACK = 0;
-const STATE_ASKS = 40;
 const GENERATOR = 'gravity';
 const DENSITY = 1;
 /** The gravity parameter after density, at its declared default (the map: four on the floor). */
-const VARIANT = generators.find((g) => g.name === GENERATOR)!.params[1].default;
+const VARIANT = gravityVariant();
 /** The steps gravity plays at these settings in every pass played of a pass `length` steps long (the mask of a pass is the same for all of them, else the expectation below is wrong). */
 const maskAt = (length: number): number[] => {
   const first = generatorSteps(GENERATOR, DENSITY, VARIANT, 1, length);
@@ -85,12 +79,6 @@ function shape(pcm: Float32Array): { windows: number; quiet: number; loud: numbe
   return { windows: levels.length, quiet, loud, onsets, sounding: peak, levels: levels.map((l) => Number(l.toFixed(5))), pattern: levels.map((l) => (sounds(l) ? '#' : '.')).join('') };
 }
 
-/** The value of an answer of the module; a failed call fails the test. */
-function answer<T>(out: { ok: true; value: T } | { ok: false; error: unknown }): T {
-  if (!out.ok) throw new Error(`a Mantra query failed: ${JSON.stringify(out.error)}`);
-  return out.value;
-}
-
 /** The level of a capture's silence: the largest window RMS of a capture in which nothing plays. */
 const silentLevel = (pcm: Float32Array): number => {
   const mono = new Float32Array(pcm.length / 2);
@@ -99,14 +87,7 @@ const silentLevel = (pcm: Float32Array): number => {
 };
 
 cardRigs('mantra: a published step mask decides which trigs sound', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SITE) && hasDsp(d)), dsp: 'sharc', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
-  /** Runs `use` with the client of the loaded module's queries, the same `createServiceClient` over `deviceQueryChannel` that the Workbench builds for its page (the runtime is paused). */
-  const asking = <T>(rt: TestRuntime, use: (mantra: ServiceClient<typeof Mantra>) => Promise<T>): Promise<T> =>
-    h.usb(rt, async (dk) => {
-      const loaded = (await dk.modules()).find((m) => m.name.includes('mantra') && m.uiInstance !== undefined);
-      if (!loaded) throw new Error('mantra is not loaded with a Workbench instance');
-      const endpoint = dk.moduleQueries(loaded.index, loaded.uiInstance!, () => true);
-      return use(createServiceClient(deviceQueryChannel(async () => endpoint), Mantra));
-    });
+  const asking = <T>(rt: TestRuntime, use: Parameters<typeof askingOf<T>>[2]): Promise<T> => askingOf(h, rt, use);
 
   /** Loads the machine and mantra, turns `TRACK` on with gravity at `density` through the module's queries and waits until GetState lists it as driven. */
   const startMantra = async (density: number): Promise<TestRuntime> => {
@@ -115,20 +96,7 @@ cardRigs('mantra: a published step mask decides which trigs sound', { devices: d
     expect(loaded.results.slice(0, 2), 'the machine and mantra load').toEqual([0, 0]);
 
     // the Workbench's way in: the module's queries over the USB session, each call stepping emulated time until the answer is there
-    const turnedOn = answer(
-      await asking(rt, async (client) => {
-        const seen = answer(await client.getTracks({ firstTrack: 0 }));
-        return client.setTrack({ track: TRACK, on: true, generator: GENERATOR, values: [density], revision: seen.tracks.find((t) => t.track === TRACK)!.revision });
-      }),
-    );
-    expect(turnedOn, 'SetTrack writes the track').toMatchObject({ changed: false, track: { track: TRACK, on: true, generator: GENERATOR, values: [density, VARIANT] } });
-    // the module claims the track in its next UI pass: GetState lists it among the driven tracks (a bounded number of calls, each a step of emulated time)
-    let driven = false;
-    for (let ask = 0; ask < STATE_ASKS && !driven; ask++) {
-      const state = answer(await asking(rt, (client) => client.getState({})));
-      driven = state.driven.some((d) => d.track === TRACK);
-    }
-    expect(driven, 'GetState lists the track as driven').toBe(true);
+    await driveTrack(h, rt, density);
 
     return rt;
   };

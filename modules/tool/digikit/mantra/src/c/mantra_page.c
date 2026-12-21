@@ -63,28 +63,36 @@ static void draw(void *arg, const dk_canvas *canvas)
     page_view_draw(canvas, &model, mask, turned, &dk_glyph_widget_knob, &dk_glyph_widget_switch);
 }
 
-/* Writes the track's setting. The module's own tick (mantra_sync, in each UI pass) claims the track and publishes its masks: a view callback runs as the UI module, which the sequencer service refuses a claim from. A stale revision writes nothing: the next frame shows what the store holds. */
+/* Writes the track's setting. A page callback runs in the UI task as mantra (ui.h: every callback of the desc runs as the module), so the sequencer service's calls that check their caller (the Freeze) accept it. The claim of a track
+ * and the publishing of its masks stay in the module's own tick (mantra_sync, in each UI pass): they follow the settings, which change under the module at any time, and the tick is their one place. A stale revision writes nothing: the
+ * next frame shows what the store holds.
+ * A Freeze (FUNC held, ON turned left) is the one write with two effects, in a fixed order: the track is turned off first, with the frame's revision, and only if that write was made (a stale revision or a failed store writes
+ * nothing and mutes nothing: no hidden half-state) are the rested trigs muted. The track is still driven then: it is released by mantra_sync in a later UI pass, and nothing between the write and the mute (the page callback, the
+ * Workbench queries, mantra_sync) runs before this function returns. A refused mute leaves the track off with no trig muted, as ON turned left without FUNC does. */
 static void write(const frame *f, const page_edit *edit)
 {
-    track_set_result result;
+    track_set_result result = TRACK_SET_STALE;
+    int32_t status;
     const uint32_t track = (uint32_t)f->in.track;
     if (edit->generator && edit->has_value)
-        (void)track_settings_set_param(track, edit->on, edit->generator, edit->param, edit->value,
-                                       f->revision, &result);
+        status = track_settings_set_param(track, edit->on, edit->generator, edit->param,
+                                          edit->value, f->revision, &result);
     else if (edit->generator)
-        (void)track_settings_set(track, edit->on, edit->generator, 0, 0, f->revision, &result);
+        status = track_settings_set(track, edit->on, edit->generator, 0, 0, f->revision, &result);
     else
-        (void)track_settings_set_on(track, edit->on, f->revision, &result);
+        status = track_settings_set_on(track, edit->on, f->revision, &result);
+    if (edit->freeze && status == DK_OK && result == TRACK_SET_WRITTEN)
+        (void)mantra_freeze(track);
 }
 
-static void turn(uint32_t encoder, int32_t delta, uint32_t coarse)
+static void turn(uint32_t encoder, int32_t delta, uint32_t coarse, uint32_t func)
 {
     frame f;
     page_edit edit;
     if (encoder < PAGE_CELLS)
         turned = encoder;
     gather(&f);
-    if (page_model_turn(&edit, &f.in, encoder, delta, coarse))
+    if (page_model_turn(&edit, &f.in, encoder, delta, coarse, func))
         write(&f, &edit);
 }
 
@@ -118,7 +126,7 @@ static int32_t input(void *arg, const dk_input_event *event)
     if (event->kind == DK_INPUT_KEY)
         return key(event->control, event->flags);
     if (event->kind == DK_INPUT_ENCODER)
-        turn(event->control, event->delta, event->coarse);
+        turn(event->control, event->delta, event->coarse, (event->flags & DK_INPUT_FLAG_FUNC) != 0);
     return 1;
 }
 
