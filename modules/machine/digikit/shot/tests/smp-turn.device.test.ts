@@ -76,8 +76,8 @@ for (const device of DEVICES)
       lifecycle: 'fresh',
       image: { kind: 'daemon' },
       fresh: true,
-      // the slot box shows a number only for a pool entry the DSP took: without the SHARC a store entry stays missing (a cross for every slot)
-      dsp: 'sharc',
+      // link: the slot box shows a number for a pool entry the pool pages were acknowledged for, and link acknowledges them (finding 190); no DSP code, PCM or DSP-written word is read
+      dsp: 'link',
       safety: { policy: 'off' },
       cards: { async cardImage() {
         const made = await storeSampleCard(device, { prefix: 'smp-turn', name: samplePath, shotPack, debugPack, extra: stockPool ? [pack('test/track-select'), pack('test/stock-pool')] : [] });
