@@ -889,7 +889,7 @@ fn find_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every module directory under the given roots (default: [`module_roots`]), sorted.
+/// Every module directory under the given roots (default: [`module_roots`]), sorted, the module with the package's shared object last.
 pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     let roots = match only {
         Some(r) => vec![r.to_path_buf()],
@@ -901,7 +901,14 @@ pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     }
     v.sort();
     v.dedup();
-    v
+    // The package's shared object is made from the part objects of other modules, so it is built after them whatever the path order.
+    let (shared, rest): (Vec<_>, Vec<_>) = v.into_iter().partition(|d| {
+        std::fs::read_to_string(d.join("module.toml"))
+            .ok()
+            .and_then(|t| ModuleToml::parse(&t).ok())
+            .is_some_and(|m| m.package_shared.is_some())
+    });
+    rest.into_iter().chain(shared).collect()
 }
 
 /// A module directory from a path (relative to the working directory or the repository) or from a module id.
