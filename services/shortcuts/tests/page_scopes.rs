@@ -383,11 +383,11 @@ fn bindings_clash_only_within_one_scope() {
     );
     attach(&mut s, &core, 0, 1).unwrap();
     attach(&mut s, &core, 1, 2).unwrap();
-    let disabled: Vec<bool> = (0..4)
-        .map(|i| s.bindings().get(i).unwrap().disabled)
+    let clashed: Vec<bool> = (0..4)
+        .map(|i| s.bindings().get(i).unwrap().clashed)
         .collect();
     assert_eq!(
-        disabled,
+        clashed,
         [false, false, true, false],
         "the page's second binding clashes with its first; the global one, and the page of another module, do not"
     );
@@ -400,7 +400,7 @@ fn bindings_clash_only_within_one_scope() {
     // the first owner of a clash in a scope is back when its keeper goes
     detach(&mut s, &core, 2);
     assert!(
-        s.bindings().get(2).unwrap().disabled,
+        s.bindings().get(2).unwrap().clashed,
         "its keeper is still there"
     );
 }

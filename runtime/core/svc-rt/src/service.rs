@@ -2,9 +2,9 @@
 
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
 /// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Processor`, `Tick`, `Query`,
-/// `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
+/// `Command`, `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
-/// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part.
+/// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part (`Command` has no entry of the file: the core reaches its table through the service's row).
 ///
 /// An entry of `hooks`, `fills` or `patches` takes a filter after its function: `(name, entry, sample_pool = "ddr")` is for the devices whose `[capabilities]` key has the word,
 /// and `(name, entry, optional)` (hooks only) is a hook that installs where the device's port declares its site. The filter is not evaluated on the device: `patchkit` resolves it
@@ -247,6 +247,10 @@ macro_rules! service {
         static DK_SVC_QUERY: $crate::dkrt_abi::provider::QueryV1 =
             $crate::dkrt_abi::provider::QueryV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
+    (@part_table Command, $svc:ty, $kinds:expr) => {
+        static DK_SVC_COMMAND: $crate::dkrt_abi::provider::CommandV1 =
+            $crate::dkrt_abi::provider::CommandV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+    };
     (@part_table Describe, $svc:ty, $kinds:expr) => {
         static DK_SVC_DESCRIBE: $crate::dkrt_abi::provider::DescribeV1 =
             $crate::dkrt_abi::provider::DescribeV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
@@ -299,6 +303,13 @@ macro_rules! service {
             $crate::dkrt_abi::provider::PART_QUERY,
             $crate::dkrt_abi::provider::QUERY_NEWEST,
             &DK_SVC_QUERY as *const _ as *const (),
+        )
+    };
+    (@part_ref Command) => {
+        $crate::dkrt_abi::provider::PartRef::new(
+            $crate::dkrt_abi::provider::PART_COMMAND,
+            $crate::dkrt_abi::provider::COMMAND_NEWEST,
+            &DK_SVC_COMMAND as *const _ as *const (),
         )
     };
     (@part_ref Describe) => {

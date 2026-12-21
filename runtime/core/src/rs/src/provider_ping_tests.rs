@@ -4,19 +4,21 @@
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider};
-use dkrt_fixture_local_ping::{LocalPing, COUNTERS_LEN, OP_COUNT, OP_COUNTERS, STATE_VERSION};
+use dkrt_fixture_local_ping::{
+    LocalPing, COUNTERS_LEN, OP_ADVANCE, OP_COUNT, OP_COUNTERS, STATE_VERSION,
+};
 use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, Driver, FakeCore, ProviderDriver, Recipe, RowBuilder};
 
-/// The parts the file adopts (`service!(LocalPing, "local-ping", &[], parts = [Tick, Query, State], ...)`).
+/// The parts the file adopts (`service!(LocalPing, "local-ping", &[], parts = [Tick, Query, Command, State], ...)`).
 struct PingRecipe;
 
 impl Recipe for PingRecipe {
     type P = LocalPing;
     const NAME: &'static str = "local-ping";
     fn parts(b: RowBuilder<LocalPing>) -> RowBuilder<LocalPing> {
-        b.tick().query().state()
+        b.tick().query().command().state()
     }
     fn change_state(p: &mut LocalPing) -> bool {
         // a consumer attaches: the count is the state the part carries
@@ -151,6 +153,25 @@ fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds(
         unsafe { d.query(&core, OP_COUNTERS, &[], &mut reply[..COUNTERS_LEN - 1]) },
         E_TOO_BIG
     );
+}
+
+#[test]
+fn a_command_runs_on_the_owner_and_a_refusal_leaves_it_as_it_was() {
+    let core = FakeCore::new();
+    let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
+    let mut reply = [0u8; 4];
+    assert_eq!(unsafe { d.command(&core, OP_ADVANCE, &[], &mut reply) }, 4);
+    assert_eq!(u32::from_be_bytes(reply), 1);
+    // no room for the answer, and an operation that is not the service's: refused, and nothing was counted
+    assert_eq!(
+        unsafe { d.command(&core, OP_ADVANCE, &[], &mut reply[..3]) },
+        E_TOO_BIG
+    );
+    assert_eq!(
+        unsafe { d.command(&core, OP_COUNT, &[], &mut reply) },
+        E_NOT_FOUND
+    );
+    d.with_instance(|p| assert_eq!(p.count(), 1));
 }
 
 #[test]

@@ -52,6 +52,10 @@ fn the_package_table_has_every_hook() {
         ),
         ("provider.query", t.provider.query.is_none()),
         ("ui.settings_rows", t.ui.settings_rows.is_none()),
+        (
+            "provider_command.command",
+            t.provider_command.command.is_none(),
+        ),
     ];
     let gone: std::vec::Vec<&str> = missing
         .iter()

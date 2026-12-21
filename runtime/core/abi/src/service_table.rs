@@ -302,6 +302,14 @@ impl ServiceTable {
         }
         OK
     }
+    /// The command part of the service named `service`: the length of the reply or a negative status, `E_MISSING` when no row has the name or its service has no command part.
+    /// It runs on the owner of the service (the owner's guard refuses a call made while it is busy).
+    pub unsafe fn command(&self, service: u32, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+        match self.rows.iter().find(|r| r.name() == service) {
+            Some(row) => row.command(self.core, op, req, reply),
+            None => dkrt_sdk::E_MISSING,
+        }
+    }
     #[inline]
     pub unsafe fn tick(&self, phase: u32) {
         let mut i = 0;

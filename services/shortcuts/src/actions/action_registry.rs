@@ -45,6 +45,11 @@ impl ActionRegistry {
             .find(|a| a.owner() != 0 && a.owner() == owner && a.id() == id)
     }
 
+    /// The actions of all modules, in the order they were registered.
+    pub fn iter(&self) -> impl Iterator<Item = &Action> {
+        self.items.iter().filter(|a| a.owner() != 0)
+    }
+
     /// Actions of all modules.
     pub fn len(&self) -> usize {
         self.items.iter().filter(|a| a.owner() != 0).count()

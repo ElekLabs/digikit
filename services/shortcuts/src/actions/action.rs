@@ -88,6 +88,11 @@ impl Action {
         self.label
     }
 
+    /// The kind of the action (`action_kind`: a trigger or a value).
+    pub fn kind(&self) -> u32 {
+        self.kind
+    }
+
     /// Does the action fire (`on`, `off`) rather than take a value?
     pub fn is_trigger(&self) -> bool {
         self.kind == u32::from(action_kind::TRIGGER)

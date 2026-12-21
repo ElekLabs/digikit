@@ -1,5 +1,5 @@
-//! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the bindings with the module that
-//! registered each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
+//! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the actions with the module that
+//! declared each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
@@ -8,7 +8,10 @@ use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_svc_shortcuts::bindings::Binding;
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
+use dkrt_sdk::shortcuts::action_kind;
+use dkrt_svc_shortcuts::actions::Action;
+use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE, LIST_KIND_ACTION};
+use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -35,7 +38,7 @@ impl Recipe for ShortcutsRecipe {
     type P = Shortcuts<Routine>;
     const NAME: &'static str = "shortcuts";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
-        b.tick().query()
+        b.tick().query().command()
     }
 }
 
@@ -59,12 +62,26 @@ fn column(core: &FakeCore) -> Vec<Vec<u8>> {
     (0..ROWS).map(|r| t.writer().column(&d, r, 0)).collect()
 }
 
-fn binding(owner: u8, keys: [u8; 2], id: &str) -> Binding {
+/// The action `id` of module `owner`, and its binding to `keys`.
+fn declare(s: &mut Shortcuts<Routine>, owner: u8, keys: [u8; 2], id: &str) {
+    let hash = name_hash(id);
+    s.actions_mut()
+        .register(Action::of(
+            owner,
+            hash,
+            id.as_bytes(),
+            u32::from(action_kind::TRIGGER),
+            (0, 0),
+            None,
+            None,
+        ))
+        .unwrap();
     let mut b = Binding::free();
     b.owner = owner;
     b.keys = KeyPair::new(keys[0], KeyRange::single(keys[1]));
+    b.action = hash;
     b.label[..id.len()].copy_from_slice(id.as_bytes());
-    b
+    s.bindings_mut().bind(b);
 }
 
 /// `Q_LIST` of the service: (keys, consumer, label).
@@ -81,7 +98,7 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
     assert_eq!(items.next_cursor(), CURSOR_END);
     items
         .map(|i| {
-            assert_eq!(i.kind, LIST_KIND_BINDING);
+            assert_eq!(i.kind, LIST_KIND_ACTION);
             let id = i.body[4..28].split(|&c| c == 0).next().unwrap();
             (i.key, i.consumer, String::from_utf8(id.to_vec()).unwrap())
         })
@@ -99,9 +116,9 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| {
-        s.bindings_mut().bind(binding(1, [1, 2], "hint"));
-        s.bindings_mut().bind(binding(2, [1, 3], "other"));
-        s.bindings_mut().bind(binding(2, [1, 4], "third"));
+        declare(s, 1, [1, 2], "hint");
+        declare(s, 2, [1, 3], "other");
+        declare(s, 2, [1, 4], "third");
     });
     let key = |a: u32, b: u32| a << 8 | b;
     assert_eq!(
@@ -118,7 +135,7 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
         list(&d, &core).iter().map(|i| i.1).collect::<Vec<_>>(),
         [2, 2]
     );
-    d.with_instance(|s| s.bindings_mut().bind(binding(1, [1, 2], "hint")));
+    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
     assert_eq!(list(&d, &core).len(), 3);
 }
 
@@ -145,4 +162,36 @@ fn the_service_holds_one_row_of_the_shared_table_from_start_to_stop_and_the_othe
     let d = <Driven as Driver>::start(&core);
     assert_eq!(column(&core)[1], routine);
     assert_eq!(list(&d, &core), []);
+}
+
+/// `Q_CAPTURE` through the row's query part.
+fn capture_state(d: &Driven, core: &FakeCore) -> CaptureReply {
+    let mut reply = [0u8; 64];
+    let n = unsafe { d.query(core, Q_CAPTURE, &[], &mut reply) };
+    assert!(n >= 0, "Q_CAPTURE: {n}");
+    CaptureReply::parse(&reply[..n as usize]).unwrap()
+}
+
+#[test]
+fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
+    let core = core_with_the_table();
+    let d = <Driven as Driver>::start(&core);
+    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    let mut req = [0u8; 8];
+    req[0] = 1;
+    req[4..].copy_from_slice(&name_hash("hint").to_be_bytes());
+    let mut reply = [0u8; 0];
+    assert_eq!(unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) }, 0);
+    let waiting = capture_state(&d, &core);
+    assert_eq!((waiting.phase, waiting.owner, waiting.action), (1, 1, name_hash("hint")));
+    // an action nobody declared is refused and the capture waits as it did
+    req[4..].copy_from_slice(&name_hash("none").to_be_bytes());
+    assert_eq!(
+        unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
+        dkrt_sdk::E_NOT_FOUND
+    );
+    assert_eq!(capture_state(&d, &core), waiting);
+    assert_eq!(unsafe { d.command(&core, C_CANCEL_CAPTURE, &[], &mut reply) }, 0);
+    assert_eq!(capture_state(&d, &core).phase, 0);
 }

@@ -142,6 +142,27 @@ pub(crate) unsafe fn service_query(
     )
 }
 
+#[inline(always)]
+pub(crate) unsafe fn service_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    (table().exports.service_command)(
+        provider,
+        minimum,
+        op,
+        request,
+        request_size,
+        reply,
+        reply_size,
+    )
+}
+
 /// `core/ui`'s `dk_ui_core_handle`: null when `core/ui` is not in the image.
 #[inline(always)]
 pub(crate) unsafe fn ui_core_handle() -> *mut u8 {

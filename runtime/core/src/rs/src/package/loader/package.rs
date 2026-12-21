@@ -343,7 +343,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let rec = record_of(id);
         if f.c.role == 1 {
             match role::service_publish(self, rec) {
-                Ok(q) => self.provs[rec - PROVIDER_BASE].query_v1 = q.unwrap_or(0),
+                Ok(q) => {
+                    self.provs[rec - PROVIDER_BASE].query_v1 = q.unwrap_or(0);
+                    self.provs[rec - PROVIDER_BASE].up = true;
+                }
                 Err(e) => {
                     self.exports.withdraw(rec);
                     return Err(e);

@@ -208,6 +208,28 @@ pub struct UiHooks {
     pub record_name: Option<unsafe extern "C" fn(owner: u32, out: *mut u8) -> i32>,
 }
 
+/// The first resident table minor whose package gives `PackageHooks::provider_command`.
+pub const PROVIDER_COMMAND_SINCE: u16 = 10;
+
+/// The provider commands of `dkrt_service_command` (`resident_query.rs`): the part of a service that may change it, beside the facet queries of `ProviderHooks`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct ProviderCommandHooks {
+    /// Run operation `op` of `provider` (at version `minimum`) on its owner with the request and into the reply: the length of the reply, or a negative `E_*` code (`E_MISSING`: the
+    /// provider is not up, or has no command part).
+    pub command: Option<
+        unsafe extern "C" fn(
+            provider: u32,
+            minimum: u32,
+            op: u32,
+            request: *const u8,
+            request_size: u32,
+            reply: *mut u8,
+            reply_size: u32,
+        ) -> i32,
+    >,
+}
+
 /// Every crossing from the resident core into the system package, by owner.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -222,4 +244,6 @@ pub struct PackageHooks {
     pub provider: ProviderHooks,
     /// Appended with table minor `UI_HOOKS_SINCE`.
     pub ui: UiHooks,
+    /// Appended with table minor `PROVIDER_COMMAND_SINCE`.
+    pub provider_command: ProviderCommandHooks,
 }

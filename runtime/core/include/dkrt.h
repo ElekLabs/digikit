@@ -840,6 +840,9 @@ int32_t dkrt_fx(uint32_t index, DkrtFx *out);
 /* Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call. */
 int32_t dkrt_service_query(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
 
+/* Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was. */
+int32_t dkrt_service_command(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
+
 /* CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most. */
 void dkrt_health(DkrtHealth *out);
 
