@@ -1,0 +1,68 @@
+{
+  "fx": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "src/lib.rs: exports validate",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "lfo": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "src/lib.rs: exports validate",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "machines": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "src/lib.rs: exports validate",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "project": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "samples": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "sequencer": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ],
+  "shortcuts": [
+    "README.md: owns",
+    "README.md: offers",
+    "README.md: limits",
+    "README.md: firmware",
+    "README.md: needs",
+    "tests/contract.rs: only the suite",
+    "tests/fixture/mod.rs"
+  ]
+}

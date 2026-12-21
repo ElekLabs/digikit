@@ -1,5 +1,5 @@
 [module]
-id = "test/local-count"
+id = "core/services/local-count"
 version = "0.1.0"
 name = "local-count service"
 category = "test"
@@ -14,6 +14,10 @@ requires = []
 conflicts = []
 
 # A test service: its `[[service]]` row is marked `test = true`, so the public SDK headers, docs and templates leave its imports out (it has none).
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
 [service]
 test = true
 
