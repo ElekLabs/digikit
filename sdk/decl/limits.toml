@@ -29,7 +29,7 @@ dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick of
 # 8 RESOURCES (24 bytes: name hash, limit, limit_src, aggregate, scale_src, limit kind, scale, draws-from owner and name), 9 PROVIDES (service name hash, version: the services the module
 # provides), 10 BIND (site hash, address, stock length, trampoline offset, then the stock bytes padded to 4, at most 64: the firmware sites a service binds), 11 FW (the firmware identity),
 # 12 FWNAMES (hash, address, exit number, kind, flags), 13 SITES (hook hash, address, displaced length, kind, flags, check value; a `patch` site has the length of its bytes, 1, 2 or 4, and the check
-# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters). Which tags a file may carry is the role rule of the loader, not a version.
+# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters), 21 IDENTITY (20 bytes, one item: u8 type, u8 category, u16 0, `module_author_bytes` bytes of author: what a content module is, from `[module]` of its `module.toml`). Which tags a file may carry is the role rule of the loader, not a version.
 # A HOOKS item whose entry is `HOOK_ENTRY_PATCH` (the 23 offset bits all set) is a patch: its site is a `patch` SITES item and the service gives the bytes in `init` (`dk_service_declare_patch`).
 # A module that needs and keeps nothing has the 8-byte head. A file with no table, or another magic, is the format of runtime 0.7: E_CONTRACT.
 dsp_header = 64     # 0x40: the header of the DSP section
@@ -58,8 +58,12 @@ collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on th
 record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block, the 192 bytes of the resident core's `ModuleEntry` first (the runtime checks it at compile time; the host's pointers are wider)
 record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
-# The module's const tables of actions and default key bindings (sdk/include/dk/platform/actions.h and key_bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b). Patchkit reads the tables
-# from the image by these offsets and the headers `_Static_assert` the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
+module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
+
+[limits.module_shortcuts]  # the module's const tables of actions and default key bindings (sdk/include/dk/platform/actions.h and key_bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
+                           # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/shared/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
+                           # them from the loaded module, and they are no header items. `patchkit pack` reads them from the image by these offsets and the headers `_Static_assert`
+                           # the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
 action_def_bytes = 40   # `sizeof(dk_action_def)`: the entry of `dk_module_actions` and its stride
 action_def_id = 4       # `offsetof(dk_action_def, id)`
 action_def_label = 8    # `offsetof(dk_action_def, label)`
@@ -74,8 +78,99 @@ key_binding_def_bytes = 12   # `sizeof(dk_key_binding_def)`: the entry of `dk_mo
 key_binding_def_action = 4   # `offsetof(dk_key_binding_def, action)`
 key_binding_def_hold = 8     # `offsetof(dk_key_binding_def, hold)`
 key_binding_def_press = 10   # `offsetof(dk_key_binding_def, press)`
-# Per-module limits of those tables, refused at PACK (`patchkit pack`), together with the table's size against `boot_table_max`. Each action is a 44-byte header item and each binding a 12-byte one.
-module_actions = 16       # actions of one module: what a Transfer list and the manager can show for one module (the mantra page, its toggle and its generator values fit well within it); 16 * 44 = 704 of the 896 table bytes
-module_key_bindings = 8   # default key bindings of one module: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; 8 * 12 = 96 bytes, and all modules together hold `shortcut_bindings`
-view_shortcuts = 4        # entries of the table one view passes when it opens (docs/plans/shortcuts.md 8.8a): a view is a screen of a few keys; 4 of the `shortcut_bindings` in all are open at once
+# Per-module limits of those tables, refused at PACK (`patchkit pack`).
+module_actions = 16       # actions of one module: what a Transfer list and the manager can show for one module (the mantra page, its toggle and its generator values fit well within it)
+module_key_bindings = 8   # default key bindings of one module: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings`
+action_label_bytes = 24   # bytes of an action's label field: 1 to 23 characters and the NUL
+action_kind_trigger = 1   # an action that fires (`on`, `off`): DK_ACTION_TRIGGER
+action_kind_value = 2     # an action that takes a value in a range (`set`): DK_ACTION_VALUE
 
+
+# The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of
+# `[module] type` / `[module] category` in `module.toml`; `patchkit pack` refuses any other. `word` is what a person reads (the tall block's kind, the filter bar), `tag` the short form of a compact row
+# (at most 4 characters). The values are in the file: add at the end, never renumber. The categories are listed in display and sort order, which is not the order of the values.
+# Generated: `dkheader::module_type` and `dkheader::category` (`NAME` constants, `NAMES`, `ROWS`, `word`, `tag`), `DK_MODULE_TYPE_*` and `DK_MODULE_CATEGORY_*` and the `dk_module_*_word`/`_tag`
+# lookups in limits.h and module_words.h, `packages/dk-session/src/gen_module_words.ts`, and the menu's scan entry (`DKRT_SCAN_KIND_*`, `DKRT_SCAN_CAT_*` of dkrt.h, `SCAN_KIND_*` and `SCAN_CAT_*` of the runtime).
+[[limits.format.module_type]]
+name = "machine"
+value = 1
+word = "MACHINE"
+tag = "MACH"
+doc = "a machine: sound-generating voices with a page"
+
+[[limits.format.module_type]]
+name = "fx"
+value = 2
+word = "FX"
+tag = "FX"
+doc = "an effect with its own FX page"
+
+[[limits.format.module_type]]
+name = "lfo-shape"
+value = 3
+word = "LFO SHAPE"
+tag = "LFO"
+doc = "a pack of LFO shapes"
+
+[[limits.format.module_type]]
+name = "tool"
+value = 4
+word = "TOOL"
+tag = "TOOL"
+doc = "a run-time module without machines or effects"
+
+[[limits.format.module_type]]
+name = "raw"
+value = 5
+word = "RAW"
+tag = "RAW"
+doc = "a raw module: its own init and nothing the store describes"
+
+[[limits.format.module_category]]
+name = "machines"
+value = 1
+word = "MACHINE"
+tag = "SYN"
+doc = "machines"
+
+[[limits.format.module_category]]
+name = "fx"
+value = 2
+word = "FX"
+tag = "FX"
+doc = "effects"
+
+[[limits.format.module_category]]
+name = "lfo"
+value = 3
+word = "LFO SHAPE"
+tag = "LFO"
+doc = "LFO shapes"
+
+[[limits.format.module_category]]
+name = "tools"
+value = 4
+word = "TOOL"
+tag = "TOOL"
+doc = "tools"
+
+[[limits.format.module_category]]
+name = "core"
+value = 5
+word = "CORE"
+tag = "CORE"
+doc = "the runtime's own modules"
+
+[[limits.format.module_category]]
+name = "test"
+value = 6
+word = "TEST"
+tag = "TEST"
+doc = "modules of the reserved `test/` namespace (fixtures and checks)"
+
+[[limits.format.module_category]]
+name = "other"
+value = 0
+word = "OTHER"
+tag = "?"
+doc = "no group of its own"

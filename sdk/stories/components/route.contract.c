@@ -1,5 +1,5 @@
 /* The contract story of the route component (<dk/ui/components/route.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 static void route_contract(const dk_canvas *c)

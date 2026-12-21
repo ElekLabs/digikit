@@ -8,7 +8,7 @@
    Host only; the guard of the runner (counted boxes) fails a page that cuts anything. */
 #include <stdio.h>
 #include <string.h>
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "contexts.h"
 
 enum {
@@ -85,7 +85,7 @@ static void tile_size(context_id c, int32_t page_w, int32_t *w, int32_t *h)
     switch (c) {
     case C_PARAM_CELL:
         *w = DK_PARAM_CELL_W;
-        *h = DK_PARAM_CELL_H;
+        *h = DK_PARAM_ROW_H;
         break;
     case C_LIST_ROW:
         *w = DK_LIST_SETTINGS_BAR_W;

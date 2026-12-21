@@ -2,16 +2,13 @@
   "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/mantra-key-capture-tests",
   "tags": ["test-only"],
-  "implicitDependencies": ["core/input", "core/ui", "digikit/mantra", "core/services/shortcuts", "dkrt-svc-shortcuts"],
+  "implicitDependencies": ["core/input", "core/ui", "digikit/mantra", "digikit/debug", "core/services/sequencer", "dkrt-svc-sequencer", "core/services/shortcuts", "dkrt-svc-shortcuts"],
   "metadata": {
     "runtimeAcceptance": [
       {
         "files": ["key-capture.device.test.ts"],
         "devices": { "where": "patch_sets.emulator", "contains": "core/input" },
-        "modules": ["digikit/mantra", "core/services/shortcuts", "core/services/sequencer"],
-        "incidental": [
-          { "module": "core/services/sequencer", "reason": "loaded because mantra needs it; the sequencer is not exercised here" }
-        ],
+        "modules": ["digikit/mantra", "digikit/debug", "core/services/shortcuts", "core/services/sequencer"],
         "sources": ["sdk/decl/imports/ui.toml"]
       }
     ]

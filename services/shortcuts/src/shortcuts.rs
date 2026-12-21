@@ -225,30 +225,12 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
-    /// The binding that is active now (for a hint or a test).
-    pub fn active(&self) -> Option<&Binding> {
-        self.chords.active(&self.bindings)
-    }
-}
-
-impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
-    /// The state is made where it lives: all-zero bytes are the initial state (see `Shortcuts::new`; `tests/state.rs` checks it), so this is one fill and no copy of
-    /// the 1.4 kB through the stack.
-    ///
-    /// Then the key routine takes its row of the shared table `key_subscribers` (`subscribe`): a refusal (the image has no table, or it is full) fails the start, so a module that needs
-    /// the service is refused instead of binding keys that no one delivers. The table runs in the UI task, the one task of the key walk. The routine may fire before the file's cell holds
-    /// the instance: it finds none and the stock walker runs.
-    ///
-    /// There is no `stop`: the row is the table's to clear. When the service stops the table writes the vacant value (null) over it, before the file's memory is freed.
-    fn start_in(core: &C, slot: &mut MaybeUninit<Shortcuts<R>>) -> Result<(), Status> {
-        // SAFETY: every field of `Shortcuts` is valid as zero bytes (integers, `None` callbacks, null pointers, the closed gate, a marker).
-        unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
-        subscribe::<C, R>(core)
-    }
-
-    /// A module comes up: its actions are registered, then each default key binding it declares binds the action it names (`ModuleTables` reads both tables). A binding that clashes
-    /// with another module's keys stays, disabled, and the log says so; a module whose tables do not fit is refused (`E_TABLE_FULL`) and the core detaches it.
-    fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> {
+    /// Register the actions of the module `consumer` and bind its default keys, as far as they go: the first error is the answer and what was done stays (`attach` undoes it).
+    fn attach_tables<C: CoreApi>(
+        &mut self,
+        core: &C,
+        consumer: &Consumer<'_>,
+    ) -> Result<(), Status> {
         let owner = consumer.id().get();
         let tables = ModuleTables::of(core, consumer);
         let mut result = Ok(());
@@ -271,6 +253,40 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
                 );
             }
         })?;
+        result
+    }
+
+    /// The binding that is active now (for a hint or a test).
+    pub fn active(&self) -> Option<&Binding> {
+        self.chords.active(&self.bindings)
+    }
+}
+
+impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
+    /// The state is made where it lives: all-zero bytes are the initial state (see `Shortcuts::new`; `tests/state.rs` checks it), so this is one fill and no copy of
+    /// the 1.4 kB through the stack.
+    ///
+    /// Then the key routine takes its row of the shared table `key_subscribers` (`subscribe`): a refusal (the image has no table, or it is full) fails the start, so a module that needs
+    /// the service is refused instead of binding keys that no one delivers. The table runs in the UI task, the one task of the key walk. The routine may fire before the file's cell holds
+    /// the instance: it finds none and the stock walker runs.
+    ///
+    /// There is no `stop`: the row is the table's to clear. When the service stops the table writes the vacant value (null) over it, before the file's memory is freed.
+    fn start_in(core: &C, slot: &mut MaybeUninit<Shortcuts<R>>) -> Result<(), Status> {
+        // SAFETY: every field of `Shortcuts` is valid as zero bytes (integers, `None` callbacks, null pointers, the closed gate, a marker).
+        unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
+        subscribe::<C, R>(core)
+    }
+
+    /// A module comes up: its actions are registered, then each default key binding it declares binds the action it names (`ModuleTables` reads both tables from the loaded module). A
+    /// binding that clashes with another module's keys stays, disabled, and the log says so; a module whose tables do not fit is refused (`E_TABLE_FULL`), and one whose tables are
+    /// damaged is refused (`E_FORMAT`). A refused attach leaves nothing of the module behind (`drop_owner`): the core's walk does not detach the provider that refused (a module
+    /// without records is refused after its actions were registered), so this undoes its own work.
+    fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> {
+        let owner = consumer.id().get();
+        let result = self.attach_tables(core, consumer);
+        if result.is_err() {
+            self.drop_owner(owner);
+        }
         result
     }
 

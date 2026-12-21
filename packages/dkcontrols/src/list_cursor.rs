@@ -1,4 +1,4 @@
-use crate::{Chord, Control, ControlEvent, EventFlags, KnobMotion, ListAction, TurnCurve};
+use crate::{Chord, Control, ControlEvent, KnobMotion, ListAction, TurnCurve};
 
 /// The most rows the knob motion's halfword value can hold.
 const MAX_ROWS: usize = 5000;
@@ -18,17 +18,17 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
-    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it).
-    /// YES and the level push act only on a list with rows.
+    /// The chords this behaviour acts on (the contract of design-system.md section 15; a test walks the key space against it): every event of a key it takes, so the repeats and
+    /// the release of a press are its own. YES and the level push act only on a list with rows.
     pub const CHORDS: &'static [Chord] = &[
-        Chord::new(Control::Up, EventFlags::DOWN, 0),
-        Chord::new(Control::Down, EventFlags::DOWN, 0),
-        Chord::new(Control::Left, EventFlags::DOWN, 0),
-        Chord::new(Control::Right, EventFlags::DOWN, 0),
-        Chord::new(Control::Yes, EventFlags::TAP, 0),
-        Chord::new(Control::LevelPush, EventFlags::TAP, 0),
-        Chord::new(Control::No, EventFlags::TAP, 0),
-        Chord::new(Control::EncoderClick(0), 0, 0),
+        Chord::new(Control::Up, 0, 0),
+        Chord::new(Control::Down, 0, 0),
+        Chord::new(Control::Left, 0, 0),
+        Chord::new(Control::Right, 0, 0),
+        Chord::new(Control::Yes, 0, 0),
+        Chord::new(Control::LevelPush, 0, 0),
+        Chord::new(Control::No, 0, 0),
+        Chord::group(Control::EncoderClick(0), 0, 0),
         Chord::new(Control::Level, 0, 0),
     ];
 
@@ -102,42 +102,62 @@ impl ListCursor {
     }
 
     /// The level encoder: `counts` through the knob motion, which turns the selected row within `0 ..= count - 1`.
-    fn turn(&mut self, counts: i32, coarse: bool) -> ListAction {
+    fn turn(&mut self, now: u32, counts: i32, coarse: bool) -> ListAction {
         if self.count == 0 {
             return ListAction::Consumed;
         }
         let max = self.count as i32 - 1;
-        let row = self
-            .motion
-            .turn(&self.curve, counts, coarse, self.selected as i32, 0, max);
+        let row = self.motion.turn(
+            now,
+            &self.curve,
+            counts,
+            coarse,
+            self.selected as i32,
+            0..=max,
+        );
         self.finish(row as usize)
     }
 
-    /// Apply one event.
-    pub fn handle(&mut self, event: &ControlEvent) -> ListAction {
-        match event.control() {
-            Control::Up | Control::Down if event.down() => {
-                let rows = if event.func() { self.visible } else { 1 };
-                self.step(event.control() == Control::Down, rows)
-            }
-            Control::Left | Control::Right if event.down() => {
-                let amount = if event.func() { self.sens / 2 } else { 1 };
-                ListAction::Adjusted(if event.control() == Control::Left {
-                    -amount
-                } else {
-                    amount
-                })
-            }
-            Control::Yes | Control::LevelPush if event.tap() && self.count > 0 => {
-                ListAction::Picked(self.selected)
-            }
-            Control::No if event.tap() => ListAction::Back,
-            Control::EncoderClick(_) => ListAction::Consumed,
-            Control::Level => {
-                // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
-                self.turn(event.delta(), event.pushed())
-            }
-            _ => ListAction::Unhandled,
+    /// Apply one event at the block clock reading `now` (`dk_time_blocks`): the level encoder's motion settles itself from it, so nothing ticks the cursor.
+    pub fn handle(&mut self, now: u32, event: &ControlEvent) -> ListAction {
+        // Compares, not a `match` over the keys: a dense match compiles to a jump table in the code section, which the ColdFire image check refuses (the system package links this).
+        let control = event.control();
+        let is = |keys: &[Control]| keys.contains(&control);
+        if is(&[Control::Up, Control::Down]) && event.down() {
+            let rows = if event.func() { self.visible } else { 1 };
+            self.step(control == Control::Down, rows)
+        } else if is(&[Control::Left, Control::Right]) && event.down() {
+            let amount = if event.func() { self.sens / 2 } else { 1 };
+            ListAction::Adjusted(if control == Control::Left {
+                -amount
+            } else {
+                amount
+            })
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.down() && self.count > 0 {
+            // the press of a key that acts on its release is taken too (the contract of `Chord`)
+            ListAction::Consumed
+        } else if is(&[Control::Yes, Control::LevelPush]) && event.tap() && self.count > 0 {
+            ListAction::Picked(self.selected)
+        } else if control == Control::No && event.tap() {
+            ListAction::Back
+        } else if is(&[
+            Control::Up,
+            Control::Down,
+            Control::Left,
+            Control::Right,
+            Control::No,
+        ]) {
+            // the repeats and the release of a key taken on its press are consumed with it
+            ListAction::Consumed
+        } else if (is(&[Control::Yes, Control::LevelPush]) && self.count > 0)
+            || matches!(control, Control::EncoderClick(_))
+        {
+            ListAction::Consumed
+        } else if control == Control::Level {
+            // one state: a pushed event is the coarse event of the filter (the coarse step, the coarse multiplier and the velocity reset of finding 201 section 1)
+            self.turn(now, event.delta(), event.pushed())
+        } else {
+            ListAction::Unhandled
         }
     }
 }

@@ -8,9 +8,18 @@ use super::MemoryRefusal;
 const RELAY_POOL_BYTES: u32 = dkheader::RELAY_SITES * dkheader::RELAY_ENTRY_BYTES
     + dkheader::RELAY_ROWS * dkheader::RELAY_ROW_BYTES;
 
-/// Claim the arena from the firmware's heap. Once, at boot. A refused arena is the error.
+/// Claim the arena from the firmware's heap. Once, at boot. A refused arena is the error. A heap whose size cannot be read is reported: every block is then zeroed, so a project load is slow
+/// (`ZeroLimit`).
 pub(crate) unsafe fn claim_for_device() -> Result<(), MemoryRefusal> {
-    boot_memory().claim_arena()
+    boot_memory().claim_arena()?;
+    if boot_memory().zeroes_every_size() {
+        crate::state::log_at(
+            dkrt_sdk::logk::L_WARN as u32,
+            b"heap size unknown\0".as_ptr(),
+            0,
+        );
+    }
+    Ok(())
 }
 
 /// Claim the relay pool from the firmware's heap, after the arena. Once, at boot. A refused relay pool is reported and leaves the pool empty (no relay hook can then be installed: the loader

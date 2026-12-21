@@ -1684,7 +1684,7 @@ fn every_lister_gives_the_same_entries_for_the_same_folder() {
     // 3: the loader's provider search lists through the same call
     let mut out2 = unsafe { core::mem::zeroed::<[DkrtStoreEntry; 8]>() };
     let n2 = unsafe {
-        crate::package::loader::discover::Cards::list(
+        crate::package::loader::cards::Cards::list(
             &mut crate::package::loader::RealImages,
             b"modules/\0".as_ptr(),
             out2.as_mut_ptr(),

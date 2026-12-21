@@ -1,14 +1,15 @@
 //! `KeyBindingStock`: the pack-time check of a module's default key bindings against the stock key combinations of each device it targets (docs/plans/shortcuts.md 8.8). A binding
 //! that takes a stock combination is a warning, never an error; a key group that a targeted device lacks is an error, as `patchkit gen` makes it for a group in a press.
 //!
-//! The check reads the bindings from the packed file's header (`dkheader::ShortcutsTable`), so it sees what the loader and the manager see. The stock data is host data and is not
+//! The check reads the bindings from the packed file through its EXPORTS items (the four `dk_module_*` table symbols) and its image, with `ModuleShortcuts::extract`, the reader the pack uses. The stock data is host data and is not
 //! on the card (the service does not check at load).
 
 use crate::dkm::Dkm;
 use crate::error::*;
+use crate::module_shortcuts::ModuleShortcuts;
 use crate::sdkgen::{KEY_GROUP_BASE, key_group_order};
 use crate::stock_keys::{Severity, StockKeys};
-use dkheader::{PackageHeader, ShortcutsTable};
+use dkheader::PackageHeader;
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 
@@ -38,17 +39,22 @@ impl BindingKeys {
     pub fn of_dkm(dkm: &Dkm) -> Result<Vec<BindingKeys>> {
         let header =
             PackageHeader::parse(&dkm.register).map_err(|e| err!("header table: {e:?}"))?;
-        let shortcuts = ShortcutsTable::of(header);
-        let actions: Vec<_> = shortcuts.actions().collect();
+        let exports: Vec<_> = header.exports().collect();
+        let symbol = |name: &str| {
+            let hash = dkheader::name_hash(name);
+            Ok(exports.iter().find(|p| p.a == hash).map(|p| p.b))
+        };
+        let shortcuts = ModuleShortcuts::extract(&dkm.image, &dkm.reloc_words(), &symbol)?;
         Ok(shortcuts
             .key_bindings()
+            .iter()
             .map(|b| {
-                let name = actions.iter().find(|a| a.id() == b.action());
-                BindingKeys::new(
-                    &name.map_or_else(|| format!("{:#010x}", b.action()), |a| a.label().into()),
-                    b.hold(),
-                    b.press(),
-                )
+                let label = shortcuts
+                    .actions()
+                    .iter()
+                    .find(|a| a.id() == b.action())
+                    .map_or_else(|| b.action(), |a| a.label());
+                BindingKeys::new(label, b.hold(), b.press())
             })
             .collect())
     }

@@ -36,7 +36,7 @@ u32 sdhc_large_ctl(u32 key, u32 val)
     return 0;
 }
 
-/* ---- the service imports of <dk/gen/imports.h> (docs/plans/sdk.md section 5.1) ---- */
+/* ---- the service imports of <dk/shared/imports.h> (docs/plans/sdk.md section 5.1) ---- */
 
 static int sl_token; /* the dk_sdhc_large handle: only a token */
 

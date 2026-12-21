@@ -32,14 +32,9 @@ struct Mask {
 }
 
 impl Mask {
-    /// Whether `step` plays under this mask: no mask plays everything; a step the mask does not cover plays; the bit index is `step % list` when the mask came with a list count.
+    /// Whether `step` plays under this mask: no mask plays everything; otherwise the shared rule of [`crate::mask_bits::plays`] (the bit index is `step % list` when the mask came with a list count).
     fn plays(&self, step: u32) -> bool {
-        let step = if self.list == 0 {
-            step
-        } else {
-            step % u32::from(self.list)
-        };
-        !self.held || step >= STEPS || self.bits[(step / 8) as usize] >> (step % 8) & 1 != 0
+        !self.held || crate::mask_bits::plays(&self.bits, self.list, step)
     }
 }
 

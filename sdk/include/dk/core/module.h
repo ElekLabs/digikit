@@ -29,7 +29,7 @@
    - tick(ctx): once per pass of the UI task, for every loaded module, after init has succeeded. It must be short and must not block.
    - menu(ctx, menu): when the user opens the module's SETTINGS... in DIGIKIT > MODULES; it adds the rows of `menu` (core/ui must be in the image).
 
-   `dk_module_ctx` is opaque: the runtime passes it to every lifecycle function and takes it back in the `_open` calls. The imports are in <dk/gen/imports.h>
+   `dk_module_ctx` is opaque: the runtime passes it to every lifecycle function and takes it back in the `_open` calls. The imports are in <dk/shared/imports.h>
    (generated from sdk/sdk.toml, with the context each may run in and the api minor that added it); the headers of the services (core/log.h,
    core/mem.h, core/time.h and the headers of platform/) add the constants and the rules of each. A service another module provides (core/ui, core/input,
    core/usb-bulk, core/dsp-link) may be absent: its `_open` returns DK_E_MISSING and the module decides whether it can run without it. */
@@ -38,7 +38,7 @@
 
 #include <stdint.h>
 #include <dk/core/status.h>
-#include <dk/gen/imports.h>
+#include <dk/shared/imports.h>
 
 #ifndef DK_OK
 #define DK_OK 0 /* success; a failure is a negative DK_E_* code (<dk/core/status.h>) */

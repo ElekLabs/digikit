@@ -19,6 +19,7 @@ fn root() -> PathBuf {
 fn options(service: Option<Provided>) -> Options {
     Options {
         payloads: vec![],
+        identity: None,
         name: "test/format".into(),
         version: 0x010203,
         trace: false,

@@ -102,7 +102,7 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
       for (const request of requests) {
         const report = await runDevice(
           request,
-          { boot: args.boot, requireFresh: args.requireFresh, steps, out },
+          { boot: args.boot, requireFresh: args.requireFresh, steps, out, dsp: args.dsp, why: args.why },
           deps.io,
         );
         reports.push(report);

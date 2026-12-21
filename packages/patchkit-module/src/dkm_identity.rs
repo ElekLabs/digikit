@@ -84,6 +84,7 @@ mod tests {
     fn file(reg: &[u8], dsp: &[u8]) -> Vec<u8> {
         let o = crate::dkm::Options {
             payloads: vec![],
+            identity: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,

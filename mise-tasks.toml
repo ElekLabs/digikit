@@ -541,12 +541,12 @@ description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--re
 
 ["dk:dev-inputs"]
 hide = true
-run = "pnpm nx:pilot run-many -t cli,ports,package,daemons -p patchkit,plusdrive-format,core/runtime,digi-control"
-description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
+run = "pnpm nx:pilot run-many -t cli,ports,package,daemons,daemon-nodsp -p patchkit,plusdrive-format,core/runtime,digi-control"
+description = "Build what dk:dev needs in one Nx run: patchkit and its port files, plusdrive, the system package and the emulator daemons, the Syntakt's no-DSP one included (cached: seconds when current). dk:dev itself runs it only when a file it builds from changed (DK_DEV_PRELUDE=full forces it)"
 
 ["dk:dev"]
 run = "node tools/devtools/dk-dev.mjs"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] | --test FILE [--device ID] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop] [--dsp link|zero|sharc --why TEXT] | --test FILE [--device ID] [--stop]; the emulator runs DSP mode link (no DSP code) unless --dsp sharc is given with a reason; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step. --test FILE runs one device test file against the kept daemon (a debugging path, gates start fresh daemons)"
 
 ["dk:menu"]
 run = "node tools/devtools/dk-dev.mjs --menu"

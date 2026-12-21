@@ -1,5 +1,5 @@
 /* The contract story of the tune (<dk/ui/widgets/tune.h>): the one story that runs on the device viewer (tests/fixtures/modules/design-stories), so it stands in its own file. */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../outline.h"
 #include "../stories.h"
 

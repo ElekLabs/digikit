@@ -10,6 +10,7 @@ import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-r
 import { levelNameOf } from './test-levels.mjs';
 import { PgoWorkspace } from '../devtools/pgo/pgo-workspace.mjs';
 import { runMeta, wholeRecord, writeSelection } from './selection-record.mjs';
+import { diffArgs } from './lock-touched.mjs';
 
 const MERGE_TARGETS = [
   'lint',
@@ -178,11 +179,7 @@ export function pgoReport(read = pgoRead, env = process.env) {
 
 // `nx affected` arguments for the gate's diff: `--base` DIGI_GATE_BASE, and `--head` DIGI_GATE_HEAD when set (a plan replay builds
 // synthetic commits; without it Nx diffs the working tree against the merge base).
-export const baseArgs = (env = process.env) => [
-  '--base',
-  env.DIGI_GATE_BASE,
-  ...(env.DIGI_GATE_HEAD ? ['--head', env.DIGI_GATE_HEAD] : []),
-];
+export const baseArgs = (env = process.env) => diffArgs(env.DIGI_GATE_BASE, env.DIGI_GATE_HEAD, process.cwd());
 
 // The process groups of the commands now running. Every command runs in its own group, so the gate can stop a command and what it
 // started (Nx, the emulators) with one signal, and a signal to the gate itself can reach all of them.

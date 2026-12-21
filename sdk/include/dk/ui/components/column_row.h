@@ -61,15 +61,14 @@ static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
 }
 
 /**
- * Spends `elapsed_ms` on the scroll of the flex column's text of the selected row, in the column's box. A row with no flex column does nothing.
+ * Advances the scroll of the flex column's text of the selected row, in the column's box, by the block clock time since the last call. A row with no flex column does nothing.
  * @param c the row's box
  * @param view the row
  * @param scroll the state of the selected row's scroll; NULL does nothing
- * @param elapsed_ms the milliseconds since the last call
  * @param style the measurements; NULL for the stock compact row style
  */
 static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
-                                         dk_scroll_text *scroll, int32_t elapsed_ms,
+                                         dk_scroll_text *scroll,
                                          const dk_selection_row_style *style)
 {
     dk_sub_canvas room, box[8];
@@ -81,7 +80,7 @@ static inline void dk_column_row_advance(const dk_canvas *c, const dk_column_row
         return;
     room = dk_column_row_room(c, view, style);
     dk_layout_row_columns(&room.canvas, view->count, view->spec, box);
-    dk_scroll_text_advance(&box[flex].canvas, view->cell[flex].text, scroll, elapsed_ms, 0);
+    dk_scroll_text_advance(&box[flex].canvas, view->cell[flex].text, scroll, 0);
 }
 
 /**

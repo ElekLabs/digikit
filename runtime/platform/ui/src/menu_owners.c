@@ -40,6 +40,16 @@ int ui_menu_owners_record(ui_menu_owners *p, void *menu, uintptr_t owner)
     return 0;
 }
 
+uintptr_t ui_menu_owners_owner_of(const ui_menu_owners *p, const void *menu)
+{
+    if (!menu)
+        return 0;
+    for (uint32_t i = 0; i < UI_MENU_SLOTS; i++)
+        if (p->slot[i].menu == menu)
+            return p->slot[i].owner;
+    return 0;
+}
+
 /* A retired menu waits for its release; with no release op or no free entry it is left in the heap and `leaked` says so. */
 static void queue_release(ui_menu_owners *p, void *menu, uintptr_t owner)
 {

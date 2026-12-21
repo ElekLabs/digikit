@@ -6,6 +6,13 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/page_dots.h>
 
+/** Which page of how many: what a paged screen draws its dots from. The behaviour that owns the paging fills it (`dk_focus_toggle_paging` for the track toggle), the drawing reads it, and a
+    module copies nothing between the two. Plain data. */
+typedef struct dk_paging {
+    uint32_t page;  /**< the page shown, from 0 */
+    uint32_t pages; /**< the pages there are; 2 or more shows the dots */
+} dk_paging;
+
 /** The measurements inside the page dots. Plain data: copy the stock value, change a field, pass it. */
 typedef struct dk_page_dots_style {
     int32_t pitch; /**< rows from one dot to the next; at least 1 */

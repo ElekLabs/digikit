@@ -1,6 +1,6 @@
 #include "voice_job.h"
 #include <dk/core/status.h>
-#include <dk/gen/machine.h> /* DK_OK */
+#include <dk/machines/gen/machine.h> /* DK_OK */
 
 int32_t voice_job_exchange(VoiceJob *job, const PeerAudioRequest *request, const uint8_t *data,
                            uint32_t bytes)

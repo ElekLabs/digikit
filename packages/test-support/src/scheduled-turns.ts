@@ -52,7 +52,7 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
     throw new Error(`turnUntilMoved ${name}: ${before.toString(16)} did not move in ${maxEvents} events of ${detents}`);
   }
   /**
-   * Turn until `read()` is within `tolerance` of `target`, turning back when it overshoots; returns the value reached and the bursts used.
+   * Turn until `read()` is within `tolerance` of `target` (the caller derives it from what it measures: one count's step of the value, say), turning back when it overshoots; returns the value reached and the bursts used.
    * What a burst moves depends on the filter's state (finding 201): the first counts after rest are swallowed, the velocity ratchet makes the distance grow faster
    * than the events, and events of one count ratchet little. So the loop does not predict a distance: far from the target it sends events of 4 counts, near it
    * events of 1 count, and it scales the events of a burst by what the last burst of that size moved (doubling while one moved almost nothing, at most doubling or
@@ -63,7 +63,12 @@ export function scheduledTurns(session: Pick<Session, 'client'>, clock: Clock) {
     name: string,
     read: () => Promise<number>,
     target: number,
-    { tolerance = 0x40, fine = 0x200, maxBursts = 40, maxEvents = 300 } = {},
+    {
+      tolerance,
+      fine = 0x200,
+      maxBursts = 40,
+      maxEvents = 300,
+    }: { tolerance: number; fine?: number; maxBursts?: number; maxEvents?: number },
   ): Promise<{ value: number; bursts: number; trace: number[] }> {
     const trace = [await read()];
     const events = { coarse: 3, fine: 8 }; // the events of the next burst, by size

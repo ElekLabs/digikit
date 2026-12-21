@@ -72,9 +72,11 @@ function canonical(value: unknown): string {
 }
 
 /** Card cache inputs include the plusdrive binary, the system package, device data and the firmware port data of the card's own device. */
-function toolIdentity(device: Device): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
+function toolIdentity(
+  device: Device,
+  root: string,
+): { plusdrive: string; systemPackage: string; profiles: Record<string, string> } {
   const profiles: Record<string, string> = {};
-  const root = repoRoot();
   const files = [
     ...fs
       .readdirSync(path.join(root, 'devices'))
@@ -85,7 +87,7 @@ function toolIdentity(device: Device): { plusdrive: string; systemPackage: strin
   ];
   for (const name of files) profiles[name] = fileSha(path.join(root, name));
   // the package every card carries: a changed package re-keys every card, so no snapshot of the old one is found
-  const pkg = systemPackageFile();
+  const pkg = systemPackageFile(root);
   return {
     plusdrive: fileSha(plusdriveBinary()),
     systemPackage: fs.existsSync(pkg) ? fileSha(pkg) : 'absent',
@@ -95,7 +97,7 @@ function toolIdentity(device: Device): { plusdrive: string; systemPackage: strin
 
 /**
  * The TypeScript files that build card specs and seed card files: the shared builder, this file, the card record and store, the rigs that make the
- * specs (`card-rig`, `fx-session`, `fx-live`) and the helpers they use to lay out the card (services, plan, overlay, device data).
+ * specs (`card-rig`, `fx-session`) and the helpers they use to lay out the card (services, plan, overlay, device data).
  */
 const BUILDER_SOURCES = [
   '../../../workbench-core/src/node/card-image.ts',
@@ -107,7 +109,6 @@ const BUILDER_SOURCES = [
   'live-card.ts',
   '../../../../tests/regression/runtime/card-rig.ts',
   '../../../../tests/regression/runtime/fx-session.ts',
-  '../../../../tests/regression/runtime/fx-live.ts',
   '../rig/service-files.ts',
   'system-package.ts',
   '../../../../tests/regression/runtime/service-symbols.ts',
@@ -134,11 +135,11 @@ export function sourcesHash(dir: string, names: readonly string[]): string {
 
 let builderHash: string | undefined;
 
-/** The key of a card: `spec` is JSON-like, with each input file given as its sha256 (`fileSha`) and bytes as `Uint8Array`. */
-export function cardKey(device: Device, spec: unknown): string {
+/** The key of a card: `spec` is JSON-like, with each input file given as its sha256 (`fileSha`) and bytes as `Uint8Array`. `root` is the repository whose tools, profiles and system package count. */
+export function cardKey(device: Device, spec: unknown, root: string = repoRoot()): string {
   builderHash ??= sourcesHash(path.dirname(fileURLToPath(import.meta.url)), BUILDER_SOURCES);
   return createHash('sha256')
-    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(device), builders: builderHash }))
+    .update(canonical({ format: FORMAT, device, spec, tools: toolIdentity(device, root), builders: builderHash }))
     .digest('hex')
     .slice(0, 32);
 }

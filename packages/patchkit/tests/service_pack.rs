@@ -242,10 +242,9 @@ fn local_service_packages_declare_the_export_order_and_a_bound_versioned_need() 
         keys.words(tag::SERVICE_IMPORTS, 0),
         Some((symbol, service, 0))
     );
-    assert!(
-        keys.needs()
-            .any(|n| n.service == name_hash("runtime") && n.hard && n.min_version == floor)
-    );
+    assert!(keys.needs().any(|n| n.service == name_hash("runtime")
+        && n.hard
+        && n.min_version == floor.max(patchkit::sdkgen::module_exports_runtime())));
     let _ = std::fs::remove_dir_all(d);
 }
 

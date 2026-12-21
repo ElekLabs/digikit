@@ -17,8 +17,7 @@
       "{workspaceRoot}/{devices,ports}/**/*",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
-      "{workspaceRoot}/Cargo.toml",
-      "{workspaceRoot}/Cargo.lock"
+      { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools" }
     ]
   },
   "targets": {

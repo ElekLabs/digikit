@@ -1,6 +1,6 @@
 //! The service contract suite (`dkrt_test_support::contract`) for the shortcuts service on every profile. The modules stand for the shared fixture `tests/fixtures/modules/shortcut-demo`:
-//! each declares one action and its default keys in the const tables of its header (the suite's `init` puts the header items of the module's selection index in the fake core, and the
-//! entry of the action sits in the fake image). The service owns no record kind: the suite drives `attach` and `detach`.
+//! each declares one action and its default keys in the const tables of its image (the suite's `init` puts the exports of the module's selection index in the fake core, and the
+//! tables, their strings and the entry of the action sit in the fake image). The service owns no record kind: the suite drives `attach` and `detach`.
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
 
@@ -8,7 +8,7 @@ use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
 
 mod support;
-use support::declared::{binding, header, trigger};
+use support::declared::{binding, exports_in, lay_out_in, trigger, Image};
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
@@ -19,8 +19,9 @@ mod stubs;
 pub mod file;
 pub use file::DK_SVC_OWNER;
 
-/// The owner of the file: the service over the file's own key routine.
-type Shortcuts = file::Owner;
+/// The owner over the support's fake routine: the contract compares fresh starts, and the address of a real host function (the file's key routine) is a different word in every process.
+/// That `file::Owner` subscribes `dk_shortcuts_key` is checked in `file.rs`.
+type Shortcuts = support::Owner;
 
 /// The parts the file adopts, read from the row its `service!` call declares.
 struct ShortcutsRecipe;
@@ -58,44 +59,98 @@ impl Recipe for ShortcutsRecipe {
     }
 }
 
-/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/gen/keys.h>` has them.
+/// The logical keys of the fixtures: the generated numbers of `[keys] order` (sdk/decl), as `<dk/shared/keys.h>` has them.
 use dkrt_sdk::keys::{NO, TRK, YES};
 
-/// The entries of the modules' actions in the fake image (a module without records attaches at base 0), 0x40 bytes apart: `on`, `off`, `arg` of each.
-fn image(core: &mut FakeCore) {
-    core.set_tables(&[support::table()], 0);
-    let mut mem = core.mem.borrow_mut();
-    for (at, on, arg) in [
-        (0x100u32, 0x7000u32, 0x10u32),
-        (0x200, 0x7100, 0x20),
-        (0x300, 0x7200, 0x30),
-    ] {
-        mem.insert(at, 40);
-        mem.insert(at + 24, on);
-        mem.insert(at + 28, on + 0x10);
-        mem.insert(at + 36, arg);
+/// What a module declares: the place of its image in the fake memory (its own counts and strings), its selection index, the action `name`, the entry's offset and the key.
+struct Declared {
+    slot: u32,
+    sel: u32,
+    name: &'static str,
+    at: u32,
+    press: u32,
+}
+
+const A: Declared = Declared {
+    slot: 0,
+    sel: 0,
+    name: "hint",
+    at: 0x100,
+    press: YES,
+};
+const B: Declared = Declared {
+    slot: 1,
+    sel: 1,
+    name: "other",
+    at: 0x200,
+    press: NO,
+};
+/// The keys of `a` with another action.
+const A2: Declared = Declared {
+    slot: 3,
+    sel: 0,
+    name: "hint2",
+    at: 0x300,
+    press: YES,
+};
+
+impl Declared {
+    // the module without records is loaded at base 0
+    fn actions(&self) -> [support::declared::Act; 1] {
+        [trigger(self.name, self.at)]
+    }
+    fn bindings(&self) -> [support::declared::Bind; 1] {
+        [binding(
+            self.name,
+            self.at + 0x30,
+            TRK as u8,
+            self.press as u16,
+        )]
     }
 }
 
-/// The module at selection index `sel` declares the action `name`, whose entry is at `at`, bound to TRK + `press`.
-fn declare(init: &mut Init, sel: u32, name: &str, at: u32, press: u32) {
-    header(
+/// The image of the modules in the fake memory (a module without records attaches at base 0): the entries of the actions 0x40 bytes apart (`on`, `off`, `arg` of each), and the
+/// tables, counts and strings of the three modules. All of it is there before the suite takes its first snapshot; `init` only sets the exports.
+fn image(core: &mut FakeCore) {
+    core.set_tables(&[support::table()], 0);
+    {
+        let mut mem = core.mem.borrow_mut();
+        for (at, on, arg) in [
+            (0x100u32, 0x7000u32, 0x10u32),
+            (0x200, 0x7100, 0x20),
+            (0x300, 0x7200, 0x30),
+        ] {
+            mem.insert(at, 40);
+            mem.insert(at + 24, on);
+            mem.insert(at + 28, on + 0x10);
+            mem.insert(at + 36, arg);
+        }
+    }
+    for m in [A, B, A2] {
+        lay_out_in(core, &Image::at(0), m.slot, &m.actions(), &m.bindings());
+    }
+}
+
+/// The module at selection index `sel` declares the action `name`: its exports.
+fn declare(init: &mut Init, m: Declared) {
+    exports_in(
         init.core,
-        sel,
-        &[trigger(name, at)],
-        &[binding(name, at + 0x20, TRK as u8, press as u16)],
+        &Image::at(0),
+        m.sel,
+        m.slot,
+        &m.actions(),
+        &m.bindings(),
     );
 }
 
 fn a(init: &mut Init) {
-    declare(init, 0, "hint", 0x100, YES);
+    declare(init, A);
 }
 fn b(init: &mut Init) {
-    declare(init, 1, "other", 0x200, NO);
+    declare(init, B);
 }
-/// The keys of `a` with another action.
 fn a2(init: &mut Init) {
-    declare(init, 0, "hint2", 0x300, YES);
+    declare(init, A2);
 }
 /// A record of a kind no service owns: the commit refuses it.
 fn stray_record(init: &mut Init) {

@@ -1,5 +1,5 @@
 /* Stories of the check list component (<dk/ui/components/check_list.h>). */
-#include <dk/ui.h>
+#include <dk/ui/ui.h>
 #include "../stories.h"
 
 enum { CHECK_ROWS = 4 };

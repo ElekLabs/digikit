@@ -381,10 +381,20 @@ def claimed_blocks(tools: Tools, syx: Path, base_sha: str, card: Path, rt: dict,
 
 
 def watch_env(
-    rt: dict, lo: int, hi: int, claim: dict, out: Path, control: bool = False
+    rt: dict,
+    lo: int,
+    hi: int,
+    claim: dict,
+    out: Path,
+    control: bool = False,
+    at_claim: bool = False,
 ) -> dict[str, str]:
     """The write watch of a runtime proof: the runtime's static range and its claimed blocks. The runtime's code and any code in its claimed blocks (the system package's, the loaded modules') may write;
-    CONTROL allows no writer (the watch must then see the runtime's own stores)."""
+    CONTROL allows no writer (the watch must then see the runtime's own stores). AT_CLAIM starts the watch at the runtime's record of the package block's base in `DKRT_MEM` (the claim
+    itself), not at the first cache enable: stock firmware uses the free heap before the claim (finding 219)."""
+    after = (
+        f"store:{rt['sym']['DKRT_MEM'] + MEM_PACKAGE_BASE:x}" if at_claim else "cacr"
+    )
     blocks = [(b, b + n) for b, n in (claim["arena"], claim["package"]) if b and n]
     ranges = watch_ranges(rt, lo, hi, blocks)
     allow = [] if control else [*rt["code"], *blocks]
@@ -392,7 +402,7 @@ def watch_env(
         "DIGI_FLUSH_CHECK": "1",
         "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in ranges),
         "DIGI_WRITE_WATCH_ALLOW_PC": ",".join(f"{a:x}-{b:x}" for a, b in allow) or "40000000-40000001",
-        "DIGI_WRITE_WATCH_AFTER": "cacr",
+        "DIGI_WRITE_WATCH_AFTER": after,
         "DIGI_WRITE_WATCH_OUT": str(out),
     }  # fmt: skip
 

@@ -25,4 +25,9 @@ pub enum Block {
 pub trait MemorySource {
     /// A span of at least `bytes` (more than 0) for `block`, or `None` when the source has none.
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span>;
+
+    /// The size in bytes of the heap the blocks come from, `None` when the source does not know it (or has no heap to size).
+    fn heap_bytes(&self) -> Option<u32> {
+        None
+    }
 }

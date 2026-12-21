@@ -13,6 +13,10 @@ extern "C" {
     fn tk_active() -> u32;
     fn tk_set_owned(owner: usize, id: c_int, ms: u32, now: u32) -> c_int;
     fn tk_remove_owner(owner: usize) -> u32;
+    fn tk_seen(id: c_int) -> u32;
+    fn tk_set_core(id: c_int, ms: u32, now: u32) -> c_int;
+    fn rt_source() -> u32;
+    fn rt_set_source(s: u32);
     fn tk_module_open() -> c_int;
     fn tk_module_finish();
     fn tk_module_polls() -> c_int;
@@ -262,5 +266,25 @@ fn the_timers_of_an_owner_go_when_it_unloads_and_the_others_stay() {
         assert_eq!(tk_set_owned(9, 1, 200, 150), 0);
         assert_eq!(tk_remove_owner(9), 0);
         assert_eq!(tk_remove_owner(2), 1);
+    }
+}
+
+/// A timer runs as the module that set it: the runtime names that module as the running source during the callback (a service call that checks its caller works from it), and the source that
+/// ran before is back after it. A timer of the core modules runs as it did (no module is entered).
+#[test]
+fn a_timer_runs_as_its_owner_and_the_earlier_source_is_back() {
+    let _g = session();
+    unsafe {
+        tk_reset();
+        // the owner key 4 is the owner id 3 plus one: its source is 4; another module's code (source 9) is running when the pass starts
+        assert_eq!(tk_set_owned(4, 0, 100, 0), 0);
+        assert_eq!(tk_set_core(1, 100, 0), 0);
+        rt_set_source(9);
+        run_units(1, 150, BLOCKS);
+        assert_eq!(tk_calls(0), 1);
+        assert_eq!(tk_seen(0), 4, "the callback ran as its owner");
+        assert_eq!(tk_seen(1), 9, "a core module's timer enters nothing");
+        assert_eq!(rt_source(), 9, "the earlier source is back");
+        rt_set_source(0);
     }
 }

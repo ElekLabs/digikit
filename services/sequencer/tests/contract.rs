@@ -26,7 +26,9 @@ mod stubs;
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 // the file's own paths (`crate::Owner`, `crate::passes`) name the root of this test
-pub use file::{builder, device_tracks, passes, pattern, transport, Owner, DK_SVC_OWNER};
+pub use file::{
+    builder, device_tracks, passes, pattern, steps, transport, view_page, Owner, DK_SVC_OWNER,
+};
 
 /// The owner as the service file builds it.
 type Sequencer = Owner;

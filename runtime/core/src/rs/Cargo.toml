@@ -19,6 +19,7 @@ dkrt-fit = { path = "../../fit" }
 dkrt-link = { path = "../../link" }
 dkrt-lifecycle = { path = "../../lifecycle" }
 dkrt-tables = { path = "../../tables" }
+dkrt-menu-list = { path = "../../menu-list" }
 dkheader = { path = "../../../../packages/dkheader" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 

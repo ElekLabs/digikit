@@ -178,7 +178,7 @@ pub trait State<C: CoreApi>: Sized { const VERSION: u16; const ACCEPTS_FROM: u16
 pub struct Machines<D: SourcePageFacet + ParamStoreFacet + RowsFacet + MachineTypesFacet + VoicesFacet + DrawFacet> {
     registry: MachineRegistry, // reg, parking, carry, sticky map
     instances: Instances,      // applied, declared, clicks
-    params: ParamModel,        // steps, settle_at, settle_clock, glyphs
+    params: ParamModel,        // steps, glyphs
     pages: PageTable,          // composition, exists
     builder: Builder,          // declare side, exists (build/)
     _device: PhantomData<D>,   // the facets: zero-sized impls, one per device build, no value held (service-shape 2.7); replaces the peer-audio cfg fields. The bound lists the small facets of service-shape 2.6 (the repeated bound is written out here; a pure alias trait that only combines them, as service-shape 2.10 decision 2 allows, may stand for it)
@@ -282,7 +282,7 @@ Today fx does the reverse: `fxpage::apply` sets `s.owner[k] = owner`, then calls
 pub struct Steps { ranges: [(i32, i32); PARAM_ROWS], curves: [TurnCurve; PARAM_ROWS], motions: [KnobMotion; PARAM_ROWS] }
 impl Steps { pub fn set(&mut self, k: usize, min: i32, max: i32);  pub fn range(&self, k: usize) -> Option<(i32, i32)>;
              pub fn turn(&mut self, k: usize, counts: i32, coarse: bool, value: i32) -> Option<i32>;  pub fn settle(&mut self) -> bool; }
-pub use knob_motion::KnobMotion;  pub use turn_curve::TurnCurve;  pub use turn_step::TurnStep;  pub use settle_clock::SettleClock;
+pub use knob_motion::KnobMotion;  pub use turn_curve::TurnCurve;  pub use turn_step::TurnStep;
 
 // [proposed] M4 and F6: the same, shared by machines and fx; no new crate
 pub enum ValueKind { Percent, Bipolar, Level, Time, Choice }                    // fx-host-model s5; raw storage unchanged
@@ -513,7 +513,7 @@ Two services use it (`shortcuts`, `sequencer`: `sequencer/src/pass_clock.rs`, `s
 
 | Library | What it holds | Linked by | Rule |
 | --- | --- | --- | --- |
-| `packages/dkcontrols` | `TurnCurve`, `TurnStep`, `KnobMotion`, `SettleClock`; later the design system's pure interaction behaviours (`ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent`, draft PR #1232) | `machines` now; `fx` at F6; UI callers | no dependencies (`packages/dkcontrols/Cargo.toml:13-14`); knows no canvas or UI type |
+| `packages/dkcontrols` | `TurnCurve`, `TurnStep`, `KnobMotion` (which settles itself from the block clock reading a turn is given); later the design system's pure interaction behaviours (`ListCursor`, `DialogResult`, `PagePeek`, `TextField`, `SidePanel`, `ControlEvent`, draft PR #1232) | `machines` now; `fx` at F6; UI callers | no dependencies (`packages/dkcontrols/Cargo.toml:13-14`); knows no canvas or UI type |
 | `packages/chain` (`dkchain`) | `Route`, `Wish`, `Placement`, `Planner`, `Chain`, `Slots`, `Refusal`, loader | `fx` from F5 | the only `LEAF_CRATES` entry (`tools/nx/layercheck/leaf-crates.mjs:7`); imports no repo crate |
 | `services/rows` (`dkrt-svc-rows`) | `RowTable`, `rows_info`, builder helpers `Gate`, `fail`, `find`, `put_text`, `len_of` | `machines`, `fx`, `lfo` | holds no live state of its own; shared live state (reserved rows) has one named owner per table |
 | `services/bitmap` (`dkrt-svc-bitmap`) | glyph table, blit, graph publish | `machines`, `fx`, `lfo` | one drawing implementation |
@@ -1098,7 +1098,7 @@ One open step per lane (`tools/devtools/lane.sh NAME [BASE]`), pruned when merge
 | Signal chain (`dkchain`) | The owner of Route and placement; fx adopts it in P3 and P4 (F5). `Attachment` is the Instance's route state |
 | FX host model | Roles and value kinds in the fx service; the layout owner joins its step 1 (F4); the parameter model is shared with machines (F6) |
 | Sequencer change | Overlay only is the owned-versus-view rule (decision 5). 12.8: the device page is the editor and mantra's per-track settings stay its own keys; 12.9: the generator convention, one producer shape; 12.10: bake needs the service-surface rule, as a soft import |
-| Shortcuts (8.8b, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17 [open], not on this branch); modules offer actions through header items (step 2b); default key bindings give a SOFT need on `shortcuts`; the action kind is "command" (glossary) |
+| Shortcuts (8.8b, step 2b) | Actions are separate from key bindings (8.8b); one action registry owner and binders (8.17 [open], not on this branch); modules offer actions through exported tables (step 2b); default key bindings give a SOFT need on `shortcuts`; the action kind is "command" (glossary) |
 | Design system | The UI layer above the domain; no domain type enters components. Machines own and generate machine pages (phase 5): Composition stays a named part |
 | Extension model | Record kinds with one owner (A3) |
 

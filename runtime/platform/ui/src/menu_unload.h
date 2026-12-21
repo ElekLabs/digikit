@@ -9,6 +9,8 @@ void ui_menu_unload_init(void);
 int ui_menu_unload_admit(uintptr_t owner);
 /* `menu` belongs to `owner`: it is detached when the owner unloads. */
 void ui_menu_unload_record(void *menu, uintptr_t owner);
+/* Who owns `menu` (a dk_ui_menu; a side panel is its list's): the owner handle of the module that built it, 0 for a core menu. Its callbacks run as that owner (owner_call.h). */
+uintptr_t ui_menu_unload_owner_of(const void *menu);
 /* The owner unloads: detach its menus and queue them for release. Returns how many. */
 uint32_t ui_menu_unload_detach(uintptr_t owner);
 /* On each UI poll: release the retired menus whose view only core/ui still references. */
