@@ -15,7 +15,16 @@ apps/
 packages/
   emulator/         ColdFire/SHARC engines and control daemon
   patchkit/         Firmware patching and module packaging
+  chain/            Signal path of a device and the pure decision of where an effect goes (crate dkchain)
   control-client/   TypeScript daemon socket client
+  devices/          TypeScript registry of devices/*.toml
+  dkcontrols/       How a knob turns: curves and per-knob motion state
+  dkglyph/          Glyph authoring, checks and preview
+  dkprof/           Profiles: the dk.profile artifact and its aggregates
+  dkstories/        Renders the SDK component stories on the host
+  runtime-abi/      Compares the runtime's interface between two commits
+  target/           The layer between a test or the workbench and one connected target
+  patchkit-*/       The parts of patchkit: firmware, object, contract, build, module, apply, gen, wasm
   workbench-core/   Code shared by the site and the desktop app (src, ui) and the NodeHost
   dk-session/       TypeScript SysEx session layer
   test-support/     Shared test fixtures and helpers
@@ -28,6 +37,7 @@ packages/
   sharc-rig/        SHARC-only call harness on the generated native core (Rust)
   sharc-rig-kit/    TypeScript kit on the rig: machine and effect rigs, conformance cases and report
   signal/           Pure audio analysis on sample arrays (level, onset, tone, pitch, FFT, WAV); see its README
+  (others)          Not listed here; look in the folder
 runtime/            Runtime core, platform modules and digikit menu
 services/           Service crates and their loadable .dks modules
 modules/            Content modules by kind and module ID (kind/author/name)
