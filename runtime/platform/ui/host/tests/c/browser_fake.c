@@ -168,6 +168,6 @@ int bf_key(uint32_t key, int pressed)
 }
 int bf_turn(int32_t delta)
 {
-    dk_input_event e = {DK_INPUT_ENCODER, 0, 0, delta, 0};
+    dk_input_event e = {DK_INPUT_ENCODER, DK_INPUT_ENCODER_LEVEL, 0, delta, 0};
     return fv.open && fv.desc.input ? fv.desc.input(fv.desc.arg, &e) : -1;
 }
