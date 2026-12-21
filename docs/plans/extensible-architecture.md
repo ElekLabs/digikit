@@ -188,7 +188,6 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 - **Range:** whole numbers in knob steps, plus an optional decimal range for the DSP. Effects use decimals today and machines do not. [experiment]
 - **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. #1058 fixes that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
-- **MIDI numbers:** an optional default CC and NRPN. Left out, a machine's knobs take the numbers the stock machine knobs use, by position, so an author gets MIDI control with no code. The number is only a default: a user's mapping is kept by parameter ID. Used from PR 6b, but the field is in the table from the start.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
 - **#1220 adds two calls,** `dk_machine_param_set_bound` and `dk_machine_page_set_turn_scale`. The table must cover both.
 
@@ -223,7 +222,44 @@ The firmware rebuilds its working copy every audio block and adds its LFOs there
 
 **Conflicts.** Offsets add up. For base values the last write wins. Both are shown in the workbench.
 
-**Actions stay in `shortcuts`.** An action fires. A parameter holds a value. The value kind of action (`DK_ACTION_VALUE`) goes once parameters can be set, so [shortcuts](shortcuts.md) 8.17 and the generator settings in [the sequencer plan](sequencer-change.md) move to parameters.
+**Actions, parameters and bindings.** An **action** fires. A **parameter** holds a value. A **binding** says what controls one of them: a key, a MIDI note, a CC or an NRPN number. A module says what it offers and never what controls it, apart from its default keys. The value kind of action (`DK_ACTION_VALUE`) goes once parameters can be set, so the value and choice actions of [shortcuts](shortcuts.md) 8.17 become parameters. Its binder design stays.
+
+**How bindings are kept** (proposed 2026-12-21, decision 19). `shortcuts` and `midi` are services a user may load or leave out, so neither may need the other, and no module may need `midi`.
+
+1. **What a module offers** is const data in the module: `dk_module_actions` and `dk_module_parameters`. It is there whichever services are loaded, and it costs nothing at run time.
+2. **The directory** is in the system package, which is always loaded. It finds an action or a parameter of a loaded module by a stable ID, fires the one and sets the other. It reads the tables from the loaded module and keeps no copy. The core knows every loaded module, so the directory also finds the ones that need no service. A service cannot: it hears only about modules that need it [checked].
+3. **A binder** is a service that owns the bindings of one kind of input: `shortcuts` for keys, `midi` for MIDI. It keeps its own bindings and asks the directory to act. Binders do not know each other.
+
+```rust
+struct TargetId { module: ModuleId, item: ItemId }      // stable: the module ID and the action or parameter ID
+
+enum Target {
+    Action(TargetId),
+    Parameter { id: TargetId, track: TrackRef, range: ValueMap },
+}
+
+enum TrackRef { OfChannel, Selected, Fixed(u8) }        // which track a value goes to
+struct ValueMap { from: i32, to: i32 }                  // the part of the range used; from above to turns it round
+
+struct Binding<I> { input: I, target: Target }          // I is the binder's own input type
+
+struct KeyChord { hold: LogicalKey, press: KeyRange }   // shortcuts
+struct MidiInput { channel: ChannelRef, source: MidiSource }
+enum MidiSource { Cc(u8), Nrpn(u16), Note(u8) }         // midi
+```
+
+- **One model, one table per binder.** The target, the layers and the refusals are shared code. The input type is the binder's own, so a new kind of input changes no other binder.
+- **Layers:** the module's default, then the user's choice, kept per project. The first with an answer wins.
+- **Saved by the binder that owns them,** one setting per binding, keyed by module ID and item ID, as [shortcuts](shortcuts.md) section 9 decided for keys. A CC may control several parameters, and a parameter may have several controls, so a MIDI key also carries a number.
+- **No default MIDI table in modules yet.** A module knob answers the stock CC for its position (PR 6b), and a user can map the rest. A table is added when a module needs one, and it never makes the module need `midi`.
+
+What happens when something is missing:
+
+- **No `midi`:** module knobs still answer their stock CCs, because `machines` does that. The user's own mappings wait in settings.
+- **No `shortcuts`:** actions still work from MIDI and from the module's own page. A module with default keys brings `shortcuts` with it today (Em, 2026-12-15), and that stays.
+- **Neither:** the module plays and its knobs work.
+- **The module is missing:** its bindings are kept, shown as missing, and work again when it returns.
+- **An action or parameter is gone from a newer version:** the binding is kept and marked. It is never moved to something else.
 
 ### 4.5 Services and the resources they offer
 
@@ -640,7 +676,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 **PR 3e, list, get and set**
 
-1. Add the `ParameterStore` part and the calls in the system package, without offsets.
+1. Add the `ParameterStore` part and the directory of parameters in the system package (4.4), without offsets.
 2. `machines` and `fx` implement it and pass the contract suite.
 3. Remove value actions. A parameter replaces them.
 4. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
@@ -729,8 +765,8 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 
 **PR 6b, module knobs on stock MIDI**
 
-1. Answer the lookup for our machines with each parameter's default CC and NRPN. Effects too, if the probe finds the same path.
-2. Simple remapping: a user can give a knob another number, saved by parameter ID. A number that a stock parameter already uses is shown as a clash.
+1. Answer the lookup for our machines: a knob takes the CC and NRPN numbers of the stock machine knob in its position. The module declares nothing. Effects too, if the probe finds the same path.
+2. It lives in `machines`, so it works without the `midi` service. Changing a number is a mapping, and belongs to `midi` (6c).
 3. Stock parameters keep their stock numbers. On the Syntakt this covers the digital tracks only, and the analog tracks keep their stock MIDI untouched.
 
 *Needs:* PR 3d, not 3e.
@@ -738,9 +774,9 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 **PR 6c, the MIDI service**
 
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
-2. Add `midi`, owning only bindings: channel, CC, range and target. One CC can move several parameters, and it can use a channel no track uses.
-3. Bindings follow the same layers as shortcuts: module default, user, project. Settle this with the open milestones in [shortcuts](shortcuts.md). The remapping of 6b becomes one of these layers, so there is one owner of the user's choices.
-4. Add learn mode. Stock mappings keep working, and clashes are shown.
+2. Add `midi`, owning only MIDI bindings (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.
+3. The directory takes over the list of actions from `shortcuts`, which [shortcuts](shortcuts.md) 8.17 planned for the second binder. The binding layers become shared code. Both wait for the shortcuts manager (its section 9).
+4. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
 
 The snapshots module and 6b can go in either order. 6c is last.
 
@@ -879,6 +915,10 @@ These can run at any time unless noted. No device runs except where noted.
 **Before Phase 7**
 
 18. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+
+**Before PR 6c**
+
+19. How bindings are kept (4.4): the directory in the system package, one model shared by the binders, and no module that needs `midi`.
 
 ## 11. Documents to delete
 
