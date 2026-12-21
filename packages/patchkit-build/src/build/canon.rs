@@ -21,20 +21,24 @@
 //! (colour refinement). That makes the fingerprint independent of every name and of the order the compiler listed things in, and gives
 //! the same result for a cycle of calls as for a chain.
 //!
-//! Sections that still share a fingerprint are interchangeable (same bytes, same links, for example two equal tables, or two equal
-//! functions that call each other): swapping them is an automorphism of the object, so whichever gets a name first, the result is the same bytes.
-//! The tie is broken one section at a time (the one with the smallest path-free name, then the first in the input), refining after each, so
-//! that every section ends with its own fingerprint and name. Two sections that colour refinement cannot tell apart but that are not
-//! interchangeable (a zeroed static used by one function twice and by another once, say) are told apart by that same rule; the order is
-//! then the compiler's, so the file may differ from another build of the same code, never wrongly.
+//! Sections that still look alike are told apart by who points at them (a static used twice by one function differs from two statics used
+//! once each); only those get a new fingerprint, so a small edit changes the fingerprints of the sections that reach it and no others. The fingerprint is no copy of `patchkit objdiff`'s signature: that one pairs the items of two
+//! objects by their normalized names (so a name is the identity of a target), this one must not depend on any name.
+//!
+//! Sections that still share a fingerprint must be interchangeable (same bytes, same links, for example two equal tables, or two equal
+//! functions that call each other): an automorphism of the object takes one to the other, so whichever gets a name first, the result is the same
+//! bytes. The tie is broken one section at a time (the one with the smallest path-free name, then the first in the input), refining after
+//! each, so that every section ends with its own fingerprint and name. Each tie is checked: if two sections of a group are not
+//! interchangeable, the order would follow the compiler's and a move could change the object, so the build stops with an error naming them.
 
 use super::elf::{PReloc, PSection, PSymbol, Proto, RelocTo};
+use crate::error::*;
 use dksharc::dko::Names;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 
 /// Names the form this file makes; part of the source hash of a Rust object. Raise it with every change that changes the output.
-pub const GENERATION: u32 = 1;
+pub const GENERATION: u32 = 2;
 
 type Print = [u8; 32];
 
@@ -45,12 +49,14 @@ const PREFIXES: [&str; 5] = [".text.", ".rodata.", ".data.rel.ro.", ".data.", ".
 const KIND_ORDER: [&str; 4] = ["text", "rodata", "data", "bss"];
 
 /// The object as the build writes it, with the names the compiler gave.
+#[derive(Debug)]
 pub struct Canonical {
     pub proto: Proto,
     pub names: Names,
 }
 
 /// The target of a relocation, from the point of view of a section.
+#[derive(Clone)]
 enum Target {
     /// An undefined symbol, by name.
     Extern(String),
@@ -58,6 +64,7 @@ enum Target {
     Section(usize),
 }
 
+#[derive(Clone)]
 struct Edge {
     offset: u64,
     rtype: &'static str,
@@ -101,13 +108,16 @@ fn hex16(p: &Print) -> String {
 }
 
 /// The sections and their links, as the fingerprints see them.
+#[derive(Clone)]
 struct Graph {
     edges: Vec<Vec<Edge>>,
+    /// The same links seen from the target: for each section, who points at it (source, offset, type, addend).
+    incoming: Vec<Vec<(usize, u64, &'static str, i64)>>,
     prints: Vec<Print>,
 }
 
 impl Graph {
-    fn new(proto: &Proto, crate_name: &str) -> Graph {
+    fn new(proto: &Proto, crate_name: &str) -> Result<Graph> {
         let index: HashMap<&str, usize> = proto
             .sections
             .iter()
@@ -133,14 +143,24 @@ impl Graph {
         }
         let mut edges: Vec<Vec<Edge>> = proto.sections.iter().map(|_| vec![]).collect();
         for r in &proto.relocs {
-            let Some(&i) = index.get(r.section.as_str()) else {
-                continue;
-            };
+            let i = *index.get(r.section.as_str()).ok_or_else(|| {
+                err!(
+                    "a relocation at {:#x} of section {} that the object does not have",
+                    r.offset,
+                    r.section
+                )
+            })?;
             // a symbol of a section and the section itself are one target, the offset moving into the addend
             let (to, addend) = match &r.to {
                 RelocTo::Section(n) => match index.get(n.as_str()) {
                     Some(&t) => (Target::Section(t), r.addend),
-                    None => continue,
+                    None => {
+                        return Err(err!(
+                            "the relocation at {:#x} of section {} points at section {n}, which the object does not have",
+                            r.offset,
+                            r.section
+                        ));
+                    }
                 },
                 RelocTo::Symbol(n) => match defined.get(n.as_str()) {
                     Some(&(t, v)) => (Target::Section(t), r.addend + v as i64),
@@ -156,6 +176,14 @@ impl Graph {
         }
         for e in &mut edges {
             e.sort_by(|a, b| (a.offset, a.rtype, a.addend).cmp(&(b.offset, b.rtype, b.addend)));
+        }
+        let mut incoming = vec![vec![]; proto.sections.len()];
+        for (i, es) in edges.iter().enumerate() {
+            for e in es {
+                if let Target::Section(t) = e.to {
+                    incoming[t].push((i, e.offset, e.rtype, e.addend));
+                }
+            }
         }
         let prints = proto
             .sections
@@ -184,7 +212,11 @@ impl Graph {
                 ])
             })
             .collect();
-        Graph { edges, prints }
+        Ok(Graph {
+            edges,
+            incoming,
+            prints,
+        })
     }
 
     fn classes(&self) -> usize {
@@ -194,42 +226,63 @@ impl Graph {
         v.len()
     }
 
-    /// One round: each section's print takes in the prints of what it points at.
-    fn round(&mut self) {
-        let next: Vec<Print> = self
-            .edges
-            .iter()
-            .enumerate()
-            .map(|(i, edges)| {
-                let mut buf = vec![];
-                for e in edges {
-                    buf.extend_from_slice(&e.offset.to_be_bytes());
-                    buf.extend_from_slice(e.rtype.as_bytes());
+    /// What section `i` points at, by the print of each target.
+    fn out_bytes(&self, i: usize) -> Vec<u8> {
+        let mut buf = vec![];
+        for e in &self.edges[i] {
+            buf.extend_from_slice(&e.offset.to_be_bytes());
+            buf.extend_from_slice(e.rtype.as_bytes());
+            buf.push(0);
+            buf.extend_from_slice(&e.addend.to_be_bytes());
+            match &e.to {
+                Target::Extern(n) => {
                     buf.push(0);
-                    buf.extend_from_slice(&e.addend.to_be_bytes());
-                    match &e.to {
-                        Target::Extern(n) => {
-                            buf.push(0);
-                            buf.extend_from_slice(&(n.len() as u32).to_be_bytes());
-                            buf.extend_from_slice(n.as_bytes());
-                        }
-                        Target::Section(t) => {
-                            buf.push(1);
-                            buf.extend_from_slice(&self.prints[*t]);
-                        }
-                    }
+                    buf.extend_from_slice(&(n.len() as u32).to_be_bytes());
+                    buf.extend_from_slice(n.as_bytes());
                 }
-                hash(&[&self.prints[i], &buf])
+                Target::Section(t) => {
+                    buf.push(1);
+                    buf.extend_from_slice(&self.prints[*t]);
+                }
+            }
+        }
+        buf
+    }
+
+    /// Who points at section `i`, by the print of each source.
+    fn in_bytes(&self, i: usize) -> Vec<u8> {
+        let mut from: Vec<(Print, u64, &str, i64)> = self.incoming[i]
+            .iter()
+            .map(|&(s, o, t, a)| (self.prints[s], o, t, a))
+            .collect();
+        from.sort();
+        let mut buf = vec![];
+        for (p, o, t, a) in from {
+            buf.extend_from_slice(&p);
+            buf.extend_from_slice(&o.to_be_bytes());
+            buf.extend_from_slice(t.as_bytes());
+            buf.push(0);
+            buf.extend_from_slice(&a.to_be_bytes());
+        }
+        buf
+    }
+
+    /// One round: each section's print takes in the prints of what it points at (with `back`, and of who points at it).
+    fn round(&mut self, back: bool) {
+        let next: Vec<Print> = (0..self.prints.len())
+            .map(|i| {
+                let back = if back { self.in_bytes(i) } else { vec![] };
+                hash(&[&self.prints[i], &self.out_bytes(i), &back])
             })
             .collect();
         self.prints = next;
     }
 
     /// Rounds until a round tells no more sections apart.
-    fn refine(&mut self) {
+    fn refine(&mut self, back: bool) {
         let mut n = self.classes();
         loop {
-            self.round();
+            self.round(back);
             let m = self.classes();
             if m == n {
                 return;
@@ -238,9 +291,85 @@ impl Graph {
         }
     }
 
+    fn tied(&self) -> Vec<bool> {
+        let mut count: HashMap<Print, usize> = HashMap::new();
+        for p in &self.prints {
+            *count.entry(*p).or_default() += 1;
+        }
+        self.prints.iter().map(|p| count[p] > 1).collect()
+    }
+
+    /// Tell apart sections that look alike from what they point at, by who points at them (a static used twice by one function and
+    /// two statics used once each). Only the sections that are tied change, so a section that has its own print keeps it.
+    fn refine_ties(&mut self) {
+        loop {
+            let tied = self.tied();
+            if !tied.contains(&true) {
+                return;
+            }
+            let before = self.classes();
+            let next: Vec<Print> = (0..self.prints.len())
+                .map(|i| {
+                    if tied[i] {
+                        hash(&[&self.prints[i], &self.out_bytes(i), &self.in_bytes(i)])
+                    } else {
+                        self.prints[i]
+                    }
+                })
+                .collect();
+            self.prints = next;
+            if self.classes() == before {
+                return;
+            }
+        }
+    }
+
+    /// The prints of every section when `i` alone is told apart, refined both ways: the same for two sections that one automorphism of
+    /// the links exchanges.
+    fn individualised(&self, i: usize) -> Vec<Print> {
+        let mut g = self.clone();
+        g.prints[i] = hash(&[&g.prints[i], b"individual"]);
+        g.refine(true);
+        g.prints.sort();
+        g.prints
+    }
+
+    /// Can `a` and `b` take each other's place? Whichever of two such sections gets a name first, the object has the same bytes. True
+    /// when swapping them is an automorphism of the links (two equal tables), or when telling either one apart gives the same prints
+    /// everywhere (a ring of equal functions: a rotation takes one to the other).
+    fn interchangeable(&self, a: usize, b: usize) -> bool {
+        self.swappable(a, b) || self.individualised(a) == self.individualised(b)
+    }
+
+    /// Is swapping `a` and `b` an automorphism of the links (every section points where it did, with `a` and `b` exchanged)?
+    fn swappable(&self, a: usize, b: usize) -> bool {
+        let swap = |i: usize| if i == a { b } else if i == b { a } else { i };
+        let key = |e: &Edge, map: bool| {
+            let to = match &e.to {
+                Target::Extern(n) => (0, n.clone(), 0),
+                Target::Section(t) => (1, String::new(), if map { swap(*t) } else { *t }),
+            };
+            (e.offset, e.rtype, e.addend, to)
+        };
+        let mut touched: Vec<usize> = vec![a, b];
+        for t in [a, b] {
+            touched.extend(self.incoming[t].iter().map(|x| x.0));
+        }
+        touched.sort();
+        touched.dedup();
+        touched.into_iter().all(|u| {
+            let mut mine: Vec<_> = self.edges[u].iter().map(|e| key(e, true)).collect();
+            let mut theirs: Vec<_> = self.edges[swap(u)].iter().map(|e| key(e, false)).collect();
+            mine.sort();
+            theirs.sort();
+            mine == theirs
+        })
+    }
+
     /// Give every section its own print: the first of the smallest group of equal prints (by the path-free name, then the input order)
-    /// is told apart from the rest, and the prints are refined again.
-    fn separate(&mut self, proto: &Proto) {
+    /// is told apart from the rest, and the prints are refined again. Sections that still share a print must be interchangeable; if
+    /// two are not, which of them gets which name would depend on the compiler's order, and the build stops.
+    fn separate(&mut self, proto: &Proto) -> Result<()> {
         let mut times = 0u32;
         loop {
             let mut count: HashMap<Print, usize> = HashMap::new();
@@ -248,15 +377,30 @@ impl Graph {
                 *count.entry(*p).or_default() += 1;
             }
             let Some(group) = count.iter().filter(|(_, n)| **n > 1).map(|(p, _)| *p).min() else {
-                return;
+                return Ok(());
             };
-            let first = (0..self.prints.len())
+            let members: Vec<usize> = (0..self.prints.len())
                 .filter(|&i| self.prints[i] == group)
-                .min_by_key(|&i| (leaf(&proto.sections[i].name), i))
+                .collect();
+            let first = *members
+                .iter()
+                .min_by_key(|&&i| (leaf(&proto.sections[i].name), i))
                 .expect("a group has members");
+            if let Some(&other) = members
+                .iter()
+                .find(|&&m| m != first && !self.interchangeable(first, m))
+            {
+                return Err(err!(
+                    "the sections {} and {} have the same content and the same links but are not interchangeable (one is pointed at \
+                     where the other is not): their order would follow the compiler's, not the code",
+                    proto.sections[first].name,
+                    proto.sections[other].name
+                ));
+            }
             times += 1;
             self.prints[first] = hash(&[&self.prints[first], b"separate", &times.to_be_bytes()]);
-            self.refine();
+            self.refine(false);
+            self.refine_ties();
         }
     }
 }
@@ -269,17 +413,28 @@ fn leaf(name: &str) -> String {
 impl Canonical {
     /// The canonical form of the object `proto`, made from the crate `crate_name`, and the compiler's names for it. The crate's name is part
     /// of every fingerprint, so two objects of two crates never give one name to two items (a package and its part are linked into one).
-    pub fn of(proto: Proto, crate_name: &str) -> Canonical {
-        let mut graph = Graph::new(&proto, crate_name);
-        graph.refine();
-        graph.separate(&proto);
+    pub fn of(proto: Proto, crate_name: &str) -> Result<Canonical> {
+        let mut graph = Graph::new(&proto, crate_name)?;
+        let rank = |s: &PSection| {
+            KIND_ORDER
+                .iter()
+                .position(|k| *k == s.kind)
+                .ok_or_else(|| err!("section {} has the unknown kind {:?}", s.name, s.kind))
+        };
+        let ranks = proto
+            .sections
+            .iter()
+            .map(rank)
+            .collect::<Result<Vec<usize>>>()?;
+        graph.refine(false);
+        graph.refine_ties();
+        graph.separate(&proto)?;
 
-        let rank = |s: &PSection| KIND_ORDER.iter().position(|k| *k == s.kind).unwrap_or(9);
         let mut order: Vec<usize> = (0..proto.sections.len()).collect();
         // the strictest alignment first inside a kind, so that the padding between sections stays small
         order.sort_by_key(|&i| {
             (
-                rank(&proto.sections[i]),
+                ranks[i],
                 std::cmp::Reverse(proto.sections[i].align),
                 graph.prints[i],
             )
@@ -335,43 +490,41 @@ impl Canonical {
         }
         symbols.sort_by(|a, b| (&a.name, &a.section, a.value).cmp(&(&b.name, &b.section, b.value)));
 
-        let mut relocs: Vec<(usize, PReloc)> = proto
-            .relocs
-            .iter()
-            .filter_map(|r| {
-                let i = *by_old.get(r.section.as_str())?;
-                let (to, addend) = match &r.to {
-                    RelocTo::Section(n) => (
-                        RelocTo::Section(new_name[*by_old.get(n.as_str())?].clone()),
-                        r.addend,
-                    ),
-                    RelocTo::Symbol(n) => match dropped.get(n.as_str()) {
-                        Some(&(t, v)) => {
-                            (RelocTo::Section(new_name[t].clone()), r.addend + v as i64)
-                        }
-                        None => (RelocTo::Symbol(n.clone()), r.addend),
-                    },
-                };
-                Some((
-                    i,
-                    PReloc {
-                        section: new_name[i].clone(),
-                        to,
-                        addend,
-                        ..r.clone()
-                    },
-                ))
-            })
-            .collect();
+        let mut relocs: Vec<(usize, PReloc)> = vec![];
+        for r in &proto.relocs {
+            // every section a relocation names is in the object (`Graph::new` checked)
+            let of_section = |n: &str| {
+                by_old.get(n).copied().ok_or_else(|| {
+                    err!("section {n}, named by a relocation of {}, is not in the object", r.section)
+                })
+            };
+            let i = of_section(&r.section)?;
+            let (to, addend) = match &r.to {
+                RelocTo::Section(n) => (RelocTo::Section(new_name[of_section(n)?].clone()), r.addend),
+                RelocTo::Symbol(n) => match dropped.get(n.as_str()) {
+                    Some(&(t, v)) => (RelocTo::Section(new_name[t].clone()), r.addend + v as i64),
+                    None => (RelocTo::Symbol(n.clone()), r.addend),
+                },
+            };
+            relocs.push((
+                i,
+                PReloc {
+                    section: new_name[i].clone(),
+                    to,
+                    addend,
+                    ..r.clone()
+                },
+            ));
+        }
         relocs.sort_by_key(|(i, r)| (position[new_name[*i].as_str()], r.offset, r.rtype, r.addend));
-        Canonical {
+        Ok(Canonical {
             proto: Proto {
                 sections,
                 symbols,
                 relocs: relocs.into_iter().map(|(_, r)| r).collect(),
             },
             names: Names::new(section_names),
-        }
+        })
     }
 }
 

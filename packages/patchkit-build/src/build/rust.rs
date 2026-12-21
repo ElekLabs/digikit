@@ -769,7 +769,7 @@ pub fn object_proto(
     let canonical = Canonical::of(
         elf::proto_from_elf(&tc::read(&o)?)?,
         &crate_name_of(&manifest)?,
-    );
+    )?;
     for r in &canonical.proto.relocs {
         if r.rtype != "32" {
             return Err(err!(
@@ -799,7 +799,7 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
     let canonical = Canonical::of(
         elf::proto_from_elf(&tc::read(&o)?)?,
         &crate_name_of(&manifest)?,
-    );
+    )?;
     let table = super::lines::line_table(&tc::read(&kept)?)?;
     Ok((canonical, table, roots))
 }

@@ -95,8 +95,8 @@ fn shape(c: &Canonical) -> String {
 
 #[test]
 fn a_move_a_rename_and_another_input_order_give_the_same_object() {
-    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c");
-    let b = Canonical::of(object("other::deeper", &[3, 2, 1, 0]), "c");
+    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c").unwrap();
+    let b = Canonical::of(object("other::deeper", &[3, 2, 1, 0]), "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
     // the compiler's names are kept, apart from the object
     assert_ne!(a.names, b.names);
@@ -107,8 +107,8 @@ fn a_move_a_rename_and_another_input_order_give_the_same_object() {
 fn a_one_byte_change_gives_another_object() {
     let mut changed = object("rows", &[0, 1, 2, 3]);
     changed.sections[1].data[0] ^= 1;
-    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c");
-    let b = Canonical::of(changed, "c");
+    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c").unwrap();
+    let b = Canonical::of(changed, "c").unwrap();
     assert_ne!(shape(&a), shape(&b));
     // the callers of the changed section change with it
     let names = |c: &Canonical| {
@@ -126,15 +126,15 @@ fn a_one_byte_change_gives_another_object() {
 
 #[test]
 fn a_changed_reloc_target_or_addend_gives_another_object() {
-    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c");
+    let a = Canonical::of(object("rows", &[0, 1, 2, 3]), "c").unwrap();
     let mut end = object("rows", &[0, 1, 2, 3]);
     end.relocs[1].addend = 4; // a pointer to the end of the table
-    assert_ne!(shape(&a), shape(&Canonical::of(end, "c")));
+    assert_ne!(shape(&a), shape(&Canonical::of(end, "c").unwrap()));
 }
 
 #[test]
 fn sections_are_placed_by_kind_with_bss_last() {
-    let c = Canonical::of(object("rows", &[3, 2, 1, 0]), "c");
+    let c = Canonical::of(object("rows", &[3, 2, 1, 0]), "c").unwrap();
     let kinds: Vec<_> = c.proto.sections.iter().map(|s| s.kind).collect();
     assert_eq!(kinds, ["text", "text", "rodata", "bss"]);
 }
@@ -156,7 +156,7 @@ fn exports_and_symbol_sections_keep_their_names() {
         0,
         RelocTo::Section(".bss.DKRT_ASSIGN".into()),
     ));
-    let c = Canonical::of(p, "c");
+    let c = Canonical::of(p, "c").unwrap();
     let names: Vec<_> = c.proto.sections.iter().map(|s| s.name.as_str()).collect();
     assert!(names.contains(&".text.dk_machine_add") && names.contains(&".bss.DKRT_ASSIGN"));
     assert_eq!(c.names.sections.len(), 4);
@@ -198,8 +198,8 @@ fn two_equal_sections_get_two_names_whatever_their_order() {
         p.relocs.push(call(".text.dk_entry", 4, sym(&n(1))));
         p
     };
-    let a = Canonical::of(build(&[0, 1], "aa"), "c");
-    let b = Canonical::of(build(&[1, 0], "bbbb"), "c");
+    let a = Canonical::of(build(&[0, 1], "aa"), "c").unwrap();
+    let b = Canonical::of(build(&[1, 0], "bbbb"), "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
     let compiled: Vec<_> = a
         .proto
@@ -224,9 +224,9 @@ fn a_cycle_of_equal_functions_is_the_same_whatever_the_order() {
         }
         p
     };
-    let a = Canonical::of(build(&[0, 1, 2], "x"), "c");
-    let b = Canonical::of(build(&[2, 0, 1], "yy"), "c");
-    let c = Canonical::of(build(&[1, 2, 0], "zzz"), "c");
+    let a = Canonical::of(build(&[0, 1, 2], "x"), "c").unwrap();
+    let b = Canonical::of(build(&[2, 0, 1], "yy"), "c").unwrap();
+    let c = Canonical::of(build(&[1, 2, 0], "zzz"), "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
     assert_eq!(shape(&a), shape(&c));
     // every function in the ring has its own name, and each points at the next one
@@ -257,15 +257,15 @@ fn a_cycle_with_a_different_member_is_another_object() {
         p
     };
     assert_ne!(
-        shape(&Canonical::of(ring([0, 0, 0]), "c")),
-        shape(&Canonical::of(ring([0, 0, 1]), "c"))
+        shape(&Canonical::of(ring([0, 0, 0]), "c").unwrap()),
+        shape(&Canonical::of(ring([0, 0, 1]), "c").unwrap())
     );
 }
 
 #[test]
 fn the_names_give_the_compiler_names_back() {
     let p = object("rows", &[0, 1, 2, 3]);
-    let c = Canonical::of(p.clone(), "c");
+    let c = Canonical::of(p.clone(), "c").unwrap();
     let mut back: Vec<_> = c
         .proto
         .sections
@@ -291,8 +291,8 @@ fn a_call_through_a_symbol_and_through_its_section_is_one_object() {
     let mut through_section = object("rows", &[0, 1, 2, 3]);
     let leaf = through_section.sections[1].name.clone();
     through_section.relocs[0].to = RelocTo::Section(leaf);
-    let a = Canonical::of(through_symbol, "c");
-    let b = Canonical::of(through_section, "c");
+    let a = Canonical::of(through_symbol, "c").unwrap();
+    let b = Canonical::of(through_section, "c").unwrap();
     assert_eq!(shape(&a), shape(&b));
     // no symbol of the compiler is left, and no relocation names one
     assert!(a.proto.symbols.iter().all(|s| !s.name.starts_with("_R")));
@@ -317,8 +317,94 @@ fn a_symbol_inside_a_section_moves_its_offset_into_the_addend() {
     p.symbols.push(local("_RNvCs1_5inner", &table, 2));
     p.relocs
         .push(call(&p.sections[0].name.clone(), 4, sym("_RNvCs1_5inner")));
-    let c = Canonical::of(p, "c");
+    let c = Canonical::of(p, "c").unwrap();
     let r = c.proto.relocs.iter().find(|r| r.offset == 4).unwrap();
     assert_eq!(r.addend, 2);
     assert!(matches!(&r.to, RelocTo::Section(n) if n.starts_with(".rodata.@")));
+}
+
+/// Statics are equal (zeroed, same size); `f` uses one of them twice, `g` two different ones. Out-links alone cannot tell the statics apart.
+fn twice_and_once(order: &[usize], path: &str) -> Proto {
+    let n = |i: usize| format!("_RNvCs1_5crate{}{path}{i}", path.len());
+    let mut p = Proto::default();
+    for &i in order {
+        let name = format!(".bss.{}", n(i));
+        p.sections.push(section(&name, "bss", &[0; 4]));
+        p.symbols.push(local(&n(i), &name, 0));
+    }
+    for (i, targets) in [(3, [0, 0]), (4, [1, 2])] {
+        let name = format!(".text.{}", n(i));
+        p.sections.push(section(&name, "text", &[0; 8]));
+        p.symbols.push(local(&n(i), &name, 0));
+        for (k, t) in targets.iter().enumerate() {
+            p.relocs.push(call(&name, 4 * k as u64, sym(&n(*t))));
+        }
+    }
+    p
+}
+
+#[test]
+fn equal_statics_used_twice_by_one_and_once_by_two_are_told_apart() {
+    let a = Canonical::of(twice_and_once(&[0, 1, 2], "aa"), "c").unwrap();
+    let b = Canonical::of(twice_and_once(&[2, 1, 0], "bbbb"), "c").unwrap();
+    let c = Canonical::of(twice_and_once(&[1, 0, 2], "z"), "c").unwrap();
+    assert_eq!(shape(&a), shape(&b));
+    assert_eq!(shape(&a), shape(&c));
+}
+
+fn rings(sizes: &[usize]) -> Proto {
+    let mut p = Proto::default();
+    let mut k = 0;
+    for &size in sizes {
+        let first = k;
+        for i in 0..size {
+            let name = format!(".text._RNvCs1_1c{k}");
+            p.sections.push(section(&name, "text", &[0; 4]));
+            p.symbols.push(local(&format!("_RNvCs1_1c{k}"), &name, 0));
+            let next = first + (i + 1) % size;
+            p.relocs
+                .push(call(&name, 0, sym(&format!("_RNvCs1_1c{next}"))));
+            k += 1;
+        }
+    }
+    p
+}
+
+#[test]
+fn two_rings_of_the_same_size_are_interchangeable() {
+    assert!(Canonical::of(rings(&[3, 3]), "c").is_ok());
+}
+
+#[test]
+fn equal_sections_that_are_not_interchangeable_stop_the_build() {
+    // a ring of three and a ring of six: every section looks alike from both sides, but a section of one cannot take the place of one of the other
+    let e = Canonical::of(rings(&[3, 6]), "c").unwrap_err().to_string();
+    assert!(e.contains("not interchangeable"), "{e}");
+}
+
+#[test]
+fn a_relocation_in_a_section_the_object_does_not_have_is_an_error() {
+    let mut p = object("rows", &[0, 1, 2, 3]);
+    p.relocs
+        .push(call(".text.no_such_section", 0, sym("dk_alloc")));
+    let e = Canonical::of(p, "c").unwrap_err().to_string();
+    assert!(e.contains(".text.no_such_section"), "{e}");
+}
+
+#[test]
+fn a_relocation_to_a_section_the_object_does_not_have_is_an_error() {
+    let mut p = object("rows", &[0, 1, 2, 3]);
+    let from = p.sections[0].name.clone();
+    p.relocs
+        .push(call(&from, 8, RelocTo::Section(".rodata.gone".into())));
+    let e = Canonical::of(p, "c").unwrap_err().to_string();
+    assert!(e.contains(".rodata.gone") && e.contains(&from), "{e}");
+}
+
+#[test]
+fn a_section_of_an_unknown_kind_is_an_error() {
+    let mut p = object("rows", &[0, 1, 2, 3]);
+    p.sections.push(section(".other.x", "tls", &[1]));
+    let e = Canonical::of(p, "c").unwrap_err().to_string();
+    assert!(e.contains(".other.x") && e.contains("tls"), "{e}");
 }
