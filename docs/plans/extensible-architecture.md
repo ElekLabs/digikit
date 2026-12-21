@@ -168,28 +168,40 @@ An LFO is a modulator, not a sound unit.
 
 ### 4.4 Parameters, actions and modulation
 
-**One declaration for every kind.** A sketch:
+**What a module can declare** (Em, 2026-12-21). Plain C tables in the module's own source, each with one reader. A module has only the ones it needs.
+
+- `dk_module_machines` and `dk_module_effects`: what the module adds. `machines` reads the first and `fx` the second, which also holds routes and mix. Filters get a table of their own later.
+- `dk_module_parameters`: every knob, whatever it belongs to.
+- `dk_module_pages`: custom pages only. A plain knob page is made by the service.
+- `dk_module_actions` and `dk_module_key_bindings`: as today.
 
 ```c
-const dk_parameter_def dk_module_parameters[] = {
-    { .size = sizeof(dk_parameter_def), .id = "decay", .unit = "pluck",
-      .label = "Decay", .short_label = "DECAY",
-      .kind = DK_PARAM_PERCENT, .min = 0, .max = 127, .def = 64,
-      .glyph = &dk_glyph_env_decay },
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "pluck", .label = "Pluck", .short_label = "PLK"},
 };
-const uint32_t dk_module_parameters_count = 1;
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "decay", .unit = "pluck",
+     .label = "Decay", .short_label = "DECAY",
+     .max = 127 << 8, .def = 64 << 8, .glyph = &dk_glyph_env_decay},
+};
 ```
 
-This follows `dk_module_actions`, which ships. The packer reads the table from the built module, checks it, and lists the table and its count as **exports** of the module. Nothing about it goes in the header. The reader takes the table from the loaded module, with every read bounds-checked, and runs no module code (#1303) [checked].
+**One table or several?** The same information with the same reader is one table. Different information or a different owner is a separate one. So there is no general table with a kind: a machine cannot be given a route, and a new kind adds a table and changes none. Protobuf is for data that leaves the module, to the workbench and in an export, where one typed list does have a kind. It cannot hold the glyph and function addresses that the loader fills in, and the device would have to decode it.
+
+**One way in.** Everything that controls a module goes through the same path: a source (a key, a note, a CC, an NRPN number, a snapshot, an LFO) names a target (an action or a parameter), and the directory reaches the owner. A module declares a target once and every source can use it.
+
+This follows `dk_module_actions`, which ships. The packer reads the table from the built module, checks it, and lists the table and its count as **exports** of the module. Nothing about it goes in the header. The reader takes the table from the loaded module, with every read bounds-checked, and runs no module code (#1303) [checked]. That reading code sits in `shortcuts` today (`services/shortcuts/src/tables/`). It moves to a shared library before a second reader exists, so there is one reader of module tables for `shortcuts`, `machines`, `fx` and the directory.
 
 - `unit` names the machine, filter or effect it belongs to. Without it, the parameter is a module setting.
 - Table order is DSP word order. Today that rule lives only in comments.
 - The permanent ID is the module ID plus the parameter ID. Renaming one breaks saved data. Each module commits a lock file of its IDs beside `build/gen/module_ids.h`, and the packer refuses a removed or renamed ID unless the lock file is changed too.
-- **Range:** whole numbers in knob steps, plus an optional decimal range for the DSP. Effects use decimals today and machines do not. [experiment]
+- **Values** are stored as knob steps (step x 256), as the device already stores them for machines and effects alike. An effect may add a decimal range for its DSP. An action has no value (Em, 2026-12-21).
+- **IDs** can be added, never removed or renamed. The build enforces it (Em, 2026-12-21).
+- **Scope:** a parameter says whether it has one value per track or one per kit.
 - **Modulation:** a field says whether an LFO may move it. On DT2 today a module knob with the default glyph cannot be chosen as an LFO destination, because the row copies that setting from its template. #1058 fixes that for DT2 alone, with one mask for every row. The declaration makes it explicit on every device.
 - **Options for one kind:** latched, tune role and display row stay as fields that the packer refuses on the wrong kind.
 - **Callbacks and canvas pages:** action tables already hold function pointers, so a page table may too. `shot` decides it: it has click handlers, two canvas pages and knobs shared between them. [experiment]
-- **#1220 adds two calls,** `dk_machine_param_set_bound` and `dk_machine_page_set_turn_scale`. The table must cover both.
+- **#1220 adds two calls.** `dk_machine_param_set_bound` becomes a field. `dk_machine_page_set_turn_scale` stays a call, because it follows the zoom of the page on screen, and tables hold what never changes (Em, 2026-12-21).
 
 **Who reads and sets them.** The system package offers these calls to modules and services:
 
@@ -200,10 +212,15 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 
 **Who owns the values.** `machines`, `fx` and later filters each implement a `ParameterStore`: list, get, set, and "is this parameter there now". It is an optional part of the provider contract, adopted in `service!` the way `DspPart` is.
 
-- The package holds the IDs and forwards each request to the store that owns the value. It knows a parameter as an ID, a range and an owner. It does not know what a machine is.
+- The package forwards each request to the store that owns the value. The ID says which store that is, and the package asks the core for the running services on every call. It keeps no pointer, range or value.
+- Setting a value has two halves (probe 2). The owner finds the target, then the stock setter runs after the owner is free again, because the setter calls back into the service.
+- Offsets are a second, optional part. A claim is tied to the load it was made in and to the module that made it, so an old claim can never move a new one.
 - Each store knows its own rows, and where the values are kept: the Sound for machines and filters, the kit for effects, the settings store for module settings.
 - Offsets belong to the store too, beside the values they change. `machines` is the one that needs them, and it owns the interrupt hook that adds them. The package only forwards the calls. When a module unloads, its store drops the offsets before it frees any row. Probe 4 confirms this.
-- The device's own parameters need a store too, so that MIDI and snapshots can reach a stock cutoff. `machines` is the likely owner, because it already calls the stock setter. [experiment]
+- **`machines` owns the values saved with the sound, `fx` those saved with the kit** (Em, 2026-12-21). That includes the device's own parameters, so that MIDI and snapshots can reach a stock cutoff.
+- A stock parameter is named by its machine and its label, never by its position, which means something else on another machine. A snapshot recalled on a track with a different machine leaves that machine's knobs alone (Em, 2026-12-21).
+- A filter's stock cutoff is not in the module's table. A custom page may point at it. Settled in Phase 5.
+- `fx` has no way to set a value from outside today, and its state is in statics, so PR 3a comes before its store.
 
 **Why this is not a service.** A `parameters` service would have to be imported by `machines` and `fx` when it happens to be there. The loader accepts a service import only with a hard need, a running service is not told when another one starts, and reloading `parameters` would take down `machines`, `fx` and every module they serve [checked]. The system package is always there, so there is no load order to handle. A snapshots module stays up while `machines` reloads, and its values return when their owner does. The cost is a new provider part: every service is rebuilt and older ones are refused, with no flash.
 
@@ -243,13 +260,14 @@ struct ValueMap { from: i32, to: i32 }                  // the part of the range
 
 struct Binding<I> { input: I, target: Target }          // I is the binder's own input type
 
-struct KeyChord { hold: LogicalKey, press: KeyRange }   // shortcuts
+struct KeyChord { hold: LogicalKey, press: KeyRange }   // shortcuts; its targets are actions today
 struct MidiInput { channel: ChannelRef, source: MidiSource }
 enum MidiSource { Cc(u8), Nrpn(u16), Note(u8) }         // midi
 ```
 
 - **One model, one table per binder.** The target, the layers and the refusals are shared code. The input type is the binder's own, so a new kind of input changes no other binder.
 - **Kinds are in the types.** `Target` says what is controlled and the input type says what controls it, so an action cannot be given a track. Saved settings write the kind as a number. A binder skips a kind it does not know and keeps the setting.
+- **A key on a parameter** (step, toggle or set) fits the model and is not planned yet. `dk_key_binding_def` names an action only, and a field can be appended.
 - **Layers:** the project's choice wins, then the choice for all projects (saved on the card), then the module's default. A user's MIDI mapping is saved in the project, with an option to use it for all projects. Only changes are saved, and a reset deletes the setting. Without the `project` service, every choice is saved on the card.
 - **Saved by the binder that owns them,** one setting per binding, keyed by module ID and item ID, as [shortcuts](shortcuts.md) section 9 decided for keys. A CC may control several parameters, and a parameter may have several controls, so a MIDI key also carries a number. The module never reads or writes them, so removing or updating it loses nothing. The settings overlay covers only modules' own settings today; the shortcuts manager extends it to a service, and `midi` uses the same change.
 - **No default MIDI table in modules yet.** A module knob answers the stock CC for its position (PR 6b), and a user can map the rest. A table is added when a module needs one, and it never makes the module need `midi`.
@@ -589,7 +607,9 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 **If one fails:** for 1, keep builder calls, but one shared family for every kind. For 2, `machines` and `fx` each offer the same calls themselves, and snapshots talk to both.
 
-**Done when:** Em approves the final model.
+**Results so far** (2026-12-21). Both hold, with the changes now in 4.4. Probe 1 on paper: `shot` fits, seven of the eight shipped modules are as plain as `pluck`, and 18 of the 20 machine and effect calls become data. Probe 2: 19 host tests over every load order. Left: pack `pluck`, `ascend` and `shot` both ways, compare the size and the rows.
+
+**Done when:** the rows match, the size is known, and Em approves the final model.
 
 Three more probes need the emulator. Each runs just before the phase that depends on it, and is described there.
 
@@ -611,7 +631,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 1. `sequencer` returns a named refusal when a device has no pass counter.
 2. A dropped shortcut call is logged.
 3. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 15.
+4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 16.
 
 *Proof:* host tests, then one device run covering clicks and pages.
 
@@ -659,7 +679,7 @@ After mantra-freeze and page-scopes merge, which hold `sequencer` and `shortcuts
 
 **PR 3d, the parameter table and the SDK break**
 
-1. Add the parameter table, its exports and its packer checks.
+1. Move the reader of module tables out of `shortcuts` into a shared library. Add the machine, effect, parameter and page tables, their exports and their packer checks.
 2. `machines` and `fx` build rows from it. Both old builders are deleted. Each row's LFO setting comes from the declaration, on every device.
 3. Apply 4.10 and the one spelling of route names in the same break.
 4. Move all 8 modules that declare parameters, about 20 fixtures and the templates.
@@ -789,7 +809,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 19.
+2. Warn when a project's machine numbers do not match the card. Decision 20.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -871,7 +891,8 @@ These can run at any time unless noted. No device runs except where noted.
 ## 9. What is still unknown
 
 - How much of `shot` fits in tables. Probe 1.
-- Who owns the device's own parameters. Probe 2.
+- The size of the tables in a packed module. Probe 1.
+- Where the names of stock parameters come from. PR 3e.
 - Whether p-locks work end to end on module knobs, and whether the stock setter limits values on the Syntakt. Probe 3.
 - What an offset costs in interrupt time, and that it behaves as read. Probe 4.
 - Whether the MIDI lookup and handler can be hooked safely, and how effects receive MIDI. Probe 5.
@@ -899,25 +920,27 @@ These can run at any time unless noted. No device runs except where noted.
 13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
 14. Bindings are kept as 4.4 says: a directory in the system package, one model shared by the binders, no module that needs `midi`, and a "use for all projects" option for MIDI (2026-12-21).
 
+15. What a module declares, and who owns the values, as in 4.4: a table per kind, one parameter table, values as knob steps, IDs that are never removed, `machines` for the sound and `fx` for the kit (2026-12-21).
+
 **Before PR 2b's `machines` part**
 
-15. Page draw and input: a new entry in the core (recommended), or a written exception.
+16. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **After Phase 1**
 
-16. The final parameter model and the one SDK break.
+17. The final parameter model and the one SDK break.
 
 **Before Phase 4**
 
-17. How much interrupt time modulation may use, in instructions per block.
+18. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-18. The flash, and whether it includes more machine voices.
+19. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-19. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
+20. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
 
 ## 11. Documents to delete
 
