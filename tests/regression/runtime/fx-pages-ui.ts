@@ -100,11 +100,11 @@ export const FX_COUNTS = {
   seeds: 8,
   /** Sound arrays given the stored send amounts back. */
   restores: 12,
-  /** Four bytes, one for each effect row: the module record + 1 whose effect has the page (0: none). */
-  owner: 16,
   /** Effect row 0: eight words of the values in force, then eight of the values the DSP has taken. */
-  values: 20,
-  taken: 52,
+  values: 16,
+  taken: 48,
+  /** Four bytes, one for each effect row: the module record + 1 whose effect has the page (0: none). Last, so that the number of rows moves no other field. */
+  owner: 80,
 } as const;
 
 export async function pageState(runtime: Pick<TestRuntime, 'session'>, plan: RuntimePlan) {
