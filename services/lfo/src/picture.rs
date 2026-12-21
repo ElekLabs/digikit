@@ -97,7 +97,7 @@ pub fn draw(samples: &[i16; SAMPLES]) -> [Tile; 4] {
 /// No panic path: no bounds check and no overflow check. Both indexes are below `SAMPLES` by construction (`phase >> 27` is at most 31, and `j` is masked), and the
 /// arithmetic wraps.
 #[inline]
-pub fn interp(s: &[i16; SAMPLES], phase: u32) -> i32 {
+fn interp(s: &[i16; SAMPLES], phase: u32) -> i32 {
     let i = (phase >> 27) as usize;
     let j = (i + 1) & (SAMPLES - 1);
     let f = ((phase >> 12) & 0x7fff) as i32;
