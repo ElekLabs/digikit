@@ -1,0 +1,114 @@
+//! The order of the writes of a load, an unload and a refused load.
+mod fixture;
+use core::ptr::addr_of;
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::keys::KeysCopy;
+use dkrt_abi::profiles::DT2;
+use dkrt_svc_fx::image::{self};
+use dkrt_test_support::contract::{locked, Dsp, Lifecycle, Module};
+use dkrt_test_support::{FakeCore, Provided};
+#[allow(unused_imports)]
+pub use fixture::file::{builder, DK_SVC_OWNER};
+use fixture::*;
+
+/// The words of the table of the effect pages that name where a write lands (the word map of `image/words.rs`: they are what the hooks read).
+const T_ROWS: usize = 3;
+const T_ROW_SIZE: usize = 4;
+const T_PAGES: usize = 6;
+const T_LIST: usize = 7;
+const T_COUNT: usize = 9;
+const T_IDS: usize = 28;
+
+/// What the service did since `from` calls of the core, as the places it wrote to, in order and each place once in a row: the list of the FX view (`list`), a page row (`page`), the
+/// effect IDs and the defaults the kit hooks read (`ids`, `defs`), a row of a table (`row` when it is given back), the link's live values (`forget`), a row of the send page
+/// (`send`) and the words of the DSP row (`dsp`: a write to the link's window by the chain, not the service's own).
+fn trace(_core: &FakeCore, from: usize) -> Vec<&'static str> {
+    use dkrt_test_support::ServiceCall::*;
+    let inf = addr_of!(image::DKRT_FXP_TAB) as *const u32;
+    let w = |i: usize| unsafe { core::ptr::read_volatile(inf.add(i)) };
+    let rows = w(T_ROWS)..w(T_ROWS) + w(T_PAGES) * w(T_ROW_SIZE);
+    let list = w(T_LIST)..w(T_LIST) + 4 * 32;
+    let mut out: Vec<&'static str> = Vec::new();
+    for call in _core.calls().iter().skip(from) {
+        let at = match call {
+            Wr(a, _) if rows.contains(a) => "page",
+            Wr(a, _) if list.contains(a) || *a == w(T_COUNT) => "list",
+            Wr(..) => "send",
+            Wr16(a, _) if (w(T_IDS)..w(T_IDS) + 64).contains(a) => "ids",
+            Wr16(..) => "defs",
+            TableRelease { .. } => "row",
+            LinkForget { .. } => "forget",
+            _ => continue,
+        };
+        if out.last() != Some(&at) {
+            out.push(at);
+        }
+    }
+    out
+}
+
+/// A one-effect module with a send effect: its load takes a knob row and a send cell.
+fn one_send(sel: u32, keys: fn() -> KeysCopy) -> Module {
+    Module {
+        dsp: Dsp {
+            fxs: 1,
+            salt: 1,
+            ..Dsp::default()
+        },
+        ..module(sel, keys, one_send_effect, 1)
+    }
+}
+
+/// The order of the writes of a load, an unload and a refused load (`Fx::load_effect`, `Fx::unload_module`, `forget_row`). What a hook, the DSP or the firmware's lists read goes in the
+/// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the list. An unload takes the pages out of the list first, then
+/// for each row: the page row, the kit hooks' ID and defaults (the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the send cell (its row, then the count of the send page), the link's live values of the row (the first `forget` is the loader's clear of the
+/// DSP row, which runs before `detach`). A refusal gives back what it took through the same calls, and the refusal of the knob rows, which took nothing else, only gives the rows back.
+#[test]
+fn a_load_an_unload_and_a_refusal_write_in_one_order() {
+    let _g = locked();
+    let f = fixture(DT2.id);
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    let at = || l.core.calls().len();
+    // a load, and the unload of the module
+    let n = at();
+    assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+    assert_eq!(trace(&l.core, n), ["defs", "ids", "page", "list"]);
+    let n = at();
+    l.unload(0);
+    let undo = ["list", "page", "ids", "defs", "forget"];
+    assert_eq!(trace(&l.core, n), [&["forget"], &undo[..]].concat());
+    // a send effect adds the send cell between the rows and the link
+    let n = at();
+    assert_eq!(l.load(0, &one_send(0, keys_a)), dkrt_sdk::OK);
+    let sent = trace(&l.core, n);
+    assert_eq!(&sent[sent.len() - 2..], ["page", "list"], "{sent:?}");
+    let n = at();
+    l.unload(0);
+    assert_eq!(
+        trace(&l.core, n),
+        ["forget", "list", "page", "ids", "defs", "send", "row", "list", "forget"]
+    );
+    // a knob row refused: the rows that were written go back, nothing else was taken
+    let table = |first: u32| {
+        (0..8u32)
+            .find(|h| {
+                l.core
+                    .as_service(|| l.core.table_info(*h))
+                    .is_ok_and(|i| i.first as u32 == first)
+            })
+            .expect("a table")
+    };
+    let knobs = table(40);
+    assert_eq!(l.core.table_add_at(knobs, 47, 2, 47, &[0u8; 96]), 0);
+    let n = at();
+    assert_ne!(l.load(0, &f.a), dkrt_sdk::OK);
+    assert_eq!(trace(&l.core, n), ["row"]);
+    assert_eq!(l.core.table_release(knobs, 47), 0);
+    // a send row refused: the page row, the kit hooks' words and the link go back, as in an unload and in its order, then the knob rows
+    let sends = table(90);
+    assert_eq!(l.core.table_add_at(sends, 90, 2, 90, &[0u8; 96]), 0);
+    let n = at();
+    assert_eq!(l.load(0, &one_send(0, keys_a)), dkrt_sdk::E_BUSY);
+    assert_eq!(trace(&l.core, n), ["page", "ids", "defs", "forget", "row"]);
+    assert_eq!(l.core.table_release(sends, 90), 0);
+}

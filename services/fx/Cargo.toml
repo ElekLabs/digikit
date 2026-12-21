@@ -18,5 +18,6 @@ dkchain = { path = "../../packages/chain", default-features = false }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support" }
-# the service file's own source is compiled into two tests by path (tests/file.rs, tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
+dkrt-service-suite = { path = "../../runtime/core/service-suite" }
+# the service file's own source is compiled into two tests by path (tests/file.rs and every test that includes tests/fixture/mod.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }

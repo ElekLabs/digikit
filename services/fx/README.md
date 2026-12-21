@@ -22,16 +22,19 @@ src/pages/        `Pages`: the page rows and the list of the FX view (`publish`,
 src/sends/        `Sends`: the send cells and amounts (`lease`, `release`), settings, the tick over the 16 Sound objects (`tick`)
 src/route_choice.rs, route.rs, route_view.rs   what the route menu asks of an effect row, the record's route flags (`Route` is `dkchain`'s), and the describe words of the effect rows (the MODULES reply)
 src/placement.rs  the question to the planner (`dkchain::Planner::route`): the route of an effect from its record, the saved route and the send cells in use; the one rule of the route
+src/row_refusal.rs the status of a refused parameter row: `E_PARAM_FULL` when the table has no free row (`of`), else the table's own
 src/route_change.rs `RouteChange`: the rows listed, the effect chosen, the routes offered and the reload a pick waits for (`request`, `poll`, `effect_gone`)
 src/route_menu/   `RouteMenu`: the popups of FX ROUTING (the SETTINGS list of the effects, the routes offered and the toasts), with no state of its own, over `CoreApi` and the `Ui` trait (`route_menu/tests.rs`: FakeCore and a fake UI)
 src/image/        the device facts, the generated tables (`tables.rs`), the word map and sizes, the effect table of the image (`effect_table`), the send cell counts, the hook statics (`DKRT_FXP_*`) and `DKRT_FX_COUNTS`
 src/slots.rs      docs only: the file fills no pointer slot (`patchkit service-check` wants the file because the manifest has DSP `[[fill]]`s)
 src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call), `hooks.rs` (the nine hooks, assembler), `exports.rs` (the builder exports, which reach the owner), `ui.rs` (the FX ROUTING row; its three callbacks hand an `Event` to the owner's `Reentry` queue, so a pick that arrives while the service is busy runs after it, and a full queue shows `BUSY: TRY AGAIN`). A pick saves the route, queues the reload and shows its toast when the job ends (`RouteChange::poll` from the tick): `NAME: ROUTE`, or `NAME: ROUTE ON STOP` when the transport plays (the runtime then reloads the module at stop: `dkc_reload_when_possible`; no toast follows that reload), or `NAME: RESTART TO APPLY`; the job is matched by its serial (`DkrtLive::serial`), and a wait ends when the effect is torn down by anything but that job (`RouteChange::effect_gone` from `detach`). Picking the saved route while its reload is queued shows `NAME: ROUTE PENDING`. A pick while the reload is deferred to the stop saves a changed route, calls `dkc_reload_when_possible` again (the runtime ignores it while the module is queued and marks it again when its queue gave up, so no second reload job starts) and shows `NAME: ROUTE ON STOP`. `gen_exports.rs` (generated: never edit); `dsp/*.s` is the effect dispatch of the DSP
-tests/            host tests over `FakeCore`: `contract.rs` (the shared suite through `provider_contract`, and the cases of reload and park), `records.rs` (apply, tick, detach, check,
-                  DSP steps), `builder.rs` (the collection, the lowering and the commit), `table.rs` and `fxpage_checks.rs` (the image table, the record
-                  rule), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell); `stubs/` (the `dkc_*` imports as host functions)
-```
+tests/            host tests over `FakeCore`. `contract.rs` is the shared suite (`service_contract!`) and nothing else; `fixture/` is what fx gives it (`mod.rs`: the four example effects and what the service
+                  holds; `modules.rs`: their builder calls; `device_image.rs`: the image and the words compared; `probe.rs`: what a test asks the owner). The own tests are named after what they check:
+                  `page_rows.rs` (page row, codes, signed knob), `kit_defaults.rs` (the defaults and IDs the kit hooks read), `send_cells.rs` (route and amount words, the cell that comes back),
+                  `refusals.rs` (a refused load leaves nothing), `parked_values.rs`, `glyphs.rs`, `send_amounts.rs`, `load_order.rs` (the order of the writes) and `route_answers.rs` (the planner's answer);
+                  `records.rs` (apply, tick, detach, check, DSP steps), `builder.rs` (the collection, the lowering and the commit), `table.rs` and `fxpage_checks.rs` (the image table, the record
+                  rule), `guard.rs` (diagnostics, table check, attribute, section check), `file.rs` (the file's code over the owner cell)
 
 ## Owns
 
