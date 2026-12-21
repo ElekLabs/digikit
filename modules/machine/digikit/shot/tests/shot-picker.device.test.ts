@@ -7,12 +7,13 @@ import { encoder, repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
-import { memory } from '@digi/regression/runtime/memory.ts';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
 
 // DT2 1.17: the glue of digikit/shot with the shared sample picker (docs/design/sample-picker.md): a click on knob D (SMP) opens shot's slot list;
@@ -20,7 +21,8 @@ import { RATE, selectDynamicMachine, trackApi, wav } from './shot-support.ts';
 // browser on that slot's file; a held TRIG refuses SMP but the file still loads; NO goes back
 // one level; a press with a turn opens no list. The picker logic (order, levels, cursor) is tested once, in runtime/platform/ui/host/tests/picker.rs;
 // this test is the only one that runs the real hooks (the page click, `smp_pick`, the keys). State comes from the pool API (`sample_pool_status`) and
-// SMP (word 0 of `_dv_params`); only which view is on top is read as a screen hash. It cannot run on zero DSP: shot's DSP part is part of its pack, and without a DSP the load fails with E_DSP_XFER (-35).
+// SMP (the stock word the setter writes, read from the sound object); only which view is on top is read as a screen hash. It runs on link: shot's DSP part is part of its pack, and with no DSP at all (zero) the load fails with E_DSP_XFER (-35); link
+// acknowledges the code channel and the pool pages, which is all the load needs. No PCM and no DSP-written word is read.
 
 const FOLDER = 'KICKS';
 
@@ -33,7 +35,7 @@ runtimeTests(
     const ui = panelKeys(runtime);
     try {
       await installWithDebug(runtime, 'digikit/shot', 'test/track-select', 'test/stock-pool');
-      const plan = await prepareRuntimePlan(session, artifacts, ['_dv_params']);
+      const plan = await prepareRuntimePlan(session, artifacts, []);
       await selectDynamicMachine(runtime, artifacts);
       await ui.settle(2500);
 
@@ -74,18 +76,9 @@ runtimeTests(
 
       /** The screen hash: used only to tell the page from the list and the browser (no other state shows which view is on top). */
       const view = async () => (await session.client.framebufferGet({ hash: true, data: false })).sha256 ?? '';
-      /** SMP of track 1: `_dv_params` is rewritten only while a voice renders, so TRIG 1 is held for the read. */
-      const smp = async () => {
-        await session.client.inputButton(session.key('TRIG 1'), true);
-        try {
-          await ui.settle(300);
-          const peek = await memory(session).dsp(planSymbol(plan, '_dv_params'), 4);
-          expect(peek.unknown, 'the SMP word is readable while a voice renders').toBe(0);
-          return Buffer.from(peek.hex, 'hex').readUInt32LE(0) >> 8;
-        } finally {
-          await session.client.inputButton(session.key('TRIG 1'), false);
-        }
-      };
+      /** SMP of track 1 as the sound object stores it: the word `dk_machine_param_set` writes (a held TRIG refuses it, so the base word stays). */
+      const smpWord = deviceProfile('dt2').adapter!.machine!.param_slots![0]!;
+      const smp = async () => (await storedKnobWord(runtime, 'dt2', 1, smpWord)) >> 8;
       /** Press D, turn `name` once, release D. */
       const pressTurn = async (name: 'ENC D' | 'ENC C') => {
         await session.client.inputButton(session.key('PUSH D'), true);
@@ -274,5 +267,5 @@ runtimeTests(
       }
     }
   },
-  { dsp: 'sharc', devices: ['dt2'] },
+  { dsp: 'link', devices: ['dt2'] },
 );
