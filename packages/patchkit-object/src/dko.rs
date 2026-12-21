@@ -18,6 +18,11 @@ use std::path::Path;
 /// The text of the object file `object`. A core object (one with a sidecar, or under `runtime/` and `services/` `build/`, in a repository) comes through the objects store
 /// ([`crate::objstore::Store::object_text`]: the file is made equal to the store's build); any other file is read as it is.
 pub fn read_object(object: &Path) -> Result<String> {
+    read_object_with(object, &crate::keys::NoKeys)
+}
+
+/// [`read_object`] with a builder that can compute the key of a core object: a stale sidecar is refused, never trusted.
+pub fn read_object_with(object: &Path, keys: &dyn crate::keys::Keys) -> Result<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let dir = object.parent().unwrap_or(Path::new("."));
@@ -25,9 +30,11 @@ pub fn read_object(object: &Path) -> Result<String> {
             && (provenance_path(object).is_some_and(|p| p.is_file())
                 || store.is_core_object(object))
         {
-            return store.object_text(object);
+            return store.object_text_with(object, keys);
         }
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = keys;
     std::fs::read_to_string(object).map_err(|e| err!("{}: {e}", object.display()))
 }
 
@@ -51,7 +58,13 @@ pub fn adopt_computed(object: &Path, hash: &str) -> bool {
 /// The object file `object` with the compiler's names (its names sidecar, when it has one): what a reader that shows names reads (address
 /// maps, the object diff, the owner and size reports). The section order is the object's. Without a sidecar the names are the object's own.
 pub fn read_named(object: &Path) -> Result<Dko> {
-    let o = Dko::parse(&read_object(object)?).map_err(|e| err!("{}: {e}", object.display()))?;
+    read_named_with(object, &crate::keys::NoKeys)
+}
+
+/// [`read_named`] with a builder that can compute the key of a core object.
+pub fn read_named_with(object: &Path, keys: &dyn crate::keys::Keys) -> Result<Dko> {
+    let o = Dko::parse(&read_object_with(object, keys)?)
+        .map_err(|e| err!("{}: {e}", object.display()))?;
     Ok(match Names::read(object) {
         Some(names) => o.named(&names),
         None => o,

@@ -21,6 +21,8 @@ use std::sync::Mutex;
 pub mod index;
 pub mod publish;
 
+use crate::keys::{Keys, NoKeys};
+
 /// The environment variable that names the remote of the `objects` branch.
 pub const REMOTE_VAR: &str = "DIGI_OBJECT_REMOTE";
 /// `off` makes `for_dir` find no store: every object is what its sources build here (the CI build, which proves what the sources produce).
@@ -83,19 +85,16 @@ impl Store {
     /// hold is an unpublished local build: its file stands. Fails when there is no sidecar, or the store does not hold the object and the
     /// file is missing; or the store's object is not the build the sidecar names, or does not parse.
     pub fn object_text(&self, object: &Path) -> Result<String> {
+        self.object_text_with(object, &NoKeys)
+    }
+
+    /// [`Store::object_text`] with a builder that can compute the key of a core object (see [`Store::key_of`]).
+    pub fn object_text_with(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
         let name = object
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
-        self.ensure_sidecar(object)?;
-        let want = Provenance::read(object)
-            .ok_or_else(|| {
-                err!(
-                    "{}: no provenance sidecar, so the store cannot say which object this is",
-                    object.display()
-                )
-            })?
-            .source_sha256;
+        let want = self.key_of(object, keys)?;
         let local = std::fs::read_to_string(object).ok();
         let cached = self.cache_file(&want, name);
         let stored = match std::fs::read_to_string(&cached) {

@@ -10,6 +10,7 @@
 use super::{BRANCH, FOLDER, Store, git};
 use crate::dko::Provenance;
 use crate::error::*;
+use crate::keys::Keys;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -230,25 +231,44 @@ impl Store {
         })
     }
 
-    /// Make sure the sidecar of `object` names its key: a sidecar a local build wrote stands (the build checked it against the sources);
-    /// a missing one, or one this function wrote earlier, is taken from the index of the merge base. That is wrong for a tree whose sources
-    /// changed since the merge base, so then this fails and says to build.
-    pub fn ensure_sidecar(&self, object: &Path) -> Result<()> {
+    /// The key (`source_sha256`) of `object`, never from a sidecar its sources have not vouched for. In this order:
+    /// 1. the hash a builder computed from the sources now (`keys`): a local sidecar that names another is stale and refused, and the store's
+    ///    build of the computed key replaces it, else the module must be built;
+    /// 2. when no hash can be computed (no toolchain), the index of the merge base, only while no file that can change an object differs
+    ///    from the merge base; its sidecar is written from the store;
+    /// 3. otherwise it fails and says to build the module with the toolchain.
+    ///
+    /// An object that is no core object (a fixture) keeps its committed sidecar.
+    pub fn key_of(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
+        if !self.is_core_object(object) {
+            return Provenance::read(object)
+                .map(|p| p.source_sha256)
+                .ok_or_else(|| {
+                    err!(
+                        "{}: no provenance sidecar, so the store cannot say which object this is",
+                        object.display()
+                    )
+                });
+        }
+        if let Some(h) = keys.computed(object) {
+            let local = Provenance::read(object).map(|p| p.source_sha256);
+            if local.as_deref() != Some(h.as_str()) && !self.adopt_computed(object, &h)? {
+                return Err(err!(
+                    "{}: the sidecar names {}, the sources hash to {h}, and the store does not hold that build: build this module with the toolchain (`patchkit build`)",
+                    object.display(),
+                    local.as_deref().unwrap_or("nothing")
+                ));
+            }
+            return Ok(h);
+        }
         let side = crate::dko::provenance_path(object)
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
-        let marker = self.marker_file(object);
-        let have = std::fs::read_to_string(&side).ok();
-        if let Some(text) = &have
-            && std::fs::read_to_string(&marker).ok().as_deref() != Some(text.as_str())
-        {
-            return Ok(());
-        }
         let entry = self.base_entry(object)?;
         let base = self.base_index()?.commit;
         let hot = self.changed_since_base(&base)?;
         if !hot.is_empty() {
             return Err(err!(
-                "{}: no local sidecar, and {} file(s) that can change an object differ from the merge base {base} ({}): the index of main cannot name this tree's object; build it (`patchkit build`, m68k toolchain) or take the CI artifact of the pull request",
+                "{}: the sources hash cannot be computed here and {} file(s) that can change an object differ from the merge base {base} ({}): build this module with the toolchain (`patchkit build`, m68k toolchain) or take the CI artifact of the pull request",
                 object.display(),
                 hot.len(),
                 hot.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
@@ -270,15 +290,10 @@ impl Store {
                 ));
             }
         }
-        if have.as_deref() != Some(text.as_str()) {
+        if std::fs::read_to_string(&side).ok().as_deref() != Some(text.as_str()) {
             super::write_atomic(&side, &text)?;
         }
-        super::write_atomic(&marker, &text)
-    }
-
-    fn marker_file(&self, object: &Path) -> PathBuf {
-        let rel = self.rel_path(object).unwrap_or_default().replace('/', "__");
-        self.top.join("out/cache/objects/from-index").join(rel)
+        Ok(entry.source_sha256)
     }
 
     /// The index of `commit` made from the built objects (object files with their sidecars beside them).

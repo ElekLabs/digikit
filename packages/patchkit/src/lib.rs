@@ -62,6 +62,7 @@ pub use patchkit_module::pack;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
 pub use patchkit_object::dko;
+pub use patchkit_object::keys;
 pub use patchkit_object::link;
 pub use patchkit_object::objdiff;
 #[cfg(not(target_arch = "wasm32"))]

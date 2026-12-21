@@ -210,7 +210,7 @@ pub(super) fn hash_object(top: &Path, bytes: &[u8], write: bool) -> Result<Strin
 /// `patchkit objects plan`: `build` when no published index stands for HEAD (a file that can change an object differs since the nearest one),
 /// else `copy <commit>`: the index of that commit stands, and `objects index-copy` publishes it for HEAD.
 /// `patchkit objects index-copy [--push] COMMIT`: publish the index that stands for COMMIT as the index of COMMIT (it built no object).
-pub fn run(root: &Path, args: &[String]) -> Result<()> {
+pub fn run(root: &Path, args: &[String], keys: &dyn crate::keys::Keys) -> Result<()> {
     let mut push = false;
     let mut remote = std::env::var(super::REMOTE_VAR).unwrap_or_else(|_| "origin".into());
     let mut files = vec![];
@@ -307,7 +307,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                 }
             }
             for f in &files {
-                store.object_text(f)?;
+                store.object_text_with(f, keys)?;
             }
             println!("{} object(s) in the tree", files.len());
             return Ok(());

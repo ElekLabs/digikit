@@ -25,6 +25,7 @@ pub mod hashcheck;
 pub mod lines;
 pub mod module_files;
 pub mod module_lines;
+pub mod object_keys;
 pub mod rust;
 pub mod rustc_wrapper;
 pub mod sharc;

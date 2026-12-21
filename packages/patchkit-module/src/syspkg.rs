@@ -498,8 +498,9 @@ fn build_files<'a>(
     object: &Path,
     parts: impl IntoIterator<Item = &'a Path>,
 ) -> Result<(Vec<u8>, u16, u16)> {
+    let keys = crate::build::object_keys::BuildKeys::new();
     let read_object = |path: &Path| {
-        let text = crate::dko::read_object(path)?;
+        let text = crate::dko::read_object_with(path, &keys)?;
         Dko::parse(&text).map_err(|e| err!("{}: {e}", path.display()))
     };
     let mut obj = read_object(object)?;

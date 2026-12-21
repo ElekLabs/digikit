@@ -377,10 +377,14 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "dkmod" => patchkit::dkmod::run(&a.root, rest)?,
         "owners" => {
-            patchkit::owners::run(rest)?;
+            patchkit::owners::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        "objects" => patchkit::objstore::publish::run(&a.root, rest)?,
+        "objects" => patchkit::objstore::publish::run(
+            &a.root,
+            rest,
+            &patchkit::build::object_keys::BuildKeys::new(),
+        )?,
         "service-check" => patchkit::svccheck::run(rest)?,
         #[cfg(all(not(target_arch = "wasm32"), feature = "midi"))]
         "syspkg" if rest.first().is_some_and(|arg| arg == "install") => {
@@ -394,7 +398,8 @@ fn run(a: Args) -> Result<()> {
         #[cfg(not(target_arch = "wasm32"))]
         "services" => patchkit::services::run(&a.root, rest)?,
         "objdiff" => {
-            let code = patchkit::objdiff::run(rest)?;
+            let code =
+                patchkit::objdiff::run(rest, &patchkit::build::object_keys::BuildKeys::new())?;
             if code != 0 {
                 std::process::exit(code);
             }

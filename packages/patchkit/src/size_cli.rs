@@ -574,7 +574,7 @@ fn measure_device(
 }
 
 fn measure_runtime_object(path: &Path) -> Result<RuntimeReport> {
-    let dko = crate::dko::read_named(path)?;
+    let dko = crate::dko::read_named_with(path, &crate::build::object_keys::BuildKeys::new())?;
     let mut r = RuntimeReport {
         path: path.display().to_string(),
         ..Default::default()

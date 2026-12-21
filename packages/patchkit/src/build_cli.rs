@@ -200,7 +200,10 @@ fn isa_check_file(file: &str) -> Result<Option<u32>> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if file.ends_with(".json") {
-        let o = Dko::parse(&patchkit::dko::read_object(Path::new(file))?)?;
+        let o = Dko::parse(&patchkit::dko::read_object_with(
+            Path::new(file),
+            &build::object_keys::BuildKeys::new(),
+        )?)?;
         if o.arch != "cf" {
             return Ok(None);
         }
@@ -268,7 +271,8 @@ pub fn dko(rest: &[String]) -> Result<()> {
         };
     }
     let file = &files[0];
-    let text = patchkit::dko::read_object(Path::new(file))?;
+    let text =
+        patchkit::dko::read_object_with(Path::new(file), &build::object_keys::BuildKeys::new())?;
     let o = Dko::parse(&text)?;
     if cmd == Some("isa-digest") {
         println!("{}", o.isa_digest()?);

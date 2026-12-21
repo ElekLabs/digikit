@@ -1729,6 +1729,7 @@ impl Library {
                 }
                 None => None,
             };
+            let keys = crate::build::object_keys::BuildKeys::new();
             let provenance = std::cell::RefCell::new(BTreeMap::new());
             let names = std::cell::RefCell::new(BTreeMap::new());
             let read = |rel: &str| -> Result<String> {
@@ -1753,7 +1754,7 @@ impl Library {
                 // local build, writes the sidecar from the index of the merge base): read it before the sidecar
                 let object = rel
                     .ends_with(dksharc::dko::OBJECT_SUFFIX)
-                    .then(|| crate::dko::read_object(&file))
+                    .then(|| crate::dko::read_object_with(&file, &keys))
                     .transpose()?;
                 if let Some(p) = crate::dko::Provenance::read(&file) {
                     provenance.borrow_mut().insert(rel.to_string(), p);
