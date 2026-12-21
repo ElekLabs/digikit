@@ -224,7 +224,7 @@ The firmware rebuilds its working copy every audio block and adds its LFOs there
 
 **Actions, parameters and bindings.** An **action** fires. A **parameter** holds a value. A **binding** says what controls one of them: a key, a MIDI note, a CC or an NRPN number. A module says what it offers and never what controls it, apart from its default keys. The value kind of action (`DK_ACTION_VALUE`) goes once parameters can be set, so the value and choice actions of [shortcuts](shortcuts.md) 8.17 become parameters. Its binder design stays.
 
-**How bindings are kept** (proposed 2026-12-21, decision 19). `shortcuts` and `midi` are services a user may load or leave out, so neither may need the other, and no module may need `midi`.
+**How bindings are kept** (Em, 2026-12-21). `shortcuts` and `midi` are services a user may load or leave out, so neither may need the other, and no module may need `midi`.
 
 1. **What a module offers** is const data in the module: `dk_module_actions` and `dk_module_parameters`. It is there whichever services are loaded, and it costs nothing at run time.
 2. **The directory** is in the system package, which is always loaded. It finds an action or a parameter of a loaded module by a stable ID, fires the one and sets the other. It reads the tables from the loaded module and keeps no copy. The core knows every loaded module, so the directory also finds the ones that need no service. A service cannot: it hears only about modules that need it [checked].
@@ -249,8 +249,9 @@ enum MidiSource { Cc(u8), Nrpn(u16), Note(u8) }         // midi
 ```
 
 - **One model, one table per binder.** The target, the layers and the refusals are shared code. The input type is the binder's own, so a new kind of input changes no other binder.
-- **Layers:** the module's default, then the user's choice, kept per project. The first with an answer wins.
-- **Saved by the binder that owns them,** one setting per binding, keyed by module ID and item ID, as [shortcuts](shortcuts.md) section 9 decided for keys. A CC may control several parameters, and a parameter may have several controls, so a MIDI key also carries a number.
+- **Kinds are in the types.** `Target` says what is controlled and the input type says what controls it, so an action cannot be given a track. Saved settings write the kind as a number. A binder skips a kind it does not know and keeps the setting.
+- **Layers:** the project's choice wins, then the choice for all projects (saved on the card), then the module's default. A user's MIDI mapping is saved in the project, with an option to use it for all projects. Only changes are saved, and a reset deletes the setting. Without the `project` service, every choice is saved on the card.
+- **Saved by the binder that owns them,** one setting per binding, keyed by module ID and item ID, as [shortcuts](shortcuts.md) section 9 decided for keys. A CC may control several parameters, and a parameter may have several controls, so a MIDI key also carries a number. The module never reads or writes them, so removing or updating it loses nothing. The settings overlay covers only modules' own settings today; the shortcuts manager extends it to a service, and `midi` uses the same change.
 - **No default MIDI table in modules yet.** A module knob answers the stock CC for its position (PR 6b), and a user can map the rest. A table is added when a module needs one, and it never makes the module need `midi`.
 
 What happens when something is missing:
@@ -610,7 +611,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 1. `sequencer` returns a named refusal when a device has no pass counter.
 2. A dropped shortcut call is logged.
 3. `call_if_bound` goes, #1220's new use included. Each function is required, or declared optional.
-4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 14.
+4. Module clicks go through `call_module`. Page draw and input run synchronously inside firmware page hooks, which `ModuleCallback` does not cover. Either the core gets a second entry for them (recommended: the check that the module is still loaded stays in one place), or the exception is written down. Decision 15.
 
 *Proof:* host tests, then one device run covering clicks and pages.
 
@@ -776,7 +777,8 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 1. Hook the firmware's CC handler the way probe 5 found. USB and DIN both pass through it.
 2. Add `midi`, owning only MIDI bindings (4.4). A note or a CC can fire an action, and a CC or an NRPN can set a parameter. One CC can control several, and it can use a channel no track uses.
 3. The directory takes over the list of actions from `shortcuts`, which [shortcuts](shortcuts.md) 8.17 planned for the second binder. The binding layers become shared code. Both wait for the shortcuts manager (its section 9).
-4. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
+4. Save a mapping in the project, with the option to use it for all projects.
+5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
 
 The snapshots module and 6b can go in either order. 6c is last.
 
@@ -787,7 +789,7 @@ The snapshots module and 6b can go in either order. 6c is last.
 **Goal:** make the result the standard. 1 PR, one device run for the new warning.
 
 1. Update the service template to 4.6, and finish any check in 4.13 that is still open. Older services are listed as exceptions, and the list only shrinks.
-2. Warn when a project's machine numbers do not match the card. Decision 18.
+2. Warn when a project's machine numbers do not match the card. Decision 19.
 3. Let outside authors run the [common module suite](common-module-suite.md), which has its own steps and lands before this phase.
 4. Publish the compatibility promise. Update both skills.
 5. Delete the last documents in section 11. The Syntakt rule in 4.8 is already in `docs/ARCHITECTURE.md`.
@@ -895,30 +897,27 @@ These can run at any time unless noted. No device runs except where noted.
 11. New UI code goes in the system package (2026-12-18).
 12. Phases 0 and 1 start in a lane, left uncommitted for review (2026-12-21).
 13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
+14. Bindings are kept as 4.4 says: a directory in the system package, one model shared by the binders, no module that needs `midi`, and a "use for all projects" option for MIDI (2026-12-21).
 
 **Before PR 2b's `machines` part**
 
-14. Page draw and input: a new entry in the core (recommended), or a written exception.
+15. Page draw and input: a new entry in the core (recommended), or a written exception.
 
 **After Phase 1**
 
-15. The final parameter model and the one SDK break.
+16. The final parameter model and the one SDK break.
 
 **Before Phase 4**
 
-16. How much interrupt time modulation may use, in instructions per block.
+17. How much interrupt time modulation may use, in instructions per block.
 
 **Before Phase 5**
 
-17. The flash, and whether it includes more machine voices.
+18. The flash, and whether it includes more machine voices.
 
 **Before Phase 7**
 
-18. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
-
-**Before PR 6c**
-
-19. How bindings are kept (4.4): the directory in the system package, one model shared by the binders, and no module that needs `midi`.
+19. When a project's machine numbers do not match the card: warn only (recommended first), or also let the project win. The project's own bytes are never rewritten.
 
 ## 11. Documents to delete
 
