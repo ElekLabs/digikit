@@ -1,0 +1,8 @@
+# The limits of the architecture rules (docs/design/architecture-rules.md); the lints are switched on in [workspace.lints] of Cargo.toml.
+# A crate with its own clippy.toml (apps/desktop/src-tauri) does not read this one: clippy takes the nearest file.
+#
+# The banned call `call_if_bound` is not here: it lives in a service file crate (services/*/dks) that is not a member of this workspace,
+# so clippy neither sees it nor can resolve its path (it would warn in every crate). tools/lint/arch/ bans it with ast-grep.
+
+# At most 7 arguments: past that, the arguments are a type with an owner.
+too-many-arguments-threshold = 7

@@ -22,3 +22,6 @@ dkrt-test-support = { path = "../../runtime/core/test-support", features = ["can
 
 [build-dependencies]
 cc = "1"
+
+[lints]
+workspace = true

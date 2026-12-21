@@ -89,6 +89,12 @@ exclude = [
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/ElekLabs/digikit"
 
+# The architecture rules of Rust that clippy and rustc express (docs/design/architecture-rules.md, docs/ENGINEERING.md "What checks each rule").
+# Every member opts in with `[lints] workspace = true` (checked by tools/lint/arch-rules.mjs). The levels are `warn`: the clippy ratchet
+# (tools/nx/clippy.mjs) fails a case that is not in tools/nx/clippy-baseline.json, which counts per rule and crate. The limit is in clippy.toml.
+[workspace.lints.clippy]
+too_many_arguments = "warn"
+
 # Timing and shipping profile. Matches what the desktop app has always been
 # built with (default codegen units, unwinding panics): changing it moves the
 # PGO baseline.

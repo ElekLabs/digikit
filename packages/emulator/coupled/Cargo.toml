@@ -39,3 +39,6 @@ sharc-native = { path = "../sharc", optional = true }
 name = "coupled-run"
 path = "src/bin/coupled_run.rs"
 required-features = ["sharc"]
+
+[lints]
+workspace = true

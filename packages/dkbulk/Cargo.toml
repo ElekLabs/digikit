@@ -19,3 +19,6 @@ path = "src/main.rs"
 [dependencies]
 nusb = "0.2"
 dksample = { path = "../dksample" }
+
+[lints]
+workspace = true

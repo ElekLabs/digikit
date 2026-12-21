@@ -7,3 +7,6 @@ description = "What a service shares to show its own picture in a firmware cell:
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true
