@@ -6,7 +6,7 @@ use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, Servic
 
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
-mod file;
+pub mod file;
 
 pub struct LocalCountFixture;
 

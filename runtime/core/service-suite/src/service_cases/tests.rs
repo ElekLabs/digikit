@@ -180,7 +180,7 @@ fn a_fire_hook_that_answers_true_and_calls_nothing_is_seen() {
             Fault::HookDoesNothing,
             Shape::TABLE
         ),
-        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml, and `fire_hook` answered true but the service's entry did not run (`hook_calls` did not rise): `fire_hook` must call the entry, and `hook_calls` must count its calls"
+        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml and its entry did not run on the host (`fire_hook` answered true, `hook_calls` did not rise): if the entry is assembler that the host cannot run, list it in `hooks_judged_elsewhere` of the fixture with the reason and the tests that cover it; otherwise `fire_hook` must call the entry and `hook_calls` must count its calls"
     );
 }
 
@@ -192,7 +192,41 @@ fn a_hook_that_the_fixture_never_fires_is_a_failure_that_names_it() {
             Fault::HookNeverFires,
             Shape::TABLE
         ),
-        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml and the fixture never fired it (its `fire_hook` answered false)"
+        "toy (dt2): the hook `cf.toy.hook.x` is declared in module.toml and its entry did not run on the host (`fire_hook` answered false, `hook_calls` did not rise): if the entry is assembler that the host cannot run, list it in `hooks_judged_elsewhere` of the fixture with the reason and the tests that cover it; otherwise `fire_hook` must call the entry and `hook_calls` must count its calls"
+    );
+}
+
+/// An entry that cannot run on the host is listed with its reason: the hook is then fired once to see that it still does not run, and the case says what it did not judge.
+#[test]
+fn a_hook_listed_as_judged_elsewhere_that_does_not_run_passes_and_says_so() {
+    let mut run = run_shaped(Fault::HookNeverFires, Shape::TABLE);
+    run.hooks_judged_elsewhere = &[("cf.toy.hook.x", "its entry is assembler")];
+    a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>(&run);
+    assert_eq!(
+        run.skipped(),
+        ["a hook that fires inside a call never enters the owner: the hook `cf.toy.hook.x` does not run on the host, the fixture says: its entry is assembler"]
+    );
+}
+
+/// A listed hook that runs on the host, and a name that is no hook of `module.toml`, are stale entries.
+#[test]
+fn a_stale_entry_of_the_hook_list_is_a_failure() {
+    let fail = |list: &'static [(&'static str, &'static str)]| {
+        let mut run = run_shaped(Fault::None, Shape::TABLE);
+        run.hooks_judged_elsewhere = list;
+        let e = catch_unwind(AssertUnwindSafe(|| {
+            a_hook_that_fires_inside_a_call_never_enters_the_owner::<ToyRecipe>(&run)
+        }))
+        .expect_err("the stale entry passed");
+        e.downcast_ref::<String>().cloned().expect("a text")
+    };
+    assert_eq!(
+        fail(&[("cf.toy.hook.x", "assembler")]),
+        "toy (dt2): the fixture lists the hook `cf.toy.hook.x` in `hooks_judged_elsewhere`, and its entry runs on the host (`hook_calls` rose): remove the entry"
+    );
+    assert_eq!(
+        fail(&[("cf.toy.hook.y", "typo")]),
+        "toy (dt2): the fixture lists the hook `cf.toy.hook.y` in `hooks_judged_elsewhere`, and module.toml has no such hook: remove the entry"
     );
 }
 
