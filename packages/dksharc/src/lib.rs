@@ -12,6 +12,7 @@ pub mod defuse;
 pub mod defuse_table;
 pub mod dkds;
 pub mod dko;
+mod dko_names;
 mod forms;
 mod fxsum;
 mod input;

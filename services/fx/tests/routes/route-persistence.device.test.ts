@@ -4,8 +4,8 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/test-support/device/test-runtime';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
-import { SEND, SINE } from '@digi/regression/runtime/fixtures.ts';
-import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
+import { GAIN, SEND } from '@digi/regression/runtime/fixtures.ts';
+import { SEND3, SENDONLY, withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -42,11 +42,12 @@ for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence, rows`, () => {
     const context = withRouteFxSession(device, 'FX routes dry/apply/back rows', {
       image: 'routes',
+      modules: [GAIN, SEND, SENDONLY, SEND3],
       initial: 'dry',
       presets: {
-        dry: { selection: ['modules/m0.dkm'] },
-        apply: { selection: ['modules/m0.dkm', 'modules/m2.dkm'] },
-        back: { selection: ['modules/m0.dkm', 'modules/m2.dkm'], settings: [[routeKey, '00']] },
+        dry: { selection: [] },
+        apply: { selection: ['modules/m1.dkm'] },
+        back: { selection: ['modules/m1.dkm'], settings: [[routeKey, '00']] },
       },
       // no PCM here: the route words and pages are the evidence, all ColdFire state (`dsp: 'link'`)
       dsp: 'link',
@@ -58,7 +59,7 @@ for (const device of DEVICES) {
       async () => {
       const { fixture, plan, artifacts, slots } = context;
       const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
-        const state = await inspectFxBoot(runtime, plan, effect ? [SINE, SEND] : [SINE], artifacts, tag, undefined, {
+        const state = await inspectFxBoot(runtime, plan, effect ? [SEND] : [], artifacts, tag, undefined, {
           afterEpoch,
         });
         return state;
