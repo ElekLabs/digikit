@@ -14,10 +14,13 @@
    What the box cuts, in its own coordinates and on top of what the parent cuts:
    - `fill_rect`, `invert_rect` and `frame_rect` (each of the four edges on its own, as the providers do): the rectangle is cut to 0..w-1 and 0..h-1.
    - `blit` and `glyph`: the columns and rows outside the box are not drawn (the lit pixels are what is written, so a cut row is a row left as it was).
-   - `text` and `text_in`: a text is cut by whole lines and whole characters, never in part. A text whose glyph box (its top row y to y + the font's height - 1, from the
-     parent's `text_height_in`) does not lie wholly in the rows 0..h-1 is not drawn; otherwise it is drawn from its first to its last character whose cell, from its
-     left edge to the left edge of the next character (measured with the parent's `text_width_in`), lies wholly in the columns 0..w-1. A line is not cut row by row
-     because the firmware text call has no row clip a box could ask for: the box leaves out a line it would spill rather than draw part of it.
+   - `text` and `text_in`: a text is cut by whole characters, and by whole lines except at the edge of the bitmap. A text whose glyph box (its top row y to y + the
+     font's height - 1, from the parent's `text_height_in`) does not lie wholly in the rows 0..h-1 is not drawn, unless the edge it crosses is an edge of the
+     screen bitmap (the one rule, `dk_sub_text_rows_fit`): the firmware text call cuts rows only where the bitmap ends and has no rectangle clip, so a box whose
+     bottom (or top) is the bitmap's bottom (or top), through every box on the way, lets a partial line through at that edge (at least one row of it inside the
+     box) and the bitmap cuts it, as stock's lists are cut. Any other edge of a box, inside the screen, refuses the partial line: the device cannot cut there.
+     A drawn text runs from its first to its last character whose cell, from its left edge to the left edge of the next character (measured with the parent's
+     `text_width_in`), lies wholly in the columns 0..w-1.
    - `text_width`, `text_width_in` and `text_height_in` measure, they do not cut.
    A box can count what it cuts: a box made by `dk_canvas_sub_counted` adds, to the `dk_clip_count` it is given, the lit pixels it cuts off (fills with colour 1, inversions,
    frames, the lit pixels of a blit or glyph) and the visible characters it leaves out of a text (and those past the 32 of the cap); a box made by `dk_canvas_sub` inside a
@@ -185,6 +188,36 @@ static inline int32_t dk_sub_visible(const char *text, int from, int to)
     return n;
 }
 
+/* Whether the top and the bottom of the box are the top and the bottom of the screen bitmap: the outermost canvas is the bitmap, and a box is at an edge of it when it
+   is at that edge of its parent (its far side at or past the parent's, for the bottom; its near side at or before 0, for the top) and the parent is. */
+static inline void dk_sub_bitmap_edges(const dk_sub_canvas *s, int *top, int *bottom)
+{
+    const dk_canvas *p;
+    *top = *bottom = 1;
+    for (;;) {
+        p = s->parent;
+        if (s->y > 0)
+            *top = 0;
+        if (s->y + (int32_t)s->canvas.height < (int32_t)p->height)
+            *bottom = 0;
+        if (p->fill_rect != dk_sub_fill_rect)
+            return;
+        s = (const dk_sub_canvas *)p;
+    }
+}
+
+/* The one text rule of rows: a text at row y of the box with a glyph box of fh rows is drawn when it lies wholly in the rows 0..h-1, or when the rows it spills are
+   cut by the bitmap's own edge (the box reaches it) and at least one row of it is inside the box. */
+static inline int dk_sub_text_rows_fit(const dk_sub_canvas *s, int32_t y, int32_t fh)
+{
+    int top, bottom;
+    int32_t h = (int32_t)s->canvas.height;
+    dk_sub_bitmap_edges(s, &top, &bottom);
+    if (y > h - 1 || y + fh - 1 < 0)
+        return 0;
+    return (y >= 0 || top) && (y + fh <= h || bottom);
+}
+
 static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font,
                                   const char *text)
 {
@@ -204,8 +237,7 @@ static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, d
         rest++;
     x = dk_sub_coord(x);
     y = dk_sub_coord(y);
-    if (n && y >= 0 &&
-        y <= (int32_t)s->canvas.height - s->parent->text_height_in(s->parent, font)) {
+    if (n && dk_sub_text_rows_fit(s, y, s->parent->text_height_in(s->parent, font))) {
         for (i = 0; i < n; i++) {
             /* the cell of character i runs from the width of the characters before it to the width with it */
             char keep = buf[i + 1];
