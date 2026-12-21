@@ -377,6 +377,17 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 - Something a device cannot do is declared, and using it returns a named refusal.
 - Every implementation is compiled on every build, so one host test covers them all.
 
+**What a missing device part does.** A service or module that is asked for on a device it is not ready for must fail before it runs:
+
+| Missing | Today | Goal |
+| --- | --- | --- |
+| the site of a hook | the service is not packed, unless the hook is `optional` | the same |
+| the address of a firmware function | arrives as 0; `machines` skips the call in silence (17 places) | the build fails (PR 3d) |
+| the behaviour for the device | the build fails where there is a facet; only `sequencer` has one | the build fails; `machines` gets facets in step 3b, `fx` when a device needs one |
+| the device itself, not in `[targets]` | the service is not built for it | the same, and a module that needs it is refused by name |
+
+The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
+
 **Code size.** `sequencer` builds one file per device. `fx` and `machines` build one for both DT2 and DN2 and choose at run time from generated tables, and `machines` builds a second one for the Syntakt [scouted]. That stays until a facet in one of them needs otherwise. Every PR reports its size.
 
 ### 4.8 Devices built differently

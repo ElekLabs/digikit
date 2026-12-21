@@ -15,6 +15,9 @@ Status: **agreed with Em, 2026-12-21. Not built yet:** it waits for the open res
 | At most 7 arguments | `clippy::too_many_arguments` | 37 functions with 8 or more |
 | Public only if used outside | `unreachable_pub` | not counted |
 | Banned calls, with the reason in the message: `call_if_bound` | `disallowed-methods` in `clippy.toml` | 17 |
+| No device `cfg` inside behaviour: the device is picked once, in `dks/`, by the alias of a facet | ast-grep | 17: 14 in machines, 3 in the one place of sequencer that may have them |
+| A trait named `...Facet` has no default method, so a device without an implementation fails the build | ast-grep | 0 of 1 facet |
+| No fallback to a default device: an unknown device is an error | ast-grep | 1 in the runtime |
 | No call into module code around the core (a pointer turned into a function) | ast-grep, in services | 2 in services; the 23 elsewhere are the loader and the core |
 | No `_for_test` functions in product code | ast-grep | 14 |
 | `lib.rs` of a service holds no functions | service-check | 2 |
@@ -22,6 +25,8 @@ Status: **agreed with Em, 2026-12-21. Not built yet:** it waits for the open res
 | No import loops inside a service, and a part never imports its owner | `check:layers` | in the ratchet of the standard service |
 
 The lints are set once, in `[workspace.lints]`, and every crate opts in with one line. A check fails for a crate that does not.
+
+The three device rules were agreed on 2026-12-15 with the device facets and were lost when their document was retired; they are back here. With the ban on `call_if_bound` they are what makes a missing device part loud.
 
 ## 2. TypeScript
 
