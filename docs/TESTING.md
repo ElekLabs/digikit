@@ -8,7 +8,7 @@ Testing guides that live with their tool: [SHARC-only rig](../packages/sharc-rig
 
 ## Test levels
 
-A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case.
+A level says what a test proves. Firmware inputs, device version, cost and exclusive resources are execution requirements, not levels. A successful boot proves only what the run asserts. The level of every Nx target is one table, `tools/nx/test-levels.mjs`; the ledger prints the level of every case. The merge gate (`mise run test:all`) runs the union of the three levels: every table entry with a level and no `gate` field, plus the builds and checks that have no level. An entry the merge gate does not run carries `gate` with its reason: `full` (a full-tier variant, run by `test:full`), `script` (a workspace or regression script), `toolchain` (needs a toolchain built from source: `test-compile`, which needs `dist/gcc-wasm`), `check` or `build`. A new test target gets a level in the table and is in the gate with no further edit.
 
 | Level | Rule | Command |
 | --- | --- | --- |
