@@ -163,23 +163,23 @@ impl RouteMenu {
             return;
         }
         let mut line = toast_start(effect.id());
-        match change.request(core, effects, &effect, route) {
-            Request::NotSaved => {
-                ui.toast(line.put(b"NOT SAVED"));
-            }
-            Request::Busy => ui.toast(&Line::of(BUSY)),
-            Request::Restart => {
-                ui.toast(line.put(b"RESTART TO APPLY"));
-            }
-            Request::Queued => {}
-            Request::Says { route, tail } => {
-                line.put(route_text(route)).put(match tail {
-                    Tail::Applied => &[],
-                    Tail::Pending => PENDING,
-                    Tail::OnStop => ON_STOP,
-                });
-                ui.toast(&line);
-            }
+        // an if chain: a match over all five outcomes compiles to a jump table in the code, which the ISA check of the object refuses
+        let outcome = change.request(core, effects, &effect, route);
+        if let Request::Says { route, tail } = outcome {
+            line.put(route_text(route)).put(match tail {
+                Tail::Applied => &[],
+                Tail::Pending => PENDING,
+                Tail::OnStop => ON_STOP,
+            });
+            ui.toast(&line);
+        } else if outcome == Request::Busy {
+            ui.toast(&Line::of(BUSY));
+        } else if outcome != Request::Queued {
+            ui.toast(line.put(if outcome == Request::NotSaved {
+                b"NOT SAVED"
+            } else {
+                b"RESTART TO APPLY"
+            }));
         }
     }
 
