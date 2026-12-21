@@ -172,7 +172,7 @@ impl Sends {
                     self.cell[k] = 0;
                     self.used -= 1;
                     self.release_cell(core);
-                    return refused;
+                    return crate::row_refusal::of(core, &self.rows, refused);
                 }
             }
             effect.on_send();

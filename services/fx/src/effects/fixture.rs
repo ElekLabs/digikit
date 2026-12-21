@@ -1,6 +1,6 @@
 //! Host tests: effects set up without a loader. A row is put where a test needs it (the tests of the send cells and the route menu do not run a load).
 use super::*;
-use crate::route::Route;
+use dkchain::Route;
 
 /// The route bits, as a record's allowed set holds them.
 pub(crate) const ROUTE_MASTER: u8 = Route::Master.bit();

@@ -96,7 +96,7 @@ impl Knobs {
             let row =
                 dkrt_svc_rows::lower_fx_param_row(c, inf, tpl, idx, min, max, def, name, short);
             if let Err(e) = self.rows.add_at(c, code, owner, code, &row) {
-                return e;
+                return crate::row_refusal::of(c, &self.rows, e);
             }
         }
         self.cur[k][j] = def_n;
