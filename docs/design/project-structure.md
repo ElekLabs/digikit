@@ -81,7 +81,7 @@ First, for what has none: a fixed byte example of the reload state, the offsets 
 
 **Order of the commits:** the tests; write and delete split; folders and names; the browser separated; the two roots merged; argument types and the constant; README.
 
-**Measures:** two roots to one; forwarded calls from 12 to none; exported names from about 100 to what is used; loops to none; no more memory, at most +256 bytes of code.
+**Measures:** two roots to one; forwarded calls from 12 to none; exported names from about 100 to what is used; loops to none; no more memory, at most +2 KB of code.
 
 ## 6. Seen on the way, not changed here
 

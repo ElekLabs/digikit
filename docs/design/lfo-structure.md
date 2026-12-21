@@ -84,6 +84,6 @@ First, for what has none: a range that refuses leaves no wave, shape or picture;
 
 *Proof:* `moved-lines` and `objdiff` for the moves, host tests for the two changes. The LFO device tests run in the shared device run.
 
-**Measures:** import loop 8 of 9 to none; free functions that change state from 6 to none; at most +256 bytes of code.
+**Measures:** import loop 8 of 9 to none; free functions that change state from 6 to none; at most +2 KB of code (it is +932 bytes).
 
 **Not here:** anything for the extra LFO. The service is built around the stock LFO's one row set, and that stays until Phase 4 needs otherwise.

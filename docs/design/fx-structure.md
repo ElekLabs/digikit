@@ -148,7 +148,7 @@ Each one passes the host tests on its own.
 6. The planner decides the route. One `Route` type.
 7. The track count from the device profile. Dead code goes: `slots.rs`, `relist`, `tab_of`, `bound_slots`, `Fx::routing`.
 
-**Measures:** import loop 8 of 12 to none; free functions that change state from about 35 to none; `write_knob_row` takes a type in place of 9 arguments (`dks_knob` keeps its 8, because the firmware calls it, and the builder goes in PR 3d); at most +512 bytes of code, no more memory.
+**Measures:** import loop 8 of 12 to none; free functions that change state from about 35 to none; `write_knob_row` takes a type in place of 9 arguments (`dks_knob` keeps its 8, because the firmware calls it, and the builder goes in PR 3d); at most +2 KB of code, no more memory.
 
 **Stop and ask if** the packed size goes over, a kit or setting byte would change, or a step needs a change in the runtime.
 

@@ -56,7 +56,7 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Account for every resource.** Memory, DSP time and slots are limited and shared. Declare what a module uses, check that it fits, and give it all back on unload.
 
-**Keep growth within a budget.** A step that adds behaviour to a service adds at most 256 bytes of code and 64 bytes of resident memory per device, and a tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. Over a whole refactor an existing service grows by at most 512 bytes of code and no resident memory. A new service gets a budget of its own. A step that goes over stops for a decision. A pure move proves itself with an identical `patchkit objdiff` and `node tools/nx/moved-lines.mjs --strict`, with no device run.
+**Keep growth within a budget.** Report the size of what you change. A service that loads from the card may grow by up to 2 KB of code over a refactor, and clear code is worth more than a few hundred bytes. The flashed image is strict: at most 256 bytes of code and 64 bytes of resident memory per step. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. A step that goes over stops for a decision. A pure move proves itself with an identical `patchkit objdiff` and `node tools/nx/moved-lines.mjs --strict`, with no device run.
 
 **Leave the stock path working.** With no module loaded, or after one fails, the firmware should behave as it did before.
 

@@ -945,7 +945,7 @@ These can run at any time unless noted. No device runs except where noted.
 - Record today's behaviour in tests before changing it.
 - A shared test replaces the tests it covers. The test count should fall.
 
-**Budget** (Em, 2026-12-16; a stop rule). Per step: at most +256 bytes of code and +64 bytes of resident memory per device. Per existing service over the whole plan: at most +512 bytes of code and no added resident memory. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second. New services and the system package get their own budget.
+**Budget** (Em, 2026-12-21; it was 256 bytes a step, which cost more than it saved). Every PR reports its size. A service that loads from the card may grow by up to 2 KB of code over its restructure; the services share an area of 512 KB. It stops and asks above that, or when it needs more resident memory. The flashed image stays strict: at most +256 bytes of code and +64 bytes of memory per step. A tick or a knob turn stays within 0.1% of ColdFire instructions per idle second.
 
 **Stop and ask when**
 
