@@ -8,7 +8,15 @@ use dkrt_svc_project::*;
 fn read(r: &mut Rig, slot: u32, version: u32, offset: u32, max: usize) -> (i32, u32, Vec<u8>) {
     let mut out = vec![0xEE; max];
     let mut total = 99;
-    let status = r.p.read(slot, version, offset, &mut out, &mut total);
+    let status = r.p.read(
+        &ReadRequest {
+            slot,
+            version,
+            offset,
+        },
+        &mut out,
+        &mut total,
+    );
     out.truncate(status.max(0) as usize);
     (status, total, out)
 }
@@ -71,7 +79,18 @@ fn the_settings_and_the_raw_bytes_of_one_project_share_a_read() {
     let (mut r, _, other) = rig_with(8);
     let mut page = [ProjectSetting::EMPTY; 4];
     let mut next = 0;
-    let mut ask_settings = |r: &mut Rig| r.p.settings(20, b"a/x", 4, 0, &mut page, &mut next);
+    let mut ask_settings = |r: &mut Rig| {
+        r.p.settings(
+            &SettingsRequest {
+                slot: 20,
+                module: b"a/x",
+                version: 4,
+                cursor: 0,
+            },
+            &mut page,
+            &mut next,
+        )
+    };
     assert_eq!(ask_settings(&mut r), E_AGAIN);
     r.settle();
     assert_eq!(ask_settings(&mut r), 4);

@@ -10,16 +10,21 @@ pub(super) fn entry_differs<E: Env + ?Sized>(
     env: &mut E,
     scratch: &mut [u8],
     other: &[u8],
-    owner: &[u8],
-    key: &[u8],
-    value: &[u8],
+    entry: &Entry,
 ) -> bool {
-    let bare = &key[owner.len() + 1..];
-    let mut read = dkp::get(other, owner, bare, scratch);
+    let bare = &entry.key[entry.owner.len() + 1..];
+    let mut read = dkp::get(other, entry.owner, bare, scratch);
     if read < 0 {
-        read = env.record_get(key, scratch);
+        read = env.record_get(entry.key, scratch);
     }
-    !(read >= 0 && &scratch[..read as usize] == value)
+    !(read >= 0 && &scratch[..read as usize] == entry.value)
+}
+
+/// One entry of an image: the module that owns it, its full key (the owner, a slash and the bare key) and its value.
+pub(super) struct Entry<'a> {
+    pub owner: &'a [u8],
+    pub key: &'a [u8],
+    pub value: &'a [u8],
 }
 
 /// Did an entry of `owner` that `install` looked at before `(pass, entry_at)` read another value? (For an owner that does not fit the table of named owners.) All entries of the old
@@ -46,7 +51,16 @@ pub(super) fn differed_before<E: Env + ?Sized>(
             }
             index += 1;
             if bytes_equal(entry_owner, owner)
-                && entry_differs(env, scratch, other, entry_owner, key, value)
+                && entry_differs(
+                    env,
+                    scratch,
+                    other,
+                    &Entry {
+                        owner: entry_owner,
+                        key,
+                        value,
+                    },
+                )
             {
                 return true;
             }
@@ -92,7 +106,7 @@ impl CurrentProject {
             let mut entry_at = 0;
             for (owner, key, value) in dkp::entries(from) {
                 entry_at += 1;
-                if !entry_differs(env, &mut scratch[..], other, owner, key, value) {
+                if !entry_differs(env, &mut scratch[..], other, &Entry { owner, key, value }) {
                     continue;
                 }
                 let mut named = false;

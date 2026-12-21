@@ -1,8 +1,8 @@
 //! Freezing the image for a write and marking it written.
 use crate::current_project::*;
 use crate::dkp::{self, Image};
-use crate::env::{Env, SlotRecord};
-use crate::store_name::{self, Path};
+use crate::env::Env;
+use crate::store_name;
 
 impl CurrentProject {
     /// Freeze the image for a write: its header gets the slot, name and stamp as the firmware lists them now and the write counter `counter`, then its bytes are copied to
@@ -11,32 +11,33 @@ impl CurrentProject {
         &mut self,
         env: &E,
         buffer: &mut Image,
-        slot: u8,
-        record: &SlotRecord,
-        counter: u32,
+        write: &WriteLive,
     ) -> u32 {
         let mut head = dkp::head_of(&self.live.0);
         head.device = env.device();
-        head.slot = slot;
-        head.name = record.name;
-        head.name_len = store_name::trimmed_len_raw(&record.name) as u8;
-        head.stamp = record.stamp;
+        head.slot = write.slot;
+        head.name = write.record.name;
+        head.name_len = store_name::trimmed_len_raw(&write.record.name) as u8;
+        head.stamp = write.record.stamp;
         dkp::set_head(&mut self.live.0, &head);
-        dkp::seal(&mut self.live.0, counter);
+        dkp::seal(&mut self.live.0, write.counter);
         let used = dkp::head_of(&self.live.0).used as usize;
         buffer.0[..used].copy_from_slice(&self.live.0[..used]);
         self.frozen_generation = self.generation;
         used as u32
     }
 
-    /// The bytes that `freeze_into` froze were written as `to`: the image belongs to that file now, and is clean unless a put came after the freeze.
-    pub fn mark_written(&mut self, to: Path, slot: u8, record: &SlotRecord, counter: u32) {
+    /// The bytes that `freeze_into` froze were written as `write.to`: the image belongs to that file now, and is clean unless a put came after the freeze.
+    pub fn mark_written(&mut self, write: &WriteLive) {
         let mut head = dkp::head_of(&self.live.0);
-        head.slot = slot;
-        head.stamp = record.stamp;
-        head.name = record.name;
-        head.counter = counter;
-        self.file = Some(SourceFile { head, path: to });
+        head.slot = write.slot;
+        head.stamp = write.record.stamp;
+        head.name = write.record.name;
+        head.counter = write.counter;
+        self.file = Some(SourceFile {
+            head,
+            path: write.to,
+        });
         if self.generation == self.frozen_generation {
             self.dirty = false;
         }

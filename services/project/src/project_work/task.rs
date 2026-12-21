@@ -1,7 +1,7 @@
 //! The file operations of one piece of work: [`Task`] is one operation, [`TaskRun`] holds the list and the state of its run. UI task only (the tasks' jobs run in the I/O task).
 use super::is_busy;
 use super::writer::JobSpec;
-use crate::current_project::CurrentProject;
+use crate::current_project::{CurrentProject, WriteLive};
 use crate::dkp::{self, Image, AREA};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
@@ -22,12 +22,7 @@ pub enum Task {
     Archive { from: Path, to: Option<Path> },
     /// Write the live image as `to` for slot `slot` with the record `record` and write counter `counter`. The superseded copies are removed by the `Delete` tasks after it, so a
     /// failed removal never makes the written project unsaved.
-    WriteLive {
-        to: Path,
-        slot: u8,
-        record: SlotRecord,
-        counter: u32,
-    },
+    WriteLive(WriteLive),
     /// Remove a superseded copy.
     Delete { path: Path },
     /// Copy the file at `from` to `to` for slot `slot` with the record `record` (counter 1).
@@ -142,15 +137,9 @@ impl Task {
             spec.delete(*from);
             return Prepared::Job(spec);
         }
-        if let Task::WriteLive {
-            to,
-            slot,
-            record,
-            counter,
-        } = *self
-        {
-            let used = bound.freeze_into(env, buffer, slot, &record, counter);
-            spec.write(to, used);
+        if let Task::WriteLive(write) = *self {
+            let used = bound.freeze_into(env, buffer, &write);
+            spec.write(write.to, used);
             return Prepared::Job(spec);
         }
         if let Task::Delete { path } = *self {
@@ -281,14 +270,8 @@ impl TaskRun {
                 bound.clear_ignored();
             }
         }
-        if let Task::WriteLive {
-            to,
-            slot,
-            record,
-            counter,
-        } = *self.current()
-        {
-            bound.mark_written(to, slot, &record, counter);
+        if let Task::WriteLive(write) = *self.current() {
+            bound.mark_written(&write);
             return true;
         }
         false

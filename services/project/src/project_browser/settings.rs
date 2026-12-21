@@ -2,9 +2,11 @@
 use super::browser::ProjectBrowser;
 use super::peek::PeekAnswer;
 use super::reply::Reply;
+use super::request::SettingsRequest;
 use super::setting::{read_page, Page, ProjectSetting};
 use crate::current_project::CurrentProject;
 use crate::env::Env;
+use crate::store_name::SLOTS;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_CHANGED, E_NOT_FOUND};
 
@@ -18,15 +20,18 @@ impl ProjectBrowser {
         &mut self,
         env: &E,
         current: &CurrentProject,
-        slot: u32,
-        module: &[u8],
-        version: u32,
-        cursor: u32,
+        request: &SettingsRequest,
         out: &mut [ProjectSetting],
         next: &mut u32,
     ) -> Reply {
+        let SettingsRequest {
+            slot,
+            module,
+            version,
+            cursor,
+        } = *request;
         *next = 0;
-        if slot >= 128 {
+        if slot >= SLOTS {
             return Reply::status(E_NOT_FOUND);
         }
         if current.slot().index() == Some(slot) {

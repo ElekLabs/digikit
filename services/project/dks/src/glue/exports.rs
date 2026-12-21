@@ -1,7 +1,10 @@
 //! The exports of the file: `dk_project_current`, `dk_project_status`, `dk_project_list`, `dk_project_get`, `dk_project_settings` and `dk_project_read`.
 use super::Owner;
 use crate::DK_SVC_OWNER;
-use dkrt_svc_project::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary};
+use dkrt_svc_project::store_name::SLOTS;
+use dkrt_svc_project::{
+    ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, ReadRequest, SettingsRequest,
+};
 use dkrt_svc_rt::{ImportCore, Shared};
 
 /// The state bits as of the end of the last tick or scope change: a copy that the owner publishes (`publish`) and `dk_project_status` reads in a masked section. The export
@@ -59,9 +62,6 @@ pub unsafe extern "C" fn dk_project_status() -> u32 {
     }
 }
 
-/// The most entries of one `dk_project_list` call: the firmware has 128 slots.
-const LIST_MAX: u32 = 128;
-
 /// `dk_project_list` (export of the file): the entries of the firmware's projects from slot `first_slot` upward, at most `max`, into `out` (`dk_project_entry[max]`): their number. No
 /// I/O (see `ProjectService::list`). 0 without a service, an `out` that is null or a `max` of 0.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn dk_project_list(first_slot: u32, out: *mut u8, max: u32
     }
     // SAFETY: the caller's array of `max` entries (the struct has no padding and align 1).
     let entries =
-        core::slice::from_raw_parts_mut(out as *mut ProjectEntry, max.min(LIST_MAX) as usize);
+        core::slice::from_raw_parts_mut(out as *mut ProjectEntry, max.min(SLOTS) as usize);
     DK_SVC_OWNER
         .with(|p| p.list(first_slot, entries) as i32)
         .unwrap_or(0)
@@ -140,7 +140,15 @@ pub unsafe extern "C" fn dk_project_settings(
         core::slice::from_raw_parts_mut(out as *mut ProjectSetting, max.min(MAX_ENTRIES) as usize);
     let mut after = 0u32;
     let status = DK_SVC_OWNER
-        .with(|p| p.settings(slot, module, version, cursor, entries, &mut after))
+        .with(|p| {
+            let request = SettingsRequest {
+                slot,
+                module,
+                version,
+                cursor,
+            };
+            p.settings(&request, entries, &mut after)
+        })
         .unwrap_or(dkrt_sdk::E_NOT_FOUND);
     if !next.is_null() {
         // the caller's word: ColdFire aligns a u32 to 2 bytes, so write it unaligned
@@ -171,7 +179,14 @@ pub unsafe extern "C" fn dk_project_read(
     let bytes = core::slice::from_raw_parts_mut(out, max.min(READ_MAX) as usize);
     let mut size = 0u32;
     let status = DK_SVC_OWNER
-        .with(|p| p.read(slot, version, offset, bytes, &mut size))
+        .with(|p| {
+            let request = ReadRequest {
+                slot,
+                version,
+                offset,
+            };
+            p.read(&request, bytes, &mut size)
+        })
         .unwrap_or(dkrt_sdk::E_NOT_FOUND);
     if !total.is_null() {
         // the caller's word: ColdFire aligns a u32 to 2 bytes, so write it unaligned

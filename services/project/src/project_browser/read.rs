@@ -2,7 +2,9 @@
 use super::browser::ProjectBrowser;
 use super::peek::{PeekAnswer, RAW_MAX};
 use super::reply::Reply;
+use super::request::ReadRequest;
 use crate::env::Env;
+use crate::store_name::SLOTS;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::{E_CHANGED, E_NOT_FOUND};
 
@@ -15,14 +17,17 @@ impl ProjectBrowser {
     pub fn read<E: Env + ?Sized>(
         &mut self,
         env: &E,
-        slot: u32,
-        version: u32,
-        offset: u32,
+        request: &ReadRequest,
         out: &mut [u8],
         total: &mut u32,
     ) -> Reply {
+        let ReadRequest {
+            slot,
+            version,
+            offset,
+        } = *request;
         *total = 0;
-        if slot >= 128 {
+        if slot >= SLOTS {
             return Reply::status(E_NOT_FOUND);
         }
         let answer = self.peek.answer(slot, env);

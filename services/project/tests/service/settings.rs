@@ -20,8 +20,16 @@ fn settings(
 ) -> Answer {
     let mut out = vec![ProjectSetting::EMPTY; max];
     let mut next = 99;
-    let status =
-        r.p.settings(slot, module, version, cursor, &mut out, &mut next);
+    let status = r.p.settings(
+        &SettingsRequest {
+            slot,
+            module,
+            version,
+            cursor,
+        },
+        &mut out,
+        &mut next,
+    );
     let n = status.max(0) as usize;
     let entries = out[..n]
         .iter()

@@ -5,6 +5,7 @@ use super::reply::Reply;
 use super::summary::{ProjectModule, ProjectSummary};
 use crate::current_project::CurrentProject;
 use crate::env::Env;
+use crate::store_name::SLOTS;
 use dkrt_sdk::proto::E_AGAIN;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -21,7 +22,7 @@ impl ProjectBrowser {
         start: u32,
         out: &mut [ProjectModule],
     ) -> Reply {
-        if slot >= 128 {
+        if slot >= SLOTS {
             return Reply::status(E_NOT_FOUND);
         }
         if current.slot().index() == Some(slot) {

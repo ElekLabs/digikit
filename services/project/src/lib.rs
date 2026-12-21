@@ -31,8 +31,9 @@ pub use env::{
 pub use listing_layout::ListingLayout;
 pub use module_restore::{Event, CARD_TRIES_MAX, CARD_WAIT_MS, PLAY_WAIT_MS};
 pub use project_browser::{
-    ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, ENTRY_CURRENT, ENTRY_DATA,
-    ENTRY_UNKNOWN, MODULE_LOADED, MODULE_UNKNOWN, PAGE_MAX, PEEK_RETRY_MS, RAW_MAX,
+    ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, ReadRequest, SettingsRequest,
+    ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN, MODULE_LOADED, MODULE_UNKNOWN, PAGE_MAX,
+    PEEK_RETRY_MS, RAW_MAX,
 };
 pub use project_service::{
     Host, ProjectService, CARRY_MAX, CARRY_VERSION, ST_DEFERRED, ST_DIRTY, ST_FILE, ST_IGNORED,

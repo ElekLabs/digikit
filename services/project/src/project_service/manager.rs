@@ -1,6 +1,9 @@
 //! The calls of the Project Manager (`dk_project_list`, `get`, `modules`, `settings`, `read`): the browser answers, and the root queues the read of the file it asked for.
 use super::{Host, ProjectService};
-use crate::project_browser::{ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, Reply};
+use crate::project_browser::{
+    ProjectEntry, ProjectModule, ProjectSetting, ProjectSummary, ReadRequest, Reply,
+    SettingsRequest,
+};
 
 impl<H: Host> ProjectService<H> {
     /// `dk_project_list`: the entries written to `out`.
@@ -23,41 +26,21 @@ impl<H: Host> ProjectService<H> {
     }
 
     /// `dk_project_settings`: the entries written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`, `E_CHANGED` for another write counter.
-    #[allow(clippy::too_many_arguments)]
     pub fn settings(
         &mut self,
-        slot: u32,
-        module: &[u8],
-        version: u32,
-        cursor: u32,
+        request: &SettingsRequest,
         out: &mut [ProjectSetting],
         next: &mut u32,
     ) -> i32 {
-        let reply = self.browser.settings(
-            &self.host,
-            &self.current,
-            slot,
-            module,
-            version,
-            cursor,
-            out,
-            next,
-        );
+        let reply = self
+            .browser
+            .settings(&self.host, &self.current, request, out, next);
         self.asked(reply)
     }
 
     /// `dk_project_read`: the raw file bytes written to `out` (their number), `E_AGAIN` while the read runs, `E_NOT_FOUND`, `E_CHANGED` for another write counter.
-    pub fn read(
-        &mut self,
-        slot: u32,
-        version: u32,
-        offset: u32,
-        out: &mut [u8],
-        total: &mut u32,
-    ) -> i32 {
-        let reply = self
-            .browser
-            .read(&self.host, slot, version, offset, out, total);
+    pub fn read(&mut self, request: &ReadRequest, out: &mut [u8], total: &mut u32) -> i32 {
+        let reply = self.browser.read(&self.host, request, out, total);
         self.asked(reply)
     }
 

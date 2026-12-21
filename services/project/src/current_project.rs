@@ -9,6 +9,7 @@ mod module_set;
 mod project;
 mod slot;
 mod source_file;
+mod write_live;
 
 pub use applied::*;
 use binding::*;
@@ -17,3 +18,4 @@ pub use module_set::*;
 pub use project::*;
 pub use slot::*;
 pub use source_file::*;
+pub use write_live::*;

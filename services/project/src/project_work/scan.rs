@@ -3,7 +3,7 @@ use super::is_busy;
 use crate::bytes_equal::bytes_equal;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
-use crate::store_name::{self, Path};
+use crate::store_name::{self, Path, SLOTS};
 use dkrt_sdk::E_NOT_FOUND;
 
 /// The most files of one slot that are looked at.
@@ -220,7 +220,7 @@ impl SlotScan {
         let Some(row_slot) = store_name::slot_of_row(row) else {
             return;
         };
-        if row_slot >= 128 {
+        if row_slot >= SLOTS {
             return;
         }
         if self.scan_for == ScanFor::Index {

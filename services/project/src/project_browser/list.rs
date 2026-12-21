@@ -3,10 +3,7 @@ use super::browser::ProjectBrowser;
 use super::entry::{ProjectEntry, ENTRY_CURRENT, ENTRY_DATA, ENTRY_UNKNOWN};
 use crate::current_project::CurrentProject;
 use crate::env::Env;
-use crate::store_name;
-
-/// The slots of the firmware's list: 0 to 127.
-const SLOTS: u32 = 128;
+use crate::store_name::{self, SLOTS};
 
 impl ProjectBrowser {
     /// The projects of the firmware's list from slot `first` upward, up to `out.len()` entries: the number written. Slot, name and current come from the firmware's records (no I/O);

@@ -3,7 +3,7 @@
 use super::scan::{ScanFor, ScanResult, SlotFile, SLOT_FILES_MAX};
 use super::task::{SaveEnd, Task, TaskRun};
 use crate::bytes_equal::bytes_equal;
-use crate::current_project::{BoundView, Effect, SourceFile};
+use crate::current_project::{BoundView, Effect, SourceFile, WriteLive};
 use crate::dkp::Ignore;
 use crate::env::SlotRecord;
 use crate::store_name::{self, Path};
@@ -90,12 +90,12 @@ fn plan_load(result: &ScanResult, run: &mut TaskRun) -> Option<Plan> {
         run.set_data_after(slot, true);
         let to = store_name::file_path(slot, &record.name);
         if !bytes_equal(to.as_bytes(), files[win].path.as_bytes()) {
-            run.push(Task::WriteLive {
+            run.push(Task::WriteLive(WriteLive {
                 to,
                 slot: slot as u8,
                 record,
                 counter: head.counter.wrapping_add(1),
-            });
+            }));
             run.push(Task::Delete {
                 path: files[win].path,
             });
@@ -214,12 +214,12 @@ fn plan_save(result: &ScanResult, bound: &BoundView, run: &mut TaskRun) -> Optio
         let header_same = bound.record_matches_file(slot, &record);
         if bound.dirty || !at_target || !header_same {
             counter = max_counter.wrapping_add(1);
-            run.push(Task::WriteLive {
+            run.push(Task::WriteLive(WriteLive {
                 to: target,
                 slot: slot as u8,
                 record,
                 counter,
-            });
+            }));
             let mut at_extra = 0;
             while at_extra < extra_count.min(3) {
                 run.push(Task::Delete {
