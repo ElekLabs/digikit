@@ -284,10 +284,9 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 
 **Next steps (2026-12-22).**
 
-- Components step 2 (move the rest of the component code into the system package).
+- Order: the combined parameter-page and `dk_focus` PR (in flight), then the `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise), then the sample chooser screen on our own view (split and four conditions in the menu plan, section 7b), then components step 2 (move the rest of the component code into the system package).
 - The `dk_focus` chord hookup after part D (#1354).
 - Menu steps 5 and 6 ([digikit-menu](../plans/digikit-menu.md)).
-- The sample chooser screen (split with the Sample transfer session, see the menu plan).
 - The measured jump-table flag PR (one ColdFire build setting, with before and after size and speed).
 - The Syntakt hardware check.
 

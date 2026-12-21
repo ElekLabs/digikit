@@ -1,6 +1,6 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-22. Merged: step 1 (#1286), step 2 (#1294), step 3 (#1334: the browser view behind the debug switch and one category dictionary) and step 4 (#1365: the sort and filter panel and the filter bar; one screen draw function, `browser_screen.c`, serves the view and the stories). Next: step 5 (INFO rows, the stock-versus-ours comparison, retire the stock list) and step 6 (key routing; waits for part D, #1354, open). Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign"; Em's answers are recorded below.
+Status: 2026-12-22. Merged: step 1 (#1286), step 2 (#1294), step 3 (#1334: the browser view behind the debug switch and one category dictionary) and step 4 (#1365: the sort and filter panel and the filter bar; one screen draw function, `browser_screen.c`, serves the view and the stories). Next: step 5 (INFO rows, the stock-versus-ours comparison, retire the stock list) and step 6 (key routing; waits for part D, #1354, open). The chooser order is in section 7b. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign"; Em's answers are recorded below.
 
 Facts: the menu is `runtime/apps/digikit-menu/src/menu.c` (C on `dk_ui_menu`, stock firmware lists). It calls `dkrt_scan` / `dkrt_fit` and shows `NAME KIND SIZE`. Until step 1, kind is inferred from pool claims (`kind_text`). The approved screens are the `menu_proposed` stories (`sdk/stories/scenarios/menu_proposed.c`). The stock wrapper is retired only after an A/B (LOOK = pixels and geometry, BEHAVIOUR = key-script traces).
 
@@ -63,6 +63,8 @@ Per the section 15 table the menu is a full list page: every turn used or not; a
 ## 7b. Sample chooser screen: split agreed 2026-12-21
 
 Agreed with the Sample transfer session (option a). They keep the chooser and picker behaviour: `sdk/include/dk/chooser/logic.h`, the flow in `sdk/src/chooser/chooser.c`, the pool rules in `sdk/src/sample/picker.c`. We supply the screen (draw and view) on our components. The contract is `runtime/platform/ui/host/tests/picker.rs` with the clamping fake; a test that fails on our screen is a contract question for both sides. Their plan #1347 (background sample loading, open) changes only `picker.c` and `logic.h`, in separate commits we can follow. Tell them when we start the screen.
+
+**Decisions (Em, 2026-12-22).** The sample chooser moves off the firmware `dk_ui_menu` lists onto our own view, agreed with the Sample transfer session on four conditions: (1) the `picker.rs` assertions are ported one for one, with an old-to-new mapping; (2) every implicit firmware-list behaviour is tested: the QUEUED/LOADING refresh tick, panel keys, message windows (the stock Message for refused loads stays), long names, and stories on all three devices; (3) device proof: `shot-picker` on dt2, `smp-click` on st, `smp-turn` on dn2 and st, plus screenshots; (4) the `shot.dkm` size change is reported per device. The chooser waits for a `dk_focus` LIST component served to modules as package imports (a module cannot reach the Rust `ListCursor` otherwise). Order: the combined parameter-page and `dk_focus` PR, then the `dk_focus` list component, then the chooser, then components step 2.
 
 ## 8. Risks and open items
 
