@@ -331,6 +331,8 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 
 ### 4.6 The standard service
 
+The layout, the template, the checker and the shared tests are designed in [the standard service](../design/service-standard.md).
+
 ```text
 services/NAME/
   README.md            the five answers below
