@@ -2,7 +2,7 @@
 // This file is the one home of the policy: how many emulators may run at most, and how many cores stay free.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { availableParallelism, cpus, totalmem } from 'node:os';
+import { availableParallelism, cpus, getPriority, totalmem } from 'node:os';
 
 // Cores of one emulator by DSP mode (the records' `dsp`, device-tests.mjs `taskMode`): the p90 of the measured CPU of one running
 // emulator, rounded up to a whole core. Source: 2918 samples of the status dashboard (out/status/samples.jsonl, 2026-12-01
@@ -16,12 +16,17 @@ export const EMULATOR_CORES = MODE_CORES.zero;
 // samples this far apart. Emulator admission (emu-slot.mjs) does not look at idle cores: the core budget alone decides.
 export const SAMPLE_MS = 1000;
 
-// Priorities: the launcher runs at nice 10, and a cargo build (rust-env.mjs) adds BUILD_NICE on top, so a build inside the
-// launcher ends at nice 20, the lowest, and emulators keep the CPU. `nice` does not exist on win32: the command is unchanged.
+// Priorities are absolute: the launcher runs at niceness LAUNCHER_NICE and a cargo build (rust-env.mjs) at BUILD_NICE, whatever
+// niceness the caller has. `niceCommand` adds only what is missing from the current niceness, so a launcher inside a launcher
+// stays at 10, a build inside the launcher ends at 20, and emulators keep the CPU. A process already at or past the target keeps
+// its command unchanged. `nice` does not exist on win32: the command is unchanged.
 export const LAUNCHER_NICE = 10;
-export const BUILD_NICE = 10;
-export const niceCommand = (level, command, platform = process.platform) =>
-  platform === 'win32' ? command : ['nice', '-n', String(level), ...command];
+export const BUILD_NICE = 20;
+export const niceCommand = (target, command, platform = process.platform, current = getPriority) => {
+  if (platform === 'win32') return command;
+  const missing = target - current();
+  return missing > 0 ? ['nice', '-n', String(missing), ...command] : command;
+};
 
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -103,9 +108,23 @@ export function budget(work, override) {
   const threads = 2;
   const jobs = clamp(Math.floor(b / 2), 1, 6);
   // Nx task slots are not emulators: device tasks wait for an emulator slot while holding one, so Nx runs
-  // twice as many tasks as the emulator ceiling and the other task kinds (Rust, lint, gate targets) are not starved.
+  // twice as many tasks as `tasks` (the emulator slot count, not the core limit) and the other task kinds (Rust, lint, gate targets) are not starved.
   const nxTasks = 2 * tasks;
   return { budget: b, tasks, nxTasks, workers, threads, jobs };
+}
+
+// Cores that all emulators together may use at most. With 12 performance cores and three heavy runs the machine had no idle time
+// and unit tests hit their 5 s limit in about 5% of runs (1-2% before), so emulators keep to 8 and the rest of the work (cargo jobs,
+// Nx tasks, script jobs) keeps the full budget.
+export const EMULATOR_CORES_LIMIT = 8;
+
+// The one place for "the cores emulators may use together" and the slots they fill: the smaller of the machine budget and
+// EMULATOR_CORES_LIMIT. An explicitly set DIGI_BUDGET wins unchanged, for experiments. Returns { budget, tasks }.
+export function emulatorBudget(work, override) {
+  const b = budget(work, override);
+  if (override !== undefined && override !== '') return { budget: b.budget, tasks: b.tasks };
+  const cores = Math.min(b.budget, EMULATOR_CORES_LIMIT);
+  return { budget: cores, tasks: ceiling(cores) };
 }
 
 // Nextest threads of one Rust test task, by the size of the run. A run of at most NARROW_RUN tasks has the machine
