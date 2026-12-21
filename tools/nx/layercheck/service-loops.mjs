@@ -29,13 +29,93 @@ const rsFiles = (dir, depth = 0) => {
   for (const n of readdirSync(dir).toSorted()) {
     const p = join(dir, n);
     if (statSync(p).isDirectory()) {
-      if (n !== 'tests') out.push(...rsFiles(p, depth + 1).map((f) => ({ ...f, depth: f.depth })));
-    } else if (n.endsWith('.rs') && n !== 'tests.rs') out.push({ path: p, depth });
+      if (n !== 'tests') out.push(...rsFiles(p, depth + 1));
+    } else if (n.endsWith('.rs') && n !== 'tests.rs') out.push({ path: p, depth: n === 'mod.rs' ? depth - 1 : depth });
   }
   return out;
 };
 
-/** The edges between top-level modules: module -> the modules its files name by `crate::X`, `super::X` (from a file of the module's own folder level) or `super::super::X`. */
+/** The text without comments (line and block) and without string literals. */
+const code = (text) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ')
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+
+/** The text without the bodies of `#[cfg(test)] mod x { .. }` (tests are left out, and their `super::` is the file's own module). */
+const withoutTestModules = (text) => {
+  let out = text;
+  for (;;) {
+    const m = /#\[cfg\(test\)\]\s*(?:pub\s+)?mod\s+\w+\s*\{/.exec(out);
+    if (!m) return out;
+    let depth = 1;
+    let i = m.index + m[0].length;
+    while (i < out.length && depth) {
+      if (out[i] === '{') depth++;
+      else if (out[i] === '}') depth--;
+      i++;
+    }
+    out = out.slice(0, m.index) + out.slice(i);
+  }
+};
+
+/** The paths a `use` tree names, each as a list of segments with renames dropped: `a::{b, c::{d, self}}` gives `a::b`, `a::c::d`, `a::c`. */
+export const usePaths = (tree) => {
+  const tokens = tree.match(/[A-Za-z_][A-Za-z0-9_]*|::|[{},*]/g) ?? [];
+  let i = 0;
+  const parse = (prefix) => {
+    const out = [];
+    const seg = [...prefix];
+    while (i < tokens.length) {
+      const t = tokens[i];
+      if (t === '::') {
+        i++;
+      } else if (t === '{') {
+        i++;
+        for (;;) {
+          out.push(...parse(seg));
+          if (tokens[i] === ',') {
+            i++;
+            continue;
+          }
+          break;
+        }
+        if (tokens[i] === '}') i++;
+        return out;
+      } else if (t === ',' || t === '}') {
+        break;
+      } else if (t === '*') {
+        i++;
+      } else if (t === 'as') {
+        i += 2; // the new name is not a path
+      } else {
+        seg.push(t);
+        i++;
+      }
+    }
+    if (seg.length > prefix.length || prefix.length) out.push(seg);
+    return out;
+  };
+  return parse([]);
+};
+
+/** The top-level module a path of a file at `depth` reaches (`depth` is how many modules deep the file's module is below the crate root), or undefined. */
+const reached = (segs, depth) => {
+  let up = 0;
+  let k = 0;
+  if (segs[0] === 'crate') {
+    k = 1;
+  } else {
+    while (segs[k] === 'super') {
+      up++;
+      k++;
+    }
+    if (up !== depth + 1) return undefined; // `self::` and a shorter `super::` stay inside the module
+  }
+  return segs[k];
+};
+
+/** The edges between top-level modules: module -> the modules its files name by `crate::X` or `super::X` paths, in `use` trees of any shape and in inline paths. */
 export const edges = (src) => {
   const mods = new Set(topLevel(src));
   const graph = new Map([...mods].map((m) => [m, new Set()]));
@@ -46,17 +126,16 @@ export const edges = (src) => {
     const dir = join(src, m);
     if (existsSync(dir) && statSync(dir).isDirectory()) files.push(...rsFiles(dir, 1));
     for (const { path, depth } of files) {
-      const text = readFileSync(path, 'utf8')
-        .split('\n')
-        .filter((l) => !l.trimStart().startsWith('//'))
-        .join('\n');
-      // `super::` leaves the module only from its top-level file (depth 0); one more `super::` from a file one folder down
-      const paths = [...text.matchAll(/\b(crate|(?:super::)+)(?:::)?(\w+)/g)];
-      for (const [, lead, name] of paths) {
-        const ups = lead === 'crate' ? 0 : lead.split('super').length - 1;
-        const reaches = lead === 'crate' || ups === depth + 1 || (depth === 0 && ups === 1);
-        if (reaches && mods.has(name) && name !== m) graph.get(m).add(name);
+      let text = withoutTestModules(code(readFileSync(path, 'utf8')));
+      const names = [];
+      text = text.replace(/\buse\s+([^;]*);/g, (_, tree) => {
+        for (const segs of usePaths(tree)) names.push(reached(segs, depth));
+        return ' ';
+      });
+      for (const [, lead, name] of text.matchAll(/\b(crate|(?:super::)+)(?:::)?(\w+)/g)) {
+        names.push(reached(lead === 'crate' ? ['crate', name] : [...lead.split('::').filter(Boolean), name], depth));
       }
+      for (const name of names) if (name && mods.has(name) && name !== m) graph.get(m).add(name);
     }
   }
   return graph;
