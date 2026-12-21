@@ -23,25 +23,22 @@ Status: proposal (2026-12-16). Nothing here is built yet. Em decides the open qu
 
 In priority order. Each item says what changes, for whom, the cost and the payoff.
 
-### 1. The device overlap rule (immediate, no tooling)
+### 1. The device re-prove rule (done: by Nx keys)
 
-- **What:** a pull request whose local device gate passed merges on that gate plus green CI, unless what landed on main since its gate
-  overlaps its areas. Then only the overlapping device tasks are re-proved.
-- **Overlap** means the same Nx project, service or module, or a shared interface: the runtime ABI and version, the SDK headers and
-  `sdk/decl`, the `ports/` and `devices/` data, the test session layer (`packages/dk-session`, `packages/test-support`), and the emulator.
-- Later the coverage map decides it (test impact analysis, agreed: file-level selection), so the rule becomes a computed set.
-- After any merge of main into a branch, `test:integration` reruns on the merged head. This rule exists already.
-- **For whom:** every session and the keeper. The session lists the commits on main since its gate and names the overlap, or none, in
-  the pull request text.
-- **Cost:** a judgement per pull request until the coverage map exists. A missed overlap lets a combination bug reach main (item 5
-  catches it).
+- **What:** a pull request whose local device gate passed merges on that gate plus green CI. When main moved since the gate, merge main
+  into the branch and run the gate's `--explain`: only the device tasks whose Nx key changed (`cache rerun`) are re-proved.
+- This replaced a hand-kept overlap rule (same Nx project, or one of 11 shared-interface paths; `tools/nx/overlap.mjs`, deleted). The
+  keys say which task reads which file, so no list is kept. Design, replay and audit: [reprove by inputs](reprove-by-inputs.md).
+- After any merge of main into a branch, `test:integration` reruns on the merged head.
+- **For whom:** every session. The session names the rerun lines, or none, in the pull request text.
+- **Cost:** a key is only as good as the task's inputs; a missed input skips a re-proof (the passive read audit and item 5 catch it).
 - **Payoff:** removes most re-proofs. An unrelated merge no longer invalidates a passed gate.
 
 ### 2. GitHub's native merge queue (this week)
 
 - **What:** branch protection "Require merge queue" on `main`. The workflows gain the `merge_group` trigger. The required checks are
   `commits`, `objects` and `test`. `objects-publish` stays push-only.
-- Sessions queue with `gh pr merge --auto` only after their device gate (and any overlap re-proof) is green, and with Em's OK.
+- Sessions queue with `gh pr merge --auto` only after their device gate (and any re-proof of changed keys) is green, and with Em's OK.
 - The queue tests each pull request against main plus the pull requests ahead of it, and merges automatically. This is the
   integration with the other queued changes that a stale gate never saw.
 - Settings to choose: build concurrency, batch size, merge method (merge commit).
@@ -61,7 +58,7 @@ breaks of one day ago before they reach main.
 
 ### 4. Interface-first sequencing
 
-- **What:** a pull request that changes a shared interface (the list under item 1) merges first. Before merging it announces itself to
+- **What:** a pull request that changes a shared interface (the list in AGENTS.md step 4) merges first. Before merging it announces itself to
   all sessions, so they merge main early and rerun `test:integration` on the merged head.
 - **For whom:** the author of the interface change and every session with open lanes.
 - **Cost:** one announcement, and a short wait for the interface change to go ahead of the queue.

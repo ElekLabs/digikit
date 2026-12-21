@@ -4,13 +4,16 @@
 #![no_std]
 
 mod browser;
+mod browser_action;
 pub mod capi;
 mod category;
 mod entry;
 mod module_list;
+mod panel;
 mod sort;
 
 pub use browser::Browser;
+pub use browser_action::BrowserAction;
 pub use category::{Category, CategorySet, FilterLabel};
 pub use entry::{ModuleEntry, Pending};
 pub use module_list::{ModuleList, MAX_ENTRIES};
