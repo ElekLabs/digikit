@@ -30,6 +30,8 @@ pub(crate) struct Fake {
     /// `create` answers this status (a store that is full, foreign or off) and counts the tries.
     pub(crate) fail_create: Option<i32>,
     pub(crate) creates: u32,
+    /// `delete` answers this status, and removes nothing, while it is set.
+    pub(crate) fail_delete: Option<i32>,
     /// Writes and closes that were done (the write counter of the store).
     pub(crate) commits: u32,
     /// The step stops after the write and never calls `close`: a power cut.
@@ -92,6 +94,7 @@ impl Fake {
             session: None,
             busy: false,
             fail_create: None,
+            fail_delete: None,
             creates: 0,
             commits: 0,
             cut_before_close: false,
@@ -372,6 +375,9 @@ impl Files for Fake {
         self.session = None;
     }
     fn delete(&mut self, p: &[u8]) -> i32 {
+        if let Some(e) = self.fail_delete {
+            return e;
+        }
         self.commits += 1;
         self.ops.push(('d', p.to_vec()));
         if self.store.remove(p).is_some() {

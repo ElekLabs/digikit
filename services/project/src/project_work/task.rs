@@ -20,14 +20,13 @@ pub enum Task {
     /// Move the file at `from` to the archive: write its copy (named by its own header), then remove `from`. `to` is the archive path, chosen at the first preparation and kept
     /// for every later one (a busy retry).
     Archive { from: Path, to: Option<Path> },
-    /// Write the live image as `to` for slot `slot` with the record `record` and write counter `counter`; then remove `superseded` (superseded copies).
+    /// Write the live image as `to` for slot `slot` with the record `record` and write counter `counter`. The superseded copies are removed by the `Delete` tasks after it, so a
+    /// failed removal never makes the written project unsaved.
     WriteLive {
         to: Path,
         slot: u8,
         record: SlotRecord,
         counter: u32,
-        superseded: [Path; 3],
-        superseded_count: u8,
     },
     /// Remove a superseded copy.
     Delete { path: Path },
@@ -148,17 +147,10 @@ impl Task {
             slot,
             record,
             counter,
-            superseded,
-            superseded_count,
         } = *self
         {
             let used = bound.freeze_into(env, buffer, slot, &record, counter);
             spec.write(to, used);
-            let mut at = 0;
-            while at < superseded_count as usize {
-                spec.delete(superseded[at]);
-                at += 1;
-            }
             return Prepared::Job(spec);
         }
         if let Task::Delete { path } = *self {
@@ -294,7 +286,6 @@ impl TaskRun {
             slot,
             record,
             counter,
-            ..
         } = *self.current()
         {
             bound.mark_written(to, slot, &record, counter);

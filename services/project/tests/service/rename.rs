@@ -1,6 +1,7 @@
 //! Stock renames of the current and of other projects.
 use crate::*;
 use dkrt_svc_project::dkp::{self};
+use dkrt_svc_project::ST_FILE;
 
 #[test]
 fn a_stock_rename_writes_the_new_name_first_and_removes_the_old_file_after() {
@@ -123,4 +124,33 @@ fn a_load_renames_a_file_whose_project_was_renamed_outside_digikit() {
     assert_eq!(r.f.ops, [('w', path(12, b"NEW")), ('d', path(12, b"OLD"))]);
     assert_eq!(r.f.store.len(), 1);
     assert!(r.f.toasts.is_empty());
+}
+
+#[test]
+fn a_failed_delete_of_the_old_copy_leaves_the_new_file_saved_and_only_repeats_the_delete() {
+    let mut r = Rig::new();
+    r.rec(12, b"OLD", 9);
+    r.f.store.insert(
+        path(12, b"OLD"),
+        file_bytes(12, b"OLD", 9, 4, &[(b"test/owner/k", b"v")]),
+    );
+    r.load(12);
+    r.put(b"k", b"w");
+    r.rec(12, b"NEW", 9);
+    r.f.fail_delete = Some(dkrt_sdk::proto::E_WRITE);
+    r.hook_save(12);
+    r.settle();
+    // the new file is on the card and the project is not unsaved; the old copy is still there
+    assert_eq!(r.f.ops, [('w', path(12, b"NEW"))]);
+    assert_eq!(r.p.status(), ST_FILE);
+    assert_eq!(r.f.store.len(), 2);
+    // the next save of the slot writes nothing again, it only removes the old copy
+    r.f.fail_delete = None;
+    r.hook_save(12);
+    r.settle();
+    assert_eq!(r.f.ops, [('w', path(12, b"NEW")), ('d', path(12, b"OLD"))]);
+    assert_eq!(r.f.store.len(), 1);
+    let h = dkp::check(&r.f.store[&path(12, b"NEW")], DEV).unwrap();
+    assert_eq!(h.counter, 5);
+    assert_eq!(r.p.status(), ST_FILE);
 }
