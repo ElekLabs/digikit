@@ -476,10 +476,10 @@ fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     same
 }
 
-/// The error of an object that is not in the store and cannot be built here: names the object, the wanted hash and what is found.
+/// The error of an object that the store did not supply and the build could not make (no toolchain, offline): names the object, the wanted hash and what is found.
 fn cannot_supply(file: &Path, hash: &str, built: &Error) -> Error {
     err!(
-        "{}: wanted the object of sources {hash}, found {}; not in the object store and the build failed: {built}",
+        "{}: wanted the object of sources {hash}, found {}; building it failed: {built}",
         file.display(),
         Origin::describe(file)
     )
