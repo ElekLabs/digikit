@@ -15,6 +15,10 @@ dkrt-link = { path = "../link", features = ["fake"] }
 dkrt-tables = { path = "../tables" }
 dkrt-table-fakes = { path = "../table-fakes" }
 dkheader = { path = "../../../packages/dkheader" }
+# the one reader of a module.toml: the suite reads the targets, kinds, pools and hooks of the service from it
+patchkit-module = { path = "../../../packages/patchkit-module" }
+patchkit-contract = { path = "../../../packages/patchkit-contract" }
+patchkit-firmware = { path = "../../../packages/patchkit-firmware" }
 
 [features]
 # The C driver of the canvas contract (sdk/tests/canvas/sub_driver.c: the calls of every case, with the boxes of `dk_canvas_sub`), built for the conformance test of a provider

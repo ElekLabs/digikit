@@ -2,7 +2,7 @@
 use super::*;
 
 /// `declares_its_kinds`: `declare` gives exactly the kinds `[records.kinds]` assigns to the service.
-pub(super) fn declares_its_kinds<S: Subject>(f: &Fixture) {
+pub(crate) fn declares_its_kinds<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     assert!(
         l.declared().matches_kinds(f.kinds),
@@ -13,7 +13,7 @@ pub(super) fn declares_its_kinds<S: Subject>(f: &Fixture) {
 
 /// The records of kind `kind` in section `sec` (a module's committed block after its 16-byte header): their bodies, in file order. A record shorter than its 8-byte header, or
 /// past the end of the section, is a defect of the section and fails the case instead of looping.
-pub(super) fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
+pub(crate) fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
     let mut bodies: Vec<&[u8]> = Vec::new();
     let mut at = RecordSink::HEADER;
     while at + 8 <= sec.len() {
@@ -35,7 +35,7 @@ pub(super) fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
 /// `validates_its_fixtures_records`: `validate_records` accepts the records the fixture's modules produce. The section a module commits is split by record kind, and each kind the service
 /// owns goes through the validator as a set, as `patchkit records --check` does for a built module. A service that owns kinds must see records of at least one of them in
 /// each module (else the case proves nothing). A service with rules (`Fixture::rules`) refuses at least one kind when its first record's body is one byte short.
-pub(super) fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
+pub(crate) fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     for (what, m, rec) in [("A", &f.a, 0), ("B", &f.b, 1)] {
         let sec = l
@@ -80,7 +80,7 @@ pub(super) fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
 /// `check_writes_nothing`: `check` writes nothing. The registry check inside the load of each module runs in the state the loader checks in (after the commit, before the apply);
 /// the state before and after it is the same, it makes no core call, and it goes through every step (the module loads). A second run over the section of a module
 /// that is loaded is compared the same way (it may refuse there, as the module's ids are taken).
-pub(super) fn check_writes_nothing<S: Subject>(f: &Fixture) {
+pub(crate) fn check_writes_nothing<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     for (what, m, rec) in [("A", &f.a, 0), ("B", &f.b, 1)] {
         let sec = l

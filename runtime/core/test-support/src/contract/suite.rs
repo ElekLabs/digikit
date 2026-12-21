@@ -4,7 +4,7 @@ use super::*;
 /// The service statics are shared by the tests of one binary: the suite takes this lock.
 pub(super) static SUITE: Mutex<()> = Mutex::new(());
 
-pub(super) fn profile(f: &Fixture) -> String {
+pub(crate) fn profile(f: &Fixture) -> String {
     dkrt_abi::profiles::ALL
         .iter()
         .find(|p| p.id == f.device)
@@ -16,7 +16,7 @@ pub(super) fn profile(f: &Fixture) -> String {
         .unwrap_or_else(|| format!("device {}", f.device))
 }
 
-pub(super) fn expect(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
+pub(crate) fn expect(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
     if a != b {
         panic!("{} ({}): {what}\n{}", f.name, profile(f), a.diff(b));
     }

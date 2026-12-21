@@ -1,0 +1,77 @@
+//! `service_contract!(Fixture)`: the shared suite of a service, one `#[test]` for each case. A service writes this line in `tests/contract.rs` and a [`ServiceFixture`] in
+//! `tests/fixture.rs`; the macro reads the rest from what the service declared (see `service_fixture`).
+//!
+//! Each test runs its case on every device of the `[targets]` of `dks/module.toml`, so a failure names the case and the device.
+use crate::provider_driver::Recipe;
+use crate::service_fixture::ServiceFixture;
+use crate::service_manifest::ServiceManifest;
+use crate::service_run::ServiceRun;
+
+/// Run the case `name` of the suite on each device of the manifest.
+pub fn run_case<F: ServiceFixture, R: Recipe>(name: &str, manifest: &ServiceManifest) {
+    let case = crate::service_cases::case::<R>(name)
+        .unwrap_or_else(|| panic!("the suite has no case `{name}`"));
+    for &device in manifest.devices() {
+        case(&ServiceRun::of::<F>(manifest, device));
+    }
+}
+
+/// The manifest of the service crate whose tests call this (`crate_dir` is its `CARGO_MANIFEST_DIR`).
+pub fn manifest_of(crate_dir: &str) -> ServiceManifest {
+    ServiceManifest::read(std::path::Path::new(crate_dir)).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __dk_case_tests {
+    ([$fx:ty, $recipe:ident, $manifest:ident] $($case:ident)*) => {
+        $(
+            #[test]
+            fn $case() {
+                $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest());
+            }
+        )*
+    };
+}
+
+/// The shared suite of the service whose fixture is `$fx`.
+#[macro_export]
+macro_rules! service_contract {
+    ($fx:ty) => {
+        mod service_contract {
+            use super::*;
+
+            fn manifest() -> &'static $crate::ServiceManifest {
+                static M: ::std::sync::OnceLock<$crate::ServiceManifest> =
+                    ::std::sync::OnceLock::new();
+                M.get_or_init(|| $crate::manifest_of(env!("CARGO_MANIFEST_DIR")))
+            }
+
+            struct Recipe;
+
+            impl $crate::Recipe for Recipe {
+                type P = <$fx as $crate::ServiceFixture>::Service;
+                const NAME: &'static str = "";
+                const NONE_STARTS_DIFFERENTLY: Option<&'static str> =
+                    <$fx as $crate::ServiceFixture>::NONE_STARTS_DIFFERENTLY;
+                const VACATES_ON_DETACH: bool = <$fx as $crate::ServiceFixture>::VACATES_ON_DETACH;
+
+                fn name() -> &'static str {
+                    manifest().name()
+                }
+
+                fn parts(b: $crate::RowBuilder<Self::P>) -> $crate::RowBuilder<Self::P> {
+                    let row = $crate::RowParts::of(<$fx as $crate::ServiceFixture>::row());
+                    let kinds = $crate::row_kinds(<$fx as $crate::ServiceFixture>::row());
+                    $crate::__dk_adopt_parts!(Self::P, b, row, kinds)
+                }
+
+                fn change_state(p: &mut Self::P) -> bool {
+                    <$fx as $crate::ServiceFixture>::change_state(p)
+                }
+            }
+
+            $crate::__dk_cases!(__dk_case_tests $fx, Recipe, manifest);
+        }
+    };
+}

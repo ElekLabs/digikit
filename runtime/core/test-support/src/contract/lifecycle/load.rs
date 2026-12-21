@@ -159,6 +159,30 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         }
     }
 
+    /// The walker's apply of a section it applied already (`sec`, as `load_staged` gave it) for the module record `rec`: the loader never does it, a service that is told twice
+    /// about one consumer must not change. No undo follows a refusal: the answer is the service's.
+    pub fn apply_again(&self, rec: usize, sec: &[u8]) -> i32 {
+        let c = ApplyCtx {
+            owner: rec as u8 + 1,
+            reg: sec.as_ptr(),
+            base: BASE,
+            size: 0x4000,
+        };
+        self.core.boot_index.set(u32::MAX);
+        let mut r = unsafe { self.driver.apply(&self.core, &c) };
+        if r == OK {
+            // SAFETY: `sec` is a registry section the walker checked
+            unsafe {
+                each_record(sec.as_ptr(), |service, kind, b| {
+                    if r == OK && service == self.f.service() {
+                        r = self.driver.apply_record(&self.core, kind, b, &c);
+                    }
+                });
+            }
+        }
+        r
+    }
+
     /// The DSP loader's row publication: the steps of each row go out over the link and mark the row published.
     unsafe fn publish(&self, rec: usize) {
         let core = &self.core;

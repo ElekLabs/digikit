@@ -1,7 +1,7 @@
 //! The cases that a module that leaves takes everything with it, and its neighbour is untouched.
 use super::*;
 
-pub(super) fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
+pub(crate) fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) {
     if a.small() != b.small() {
         panic!(
             "{} ({}): {what}: the table pools or the service's view are not back at their start\n  pools {:?} -> {:?}\n  state {:x?} -> {:x?}",
@@ -18,7 +18,7 @@ pub(super) fn expect_small(what: &str, f: &Fixture, a: &Snapshot, b: &Snapshot) 
 /// `another_module_is_untouched`: with `A` and `B` loaded, `A`'s unload leaves `B` as it was. What `B` alone wrote (its rows, DSP rows and ids) is still there after `B`, `A`, unload `A`
 /// (rows that `A` held and cleared may hold the service's free values, which `B` alone leaves at 0); another cycle of `A` changes nothing; and `A`, `B`, unload `A`,
 /// unload `B` is the start for the capacity counts and the service's view.
-pub(super) fn another_module_is_untouched<S: Subject>(f: &Fixture) {
+pub(crate) fn another_module_is_untouched<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     let start = l.snapshot();
     assert_eq!(l.load(1, &f.b), OK, "{}: module B is refused", f.name);
@@ -76,7 +76,7 @@ pub(super) fn another_module_is_untouched<S: Subject>(f: &Fixture) {
 /// rows off, settings, capacity counts, the service's view) is the same as after "load `a2`, unload `a2`", both from a fresh start: `a2` has the keys of `A` and
 /// other content, so whatever a release leaves of a module's content differs between the two. And no memory word that `A`'s load wrote is still at `A`'s value after
 /// the unload unless the unload wrote it (its free value) or the fixture names it.
-pub(super) fn leaves_no_residue<S: Subject>(f: &Fixture) {
+pub(crate) fn leaves_no_residue<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
     let start = l.snapshot();
     assert_eq!(l.load(0, &f.a), OK, "{}: module A is refused", f.name);

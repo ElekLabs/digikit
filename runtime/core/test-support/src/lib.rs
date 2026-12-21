@@ -10,9 +10,15 @@ mod driver;
 pub mod hook_context;
 mod load_scratch;
 mod mem_rows;
+pub mod part_probe;
 mod pool;
 mod provider_driver;
 pub mod routes;
+mod service_cases;
+mod service_contract;
+mod service_fixture;
+mod service_manifest;
+mod service_run;
 mod service_tables;
 mod settle_backing;
 mod storage;
@@ -32,10 +38,16 @@ pub use dkrt_tables::{Quiet, Readers, TableDesc};
 pub use driver::{Driver, Subject};
 pub use load_scratch::load_scratch;
 pub use mem_rows::MemRows;
+pub use part_probe::{Probe, RowParts};
 pub use provider_driver::{
     provider_contract, start_boxed, start_in_as_service, Provided, ProviderDriver, Recipe,
     RowBuilder, Started,
 };
+pub use service_cases::{case, NAMES};
+pub use service_contract::{manifest_of, run_case};
+pub use service_fixture::{Modules, OwnerGuard, ServiceFixture};
+pub use service_manifest::{Pool, ServiceManifest};
+pub use service_run::{row_kinds, ServiceRun};
 pub use service_tables::{starting, SERVICE_PACKAGE};
 pub use settle_backing::SettleBacking;
 use std::boxed::Box;

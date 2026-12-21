@@ -27,9 +27,9 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
     let mut core = FakeCore::new();
     core.device = f.device;
     (f.image)(&mut core);
-    let started = R::parts(RowBuilder::<R::P>::new(R::NAME))
+    let started = R::parts(RowBuilder::<R::P>::new(R::name()))
         .start(&core)
-        .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::NAME));
+        .unwrap_or_else(|e| panic!("{}: start refused with {e}", R::name()));
     let at = started.owner_range::<R::P>();
     let placed: u32 = core
         .tables()
@@ -44,11 +44,11 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             t.vacate(SERVICE_PACKAGE, true),
             placed,
             "{}: rows vacated",
-            R::NAME
+            R::name()
         );
         t.clock().pass(GRACE_PASSES);
         t.sweep();
-        assert_eq!(t.quiet(SERVICE_PACKAGE), Quiet::Yes, "{}", R::NAME);
+        assert_eq!(t.quiet(SERVICE_PACKAGE), Quiet::Yes, "{}", R::name());
     }
     started.stop(&core);
     let t = core.tables();
@@ -58,7 +58,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             assert!(
                 t.writer().is_vacant(&desc, row),
                 "{}: row {row} of table {:#x} is not vacant after the stop",
-                R::NAME,
+                R::name(),
                 table.name
             );
         }
@@ -66,7 +66,7 @@ pub(crate) fn rows_after_stop<R: Recipe>(f: &Fixture) {
             t.writer().words_in(&desc, at.0 as u32..at.1 as u32),
             0,
             "{}: a row of table {:#x} points into the stopped service",
-            R::NAME,
+            R::name(),
             table.name
         );
     }
