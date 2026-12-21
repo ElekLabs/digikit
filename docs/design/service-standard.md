@@ -1,6 +1,6 @@
 # The standard service: layout, template and shared tests
 
-Status: **design for Em's review, 2026-12-21. Nothing is built.** It makes section 4.6 of the [extensible architecture plan](../plans/extensible-architecture.md) the thing a new service starts from, and the thing the checker holds it to. Modules have the same idea in the [common module suite](../plans/common-module-suite.md).
+Status: **agreed with Em, 2026-12-21; being built.** It makes section 4.6 of the [extensible architecture plan](../plans/extensible-architecture.md) the thing a new service starts from, and the thing the checker holds it to. Modules have the same idea in the [common module suite](../plans/common-module-suite.md).
 
 ## 1. What is wrong today
 
