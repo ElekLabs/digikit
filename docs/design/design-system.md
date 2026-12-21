@@ -280,7 +280,7 @@ Behaviours (`packages/dkcontrols`). Fifteen behaviours have unit tests beside th
 
 Gaps left:
 
-- Scenarios of behaviours: `text_field`, `track_toggle` and `dialog_result` have unit tests but no scenario that shows their frames under a key script. They need the script harness of PR #1349 (`sdk/stories/script.h`), so they are not duplicated here; add them after it lands.
+- Scenarios of behaviours: `track_toggle` has a key-script scenario (`sdk/stories/scenarios/track_toggle.c`, 8 goldens per device) on the script harness of PR #1349. `text_field` and `dialog_result` have unit tests but no scenario: their frames are drawn by the firmware today and need our own components first.
 - Scenarios are not contract stories and do not run in the device viewers; the device viewer compares what the firmware's `dk_canvas` draws for the contract stories only.
 - The state audit is by reading headers against captions; it is not a mutation or line-coverage measurement of the component headers.
 
