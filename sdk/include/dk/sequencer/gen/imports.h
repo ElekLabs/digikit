@@ -255,4 +255,36 @@ int32_t dk_sequencer_trigs(dk_sequencer *seq, uint32_t track, dk_trig_state *out
  */
 int32_t dk_sequencer_edit_trigs(dk_sequencer *seq, uint32_t track, const dk_trig_edit *edit);
 
+/**
+ * Freeze: mute the trigs of `track`, a track this module owns (`dk_sequencer_shape_claim`), that
+ * the track's step mask rests, and leave the trigs that play as they are. The mask is the one the
+ * trig keys show: the mask in force in the pass the track plays now (`dk_sequencer_shape_mask`),
+ * or, with the transport stopped, the mask published for pass 0 that the next start plays; a step
+ * list indexes it by position, the one rule the interrupt uses. A muted trig keeps its notes and
+ * locks and does not sound (the grid shows the stock look of a muted trig), so the user can unmute
+ * one by hand or a module can set it again with `dk_sequencer_edit_trigs`. Steps with no trig or an
+ * already muted trig are skipped, so the same call made again does nothing. It is the mute of
+ * `dk_sequencer_edit_trigs` for the rested steps, with its checks, its target (resolved once: the
+ * pattern that played when it began), its cost (about 1 to 4 ms in the UI task for each step that
+ * changes: 0.45 s for 128 mutes on the emulator, while the transport plays), the same context rule
+ * and no undo: call it for a deliberate action of the user, in the UI task, one track per call, and
+ * never on a timer or every pass. It does not release the track or stop the module's masks: the
+ * module decides what follows. Returns 0, DK_E_RANGE (a track at or above the device's voice-track
+ * count, or a step of the track past the length the firmware's setters compare with: the edit is
+ * made whole or not at all), DK_E_CLAIMED (the track is not owned by this module), DK_E_STATE (the
+ * track has no mask to go by: none was published for the pass playing now, or for pass 0 while the
+ * transport is stopped, so every trig plays and there is nothing to freeze), DK_E_CONTEXT (the
+ * module that runs now is not the one `seq` belongs to), DK_E_CONTRACT (`seq` is not a handle
+ * `dk_sequencer_open` gave out), DK_E_NOT_FOUND (the device's port lacks a field), or DK_E_BUSY
+ * (the service is not running or is busy, no pattern is live now, or the pattern the track plays is
+ * not the one the firmware would edit, for example while a pattern switch is queued: call again;
+ * nothing is changed). `since` is provisional until release.
+ *
+ * @param seq
+ * @param track
+ * @since sequencer 0.16.5
+ * @note Context: ui.
+ */
+int32_t dk_sequencer_freeze_rests(dk_sequencer *seq, uint32_t track);
+
 #endif /* DK_GEN_IMPORTS_SEQUENCER_H */

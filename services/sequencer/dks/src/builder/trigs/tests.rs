@@ -2,7 +2,8 @@ use super::*;
 use crate::builder::tests::TURN;
 use crate::device_tracks::DeviceTracks;
 use core::cell::RefCell;
-use dkrt_sdk::{E_CLAIMED, E_CONTEXT, E_RANGE};
+use dkrt_sdk::proto::E_STATE;
+use dkrt_sdk::{E_CLAIMED, E_CONTEXT, E_CONTRACT, E_RANGE};
 use dkrt_svc_rt::dkrt_abi::provider::{Provider, Status};
 use dkrt_svc_sequencer::pattern_fields::TrackFields;
 use dkrt_svc_sequencer::{StepSet, TrackTrigs, TracksFacet};
@@ -178,4 +179,37 @@ fn the_read_writes_the_trig_mask_then_the_muted_mask_for_any_open_handle() {
             E_CONTRACT
         );
     }
+}
+
+struct Running;
+
+impl Transport for Running {
+    fn stopped() -> bool {
+        false
+    }
+}
+
+fn freeze(s: &mut Sequencer, core: &FakeCore, handle: *mut u8, track: u32) -> i32 {
+    freeze_rests_call::<_, Pattern, Pattern, Running>(s, core, handle, track)
+}
+
+#[test]
+fn the_freeze_names_a_handle_of_the_running_module_and_a_track_it_owns_with_a_mask() {
+    let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let core = FakeCore::on_device(DeviceTracks::device_id());
+    let (mut s, handle) = owner_of_track_1(&core);
+    assert_eq!(freeze(&mut s, &core, handle, 1), E_STATE, "no mask");
+    assert_eq!(freeze(&mut s, &core, handle, 3), E_CLAIMED, "not owned");
+    assert_eq!(
+        freeze(&mut s, &core, handle, DeviceTracks::count()),
+        E_RANGE
+    );
+    assert_eq!(
+        freeze(&mut s, &core, 9 as *const u8 as *mut u8, 1),
+        E_CONTEXT,
+        "another module's handle"
+    );
+    assert_eq!(freeze(&mut s, &core, core::ptr::null_mut(), 1), E_CONTRACT);
+    assert_eq!(calls(), []);
+    Provider::<FakeCore>::stop(&mut s, &core);
 }

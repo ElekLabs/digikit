@@ -8,7 +8,7 @@
 //! A mask left waiting by an earlier run (the transport stopped at counter 5 with a mask for pass 6) stays until the module publishes again. A module that hears a start publishes its masks again, and that replaces it; the table has no rule for it.
 //!
 //! Pass 0 is the first pass of every start: the firmware zeroes the pass counter at PLAY and at CONTINUE (finding 196 section 16), so a mask published for pass 0 is kept apart (`first`), used at each
-//! start and not used up, until it is replaced or the track is released. A track with no `first` mask plays its first pass after each start as programmed (the mask of the last run used to stay in force there). `admits` and `rests` read the same `ruling` mask. A stopped transport shows `first` on the trig keys (`rests_stopped`).
+//! start and not used up, until it is replaced or the track is released. A track with no `first` mask plays its first pass after each start as programmed (the mask of the last run used to stay in force there). `admits` and `rests` read the same `ruling` mask. A stopped transport shows `first` on the trig keys and in a freeze (`shown`).
 use crate::pass_number::PassNumber;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
@@ -131,14 +131,24 @@ impl Table {
         }
     }
 
-    /// Whether the trig of `step` is rested in pass `pass`, by the mask `admits` would use for it, and without `admits`' effects: nothing comes in force, nothing is counted late.
-    fn rests(&self, track: usize, step: u32, pass: u32) -> bool {
-        track < TRACKS && !self.ruling(track, pass).plays(step)
+    /// The mask a track is shown and frozen by, the one choice of it: with the transport stopped the next start plays the first mask (pass 0); otherwise the mask `admits` would use for `pass`
+    /// ([`Table::ruling`]), read without putting a waiting mask in force or counting a late one. `None` for a track outside the table and for a track with no such mask (all its trigs play).
+    fn shown(&self, track: usize, pass: u32, stopped: bool) -> Option<&Mask> {
+        if track >= TRACKS {
+            return None;
+        }
+        let mask = if stopped {
+            &self.first[track]
+        } else {
+            self.ruling(track, pass)
+        };
+        mask.held.then_some(mask)
     }
 
-    /// The same for a stopped transport: the next start plays the first mask (pass 0), and as programmed when the track has none, so the keys show exactly that.
-    fn rests_stopped(&self, track: usize, step: u32) -> bool {
-        track < TRACKS && !self.first[track].plays(step)
+    /// Whether the trig of `step` is rested by the mask [`Table::shown`] gives, and nothing else: nothing comes in force, nothing is counted late.
+    fn rests(&self, track: usize, step: u32, pass: u32, stopped: bool) -> bool {
+        self.shown(track, pass, stopped)
+            .is_some_and(|m| !m.plays(step))
     }
 
     fn clear(&mut self, track: usize) {
@@ -168,15 +178,24 @@ impl StepMasks {
         DKRT_SEQ_MASKS.with(core, |t| t.admits(track as usize, step, pass))
     }
 
-    /// Whether the trig of `track` at `step` is rested in pass `pass` (the track's pass counter now), for the LED that shows it: the mask `admits` would apply, read without putting a waiting
-    /// mask in force and without counting a late one. A task or the UI reads it (one masked section, no allocation).
-    pub fn rests<C: CoreApi>(core: &C, track: u32, step: u32, pass: u32) -> bool {
-        DKRT_SEQ_MASKS.with(core, |t| t.rests(track as usize, step, pass))
+    /// Whether the trig of `track` at `step` is rested for the LED that shows it: by the mask the next start plays when the transport is `stopped` (the first mask; a track without one plays as programmed, so
+    /// nothing is rested), else by the mask `admits` would apply in pass `pass` (the track's pass counter now), read without putting a waiting mask in force and without counting a late one. A task or the UI
+    /// reads it (one masked section, no allocation).
+    pub fn rests<C: CoreApi>(core: &C, track: u32, step: u32, pass: u32, stopped: bool) -> bool {
+        DKRT_SEQ_MASKS.with(core, |t| t.rests(track as usize, step, pass, stopped))
     }
 
-    /// Whether the trig of `track` at `step` is rested for the keys of a stopped transport: by the first mask; a track without one plays as programmed at the next start, so nothing is rested.
-    pub fn rests_stopped<C: CoreApi>(core: &C, track: u32, step: u32) -> bool {
-        DKRT_SEQ_MASKS.with(core, |t| t.rests_stopped(track as usize, step))
+    /// The step mask and the step-list count (0 for none) of the mask [`StepMasks::rests`] goes by, for a freeze to turn into mutes with the same rule. `None` when the track has no such mask.
+    pub fn shown<C: CoreApi>(
+        core: &C,
+        track: u32,
+        pass: u32,
+        stopped: bool,
+    ) -> Option<([u8; MASK_BYTES], u8)> {
+        DKRT_SEQ_MASKS.with(core, |t| {
+            t.shown(track as usize, pass, stopped)
+                .map(|m| (m.bits, m.list))
+        })
     }
 
     /// `track` has no mask, in force, waiting or first: all its programmed trigs play.

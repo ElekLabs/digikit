@@ -112,6 +112,20 @@ def _build_cmd(args: list[str]) -> subprocess.CompletedProcess:
     )
 
 
+def checked_object(path: Path) -> Path:
+    """PATH, an object file (`x.dko.json`), once the patchkit judge has said it is the object of the sources its committed sidecar names:
+    `patchkit objects fetch` takes the file as it is when its origin note says so, else makes it the store's build, else fails with the one
+    message (what is wanted, what is there, how to fetch or build it): SystemExit. A file without a sidecar (a fixture, a copied module) is
+    not a core object and stands as it is. Every Python reader of an object file goes through this."""
+    side = path.with_name(path.name.removesuffix(".dko.json") + ".dko.prov.json")
+    if not path.name.endswith(".dko.json") or not side.is_file():
+        return path
+    r = _build_cmd(["objects", "fetch", str(path)])
+    if r.returncode != 0:
+        raise SystemExit(r.stderr.strip() or f"{path}: not the object of its sidecar")
+    return path
+
+
 def build_module(
     moddir: Path,
     check: bool = False,

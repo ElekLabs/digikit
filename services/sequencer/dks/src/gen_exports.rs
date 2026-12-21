@@ -18,9 +18,10 @@ const _: api::DkSequencerPageFn = crate::builder::dk_sequencer_page;
 const _: api::DkSequencerPositionFn = crate::builder::dk_sequencer_position;
 const _: api::DkSequencerTrigsFn = crate::builder::dk_sequencer_trigs;
 const _: api::DkSequencerEditTrigsFn = crate::builder::dk_sequencer_edit_trigs;
+const _: api::DkSequencerFreezeRestsFn = crate::builder::dk_sequencer_freeze_rests;
 
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 12] {
+pub fn exports() -> [(u32, *const u8); 13] {
     [
         (dkrt_svc_rt::name_hash("dk_sequencer_open"), crate::builder::dk_sequencer_open as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"), crate::builder::dk_sequencer_skip_tracks as *const u8),
@@ -34,5 +35,6 @@ pub fn exports() -> [(u32, *const u8); 12] {
         (dkrt_svc_rt::name_hash("dk_sequencer_position"), crate::builder::dk_sequencer_position as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_trigs"), crate::builder::dk_sequencer_trigs as *const u8),
         (dkrt_svc_rt::name_hash("dk_sequencer_edit_trigs"), crate::builder::dk_sequencer_edit_trigs as *const u8),
+        (dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests"), crate::builder::dk_sequencer_freeze_rests as *const u8),
     ]
 }
