@@ -18,6 +18,7 @@
         "files": [
           "route-persistence.device.test.ts"
         ],
+        "dsp": "link",
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",

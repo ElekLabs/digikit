@@ -37,7 +37,8 @@ for (const device of DEVICES) {
         // The fixture starts on the send route; the master is stored.
         master: { selection: ['modules/m0.dkm', 'modules/m1.dkm'], settings: [[BIPOLAR_ROUTE, '00']] },
       },
-      // No PCM here: the row words and the kit are the evidence.
+      // No PCM here: the row words and the kit are the evidence, all ColdFire state (`dsp: 'link'`).
+      dsp: 'link',
       requireAudible: false,
     });
 

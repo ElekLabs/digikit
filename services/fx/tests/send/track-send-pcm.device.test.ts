@@ -15,7 +15,7 @@ import { trackRouteSuite } from './track-send-support.ts';
 // send row words of the table (table.rs), the settings value of a send amount and the route byte (services/fx/src/sends/tests.rs), and the gain law of
 // the send hook (runtime/platform/fx/tests/fx-send.rig.test.ts). The kit and lock legs are in track-send-kit.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
-trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true }, (t) => {
+trackRouteSuite('route-pcm', { initial: 'sine', presets: ['sine', 'master', 'send'], base: true, dsp: 'sharc' /* PCM compares */ }, (t) => {
   const { context, triggerFrame, base, pcm, chain, amounts, capacity } = t;
   const boot = t.booter('sine');
   test('preserves stock pixels, stock PCM and master effects without a send amount', async () => {

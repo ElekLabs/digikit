@@ -48,7 +48,8 @@ for (const device of DEVICES) {
         apply: { selection: ['modules/m0.dkm', 'modules/m2.dkm'] },
         back: { selection: ['modules/m0.dkm', 'modules/m2.dkm'], settings: [[routeKey, '00']] },
       },
-      // no PCM here: the route words and pages are the evidence
+      // no PCM here: the route words and pages are the evidence, all ColdFire state (`dsp: 'link'`)
+      dsp: 'link',
       requireAudible: false,
     });
 

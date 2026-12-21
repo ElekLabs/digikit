@@ -115,6 +115,7 @@ export function trackRouteSuite(
             image: 'track-base',
             initial: 'sine',
             presets: { sine: sineCard },
+            dsp: 'sharc', // captures the base PCM
             requireAudible: true,
           });
           test('captures the original FX pixels and PCM', async () => {
