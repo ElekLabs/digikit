@@ -103,7 +103,6 @@ impl Packed {
     pub fn addrmap(&self) -> Result<dkaddrmap::AddrMap> {
         crate::addrmap::module_map(
             self.cf.as_ref(),
-            self.cf_source_sha256.as_deref(),
             self.dsp.as_ref(),
             &self.name,
             &self.dkm.sha256,
@@ -113,10 +112,16 @@ impl Packed {
     /// The compiler's names for the entries of [`Packed::addrmap`] (None: it has no entry the compiler named). They are written beside the
     /// map, not into it: the map holds what a move leaves alone and may be an input of a key, the names are for people.
     pub fn addrmap_names(&self) -> Result<Option<dkaddrmap::AddrNames>> {
-        let (Some(_), Some(n)) = (&self.cf, &self.cf_names) else {
-            return Ok(None);
+        let map = self.addrmap()?;
+        let names = match (&self.cf, &self.cf_names) {
+            (Some(_), Some(n)) => crate::addrmap::module_names(&map, n),
+            _ => None,
         };
-        Ok(crate::addrmap::module_names(&self.addrmap()?, n))
+        Ok(match (names, &self.cf_source_sha256) {
+            (Some(n), source) => Some(n.with_source(source.clone())),
+            (None, Some(source)) => Some(dkaddrmap::AddrNames::source_only(&map, source.clone())),
+            (None, None) => None,
+        })
     }
 
     /// Write the map to `file` and its names beside it (`x.addrmap.names.json`); a names file left by another build is removed when this one

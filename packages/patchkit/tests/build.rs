@@ -631,7 +631,7 @@ opt-level = "s"
     let (canonical, _, info) = rust::object_proto(env, &manifest, &[]).unwrap();
     let object = cf::dko_from_proto(&canonical.proto, info).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
-    let map = patchkit::addrmap::module_map(Some(&object), None, None, "test/canon", "00")
+    let map = patchkit::addrmap::module_map(Some(&object), None, "test/canon", "00")
         .unwrap()
         .to_json();
     (build::to_text(&object).unwrap(), linked.image, map)

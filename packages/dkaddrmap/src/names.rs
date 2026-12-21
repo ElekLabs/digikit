@@ -20,6 +20,10 @@ pub struct AddrNames {
     pub format: String,
     /// The SHA-256 of the text of the map these names belong to (`AddrMap::to_json`, as written).
     pub map_sha256: String,
+    /// The hash of the sources of the object the map was made from (its provenance sidecar): it follows the sources, not the bytes, so
+    /// it is here and not in the map, which a move leaves as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sha256: Option<String>,
     pub names: BTreeMap<String, String>,
 }
 
@@ -53,8 +57,25 @@ impl AddrNames {
         (!names.is_empty()).then(|| AddrNames {
             format: NAMES_FORMAT.into(),
             map_sha256: sha256_hex(&map.to_json()),
+            source_sha256: None,
             names,
         })
+    }
+
+    /// These names with the hash of the sources of the object (None: it has no provenance sidecar).
+    pub fn with_source(mut self, source_sha256: Option<String>) -> AddrNames {
+        self.source_sha256 = source_sha256;
+        self
+    }
+
+    /// The names file of a map that has no compiler names but a source hash: no names, tied to the text of `map`.
+    pub fn source_only(map: &AddrMap, source_sha256: String) -> AddrNames {
+        AddrNames {
+            format: NAMES_FORMAT.into(),
+            map_sha256: sha256_hex(&map.to_json()),
+            source_sha256: Some(source_sha256),
+            names: BTreeMap::new(),
+        }
     }
 
     pub fn to_json(&self) -> String {

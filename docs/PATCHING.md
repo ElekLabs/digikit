@@ -127,7 +127,7 @@ file and every device test key that holds them would change with it. `patchkit b
 
 `canon::GENERATION` is part of the source hash of a Rust object: raise it with every change of the form, which re-keys every Rust object.
 
-The path dev-dependencies of a crate are no part of an object: the staged manifest has no `[dev-dependencies]` table (cargo would need the manifests of crates that stage cannot copy), the source hash reads the manifests without them, and the pack inputs (`tools/nx/pack-inputs.mjs`) skip them. An edit of a dev-only crate does not re-key the object. After a move the object, the pack and the names-free part of the address map stay byte-identical; the key of the map (`source_sha256`, the sidecar's hash) and the sidecar change, because the sources changed.
+The path dev-dependencies of a crate are no part of an object: the staged manifest has no `[dev-dependencies]` table (cargo would need the manifests of crates that stage cannot copy), the source hash reads the manifests without them, and the pack inputs (`tools/nx/pack-inputs.mjs`) skip them. An edit of a dev-only crate does not re-key the object. After a move the object, the pack and the address map stay byte-identical; only the sidecar changes (and the hash of the sources in `<leaf>.addrmap.names.json`, which is no key input).
 
 ### Compare two objects after a move
 
