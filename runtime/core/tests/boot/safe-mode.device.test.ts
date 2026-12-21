@@ -17,6 +17,7 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
  * Safe mode and power cuts (the Python scenarios, deleted: safe-fault, safe-late-fault and cut-selection, all full
  * tier): the boot counter, a stable period that clears the counter, and the write of one selection record copy by the runtime. The choice of the copy a
  * power cut leaves (torn, old, new) is a host test of the boot over a fake card (`safe_mode/tests.rs`). A boot is one card image; the next boot runs on the card the last one left.
+ * The reason of the safe-once flag (flag, core cause 0) is checked on the device in `services/providers.device.test.ts`.
  */
 
 type BootInfo = Awaited<ReturnType<typeof bootInfo>>;
