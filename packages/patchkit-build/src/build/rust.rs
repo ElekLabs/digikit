@@ -6,7 +6,8 @@
 //! for the ColdFire, not from the m68k-elf libgcc (68020 code). The staticlib is combined with `ld -r --gc-sections`, keeping the
 //! crate's own global symbols, so only what they reach stays (docs/findings/26-rust-on-coldfire.md).
 
-use super::elf::{self, Proto};
+use super::canon::Canonical;
+use super::elf;
 use super::test_source::TestSources;
 use super::toolchain::{self as tc, Env, TempDir};
 use crate::error::*;
@@ -198,6 +199,8 @@ fn source_sha256_at(manifest: &Path, cargo_flags: &[String], generation: u32) ->
     h.update(tc::RUST_TARGET_JSON);
     h.update(CF_HELPERS.as_bytes());
     h.update(generation.to_le_bytes());
+    // the form of the object (section order and names): a change of it re-keys every Rust object
+    h.update(super::canon::GENERATION.to_le_bytes());
     // The features of the build are part of what it makes (none: the hash of a build without flags is the same as before).
     for f in cargo_flags {
         h.update(f.as_bytes());
@@ -626,10 +629,7 @@ fn build_object(
     out: &Path,
     lines: Option<Lines>,
 ) -> Result<Vec<String>> {
-    let crate_name = parse_cargo(&tc::read_text(manifest)?, manifest)?
-        .package
-        .name
-        .replace('-', "_");
+    let crate_name = crate_name_of(manifest)?;
     let work = TempDir::new("pk-rust-")?;
     let (keep, roots) = match lines {
         Some((keep, roots)) => (Some(keep), Some(roots)),
@@ -749,18 +749,28 @@ fn build_object(
     Ok(exports)
 }
 
-/// The prototype, source hash and toolchain record of a crate.
+fn crate_name_of(manifest: &Path) -> Result<String> {
+    Ok(parse_cargo(&tc::read_text(manifest)?, manifest)?
+        .package
+        .name
+        .replace('-', "_"))
+}
+
+/// The canonical prototype (with the compiler's names), source hash and toolchain record of a crate.
 pub fn object_proto(
     env: &Env,
     manifest: &Path,
     cargo_flags: &[String],
-) -> Result<(Proto, String, BTreeMap<String, String>)> {
+) -> Result<(Canonical, String, BTreeMap<String, String>)> {
     let manifest = tc::canon(manifest);
     let tmp = TempDir::new("pk-rust-o-")?;
     let o = tmp.path().join("crate.o");
     let exports = build_object(env, &manifest, cargo_flags, &o, None)?;
-    let proto = elf::proto_from_elf(&tc::read(&o)?)?;
-    for r in &proto.relocs {
+    let canonical = Canonical::of(
+        elf::proto_from_elf(&tc::read(&o)?)?,
+        &crate_name_of(&manifest)?,
+    );
+    for r in &canonical.proto.relocs {
         if r.rtype != "32" {
             return Err(err!(
                 "relocation type R_68K_{} in {} is not supported in Rust modules (only R_68K_32; a PC-relative reference came from a codegen change)",
@@ -771,11 +781,11 @@ pub fn object_proto(
     }
     let mut toolchain = toolchain_info(env);
     toolchain.insert("exports".into(), exports.join(" "));
-    Ok((proto, source_sha256(&manifest, cargo_flags)?, toolchain))
+    Ok((canonical, source_sha256(&manifest, cargo_flags)?, toolchain))
 }
 
 /// The prototype, line table and staged-to-source directory pairs of [`object_lines`].
-pub type LinesBuild = (Proto, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
+pub type LinesBuild = (Canonical, super::lines::LineTable, Vec<(PathBuf, PathBuf)>);
 
 /// The object of a Rust crate built with line tables: its prototype (the shipped one: the debug sections are stripped as always, so the
 /// caller can compare it with the object on disk), the line table of the merged object and the staged-to-source directory pairs that
@@ -786,9 +796,12 @@ pub fn object_lines(env: &Env, manifest: &Path, cargo_flags: &[String]) -> Resul
     let (o, kept) = (tmp.path().join("crate.o"), tmp.path().join("crate-lines.o"));
     let mut roots = vec![];
     build_object(env, &manifest, cargo_flags, &o, Some((&kept, &mut roots)))?;
-    let proto = elf::proto_from_elf(&tc::read(&o)?)?;
+    let canonical = Canonical::of(
+        elf::proto_from_elf(&tc::read(&o)?)?,
+        &crate_name_of(&manifest)?,
+    );
     let table = super::lines::line_table(&tc::read(&kept)?)?;
-    Ok((proto, table, roots))
+    Ok((canonical, table, roots))
 }
 
 #[cfg(test)]

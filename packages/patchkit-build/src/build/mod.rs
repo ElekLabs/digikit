@@ -17,6 +17,7 @@
 //! Library entry points for the command line and the desktop app: [`build_module`], [`module_status`], [`link_sources`], and
 //! [`load_object`], which the module library uses to build a stale object on demand.
 
+pub mod canon;
 pub mod cf;
 pub mod elf;
 pub mod glyphs;
@@ -36,7 +37,7 @@ pub mod wire;
 mod workbench;
 pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
-use crate::dko::{Dko, Provenance, provenance_path};
+use crate::dko::{Dko, Names, Provenance, names_path, provenance_path};
 use crate::error::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -515,6 +516,8 @@ pub fn to_text(o: &Dko) -> Result<String> {
 pub struct Built {
     pub dko: Dko,
     pub provenance: Provenance,
+    /// The compiler's names for a canonical (Rust) object: its sidecar `x.dko.names.json`.
+    pub names: Option<Names>,
 }
 
 /// The committed object with the local binary hashes of the toolchain record left out.
@@ -552,6 +555,7 @@ fn build_object(
                     source_sha256: sharc::source_hash(&text),
                     cflags: None,
                 },
+                names: None,
             })
         }
         k => {
@@ -565,13 +569,15 @@ fn build_object(
                         "a Rust object lists its Cargo.toml as the only source"
                     ));
                 }
-                let (proto, sha, toolchain) = rust::object_proto(env, &paths[0], &o.cargo_flags())?;
+                let (canonical, sha, toolchain) =
+                    rust::object_proto(env, &paths[0], &o.cargo_flags())?;
                 Ok(Built {
-                    dko: cf::dko_from_proto(&proto, toolchain)?,
+                    dko: cf::dko_from_proto(&canonical.proto, toolchain)?,
                     provenance: Provenance {
                         source_sha256: sha,
                         cflags: None,
                     },
+                    names: Some(canonical.names),
                 })
             } else {
                 let (dko, provenance) = cf::cf_object_with_workbench(
@@ -582,7 +588,11 @@ fn build_object(
                     header,
                     m.generated_glyphs(o, header),
                 )?;
-                Ok(Built { dko, provenance })
+                Ok(Built {
+                    dko,
+                    provenance,
+                    names: None,
+                })
             }
         }
     }
@@ -611,6 +621,10 @@ fn write_built(path: &Path, built: &Built) -> Result<()> {
     if let Some(side) = provenance_path(path) {
         write_object(&side, &provenance_text(&built.provenance)?)?;
     }
+    // the compiler's names of a canonical object, beside it (no key of a test or a pack holds this file)
+    if let (Some(names), Some(side)) = (&built.names, names_path(path)) {
+        write_object(&side, &pretty(&serde_json::to_value(names)?)?)?;
+    }
     Ok(())
 }
 
@@ -619,27 +633,43 @@ pub fn provenance_text(p: &Provenance) -> Result<String> {
     pretty(&serde_json::to_value(p)?)
 }
 
-/// Read an existing object without hashing sources or starting a build. Generation
-/// uses cached declarations to bootstrap headers that the next build may need.
-pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
+/// The file of an existing object, found without hashing sources or starting a build: the file of a core module, the newest entry of the
+/// cache of a content module.
+fn cached_object_file(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<PathBuf> {
     let o = m
         .built()
         .find(|o| o.path == rel)
         .ok_or_else(|| err!("{rel}: not an object of the module"))?;
     if !m.is_content() {
-        return toolchain::read_text(&moddir.join(&o.path));
+        return Ok(moddir.join(&o.path));
     }
     // no hashing here: the newest entry
     let dir = module_cache_dir(env, m);
-    let newest = std::fs::read_dir(&dir)
+    std::fs::read_dir(&dir)
         .map_err(|e| err!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok())
         .map(|e| e.path().join(&o.path))
         .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f)))
         .max_by_key(|(t, _)| *t)
         .map(|(_, f)| f)
-        .ok_or_else(|| err!("{}: no cached {rel}", dir.display()))?;
-    toolchain::read_text(&newest)
+        .ok_or_else(|| err!("{}: no cached {rel}", dir.display()))
+}
+
+/// Read an existing object without hashing sources or starting a build. Generation
+/// uses cached declarations to bootstrap headers that the next build may need.
+pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
+    toolchain::read_text(&cached_object_file(env, moddir, m, rel)?)
+}
+
+/// An existing object with the compiler's names (see [`read_cached_object`]): what a reader that shows names takes.
+pub fn read_cached_named(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<Dko> {
+    let file = cached_object_file(env, moddir, m, rel)?;
+    let o =
+        Dko::parse(&toolchain::read_text(&file)?).map_err(|e| err!("{}: {e}", file.display()))?;
+    Ok(match Names::read(&file) {
+        Some(names) => o.named(&names),
+        None => o,
+    })
 }
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`
@@ -649,7 +679,7 @@ pub fn load_object(
     moddir: &Path,
     m: &ModuleToml,
     rel: &str,
-) -> Result<(String, Provenance)> {
+) -> Result<(String, Provenance, Option<Names>)> {
     // threads of one process (the tests) that need the same object build it once
     static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one_at_a_time = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -668,7 +698,7 @@ pub fn load_object(
         if m.is_content() {
             touch(&file);
         }
-        return Ok((t, provenance));
+        return Ok((t, provenance, Names::read(&file)));
     }
     // the define set of the env: SHARC+ sources take it as `#ifdef` names, C sources as `-D` (the compiler step reads `env.defines`)
     let defines = if kind_of(&o.sources) == Kind::Sharc {
@@ -683,7 +713,7 @@ pub fn load_object(
     if m.is_content() {
         evict(&module_cache_dir(env, m), &o.path);
     }
-    Ok((text, built.provenance))
+    Ok((text, built.provenance, built.names))
 }
 
 /// Build every object of a module that lists sources. With `defines` (build options for the DSP sources) the stored objects are not

@@ -433,7 +433,8 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
 "#,
     )
     .unwrap();
-    let (proto, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
+    let (canonical, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
+    let proto = canonical.proto;
     let helper = proto
         .symbols
         .iter()
@@ -596,4 +597,75 @@ fn a_selection_does_not_pull_in_the_service_that_owns_its_record_kinds() {
         lib.get("test/local-count").is_none(),
         "the owner of the record kind is not in the closure"
     );
+}
+
+/// The object of a small ColdFire Rust crate whose body is `lib` (a staged copy in its own directory), as `patchkit build` writes it, and
+/// the bytes the linker lays out from it.
+fn rust_object_of(env: &Env, lib: &str) -> (String, Vec<u8>) {
+    let dir = patchkit::build::toolchain::TempDir::new("pk-rust-canon-test-").unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let manifest = dir.path().join("Cargo.toml");
+    std::fs::write(
+        &manifest,
+        r#"
+[package]
+name = "cf-canon-proof"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+[workspace]
+[profile.release]
+panic = "abort"
+opt-level = "s"
+"#,
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("src/lib.rs"), lib).unwrap();
+    let (canonical, _, info) = rust::object_proto(env, &manifest, &[]).unwrap();
+    let object = cf::dko_from_proto(&canonical.proto, info).unwrap();
+    let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
+    (build::to_text(&object).unwrap(), linked.image)
+}
+
+/// Moving a function to another module and renaming it and a static gives the same object and the same laid-out bytes (so the packed
+/// file and every key that holds them stay); changing one instruction gives another.
+#[test]
+fn coldfire_rust_object_is_the_same_after_a_move_and_a_rename() {
+    let Some(env) = toolchain() else { return };
+    if !env.codegen_gcc_ready() {
+        return;
+    }
+    let crate_with = |module: &str, function: &str, table: &str, addend: u32| {
+        format!(
+            r#"
+#![no_std]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
+pub mod {module} {{
+    pub static {table}: [u8; 4] = [1, 2, 3, 4];
+    #[inline(never)]
+    pub fn {function}(x: u32) -> u32 {{ x.wrapping_mul(3).wrapping_add({addend}) }}
+}}
+#[no_mangle]
+pub extern "C" fn entry(x: u32) -> u32 {{
+    {module}::{function}(x) + {module}::{table}[(x & 3) as usize] as u32
+}}
+"#
+        )
+    };
+    let (object, image) = rust_object_of(&env, &crate_with("a", "bump", "TABLE", 1));
+    let (moved, moved_image) = rust_object_of(
+        &env,
+        &crate_with("deeper_module", "bump_it_up", "TABLE_OF_FOUR", 1),
+    );
+    assert_eq!(object, moved, "a move and a rename changed the object");
+    assert_eq!(image, moved_image);
+    assert!(
+        !object.contains("_RNv") && !object.contains("bump"),
+        "a compiler name is left in the object"
+    );
+    let (changed, changed_image) = rust_object_of(&env, &crate_with("a", "bump", "TABLE", 2));
+    assert_ne!(object, changed, "one instruction did not change the object");
+    assert_ne!(image, changed_image);
 }

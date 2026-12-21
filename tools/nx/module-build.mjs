@@ -102,7 +102,12 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
   outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
     .filter((o) => o.sources?.length)
-    .flatMap((o) => [o.path, o.path.replace(/\.dko\.json$/, '.dko.prov.json')])
+    .flatMap((o) => [
+      o.path,
+      o.path.replace(/\.dko\.json$/, '.dko.prov.json'),
+      // the compiler's names of a Rust object (a canonical object, patchkit-build `canon`)
+      ...(o.sources.some((f) => f.endsWith('Cargo.toml')) ? [o.path.replace(/\.dko\.json$/, '.dko.names.json')] : []),
+    ])
     .map((path) => `{workspaceRoot}/${root}/${path}`),
   options: {
     commands: [
