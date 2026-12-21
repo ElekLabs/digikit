@@ -305,14 +305,14 @@ Later, outline only, no estimate:
 - Preload for a queued pattern change: the next pattern's tracks and locks become class B-low. The change can be cancelled by another pattern change, so the preload is cancellable and never unloads. Finding 196 reads the queued pattern on DT2; the other devices are **[O]**.
 - Play while loading: the DSP would read a record still being filled, so it needs a published "frames valid so far" word that the DSP honours. Risks: a note past the frontier plays silence, pitch and loop through the frontier, a drain that waits on a load, and a change in how a sample sounds, which is Em's decision.
 
-## 16. Open questions for Em
+## 16. Decisions by Em (21 December)
 
-Four, in plain words. Each has a recommendation.
+All four as recommended:
 
-1. **A new sample does not fit next to the old one.** You pick a file for a slot that already holds a sample, and the new file is too big to sit next to the old one. Refuse and keep the old sample (recommended), or let the pick replace it by deleting the old one first. The second frees room but loses the old sample on purpose.
-2. **One new public call, `dk_sample_pool_use`.** The module tells the service which entries its tracks are set to, selected track first, so those load first. Add it now (recommended); reads of step locks come later with PR 2 if it is chosen.
-3. **A new status code for "does not fit now".** Today `E_TOO_BIG` already means "does not fit the live pool" (`pool.h`). Recommended: a new code for "does not fit now" (it can fit later when room appears), and `E_TOO_BIG` keeps only "can never fit" (larger than the whole pool). This is a public contract change, versioned per surface.
-4. **DT2: load the rest of the pool last.** Today DT2 loads every entry in the background. Recommended: keep that, ordered last (class C) and only while room remains, even though it shares the stock worker and pool with stock samples.
+1. **A new sample does not fit next to the old one: refuse and keep the old sample.** The pick is refused, the slot keeps what it held, and the user sees why.
+2. **`dk_sample_pool_use` is added now.** The module tells the service which entries its tracks are set to, selected track first. Step-lock reads come later with PR 2.
+3. **Two codes, two messages.** A new code for "does not fit now" (it can fit later when room appears), shown as **INSUFFICIENT MEMORY**; `E_TOO_BIG` keeps only "can never fit" (larger than the whole pool), shown as **SAMPLE TOO LARGE**. A public contract change, versioned per surface.
+4. **DT2 keeps loading the rest of the pool**, ordered last (class C), only while room remains.
 
 ## 17. Engineering notes (decided here, no question for Em)
 
