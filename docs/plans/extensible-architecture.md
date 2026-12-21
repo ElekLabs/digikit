@@ -695,6 +695,14 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 **How it is done.** Each PR starts with a design that Em agrees to: the owners and their verbs, the files before and after, what moves, what is new, what is deleted and how it is tested. No code changes before that.
 
+**Reviews at milestones** (Em, 2026-12-21). An agent that did not write the code reviews it, with a brief that names what must not change:
+
+1. each service when it is built, old against new side by side, before it joins a device run;
+2. the services of a milestone together, before the shared device run: do they follow the designs and the standard layout, do they fit each other, is anything now done twice;
+3. the final difference before each PR is opened.
+
+A finding is fixed, or listed in the PR with the reason. A fix that changes behaviour is reviewed again.
+
 **How it is measured.** Every PR reports these for the services it touches. Counts from [finding 208](../findings/208-architecture-audit.md), except where noted.
 
 - modules in one import loop: `fx` 8 of 12, `lfo` 8 of 9, `machines` 6 of 28, `samples` 4 of 11. Target: none.
