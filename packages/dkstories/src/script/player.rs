@@ -1,0 +1,147 @@
+//! One key script being played: the `Focus` of the real behaviours, the cells a parameter page reads and the story's block clock. A frame is a fresh player over the first steps of the script,
+//! so a frame is a pure function of the script.
+use super::c_types::*;
+use super::story_cells::StoryCells;
+use dkcontrols::{
+    control_event, CellAction, CellPage, Chord, ChordSink, Component, ComponentAction,
+    ComponentId, Focus, PeekAction, ListCursor, PanelSide, RouteResult, SidePanel, TurnCurve,
+};
+
+/// The view pool's copy of the chords is not a story's business.
+struct NoSink;
+impl ChordSink for NoSink {
+    fn set_chords(&mut self, _chords: &'static [Chord], _modal: bool) {}
+}
+
+pub struct Player {
+    focus: Focus,
+    id: ComponentId,
+    cells: StoryCells,
+    now: u32,
+    handled: bool,
+    /// The cell whose value the page changed last, as the module records it (its selection).
+    changed: i32,
+    /// The taps of the page's own parameter page key: the module's page cycle counts them.
+    page_taps: u32,
+}
+
+impl Player {
+    /// The component the script declares, focused, over its cells, with the clock at 0. A script the behaviours refuse (a bad cell, a feel nobody defined) panics: a story that cannot be played has no frame.
+    pub fn new(script: &CScript) -> Player {
+        let declared: &[CCell] = if script.cells.is_null() {
+            &[]
+        } else {
+            // SAFETY: a script's cell table: `cell_count` entries, static in the story file
+            unsafe { std::slice::from_raw_parts(script.cells, script.cell_count as usize) }
+        };
+        let cells = StoryCells::new(declared);
+        let mut sink = NoSink;
+        let mut focus = Focus::new(&mut sink);
+        let id = if script.component == SCRIPT_LIST {
+            let list = ListCursor::new(
+                script.rows as usize,
+                script.visible as usize,
+                script.sens,
+                TurnCurve::stock_list(),
+            );
+            focus.add(Component::List(list), &mut sink)
+        } else if script.component == SCRIPT_PANEL {
+            let panel = SidePanel::new(script.has_left != 0, script.has_right != 0);
+            focus.add(Component::Panel(panel), &mut sink)
+        } else if script.component == SCRIPT_CELLS {
+            let page = if script.own_page_key >= NO_PAGE_KEY {
+                CellPage::new()
+            } else {
+                CellPage::with_page_keys(script.own_page_key as u8)
+                    .expect("a page key of a story script is 0 to 5")
+            };
+            focus.add_cells(page, &cells, &mut sink)
+        } else {
+            panic!("a story script of component {} has no behaviour", script.component)
+        }
+        .expect("the component of a story script is declared");
+        Player {
+            focus,
+            id,
+            cells,
+            now: 0,
+            handled: false,
+            changed: -1,
+            page_taps: 0,
+        }
+    }
+
+    /// The block clock reading the script has reached.
+    pub fn now(&self) -> u32 {
+        self.now
+    }
+
+    /// One step: an event routed to the focused component at the current clock reading, or the clock moving on.
+    pub fn step(&mut self, step: &CStep) {
+        if step.kind == STEP_ADVANCE {
+            self.now = self.now.wrapping_add(step.blocks);
+            return;
+        }
+        assert!(step.kind == STEP_EVENT, "a story step is an event or an advance");
+        let e = &step.event;
+        let event = control_event(e.kind, e.control, e.flags, e.delta, e.coarse != 0)
+            .expect("the event of a story step is a key or an encoder turn");
+        let result = self.focus.route(self.now, &event, 0, &self.cells);
+        self.handled = matches!(result, RouteResult::HandledBy(..));
+        // the module writes the value the page proposed
+        if let RouteResult::HandledBy(_, ComponentAction::Cells(CellAction::Changed { cell, value })) =
+            result
+        {
+            self.cells.set(cell, value);
+            self.changed = cell as i32;
+        } else if let RouteResult::HandledBy(
+            _,
+            ComponentAction::Cells(CellAction::PageKey(PeekAction::NextPage)),
+        ) = result
+        {
+            self.page_taps += 1;
+        }
+    }
+
+    /// What the component shows now.
+    pub fn state(&self) -> CState {
+        let mut state = CState {
+            now: self.now,
+            handled: u32::from(self.handled),
+            peeked: -1,
+            changed: self.changed,
+            page_taps: self.page_taps,
+            panel: -1,
+            ..CState::default()
+        };
+        match self.focus.get(self.id) {
+            Some(Component::List(list)) => {
+                state.selected = list.selected() as u32;
+                state.top = list.top() as u32;
+            }
+            Some(Component::Cells(page)) => {
+                let count = dkcontrols::Cells::count(&self.cells);
+                state.page = page.page(count) as u32;
+                state.peeked = page.peeked(self.now, count).map_or(-1, |c| c as i32);
+                state.key_peek = u32::from(page.key_peeking());
+                for (i, slot) in state.value.iter_mut().enumerate().take(count) {
+                    *slot = self.cells.value(i);
+                }
+            }
+            Some(Component::Panel(panel)) => {
+                state.panel = panel.open().map_or(-1, |side| {
+                    if side == PanelSide::Left {
+                        0
+                    } else {
+                        1
+                    }
+                });
+            }
+            _ => {}
+        }
+        state
+    }
+}
+
+#[cfg(test)]
+mod tests;

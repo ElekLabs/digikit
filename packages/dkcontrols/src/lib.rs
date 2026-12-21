@@ -21,6 +21,7 @@ mod dialog_result;
 mod event_flags;
 mod focus;
 mod focus_error;
+mod input_event;
 mod key_timing;
 mod knob_motion;
 mod list_action;
@@ -55,6 +56,9 @@ pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
 pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use focus_error::FocusError;
+pub use input_event::{
+    control_event, control_of_key, INPUT_ENCODER, INPUT_ENCODER_LEVEL, INPUT_KEY,
+};
 pub use key_timing::{
     DOUBLE_WINDOW_TICKS, FIRST_REPEAT_TICKS, HOLD_TICKS, KEY_TICK_NANOS, LONG_HOLD_TICKS,
     REPEAT_INTERVAL_TICKS,

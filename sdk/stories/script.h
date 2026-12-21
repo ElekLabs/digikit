@@ -1,0 +1,102 @@
+/* script.h: key-script stories. A script is a list of steps, each a `dk_input_event` the component's behaviour gets or a move of the block clock; the player (packages/dkstories/src/script)
+   routes every event through the real behaviours of the dkcontrols crate (the `Focus` route the device uses: a list cursor with the stock list feel, a parameter page of cells, a side panel),
+   with the story's own block clock under them, and hands back what the component shows after the steps played. The story's draw then draws it with the real component (the same C the device
+   runs), so a frame is a pure function of the script. Writing one: packages/dkstories/README.md "Key-script stories".
+   - Steps: a key is `{DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_LEFT, DK_INPUT_FLAG_DOWN, 0, 0}, 0}`, its release `{..., DK_INPUT_FLAG_TAP, ...}` (the bits the firmware puts in its key event); a turn is
+     `{DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, +3, 0}, 0}` (encoder A, 3 counts; `DK_INPUT_ENCODER_LEVEL` is the list's encoder; `coarse` 1 while pushed in); time is `{DK_STEP_ADVANCE, {0}, 4500}` (blocks of
+     the block clock, 1500 a second: `DK_BLOCKS_PER_SECOND`), which components read as `dk_time_blocks`.
+   - Frames: each frame function plays the first n steps with `dk_story_script_play` and draws the state. `observe` is how a component that keeps state between draws follows the script (a scrolling name
+     advances at each step, as the device does at each redraw). */
+#ifndef DK_STORY_SCRIPT_H
+#define DK_STORY_SCRIPT_H
+#include <dk/core/time.h>
+#include <dk/platform/input_event.h>
+#include <dk/shared/keys.h>
+#include <dk/ui/controls/focus.h>
+#include <stdint.h>
+
+enum {
+    DK_STORY_CELLS_MAX = 16,             /**< the most cells of a script's parameter page */
+    DK_STORY_PRESS = DK_INPUT_FLAG_DOWN, /**< the flags of a key's press */
+    DK_STORY_RELEASE = DK_INPUT_FLAG_TAP /**< the flags of the release that ends a tap */
+};
+
+/** What a step does. */
+typedef enum dk_story_step_kind {
+    DK_STEP_EVENT = 1,  /**< `event` goes to the focused component at the clock's reading */
+    DK_STEP_ADVANCE = 2 /**< the block clock moves on by `blocks` */
+} dk_story_step_kind;
+
+/** One step of a script. */
+typedef struct dk_story_step {
+    uint32_t kind;        /**< a `dk_story_step_kind` */
+    dk_input_event event; /**< DK_STEP_EVENT: the event; the firmware's flag bits for a key */
+    uint32_t blocks;      /**< DK_STEP_ADVANCE: blocks of the block clock */
+} dk_story_step;
+
+/** The behaviour a script drives. */
+typedef enum dk_story_component {
+    DK_SCRIPT_LIST = 1, /**< a list cursor (`rows`, `visible`, `sens`) with the stock list feel */
+    DK_SCRIPT_CELLS =
+        2, /**< a parameter page over `cells` (`own_page_key`: 0 to 5, or DK_FOCUS_NO_PAGE_KEY) */
+    DK_SCRIPT_PANEL = 3 /**< a side panel pair (`has_left`, `has_right`) */
+} dk_story_component;
+
+/** A script: the component it drives and the steps. Static data in the story file. */
+typedef struct dk_story_script {
+    uint32_t component;    /**< a `dk_story_component` */
+    uint32_t rows;         /**< LIST: the rows */
+    uint32_t visible;      /**< LIST: the rows on screen */
+    int32_t sens;          /**< LIST: the item sensitivity (16 in stock) */
+    uint32_t has_left;     /**< PANEL */
+    uint32_t has_right;    /**< PANEL */
+    uint32_t own_page_key; /**< CELLS */
+    const dk_cell *
+        cells; /**< CELLS: the cells and their values at the start (DK_FEEL_DETENT, DK_FEEL_CHOICE or DK_FEEL_SWITCH) */
+    uint32_t cell_count; /**< CELLS */
+    const dk_story_step *steps;
+    uint32_t step_count;
+} dk_story_script;
+
+/** What the component shows after the steps played. */
+typedef struct dk_story_state {
+    uint32_t now;      /**< the block clock reading the script reached */
+    uint32_t handled;  /**< 1 when the component took the last event */
+    uint32_t selected; /**< LIST: the cursor row */
+    uint32_t top;      /**< LIST: the first row of the window */
+    uint32_t page;     /**< CELLS: the page of cells shown, 0 for the first */
+    int32_t peeked;    /**< CELLS: the cell that shows its value in place of its label, or -1 */
+    int32_t
+        changed; /**< CELLS: the cell whose value the page changed last (a module's selection), or -1 */
+    uint32_t
+        page_taps; /**< CELLS: the taps of the page's own parameter page key (a module cycles its pages by them) */
+    uint32_t key_peek; /**< CELLS: 1 while the page key's peek of all values is on */
+    int32_t panel;     /**< PANEL: the open panel, 0 left, 1 right, or -1 for none */
+    int32_t value[DK_STORY_CELLS_MAX]; /**< CELLS: the value of each cell */
+} dk_story_state;
+
+/** Follows a script: called with the state before the first step and after each step, the block clock at the moment reached. */
+typedef void (*dk_story_observe)(void *arg, const dk_story_state *state);
+
+/** Plays the first `steps` steps of `script` from the start and leaves the last state in `out`. The block clock stays at the moment reached, for the draw that follows (the runner puts it back
+    to 0 before each story). `observe` may be NULL. Fails loudly (the runner stops) on a script the behaviours refuse. */
+void dk_story_script_play(const dk_story_script *script, uint32_t steps, dk_story_observe observe,
+                          void *arg, dk_story_state *out);
+
+/** The decimal text of `value` in `out` (a value text for a cell: 12 bytes hold any int32). */
+static inline void dk_story_number_text(char out[12], int32_t value)
+{
+    char digits[12];
+    uint32_t n = 0, at = 0, magnitude = value < 0 ? 0u - (uint32_t)value : (uint32_t)value;
+    do {
+        digits[n++] = (char)('0' + magnitude % 10u);
+        magnitude /= 10u;
+    } while (magnitude);
+    if (value < 0)
+        out[at++] = '-';
+    while (n)
+        out[at++] = digits[--n];
+    out[at] = 0;
+}
+
+#endif

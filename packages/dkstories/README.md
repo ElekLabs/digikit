@@ -25,7 +25,7 @@ red lit only in the current image) appear beside it when the story differs from 
 
 ### Sections
 
-The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
+The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, routed through the real behaviours: [Key-script stories](#key-script-stories)). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
 (and `tools/nx/check-stories.mjs` reads the same discovery):
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
@@ -88,6 +88,40 @@ fails (the cross-file rules: one contract file and one contract story per compon
   (`build.rs`), because a box finds its parent's count by the address of the box functions.
 - **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal, also nested in an expression (`x + 3`), and a local capitals constant in the arguments of `dk_canvas_sub`, `dk_layout_place`,
   `dk_layout_place_at` or a canvas call (`fill_rect`, `text`, `glyph`, ...) inside a `*_showcase` function. Literals stay allowed in the other layout calls (margins, gaps) and style initialisers; the rule file lists what it still misses.
+
+## Key-script stories
+
+A key-script story proves an interaction on the host: a script of `dk_input_event` values and clock advances is routed through the real behaviours of the `dkcontrols` crate (the `Focus` route the device uses: the list cursor with the stock list feel, a parameter page of cells, a side panel), with the story's own block clock under them, and the real component draws the state after each named step into a golden. A change to a component or a behaviour is then proven by `stories:check`, with no device run. This is the format of every scenario, there is no second one: the demo machine and the demo effect scenarios (`scenarios/demo_machine.c`, `demo_fx.c`) played their own step lists that only changed the view the way the module does; they now route the same turns and page keys through the real parameter page behaviour (the old per-file step structs and `play` functions are gone, their goldens unchanged). Interaction is a scenario: the files are `sdk/stories/scenarios/<fixture>.c`, the frames `<fixture>-scenario-<n>-<key>` (a name must not start with a component header's name, or the story goes to that component's section).
+
+Layers: the script and the frame functions are C (`sdk/stories/script.h`); the player is Rust (`packages/dkstories/src/script/`): `Player` (one `Focus` over the component the script declares, the cells a page reads, the clock reading), `dk_story_script_play` (the one C entry), `story_clock.rs` (`dk_time_blocks`: 0 at the start of every story, moved by the player, put back by the runner). `dkcontrols::control_event` is the one map from the fields of a `dk_input_event` to the behaviours' event. A frame replays the first n steps on a fresh player, so a frame is a pure function of the script.
+
+A script (`scenarios/cells.c` has the value peek and the page change, `browser.c` the list, `panel.c` the side panel, `demo_machine.c` and `demo_fx.c` the module pages):
+
+```c
+static const dk_story_step peek_steps[] = {
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 5, 0}, 0},                  /* encoder B, +5 counts */
+    {DK_STEP_ADVANCE, {0, 0, 0, 0, 0}, 2 * DK_BLOCKS_PER_SECOND},        /* 2 s of the block clock */
+    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_RIGHT, DK_STORY_PRESS, 0, 0}, 0},   /* a key press, then */
+    {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_RIGHT, DK_STORY_RELEASE, 0, 0}, 0}, /* its release (a tap) */
+};
+static const dk_story_script peek_script = {
+    .component = DK_SCRIPT_CELLS, .own_page_key = DK_FOCUS_NO_PAGE_KEY,
+    .cells = cells, .cell_count = 6, .steps = peek_steps, .step_count = 4,
+};
+```
+
+A step is `{kind, {kind, control, flags, delta, coarse}, blocks}`: the event is a `dk_input_event` (a key with the firmware's flag bits, `<dk/input/gen/input_consts.h>`: press `DK_INPUT_FLAG_DOWN`, the release of a tap `DK_INPUT_FLAG_TAP`, repeats `DK_INPUT_FLAG_REPEAT`; a turn of encoder A to H in counts, `DK_INPUT_ENCODER_LEVEL` for the list's encoder, `coarse` 1 while pushed); `blocks` is a clock advance (1500 a second, `DK_BLOCKS_PER_SECOND`), what components read as `dk_time_blocks` (a settle or peek period is 150 blocks). A frame function plays the first n steps and draws the state with the component:
+
+```c
+static void frame(const dk_canvas *c, const dk_story_script *script, uint32_t n)
+{
+    dk_story_state state;
+    dk_story_script_play(script, n, 0, 0, &state);   /* the observe callback follows a component that keeps state between redraws */
+    /* build the component's view from `state` (the module's own mapping) and draw it with the component */
+}
+```
+
+Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), add the file's list to `index.c` and `stories.h`, then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feels of a script are `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH`; a stock role needs the device's feel tables and panics the runner. The player handles a list, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
 
 ## On the device
 

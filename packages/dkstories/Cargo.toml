@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 dkrt-svc-machines = { path = "../../services/machines" }
 dkrt-svc-bitmap = { path = "../../services/bitmap" }
+dkcontrols = { path = "../dkcontrols" }
 png = "0.18"
 serde_json = "1"
 
