@@ -56,6 +56,16 @@ impl Knobs {
         j == WORDS - 1 || j < self.nknob[k] as usize
     }
 
+    /// The counters and the values of row 0 into `DKRT_FX_COUNTS`.
+    pub(super) fn publish_counts(&self) {
+        let c = counts();
+        c.knobs_sent = self.sent;
+        c.knobs_errors = self.errors;
+        c.knobs_seeds = self.seeds;
+        c.row0_values = self.cur[0];
+        c.row0_taken = self.dsp[0];
+    }
+
     /// The float range of knob `j` of effect row `k`: its minimum and its span (f32 bits).
     pub fn range(&self, k: usize, j: usize) -> (u32, u32) {
         (self.min[k][j], self.span[k][j])

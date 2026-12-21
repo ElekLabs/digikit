@@ -2,7 +2,7 @@
 use super::Sends;
 use crate::effects::{Effect, Effects, RowSet};
 use crate::image::send_layout::*;
-use crate::image::{fx_slot, kit, send_info};
+use crate::image::{counts, fx_slot, kit, send_info};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -146,5 +146,6 @@ impl Sends {
             }
             k += 1;
         }
+        counts().sends_restores = self.restores;
     }
 }

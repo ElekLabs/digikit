@@ -19,6 +19,7 @@ impl Knobs {
         }
         self.confirm(core, effects);
         self.values(core, effects, live, inf);
+        self.publish_counts();
     }
 
     /// The effect pages' values: the kit's array against the DSP rows.

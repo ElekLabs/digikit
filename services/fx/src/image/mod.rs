@@ -1,6 +1,7 @@
 //! The device facts, the constants of the table the hooks read and the statics the assembler of the hooks names: the sizes of the effect pages, the limits of the send cells, the word map and the bound table of the effect pages.
 pub use dkrt_sdk::records::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
 mod aligned16;
+mod counts;
 mod effect_table;
 mod facts;
 pub mod layout;
@@ -13,6 +14,7 @@ mod table;
 mod tables;
 pub mod words;
 pub use aligned16::*;
+pub use counts::*;
 pub use effect_table::*;
 pub use facts::*;
 pub(crate) use layout::*;

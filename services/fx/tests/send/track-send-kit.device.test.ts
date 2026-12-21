@@ -4,6 +4,7 @@ import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { FX_COUNTS } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
@@ -56,7 +57,7 @@ trackRouteSuite('route-kit', { initial: 'send', presets: ['send'], base: false, 
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
-      expect(await word(session, sym('DKRT_FXS') + 16)).toBeGreaterThan(0);
+      expect(await word(session, sym('DKRT_FX_COUNTS') + FX_COUNTS.restores)).toBeGreaterThan(0);
       expect(await amountShown(session, profile, 0)).toBe(40);
       expect(await amountShown(session, profile, 1)).toBe(100);
       expect(seen.length).toBeGreaterThan(0);

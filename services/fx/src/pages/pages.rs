@@ -51,6 +51,7 @@ impl Pages {
         core.wr(row, tab);
         core.wr(row + 4, title);
         self.relist(core, inf, effects);
+        self.publish_owners(effects);
     }
 
     /// The pages of the effect rows in `gone` (their effects are unloaded already): out of the list first, then each page row back to the reserved state, with the empty string for its
@@ -64,6 +65,7 @@ impl Pages {
             return;
         }
         self.relist(core, inf, effects);
+        self.publish_owners(effects);
         for k in gone.iter() {
             let row = iw(inf, w::ROWS) + k as u32 * iw(inf, w::ROW_SIZE);
             let mut c = 0;
@@ -78,6 +80,14 @@ impl Pages {
             );
             core.wr(row, empty);
             core.wr(row + 4, empty);
+        }
+    }
+
+    /// Who owns each page, into `DKRT_FX_COUNTS`.
+    fn publish_owners(&self, effects: &Effects) {
+        let c = counts();
+        for k in 0..MAX_FX {
+            c.page_owner[k] = effects.effect(k).map_or(0, |e| e.module().byte());
         }
     }
 

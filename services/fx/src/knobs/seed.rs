@@ -35,6 +35,7 @@ impl Knobs {
             mark(core, inf, live + iw(inf, w::ARRAY_OFF));
             self.seeds += 1;
         }
+        self.publish_counts();
     }
 
     /// The effect of row `k` (the module whose name hashes to `module_hash`) is about to leave: what a load of the same effect needs to find the user's values again.
@@ -73,6 +74,7 @@ impl Knobs {
             j += 1;
         }
         self.nknob[k] = 0;
+        self.publish_counts();
     }
 
     /// Hand the kit hooks the effect ID of row `k` (0: none) and its defaults. An effect's defaults go first and its ID after them, so a kit load between the two stores cannot restore

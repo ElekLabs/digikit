@@ -1056,10 +1056,18 @@ impl Drop for FreshTables {
     }
 }
 
-/// The module record + 1 that has a loaded effect (a page) in row `k` (0: none).
+/// The module record + 1 that has a loaded effect (a page) in row `k` (0: none); the block the device tests read says the same.
 fn page_owner(l: &Lifecycle<'_, Provided<FxRecipe>>, k: usize) -> u8 {
-    l.driver
-        .with_instance(|fx| fx.effects().effect(k).map_or(0, |e| e.module().byte()))
+    let held = l
+        .driver
+        .with_instance(|fx| fx.effects().effect(k).map_or(0, |e| e.module().byte()));
+    // SAFETY: the test holds the lock of the suite
+    let published = unsafe { (*addr_of!(image::DKRT_FX_COUNTS)).page_owner[k] };
+    assert_eq!(
+        published, held,
+        "the owner of the page, as the device tests read it"
+    );
+    held
 }
 
 /// The send cells in use.
