@@ -31,7 +31,7 @@ fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for e in fs::read_dir(from).unwrap().flatten() {
         let p = e.path();
-        let target = to.join(e.file_name());
+        let target = to.join(e.file_name().to_string_lossy().replace("__NAME__", "sweep"));
         if p.is_dir() {
             copy_tree(&p, &target);
         } else {
@@ -47,8 +47,29 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The template as `<scratch>/sweep`, and an `sdk/decl` folder with the service's row and `kinds` (key and length) as its record kinds.
+/// The template as `<scratch>/sweep`, without its resident query (most tests write their own `service!` call), and an `sdk/decl` folder with the service's row and `kinds`
+/// (key and length) as its record kinds.
 fn service(test: &str, kinds: &[&str]) -> (PathBuf, PathBuf) {
+    let (dir, sdk) = template(test, kinds);
+    let manifest = dir.join("dks/module.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(
+        &manifest,
+        text.replace("[[export]]\nname = \"dk_service_query_v1\"\n", ""),
+    )
+    .unwrap();
+    let entry = dir.join("dks/src/lib.rs");
+    let text = fs::read_to_string(&entry).unwrap();
+    fs::write(
+        &entry,
+        text.replace("parts = [Records, Query]", "parts = [Records]"),
+    )
+    .unwrap();
+    (dir, sdk)
+}
+
+/// The template as it is, with its resident query.
+fn template(test: &str, kinds: &[&str]) -> (PathBuf, PathBuf) {
     let root = scratch(test);
     let dir = root.join("sweep");
     copy_tree(&repo().join("sdk/templates/service"), &dir);
@@ -92,7 +113,7 @@ fn add_imports(sdk: &Path, text: &str) {
 }
 
 fn append(path: &Path, text: &str) {
-    let mut s = fs::read_to_string(path).unwrap();
+    let mut s = fs::read_to_string(path).unwrap_or_default();
     s.push_str(text);
     fs::write(path, s).unwrap();
 }
@@ -103,7 +124,7 @@ fn mentions(found: &[String], what: &str) -> bool {
 
 #[test]
 fn the_template_passes() {
-    let (dir, sdk) = service("good", &[]);
+    let (dir, sdk) = template("good", &[]);
     assert_eq!(problems(&dir, &sdk), Vec::<String>::new());
 }
 
@@ -111,7 +132,7 @@ fn the_template_passes() {
 fn the_one_exported_entry_is_dk_module_and_a_second_export_fails() {
     let (dir, sdk) = service("export-ok", &[]);
     append(
-        &dir.join("src/records.rs"),
+        &dir.join("src/sweep.rs"),
         "#[no_mangle]\npub unsafe extern \"C\" fn dk_module() {}\n",
     );
     assert_eq!(problems(&dir, &sdk), Vec::<String>::new());
@@ -127,7 +148,7 @@ fn the_one_exported_entry_is_dk_module_and_a_second_export_fails() {
     // the entry twice
     let (dir, sdk) = service("export-twice", &[]);
     append(
-        &dir.join("src/records.rs"),
+        &dir.join("src/sweep.rs"),
         "#[no_mangle]\npub unsafe extern \"C\" fn dk_module() {}\n",
     );
     append(
@@ -674,7 +695,7 @@ fn a_provider_takes_its_kinds_from_the_generated_list_not_from_a_declare() {
             "#![no_std]\ndkrt_svc_rt::service!(Sweep, \"sweep\", {kinds}, parts = [Records], hooks = [], fills = []);\n"
         )
     };
-    // the manifest gives one kind and records.rs (the template's, which has no `declare` of it) says nothing: the old form would be refused
+    // the manifest gives one kind and the owner (the template's, which has no `declare` of it) says nothing: the old form would be refused
     let (dir, sdk) = service("provider-kinds", &["SWEEP_KIND"]);
     let entry = dir.join("dks/src/lib.rs");
     fs::write(&entry, call("&KINDS_SWEEP")).unwrap();

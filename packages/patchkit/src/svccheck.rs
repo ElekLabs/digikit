@@ -3,10 +3,11 @@
 //! A service is a crate `services/NAME` with one layout (docs/plans/runtime-and-services.md 5.12, R12-1). The check reads the sources and
 //! `sdk/decl`; it builds nothing and runs nothing. It reports every problem, one line each, and the exit status is 1 when there is one.
 //!
-//! - **Layout.** `Cargo.toml` (package `dkrt-svc-NAME`), `src/lib.rs`, `src/records.rs`, `src/slots.rs` (required when `dks/module.toml` declares a `[[fill]]`, declared as `pub mod slots;` when present) and `tests/` with at least one `.rs` file. A folder
-//!   `src/dsp/` has a `mod.rs`. `lib.rs` declares `pub mod records` (and `pub mod slots` when the file exists)
-//!   (and `pub mod dsp` with the folder). A service whose manifest gives it no record kind needs no `records.rs` and no `slots.rs`.
-//!   Other modules in `src/` are the service's own.
+//! - **Layout.** The standard layout of `docs/design/service-standard.md` section 2: `Cargo.toml` (package `dkrt-svc-NAME`), `README.md` with the five answers (owns, offers,
+//!   limits, firmware, needs), `src/lib.rs` (docs, `mod` and `pub use` only), `src/NAME.rs` (the owner), `tests/contract.rs` (the shared suite and nothing else) and
+//!   `tests/fixture.rs`; a service with record kinds exports the free `validate` at its crate root (the rule that `patchkit records --check` and the record rules of
+//!   `packages/service-rules` call). A service that does not follow yet is listed in `tools/lint/service-layout-baseline.json` with what it lacks; the list can only shrink: an
+//!   entry that no longer applies is an error. Other modules in `src/` are the service's own.
 //! - **The service file.** `dks/` holds `module.toml` (id `core/services/NAME`, `role = "service"`, `service = "NAME"`), `Cargo.toml`, `src/lib.rs` (the
 //!   `service!(...)` call and nothing else) and, when needed, `src/hooks.rs` (every hook as assembler; required when the module has `[[hook]]` entries) and
 //!   `src/fw.rs` (firmware calls). It is required when the service has a `[[service]]` row (the service is a file), and checked whenever it exists.
@@ -1043,6 +1044,122 @@ pub fn row_anchor_problems(name: &str, fw: &Path) -> Vec<String> {
     out
 }
 
+/// What the layout lacks, as (id, line): the id is what the baseline lists.
+fn layout_problems(dir: &Path, name: &str, kindless: bool) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    let mut lack = |id: &str, line: String| out.push((id.to_string(), line));
+    let read = |rel: &str| std::fs::read_to_string(dir.join(rel)).ok();
+    match read("README.md") {
+        None => lack("README.md", "README.md is missing".into()),
+        Some(text) => {
+            for word in ["owns", "offers", "limits", "firmware", "needs"] {
+                let head = Regex::new(&format!(r"(?im)^#{{1,6}}\s*{word}\b")).unwrap();
+                if !head.is_match(&text) {
+                    lack(
+                        &format!("README.md: {word}"),
+                        format!("README.md has no `{word}` answer (a heading `## {}`)", word),
+                    );
+                }
+            }
+        }
+    }
+    match read("src/lib.rs") {
+        None => lack("src/lib.rs", "src/lib.rs is missing".into()),
+        Some(lib) => {
+            if !only_docs_mods_and_exports(&lib) {
+                lack(
+                    "src/lib.rs: only mod and pub use",
+                    "src/lib.rs holds more than docs, `mod` and `pub use`".into(),
+                );
+            }
+            if !kindless
+                && !Regex::new(r"(?m)^\s*pub\s+(fn\s+validate\b|use\b[^;]*\bvalidate\b)")
+                    .unwrap()
+                    .is_match(&blank_comments(&lib))
+            {
+                lack(
+                    "src/lib.rs: exports validate",
+                    "src/lib.rs does not export the free `validate` (a service with record kinds)"
+                        .into(),
+                );
+            }
+        }
+    }
+    let owner = format!("src/{}.rs", name.replace('-', "_"));
+    if !dir.join(&owner).is_file() {
+        lack(&owner, format!("{owner} (the owner) is missing"));
+    }
+    match read("tests/contract.rs") {
+        None => lack("tests/contract.rs", "tests/contract.rs is missing".into()),
+        Some(c) => {
+            if !only_the_suite(&c) {
+                lack(
+                    "tests/contract.rs: only the suite",
+                    "tests/contract.rs holds more than `mod fixture;` and `service_contract!(..)`"
+                        .into(),
+                );
+            }
+        }
+    }
+    if !dir.join("tests/fixture.rs").is_file() {
+        lack("tests/fixture.rs", "tests/fixture.rs is missing".into());
+    }
+    out
+}
+
+/// A `lib.rs` that holds docs, attributes, `mod` and `use` lines and nothing else.
+fn only_docs_mods_and_exports(text: &str) -> bool {
+    let code = blank_comments(text);
+    let item = Regex::new(
+        r"^(#!?\[[^\]]*\]\s*)*(pub(\([^)]*\))?\s+)?(mod\s+\w+|use\s[\s\S]+|extern\s+crate\s+\w+)$",
+    )
+    .unwrap();
+    code.split(';')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .all(|s| item.is_match(s) || is_attr_only(s))
+}
+
+fn is_attr_only(s: &str) -> bool {
+    let attrs = Regex::new(r"^(#!?\[[^\]]*\]\s*)+$").unwrap();
+    attrs.is_match(s)
+}
+
+/// A `tests/contract.rs` that is `mod fixture;` and one `service_contract!(..)` call.
+fn only_the_suite(text: &str) -> bool {
+    let code = blank_comments(text);
+    Regex::new(r"^\s*mod\s+fixture\s*;\s*(\w+::)*service_contract!\s*\([^)]*\)\s*;\s*$")
+        .unwrap()
+        .is_match(&code)
+}
+
+/// The ids the baseline allows for service `name`.
+fn layout_baseline(root: &Path, name: &str) -> Vec<String> {
+    let text = std::fs::read_to_string(root.join("tools/lint/service-layout-baseline.json"))
+        .unwrap_or_default();
+    serde_json::from_str::<std::collections::BTreeMap<String, Vec<String>>>(&text)
+        .ok()
+        .and_then(|m| m.get(name).cloned())
+        .unwrap_or_default()
+}
+
+/// The lines to report: what is lacking and not in the baseline, and each baseline entry that is not lacking any more (it must go: the list only shrinks).
+fn apply_baseline(found: Vec<(String, String)>, allowed: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = found
+        .iter()
+        .filter(|(id, _)| !allowed.contains(id))
+        .map(|(_, line)| line.clone())
+        .collect();
+    for id in allowed {
+        if !found.iter().any(|(f, _)| f == id) {
+            out.push(format!(
+                "tools/lint/service-layout-baseline.json lists `{id}`, which the service has now: remove it (the list can only shrink)"
+            ));
+        }
+    }
+    out
+}
+
 /// Every problem of the service crate at `dir`; empty when it is as the layout says. The image slots are under `runtime/platform/` of the repository.
 pub fn check(dir: &Path, sdk: &Path) -> Result<Vec<String>> {
     check_with_root(dir, sdk, &dir.join("../.."))
@@ -1076,64 +1193,24 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
             }
         }
     }
-    // a service that fills slots has the slot tables (and their checks) in src/slots.rs; one without fills needs none
-    let has_fills = std::fs::read_to_string(dir.join("dks/module.toml"))
+    // the layout of docs/design/service-standard.md section 2; a service that does not follow yet is listed in the baseline with what it lacks
+    // the record kinds are the `[[service.record]]` entries of the service's own manifest
+    let kindless = std::fs::read_to_string(dir.join("dks/module.toml"))
         .ok()
         .and_then(|t| t.parse::<toml::Table>().ok())
         .and_then(|m| {
-            m.get("fill")
-                .and_then(|f| f.as_array().map(|a| !a.is_empty()))
+            m.get("service")?
+                .get("record")?
+                .as_array()
+                .map(|a| a.is_empty())
         })
-        .unwrap_or(false);
-    // a service with no record kinds (the manifest gives it none) has no records.rs and no slot tables: its parts sit with the owner
-    let kindless = manifest(sdk, &name)?.0.is_empty();
-    let mut files = vec!["src/lib.rs"];
-    if !kindless {
-        files.push("src/records.rs");
-        if has_fills {
-            files.push("src/slots.rs");
-        }
-    }
-    for f in files {
-        if !dir.join(f).is_file() {
-            problem(format!("{f} is missing"));
-        }
-    }
-    let has_tests = std::fs::read_dir(dir.join("tests"))
-        .map(|rd| {
-            rd.flatten()
-                .any(|e| e.path().extension().is_some_and(|x| x == "rs"))
-        })
-        .unwrap_or(false);
-    if !has_tests {
-        problem("tests/ has no .rs file".into());
+        .unwrap_or(true);
+    let found = layout_problems(dir, &name, kindless);
+    let allowed = layout_baseline(root, &name);
+    for p in apply_baseline(found, &allowed) {
+        problem(p);
     }
     let srcs = sources(dir);
-    let get = |rel: &str| srcs.iter().find(|(p, _)| p == rel).map(|(_, t)| t.as_str());
-    let dsp_dir = dir.join("src/dsp");
-    if dsp_dir.is_dir() && !dsp_dir.join("mod.rs").is_file() {
-        problem("src/dsp/ has no mod.rs".into());
-    }
-    if let Some(lib) = get("src/lib.rs") {
-        let mut mods = vec![];
-        if !kindless {
-            mods.push("records");
-        }
-        if (has_fills && !kindless) || dir.join("src/slots.rs").is_file() {
-            mods.push("slots");
-        }
-        if dsp_dir.is_dir() {
-            mods.push("dsp");
-        }
-        for m in mods {
-            if !Regex::new(&format!(r"\bpub\s+mod\s+{m}\s*;"))
-                .unwrap()
-                .is_match(lib)
-            {
-                problem(format!("src/lib.rs does not declare `pub mod {m};`"));
-            }
-        }
-    }
 
     // one entry
     let mut names: Vec<(String, String)> = vec![];
@@ -1407,5 +1484,81 @@ mod tests {
         assert!(p[0].contains("is not one of"), "{p:?}");
         let (_, p) = one("devices = [\"x\"]\nwhen = { sample_pool = \"ddr\" }");
         assert!(p[0].contains("two filters"), "{p:?}");
+    }
+
+    fn lacking(files: &[(&str, &str)], kindless: bool) -> Vec<String> {
+        let tmp =
+            std::env::temp_dir().join(format!("sc-layout-{}-{}", std::process::id(), files.len()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = tmp.join("demo");
+        for (rel, text) in files {
+            std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(rel), text).unwrap();
+        }
+        let ids = layout_problems(&dir, "demo", kindless)
+            .into_iter()
+            .map(|p| p.0)
+            .collect();
+        let _ = std::fs::remove_dir_all(&tmp);
+        ids
+    }
+
+    const README: &str = "# demo\n## Owns\n## Offers\n## Limits\n## Firmware\n## Needs\n";
+    const SUITE: &str = "//! The suite.\nmod fixture;\ndkrt_service_suite::service_contract!(fixture::DemoFixture);\n";
+    const LIB: &str = "//! docs\n#![no_std]\n#[cfg(test)]\nextern crate std;\nmod demo;\npub use demo::{validate, Demo};\n";
+
+    /// A service with the whole layout lacks nothing, and one that mixes a test or code into the files that hold the suite or the exports is told which.
+    #[test]
+    fn the_layout_lacks_what_is_not_there_and_a_file_that_holds_more_than_it_may_is_told() {
+        let whole = [
+            ("README.md", README),
+            ("src/lib.rs", LIB),
+            ("src/demo.rs", ""),
+            ("tests/contract.rs", SUITE),
+            ("tests/fixture.rs", ""),
+        ];
+        assert!(lacking(&whole, false).is_empty());
+        let mixed = [
+            ("README.md", "# demo\n## Owns\n"),
+            ("src/lib.rs", "pub struct Demo;\n"),
+            ("src/demo.rs", ""),
+            ("tests/contract.rs", "#[test]\nfn t() {}\n"),
+        ];
+        let got = lacking(&mixed, false);
+        for id in [
+            "README.md: offers",
+            "README.md: needs",
+            "src/lib.rs: only mod and pub use",
+            "src/lib.rs: exports validate",
+            "tests/contract.rs: only the suite",
+            "tests/fixture.rs",
+        ] {
+            assert!(got.iter().any(|g| g == id), "{id} in {got:?}");
+        }
+        // a service with no record kinds has no rule to export
+        assert!(
+            !lacking(&mixed, true)
+                .iter()
+                .any(|g| g == "src/lib.rs: exports validate")
+        );
+    }
+
+    /// A lack that the baseline lists is not reported; one it does not list is; a listed lack that is gone is reported as an entry to remove.
+    #[test]
+    fn the_baseline_hides_what_it_lists_and_a_stale_entry_is_an_error() {
+        let found = vec![
+            ("a".to_string(), "a is lacking".to_string()),
+            ("b".to_string(), "b is lacking".to_string()),
+        ];
+        assert_eq!(
+            apply_baseline(found.clone(), &["a".into()]),
+            ["b is lacking"]
+        );
+        let stale = apply_baseline(found, &["a".into(), "b".into(), "c".into()]);
+        assert_eq!(stale.len(), 1);
+        assert!(
+            stale[0].contains("`c`") && stale[0].contains("remove it"),
+            "{stale:?}"
+        );
     }
 }
