@@ -41,6 +41,16 @@ mark = "D"
 rule = "fw/samples:cf_func"
 
 [[anchor]]
+name = "cf.samples.site.pool_clear"
+cpu = "cf"
+kind = "code"
+addr = 0x40154634
+len = 6
+sha256 = "eee09ae26d08a54503883da348b0827c9b58e3235d4fc3874abecd00ba1d5cd7"
+mark = "D"
+rule = "fw/samples:cf_words"
+
+[[anchor]]
 name = "cf.samples.site.record.vector"
 cpu = "cf"
 kind = "code"
@@ -79,3 +89,9 @@ len = 4
 sha256 = "d584d7ed7425401390637b4a69ae9697bc60ad8ef83ac63dd7563ec0a62586bd"
 mark = "D"
 rule = "fw/samples:cf_func"
+
+[[hook]]
+name = "cf.samples.hook.pool_clear"
+site = "cf.samples.site.pool_clear"
+mode = "before"
+clobbers = ["ccr"]

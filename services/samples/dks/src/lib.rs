@@ -18,6 +18,7 @@ dkrt_svc_rt::service!(
     parts = [Dsp, Tick, Reentry],
     hooks = [],
     fills = [
+        ("pool_drain", glue::pool_drain_fill, dsp = "sharc"),
         ("pool_done", glue::pool_done_fill, dsp = "sharc"),
         ("pool_lost", glue::pool_lost_fill, dsp = "sharc")
     ],

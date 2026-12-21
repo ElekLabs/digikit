@@ -24,10 +24,10 @@ test('pool core logic', () => {
   const base = 0x8422b9c8;
   // the DSP's normal-word alias of a DDR byte; none outside the alias or off a word boundary
   expect(out.nw32).toEqual([hex(nw(base)), '0', '0']);
-  // mono: PCM at block + 64, both planes the same
-  expect(out.mono).toEqual(['0', hex(nw(base + 0x10000 + 64)), hex(nw(base + 0x10000 + 64)), '1000', '48000', '1']);
-  // stereo: left at block + 32, right at block + A/2 + 32
-  expect(out.stereo).toEqual(['0', hex(nw(base + 0x10000 + 32)), hex(nw(base + 0x10000 + 4096 + 32)), '1000', '48000', '2']);
+  // The native loader subtracts 0x400 from each allocation offset before sending it to the DSP (finding 81).
+  const block = base + 0x10000 - 0x400;
+  expect(out.mono).toEqual(['0', hex(nw(block + 64)), hex(nw(block + 64)), '1000', '48000', '1']);
+  expect(out.stereo).toEqual(['0', hex(nw(block + 32)), hex(nw(block + 4096 + 32)), '1000', '48000', '2']);
   expect(out.notrailer).toEqual(['0', '1000']);
   expect(out.bad).toEqual(['-5', '-5', '-5', '-5', '-5', '-5']);
   // slots from 0x3ff down; busy and stock-used slots are skipped; none left gives 0

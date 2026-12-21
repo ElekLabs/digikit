@@ -20,6 +20,8 @@ use dkrt_abi::service::{tick_phase, Claim};
 use dkrt_sdk::api::JobDoneFn;
 
 pub struct Samples {
+    clear_pending: bool,
+    clear_closes: bool,
     tracks: Tracks,
     pool: Pool,
     backing: Backing,
@@ -31,10 +33,21 @@ pub struct Samples {
 }
 
 impl Samples {
+    pub fn drain_pool<C: CoreApi>(&mut self, core: &C, end: bool) -> i32 {
+        self.clear_pending = !end;
+        if end {
+            self.clear_closes = false;
+            return 1;
+        }
+        unsafe { self.tracks.writes.drain_pool(core, &mut self.clear_closes) as i32 }
+    }
+
     /// A service over the backing `pool` (`Pool::none()`: no adapter, so every `sample_pool_add` refuses) and the pool table `table`. `Provider::start_in` empties the table and tells
     /// it whether an adapter is installed; this constructor leaves the table as it is.
     pub fn new(pool: Pool, table: &'static PoolCell) -> Samples {
         Samples {
+            clear_pending: false,
+            clear_closes: false,
             tracks: Tracks::new(),
             pool,
             backing: Backing::Card,
@@ -159,6 +172,8 @@ impl<C: CoreApi> Provider<C> for Samples {
         let p = slot.as_mut_ptr();
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
         unsafe {
+            addr_of_mut!((*p).clear_pending).write(false);
+            addr_of_mut!((*p).clear_closes).write(false);
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
             PeakWindows::init(&mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>));
             let pool = Pool::from_info(core);
@@ -244,6 +259,7 @@ impl<C: CoreApi> Ticker<C> for Samples {
     }
 
     fn tick(&mut self, core: &C, phase: u32) {
+        if self.clear_pending { return; }
         self.backing.tick(
             core,
             self.table,

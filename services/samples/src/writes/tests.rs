@@ -111,3 +111,32 @@ fn a_close_before_the_image_is_in_writes_nothing_and_a_teardown_drains_at_once()
     w.release(0);
     assert!(!w.is_live(0) && w.ops[0][2].kind == OP_NONE);
 }
+
+#[test]
+fn native_clear_retires_an_in_flight_publish_before_closing_every_reader() {
+    let mut writes = seeded(OP_PUBLISH, [1; 8]);
+    let core = FakeCore::new();
+    let mut started = false;
+    unsafe { writes.pump(&core) };
+    assert_ne!(writes.flight, 0);
+    assert!(!unsafe { writes.drain_pool(&core, &mut started) });
+    assert!(!started);
+    let mut drained = false;
+    for _ in 0..1024 {
+        unsafe { core.link.borrow_mut().pump() };
+        if unsafe { writes.drain_pool(&core, &mut started) } {
+            drained = true;
+            break;
+        }
+    }
+    assert!(drained);
+    let link = core.link.borrow();
+    let wire = &link.t.wire;
+    assert_eq!(wire.len(), 1 + 2 * TRACKS);
+    for k in 0..TRACKS {
+        let close = &wire[1 + 2 * k];
+        let clear = &wire[2 + 2 * k];
+        assert_eq!((close.dst, close.bytes.as_slice()), (0x2000 + 16 * k as u32, &1u32.to_le_bytes()[..]));
+        assert_eq!((clear.dst, clear.bytes.as_slice()), (0x1000 + 32 * k as u32, &0u32.to_le_bytes()[..]));
+    }
+}

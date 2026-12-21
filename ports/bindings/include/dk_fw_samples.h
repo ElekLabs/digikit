@@ -14,6 +14,8 @@ void dk_fw_samples_slot_release(uint32_t slot) __asm__("cf.samples.fn.slot.relea
 uint32_t dk_fw_samples_worker_get(void) __asm__("cf.samples.fn.worker.get");
 /* Queue a job on a worker: `job` and `done` are std::function objects (storage, manager, invoker), as ReloadAllSamples passes them. The job runs in the worker task. */
 uint32_t dk_fw_samples_worker_queue(uint32_t worker, const char *name, void *job, void *done) __asm__("cf.samples.fn.worker.queue");
+/* Whole stock sample-pool clear. The adapter closes admissions and drains native work and SDK DSP readers before resuming this original function. */
+extern const uint8_t dk_fw_samples_pool_clear __asm__("cf.samples.site.pool_clear");
 /* The 4-byte address literal of the record vector (the pointer pair: begin and end); record stride 0x34: +0x10 pool block offset, +0x14 rounded extent, +0x30 count of sharing slots (finding 109 section 1). */
 extern const uint8_t dk_fw_samples_record_vector __asm__("cf.samples.site.record.vector");
 /* The 4-byte address literal of the key array of the loader, 16 bytes per slot (0x400 slots). Word 0 is 0xffffffff after a slot is released or the pool is reset (finding 109 section 3). */

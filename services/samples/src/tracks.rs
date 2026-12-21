@@ -50,7 +50,7 @@ pub(crate) struct Tracks {
     /// Module record + 1 of the owner of each client slot (0: free; the port replaced the `usize::MAX` marker, and a record index is small, so `rec + 1` cannot wrap), and its local id.
     owner: [usize; CLIENTS],
     local: [u32; CLIENTS],
-    writes: Writes,
+    pub(crate) writes: Writes,
     /// Pool losses since the start (wrapping).
     lost: u32,
 }
