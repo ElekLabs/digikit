@@ -1,5 +1,5 @@
 import { trackSetup, withViewObserver } from '@digi/dk-session';
-import { readGrayPng, scheduledTurns } from '@digi/test-support';
+import { pollUntil, readGrayPng, scheduledTurns } from '@digi/test-support';
 import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
 import { expect } from 'vitest';
 import fs from 'node:fs';
@@ -117,6 +117,19 @@ runtimeTests(
       return problems;
     };
 
+    // The module reports the page when it has drawn it, but the frame of the OLED is read apart from that report: the first compare can see the frame a draw earlier (the knob cells still
+    // held). So a frame is waited on by its own exact readback: it is read again until it equals the golden (outside the text boxes), within a budget of emulated time.
+    const FRAME_WITHIN_MS = 2000;
+    const shows = async (name: string, page: number): Promise<string[]> => {
+      let last: string[] = [];
+      return pollUntil(
+        runtime.clock,
+        async () => (last = await compare(name, page)),
+        (problems) => problems.length === 0,
+        { withinMs: FRAME_WITHIN_MS, intervalMs: 50, message: () => `the frame ${name} never equals its golden: ${last.join('; ')}` },
+      );
+    };
+
     const events = await runtime.listen({ fromBoot: true });
     const type = (
       await events.until('MACHINE_TYPE_ASSIGNED', (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(MODULE, 'demo'), { withinMs: 1000 })
@@ -150,7 +163,7 @@ runtimeTests(
       await pressSource((r) => r.page !== from, 'the source key drawing another page');
     }
     expect(at, 'the first canvas page of the demo machine is reached with the source key').toBeLessThan(3);
-    expect(await compare(FRAMES[0]!.golden, FRAMES[0]!.page), 'the first golden frame is shown').toEqual([]);
+    expect(await shows(FRAMES[0]!.golden, FRAMES[0]!.page), 'the first golden frame is shown').toEqual([]);
 
     // a turn per cell of the first page, event by event until the module reports that the value of the cell moved, then the end state
     for (const turn of [{ encoder: 'ENC A', param: 0 }, { encoder: 'ENC B', param: 1 }]) {
@@ -167,7 +180,7 @@ runtimeTests(
 
     for (const frame of FRAMES.slice(1)) {
       await pressSource((r) => r.page === frame.page, `the source key drawing page ${frame.page}`);
-      problems.push(...(await compare(frame.golden, frame.page)));
+      problems.push(...(await shows(frame.golden, frame.page)));
     }
     expect(problems, 'the frames of the key script that differ from the host goldens').toEqual([]);
     await session.expectNoFault('the demo machine pages');
