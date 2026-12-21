@@ -85,6 +85,9 @@ pub unsafe extern "C" fn dkrt_service_query(
 
 /// A synchronous change from resident image code: operation `op` of the provider's command part, run on its owner. As the query, and the provider's own refusal comes back unchanged
 /// (`E_MISSING` means the provider is not up or has no command part). The provider and caller must agree on the operation's layout.
+///
+/// # Safety
+/// A nonempty buffer points to the stated number of bytes for the duration of the call; the caller is the UI task.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_service_command(
     provider: u32,
