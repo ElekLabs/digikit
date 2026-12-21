@@ -12,11 +12,16 @@ export const MODE_CORES = { zero: 1, sharc: 2 };
 // Cores per emulator for the ceiling of emulators: the cheapest mode. The core budget (budget().budget, summed over the
 // running tasks by emu-slot.mjs) is what keeps coupled runs from filling every slot.
 export const EMULATOR_CORES = MODE_CORES.zero;
-// A new emulator is admitted when its own cores plus the reserve are idle (emu-slot.mjs).
-// The idle check compares two CPU samples this far apart.
+// A narrow Rust test run (nextestThreads) takes the machine only when its idle cores say so; the idle cores come from two CPU
+// samples this far apart. Emulator admission (emu-slot.mjs) does not look at idle cores: the core budget alone decides.
 export const SAMPLE_MS = 1000;
-// After an admission the next decision waits this long, so it sees the load of the new emulator.
-export const RAMP_MS = 3000;
+
+// Priorities: the launcher runs at nice 10, and a cargo build (rust-env.mjs) adds BUILD_NICE on top, so a build inside the
+// launcher ends at nice 20, the lowest, and emulators keep the CPU. `nice` does not exist on win32: the command is unchanged.
+export const LAUNCHER_NICE = 10;
+export const BUILD_NICE = 10;
+export const niceCommand = (level, command, platform = process.platform) =>
+  platform === 'win32' ? command : ['nice', '-n', String(level), ...command];
 
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -49,6 +54,7 @@ export function ceiling(work = workCores(), ramBytes = totalmem()) {
 }
 
 // Cores that stay free for the rest of the machine: the efficiency cores on Apple Silicon, else a quarter of the cores.
+// Read only by nx.mjs, for nextestThreads; emulator admission does not use it.
 export function reserve(env = process.env) {
   const set = env.DIGI_EMU_RESERVE;
   if (set !== undefined && set !== '') {
@@ -77,7 +83,7 @@ export async function idleCores(ms = SAMPLE_MS) {
 }
 
 // Device runs (Nx tasks of one emulator each) the gate's device selection starts at once, as one `nx run-many --parallel`
-// (test-subset.mjs). emu-slot.mjs still admits each emulator by slots, cores and idle CPU, so this is the ceiling, not a promise.
+// (test-subset.mjs). emu-slot.mjs still admits each emulator by slots and the core budget, so this is the ceiling, not a promise.
 // Start of the serial-gate fix (docs/TESTING.md "Gate device parallelism"): raise it once a proving gate shows no extra failures.
 export const DEVICE_RUNS_AT_ONCE = 4;
 export const deviceParallel = (b) => Math.max(1, Math.min(DEVICE_RUNS_AT_ONCE, b.tasks));
@@ -179,6 +185,17 @@ export const benchSlots = (env = process.env) => {
   const n = Number.parseInt(env.DIGI_BENCH_SLOTS ?? '', 10);
   return Number.isFinite(n) ? Math.max(1, n) : DEFAULT_BENCH_SLOTS;
 };
+// Build jobs of a heavy run (a device or integration run that takes a heavy-run slot): the cores divided by the heavy-run slots, not
+// by the holders now. Up to that many heavy runs are active at once, and a run computes its share before it queues, so a count of
+// current holders is out of date when it starts. tools/devtools/heavy_admission.py reads the same DIGI_HEAVY_SLOTS and default.
+export const DEFAULT_HEAVY_SLOTS = 3;
+export const heavySlots = (env = process.env) => {
+  const n = Number.parseInt(env.DIGI_HEAVY_SLOTS ?? '', 10);
+  return Number.isFinite(n) ? Math.max(1, n) : DEFAULT_HEAVY_SLOTS;
+};
+export const heavyJobShare = (work, env = process.env) =>
+  clamp(Math.floor(work / heavySlots(env)), Math.min(JOB_FLOOR, work), work);
+
 // `DIGI_JOBS` (the launcher sets it from its budget, or the user) wins; without it a build takes its slot's share of the cores.
 export const compileJobs = (cores = availableParallelism(), env = process.env) => {
   const set = Number.parseInt(env.DIGI_JOBS ?? '', 10);
