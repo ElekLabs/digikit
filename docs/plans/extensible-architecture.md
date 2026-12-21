@@ -626,6 +626,8 @@ Device tests are selected by the built files they load, not by what they prove. 
 
 **T3, tests that borrow a real service.** Twelve effect tests load `machines` only as a sound source, and at least seven of them run with no sound at all. Nine general tests (project, transfer, upload faults, restart, memory audit and others) use a real service only as an example. They change to a small test module or to none, and check the same things as before. The tests of `sequencer` and `shortcuts` are left alone. Starts when the `lfo` lane is free.
 
+**T5, [architecture rules that a tool checks](../design/architecture-rules.md).** Rust gets workspace lints, a list of banned calls and a few pattern rules; today's cases are listed and the lists only shrink. After the open restructure lanes.
+
 **T4, select by the code a test runs.** The merge check already records it and skips nothing. It is switched on for services after the restructure, and only if the records show that it would never have skipped a test that failed.
 
 ### Phase 0: correct the documents (done 2026-12-21)
