@@ -58,7 +58,7 @@ breaks of one day ago before they reach main.
 
 ### 4. Interface-first sequencing
 
-- **What:** a pull request that changes a shared interface (the list under item 1) merges first. Before merging it announces itself to
+- **What:** a pull request that changes a shared interface (the list in AGENTS.md step 4) merges first. Before merging it announces itself to
   all sessions, so they merge main early and rerun `test:integration` on the merged head.
 - **For whom:** the author of the interface change and every session with open lanes.
 - **Cost:** one announcement, and a short wait for the interface change to go ahead of the queue.

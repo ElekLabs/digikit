@@ -95,8 +95,12 @@ Four steps, no judging which tests to run:
 4. **Merging:** `main` takes merges only through GitHub's merge queue; there is no merge slot. Once the device gate is green and Em has
    approved, run `gh pr merge N --auto` (no merge method: the queue sets it) and check it entered the queue:
    `gh api graphql -f query='query{repository(owner:"ElekLabs",name:"digikit"){pullRequest(number:N){isInMergeQueue}}}'`. If main
-   moved since the gate, merge `origin/main` into the branch and run `node tools/nx/gate.mjs --tier merge --explain`: its `cache rerun`
-   lines are the device tasks to re-prove, the `cache hit` lines need nothing ([testing](docs/TESTING.md) "Merge queue" step 4);
+   moved since the gate, merge `origin/main` into the branch and, in the lane that ran the gate, run `node tools/nx/gate.mjs --tier merge --explain`:
+   its `cache rerun` lines are the device tasks to re-prove, the `cache hit` lines need nothing ([testing](docs/TESTING.md) "Merge queue"
+   step 4). What decides is the task's Nx key as the gate computes it: the task's own inputs, the production inputs of the projects it
+   depends on, and the bytes of the outputs of the tasks it depends on (images, objects, daemons, patchkit). So a source change in a crate
+   that every image build reads (patchkit, dkcontrols) re-keys every device task. A lane with a cold cache, or without the builds, lists
+   every task as rerun;
    after merging main into the branch, rerun `mise run test:integration`. Before merging a change to a shared interface
    (runtime ABI or version, SDK headers or `sdk/decl`, ports or device data, `packages/dk-session`, `packages/test-support`, the emulator),
    tell the other sessions. Design: [merge workflow](docs/plans/merge-workflow.md).

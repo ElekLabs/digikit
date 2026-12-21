@@ -1,8 +1,8 @@
 # Re-prove after main moves by Nx inputs
 
-Status: done 2026-12-21 (Em approved: measure first, then delete). The replay and the audit found no gap; `overlap.mjs`, its test and `SHARED_INTERFACES` are deleted and the docs point at the gate's `--explain` list. Results in section 9. The text above is the proposal as written; sections 5 to 8 are kept for the record. Direction from Em: convention over configuration, idiomatic Nx, no new custom rules; file moves, renames and small changes are acceptable.
+Status: done 2026-12-21 (Em approved: measure first, then delete). `overlap.mjs`, its test and `SHARED_INTERFACES` are deleted and the docs point at the gate's `--explain` list. What this proves is correctness and no hand-kept list; it does not prove shorter lists (section 9, "What is shown and what is not"). Sections 1 to 8 are the proposal as written, with the size claims corrected; section 9 has the results. Direction from Em: convention over configuration, idiomatic Nx, no new custom rules; file moves, renames and small changes are acceptable.
 
-Marks: **[V]** verified here, **[D]** read or measured once, **[O]** open.
+Marks: **[V]** verified here, **[D]** read or measured once, **[O]** open. Numbers carry one more mark: *measured* (a built lane), *bound* (a lower or upper bound from unbuilt worktrees) or *argued* (from reading the inputs, not run).
 
 ## 1. Problem
 
@@ -11,7 +11,7 @@ AGENTS.md step 4 and [TESTING](../TESTING.md) "Re-proving after main moves" ask 
 - Same project: a file's owner is the deepest project root (`ownerOf`, [D] overlap.mjs:44-45 via device-owners.mjs). Two changes in one project overlap, whatever they touch.
 - Shared interface: the 11 paths of `SHARED_INTERFACES` (overlap.mjs:13-25). One touch on main reaches every project the branch changes.
 
-When either holds, every device target of every branch project is named (overlap.mjs:50-51). The rule never asks whether a named task reads a file that moved. Example [D, from the mapping run]: #1349 changed only `runtime/core/build/*.dko.prov.json` and host-side `sdk/stories/*`; overlap named 196 device tasks for #1354. No device task reads a provenance sidecar (`production` in nx.json:133-140 and `NOT_BUILD_NAMES` in not-build-inputs.mjs:15 leave `*.dko.prov.json` out), and goldens under `sdk/stories/golden/` are host-side [D].
+When either holds, every device target of every branch project is named (overlap.mjs:50-51). The rule never asks whether a named task reads a file that moved. Example [D, from the mapping run; the #1354 measurement in section 9 shows the list was not as short as this suggested]: #1349 changed only `runtime/core/build/*.dko.prov.json` and host-side `sdk/stories/*`; overlap named 196 device tasks for #1354. No device task reads a provenance sidecar (`production` in nx.json:133-140 and `NOT_BUILD_NAMES` in not-build-inputs.mjs:15 leave `*.dko.prov.json` out), and goldens under `sdk/stories/golden/` are host-side [D].
 
 The list also has two drifts. It is a second copy of what the device task keys already say: `device-test-keys.mjs` lists the port folders, `sdk/decl`, `abi.toml` and `memory.toml` as reads of named test helpers [D], and `dist/daemons.json` carries the emulator sources by `emud-key.mjs` [D]. A new shared path needs a third edit, which nobody makes. And overlap is only documentation: no CI or queue hook calls it [D].
 
@@ -30,10 +30,10 @@ So the command is the one step 4 of "Merge queue" already prints, run in the gat
 node tools/nx/gate.mjs --tier merge --explain     # per selected task: cache hit | cache rerun, the totals, minutes of the reruns only
 ```
 
-The re-prove list is the `rerun` lines. The tool asks Nx and holds no list: the key is what the plugin computes from the task's inputs (`device-tests.mjs`, `device-test-keys.mjs`, `dependsOn` outputs), so a path becomes an interface by being an input, not by being named in a second place. Differences from today:
+The re-prove list is the `rerun` lines. The tool asks Nx and holds no list. How Nx hashes dependencies here [D]: a task key is its own inputs plus, for `^production` inputs, the production inputs of the projects it depends on, plus the bytes on disk of the declared outputs of its `dependsOn` tasks (`dependentTasksOutputFiles`, `transitive: true` for the device runs: images, objects, daemons, `dist/bytes/*.key`). The hash of a dependency task itself is not mixed in; its outputs are. So a key needs a built lane to see a dependency change, and a source change in a crate that those builds read moves their outputs and so every key below them. The key is what the plugin computes from the task's inputs (`device-tests.mjs`, `device-test-keys.mjs`, `dependsOn` outputs), so a path becomes an interface by being an input, not by being named in a second place. Differences from today:
 
-- An unrelated edit in the same project (a doc, a unit test, a sidecar, a host file) moves no device key, so no device task reruns.
-- A change to a shared path that a device task reads moves that task's key, and only that task's. The test of the rule is the one the ledger already believes: "same key means the same inputs (code, firmware, tool binaries, device data)" (TESTING "Merge queue").
+- An unrelated edit in the same project (a doc, a unit test, a sidecar, a host file) moves no device key, so no device task reruns. This holds only when the edit reaches no source of a task the device run depends on: a crate that every device image build depends on (`patchkit`, `patchkit-module`, `dkcontrols`) re-keys every device task, whatever the edit.
+- A change to a shared path that a device task reads moves that task's key. Through the dependency tasks it also moves the key of every task that depends on them. The test of the rule is the one the ledger already believes: "same key means the same inputs (code, firmware, tool binaries, device data)" (TESTING "Merge queue").
 - A missing or unhealthy remote cache reads as empty, so a lookup failure over-reproves. It never skips a proof.
 
 `overlap.mjs` is replaced by this existing command: delete `overlap.mjs`, its test and `SHARED_INTERFACES`. The interfaces become inputs through the graph: the targets depend on the build tasks that read them (`dependsOn`: images, core objects, daemons) and key the files the tests read by import or by path (`TEST_READS`, the `reads` table in `device-test-keys.mjs`). Whatever of the 11 paths is not an input of any task is, by the same fact, no interface of any task, which section 3 checks per path.
@@ -99,7 +99,7 @@ No unit test of the tooling: the deleted overlap test goes; `cache-status.mjs` a
 - **Different lane, cold cache.** Keys not found read as rerun: more work, never less proof.
 - **Keys depend on build outputs** ("outputs of dependency tasks are read as they are on disk", task-hash.mjs): `--explain` needs the lane's builds, as step 4 already assumes.
 - **A key-moving change to shared inputs** (`nx.json`, `not-build-inputs.mjs`) invalidates every lane's cache once: the same cost the repo already pays on any such edit.
-- **Payoff.** From the #1349 example, 196 tasks to a short list; each device run is minutes ([D] gate estimate). Fewer stale gates, and no list to maintain. Confidence: high that the rule is correct and cheap, since step 4 already uses it; medium on the size of the saving until the replay runs; medium-low on the remote cache for cold lanes.
+- **Payoff.** Proven: the rule is correct where the old one was not (#1336: the old rule named none and the keys of 13 tasks moved, bound) and it needs no list. Not proven: a shorter list. The one measurement in a built lane (#1354) gave 99 reruns of 104 selected tasks, because the dependency tasks moved (section 9). The list is as short as the dependency structure lets it be. Confidence: high that the rule is correct and cheap; low that lists shrink until the heavy shared crates are narrowed (section 9, next step); medium-low on the remote cache for cold lanes.
 - **Size.** Mostly deletion plus the replay. Under a day.
 
 ## 7. Order of steps
@@ -120,7 +120,7 @@ Steps 2 and 3 can be one PR when step 2 is empty. Each is a docs, tooling and in
 
 ## 9. Results (2026-12-21)
 
-Method. A one-off script, kept out of the tree, replays eight merged PRs of `origin/main` that had device gates (the gate selection of each PR's diff against its first parent, `test-plans.mjs`). For each: the old rule is `overlap.mjs --gated <PR head> --main <first parent>`, counting the device targets it named. The new rule is `task-hash` of the selected device tasks on the PR head (gated head) and on the merge commit, in two scratch worktrees with no builds on disk. Two readings, because keys that follow built outputs cannot be read without the builds: "key" counts tasks whose own Nx key differs (a lower bound: it sees raw inputs only); "graph" counts selected device tasks with any task in their dependency closure whose Nx hash differs (an upper bound: a rebuild with identical bytes does not rerun).
+Method. A one-off script, kept out of the tree (the worktrees had no builds, so every "key" number below is a *bound*, not a measurement), replays eight merged PRs of `origin/main` that had device gates (the gate selection of each PR's diff against its first parent, `test-plans.mjs`). For each: the old rule is `overlap.mjs --gated <PR head> --main <first parent>`, counting the device targets it named. The new rule is `task-hash` of the selected device tasks on the PR head (gated head) and on the merge commit, in two scratch worktrees with no builds on disk. Two readings, because keys that follow built outputs cannot be read without the builds: "key" counts tasks whose own Nx key differs (a lower bound: it sees raw inputs only, not the outputs of dependency builds); "graph" counts selected device tasks with any task in their dependency closure whose Nx hash differs (an upper bound: a rebuild with identical bytes does not rerun).
 
 | PR | head to merge | old (targets named) | selected device tasks | new, key | new, graph |
 | --- | --- | --- | --- | --- | --- |
@@ -135,10 +135,10 @@ Method. A one-off script, kept out of the tree, replays eight merged PRs of `ori
 
 (The "selected" counts come from this checkout's gate on each PR diff; "graph" counts include the parent aggregate tasks of the Nx graph, so it can exceed "selected".) Of the last 14 merges, 11 were docs, tooling or key-only and selected no device task; #1349 (the example of section 1) selects none now.
 
-What the table shows.
+What the table shows. All new-rule numbers are bounds (key: lower, graph: upper); the old-rule numbers are counts of what `overlap.mjs` printed.
 
-- Where main moved something a device task reads, the new rule names it. #1322, #1330: main moved ports, images or modules and every selected task's key moved. #1336: the old rule said none (the PR and main touched different projects and none of the 11 paths) while 13 keys moved on main's pack and image changes (`boot-restart`, `safe-mode`, `provider`, `reload`, `card-guard`): the old rule would have missed a re-proof the key rule asks for.
-- The one task set the new rule drops is #1325: main added only `packages/test-support/src/dev/prelude.ts` (the `dk:dev` prelude), `docs/TESTING.md` and `mise-tasks.toml`; the old rule named 280 device targets because `packages/test-support/` is a shared interface. No device test imports the prelude (no `device-js` strip task or build task other than `plusdrive-format:cli` moved), and its key is unchanged. This is safe: the dropped runs read nothing that moved. `plusdrive-format:cli` moves because its inputs are broad; its output bytes (the plusdrive binary) do not depend on the prelude, so the device keys that read it stay equal in a built lane. [O] The lane had no builds, so that last step is argued from the inputs, not shown.
+- Where main moved something a device task reads, the new rule names it. #1322, #1330: main moved ports, images or modules and every selected task's key moved. #1336: the old rule said none (the PR and main touched different projects and none of the 11 paths) while at least 13 keys (a lower bound) moved on main's pack and image changes (`boot-restart`, `safe-mode`, `provider`, `reload`, `card-guard`): the old rule would have missed a re-proof the key rule asks for.
+- The one task set the new rule is argued to drop is #1325 (the "0" is a lower bound from an unbuilt lane; the upper bound is 90 of 90): main added only `packages/test-support/src/dev/prelude.ts` (the `dk:dev` prelude), `docs/TESTING.md` and `mise-tasks.toml`; the old rule named 280 device targets because `packages/test-support/` is a shared interface. No device test imports the prelude (no `device-js` strip task or build task other than `plusdrive-format:cli` moved), and its key is unchanged. The argument that it is safe: the dropped runs read nothing that moved. `plusdrive-format:cli` moves because its inputs are broad; its output bytes (the plusdrive binary) do not depend on the prelude, so the device keys that read it stay equal in a built lane. The lane had no builds, so this is argued from the inputs, not shown [O].
 - Cold or unbuilt lanes read as more reruns, never fewer (a task not found in a cache reads `rerun`).
 
 Audit of the 11 old paths (section 3), one file touched in a scratch worktree, task-hash of 175 device tasks (the union of the replay's selections) and of the whole dependency graph of two device tasks, before and after. A comment appended to a TypeScript file is stripped from the `device-js` output, so TypeScript paths were touched with a real `export const`; the foundation row was checked on the provers by that touch.
@@ -161,6 +161,13 @@ The foundation rule is a narrowing that the gate already applies to a PR's own c
 
 No path needed an added input, so no `inputs` or glob change shipped. Open: whether to keep a sample of re-prove lists in `test-plans.mjs` (question 1): not done, the script stays out of the tree.
 
+### What is shown and what is not
+
+- Shown (measured in a built lane, or by the audit table): the key rule names a re-proof the old rule missed (#1336, a bound), and the 11 old paths need no added input. No list is kept.
+- Not shown: that lists get shorter. The "0" for #1325 is argued, the "13" for #1336 is a lower bound, and the table's "key" column is a lower bound throughout. The "graph" column is the upper bound and is close to the whole selection for most rows.
+- The size of a list follows from the dependency structure. A change to a crate that every device image build depends on (`patchkit`, including its size CLI, or `dkcontrols`) re-keys every device task. #1354 is that case: 99 reruns of 104.
+- The lever that shrinks lists is narrowing those dependencies by convention (section below), not the re-prove rule.
+
 ### The #1354 case (gated head 77fd4cfac0, merged head 02766e01de)
 
 `gate.mjs --tier merge --explain` in that lane reports 5 hits and 99 reruns of 104 selected tasks (the log lists each line twice). `task-hash --details` and `--diff` on both heads, for `core/runtime-reload-tests:test-device--reload--dn2` and its dependency closure (55 tasks), in a scratch worktree:
@@ -170,3 +177,7 @@ No path needed an added input, so no `inputs` or glob change shipped. Open: whet
 - Why the device key follows them: a narrow key of a test that runs patchkit live holds `dist/bytes/patchkit-test-<device>.key`, one sha256 line per file the patchkit build read (its dependency file), and every device key holds `daemon-{build,test,guest}-<device>.key` and the image hashes. An edit of a patchkit source file moves the first for every such test, by design ("a live test follows what patchkit does", `patchkit-key.mjs`). So #1349 was not only sidecars, stories and goldens: it also edited patchkit and `dkcontrols` sources that device runs execute.
 - Is it a real effect? `size_cli.rs` adds the `patchkit size` command, which no device test runs; it is in the key only because it is compiled into the `patchkit` binary and so listed by cargo's dependency file. `syspkg.rs` and `dkcontrols` are linked into the system package and the daemon: the bytes may or may not change, which only a built lane can show (the scratch worktrees have no builds). Not shown here, and the 5 hits are unexplained: their keys hold the same key files, so they were probably cached under another gated head.
 - How the convention excludes the part that cannot affect a run: a command no device run uses lives as its own binary (`src/bin/<name>.rs` or its own crate), so cargo's dependency file for the `patchkit` binary does not list it and the key does not move. [O] Em's call: the move of `size_cli` is not made here. Until then the key rule over-reproves after any patchkit source edit, never under-reproves.
+
+### Next step
+
+Narrow the dependencies that re-key every device task: put `patchkit size` (and any command no device run uses) in its own binary, then repeat the #1354 measurement in a built lane and compare the 99 of 104. Em's decision; the evidence is the #1354 case above. `dkcontrols` sources that the system package and daemon really link stay inputs.
