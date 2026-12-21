@@ -440,6 +440,18 @@ A device model would describe each device in one place: its tracks, its signal p
 
 The full design, with its Syntakt sketch and guard rails, is section 4.8 of this file at `2d11cd8c2f`. Two rules from it stay: every field has a reader when it ships, and the model describes only what is true with no module loaded. It holds no state and no addresses.
 
+**The chain projects the firmware; what we own, we model** (Em, 2026-12-21). Elektron's signal path is fixed, and we cannot redesign it. The chain is our view of it: the stages in order, and the openings where something of ours can go. Three kinds of thing, kept apart:
+
+| | Example | Where it lives |
+| --- | --- | --- |
+| Elektron's, fixed | the amp, the mixer | a stage in the chain: described, never changed |
+| an opening | a machine takes over the voice, a filter takes over the filter stage, an effect joins at a send or the master | in the chain, on its stage: what may go there and at which anchor |
+| ours, whole | machines, filters, effects, their knobs, pages and saved values | our own types with an owner and a lifecycle, designed as we like |
+
+An opening is of one of two kinds. At a *join*, effects share a pool of slots and the planner chooses a route. At a *take-over*, one module at a time stands in for the stock stage, and the user chooses it from the firmware's list. Today's tables have only joins. The voice and the filter are take-overs: their stages and openings are added when filters are built (Phase 5), and the machines then use the same description. A module that is not loaded leaves the stock stage in place.
+
+The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
+
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
 1. **What is possible?** Device data. Fixed.
@@ -865,7 +877,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 2. *Flashed, if wanted:* more machine voice rows.
 3. *Flashed:* the SDK calls in flashed code that break 4.10, and the flashed half of `legacy_state`, once `machines` no longer calls it.
 4. *Loaded:* hooks for the list, type lookup, name, graph and sound load, and the knob lookup.
-5. Use the parameter table, `rows` and `sticky`. Saving and loading the number map moves into `sticky` here. Add the device facts a filter needs (4.8).
+5. The chain gets the filter stage with its take-over opening, for the Digitakt II and Digitone II; a filter module names no stage. Use the parameter table, `rows` and `sticky`. Saving and loading the number map moves into `sticky` here. Add the device facts a filter needs (4.8).
 6. Save the choice in digikit project data, with a stock filter in the Sound. Stock firmware resets unknown types (finding 148).
 7. Refresh the stock chooser when a filter loads or unloads.
 
