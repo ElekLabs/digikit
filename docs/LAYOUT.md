@@ -109,6 +109,8 @@ Pages cannot compute that hash (it needs the m68k preprocessor), which is why th
 output (`.gitignore`); one test fixture without a sidecar (`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) is a plain committed file.
 
 - Layout: an append-only branch `objects` in this repository, `objects/<source_sha256>/<name>.dko.json` and its sidecar beside it.
+  A Rust object has a second sidecar, `<name>.dko.names.json` (the compiler's names of its sections, see
+  [patching](PATCHING.md#the-canonical-form-of-a-rust-object)); the store keeps and publishes it with the object, and it is no input of any key.
 - Read (`packages/patchkit/src/objstore.rs`, the one owner of where an object comes from): the module library (`module.rs`, the one seam)
   and `patchkit build` ask the store for the object a committed sidecar names. The store looks in `out/cache/objects/<hash>/`, else in
   `git fetch <remote> objects` (once per process; `DIGI_OBJECT_REMOTE`, default `origin`) and `git show`, and checks the sidecar on the

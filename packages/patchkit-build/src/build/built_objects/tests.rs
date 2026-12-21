@@ -15,6 +15,7 @@ fn built(hash: &str, arch: &str) -> Built {
             source_sha256: hash.into(),
             cflags: None,
         },
+        names: None,
     }
 }
 

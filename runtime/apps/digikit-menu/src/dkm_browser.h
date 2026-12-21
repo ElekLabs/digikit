@@ -39,10 +39,25 @@ enum {
     DKM_INPUT_CONSUMED = 1,
     DKM_INPUT_MOVED = 2,
     DKM_INPUT_PICKED = 3, /* YES released on a row: the cursor's */
-    DKM_INPUT_BACK = 4    /* NO released */
+    DKM_INPUT_BACK = 4,   /* NO released */
+    DKM_INPUT_CHANGED = 5 /* sort or filter changed */
 };
 uint32_t dkm_browser_input(dkm_browser *b, uint32_t now, uint32_t kind, uint32_t control,
                            uint32_t flags, int32_t delta, uint32_t coarse);
+
+/* The left panel (SORT and FILTER). Its pages and keys are the model's; the view draws what these say. */
+uint32_t dkm_browser_panel_open(const dkm_browser *b);     /* 1 while the panel is open */
+uint32_t dkm_browser_panel_checks(const dkm_browser *b);   /* 1 when its rows are check rows */
+uint32_t dkm_browser_panel_count(const dkm_browser *b);    /* the rows of the page shown */
+uint32_t dkm_browser_panel_selected(const dkm_browser *b); /* the highlighted row */
+uint32_t dkm_browser_panel_top(const dkm_browser *b);      /* the first row in the window */
+/* The text of panel row `i` into `out` of `cap` bytes (cut, NUL ended): returns its length. */
+uint32_t dkm_browser_panel_item(const dkm_browser *b, uint32_t i, char *out, uint32_t cap);
+uint32_t dkm_browser_panel_checked(const dkm_browser *b, uint32_t i);
+/* The filter bar's text (the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes) into `out` of `cap` bytes: returns its length, 0 when no filter is on and the bar is not shown. */
+uint32_t dkm_browser_bar(const dkm_browser *b, char *out, uint32_t cap);
+/* 1 when the filter leaves no row on a card that has modules (the view says so; an empty card has its own words). */
+uint32_t dkm_browser_empty_result(const dkm_browser *b);
 int32_t dkm_browser_entry(
     const dkm_browser *b,
     uint32_t

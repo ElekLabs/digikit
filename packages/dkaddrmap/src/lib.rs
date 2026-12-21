@@ -15,7 +15,10 @@ use std::collections::BTreeMap;
 
 pub mod gen_host_dir;
 pub mod host_dir;
+mod names;
 pub mod snapshot;
+
+pub use names::{AddrNames, NAMES_FORMAT, names_path};
 
 pub const FORMAT: &str = "dk-addrmap";
 pub const VERSION: u32 = 1;
@@ -38,11 +41,10 @@ pub struct Key {
     /// The modules the patch placed, `id@source-hash`, in plan order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<String>,
-    /// A module map (`patchkit pack`): the module name the runtime reports, the SHA-256 of the object it was built from and of the `.dkm`.
+    /// A module map (`patchkit pack`): the module name the runtime reports and the SHA-256 of the `.dkm`. What follows the sources and not the
+    /// bytes (the hash of the sources of the object) is in the names file beside the map, which is no input of a key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dkm_sha256: Option<String>,
     /// A ship map: what a host needs to read the load table of the running image (slots, L2 bases).

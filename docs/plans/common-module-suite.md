@@ -24,8 +24,9 @@ Three layers already carry common checks:
 
 Gaps seen while reading (the sixth is why this plan exists):
 
-1. The `sample` group is generated (`cases.ts:144`, only with the `sample-pool` fixture) but not in `GROUPS`
-   (`machine.test.ts:27`): its failures are not asserted. `cases.test.ts:62` checks only that cases are generated. **[D]**
+1. **Built (step 1):** the `sample` group was generated (`cases.ts`, only with the `sample-pool` fixture; a module with the fixture but without `sample_records` or a sample parameter now fails the generator) but not in the hand-written
+   `GROUPS` list. The lists are gone: the tests assert `machineGroups` / `fxGroups` (`conform.ts`), derived from the generated cases, and
+   a generated group with no result fails. **[D]**
 2. Machine cases select tracks 0 and 1 only (`conform.ts:141`); FX cases use row 0 (`conform.ts:213`). **[D]**
 3. The rig has no Syntakt (`machine.ts:56` lists `dt2` and `dn2` only).
 4. `demo-machine` and `demo-fx` are UI story fixtures with pass-through DSP; they are not conformance subjects.
@@ -54,7 +55,7 @@ Column "Level" is the lowest level that can show the behaviour (AGENTS.md levels
 | Guard and disable (NaN, over-budget block, stage disabled) | rig | `dyn-guard-nan`, `dyn-dsp-hang` | `dsp-guard*.rig.test.ts`, `guard-cases.ts` | none; device report of a disabled voice is `dyn-crash` |
 | Mono and stereo output | rig | `dsp-stereo-proof` | `dsp-stereo-*.rig.test.ts` | a stereo pair on a high track pair |
 | Load, assign, replace, unload, reload | device | `test/sine`, `test/dyn-dn2` | `lifecycle.device.test.ts:19` (load, parameter, unload, reload) | assign to track N and replace while a project holds the old machine: step 3 |
-| Sample pool and `sample` group | rig | `sample-pool` fixture | cases generated (`cases.ts:144`) | assert it (step 1) |
+| Sample pool and `sample` group | rig | `sample-pool` fixture | group `sample`, asserted (step 1, built) | none |
 | Project save, load, restore (machine, params, p-locks) | device | `test/sine` | `project-roundtrip` (one lock, track 1) | all tracks, a lock per track, restore after reload, empty slot: step 2 |
 | Pattern change keeps the machine and the voice quiet | device | `test/sine` | none | step 4 |
 | Main loop stall while the module runs | device | `test/sine` | stall limit of the harness (TESTING.md "Rules for tests and the gate") catches it by accident | name it: a load and a save under a stall budget: step 2 |
@@ -145,8 +146,8 @@ Device time is the e2e run only, in minutes on DT2 and DN2 together, estimated *
 
 | Step | Content | Payoff | Cost | Device time |
 | --- | --- | --- | --- | --- |
-| 0 | Lane `knob-tracks`: the `_dv_gloc` fix and the rig test over 16 tracks x 8 knobs; fx rows 0 to N-1 in the same shape | closes issue 336 and makes the gap 2 class visible | in the lane | none (rig) |
-| 1 | Assert the `sample` group (add it to `GROUPS`); a lint check that every group a case produces is asserted or named as exempt | ends a silent drift; one line of code and one rule | 0.5 day | none |
+| 0 | Machines done (issue 336): the `_dv_gloc` and frame helper masks, and the rig tests over 16 tracks (all 8 knobs on DT2, the first and last track on DN2). Open: fx rows 0 to N-1 in the same shape | closes issue 336 and makes the gap 2 class visible | the fx half, 0.5 day | none (rig) |
+| 1 | **Built.** The asserted groups derive from the generated cases (no `GROUPS` list), so `sample` is asserted and a group with no result fails | ends a silent drift | 0.5 day | none |
 | 2 | Project save, load, restore and stall budget for machines and fx: one device test per kind on `test/sine` and `dyn-fx-gain`, every track or row, one p-lock each; load and save run under a stall limit that is named in the test record | would have caught PR 1325 in the merge gate | 2 days | about 12 minutes **[E]**: 4 runs of about 3 minutes |
 | 3 | Assign, replace and reload while a project holds the module; routes on every track | the lifecycle rows with a project and a route | 2 days | about 15 minutes **[E]** |
 | 4 | Pattern change keeps machine, parameters and routes | fills the last device row | 1 day | about 6 minutes **[E]** |
@@ -168,3 +169,10 @@ Per AGENTS.md, each step's device proof is the printed `device proof now` line, 
 5. The stall budget stays per device, the value the harness uses today.
 6. A content-module test that the common suite covers is deleted once the common test proves the same thing; each deletion is listed in
    its PR.
+
+## 7. Open items
+
+- **Retire the raw path?** No shipped machine uses it (section 4); only test fixtures do, mainly the guard's. It is the one way past the
+  guard and the clamp of the contract, kept by decision D12 of `docs/design/module-sdk.md`. Removing it would drop the adapter's raw branch
+  and move those fixtures to the contract. Not decided (Em, 2026-12-21). A module that needs quick extensibility uses a prototype service
+  (`extensible-architecture.md` section 4.15), not the raw path.
