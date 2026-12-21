@@ -1797,7 +1797,11 @@ pub fn apply_with(
                     o.path
                 ));
             }
-            let dko = std::borrow::Cow::Borrowed(dko);
+            // the plan and the address map name the code as the compiler did; the layout is that of the canonical object
+            let dko = match m.names.get(&o.path) {
+                Some(names) => std::borrow::Cow::Owned(dko.named(names)),
+                None => std::borrow::Cow::Borrowed(dko),
+            };
             let (size, align) = link::footprint(&dko);
             let cpu = if dko.arch == "sharc" { SHARC } else { CF };
             let region = port.region(&o.place).unwrap();

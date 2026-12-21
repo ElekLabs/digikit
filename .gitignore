@@ -9,6 +9,7 @@
 out/
 # Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); the sidecars next to them are committed.
 **/build/*.dko.json
+**/build/*.dko.names.json
 venv/
 __pycache__/
 *.pyc
