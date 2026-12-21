@@ -733,7 +733,6 @@
   "tools/nx/device-timings.mjs: typescript/no-unnecessary-condition": 2,
   "tools/nx/device-timings.mjs: typescript/prefer-nullish-coalescing": 5,
   "tools/nx/emud-key.mjs: typescript/no-unnecessary-condition": 4,
-  "tools/nx/emud-key.mjs: typescript/prefer-nullish-coalescing": 3,
   "tools/nx/failures.mjs: typescript/no-unnecessary-condition": 4,
   "tools/nx/feature-gated-tests.mjs: typescript/no-unnecessary-condition": 2,
   "tools/nx/feature-gated-tests.mjs: typescript/prefer-nullish-coalescing": 1,
