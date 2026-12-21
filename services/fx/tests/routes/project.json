@@ -22,20 +22,12 @@
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
           "test/dyn-fx-gain-sendonly",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
+          "core/services/fx"
         ],
         "aliases": {
           "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
         },
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
+        "plusdrive": true
       },
       {
         "firmwareOnly": "the stock choice popup that returns the picked index, and the routes offered at a full send bus (also host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
@@ -47,20 +39,12 @@
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
           "test/dyn-fx-gain-sendonly",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
+          "core/services/fx"
         ],
         "aliases": {
           "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
         },
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
+        "plusdrive": true
       }
     ]
   }

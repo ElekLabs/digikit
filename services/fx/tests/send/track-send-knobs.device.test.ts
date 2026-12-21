@@ -1,8 +1,8 @@
 import { pollUntil, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
-import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
+import { FX } from '@digi/regression/runtime/fixtures.ts';
+import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, selectTrack, setAmount, soundImage } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
@@ -12,11 +12,11 @@ import { sendKey, trackRouteSuite } from './track-send-support.ts';
 // stored settings; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible with the squared gain, and that the page shows a
 // send knob against the stock image, is the sharc leg in track-send-pcm.device.test.ts. What the host proves is listed there too.
 
-trackRouteSuite('route-knobs', { initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
+trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
   const { device, context, chain, amounts, capacity, settings, pageTwo, booter } = t;
   const boot = booter('send');
   test('send knobs affect only their Sound word, track DSP amounts and settings', async () => {
-    const { runtime, state } = await boot('send', [SINE, FX], 'send');
+    const { runtime, state } = await boot('send', [FX], 'send');
     const { session } = runtime;
     const { profile, artifacts } = context;
     expect(state.results).toEqual([0, 0]);
@@ -26,7 +26,6 @@ trackRouteSuite('route-knobs', { initial: 'send', presets: ['send'], base: false
     expect((await word(session, classes + 0x44 * profile.fx.template_percent)) & 9).not.toBe(0);
     expect((await word(session, classes + 0x44 * profile.fx.send_template)) & 9, 'stock send lock control').toBe(0);
     await capacity(runtime, 1);
-    await selectSine(runtime, profile);
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
     const page1 = await shot(session, artifacts, 'send-page1');
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });

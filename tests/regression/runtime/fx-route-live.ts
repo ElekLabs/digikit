@@ -1,6 +1,6 @@
 import type { Device } from '@digi/test-support';
 import { withPreparedFxSession, type PreparedFxSessionOptions } from './fx-session.ts';
-import { FX, GAIN, SEND, SINE } from './fixtures.ts';
+import { SEND } from './fixtures.ts';
 import { rootsOf } from './image-roots.ts';
 
 const RT = rootsOf('rt-dynfx');
@@ -9,16 +9,19 @@ export const SEND3 = `${SEND}-3`;
 
 export interface RouteFxSessionOptions extends Omit<PreparedFxSessionOptions, 'image'> {
   image: 'routes' | 'track' | 'track-base';
+  /** The inventory of every card, in file order (`modules/m0.dkm` is the first): the test names the modules it loads, machines included. */
+  modules: string[];
 }
 
 /** Exact legacy image, inventory and startup-write policy for each route family. */
 export function withRouteFxSession(device: Device, scope: string, config: RouteFxSessionOptions) {
+  const { modules: inventory, ...rest } = config;
   return withPreparedFxSession(device, scope, {
-    ...config,
+    ...rest,
     image: {
       name: config.image,
       modules: [...RT, ...(config.image === 'routes' ? ['core/ui'] : [])],
-      inventory: config.image === 'routes' ? [SINE, GAIN, SEND, SENDONLY, SEND3] : [SINE, FX, `${FX}-2`, `${FX}-3`],
+      inventory,
       symbols: [
         'DKRT_BOOT',
         'fx.rows',

@@ -20,17 +20,9 @@
         ],
         "modules": [
           "test/dyn-fx-gain-bipolar",
-          "test/sine",
-          "core/services/machines",
           "core/services/fx"
         ],
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
+        "plusdrive": true
       },
       {
         "firmwareOnly": "the kit save and load and the project save and load reacting to the FX values and effect ids (kit objects of another pattern, Load Kit, project save menu), the registry row words the ColdFire writes after a load, and the storage record of the save hook; the page and row tables exist only in firmware memory (the reorder tables are host-tested: services/fx/tests/contract.rs)",
@@ -40,20 +32,12 @@
         "modules": [
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-b",
-          "test/sine",
-          "core/services/machines",
           "core/services/fx"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
         ],
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
+        "plusdrive": true
       },
       {
         "firmwareOnly": "stock FUNC pixels, the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
@@ -62,17 +46,9 @@
         ],
         "modules": [
           "test/dyn-fx-gain",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
+          "core/services/fx"
         ],
-        "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
+        "plusdrive": true
       },
       {
         "firmwareOnly": "stock PCM: the free kit indices do not change stock FX audio (only the DSP's audio shows it)",

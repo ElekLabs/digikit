@@ -1,10 +1,9 @@
 import { encoder } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
-import { SINE } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { bits, mainPage, openPages, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
-import { inspectFxBoot, selectSine, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
+import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 // The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
@@ -26,16 +25,16 @@ for (const device of DEVICES) {
       image: {
         name: 'fx-bipolar',
         modules: ['core/runtime', 'core/rows', 'core/dyndsp', 'core/dynfx'],
-        inventory: [SINE, BIPOLAR],
+        inventory: [BIPOLAR],
         symbols: ['DKRT_BOOT', 'fx.rows', 'params.fp0.index', 'pf_table'],
         // The kit library and the runtime settings are written, as in the route and kit tests.
         policy: 'fx-routes',
       },
       initial: 'dry',
       presets: {
-        dry: { selection: ['modules/m0.dkm'] },
+        dry: { selection: [] },
         // The fixture starts on the send route; the master is stored.
-        master: { selection: ['modules/m0.dkm', 'modules/m1.dkm'], settings: [[BIPOLAR_ROUTE, '00']] },
+        master: { selection: ['modules/m0.dkm'], settings: [[BIPOLAR_ROUTE, '00']] },
       },
       // No PCM here: the row words and the kit are the evidence.
       requireAudible: false,
@@ -65,13 +64,11 @@ for (const device of DEVICES) {
         runtime.ui.wait({ state: row, done, withinMs: 5000, what });
       const NO_PAGE_STATE = 'no firmware word shows the FX page change (only the page list and its rows)';
 
-      await boot('dry', [SINE], false);
-      await selectSine(runtime, profile);
+      await boot('dry', [], false);
       await mainPage(runtime);
 
       // Master route: the signed values and the PCM.
-      await boot('master', [SINE, BIPOLAR]);
-      await selectSine(runtime, profile);
+      await boot('master', [BIPOLAR]);
       await openPages(runtime);
       for (let i = 0; i < 3; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
       await runtime.ui.wait({ ms: 600, why: NO_PAGE_STATE });

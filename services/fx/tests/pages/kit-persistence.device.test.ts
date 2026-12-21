@@ -7,12 +7,11 @@ import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { GAIN, SINE } from '@digi/regression/runtime/fixtures.ts';
+import { GAIN } from '@digi/regression/runtime/fixtures.ts';
 import { createFxKitUi, watchFxKitRows, type FxKitObservation } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { mainPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import {
   inspectFxBoot,
-  selectSine,
   shot,
   withPausedFxProtocol,
   withPreparedFxSession,
@@ -46,14 +45,14 @@ for (const device of DEVICES) {
       image: {
         name: 'fx-kit-persist',
         modules: rootsOf('rt-dynfx'),
-        inventory: [SINE, GAIN, GAIN_B],
+        inventory: [GAIN, GAIN_B],
         symbols: ['DKRT_BOOT', 'fx.rows'],
         policy: 'fx-kit',
       },
       initial: full ? 'stock' : 'effects',
       presets: {
-        stock: { selection: ['modules/m0.dkm'] },
-        effects: { selection: ['modules/m0.dkm', 'modules/m1.dkm', 'modules/m2.dkm'] },
+        stock: { selection: [] },
+        effects: { selection: ['modules/m0.dkm', 'modules/m1.dkm'] },
       },
       // Every assertion reads what the ColdFire wrote (kit words, DSP registry rows, the storage record), never audio or a word the DSP writes.
       dsp: 'link',
@@ -110,8 +109,6 @@ for (const device of DEVICES) {
         await inspectFxBoot(runtime, plan, names, artifacts, tag, undefined, { afterEpoch });
       };
       const protocols: DkSession[] = [];
-      // The card holds the machines service, so the safety policy allows the settings copies. Only the first boot that loads a machine
-      // writes them (machines.types); a restart on the same card must not, because the type map is no longer dirty.
       const restart = async (selection: string[], tag: string, names: string[]) => {
         await context.evidence(runtime, `${tag}-before-restart`);
         await withPausedFxProtocol(runtime, (dk) => dk.select(selection));
@@ -136,8 +133,7 @@ for (const device of DEVICES) {
       try {
         let stockK1 = 0x4800;
         if (full) {
-          await inspect([SINE], 'stock-boot');
-          await selectSine(runtime, profile);
+          await inspect([], 'stock-boot');
           const raw = await stock();
           await kit.poke(32, 0x4800);
           stockK1 = await stock();
@@ -150,8 +146,8 @@ for (const device of DEVICES) {
           await ui().loadKit(1, 'k1');
           expect(Math.abs((await stock()) - stockK1)).toBeLessThanOrEqual(0x40);
           expect(await stock()).not.toBe(moved);
-          await restart(['modules/m0.dkm', 'modules/m1.dkm', 'modules/m2.dkm'], 'effects', [SINE, GAIN, GAIN_B]);
-        } else await inspect([SINE, GAIN, GAIN_B], 'effects-boot');
+          await restart(['modules/m0.dkm', 'modules/m1.dkm'], 'effects', [GAIN, GAIN_B]);
+        } else await inspect([GAIN, GAIN_B], 'effects-boot');
         const effectIds = await ids();
         expect(effectIds[0]).toBe(0x4625);
         expect(effectIds[1], 'the second effect has its own id').not.toBe(0);
@@ -162,10 +158,9 @@ for (const device of DEVICES) {
         // the init hook is not observable in this test (boot init runs before fx.dks binds; Load Kit does not call the initialiser, finding 61); the service seeds a live kit on activation and tick
         expect(await mark()).toBe(MARK);
         expect(isDefault(await values(), defaultsOne)).toBe(true);
-        await selectSine(runtime, profile);
         expect(isDefault(await values(), defaultsOne)).toBe(true);
         if (!full) {
-          // the quick setup (no restart) emits the same zero-ID record as a sine-only boot.
+          // the quick setup (no restart) emits the same zero-ID record as a boot without an effect.
           await kit.poke(32, stockK1);
           for (let row = 0; row < count; row++) await poke16(sym('fxp_ids') + row * 2, 0);
           try {
@@ -268,9 +263,8 @@ for (const device of DEVICES) {
         // the load hook seeds a row from the defaults of its effect, found by id: after a reorder (B, A) a kit without a record gives row 0 the defaults of B and row 1 those of A.
         // The table is host-tested (contract.rs); the assembler hook that reads it runs only here.
         if (full) {
-          await restart(['modules/m0.dkm', 'modules/m2.dkm', 'modules/m1.dkm'], 'swap', [SINE, GAIN_B, GAIN]);
+          await restart(['modules/m1.dkm', 'modules/m0.dkm'], 'swap', [GAIN_B, GAIN]);
           expect((await ids()).slice(0, 3)).toEqual([effectIds[1], effectIds[0], 0]);
-          await selectSine(runtime, profile);
         } else {
           const defs = sym('fxp_defs');
           const a = await halfwords(defs, 8);
