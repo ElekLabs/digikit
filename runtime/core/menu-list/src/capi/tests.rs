@@ -18,7 +18,7 @@ fn the_input_answers_are_the_ones_of_the_header() {
             .nth(1)
             .unwrap_or_else(|| panic!("{name} is not in dkm_browser.h"));
         let number: u32 = rest
-            .trim_start_matches([' ', '='])
+            .trim_start_matches(|c: char| c == '=' || c.is_whitespace())
             .split(|c: char| !c.is_ascii_digit())
             .next()
             .unwrap()
@@ -53,7 +53,7 @@ fn the_info_buffers_are_the_size_of_the_page() {
             .split(name)
             .nth(1)
             .unwrap()
-            .trim_start_matches([' ', '='])
+            .trim_start_matches(|c: char| c == '=' || c.is_whitespace())
             .split(|c: char| !c.is_ascii_digit())
             .next()
             .unwrap()

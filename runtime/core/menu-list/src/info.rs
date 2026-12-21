@@ -117,13 +117,16 @@ pub fn rows(entry: &ModuleEntry, facts: &InfoFacts, out: &mut [InfoRow; MAX_ROWS
     if !facts.needs.is_empty() {
         row("NEEDS", &|w| w.put(facts.needs));
     }
-    row("FITS", &|w| match facts.fit {
-        Fit::Fits => w.put("YES"),
-        Fit::Wont(reason) => {
+    // compares, not a `match`: a match over three variants may compile to a jump table, which the ColdFire image check refuses
+    row("FITS", &|w| {
+        if let Fit::Wont(reason) = facts.fit {
             w.put("NO: ");
             w.put(reason);
+        } else if facts.fit == Fit::NotCompatible {
+            w.put("NOT COMPATIBLE");
+        } else {
+            w.put("YES");
         }
-        Fit::NotCompatible => w.put("NOT COMPATIBLE"),
     });
     row("STATUS", &|w| {
         w.put(entry.status().map_or("NOT LOADED", |s| s.word()))

@@ -163,41 +163,60 @@ static void view_released(void *arg)
         closed(ctx);
 }
 
+/* YES on a row: the same change as the stock list's YES, then the rows again. */
+static void view_picked(browser_state *s)
+{
+    int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
+    if (i >= 0) {
+        s->src.toggle(s->src.ctx, (uint32_t)i);
+        rows_from_source(s);
+    }
+}
+
+/* INFO in the right panel: the menu's facts for the cursor's module, then the page. */
+static void view_info(browser_state *s)
+{
+    int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
+    if (i >= 0) {
+        dkm_info info = {0};
+        s->src.info(s->src.ctx, (uint32_t)i, &info);
+        s->info_entry = (uint32_t)i;
+        dkm_browser_info_open(s->model, &s->entries[i], &info);
+    }
+}
+
+static void view_changed(browser_state *s)
+{
+    rows_from_source(s);
+}
+
+static void view_back(browser_state *s)
+{
+    (void)s;
+    browser_view_close();
+}
+
+/* What the view does for each answer of the model, by the answer's value (a null entry: the model took the event and there is nothing to do). A table, not a `switch` or a chain of compares: the compiler
+   turns those into a jump table in the code, which the ColdFire image check refuses. */
+static void (*const on_answer[DKM_INPUT_INFO + 1])(browser_state *) = {
+    [DKM_INPUT_PICKED] = view_picked,
+    [DKM_INPUT_CHANGED] =
+        view_changed, /* the sort or the filter: the rows are another set or order */
+    [DKM_INPUT_BACK] = view_back,
+    [DKM_INPUT_INFO] = view_info,
+};
+
 /* A key or a turn goes to the list behaviour in the model; the view acts on what it answers. */
 static int32_t view_input(void *arg, const dk_input_event *ev)
 {
     browser_state *s = arg;
-    switch (dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control, ev->flags,
-                              ev->delta, ev->coarse)) {
-    case DKM_INPUT_PICKED: {
-        int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
-        if (i >= 0) {
-            s->src.toggle(s->src.ctx, (uint32_t)i);
-            rows_from_source(s);
-        }
-        return 1;
-    }
-    case DKM_INPUT_INFO: {
-        int32_t i = dkm_browser_entry(s->model, dkm_browser_cursor(s->model));
-        if (i >= 0) {
-            dkm_info info = {0};
-            s->src.info(s->src.ctx, (uint32_t)i, &info);
-            s->info_entry = (uint32_t)i;
-            dkm_browser_info_open(s->model, &s->entries[i], &info);
-        }
-        return 1;
-    }
-    case DKM_INPUT_CHANGED: /* the sort or the filter: the rows are another set or order */
-        rows_from_source(s);
-        return 1;
-    case DKM_INPUT_BACK:
-        browser_view_close();
-        return 1;
-    case DKM_INPUT_UNHANDLED:
+    uint32_t answer = dkm_browser_input(s->model, dk_time_blocks(), ev->kind, ev->control,
+                                        ev->flags, ev->delta, ev->coarse);
+    if (answer == DKM_INPUT_UNHANDLED)
         return 0;
-    default:
-        return 1;
-    }
+    if (answer <= DKM_INPUT_INFO && on_answer[answer])
+        on_answer[answer](s);
+    return 1;
 }
 
 /* The block: the state, then the arrays, each 16-byte aligned. */
