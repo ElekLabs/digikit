@@ -1,4 +1,4 @@
-import { readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
+import { readTopMenu, readTopMenuItems, readViewStack, scheduledTurns, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect } from 'vitest';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
@@ -44,6 +44,7 @@ runtimeTests(
     const { session, dk } = rt;
     const device = session.options.device;
     const module = 'test/focus-page';
+    const turns = scheduledTurns(session, rt.clock);
     await installModule(dk, module, moduleArtifact(device, module), { device, session });
     const report = async (): Promise<Report> => {
       const reply = await dk.request(REPORT);
@@ -94,9 +95,9 @@ runtimeTests(
     await pollEmulated(session, report, (r) => r.peek === NONE, { emulatedMs: 30_000, message: 'the peek ended with no event' });
 
     // a turn of A belongs to the stock-role cell (VOL): it moves in module words, whole stock units of 256, up for a turn right
+    // the stock encoder filter swallows the first counts after rest (finding 201): one event of a turn may move nothing, so events are sent one at a time until the module reports the value moved
     const vol = (await report()).values[0]!;
-    await turn('ENC A', 12, (r) => r.values[0] !== vol, 'VOL written by the module');
-    const after = (await report()).values[0]!;
+    const { value: after } = await turns.turnUntilMoved('ENC A', async () => (await report()).values[0]!);
     expect(after, 'a turn right raises VOL').toBeGreaterThan(vol);
     expect(after % 256, 'by whole stock units').toBe(0);
 
