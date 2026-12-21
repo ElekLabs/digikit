@@ -24,6 +24,8 @@ pub struct ServiceRun {
     pub hook_calls: fn(&str) -> u32,
     /// The counted pools the fixture says are judged elsewhere, each with its reason (`ServiceFixture::pools_judged_elsewhere`).
     pub judged_elsewhere: &'static [(&'static str, &'static str)],
+    /// The hooks the fixture says do not run on the host, each with its reason (`ServiceFixture::hooks_judged_elsewhere`).
+    pub hooks_judged_elsewhere: &'static [(&'static str, &'static str)],
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
     not_applicable: RefCell<Vec<String>>,
 }
@@ -43,6 +45,7 @@ impl ServiceRun {
             fire_hook,
             hook_calls: |_| 0,
             judged_elsewhere: &[],
+            hooks_judged_elsewhere: &[],
             not_applicable: RefCell::new(Vec::new()),
         }
     }
@@ -109,6 +112,7 @@ impl ServiceRun {
         let mut run = ServiceRun::new(f, manifest.clone(), F::owner(), F::fire_hook);
         run.hook_calls = F::hook_calls;
         run.judged_elsewhere = F::pools_judged_elsewhere();
+        run.hooks_judged_elsewhere = F::hooks_judged_elsewhere();
         run
     }
 }

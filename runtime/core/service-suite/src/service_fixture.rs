@@ -95,6 +95,13 @@ pub trait ServiceFixture: 'static {
         &[]
     }
 
+    /// The `[[hook]]`s of `module.toml` whose entry does not run on the host (an entry in assembler, such as one that only writes a word for the tick to take), each with the
+    /// reason, and the tests that do cover it. A hook that does run here and is listed fails the case, as does a name that `module.toml` does not have; a hook that does not
+    /// run and is not listed fails and says what to add.
+    fn hooks_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
+
     /// The service's row tables in statics of its own.
     fn rows() -> Rows {
         Rows::NONE

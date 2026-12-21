@@ -69,8 +69,18 @@ macro_rules! __dk_case_tests {
 }
 
 /// The shared suite of the service whose fixture is `$fx`.
+///
+/// `service_contract!(fixture::Fx)` is for a service file that names nothing of the crate root. A file whose paths read `crate::glue`, `crate::DK_SVC_OWNER` (the `service!` call
+/// makes that one) needs those names at the root of the test crate: `service_contract!(fixture::Fx, file)` re-exports the public names of `fixture::file`, the service file the
+/// fixture includes with `#[path = "../dks/src/lib.rs"] pub mod file;`, so that the file compiles as it does in its own crate. A module the file declares without `pub` is not
+/// reachable from there: make it `pub mod` (the file is a card file, its modules are not an API).
 #[macro_export]
 macro_rules! service_contract {
+    ($m:ident :: $fx:ident, file) => {
+        #[allow(unused_imports)]
+        pub use $m::file::*;
+        $crate::service_contract!($m::$fx);
+    };
     ($fx:ty) => {
         mod service_contract {
             use super::*;
