@@ -25,10 +25,9 @@ fi
 
 git -C "$here" merge --ff-only --quiet "$base"
 
-# The sidecars of the core objects are no longer committed, so no merge driver is needed: drop the one an older lane set (the shared
-# repository config; docs/plans/generated-objects-in-ci.md). Safe to repeat.
-git -C "$here" config --unset-all merge.generated-object.driver || true
-git -C "$here" config --unset-all merge.generated-object.name || true
+# No merge driver is set here any more: the core object sidecars are not committed (docs/plans/generated-objects-in-ci.md). The config key
+# of an older setup lives in the repository config shared by every lane, so this script leaves it alone; after the change has merged and
+# no lane tracks sidecars, remove it once by hand: git config --unset-all merge.generated-object.driver
 
 # A lane whose out/ became a real directory loses the shared toolchains: move it aside (never deleted) and link again.
 if [[ -d $here/out && ! -L $here/out && -e $main/out ]]; then

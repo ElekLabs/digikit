@@ -18,10 +18,6 @@ case "${1:-}" in
   *) echo "usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 
-# the merge driver an older worktree-setup.sh wrote to the shared repository config: no sidecar needs it any more
-git config --unset-all merge.generated-object.driver || true
-git config --unset-all merge.generated-object.name || true
-
 # the index entries, merge conflicts included (an unmerged path is listed once per stage)
 mapfile -d '' tracked < <(git ls-files -z -- ':(glob)runtime/**/build/*.dko.prov.json' ':(glob)services/**/build/*.dko.prov.json' | sort -zu)
 if ((${#tracked[@]} == 0)); then
