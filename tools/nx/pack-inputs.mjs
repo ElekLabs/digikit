@@ -120,7 +120,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
           if (dependency?.path && isAbsolute(dependency.path))
             throw new Error(`Pack Cargo dependency is outside the workspace: ${dependency.path}`);
         }
-    for (const dependency of pathDeps(workspaceRoot, root)) includeCrate(dependency);
+    // an object is built from the normal and build dependencies: a dev-dependency (test code) is no input
+    for (const dependency of pathDeps(workspaceRoot, root, ['dependencies', 'build-dependencies']))
+      includeCrate(dependency);
   };
   const buildSources = new Set();
   const buildDirs = new Set();

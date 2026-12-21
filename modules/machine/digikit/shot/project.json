@@ -112,7 +112,7 @@
         "files": ["tests/shot-picker.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dt2"],
-        "dsp": "sharc",
+        "dsp": "link",
         "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
         "plusdrive": true,
         "dksampleWasm": true,
@@ -163,6 +163,7 @@
       },
       {
         "files": ["tests/smp-turn.device.test.ts"],
+        "dsp": "link",
         "devices": { "where": "capabilities.sample_pool", "is": "ddr" },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
         "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
@@ -177,6 +178,7 @@
       },
       {
         "files": ["tests/smp-turn.device.test.ts"],
+        "dsp": "link",
         "devices": { "where": "capabilities.sample_pool", "is": "stock" },
         "firmwareOnly": "a turn of SMP reaches the sound object through the firmware's own setter, a turn under the track's step key stays a p-lock of the stock page, and the stock TUNE word reaches the module in its declared units",
         "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug", "test/track-select", "test/stock-pool"],

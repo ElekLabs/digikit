@@ -10,6 +10,7 @@ import {
   NARROW_RUN,
   benchHolders,
   budget,
+  emulatorBudget,
   heavyJobShare,
   idleCores,
   jobShare,
@@ -221,8 +222,10 @@ async function main() {
     process.exit(2);
   }
   let b;
+  let emulators;
   try {
     b = budget(workCores(), process.env.DIGI_BUDGET);
+    emulators = emulatorBudget(workCores(), process.env.DIGI_BUDGET);
   } catch (error) {
     console.error(`nx: ${error.message}`);
     process.exit(2);
@@ -292,7 +295,7 @@ async function main() {
       ];
     if (heavyPrefix) command = [...heavyPrefix, ...command];
     console.error(
-      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${b.tasks} emulators (at most ${Math.floor(b.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
+      `nx: budget ${b.budget}: ${env.NX_PARALLEL} Nx tasks, ${b.workers} vitest workers, ${emulators.tasks} emulators on ${emulators.budget} cores (at most ${Math.floor(emulators.budget / MODE_CORES.sharc)} coupled), ${b.jobs} script jobs, ${env.CARGO_BUILD_JOBS} cargo jobs, ${env.NEXTEST_TEST_THREADS} nextest threads${remote ? ', remote' : ''}`,
     );
   }
   const compact = compactArgs(args, process.env);

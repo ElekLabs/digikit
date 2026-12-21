@@ -167,6 +167,7 @@ order = [
     "dk_sequencer_position",
     "dk_sequencer_trigs",
     "dk_sequencer_edit_trigs",
+    "dk_sequencer_freeze_rests",
     "dk_sample_viewport_init",
     "dk_sample_viewport_enter",
     "dk_sample_viewport_sync",
