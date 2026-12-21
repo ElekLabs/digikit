@@ -121,6 +121,41 @@ def test_nested_acquire_takes_no_slot() -> None:
     assert benchlock.holders() == []
 
 
+def waits(tmp_path) -> list[dict]:
+    file = tmp_path / "lock.waits.jsonl"
+    return (
+        [json.loads(line) for line in file.read_text().splitlines()]
+        if file.exists()
+        else []
+    )
+
+
+def test_finished_hold_records_its_wait(tmp_path) -> None:
+    with benchlock.hold("shared", "build a"):
+        assert waits(tmp_path) == []
+    (record,) = waits(tmp_path)
+    assert record["mode"] == "shared" and record["label"] == "build a"
+    assert record["waited_s"] >= 0 and record["held_s"] >= 0
+
+
+def test_nested_hold_records_no_wait(tmp_path) -> None:
+    with benchlock.hold("shared", "outer"), benchlock.hold("shared", "inner"):
+        pass
+    assert [r["label"] for r in waits(tmp_path)] == ["outer"]
+
+
+def test_hold_that_raises_still_records_its_wait(tmp_path) -> None:
+    with pytest.raises(RuntimeError), benchlock.hold("shared", "boom"):
+        raise RuntimeError
+    assert [r["label"] for r in waits(tmp_path)] == ["boom"]
+
+
+def test_unwritable_waits_file_does_not_fail_the_hold(tmp_path) -> None:
+    (tmp_path / "lock.waits.jsonl").mkdir()  # a directory: appending fails
+    with benchlock.hold("shared", "ok") as h:
+        assert h.label == "ok"
+
+
 def test_marker_in_child_takes_no_slot(jobs) -> None:
     code = (
         "from tools.devtools import benchlock\n"
