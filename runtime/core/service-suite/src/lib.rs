@@ -1,4 +1,4 @@
-//! The shared suite of a service. A service writes `service_contract!(Fixture)` in `tests/contract.rs` and a [`ServiceFixture`] in `tests/fixture.rs`; this crate makes one test for each
+//! The shared suite of a service. A service writes `service_contract!(Fixture)` in `tests/contract.rs` and a [`ServiceFixture`] in `tests/fixture/mod.rs`; this crate makes one test for each
 //! case and runs it on every device of the service's `[targets]`. The old entry, `dkrt_test_support::provider_contract`, stays for the services that have not moved.
 //!
 //! - `service_fixture`: what a service writes (four modules and what it holds).

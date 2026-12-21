@@ -30,7 +30,7 @@ services/__NAME__/
   Cargo.toml           package dkrt-svc-__KEBAB__: the neutral crate, host-tested over FakeCore
   src/lib.rs           docs, `mod` lines and `pub use` (the owner and the free `validate`) only
   src/__NAME__.rs      the owner and its parts (Provider, Records, ...)
-  src/records.rs       the rule for the records of one module (and src/records/tests.rs beside it)
+  src/records.rs       the rule for the records of one module (and src/records/tests.rs beside it); a service names it after what it rules (`shape_rule.rs` in lfo) and exports `validate` at the crate root
   src/<noun>.rs        one concept per file; a type that grows past ~400 lines becomes a folder of verb files
   tests/contract.rs    the shared suite (`service_contract!`) and nothing else
   tests/fixture/mod.rs     four example modules and what the service holds (`ServiceFixture`)

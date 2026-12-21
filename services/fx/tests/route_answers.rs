@@ -78,7 +78,7 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
         [(OK, M), (OK, M), (OK, M), (OK, M)],
         [(E_PLAN_FIT, 0); 4],
     ];
-    // a page with no cells is full: the answers of `taken`, as the code before the planner (`fxsend/apply.rs`: `want` and no cell to claim is `E_PLAN_FIT`)
+    // a page with no cells is full: the answers of `taken`, as the code before the planner (`Sends::lease`: `want` and no cell to claim is `E_PLAN_FIT`)
     let zero = taken;
     let none: [[(i32, i32); 4]; 4] = [
         [(OK, M), (OK, M), (OK, M), (OK, M)],

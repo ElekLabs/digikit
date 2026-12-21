@@ -77,4 +77,4 @@ Differences from the shortcuts template:
   which the runtime runs outside the tick. `tests/file.rs` pins the refusal. The service takes no events (no `Reentry` part).
 - Re-entry and the I/O task are two cases: re-entry (a call that arrives while the owner is in a call) is refused by the busy state; the I/O task never needs the owner, because the
   state it works on is not in it. Every host write test drives the job cell with a real posted job (`tests/job.rs` pins the phases).
-- `service-check` still reports `src/records.rs` missing: the service has no record kind, and the check requires the file.
+- `service-check` requires no `src/records.rs`: the service has no record kind, so it has no rule file and no `validate`.

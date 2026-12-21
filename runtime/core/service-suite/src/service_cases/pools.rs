@@ -24,7 +24,7 @@ const STRANGER: u8 = 60;
 /// page rows), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
 /// - the runtime: `claim` in `runtime/core/src/rs/src/package/lifecycle/service_claims.rs` (`E_MISSING` when the service is not up, else `E_PLAN_FIT`);
 /// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
-/// - the service that claims at run time and passes the answer to the loader: `services/fx/src/fxsend/apply.rs` (`apply` answers `E_PLAN_FIT`, "the `send_slots` pool").
+/// - the service that claims at run time and passes the answer to the loader: `services/fx/src/sends/send_cell.rs` (`Sends::lease` answers `E_PLAN_FIT`, "the `send_slots` pool").
 ///
 /// `E_POOL` is not one of them: `services/samples` answers it for the slots of its own track table, which is no `[[service.resource]]` of its manifest.
 fn full_codes(pool: &Pool) -> Vec<i32> {
