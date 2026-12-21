@@ -7,9 +7,12 @@
 /firmware/*
 !/firmware/README.md
 out/
-# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); the sidecars next to them are committed.
+# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"). Their provenance sidecars are build output too:
+# the key of an object comes from a local build or the objects index of the merge base (docs/LAYOUT.md); only the fixtures' stay committed.
 **/build/*.dko.json
 **/build/*.dko.names.json
+runtime/**/build/*.dko.prov.json
+services/**/build/*.dko.prov.json
 venv/
 __pycache__/
 *.pyc

@@ -15,19 +15,37 @@ pub use dksharc::dko::{
 use crate::error::*;
 use std::path::Path;
 
-/// The text of the object file `object`. A core object (one with a committed sidecar in a repository) comes through the objects store
+/// The text of the object file `object`. A core object (one with a sidecar, or under `runtime/` and `services/` `build/`, in a repository) comes through the objects store
 /// ([`crate::objstore::Store::object_text`]: the file is made equal to the store's build); any other file is read as it is.
 pub fn read_object(object: &Path) -> Result<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let dir = object.parent().unwrap_or(Path::new("."));
         if let Some(store) = crate::objstore::Store::for_dir(dir)
-            && provenance_path(object).is_some_and(|p| p.is_file())
+            && (provenance_path(object).is_some_and(|p| p.is_file())
+                || store.is_core_object(object))
         {
             return store.object_text(object);
         }
     }
     std::fs::read_to_string(object).map_err(|e| err!("{}: {e}", object.display()))
+}
+
+/// Make the core object `object` the store's build of `hash`, which a builder computed from the sources (the sidecar is written with it). False
+/// when there is no store, it does not hold the build, or it cannot be read: the caller builds the object.
+pub fn adopt_computed(object: &Path, hash: &str) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let dir = object.parent().unwrap_or(Path::new("."));
+        if let Some(store) = crate::objstore::Store::for_dir(dir)
+            && store.is_core_object(object)
+        {
+            return store.adopt_computed(object, hash).unwrap_or(false);
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (object, hash);
+    false
 }
 
 /// The object file `object` with the compiler's names (its names sidecar, when it has one): what a reader that shows names reads (address

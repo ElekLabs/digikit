@@ -1,10 +1,12 @@
 //! The objects store: where the bytes of a core object come from.
 //!
-//! Objects (`x.dko.json`) are large and change on every source edit, so they are not committed; their sidecars (`x.dko.prov.json`) are
-//! small, committed, and name the `source_sha256` the object was built from. The store keeps objects under that hash on an append-only
-//! git branch (`objects`) at `objects/<source_sha256>/<file name>`, beside the sidecar of the same build. A reader takes the hash from the
-//! committed sidecar, looks in the local cache (`out/cache/objects/<hash>/`), then on the branch, checks what it got, and makes the object
-//! file in the tree equal to it. An object the branch does not hold is a local build that is not published yet: the file in the tree stands.
+//! Objects (`x.dko.json`) are large and change on every source edit, so they are not committed, and neither are their sidecars
+//! (`x.dko.prov.json`, which name the `source_sha256` the object was built from): both are build output. The store keeps objects under that
+//! hash on an append-only git branch (`objects`) at `objects/<source_sha256>/<file name>`, beside the sidecar of the same build, and one
+//! index per main commit (`objects/index/<commit>.json`, see [`index`]). A reader takes the hash from the sidecar a local build wrote or,
+//! without one, from the index of the merge base with `origin/main`, looks in the local cache (`out/cache/objects/<hash>/`), then on the
+//! branch, checks what it got, and makes the object file in the tree equal to it. An object the branch does not hold is a local build that
+//! is not published yet: the file in the tree stands.
 //!
 //! `DIGI_OBJECT_REMOTE` names the remote (default `origin`); the branch is `objects`.
 //!
@@ -16,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+pub mod index;
 pub mod publish;
 
 /// The environment variable that names the remote of the `objects` branch.
@@ -84,6 +87,7 @@ impl Store {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
+        self.ensure_sidecar(object)?;
         let want = Provenance::read(object)
             .ok_or_else(|| {
                 err!(
@@ -114,6 +118,39 @@ impl Store {
                 object.display()
             )),
         }
+    }
+
+    /// Adopt the store's build of `hash`, the key a builder computed from the sources, as the object and the sidecar in the tree: no index
+    /// is needed, the computed key is the truth. False when the store does not hold the build (the caller builds it). The sidecar written is
+    /// the store's own, so it equals what a local build would write.
+    pub fn adopt_computed(&self, object: &Path, hash: &str) -> Result<bool> {
+        let name = object
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| err!("{}: not an object file", object.display()))?;
+        let side =
+            provenance_path(object).ok_or_else(|| err!("{}: no sidecar path", object.display()))?;
+        let side_name = side
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let cached = self.cache_file(hash, name);
+        let text = match std::fs::read_to_string(&cached) {
+            Ok(t) if check(&t, hash, object).is_ok() => t,
+            _ => match self.fetch(object, name, hash, &cached)? {
+                Some(t) => t,
+                None => return Ok(false),
+            },
+        };
+        let stored_side = self.show(hash, side_name)?;
+        if std::fs::read_to_string(&side).ok().as_deref() != Some(stored_side.as_str()) {
+            write_atomic(&side, &stored_side)?;
+        }
+        if std::fs::read_to_string(object).ok().as_deref() != Some(text.as_str()) {
+            write_atomic(object, &text)?;
+        }
+        self.sync_names(object, hash, &text);
+        Ok(true)
     }
 
     /// Make the names sidecar beside `object` the store's (a canonical Rust object has one): written when the store holds it, removed when it
@@ -176,6 +213,11 @@ impl Store {
     }
 
     fn show(&self, hash: &str, name: &str) -> Result<String> {
+        self.show_path(&branch_path(hash, name))
+    }
+
+    /// The text of the file `path` of the branch (fetched once per process and remote).
+    fn show_path(&self, path: &str) -> Result<String> {
         // one fetch per process and remote
         static FETCHED: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
         if FETCHED
@@ -186,7 +228,7 @@ impl Store {
             let spec = format!("+{BRANCH}:{}", self.tracking_ref());
             let _ = git(&self.top, &["fetch", "--quiet", &self.remote, &spec]);
         }
-        let spec = format!("{}:{}", self.tracking_ref(), branch_path(hash, name));
+        let spec = format!("{}:{path}", self.tracking_ref());
         let out = git(&self.top, &["show", &spec])?;
         if !out.status.success() {
             return Err(err!(

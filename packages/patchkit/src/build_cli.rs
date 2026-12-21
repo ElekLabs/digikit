@@ -127,45 +127,45 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// `build --check-hash`: each committed core object's sidecar against the hash of the sources now, with no compiler (`build::hashcheck`).
-/// ColdFire C and assembly objects are not judged here (their hash reads the compiler); `build --check` does that.
+/// `build --check-hash`: the hash of the sources of each core object now against the index of the merge base with main, with no compiler
+/// (`build::hashcheck`). A changed hash is the change of this branch (CI builds it): it is listed, not an error. ColdFire C and assembly
+/// objects are not judged here (their hash reads the compiler). Fails only when the index cannot be had.
 fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
     use build::hashcheck::{Verdict, check_module};
-    let (mut judged, mut skipped, mut bad) = (0, 0, vec![]);
+    let store = patchkit::objstore::Store::for_dir(root).ok_or_else(|| {
+        Error("--check-hash needs a git repository with the objects store".into())
+    })?;
+    let index = store.base_index()?;
+    let base: std::collections::BTreeMap<String, String> = index
+        .objects
+        .iter()
+        .map(|(p, e)| (p.clone(), e.source_sha256.clone()))
+        .collect();
+    let (mut same, mut skipped, mut changed) = (0, 0, vec![]);
     for (name, d) in dirs {
-        for c in check_module(root, d)? {
+        for c in check_module(root, d, &base)? {
             match c.verdict {
                 None => skipped += 1,
-                Some(Verdict::Current) => judged += 1,
-                Some(v) => {
-                    judged += 1;
-                    let why = match v {
-                        Verdict::Stale { want, have } => {
-                            format!("sidecar names {have}, sources hash to {want}")
-                        }
-                        Verdict::NoSidecar { want } => {
-                            format!("no sidecar, sources hash to {want}")
-                        }
-                        Verdict::Current => unreachable!(),
-                    };
-                    bad.push(format!("{name}: {}: {why}", c.path));
+                Some(Verdict::Current) => same += 1,
+                Some(Verdict::Stale { want, have }) => changed.push(format!(
+                    "{name}: {}: {have} in the index, {want} now",
+                    c.path
+                )),
+                Some(Verdict::NoSidecar { want }) => {
+                    changed.push(format!("{name}: {}: new, {want}", c.path))
                 }
             }
         }
     }
-    for b in &bad {
-        eprintln!("stale: {b}");
+    for c in &changed {
+        println!("changed: {c}");
     }
     println!(
-        "{judged} object(s) judged by source hash, {} stale, {skipped} ColdFire C/asm object(s) left to build --check",
-        bad.len()
+        "{same} object(s) unchanged since {}, {} changed (judged by source hash), {skipped} ColdFire C/asm object(s) left to build --check",
+        index.commit,
+        changed.len()
     );
-    if bad.is_empty() {
-        return Ok(());
-    }
-    Err(Error(
-        "committed objects are stale: rebuild them with `patchkit build --tree runtime` or `--tree services` (a module: `patchkit build MODULE`) and commit the sidecars".into(),
-    ))
+    Ok(())
 }
 
 /// `patchkit lines MODULE... [--device D] --out DIR` and `patchkit lines --plan PLAN... --out DIR` (the library is `build::module_lines`).

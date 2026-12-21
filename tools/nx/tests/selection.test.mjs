@@ -372,33 +372,13 @@ describe('changedFiles', () => {
   });
 });
 
-describe('a changed object sidecar', () => {
-  const F = 'runtime/core/build/runtime.dko.prov.json';
-  const side = (hash) => JSON.stringify({ source_sha256: hash });
-  const ctx = (blobs) =>
-    gateContext('/x', 'main', {
-      read: () => side('new'),
-      show: () => side('old'),
-      objectBlob: (_root, text) => blobs[JSON.parse(text).source_sha256],
-    });
-
-  it('selects nothing when the store holds the same bytes for the old and the new hash', () => {
-    expect(ctx({ old: 'b1', new: 'b1' }).provenanceOnly(F)).toBe(true);
-  });
-
-  it('selects when the bytes differ or the new object is not published', () => {
-    expect(ctx({ old: 'b1', new: 'b2' }).provenanceOnly(F)).toBe(false);
-    expect(ctx({ old: 'b1' }).provenanceOnly(F)).toBe(false);
-  });
-});
-
 describe('committed objects during a gate run', () => {
   const state = (o) => new Map(Object.entries(o));
 
-  it('reports a rewritten, a new and a removed object', () => {
+  it('reports a rewritten and a removed object, not a new one', () => {
     const before = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '2', 'c/build/z.dko.json': '3' });
     const after = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '9', 'd/build/w.dko.json': '4' });
-    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json', 'd/build/w.dko.json']);
+    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json']);
   });
 
   it('is silent when nothing moved and names the files and the fix when something did', () => {
@@ -406,7 +386,7 @@ describe('committed objects during a gate run', () => {
     expect(objectChangeMessage([])).toBe('');
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
-    expect(message).toContain('patchkit objects publish');
+    expect(message).toContain('build --tree runtime');
   });
 });
 

@@ -1,8 +1,7 @@
 // What the ownership gate reads from the checkout besides the Nx graph (tools/nx/device-owners.mjs):
 // the `users` of a firmware declaration file and the device a device file names.
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { basename, join, matchesGlob } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { fileAtRef as gitShow } from './file-at-ref.mjs';
 import { deviceShorts, filesOf } from './device-files.mjs';
@@ -10,6 +9,8 @@ import { canonical, portEntryUsers } from './port-entries.mjs';
 import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
+import { localObjectBlob, objectsIndex } from './objects-index.mjs';
+import { trackedObjects } from './tracked-objects.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -19,22 +20,21 @@ const readIfThere = (path) => {
   }
 };
 
-const git = (root, args) =>
-  spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
-
-/** The blob id of the object a sidecar names in the objects store (docs/LAYOUT.md "The objects store"), or undefined when the store does not hold it
- * (an unpublished object counts as different from any other). The branch is fetched once per process when the remote-tracking ref is missing. */
-let fetched = false;
-const storeBlob = (root, sidecarText, file) => {
-  const hash = JSON.parse(sidecarText).source_sha256;
-  const ref = `refs/remotes/${process.env.DIGI_OBJECT_REMOTE ?? 'origin'}/objects`;
-  const spec = `${ref}:objects/${hash}/${basename(file).replace(/\.dko\.prov\.json$/, '.dko.json')}`;
-  if (!fetched && git(root, ['rev-parse', '--verify', '-q', ref]).status !== 0) {
-    fetched = true;
-    git(root, ['fetch', '--quiet', process.env.DIGI_OBJECT_REMOTE ?? 'origin', `+objects:${ref}`]);
+/** The core objects (`.dko.json` and the sidecar of each) whose built bytes differ from the objects index at `base`; every one when the index
+ * is unreadable, an object is not built, or the index lacks it. A stale build is caught by `objects-check` before the selection (docs/TESTING.md). */
+export const changedObjectsAgainst = (root, base) => {
+  const all = [...trackedObjects(root).keys()];
+  let index;
+  try {
+    index = objectsIndex(root, base);
+  } catch (error) {
+    console.log(`gate: every object counts as changed: ${error.message.split('\n')[0]}`);
   }
-  const done = git(root, ['rev-parse', '--verify', '-q', spec]);
-  return done.status === 0 ? done.stdout.trim() : undefined;
+  const changed = all.filter((path) => {
+    const mine = localObjectBlob(root, path);
+    return mine === undefined || index?.objects[path]?.object_blob !== mine;
+  });
+  return changed.flatMap((path) => [path, path.replace(/\.dko\.json$/, '.dko.prov.json')]);
 };
 
 const entriesOf = (text) =>
@@ -123,20 +123,9 @@ export const gateContext = (root, base, io = {}) => {
         return { users: [], wide: true };
       }
     },
-    // A committed object is its sidecar (`*.dko.prov.json`: the source hash that keys the object in the store); the object file is not tracked.
-    // A sidecar whose old and new source hash name the same object bytes in the store selects nothing; a different or unpublished object selects.
-    provenanceOnly: (file) => {
-      if (!file.endsWith('.dko.prov.json')) return false;
-      const [head, old] = [read(file), show(file)];
-      if (head === undefined || old === undefined) return false;
-      try {
-        const blob = (text) => (io.objectBlob ?? storeBlob)(root, text, file);
-        const mine = blob(head);
-        return mine !== undefined && mine === blob(old);
-      } catch {
-        return false;
-      }
-    },
+    // The core objects whose bytes differ from the objects index at `base` (`.dko.json` and `.dko.prov.json` paths: the outputs of `build-objects`),
+    // or all of them when the index or the built objects cannot be had: an object that is not proved unchanged counts as changed.
+    changedObjects: () => (io.changedObjects ?? changedObjectsAgainst)(root, base),
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
@@ -146,10 +135,4 @@ export const gateContext = (root, base, io = {}) => {
       return head === undefined ? { wide: true } : changedSets(base === undefined ? undefined : show(file), head);
     },
   };
-};
-
-/** The changed files that select tests, and the sidecars of unchanged object bytes that select none (`ctx.provenanceOnly`). */
-export const selectableChanges = (changed, ctx) => {
-  const provenanceOnly = changed.filter((file) => ctx.provenanceOnly(file));
-  return { files: changed.filter((file) => !provenanceOnly.includes(file)), provenanceOnly };
 };

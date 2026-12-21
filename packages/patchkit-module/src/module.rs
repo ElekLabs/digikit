@@ -1748,13 +1748,17 @@ impl Library {
                     }
                     return Ok(text);
                 }
-                if let Some(p) = crate::dko::Provenance::read(&dir.join(rel)) {
+                let file = dir.join(rel);
+                // a core object comes through the objects store, which keeps the file in the tree equal to its sidecar (and, with no
+                // local build, writes the sidecar from the index of the merge base): read it before the sidecar
+                let object = rel
+                    .ends_with(dksharc::dko::OBJECT_SUFFIX)
+                    .then(|| crate::dko::read_object(&file))
+                    .transpose()?;
+                if let Some(p) = crate::dko::Provenance::read(&file) {
                     provenance.borrow_mut().insert(rel.to_string(), p);
                 }
-                let file = dir.join(rel);
-                if rel.ends_with(dksharc::dko::OBJECT_SUFFIX) {
-                    // a core object comes through the objects store, which keeps the file in the tree equal to its sidecar
-                    let text = crate::dko::read_object(&file)?;
+                if let Some(text) = object {
                     if let Some(n) = crate::dko::Names::read(&file) {
                         names.borrow_mut().insert(rel.to_string(), n);
                     }

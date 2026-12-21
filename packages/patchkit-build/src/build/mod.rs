@@ -448,10 +448,14 @@ fn stored_current(path: &Path, want: &str) -> bool {
     }
 }
 
-/// A core object file is the objects store's build of the hash its committed sidecar names (docs/LAYOUT.md "The objects store"): make it so
-/// before judging whether the file is current. A store without the object leaves the file as a local build (and a missing file to be built).
+/// A core object file is the objects store's build of the hash of its sources (docs/LAYOUT.md "The objects store"): make it so before judging
+/// whether the file is current. `hash` was computed from the sources here, so it is the key whatever sidecar the tree holds; the store's
+/// sidecar is written with the object. A store without the build leaves the file as a local build (and a missing file to be built).
 fn adopt_stored(file: &Path, hash: &str, content: bool) {
-    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
+    if !content
+        && !crate::dko::adopt_computed(file, hash)
+        && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash)
+    {
         let _ = crate::dko::read_object(file);
     }
 }
