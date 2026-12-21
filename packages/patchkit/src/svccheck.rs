@@ -398,6 +398,20 @@ fn hook_set(entries: &[(String, Vec<String>)], device: &str) -> BTreeSet<String>
         .collect()
 }
 
+/// The module id a service folder must carry, from where the folder lies: `core/services/NAME` under `services/`, `test/NAME` under `tests/fixtures/services/`
+/// (a fixture never takes a `core/services/` id: the module index counts every module of that pattern as a real service).
+fn module_id(dir: &Path) -> String {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let fixture = dir
+        .parent()
+        .is_some_and(|p| p.ends_with("tests/fixtures/services"));
+    if fixture {
+        format!("test/{name}")
+    } else {
+        format!("core/services/{name}")
+    }
+}
+
 /// The problems of the service file crate `dks/` (when it exists or the service is a file) and of the neutral crate's sources against the file rules.
 fn check_dks(
     dir: &Path,
@@ -593,7 +607,7 @@ fn check_dks(
         }
         let module = m.get("module").and_then(|t| t.as_table());
         let get = |k: &str| module.and_then(|t| t.get(k)).and_then(|v| v.as_str());
-        let want = format!("core/services/{name}");
+        let want = module_id(dir);
         if get("id") != Some(want.as_str()) {
             out.push(format!(
                 "dks/module.toml: the id is `{}`, the layout wants `{want}`",
@@ -994,8 +1008,7 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
 /// The row anchors of `ports/fw` that name the service `name` in `users` and another service too. A row anchor is a `[[data]]` entry found by the words of its row
 /// (`rule.kind = "cf_words"`, not a code site): a service that writes such a row owns it, and two services that write one row would overwrite each other's words.
 /// A missing folder gives no problem (the service folder is checked outside the repository in tests).
-pub fn row_anchor_problems(name: &str, fw: &Path) -> Vec<String> {
-    let me = format!("core/services/{name}");
+pub fn row_anchor_problems(me: &str, fw: &Path) -> Vec<String> {
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(fw) else {
         return out;
@@ -1030,7 +1043,7 @@ pub fn row_anchor_problems(name: &str, fw: &Path) -> Vec<String> {
                 .into_iter()
                 .filter(|u| u.starts_with(crate::fwgen::SERVICE_USER_PREFIX))
                 .collect();
-            if words && services.len() > 1 && services.contains(&me) {
+            if words && services.len() > 1 && services.iter().any(|s| s == me) {
                 out.push(format!(
                     "{}: the row anchor `{}` has {} services in `users` ({}): one service writes a row",
                     f.file_name().and_then(|n| n.to_str()).unwrap_or("ports/fw"),
@@ -1256,7 +1269,7 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
     for p in hook_site_problems(dir, root) {
         problem(p);
     }
-    for p in row_anchor_problems(&name, &root.join("ports/fw")) {
+    for p in row_anchor_problems(&module_id(dir), &root.join("ports/fw")) {
         problem(p);
     }
     if !row && !dir.join("dks/module.toml").is_file() {
@@ -1617,6 +1630,47 @@ mod tests {
         assert!(
             stale[0].contains("`c`") && stale[0].contains("remove it"),
             "{stale:?}"
+        );
+    }
+
+    /// The id follows from where the folder lies; a fixture never takes a `core/services/` id.
+    #[test]
+    fn the_id_of_a_service_folder_follows_from_where_it_lies() {
+        assert_eq!(module_id(Path::new("/r/services/fx")), "core/services/fx");
+        assert_eq!(
+            module_id(Path::new("/r/tests/fixtures/services/local-count")),
+            "test/local-count"
+        );
+    }
+
+    fn dks_with_id(under: &str, name: &str, id: &str) -> Vec<String> {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(under).join(name);
+        std::fs::create_dir_all(dir.join("dks")).unwrap();
+        std::fs::write(
+            dir.join("dks/module.toml"),
+            format!("[module]\nid = \"{id}\"\nrole = \"service\"\n"),
+        )
+        .unwrap();
+        check_dks(&dir, true, &[], false, &[])
+    }
+
+    #[test]
+    fn a_fixture_that_claims_a_core_id_is_refused_and_its_own_id_is_not() {
+        let wrong = dks_with_id("tests/fixtures/services", "x", "core/services/x");
+        assert!(
+            wrong
+                .iter()
+                .any(|p| p.contains("the layout wants `test/x`")),
+            "{wrong:?}"
+        );
+        let right = dks_with_id("tests/fixtures/services", "x", "test/x");
+        assert!(!right.iter().any(|p| p.contains("the id is")), "{right:?}");
+        let core = dks_with_id("services", "x", "test/x");
+        assert!(
+            core.iter()
+                .any(|p| p.contains("the layout wants `core/services/x`")),
+            "{core:?}"
         );
     }
 }

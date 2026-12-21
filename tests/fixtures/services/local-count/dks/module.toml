@@ -1,5 +1,5 @@
 [module]
-id = "core/services/local-count"
+id = "test/local-count"
 version = "0.1.0"
 name = "local-count service"
 category = "test"

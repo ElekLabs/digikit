@@ -8,7 +8,7 @@ use dkrt_fit::ledger::{Owner, OwnerId, PoolKey};
 
 const LOCAL_COUNT: Fixture = Fixture {
     leaf: "local-count",
-    nx: "core/services/local-count",
+    nx: "test/local-count",
 };
 const USER: Fixture = Fixture {
     leaf: "local-count-user",
