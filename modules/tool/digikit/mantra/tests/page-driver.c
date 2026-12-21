@@ -103,6 +103,9 @@ static void begin(void)
     position_step = 0;
     page_result = 0;
     logs = 0;
+    freeze_calls = 0;
+    freeze_result = 0;
+    freeze_probe = 0;
     owned = claims = releases = mask_calls = first_calls = 0;
     owner_other = 0;
     claim_result = 0;
@@ -131,6 +134,13 @@ static int32_t key(uint32_t code, uint32_t pressed)
 static void turn(uint32_t encoder, int32_t delta, uint32_t coarse)
 {
     assert(fake_input_turn(view_input, view_desc.arg, encoder, delta, coarse) == 1 &&
+           "a turn is always used");
+    mantra_sync();
+}
+
+static void turn_func(uint32_t encoder, int32_t delta, uint32_t coarse)
+{
+    assert(fake_input_turn_func(view_input, view_desc.arg, encoder, delta, coarse) == 1 &&
            "a turn is always used");
     mantra_sync();
 }
@@ -230,6 +240,79 @@ static void the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used(void)
     assert(key(DK_KEY_YES, 1) == 0 && key(DK_KEY_YES, 0) == 0 && !stored(0).on &&
            "YES is not used: one way to do it");
 }
+static uint32_t probe_on_at_freeze;
+static uint32_t probe_owned_at_freeze;
+static void probe_the_settings(void)
+{
+    probe_on_at_freeze = stored(2).on;
+    probe_owned_at_freeze = owned;
+}
+
+/* FUNC held with ON turned left: the track is turned off first, then the sequencer mutes the rested trigs while mantra still drives the track; the next tick releases it. */
+static void func_with_on_turned_left_switches_off_then_freezes(void)
+{
+    begin();
+    selected_track = 2;
+    turn(0, 1, 0);
+    assert(stored(2).on && owned == 4u && freeze_calls == 0);
+    probe_on_at_freeze = 1;
+    freeze_probe = probe_the_settings;
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 1u && freeze_track == 2u && "the Freeze of the selected track");
+    assert(probe_on_at_freeze == 0 && probe_owned_at_freeze == 4u &&
+           "off was written before the call, and the track was still driven during it");
+    assert(!stored(2).on && owned == 0 && "then released");
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 1u && "already off: nothing to freeze, no second call");
+}
+
+static void a_refused_mute_leaves_the_track_off(void)
+{
+    begin();
+    turn(0, 1, 0);
+    freeze_result = DK_E_BUSY;
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 1u && "asked");
+    assert(!stored(0).on && owned == 0 && "refused: off, as ON turned left without FUNC");
+    freeze_result = 0;
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 1u && "the track is off now: the same turn does nothing");
+}
+
+static void a_failed_store_mutes_nothing(void)
+{
+    begin();
+    turn(0, 1, 0);
+    fake_settings_put_result = DK_E_BUSY;
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 0 && "the store failed: no Freeze call");
+    fake_settings_put_result = 0;
+    assert(stored(0).on && owned == 1u && "and mantra stays on");
+}
+
+static void without_func_or_on_another_cell_there_is_no_freeze(void)
+{
+    begin();
+    turn(0, 1, 0);
+    turn(0, -1, 0);
+    assert(!stored(0).on && freeze_calls == 0 && "ON left without FUNC only switches off");
+    turn(0, 1, 0);
+    turn_func(2, 1, 0);
+    turn_func(1, 1, 0);
+    turn_func(0, 1, 0);
+    assert(freeze_calls == 0 && stored(0).on && "FUNC with another cell or direction");
+}
+
+static void a_track_mantra_does_not_drive_is_not_frozen(void)
+{
+    begin();
+    owner_other = 1;
+    turn(0, 1, 0);
+    assert(stored(0).on && !owned && "on, but another module owns the track");
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 0 && !stored(0).on && "a plain off: no call");
+}
+
 static void no_is_not_used(void)
 {
     begin();
@@ -366,6 +449,28 @@ static void rival_writes_density_ten(void)
     track_set_result r;
     assert(track_settings_set(0, 0, &dk_generators[0], ten, 1, track_settings_track_revision(0),
                               &r) == DK_OK);
+}
+
+/* The same writer, on a track that is on: it stays on. */
+static void rival_writes_density_ten_staying_on(void)
+{
+    const int32_t ten[1] = {10};
+    track_set_result r;
+    assert(track_settings_set(0, 1, &dk_generators[0], ten, 1, track_settings_track_revision(0),
+                              &r) == DK_OK);
+}
+
+static void a_freeze_from_older_settings_writes_and_mutes_nothing(void)
+{
+    begin();
+    turn(0, 1, 0);
+    assert(stored(0).on);
+    fake_settings_after_get = rival_writes_density_ten_staying_on;
+    const uint32_t puts_before = fake_settings.puts;
+    turn_func(0, -1, 0);
+    assert(freeze_calls == 0 && "a stale revision: no Freeze call");
+    assert(stored(0).on && owned == 1u && fake_settings.puts == puts_before + 1u &&
+           "only the other writer wrote, and mantra stays on");
 }
 
 static void a_stale_revision_writes_nothing(void)
@@ -565,12 +670,18 @@ int main(void)
     the_shortcut_toggles_the_page();
     the_page_shows_the_selected_track();
     the_on_cell_switches_the_track_on_and_off_and_yes_is_not_used();
+    func_with_on_turned_left_switches_off_then_freezes();
+    a_refused_mute_leaves_the_track_off();
+    a_failed_store_mutes_nothing();
+    without_func_or_on_another_cell_there_is_no_freeze();
+    a_track_mantra_does_not_drive_is_not_frozen();
     no_is_not_used();
     a_turn_writes_the_setting_of_a_track_that_is_off();
     a_turn_stores_only_the_turned_value();
     a_turn_on_a_track_that_is_on_publishes_at_once();
     knob_b_steps_through_the_generators_and_keeps_each_ones_values();
     parameters_three_and_four_are_on_a_second_page();
+    a_freeze_from_older_settings_writes_and_mutes_nothing();
     a_stale_revision_writes_nothing();
     the_track_can_change_between_frames();
     with_no_project_nothing_is_edited();

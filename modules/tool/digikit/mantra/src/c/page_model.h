@@ -71,12 +71,14 @@ typedef struct page_edit {
     uint32_t has_value; /* 1 when `param` is turned, 0 for a turn of ON or of the generator */
     uint32_t param;
     int32_t value;
+    uint32_t
+        freeze; /* 1 when the turn is a Freeze: `on` (0) is stored first, and the track's rested trigs are muted only if that was done */
 } page_edit;
 
 /* The turn of encoder `encoder` (0 is A) by `delta` detents, a larger step when `coarse`. 1 and `out` set when something changes; 0 when nothing does (an encoder with no cell, the end of the range, no track).
- * Turning B (the generator) keeps the values stored for each generator: it gives no value. Turning A right switches on and left switches off; more turning of the same direction changes nothing. Values are held to their range, a length parameter to the track's length; nothing wraps. */
+ * Turning B (the generator) keeps the values stored for each generator: it gives no value. Turning A right switches on and left switches off; more turning of the same direction changes nothing. Turning A left while `func` (FUNC is held) on a track that is on and that mantra drives is a Freeze (`freeze` 1, `on` 0); FUNC changes no other turn. Values are held to their range, a length parameter to the track's length; nothing wraps. */
 int page_model_turn(page_edit *out, const page_input *in, uint32_t encoder, int32_t delta,
-                    uint32_t coarse);
+                    uint32_t coarse, uint32_t func);
 
 /* The page of parameters LEFT and RIGHT move to: `direction` -1 or 1 from the page now, held to the first and last page (nothing wraps). The same page when there is one. */
 uint32_t page_model_step(const page_model *m, int32_t direction);
