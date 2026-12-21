@@ -136,6 +136,8 @@
       "!{projectRoot}/**/*.md",
       "!{projectRoot}/**/surface.toml",
       "!{projectRoot}/**/*.dko.prov.json",
+      "!{projectRoot}/**/*.dko.names.json",
+      "!{projectRoot}/**/*.dko.origin.json",
       "!{projectRoot}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}"
     ]
   },

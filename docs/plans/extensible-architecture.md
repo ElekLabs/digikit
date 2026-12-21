@@ -377,6 +377,27 @@ Files other than `lib.rs`, `NAME.rs` and the contract test exist only when neede
 - Something a device cannot do is declared, and using it returns a named refusal.
 - Every implementation is compiled on every build, so one host test covers them all.
 
+**What a missing device part does.** A service or module that is asked for on a device it is not ready for must fail before it runs:
+
+| Missing | Today | Goal |
+| --- | --- | --- |
+| the site of a hook | the service is not packed, unless the hook is `optional` | the same |
+| the address of a firmware function | arrives as 0; `machines` guards 16 functions and skips the call in silence; 13 of them exist on every device | the build fails (PR 3d) |
+| the behaviour for the device | the build fails where there is a facet; only `sequencer` has one | the build fails; `machines` gets facets in step 3b, `fx` when a device needs one |
+| the device itself, not in `[targets]` | the service is not built for it | the same, and a module that needs it is refused by name |
+
+The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
+
+**Placement decides test selection** (Em, 2026-12-21: selection not too wide, convention over configuration). Files and folders are named after a concept or feature, and a test lies beside the feature it checks. What a test needs is worked out from where it lies and from the manifest of its service, not from a hand-kept record. Every PR lists the device tests the merge check picks; a test that loads nothing the PR changed is a fault in the inputs, and is fixed there and not skipped by hand. The selection rules themselves belong to the session that reworks the device tests ("Agent orchestration and implementation review").
+
+**Facets and `packages/chain`** (Em asked, 2026-12-21). They meet and stay apart. The chain is data and one decision: where an effect may go on this device, and whether there is room. A facet does it: how the effect is attached there. The chain never calls a device, and a facet never decides. When a second way of attaching an effect is built (a track insert, or the Syntakt's second CPU), `fx` gets a facet for it, and a build check compares the two: a place in a device's chain table that no facet can serve fails the build. Not before, since the Digitakt II and Digitone II attach effects the same way today.
+
+**Size on the device** (Em, 2026-12-21: do not bloat memory or the card). On 2026-12-21 the seven services of a Digitakt II hold about 323 KB of code and data and 149 KB of other memory. The restructured `fx`, `lfo` and `project` add 8 KB of code and data (2.5%), most of it in `fx`, and use slightly less other memory. From here on:
+
+- every PR reports code, data and memory of each service it changes, against main;
+- memory does not grow without Em's OK, and a service that grows by more than 1 KB of code says why;
+- the steps that delete a second way of doing something (3b to 3e) are expected to give back what `fx` took. Their total is reported at the end of the phase.
+
 **Code size.** `sequencer` builds one file per device. `fx` and `machines` build one for both DT2 and DN2 and choose at run time from generated tables, and `machines` builds a second one for the Syntakt [scouted]. That stays until a facet in one of them needs otherwise. Every PR reports its size.
 
 ### 4.8 Devices built differently
@@ -418,6 +439,20 @@ A device model would describe each device in one place: its tracks, its signal p
 - a new device that is mostly a data file, and a made-up device to test shared code on.
 
 The full design, with its Syntakt sketch and guard rails, is section 4.8 of this file at `2d11cd8c2f`. Two rules from it stay: every field has a reader when it ships, and the model describes only what is true with no module loaded. It holds no state and no addresses.
+
+**The chain projects the firmware; what we own, we model** (Em, 2026-12-21). Elektron's signal path is fixed, and we cannot redesign it. The chain is our view of it: the stages in order, and the openings where something of ours can go. Three kinds of thing, kept apart:
+
+| | Example | Where it lives |
+| --- | --- | --- |
+| Elektron's, fixed | the amp, the mixer | a stage in the chain: described, never changed |
+| an opening | a machine takes over the voice, a filter takes over the filter stage, an effect joins at a send or the master | in the chain, on its stage: what may go there and at which anchor |
+| ours, whole | machines, filters, effects, their knobs, pages and saved values | our own types with an owner and a lifecycle, designed as we like |
+
+An opening is of one of two kinds. At a *join*, effects share a pool of slots and the planner chooses a route. At a *take-over*, one module at a time stands in for the stock stage, and the user chooses it from the firmware's list. Today's tables have only joins. The voice and the filter are take-overs: their stages and openings are added when filters are built (Phase 5), and the machines then use the same description. A module that is not loaded leaves the stock stage in place.
+
+How our own buses, effects in series and rerouting could fit in later is agreed as a direction: [the signal path](../design/signal-path.md). The existing path is described first; then the room on each device is measured; rerouting is decided on those figures (Em, 2026-12-21).
+
+The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
 
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
@@ -588,7 +623,7 @@ Looks like duplication but is not: the commit phases and DSP rows of `machines` 
 7. **Offer it** with one entry in `sdk/decl/imports/<service>.toml`. Headers, exports and docs are generated.
 8. **Test it:** rules on the host, loading in assembly, and one device test for what only the firmware shows.
 
-PR 3d removes what is left of the repeats in steps 3 and 5. A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
+PR 3d removes what is left of the repeats in steps 3 and 5. Design, agreed: [how a service is wired to the firmware](../design/firmware-wiring.md). A missing value becomes a build failure unless it is declared optional. Today it arrives as 0.
 
 ### 6.2 Locality targets
 
@@ -609,12 +644,16 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-21)
+### Where it stands (2026-12-22)
 
-- **PR 2a** is PR #1353: the merge check is queued. The shared `copy_text` was taken out, because it selected the device tests of `machines` for code that had not changed. It returns with 3b.
-- **Being built, each on top of 2a, with a design Em agreed to:** 3a [fx](../design/fx-structure.md) (tests and moves done, loop 8 to 3; owners next), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) (tests and moves done; one root next), and T1 and T2 below. One shared device run for 3a, 3f and 3g.
-- **Waiting:** 2b for the page scopes, 3b for #1220, 3h for mantra-freeze.
-- The [handover](../handovers/HANDOVER-2026-12-21-architecture.md) has the lanes, the open decisions and the next steps.
+- **Done:** Phase 0, the host and paper probes of Phase 1, PR 2a (#1353), T2 (#1373, and the build fix #1378: a built object says what it was built from), the first half of T3 (#1362, eight effect tests load no machine module).
+- **Built, reviewed, host checks green, waiting for one device run:** 3a [fx](../design/fx-structure.md), 3f [lfo](../design/lfo-structure.md), 3g [project](../design/project-structure.md) and T1 [the standard service suite](../design/service-standard.md), together in lane `arch-services`. Outside the three services every object is byte-identical to main. The run waits for #1377 (the other session's object selection), which cuts the selection from 99 runs to about 39; the list and an estimate go to Em first.
+- **Agreed, not built:** T5 [architecture rules](../design/architecture-rules.md); 3d's [firmware wiring](../design/firmware-wiring.md) (one hook list, a missing address fails the build); the [signal path](../design/signal-path.md) (describe the existing path, measure the room, then decide on rerouting).
+- **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
+- **Waiting on others:** 2b (page scopes), 3b (#1220), 3h (sequencer session), Phase 5 filters (#1043, the emulator cost of #691).
+- **Not started:** 3c, 3d, 3e, the rest of T3 (nine general tests), Phases 4 to 7.
+- **Learned on the way:** the merge check does not run `core/runtime:test-assembly` (the other session fixes it; run it by hand before a merge); after a merge, build both trees once; a pure move can still re-key a test when the compiler emits other bytes.
+- Handover: [HANDOVER-2026-12-22-architecture](../handovers/HANDOVER-2026-12-22-architecture.md).
 
 ### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
 
@@ -625,6 +664,8 @@ Device tests are selected by the built files they load, not by what they prove. 
 **T2, the same code gives the same file.** An object is laid out in an order that depends on its content and not on the names of its modules, so a move gives identical bytes and the existing cache skips its device tests. Shown on both `machines` objects of PR 2a: 723 and 711 pieces, all equal. It re-keys every device test once, so it merges when other sessions are not proving their work, or with a change that re-keys everything anyway. They are told first.
 
 **T3, tests that borrow a real service.** Twelve effect tests load `machines` only as a sound source, and at least seven of them run with no sound at all. Nine general tests (project, transfer, upload faults, restart, memory audit and others) use a real service only as an example. They change to a small test module or to none, and check the same things as before. The tests of `sequencer` and `shortcuts` are left alone. Starts when the `lfo` lane is free.
+
+**T5, [architecture rules that a tool checks](../design/architecture-rules.md).** Rust gets workspace lints, a list of banned calls and a few pattern rules; today's cases are listed and the lists only shrink. After the open restructure lanes.
 
 **T4, select by the code a test runs.** The merge check already records it and skips nothing. It is switched on for services after the restructure, and only if the records show that it would never have skipped a test that failed.
 
@@ -694,6 +735,14 @@ Three more probes need the emulator. Each runs just before the phase that depend
 **Goal:** one way to declare a sound unit and its parameters, and one way to reach them. **Needs:** 3a, 3f and 3g need nothing. 3b and 3h need #1220 merged, 3c to 3e follow them, and 3d needs a decision on #1058.
 
 **How it is done.** Each PR starts with a design that Em agrees to: the owners and their verbs, the files before and after, what moves, what is new, what is deleted and how it is tested. No code changes before that.
+
+**Reviews at milestones** (Em, 2026-12-21). An agent that did not write the code reviews it, with a brief that names what must not change:
+
+1. each service when it is built, old against new side by side, before it joins a device run;
+2. the services of a milestone together, before the shared device run: do they follow the designs and the standard layout, do they fit each other, is anything now done twice;
+3. the final difference before each PR is opened.
+
+A finding is fixed, or listed in the PR with the reason. A fix that changes behaviour is reviewed again.
 
 **How it is measured.** Every PR reports these for the services it touches. Counts from [finding 208](../findings/208-architecture-audit.md), except where noted.
 
@@ -771,7 +820,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 *Proof:* moved-lines check and host tests. No device run unless the second step needs one.
 
-**PR 3i, finish half-done project work at the start.** The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
+**PR 3i, finish half-done project work at the start.** *Parked by Em on 2026-12-21 until 3g is merged; see the status of the [design](../design/project-start-check.md).* The tests of 3g found that a power cut just after a clear, a rename, a paste or a save into a used slot leaves digikit's data wrong or missing, because the work to do is only in memory and a start looks at the current project alone. A start should compare every slot with our files and finish what is missing. It changes behaviour, so it has its own design first, and it needs one fact: how the firmware stamps a cleared slot.
 
 **PR 3g, `project` by concept.** One root in place of `Project<H>` and `ProjectService`, the names "engine" and `BoundProject` go, and the list for the Project Manager is separated from saving. Each piece of work is safe to repeat.
 
@@ -834,7 +883,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 2. *Flashed, if wanted:* more machine voice rows.
 3. *Flashed:* the SDK calls in flashed code that break 4.10, and the flashed half of `legacy_state`, once `machines` no longer calls it.
 4. *Loaded:* hooks for the list, type lookup, name, graph and sound load, and the knob lookup.
-5. Use the parameter table, `rows` and `sticky`. Saving and loading the number map moves into `sticky` here. Add the device facts a filter needs (4.8).
+5. The chain gets the filter stage with its take-over opening, for the Digitakt II and Digitone II; a filter module names no stage. Use the parameter table, `rows` and `sticky`. Saving and loading the number map moves into `sticky` here. Add the device facts a filter needs (4.8).
 6. Save the choice in digikit project data, with a stock filter in the Sound. Stock firmware resets unknown types (finding 148).
 7. Refresh the stock chooser when a filter loads or unloads.
 

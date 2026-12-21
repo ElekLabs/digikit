@@ -1,17 +1,48 @@
 // The job share of a heavy run (tools/nx/resources.mjs jobShare).
 import { describe, expect, it } from 'vitest';
-import { BUILD_NICE, compileJobs, heavyJobShare, jobShare, niceCommand } from '../resources.mjs';
+import { PROTOCOL_VERSION, selectAdmission } from '../../devtools/emu-slot.mjs';
+import {
+  BUILD_NICE,
+  EMULATOR_CORES_LIMIT,
+  LAUNCHER_NICE,
+  compileJobs,
+  emulatorBudget,
+  heavyJobShare,
+  jobShare,
+  niceCommand,
+} from '../resources.mjs';
 
 describe('niceCommand', () => {
-  it('puts the command behind nice, and leaves it unchanged on win32', () => {
-    expect(niceCommand(BUILD_NICE, ['cargo', 'build'], 'linux')).toEqual([
-      'nice',
-      '-n',
-      String(BUILD_NICE),
-      'cargo',
-      'build',
-    ]);
-    expect(niceCommand(BUILD_NICE, ['cargo', 'build'], 'win32')).toEqual(['cargo', 'build']);
+  const cargo = ['cargo', 'build'];
+  it('adds only what is missing from the current niceness', () => {
+    expect(niceCommand(LAUNCHER_NICE, cargo, 'linux', () => 0)).toEqual(['nice', '-n', '10', ...cargo]);
+    expect(niceCommand(BUILD_NICE, cargo, 'linux', () => 0)).toEqual(['nice', '-n', '20', ...cargo]);
+    expect(niceCommand(BUILD_NICE, cargo, 'linux', () => 10)).toEqual(['nice', '-n', '10', ...cargo]);
+  });
+  it('leaves the command unchanged when nothing is missing, and on win32', () => {
+    expect(niceCommand(LAUNCHER_NICE, cargo, 'linux', () => 10)).toEqual(cargo);
+    expect(niceCommand(LAUNCHER_NICE, cargo, 'linux', () => 20)).toEqual(cargo);
+    expect(niceCommand(BUILD_NICE, cargo, 'linux', () => 20)).toEqual(cargo);
+    expect(niceCommand(BUILD_NICE, cargo, 'win32', () => 0)).toEqual(cargo);
+  });
+});
+
+describe('emulatorBudget', () => {
+  it('is the smaller of the machine budget and the limit', () => {
+    expect(emulatorBudget(4).budget).toBe(4);
+    expect(emulatorBudget(12).budget).toBe(EMULATOR_CORES_LIMIT);
+    expect(emulatorBudget(12).tasks).toBeLessThanOrEqual(EMULATOR_CORES_LIMIT);
+  });
+  it('lets an explicit DIGI_BUDGET win', () => {
+    expect(emulatorBudget(12, '16').budget).toBe(16);
+    expect(emulatorBudget(12, '3').budget).toBe(3);
+  });
+  it('admits eight one-core tasks and refuses a ninth', () => {
+    const { budget: cores } = emulatorBudget(12);
+    const one = { cores: 1, name: 'x', protocol: PROTOCOL_VERSION, overtaken: 0 };
+    const decide = (inUse) => selectAdmission({ waiters: [one], me: 'x', used: inUse, inUse, capacity: cores });
+    expect(decide(7).admit).toBe(true);
+    expect(decide(8).admit).toBe(false);
   });
 });
 

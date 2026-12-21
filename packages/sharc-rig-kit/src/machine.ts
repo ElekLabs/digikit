@@ -50,7 +50,7 @@ import { checkMachineGallery, frameHw, machineLabel, type MachineSpec } from './
 import { SW_ALIAS_BASE } from './toolchain.ts';
 
 const NAN = 0xffffffff;
-const OUT_DN2 = OUT + 0x1000; // DN2 voice buffers (low 7 bits of the address are 0x10: the wrapper checks)
+const OUT_DN2 = OUT + 0x1000; // DN2 voice buffers, 16 of 0x100 bytes up to TABLE (low 7 bits of the address are 0x10: the wrapper checks)
 const ROW_WORDS = 24; // words of a registry row of core/dsp-voice
 /** The module stack grows below I7 at entry, exclusive. DT2 lowers I7 by 40 words before entering the module; DN2 saves its context in static memory and does not. */
 const ADAPTER_FRAME_WORDS: Record<string, number> = { dt2: 40, dn2: 0 };
@@ -323,7 +323,7 @@ export class MachineRig {
       out = OUT + v * 0x80;
       regs = { R4: RECORDS + v * REC, R8: out, R12: 32, R14: 32 - v };
     } else {
-      out = OUT_DN2 + (v + 1) * 0x100 + 0x10;
+      out = OUT_DN2 + v * 0x100 + 0x10;
       regs = { R8: out, R12: out, R4: 0, R15: 16 - v };
     }
     return { regs: { ...saved, ...regs, ...ctx, I6: STACK, I7: STACK }, out };

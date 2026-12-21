@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { GAIN, SEND, SINE } from '@digi/regression/runtime/fixtures.ts';
+import { GAIN, SEND } from '@digi/regression/runtime/fixtures.ts';
 import { SEND3, SENDONLY, withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
@@ -29,13 +29,14 @@ for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route popup`, () => {
     const context = withRouteFxSession(device, 'FX routes list/full', {
       image: 'routes',
+      modules: [GAIN, SEND, SENDONLY, SEND3],
       initial: 'list',
       presets: {
         // two effects with a page, the second on the master route: the stock choice returns the row after the first
-        list: { selection: selection(0, 1, 2), settings: [[routeKey, '00']] },
+        list: { selection: selection(0, 1), settings: [[routeKey, '00']] },
         // the send cells are taken (the count is the device's `send_slots`); the last effect is on the master route
         full: {
-          selection: sendCells! > 1 ? selection(2, 3, 4) : selection(2, 4),
+          selection: sendCells! > 1 ? selection(1, 2, 3) : selection(1, 3),
           settings: [[`fx/route/${SEND3}`, '00']],
         },
       },
@@ -49,7 +50,7 @@ for (const device of DEVICES) {
       const { fixture, plan, artifacts, slots, sendSlots } = context;
       // the stock choice returns the index of a row after the first: row 1 opens the popup of the second effect and the route lands on it
       const listRuntime = await fixture.reload(context.baseline('list'));
-      await inspectFxBoot(listRuntime, plan, [SINE, GAIN, SEND], artifacts, 'list-boot');
+      await inspectFxBoot(listRuntime, plan, [GAIN, SEND], artifacts, 'list-boot');
       const listUi = routingUi(listRuntime, plan, artifacts, slots);
       expect(await listUi.routes(2), 'both effects start on the master route').toEqual([MASTER, MASTER]);
       expect((await listUi.open()).items).toEqual([listLine(GAIN, MASTER), listLine(SEND, MASTER)]);
