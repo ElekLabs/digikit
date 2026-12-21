@@ -1,6 +1,9 @@
 // The nextest thread count follows the run size (tools/nx/resources.mjs nextestThreads, tools/nx/nx.mjs runSize).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { affectedQuery, gateEnv, nothingAffected, runSize } from '../nx.mjs';
+import { EMU_SLOT } from '../device-tests.mjs';
+import { isEmulatorBounded, parseGraph } from '../heavy-tasks.mjs';
+import { gateEnv, graphArgs, needsHeavySlot, runSize } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -60,75 +63,112 @@ describe('gateEnv', () => {
   });
 });
 
-describe('nothingAffected', () => {
-  const answer = (text) => () => text;
-  const args = ['affected', '--base', 'origin/main', '-t', 'test-device,test-e2e', '--exclude=x'];
-  it('asks Nx for the projects that have the run targets, with the run selection', () => {
-    let query;
-    nothingAffected(args, (q) => ((query = q), '[]'));
-    expect(query).toEqual([
-      'show',
-      'projects',
-      '--affected',
-      '--json',
-      '--withTarget=test-device,test-e2e',
-      '--base=origin/main',
-      '--exclude=x',
+describe('needsHeavySlot', () => {
+  // A graph as `nx ... --graph=stdout` prints it, reduced to what the decision reads: [project, target, command | 'noop'].
+  const graphOf = (...tasks) => ({
+    graph: {
+      nodes: Object.fromEntries(
+        tasks.map(([project, target, command]) => [
+          project,
+          {
+            data: {
+              tags: [],
+              targets: {
+                [target]:
+                  command === 'noop' ? { executor: 'nx:noop' } : { executor: 'nx:run-commands', options: { command } },
+              },
+            },
+          },
+        ]),
+      ),
+    },
+    tasks: {
+      tasks: Object.fromEntries(
+        tasks.map(([project, target]) => [`${project}:${target}`, { target: { project, target } }]),
+      ),
+    },
+  });
+  const answer = (graph) => () => `Creating project graph\n${JSON.stringify(graph)}\n`;
+  const args = ['affected', '-t', 'test-device', '--base', 'origin/main'];
+  const slot = (graph) => needsHeavySlot(args, answer(graph));
+  const device = ['core/a', 'test-device--settings--dn2', `${EMU_SLOT} pnpm test`];
+
+  it('asks for the run graph with the run own arguments', () => {
+    let seen;
+    needsHeavySlot(args, (a) => ((seen = a), JSON.stringify(graphOf())));
+    expect(seen).toEqual([...args, '--graph=stdout']);
+  });
+  it('puts the graph flag before `--`, which forwards the rest to the tasks', () => {
+    expect(graphArgs(['run-many', '-t', 'x', '--', '--grep', 'a'])).toEqual([
+      'run-many',
+      '-t',
+      'x',
+      '--graph=stdout',
+      '--',
+      '--grep',
+      'a',
     ]);
   });
-  const query = (...rest) => affectedQuery(['affected', ...rest]);
-  const WITH = ['show', 'projects', '--affected', '--json'];
-  it('knows every form of its list and nothing else', () => {
-    expect(query('-t', 'a', '--files', 'x.ts', 'y/z.rs')).toEqual([
-      ...WITH,
-      '--withTarget=a',
-      '--files',
-      'x.ts',
-      'y/z.rs',
-    ]);
-    expect(query('--files=x.ts', '--target=a', '--head', 'h', '-p', 'p1,p2', '--uncommitted', '--untracked')).toEqual([
-      ...WITH,
-      '--withTarget=a',
-      '--files',
-      'x.ts',
-      '--head=h',
-      '--projects=p1,p2',
-      '--uncommitted',
-      '--untracked',
-    ]);
+  it('reads the graph from the first line that starts with a brace', () => {
+    expect(parseGraph('note {x}\n{"a":\n1}\n')).toEqual({ a: 1 });
+  });
+  it('knows an emulator-bounded command by its own command after setup commands only', () => {
+    const real = `rm -rf d && export A="$B" && ${EMU_SLOT} pnpm test`;
+    expect(isEmulatorBounded(`${EMU_SLOT} pnpm test`)).toBe(true);
+    expect(isEmulatorBounded(real)).toBe(true);
+    expect(isEmulatorBounded(`cargo build && ${EMU_SLOT} pnpm test`)).toBe(false);
+    expect(isEmulatorBounded(`echo ${EMU_SLOT}`)).toBe(false);
+    expect(isEmulatorBounded(undefined)).toBe(false);
+  });
+  it('reads the real Nx graph shape: a device task is emulator-bounded, test-assembly is not', () => {
+    const real = parseGraph(
+      `Creating project graph\n${readFileSync(new URL('./fixtures/heavy-graph.json', import.meta.url), 'utf8')}`,
+    );
+    expect(slot(real)).toBe(true);
+    const tasks = Object.fromEntries(
+      Object.entries(real.tasks.tasks).filter(([, task]) => task.target.target !== 'test-assembly'),
+    );
+    expect(slot({ ...real, tasks: { ...real.tasks, tasks } })).toBe(false);
+  });
+  it('takes no slot for device tasks only, which emu-slot bounds', () => {
+    expect(slot(graphOf(device))).toBe(false);
+  });
+  it('takes the slot for a heavy task that no emulator slot bounds', () => {
+    expect(slot(graphOf(device, ['x', 'test-assembly', 'cargo test']))).toBe(true);
+  });
+  it('takes no slot for lint only, or for no task', () => {
+    expect(slot(graphOf(['x', 'lint', 'oxlint']))).toBe(false);
+    expect(slot(graphOf())).toBe(false);
+  });
+  it('looks through a noop parent to its device children', () => {
+    expect(slot(graphOf(['p', 'test-device', 'noop'], device))).toBe(false);
+  });
+  it('takes the slot and says so when the call fails or its output is unreadable', () => {
+    const lines = [];
     expect(
-      query('--targets', 'a', '--targets=b', '--skip-nx-cache', '--output-style=static', '--exclude', '!tag:x'),
-    ).toEqual([...WITH, '--withTarget=a,b', '--exclude=!tag:x']);
-    expect(query('-t', 'a', '--output-style', 'stream')).toEqual([...WITH, '--withTarget=a']);
-  });
-  it('has no answer for any doubt, so the slot is taken', () => {
-    for (const doubt of [
-      [], // no target
-      ['--base', 'main'], // no target
-      ['-t', 'a', '--parallel=3'], // unknown flag
-      ['-t', 'a', 'stray'], // stray value
-      ['-t', 'a', '--', 'x'], // `--` ends the flags
-      ['-t', 'a', '--base'], // flag without its value
-      ['-t', 'a', '--base', '--head', 'h'], // value is another flag
-      ['-t', 'a', '--files'], // no files
-      ['-t', 'a', 'constructor'], // an object key is no flag
-      ['-t'],
-    ])
-      expect(query(...doubt)).toBeUndefined();
-    expect(affectedQuery(['run-many', '-t', 'a'])).toBeUndefined();
-  });
-  it('is true only for an empty answer', () => {
-    expect(nothingAffected(args, answer('Creating project graph\n[]\n'))).toBe(true);
-    expect(nothingAffected(args, answer('["a"]'))).toBe(false);
-  });
-  it('keeps the slot when the query fails or the run is not an affected run', () => {
+      needsHeavySlot(
+        args,
+        () => {
+          throw new Error('boom\nmore');
+        },
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
     expect(
-      nothingAffected(args, () => {
-        throw new Error('x');
-      }),
-    ).toBe(false);
-    expect(nothingAffected(args, answer('garbage'))).toBe(false);
-    expect(nothingAffected(['run-many', '-t', 'a'], answer('[]'))).toBe(false);
-    expect(nothingAffected(['affected', '-t', 'a', '--files', 'x', '--bogus'], answer('[]'))).toBe(false);
+      needsHeavySlot(
+        args,
+        () => 'garbage',
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
+    expect(
+      needsHeavySlot(
+        args,
+        () => '{"graph":',
+        (line) => lines.push(line),
+      ),
+    ).toBe(true);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^nx: .*boom$/);
   });
 });
