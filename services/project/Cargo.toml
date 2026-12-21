@@ -17,8 +17,3 @@ dkrt-test-support = { path = "../../runtime/core/test-support" }
 # the service file's own source is compiled into a test by path (tests/file.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
 dkrt-service-suite = { path = "../../runtime/core/service-suite" }
-
-# tests/fixture.rs is a module of tests/contract.rs (the service file inside it names the root of that test crate), not a test of its own
-[[test]]
-name = "fixture"
-test = false

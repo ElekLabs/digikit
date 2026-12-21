@@ -6,19 +6,15 @@
 //!
 //! The live job (a project change reloads the modules whose settings changed) is a rule of the service's `install` (tests/service/) and of the runtime's `settings_reload`;
 //! the suite has no hot-reload fixture.
-use dkrt_abi::provider::ProviderRow;
 use dkrt_service_suite::{
-    subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture,
+    subject, Changed, FakeCore, Hooks, Init, Module, Modules, ServiceFixture,
 };
 use dkrt_svc_project::{dkp, ProjectService};
 
-// the service file's source: its `service!` call is the one place that lists the parts. Its paths (`crate::glue`, `crate::hooks`, `crate::DK_SVC_OWNER`) name the root of the test
-// crate, where `service_contract!(.., file)` re-exports the public names of this module.
-#[allow(dead_code, clippy::missing_safety_doc)]
-#[path = "../dks/src/lib.rs"]
-pub mod file;
+// the service file's source: its `service!` call is the one place that lists the parts
+dkrt_service_suite::service_file!();
 
-#[path = "host/mod.rs"]
+#[path = "../host/mod.rs"]
 mod host;
 use host::{hook_slot, TestHost};
 
@@ -62,29 +58,15 @@ fn stray_record(i: &mut Init) {
     i.record(0x7fff, &[0; 8]);
 }
 
-fn module(sel: u32, init: fn(&mut Init)) -> Module {
-    Module {
-        sel,
-        keys: KeysCopy::empty,
-        groups: &[],
-        init,
-        dsp: Dsp::default(),
-    }
-}
-
 impl ServiceFixture for ProjectFixture {
     type Service = Owner;
 
-    fn row() -> &'static ProviderRow {
-        file::dk_svc_row()
-    }
-
     fn modules() -> Modules {
         Modules {
-            a: module(0, a),
-            a_changed: Changed::Module(module(0, a_changed)),
-            b: module(1, b),
-            refused: module(2, stray_record),
+            a: Module::new(0, &[], a),
+            a_changed: Changed::Module(Module::new(0, &[], a_changed)),
+            b: Module::new(1, &[], b),
+            refused: Module::new(2, &[], stray_record),
         }
     }
 
@@ -123,20 +105,21 @@ impl ServiceFixture for ProjectFixture {
         })
     }
 
-    /// The five hooks are assembler that only writes `DKRT_PROJECT_PENDING` (`dks/src/hooks.s`); the host runs no m68k code, so the entries are empty here, and what the tick does with the
-    /// record is the service's own code, tested over the record. Covered by: `tests/service/hook_record.rs` (the offsets the assembler writes are the fields of `Pending`),
-    /// `tests/service/{archive,browse,paste,carry}.rs` (the tick takes a slot, a save, a clear or a paste written into the record) and `tests/project.device.test.ts` (the stock
-    /// menus run the hooks: slot, save, clear of one project, paste). No run covers `clear_many_exit`: the stock clear of several projects has no device test; only the offsets of its
-    /// routine (`hook_record.rs`) and the tick's handling of the clear bits it shares with `clear_one_exit` are tested.
-    fn hooks_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
-        const WHY: &str = "assembler that only writes DKRT_PROJECT_PENDING, which the tick takes; the host runs no m68k";
-        &[
-            ("cf.project.hook.slot_set", WHY),
-            ("cf.project.hook.save_exit", WHY),
-            ("cf.project.hook.clear_one_exit", WHY),
-            ("cf.project.hook.clear_many_exit", WHY),
-            ("cf.project.hook.paste_exit", WHY),
-        ]
+    /// The five hooks are assembler that only writes `DKRT_PROJECT_PENDING` (`dks/src/hooks.s`); the host runs no m68k code, so the entries are empty here, and what the tick does
+    /// with the record is the service's own code, tested over the record. Covered by: `tests/service/hook_record.rs` (the offsets the assembler writes are the fields of `Pending`),
+    /// `tests/service/{archive,browse,paste,carry}.rs` (the tick takes a slot, a save, a clear or a paste written into the record), `packages/patchkit/tests/project_hooks.rs` (the
+    /// five routines on the ColdFire core: the record they write and the registers they keep) and `tests/project.device.test.ts` (the stock menus run the hooks).
+    fn hooks(h: &mut Hooks) {
+        h.elsewhere(
+            &[
+                "cf.project.hook.slot_set",
+                "cf.project.hook.save_exit",
+                "cf.project.hook.clear_one_exit",
+                "cf.project.hook.clear_many_exit",
+                "cf.project.hook.paste_exit",
+            ],
+            "assembler that only writes DKRT_PROJECT_PENDING, which the tick takes; the host runs no m68k",
+        );
     }
 
     const NONE_STARTS_DIFFERENTLY: Option<&'static str> = Some(
