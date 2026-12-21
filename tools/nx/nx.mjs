@@ -20,6 +20,7 @@ import {
   workCores,
 } from './resources.mjs';
 import { benchlockCommand, isHeavyRun } from './bench-lock.mjs';
+import { hasUnboundedHeavyTask, parseGraph } from './heavy-tasks.mjs';
 import { NxCompactor } from './failures.mjs';
 import { hintFor } from './rerun.mjs';
 
@@ -104,64 +105,28 @@ function targetsOf(args) {
   return [];
 }
 
-// The `nx show projects` query that lists the projects an `nx affected` run would run tasks for, or undefined. It answers only for an
-// argument list made entirely of the forms below, with at least one target; any other argument (an unknown flag, a stray value, `--`,
-// a flag without its value) is doubt, and the caller then takes the slot.
-//   one value, `--flag V` or `--flag=V`:  --base --head --exclude -p --projects -t --targets --target
-//   values up to the next flag:           --files A B ...
-//   switches:                             --uncommitted --untracked   (they change the selection: forwarded)
-//   no effect on the selection:           --skip-nx-cache, --output-style V or --output-style=V   (dropped)
-const SELECT = {
-  '--base': '--base',
-  '--head': '--head',
-  '--exclude': '--exclude',
-  '-p': '--projects',
-  '--projects': '--projects',
-};
-const TARGET = ['-t', '--targets', '--target'];
-export function affectedQuery(args) {
-  if (args[0] !== 'affected') return undefined;
-  const kept = [];
-  const targets = [];
-  for (let i = 1; i < args.length; i++) {
-    const [name, ...inline] = args[i].split('=');
-    const value = inline.length ? inline.join('=') : undefined;
-    const take = () => value ?? (args[i + 1] !== undefined && !args[i + 1].startsWith('-') ? args[++i] : undefined);
-    if (['--uncommitted', '--untracked'].includes(args[i])) kept.push(args[i]);
-    else if (args[i] === '--skip-nx-cache') continue;
-    else if (name === '--output-style') {
-      if (take() === undefined) return undefined;
-    } else if (name === '--files') {
-      const files = value !== undefined ? [value] : [];
-      while (value === undefined && args[i + 1] !== undefined && !args[i + 1].startsWith('-')) files.push(args[++i]);
-      if (!files.length) return undefined;
-      kept.push('--files', ...files);
-    } else if (Object.hasOwn(SELECT, name) || TARGET.includes(name)) {
-      // `--exclude` and `-p` values may start with `!` or `tag:`, never with `-`
-      const v = take();
-      if (!v) return undefined;
-      if (TARGET.includes(name)) targets.push(...v.split(',').filter(Boolean));
-      else kept.push(`${SELECT[name]}=${v}`);
-    } else return undefined;
-  }
-  if (!targets.length) return undefined;
-  return ['show', 'projects', '--affected', '--json', `--withTarget=${targets.join(',')}`, ...kept];
+// The arguments of the graph query: `--graph=stdout` goes before the first `--`, as what follows it is forwarded to the tasks.
+export function graphArgs(args) {
+  const split = args.indexOf('--');
+  const at = split < 0 ? args.length : split;
+  return [...args.slice(0, at), '--graph=stdout', ...args.slice(at)];
 }
 
-// Whether an `affected` run has no task, so that it need not wait for the heavy slot. Any doubt or a failed query counts as "has tasks".
-export function nothingAffected(args, run) {
-  const query = affectedQuery(args);
-  if (!query) return false;
+// Whether a run (whose targets are heavy by name) takes the heavy slot: the task graph of the run's own arguments holds a heavy task
+// that no emulator slot bounds (tools/nx/heavy-tasks.mjs). A run with no task takes none. A failed call or unreadable output
+// takes the slot, with one line on `warn`.
+export function needsHeavySlot(args, run, warn = () => {}) {
   try {
-    const out = run(query);
-    return JSON.parse(out.split('\n').findLast((line) => line.startsWith('['))).length === 0;
-  } catch {
-    return false;
+    return hasUnboundedHeavyTask(parseGraph(run(graphArgs(args))));
+  } catch (error) {
+    warn(`nx: heavy-run graph unavailable, taking the slot: ${String(error.message).trim().split('\n')[0]}`);
+    return true;
   }
 }
 
 const queryNx = (env) => (query) => {
-  const done = spawnSync('pnpm', ['exec', 'nx', ...query], { env, encoding: 'utf8' });
+  const [file, ...argv] = niceCommand(LAUNCHER_NICE, ['pnpm', 'exec', 'nx', ...query]);
+  const done = spawnSync(file, argv, { env, encoding: 'utf8', maxBuffer: 1 << 30 });
   if (done.status !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
@@ -246,16 +211,16 @@ async function main() {
   // A whole device or integration run holds one machine-wide heavy-run slot while it runs, so at most DIGI_HEAVY_SLOTS start at once
   // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
   // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
+  // A nested launcher (DIGI_HEAVY_HOLDER set) runs under a slot already held: no graph call.
+  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args));
   const heavyPrefix =
-    runsTasks(args) &&
-    isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args)) &&
-    !nothingAffected(args, queryNx(env))
+    heavyByName && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
       : undefined;
-  // One run's share of the cores: a heavy run divides by the heavy-run slots (resources.mjs heavyJobShare); any other run by the
-  // holders of the shared benchlock now (jobShare).
+  // One run's share of the cores: a run heavy by its target names divides by the heavy-run slots (resources.mjs heavyJobShare),
+  // whether or not it takes the slot; any other run by the holders of the shared benchlock now (jobShare).
   const lockPath = process.env.BENCHLOCK_PATH || `${cwd}/out/.benchlock`;
-  const share = heavyPrefix
+  const share = heavyByName
     ? heavyJobShare(b.budget)
     : jobShare(b.budget, benchHolders(`${lockPath}.d`), process.env.DIGI_BENCH_SLOT === 'held');
   env.CARGO_BUILD_JOBS ??= String(share);
