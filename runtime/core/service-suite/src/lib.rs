@@ -2,6 +2,7 @@
 //! case and runs it on every device of the service's `[targets]`. The old entry, `dkrt_test_support::provider_contract`, stays for the services that have not moved.
 //!
 //! - `service_fixture`: what a service writes (four modules and what it holds).
+//! - `service_hooks`: what a fixture says of the hooks (fire an entry, or judged elsewhere); the suite counts the calls.
 //! - `service_manifest`: what is read from `dks/module.toml`.
 //! - `part_probe`: the parts of the row of the `service!` call and the owner object that implements them.
 //! - `service_run`: one service on one device, which the cases read.
@@ -15,6 +16,7 @@ pub mod part_probe;
 mod service_cases;
 mod service_contract;
 mod service_fixture;
+mod service_hooks;
 mod service_manifest;
 mod service_run;
 
@@ -26,6 +28,7 @@ pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
 pub use service_cases::{case, NAMES};
 pub use service_contract::{manifest_of, run_case, Applied};
-pub use service_fixture::{AbsentRows, Changed, Modules, OwnerGuard, ServiceFixture};
+pub use service_fixture::{AbsentRows, Changed, Modules, OwnerGuard, ServiceFixture, Wiring};
+pub use service_hooks::Hooks;
 pub use service_manifest::{device_name, Limit, Pool, Record, ServiceManifest};
 pub use service_run::{row_kinds, ServiceRun};

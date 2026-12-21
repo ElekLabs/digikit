@@ -5,7 +5,7 @@
 //!
 //! - **Layout.** The standard layout of `docs/design/service-standard.md` section 2: `Cargo.toml` (package `dkrt-svc-NAME`), `README.md` with the five answers (owns, offers,
 //!   limits, firmware, needs), `src/lib.rs` (docs, `mod` and `pub use` only), `src/NAME.rs` (the owner), `tests/contract.rs` (the shared suite and nothing else) and
-//!   `tests/fixture.rs`; a service with record kinds exports the free `validate` at its crate root (the rule that `patchkit records --check` and the record rules of
+//!   `tests/fixture/mod.rs`; a service with record kinds exports the free `validate` at its crate root (the rule that `patchkit records --check` and the record rules of
 //!   `packages/service-rules` call). A service that does not follow yet is listed in `tools/lint/service-layout-baseline.json` with what it lacks; the list can only shrink: an
 //!   entry that no longer applies is an error. Other modules in `src/` are the service's own.
 //! - **The service file.** `dks/` holds `module.toml` (id `core/services/NAME`, `role = "service"`, `service = "NAME"`), `Cargo.toml`, `src/lib.rs` (the
@@ -1101,8 +1101,16 @@ fn layout_problems(dir: &Path, name: &str, kindless: bool) -> Vec<(String, Strin
             }
         }
     }
-    if !dir.join("tests/fixture.rs").is_file() {
-        lack("tests/fixture.rs", "tests/fixture.rs is missing".into());
+    if dir.join("tests/fixture.rs").is_file() {
+        lack(
+            "tests/fixture.rs: move",
+            "tests/fixture.rs is a test of its own for cargo: move it to tests/fixture/mod.rs, which no entry in Cargo.toml needs".into(),
+        );
+    } else if !dir.join("tests/fixture/mod.rs").is_file() {
+        lack(
+            "tests/fixture/mod.rs",
+            "tests/fixture/mod.rs is missing".into(),
+        );
     }
     out
 }
@@ -1515,7 +1523,7 @@ mod tests {
             ("src/lib.rs", LIB),
             ("src/demo.rs", ""),
             ("tests/contract.rs", SUITE),
-            ("tests/fixture.rs", ""),
+            ("tests/fixture/mod.rs", ""),
         ];
         assert!(lacking(&whole, false).is_empty());
         let mixed = [
@@ -1531,7 +1539,7 @@ mod tests {
             "src/lib.rs: only mod and pub use",
             "src/lib.rs: exports validate",
             "tests/contract.rs: only the suite",
-            "tests/fixture.rs",
+            "tests/fixture/mod.rs",
         ] {
             assert!(got.iter().any(|g| g == id), "{id} in {got:?}");
         }

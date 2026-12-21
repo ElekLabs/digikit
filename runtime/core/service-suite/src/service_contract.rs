@@ -2,7 +2,7 @@
 //! `tests/fixture.rs`; the macro reads the rest from what the service declared (see `service_fixture`).
 //!
 //! Each test runs its case on every device of the `[targets]` of `dks/module.toml`, so a failure names the case and the device.
-use crate::service_fixture::ServiceFixture;
+use crate::service_fixture::{ServiceFixture, Wiring};
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use dkrt_test_support::Recipe;
@@ -32,12 +32,16 @@ impl Applied {
 }
 
 /// Run the case `name` of the suite on each device of the manifest.
-pub fn run_case<F: ServiceFixture, R: Recipe>(name: &str, manifest: &ServiceManifest) -> Applied {
+pub fn run_case<F: ServiceFixture, R: Recipe>(
+    name: &str,
+    manifest: &ServiceManifest,
+    wiring: Wiring,
+) -> Applied {
     let case = crate::service_cases::case::<R>(name)
         .unwrap_or_else(|| panic!("the suite has no case `{name}`"));
     let mut applied = Applied::default();
     for &device in manifest.devices() {
-        let run = ServiceRun::of::<F>(manifest, device);
+        let run = ServiceRun::of::<F>(manifest, device, wiring);
         case(&run);
         applied.devices += 1;
         applied.not_applicable.extend(
@@ -57,31 +61,28 @@ pub fn manifest_of(crate_dir: &str) -> ServiceManifest {
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __dk_case_tests {
-    ([$fx:ty, $recipe:ident, $manifest:ident] $($case:ident)*) => {
+    ([$fx:ty, $recipe:ident, $manifest:ident, $wiring:ident] $($case:ident)*) => {
         $(
             #[test]
             fn $case() {
-                let applied = $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest());
+                let applied = $crate::run_case::<$fx, $recipe>(stringify!($case), $manifest(), $wiring());
                 ::std::println!("{}", applied.report(stringify!($case)));
             }
         )*
     };
 }
 
-/// The shared suite of the service whose fixture is `$fx`.
+/// The shared suite of the service whose fixture is `$m::$fx` (`service_contract!(fixture::LfoFixture)` in `tests/contract.rs`).
 ///
-/// `service_contract!(fixture::Fx)` is for a service file that names nothing of the crate root. A file whose paths read `crate::glue`, `crate::DK_SVC_OWNER` (the `service!` call
-/// makes that one) needs those names at the root of the test crate: `service_contract!(fixture::Fx, file)` re-exports the public names of `fixture::file`, the service file the
-/// fixture includes with `#[path = "../dks/src/lib.rs"] pub mod file;`, so that the file compiles as it does in its own crate. A module the file declares without `pub` is not
-/// reachable from there: make it `pub mod` (the file is a card file, its modules are not an API).
+/// The fixture module includes the service file with `service_file!()`, as `pub mod file`: the macro reads the row of its `service!` call and the guard of its owner from there,
+/// and re-exports the public names of the file at the root of the test crate, where a file whose paths read `crate::glue` or `crate::DK_SVC_OWNER` finds them. A module the file
+/// declares without `pub` is not reachable from there: make it `pub mod` (the file is a card file, its modules are not an API).
 #[macro_export]
 macro_rules! service_contract {
-    ($m:ident :: $fx:ident, file) => {
+    ($m:ident :: $fx:ident) => {
         #[allow(unused_imports)]
         pub use $m::file::*;
-        $crate::service_contract!($m::$fx);
-    };
-    ($fx:ty) => {
+
         mod service_contract {
             use super::*;
 
@@ -91,31 +92,54 @@ macro_rules! service_contract {
                 M.get_or_init(|| $crate::manifest_of(env!("CARGO_MANIFEST_DIR")))
             }
 
+            /// The row and the owner's guard of the service file that `service_file!()` includes in the fixture.
+            fn wiring() -> $crate::Wiring {
+                $crate::Wiring {
+                    row: $m::file::dk_svc_row(),
+                    owner: $crate::OwnerGuard {
+                        start: || {
+                            $m::file::dk_svc_start().expect("start");
+                        },
+                        stop: $m::file::dk_svc_stop,
+                        hold: |f| {
+                            $m::file::DK_SVC_OWNER.run((), |_| f());
+                        },
+                        refused: || $m::file::DK_SVC_OWNER.refused(),
+                    },
+                }
+            }
+
             struct Recipe;
 
             impl $crate::Recipe for Recipe {
-                type P = <$fx as $crate::ServiceFixture>::Service;
+                type P = <$m::$fx as $crate::ServiceFixture>::Service;
                 const NAME: &'static str = "";
                 const NONE_STARTS_DIFFERENTLY: Option<&'static str> =
-                    <$fx as $crate::ServiceFixture>::NONE_STARTS_DIFFERENTLY;
-                const VACATES_ON_DETACH: bool = <$fx as $crate::ServiceFixture>::VACATES_ON_DETACH;
+                    <$m::$fx as $crate::ServiceFixture>::NONE_STARTS_DIFFERENTLY;
+                const VACATES_ON_DETACH: bool =
+                    <$m::$fx as $crate::ServiceFixture>::VACATES_ON_DETACH;
 
                 fn name() -> &'static str {
                     manifest().name()
                 }
 
                 fn parts(b: $crate::RowBuilder<Self::P>) -> $crate::RowBuilder<Self::P> {
-                    let row = $crate::RowParts::of(<$fx as $crate::ServiceFixture>::row());
-                    let kinds = $crate::row_kinds(<$fx as $crate::ServiceFixture>::row());
+                    let row = $crate::RowParts::of(wiring().row);
+                    let kinds = $crate::row_kinds(wiring().row);
                     $crate::__dk_adopt_parts!(Self::P, b, row, kinds)
                 }
 
                 fn change_state(p: &mut Self::P) -> bool {
-                    <$fx as $crate::ServiceFixture>::change_state(p)
+                    <$m::$fx as $crate::ServiceFixture>::change_state(p)
                 }
             }
 
-            $crate::__dk_cases!(__dk_case_tests $fx, Recipe, manifest);
+            $crate::__dk_cases!(__dk_case_tests $m::$fx, Recipe, manifest, wiring);
         }
+    };
+    ($($other:tt)*) => {
+        ::core::compile_error!(
+            "service_contract! takes the fixture as `module::Fixture`, as in `service_contract!(fixture::LfoFixture);`, with `mod fixture;` above it. The fixture includes the service file with `service_file!();`"
+        );
     };
 }

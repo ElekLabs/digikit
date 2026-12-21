@@ -33,7 +33,7 @@ services/__NAME__/
   src/records.rs       the rule for the records of one module (and src/records/tests.rs beside it)
   src/<noun>.rs        one concept per file; a type that grows past ~400 lines becomes a folder of verb files
   tests/contract.rs    the shared suite (`service_contract!`) and nothing else
-  tests/fixture.rs     four example modules and what the service holds (`ServiceFixture`)
+  tests/fixture/mod.rs     four example modules and what the service holds (`ServiceFixture`)
   tests/<behaviour>.rs what only this service does
   tests/device/        device tests (one firmware fact each)
   dks/module.toml      id __ID__, role = "service"; one [[hook]] for each hook of service!
@@ -43,7 +43,7 @@ services/__NAME__/
 ```
 
 A new service starts with its kind declared (`[[service.record]]`, `[[service.resource]]` in `dks/module.toml`): run `patchkit gen` once, then `mise run module:check -- service/__NAME__`. The shared suite
-(`tests/contract.rs`) runs about twenty cases on every device of `[targets]` over the four modules of `tests/fixture.rs`: load, unload and reload leave nothing, loading what is loaded and removing twice change nothing,
+(`tests/contract.rs`) runs about twenty cases on every device of `[targets]` over the four modules of `tests/fixture/mod.rs`: load, unload and reload leave nothing, loading what is loaded and removing twice change nothing,
 a full pool is refused by name, every pool is empty after its modules leave, a hook never enters the owner. Replace the example record with yours and keep the suite green. An exception is a method of the fixture with a reason; what the suite does not run and the fixture does not say fails a case and names what to add (`a_changed` is `Changed::Module` or `Changed::Nothing(reason)`, a counted pool that the service never claims at run time is listed in `pools_judged_elsewhere`, a hook needs `fire_hook` and `hook_calls`, or is listed in `hooks_judged_elsewhere` when its entry is assembler the host cannot run). If the service file uses paths such as `crate::glue`, declare it `pub mod file` in the fixture and write `service_contract!(fixture::__CAMEL__Fixture, file)`.
 
 The neutral crate exports only `dk_module` and `DKRT_*` state symbols, has no assembler and names no firmware (no `cf.` hook or anchor names, no `dkfw`). What the service

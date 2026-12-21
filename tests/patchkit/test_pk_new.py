@@ -82,7 +82,7 @@ def test_a_service_template_is_the_crate_layout_with_every_token_replaced(tmp_pa
         "src/records/tests.rs",
         "src/sweep_gen.rs",
         "tests/contract.rs",
-        "tests/fixture.rs",
+        "tests/fixture/mod.rs",
     ]
     for f in files:
         assert not pk_new.TOKEN_RE.search((base / f).read_text()), f

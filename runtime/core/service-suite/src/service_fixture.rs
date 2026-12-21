@@ -3,6 +3,7 @@
 //! device profile (`service_contract!`).
 //!
 //! An exception, such as data that outlives a module on purpose, is a method of its own with a reason in its answer. A service with no exception overrides none.
+use crate::service_hooks::Hooks;
 use dkrt_abi::provider::{Provider, ProviderRow};
 use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows};
 use dkrt_test_support::FakeCore;
@@ -34,6 +35,7 @@ pub enum Changed {
 }
 
 /// How the owner's guard (`DK_SVC_OWNER`) of the service file is reached: the file's start and stop, the closure that holds the owner busy, and the count of calls refused.
+/// `service_contract!` makes it from the fixture's `file`.
 #[derive(Clone, Copy)]
 pub struct OwnerGuard {
     /// The file's start (`dk_svc_start`): the owner exists.
@@ -46,13 +48,18 @@ pub struct OwnerGuard {
     pub refused: fn() -> u32,
 }
 
+/// What `service_contract!` reads from the service file the fixture includes (`service_file!`): the row of its `service!` call, which says which parts the service has, and the
+/// guard of its owner.
+#[derive(Clone, Copy)]
+pub struct Wiring {
+    pub row: &'static ProviderRow,
+    pub owner: OwnerGuard,
+}
+
 /// The fixture of a service for `service_contract!`.
 pub trait ServiceFixture: 'static {
     /// The owner object of the service (the type of its `service!` call).
     type Service: Provider<FakeCore> + 'static;
-
-    /// The row of the `service!` call (`file::dk_svc_row()`): which parts the service has.
-    fn row() -> &'static ProviderRow;
 
     /// The four modules.
     fn modules() -> Modules;
@@ -92,13 +99,6 @@ pub trait ServiceFixture: 'static {
     /// cannot (`draws_from`, `aggregate = "max"`, no limit of its own), each with the reason. A pool that the suite can judge and that is not listed fails the case; so does a
     /// listed pool that the service does claim, and a name that `module.toml` does not have.
     fn pools_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
-        &[]
-    }
-
-    /// The `[[hook]]`s of `module.toml` whose entry does not run on the host (an entry in assembler, such as one that only writes a word for the tick to take), each with the
-    /// reason, and the tests that do cover it. A hook that does run here and is listed fails the case, as does a name that `module.toml` does not have; a hook that does not
-    /// run and is not listed fails and says what to add.
-    fn hooks_judged_elsewhere() -> &'static [(&'static str, &'static str)] {
         &[]
     }
 
@@ -155,22 +155,10 @@ pub trait ServiceFixture: 'static {
 
     // ---- hooks
 
-    /// How the owner's guard is reached. Needed when `dks/module.toml` has a `[[hook]]`.
-    fn owner() -> Option<OwnerGuard> {
-        None
-    }
-
-    /// Fire the hook `name` once, with arguments that make it do its work; `false` when the fixture does not know the hook. Needed for each `[[hook]]` of the manifest that is for
-    /// the device.
-    fn fire_hook(_name: &str) -> bool {
-        false
-    }
-
-    /// How many times the service's entry of the hook `name` has run (a counter beside the call of the entry that `fire_hook` makes). The suite reads it before and after
-    /// `fire_hook` and fails when it did not rise: an answer of `true` without a call proves nothing. Needed with `fire_hook`.
-    fn hook_calls(_name: &str) -> u32 {
-        0
-    }
+    /// What the fixture says of each `[[hook]]` of `dks/module.toml` that is for the device: `h.fire(name, || ..)` calls its entry once with arguments that make it do its work,
+    /// or `h.elsewhere(&[names], reason)` for entries in assembler that the host cannot run, with the tests that cover them. A hook that the fixture says neither way fails the
+    /// case and names what to add; so does a name that `module.toml` does not have.
+    fn hooks(_: &mut Hooks) {}
 }
 
 /// A module of a service whose records are one big-endian key word each: the records of kind `$kind` with the keys `$key`, listed in the header table as a group of the kind.
@@ -187,5 +175,19 @@ macro_rules! key_module {
             },
             dsp: $crate::Dsp::default(),
         }
+    };
+}
+
+/// Include the service file in the fixture, as `pub mod file`: the one place that says which code the suite runs. Its `service!` call gives the row and the owner's guard, and
+/// `service_contract!` reads them from `fixture::file`. For `tests/fixture/mod.rs`: the path is the service's own `dks/src/lib.rs`.
+///
+/// The file has its own cargo workspace, so it is compiled into the test by path instead of being a dependency. A module of the file that is not `pub` cannot be reached from the
+/// test crate: make it `pub mod` (the file is a card file, its modules are not an API).
+#[macro_export]
+macro_rules! service_file {
+    () => {
+        #[allow(dead_code, clippy::missing_safety_doc)]
+        #[path = "../../dks/src/lib.rs"]
+        pub mod file;
     };
 }
