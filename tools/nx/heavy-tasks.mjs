@@ -15,13 +15,14 @@ export function parseGraph(output) {
 
 const SETUP_COMMANDS = new Set(['rm', 'export', 'cd', 'mkdir']);
 
-// Whether a task command runs behind the emulator slot: EMU_SLOT is a command of its own (at the start or after `&&`), and only
-// `rm`, `export`, `cd` or `mkdir` commands come before it.
+// Whether a task command runs behind the emulator slot: the command is split on `&&` and `;`, EMU_SLOT is the last segment (its
+// own arguments may follow it), and only `rm`, `export`, `cd` or `mkdir` commands come before it.
 export function isEmulatorBounded(command) {
   if (typeof command !== 'string') return false;
-  const parts = command.split('&&').map((part) => part.trim());
-  const at = parts.findIndex((part) => part === EMU_SLOT || part.startsWith(`${EMU_SLOT} `));
-  return at >= 0 && parts.slice(0, at).every((part) => SETUP_COMMANDS.has(part.split(/\s+/)[0]));
+  const parts = command.split(/&&|;/).map((part) => part.trim());
+  const last = parts.pop();
+  if (last !== EMU_SLOT && !last.startsWith(`${EMU_SLOT} `)) return false;
+  return parts.every((part) => SETUP_COMMANDS.has(part.split(/\s+/)[0]));
 }
 
 // Whether the graph holds a heavy task not bounded by an emulator slot.

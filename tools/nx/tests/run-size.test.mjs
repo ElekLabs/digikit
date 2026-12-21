@@ -117,6 +117,8 @@ describe('needsHeavySlot', () => {
     expect(isEmulatorBounded(`${EMU_SLOT} pnpm test`)).toBe(true);
     expect(isEmulatorBounded(real)).toBe(true);
     expect(isEmulatorBounded(`cargo build && ${EMU_SLOT} pnpm test`)).toBe(false);
+    expect(isEmulatorBounded(`${EMU_SLOT} -- x && cargo build`)).toBe(false);
+    expect(isEmulatorBounded(`cd a; ${EMU_SLOT} -- x`)).toBe(true);
     expect(isEmulatorBounded(`echo ${EMU_SLOT}`)).toBe(false);
     expect(isEmulatorBounded(undefined)).toBe(false);
   });

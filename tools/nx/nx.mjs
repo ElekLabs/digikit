@@ -125,7 +125,8 @@ export function needsHeavySlot(args, run, warn = () => {}) {
 }
 
 const queryNx = (env) => (query) => {
-  const done = spawnSync('pnpm', ['exec', 'nx', ...query], { env, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const [file, ...argv] = niceCommand(LAUNCHER_NICE, ['pnpm', 'exec', 'nx', ...query]);
+  const done = spawnSync(file, argv, { env, encoding: 'utf8', maxBuffer: 1 << 30 });
   if (done.status !== 0) throw new Error(done.stderr);
   return done.stdout;
 };
