@@ -153,6 +153,7 @@ export const canonical = (value) => pythonJson(value, { sortKeys: true, compact:
 export const isNotBuildInput = (name) =>
   name.endsWith('.md') ||
   name.endsWith('.dko.prov.json') ||
+  name.endsWith('.dko.names.json') ||
   ['project.json', 'surface.toml'].includes(name.slice(name.lastIndexOf('/') + 1)) ||
   (TEST_ROOT_PREFIXES.some((p) => name.startsWith(p)) && isTestSource(name));
 
