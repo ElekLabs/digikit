@@ -1,5 +1,6 @@
 //! The objects store over a scratch git repository: publish adds files and never changes one; a reader gets an object by the hash
 //! in its committed sidecar; the module library reads through the store.
+use patchkit::dko::{Names, Origin, names_path, origin_path};
 use patchkit::module::Library;
 use patchkit::objstore::{Store, publish::Outcome};
 use std::path::{Path, PathBuf};
@@ -63,6 +64,15 @@ impl Scratch {
     }
     fn store(&self) -> Store {
         Store::open(&self.work, "origin").unwrap()
+    }
+    /// Does the origin note say the file is the build its sidecar names?
+    fn noted(&self) -> bool {
+        let want = patchkit::objstore::wanted(&self.object()).unwrap();
+        Origin::holds(
+            &self.object(),
+            &std::fs::read(self.object()).unwrap(),
+            &want,
+        )
     }
     fn branch_commits(&self) -> usize {
         git(&self.origin, &["rev-list", "--count", "objects"])
@@ -133,20 +143,101 @@ fn the_module_library_reads_through_the_store() {
     std::fs::write(s.object(), "{}").unwrap();
     Library::scan_in(None, &s.module(), false).unwrap();
     assert_eq!(std::fs::read_to_string(s.object()).unwrap(), published);
+    assert!(s.noted());
 }
 
 #[test]
-fn an_unpublished_local_build_stands() {
+fn an_unpublished_local_build_stands_only_with_its_note() {
     let s = Scratch::new();
-    // nothing published: the file in the tree is the build
+    // nothing published: the file in the tree is the build, and its note says so
+    assert!(s.noted());
     let lib = Library::scan_in(None, &s.module(), false).unwrap();
     assert_eq!(
         lib.get("core/storage-fault-proof").unwrap().objects.len(),
         1
     );
+    // a file without a note (restored, copied) is unknown: the error names the object, the wanted hash and what is found
+    std::fs::remove_file(origin_path(&s.object()).unwrap()).unwrap();
+    let want = patchkit::objstore::wanted(&s.object()).unwrap();
+    let e = Library::scan_in(None, &s.module(), false)
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("storage-fault.dko.json")
+            && e.contains(&want)
+            && e.contains("without an origin note"),
+        "{e}"
+    );
     // and without the file there is nothing to read
     std::fs::remove_file(s.object()).unwrap();
     assert!(Library::scan_in(None, &s.module(), false).is_err());
+}
+
+#[test]
+fn a_new_sidecar_beside_an_old_file_is_replaced_by_the_store_with_a_note() {
+    let s = Scratch::new();
+    s.store().publish(&[s.object()], true).unwrap();
+    let published = std::fs::read_to_string(s.object()).unwrap();
+    // another checkout left an old file and its note; the sidecar here names the published build
+    std::fs::write(s.object(), "{\"old\": 1}").unwrap();
+    Origin::write(&s.object(), &"0".repeat(64), b"{\"old\": 1}").unwrap();
+    assert!(!s.noted());
+    assert_eq!(patchkit::dko::read_object(&s.object()).unwrap(), published);
+    assert_eq!(std::fs::read_to_string(s.object()).unwrap(), published);
+    assert!(s.noted());
+    // the next read leaves both files alone
+    let stamp = |f: &Path| std::fs::metadata(f).unwrap().modified().unwrap();
+    let (a, b) = (
+        stamp(&s.object()),
+        stamp(&origin_path(&s.object()).unwrap()),
+    );
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    patchkit::dko::read_object(&s.object()).unwrap();
+    assert_eq!(
+        (a, b),
+        (
+            stamp(&s.object()),
+            stamp(&origin_path(&s.object()).unwrap())
+        )
+    );
+}
+
+#[test]
+fn a_rust_object_comes_back_from_the_store_with_its_names_and_its_note() {
+    let s = Scratch::new();
+    // a canonical Rust object records its compiler and has a names sidecar tied to the file
+    let text = std::fs::read_to_string(s.object()).unwrap().replacen(
+        "\"toolchain\": {",
+        "\"toolchain\": {\"rustc\": \"nightly\", ",
+        1,
+    );
+    assert!(text.contains("\"rustc\":"));
+    std::fs::write(s.object(), &text).unwrap();
+    let want = patchkit::objstore::wanted(&s.object()).unwrap();
+    Origin::write(&s.object(), &want, text.as_bytes()).unwrap();
+    let names = Names::new([("a".to_string(), "b".to_string())].into()).tied_to(&text);
+    let side = names_path(&s.object()).unwrap();
+    std::fs::write(&side, serde_json::to_string(&names).unwrap()).unwrap();
+    s.store().publish(&[s.object()], true).unwrap();
+    for f in [s.object(), side.clone(), origin_path(&s.object()).unwrap()] {
+        std::fs::remove_file(f).unwrap();
+    }
+    s.store().object_text(&s.object()).unwrap();
+    assert!(s.noted() && side.is_file());
+    assert_eq!(Names::read(&s.object()).unwrap().sections["a"], "b");
+}
+
+#[test]
+fn publish_refuses_a_file_that_is_not_the_build_of_its_sidecar() {
+    let s = Scratch::new();
+    std::fs::write(s.object(), "{\"old\": 1}").unwrap();
+    let e = s
+        .store()
+        .publish(&[s.object()], true)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("not published") && e.contains("found"), "{e}");
 }
 
 #[test]
@@ -175,7 +266,9 @@ fn publish_only_adds_and_refuses_to_overwrite() {
     let head = git(&s.origin, &["rev-parse", "objects"]);
     let mut t = std::fs::read_to_string(s.object()).unwrap();
     t.push('\n');
-    std::fs::write(s.object(), t).unwrap();
+    std::fs::write(s.object(), &t).unwrap();
+    let want = patchkit::objstore::wanted(&s.object()).unwrap();
+    Origin::write(&s.object(), &want, t.as_bytes()).unwrap();
     let e = s
         .store()
         .publish(&[s.object()], true)
@@ -193,6 +286,7 @@ fn publish_only_adds_and_refuses_to_overwrite() {
         .unwrap()
         .to_string();
     std::fs::write(&side, p.replace(&hash, &"1".repeat(64))).unwrap();
+    Origin::write(&s.object(), &"1".repeat(64), t.as_bytes()).unwrap();
     s.store().publish(&[s.object()], true).unwrap();
     assert_eq!(s.branch_commits(), 2);
     assert_eq!(git(&s.origin, &["rev-parse", "objects~1"]), head);
