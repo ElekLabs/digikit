@@ -1,4 +1,4 @@
-use super::excuses_equal_loads;
+use super::fixture::excuses_equal_loads;
 
 const ALL: &[(&str, &str)] = &[
     ("memory", "a"),

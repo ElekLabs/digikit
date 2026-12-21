@@ -303,7 +303,7 @@ time is queueing.
 3. **Nx hygiene, the cheap half of P1:** cache the producers (cli, daemons, device-images, device-bytes, pack) on
    their inputs; replace the blanket implicit edges with edges to the artifacts a test loads; mark hermetic Rust
    crates so their unit cases run at the `test` level; remove `rust-tests` targets with no tests
-   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-fixture-local-count) and the duplicate
+   (`--no-tests=pass` on core/services/*, test/local-*, dkrt-svc-local-count) and the duplicate
    elektron-native-boot run in gate-rust-modules; cache fmt-check, python-checks and python-tests on their inputs.
    3 to 4 days, high confidence. The daemon targets, `emud_key.py` and `device-test-keys.mjs` wait for, or are agreed with, c0's guest/plumbing crate split (step 3), which changes them.
 4. **SHARC link replay spike** (section 7b). 1 to 2 days on its own lane, measurement only, not merged.
