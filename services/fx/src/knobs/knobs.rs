@@ -1,9 +1,9 @@
 //! The knobs: the UI-loop pass that sends changed values to the effect rows and notes what the DSP has taken.
 use super::*;
-use crate::dsp_rows::{self as fxdsp, DspRows};
+use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
 use crate::image::*;
-use crate::sends;
+use crate::sends::Sends;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
@@ -15,7 +15,7 @@ pub(crate) fn has_word(s: &FxpState, k: usize, j: usize) -> bool {
 }
 
 /// Once per UI-loop pass: note which values the DSP has taken, put the values in a new kit's array, and hand the changed values to the link; then the send effects' amounts.
-pub unsafe fn tick<C: CoreApi>(core: &C, effects: &Effects, dsp: &DspRows) {
+pub unsafe fn tick<C: CoreApi>(core: &C, effects: &Effects, dsp: &DspRows, sends: &mut Sends) {
     if !effects.iter().any(|(_, row)| row.effect().is_some()) {
         return;
     }
@@ -25,7 +25,7 @@ pub unsafe fn tick<C: CoreApi>(core: &C, effects: &Effects, dsp: &DspRows) {
     }
     confirm(core, effects);
     values(core, effects, dsp, inf);
-    sends::tick(core, effects, dsp);
+    sends.tick(core, effects, dsp.live_rows(core));
 }
 
 /// The effect pages' values: the kit's array against the DSP rows.
@@ -106,7 +106,7 @@ unsafe fn knob_word<C: CoreApi>(
     } else {
         (4 + j as u32, knob_value(s.min[k][j], s.span[k][j], n))
     };
-    fxdsp::fx_slot(c, k, word).map(|slot| (slot, bits))
+    fx_slot(c, k, word).map(|slot| (slot, bits))
 }
 
 /// Hand the raw value `n` of word `j` of effect row `k` to the link as the word's live value.

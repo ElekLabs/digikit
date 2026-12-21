@@ -1,9 +1,10 @@
 //! Register and remove the send cell of an effect row.
-use super::*;
-use crate::dsp_rows as fxdsp;
-use crate::effects::{Effect, Effects};
-use crate::image;
-use crate::route_view::publish;
+use super::amounts::words_of;
+use super::Sends;
+use crate::effects::Effect;
+use crate::image::send_info;
+use crate::image::send_layout::*;
+use crate::route::saved_route;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -22,183 +23,192 @@ pub(crate) fn release_cell<C: CoreApi>(core: &C) {
     core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
 }
 
-/// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route and amounts from the settings and, for an effect whose saved route is the send bus, give it a
-/// cell of the send page and mark `effect` as running on it. The caller sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
-/// bus and no cell can be given: `E_PLAN_FIT` (the `send_slots` pool) when the image has no free cell or the ledger's pool is spent, else the table's own status for its refused row. A refusal leaves
-/// this service's state of row `k` as it was before. The caller places the effect (`Effects::place`) and publishes (`publish`) once the page row has its owner.
-pub unsafe fn apply<C: CoreApi>(core: &C, k: usize, effect: &mut Effect, tab: *const u8) -> i32 {
-    if k >= dsp::MAX_FX {
-        return OK;
+/// The text at `src` (up to `max` bytes, NUL terminated) into `dst`, the rest of `dst` zero.
+unsafe fn copy(dst: &mut [u8], src: *const u8, max: usize) {
+    let mut i = 0;
+    while i < dst.len() {
+        dst[i] = 0;
+        i += 1;
     }
-    let r = apply_row(core, k, effect, tab);
-    if r != OK {
-        clear_row(k);
+    i = 0;
+    while i < max && i + 1 < dst.len() && *src.add(i) != 0 {
+        dst[i] = *src.add(i);
+        i += 1;
     }
-    r
 }
 
-/// The four amount words effect row `k` publishes with its route.
-pub(crate) fn dsp_amounts(k: usize) -> [u32; 4] {
-    ss().dsp[k]
-}
+impl Sends {
+    /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route and amounts from the settings and, for an effect whose saved route is the send bus, give it a
+    /// cell of the send page and mark `effect` as running on it. The caller sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
+    /// bus and no cell can be given: `E_PLAN_FIT` (the `send_slots` pool) when the image has no free cell or the ledger's pool is spent, else the table's own status for its refused row. A refusal leaves
+    /// this service's state of row `k` as it was before. The caller places the effect (`Effects::place`) and publishes the route view once the page row has its owner.
+    pub unsafe fn lease<C: CoreApi>(
+        &mut self,
+        core: &C,
+        k: usize,
+        effect: &mut Effect,
+        tab: *const u8,
+    ) -> i32 {
+        if k >= dsp::MAX_FX {
+            return OK;
+        }
+        let r = self.lease_row(core, k, effect, tab);
+        if r != OK {
+            self.clear_row(k);
+        }
+        r
+    }
 
-unsafe fn apply_row<C: CoreApi>(core: &C, k: usize, effect: &mut Effect, tab: *const u8) -> i32 {
-    let s = ss();
-    let owner = effect.module().byte();
-    let inf = info(core);
-    if !inf.is_null() {
-        release(core, inf, k);
-    }
-    // an image with no send page (no cells) has every effect on the master, whatever the settings say
-    if inf.is_null() {
-        return OK;
-    }
-    let want = saved_route(core, effect) == ROUTE_SEND;
-    let mut key = [0u8; KEY_MAX];
-    let mut a = [0u8; TRACKS];
-    let kn = key_of(
-        &mut key,
-        b"fx/send/",
-        effect.id().padded(),
-        effect.id().as_bytes().len(),
-    );
-    if core.settings_get(&key[..kn], &mut a) != TRACKS as i32 {
-        a = [0u8; TRACKS];
-    }
-    let mut t = 0;
-    while t < TRACKS {
-        if a[t] > 127 {
-            a[t] = 127;
+    unsafe fn lease_row<C: CoreApi>(
+        &mut self,
+        core: &C,
+        k: usize,
+        effect: &mut Effect,
+        tab: *const u8,
+    ) -> i32 {
+        let owner = effect.module().byte();
+        let inf = send_info(core);
+        if !inf.is_null() {
+            self.give_back_cell(core, inf, k);
         }
-        t += 1;
-    }
-    s.amt[k] = a;
-    s.dsp[k] = words_of(&a);
-    s.want[k] = s.dsp[k];
-    let cells = iw(inf, w::CELLS).min(SEND_MAX as u32) as usize;
-    let mut c = 0;
-    while c < cells && s.row[c] != 0 {
-        c += 1;
-    }
-    if want && !(c < cells && claim_cell(core)) {
-        // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
-        // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) names the pool, since the load's `MOD_LOAD` carries only the status.
-        core.log(
-            logk::MOD_LOG,
-            logk::F_ERROR | (owner as u16) << logk::SOURCE_SHIFT,
-            [
-                u32::from_be_bytes(*b"fx: "),
-                u32::from_be_bytes(*b"no s"),
-                u32::from_be_bytes(*b"end "),
-                u32::from_be_bytes(*b"slot"),
-                k as u32,
-            ],
-        );
-        return E_PLAN_FIT;
-    }
-    if want {
-        s.cell[k] = c as u8 + 1;
-        s.row[c] = k as u8 + 1;
-        s.used += 1;
-        // the knob: label "<tab> Send", short name the tab; the value class of the Delay rows, the owner of the stock send row, the Sound index of the cell
-        let mut i = 0;
-        let mut name = [0u8; 16];
-        while i < 3 && *tab.add(i) != 0 {
-            name[i] = *tab.add(i);
-            i += 1;
+        // an image with no send page (no cells) has every effect on the master, whatever the settings say
+        if inf.is_null() {
+            return OK;
         }
-        let tl = i;
-        copy(&mut s.short[c], name.as_ptr(), tl);
-        let suffix = b" Send";
-        i = 0;
-        while i < suffix.len() {
-            name[tl + i] = suffix[i];
-            i += 1;
+        let want = saved_route(core, effect) == ROUTE_SEND;
+        let mut key = [0u8; KEY_MAX];
+        let mut a = [0u8; TRACKS];
+        let kn = effect.id().key(b"fx/send/", &mut key);
+        if core.settings_get(&key[..kn], &mut a) != TRACKS as i32 {
+            a = [0u8; TRACKS];
         }
-        copy(&mut s.name[c], name.as_ptr(), 16);
+        let mut t = 0;
+        while t < TRACKS {
+            if a[t] > 127 {
+                a[t] = 127;
+            }
+            t += 1;
+        }
+        self.amt[k] = a;
+        self.dsp[k] = words_of(&a);
+        self.want[k] = self.dsp[k];
+        let cells = iw(inf, w::CELLS).min(SEND_MAX as u32) as usize;
+        let mut c = 0;
+        while c < cells && self.row[c] != 0 {
+            c += 1;
+        }
+        if want && !(c < cells && claim_cell(core)) {
+            // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
+            // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) names the pool, since the load's `MOD_LOAD` carries only the status.
+            core.log(
+                logk::MOD_LOG,
+                logk::F_ERROR | (owner as u16) << logk::SOURCE_SHIFT,
+                [
+                    u32::from_be_bytes(*b"fx: "),
+                    u32::from_be_bytes(*b"no s"),
+                    u32::from_be_bytes(*b"end "),
+                    u32::from_be_bytes(*b"slot"),
+                    k as u32,
+                ],
+            );
+            return E_PLAN_FIT;
+        }
+        if want {
+            self.cell[k] = c as u8 + 1;
+            self.row[c] = k as u8 + 1;
+            self.used += 1;
+            // the knob: label "<tab> Send", short name the tab; the value class of the Delay rows, the owner of the stock send row, the Sound index of the cell
+            let mut i = 0;
+            let mut name = [0u8; 16];
+            while i < 3 && *tab.add(i) != 0 {
+                name[i] = *tab.add(i);
+                i += 1;
+            }
+            let tl = i;
+            copy(&mut self.short[c], name.as_ptr(), tl);
+            let suffix = b" Send";
+            i = 0;
+            while i < suffix.len() {
+                name[tl + i] = suffix[i];
+                i += 1;
+            }
+            copy(&mut self.name[c], name.as_ptr(), 16);
+            let code = iw(inf, w::P_SEND) + c as u32;
+            let rows = dkrt_svc_rows::rows_info(core);
+            let (class, name, short) = (
+                iw(inf, w::TPL_PERCENT),
+                self.name[c].as_ptr() as u32,
+                self.short[c].as_ptr() as u32,
+            );
+            // the table row (with the registry row of core/rows as its second column, published last), leased to the module whose effect it is
+            let row = dkrt_svc_rows::lower_send_param_row(
+                core,
+                rows,
+                class,
+                iw(inf, w::TEMPLATE),
+                iw(inf, w::IDX0 + c),
+                name,
+                short,
+            );
+            match self.rows.add_at(core, code, owner, code, &row) {
+                Ok(()) => {
+                    core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, code);
+                    // every Sound array gets the stored amounts before it is read
+                    self.restore = 0xffff;
+                    self.kit = 0;
+                    self.publish_count(core, inf);
+                }
+                Err(refused) => {
+                    // the table refused the row: the cell is given back and the load is refused
+                    self.row[c] = 0;
+                    self.cell[k] = 0;
+                    self.used -= 1;
+                    release_cell(core);
+                    return refused;
+                }
+            }
+            effect.on_send();
+        }
+        OK
+    }
+
+    /// Give back the cell of effect row `k` (if it has one).
+    unsafe fn give_back_cell<C: CoreApi>(&mut self, core: &C, inf: *const u32, k: usize) {
+        if self.cell[k] == 0 {
+            return;
+        }
+        let c = self.cell[k] as usize - 1;
+        core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, 0);
         let code = iw(inf, w::P_SEND) + c as u32;
-        let rows = dkrt_svc_rows::rows_info(core);
-        let (class, name, short) = (
-            iw(inf, w::TPL_PERCENT),
-            s.name[c].as_ptr() as u32,
-            s.short[c].as_ptr() as u32,
-        );
-        // the table row (with the registry row of core/rows as its second column, published last), leased to the module whose effect it is
-        let row = dkrt_svc_rows::lower_send_param_row(
-            core,
-            rows,
-            class,
-            iw(inf, w::TEMPLATE),
-            iw(inf, w::IDX0 + c),
-            name,
-            short,
-        );
-        match image::send_rows().add_at(core, code, owner, code, &row) {
-            Ok(()) => {
-                core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, code);
-                // every Sound array gets the stored amounts before it is read
-                s.restore = 0xffff;
-                s.kit = 0;
-                publish_count(core, inf);
-            }
-            Err(refused) => {
-                // the table refused the row: the cell is given back and the load is refused
-                s.row[c] = 0;
-                s.cell[k] = 0;
-                s.used -= 1;
-                release_cell(core);
-                return refused;
-            }
+        self.rows.release(core, code);
+        self.row[c] = 0;
+        self.cell[k] = 0;
+        self.used -= 1;
+        release_cell(core);
+        let mut t = 0;
+        while t < TRACKS {
+            self.shown[c][t] = -1;
+            t += 1;
         }
-        effect.on_send();
+        self.publish_count(core, inf);
     }
-    OK
-}
 
-/// Give back the cell of effect row `k` (if it has one).
-unsafe fn release<C: CoreApi>(core: &C, inf: *const u32, k: usize) {
-    let s = ss();
-    if s.cell[k] == 0 {
-        return;
+    /// The effect row `k` is gone (its module was unloaded): its cell and its amounts. Safe to repeat.
+    pub unsafe fn release<C: CoreApi>(&mut self, core: &C, k: usize) {
+        if k >= dsp::MAX_FX {
+            return;
+        }
+        let inf = send_info(core);
+        if !inf.is_null() {
+            self.give_back_cell(core, inf, k);
+        }
+        self.clear_row(k);
     }
-    let c = s.cell[k] as usize - 1;
-    core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, 0);
-    let code = iw(inf, w::P_SEND) + c as u32;
-    image::send_rows().release(core, code);
-    s.row[c] = 0;
-    s.cell[k] = 0;
-    s.used -= 1;
-    release_cell(core);
-    let mut t = 0;
-    while t < TRACKS {
-        s.shown[c][t] = -1;
-        t += 1;
-    }
-    publish_count(core, inf);
-}
 
-/// The effect row `k` is gone (its module was removed): its cell and its state.
-pub unsafe fn remove<C: CoreApi>(core: &C, effects: &Effects, k: usize) {
-    remove_row(core, k);
-    publish(core, effects);
-}
-
-unsafe fn remove_row<C: CoreApi>(core: &C, k: usize) {
-    if k >= dsp::MAX_FX {
-        return;
+    /// This service's own state of effect row `k` (amounts) back to nothing.
+    fn clear_row(&mut self, k: usize) {
+        self.amt[k] = [0; TRACKS];
+        self.dsp[k] = [0; 4];
+        self.want[k] = [0; 4];
     }
-    let inf = info(core);
-    if !inf.is_null() {
-        release(core, inf, k);
-    }
-    fxdsp::fx_forget(core, k);
-    clear_row(k);
-}
-
-/// This service's own state of effect row `k` (amounts) back to nothing.
-fn clear_row(k: usize) {
-    let s = ss();
-    s.amt[k] = [0; TRACKS];
-    s.dsp[k] = [0; 4];
-    s.want[k] = [0; 4];
 }

@@ -28,7 +28,10 @@ impl<C: CoreApi> Provider<C> for Fx {
         if r != dkrt_sdk::OK {
             return Err(r);
         }
-        Fx::make_in(slot, route_menu::attach());
+        // SAFETY: inside `start_in`, where the core issues the table handles
+        let tables = unsafe { image::open_rows(core) }?;
+        image::fs().knob_rows = tables.knobs;
+        Fx::make_in(slot, route_menu::attach(), tables.sends);
         Ok(())
     }
 
@@ -41,7 +44,7 @@ impl<C: CoreApi> Provider<C> for Fx {
         self.routing.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
             // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
-            unsafe { pages::remove(core, &mut self.effects, module) };
+            unsafe { pages::remove(core, &mut self.effects, &mut self.sends, module) };
         }
     }
 }
@@ -50,7 +53,7 @@ impl<C: CoreApi> Ticker<C> for Fx {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LATE {
             // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
-            unsafe { knobs::tick(core, &self.effects, &self.dsp) };
+            unsafe { knobs::tick(core, &self.effects, &self.dsp, &mut self.sends) };
             // the end of the reload a pick queued
             route_menu::poll(&mut self.routing, core, self.ui);
         }
@@ -200,6 +203,7 @@ impl<C: CoreApi> Records<C> for Fx {
                 core,
                 &mut self.effects,
                 &mut self.dsp,
+                &mut self.sends,
                 module,
                 body.as_ptr(),
                 &glyphs,
@@ -230,7 +234,7 @@ impl<C: CoreApi> DspPart<C> for Fx {
         };
         // SAFETY: `core` is the loader's; `c` is its claim of one module: its job entries lie in the section checked before
         unsafe {
-            let limit = dsp_rows::fx_free_rows(core) as usize;
+            let limit = image::fx_free_rows(core) as usize;
             let rows = self.effects.claim(module, c.job.nfx as usize, limit);
             self.dsp.claim(c, rows);
         }

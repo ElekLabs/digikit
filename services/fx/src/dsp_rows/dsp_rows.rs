@@ -120,6 +120,22 @@ impl DspRows {
         k < MAX_FX && self.published[k] != 0 && d.phase == PH_IDLE && d.nwait == 0
     }
 
+    /// The effect rows that are `live`: in the DSP, with no load going on.
+    ///
+    /// # Safety
+    /// As `live`.
+    pub unsafe fn live_rows<C: CoreApi>(&self, core: &C) -> RowSet {
+        let mut rows = RowSet::default();
+        let mut k = 0;
+        while k < MAX_FX {
+            if self.live(core, k) {
+                rows.insert(k);
+            }
+            k += 1;
+        }
+        rows
+    }
+
     /// The words of `rows`, one row for each effect record of the claim, in record order (`Effects::claim` took the rows); the claim's `state_at` moves past their states.
     ///
     /// # Safety

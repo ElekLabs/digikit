@@ -17,15 +17,10 @@
 //! - then each Sound array is read: a value that is not the one last written or seen is a turn of the knob: the effect's amount for that track follows (a put into the
 //!   settings, written to the card 2 s after the last change, and the DSP words, live values on the link through window 2 like the effect pages' values).
 //!
-//! Everything runs in the UI task (the settings store is not for other tasks).
+//! Everything runs in the UI task (the settings store is not for other tasks). `Sends` is a part of `Fx`: it imports no other part, only `effects`, `route` and `image`.
 mod amounts;
 mod send_cell;
-mod send_names;
 mod sends;
 #[cfg(test)]
 mod tests;
-pub use crate::image::send_layout::*;
-pub use amounts::*;
-pub use send_cell::*;
-pub use send_names::*;
-pub use sends::*;
+pub use sends::Sends;

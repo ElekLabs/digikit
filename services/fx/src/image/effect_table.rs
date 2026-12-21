@@ -1,4 +1,4 @@
-//! The effect table of the image (`dynfx_info`, `dyndsp_info`) through the core: its words and the link slots of a row. Nothing here keeps state.
+//! The effect table of the image (`dynfx_info`, `dyndsp_info`) through the core: its words and the link slots of a row. Nothing here keeps state; every part may read it.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
 use dkrt_abi::link::Slot;

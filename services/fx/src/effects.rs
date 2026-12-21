@@ -3,6 +3,7 @@
 //!
 //! A row is in one of three states: free; claimed by the DSP part (the loader reserved it for a module's effect record, nothing of the effect is loaded yet); loaded (the effect has its
 //! page, and a send cell when it runs on a send bus). All-zero bytes are the free rows, so the owner `Fx` is made in place from zero bytes.
+use crate::image::send_layout::KEY_MAX;
 use crate::route::Route;
 use core::num::NonZeroU8;
 use dkrt_abi::dsp::MAX_FX;
@@ -80,10 +81,41 @@ impl ModuleId {
         &self.bytes[..self.len as usize]
     }
 
-    /// The 32 bytes, zero padded (`sends::key_of` copies from them).
+    /// The 32 bytes, zero padded.
     pub(crate) fn padded(&self) -> &[u8; 32] {
         &self.bytes
     }
+
+    /// The setting key `prefix` + the id into `buf` (`fx/route/<id>`, `fx/send/<id>`): the key's length.
+    pub(crate) fn key(&self, prefix: &[u8], buf: &mut [u8; KEY_MAX]) -> usize {
+        let id = self.as_bytes();
+        buf[..prefix.len()].copy_from_slice(prefix);
+        buf[prefix.len()..prefix.len() + id.len()].copy_from_slice(id);
+        prefix.len() + id.len()
+    }
+
+    /// The name hash of the id; 0 for an empty id.
+    pub fn hash(&self) -> u32 {
+        if self.as_bytes().is_empty() {
+            return 0;
+        }
+        // SAFETY: the bytes are 32 long and zero padded
+        unsafe { name_hash(self.bytes.as_ptr()) }
+    }
+}
+
+/// FNV-1a 32 of the NUL-terminated module name at `name` (at most 32 bytes): what tells the module of an effect row from another module with the same effect id.
+///
+/// # Safety
+/// `name` is NUL terminated or has 32 readable bytes.
+pub unsafe fn name_hash(name: *const u8) -> u32 {
+    let mut h: u32 = 0x811c_9dc5;
+    let mut i = 0;
+    while i < 32 && *name.add(i) != 0 {
+        h = (h ^ *name.add(i) as u32).wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    h
 }
 
 /// The routes an effect's record allows (`ROUTE_*` bits) and its default route (`ROUTE_*`).
@@ -210,7 +242,7 @@ impl RowSet {
         None
     }
 
-    fn insert(&mut self, row: usize) {
+    pub(crate) fn insert(&mut self, row: usize) {
         self.0 |= 1 << row;
     }
 }

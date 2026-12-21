@@ -15,7 +15,7 @@ use dkrt_svc_fx::declared::{ROUTE_MASTER, ROUTE_SEND};
 use dkrt_svc_fx::effects::Row;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
-use dkrt_svc_fx::{knobs, sends};
+use dkrt_svc_fx::knobs;
 use dkrt_test_support::contract::{
     locked, Dsp, Fixture, Init, Late, Lifecycle, Module, ParkedKnobs, Rows,
 };
@@ -275,7 +275,7 @@ const LIVE: Option<fn(&FakeCore)> = Some(|core| unsafe {
     for k in 0..MAX_FX {
         if subject::<Fx, _>(|fx| fx.effects().row(k).module().is_some()) {
             let slot =
-                dkrt_svc_fx::dsp_rows::fx_slot(core, k, FXW_P0).expect("the image has effect rows");
+                dkrt_svc_fx::image::fx_slot(core, k, FXW_P0).expect("the image has effect rows");
             core.link_set(slot, 0x3f00_0000);
         }
     }
@@ -349,7 +349,7 @@ fn image(core: &mut FakeCore) {
 fn state(core: &FakeCore) -> Vec<u32> {
     subject::<Fx, _>(|fx| {
         let (reserved, used) = unsafe { knobs::counts(core, fx.effects()) };
-        let mut v = vec![reserved, used, sends::used()];
+        let mut v = vec![reserved, used, fx.sends().used()];
         for k in 0..4 {
             let (page, held) = match fx.effects().row(k) {
                 Row::Loaded(e) => (e.module().byte(), e.module().byte()),
@@ -739,7 +739,7 @@ fn the_effects_of_a_load_get_route_1_and_zero_amounts() {
     });
     assert_eq!(route, [1, 1], "the route word of the two effect rows");
     assert_eq!(amt, [[0; 4]; 2], "no send amount");
-    assert_eq!(sends::used(), 2, "two send cells in use");
+    assert_eq!(sends_used(&l), 2, "two send cells in use");
     // what the DSP is sent: the route word and the amount words of each row, in the words 18 to 22 of the row
     let wire = l.core.link.borrow().t.words();
     let sent = |at: u32| {
@@ -818,7 +818,7 @@ fn a_send_effect_without_a_free_cell_refuses_the_load_and_changes_nothing() {
     // room is made: the module loads, and its effect has the cell
     l.unload(0);
     assert_eq!(l.load(1, &third), dkrt_sdk::OK);
-    assert_eq!(sends::used(), 1);
+    assert_eq!(sends_used(&l), 1);
     l.unload(1);
 }
 
@@ -853,7 +853,7 @@ fn a_module_whose_second_send_effect_is_refused_leaves_nothing_of_the_first() {
         dkrt_sdk::E_PLAN_FIT
     );
     assert_eq!(state(&l.core), view, "cells, pages, owners and rows");
-    assert_eq!(sends::used(), 1);
+    assert_eq!(sends_used(&l), 1);
     l.unload(0);
 }
 
@@ -889,10 +889,10 @@ fn a_refused_send_row_refuses_the_load_and_gives_the_cell_back() {
     assert_eq!(held, 0, "the test's lease");
     let view = state(&l.core);
     assert_eq!(l.load(0, &one), dkrt_sdk::E_BUSY);
-    assert_eq!((state(&l.core), sends::used()), (view, 0));
+    assert_eq!((state(&l.core), sends_used(&l)), (view, 0));
     assert_eq!(l.core.table_release(table, 90), 0);
     assert_eq!(l.load(0, &one), dkrt_sdk::OK);
-    assert_eq!(sends::used(), 1);
+    assert_eq!(sends_used(&l), 1);
     l.unload(0);
 }
 
@@ -947,7 +947,7 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
     let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
     // the effect with the default route "send": a send cell
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
-    assert_eq!(sends::used(), 1, "the effect has its send cell");
+    assert_eq!(sends_used(&l), 1, "the effect has its send cell");
     l.core.live_op.set(1);
     assert_eq!(
         l.driver.with_instance(
@@ -957,11 +957,11 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
         "an effect with a send route is torn down"
     );
     l.unload(0);
-    assert_eq!(sends::used(), 0, "the cell is given back with the module");
+    assert_eq!(sends_used(&l), 0, "the cell is given back with the module");
     assert_eq!(page_owner(&l, 0), 0);
     l.core.live_op.set(0);
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
-    assert_eq!(sends::used(), 1, "the route comes back");
+    assert_eq!(sends_used(&l), 1, "the route comes back");
     assert_eq!(page_owner(&l, 0), 1);
     l.unload(0);
 }
@@ -1044,7 +1044,6 @@ impl FreshTables {
         // SAFETY: the test holds the lock of the suite
         unsafe {
             *core::ptr::addr_of_mut!(image::DKRT_FXP) = core::mem::zeroed();
-            *core::ptr::addr_of_mut!(sends::DKRT_FXS) = core::mem::zeroed();
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         }
@@ -1062,6 +1061,11 @@ impl Drop for FreshTables {
 fn page_owner(l: &Lifecycle<'_, Provided<FxRecipe>>, k: usize) -> u8 {
     l.driver
         .with_instance(|fx| fx.effects().effect(k).map_or(0, |e| e.module().byte()))
+}
+
+/// The send cells in use.
+fn sends_used(l: &Lifecycle<'_, Provided<FxRecipe>>) -> u32 {
+    l.driver.with_instance(|fx| fx.sends().used())
 }
 
 /// One pass of the UI loop.

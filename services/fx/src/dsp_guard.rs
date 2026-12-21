@@ -1,6 +1,7 @@
 //! The effect guard: the fault sites of the effect rows, and the diagnostics the guard of `core/fx` writes.
 use crate::dsp_rows::*;
 use crate::effects::Effects;
+use crate::image::{dynfx, fxiw};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::{F_FIRST, MAX_FX};
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_VOICE};

@@ -1,134 +1,62 @@
-//! The send state `SendState` and its static `DKRT_FXS`, the info table of the send cells, and the route an effect row has in the settings.
-use super::*;
-use crate::effects::Effect;
-use crate::image;
-use core::ptr::addr_of_mut;
+//! `Sends`: the send cells, the amount of each track and the send page's rows and count cell.
+use crate::image::send_layout::*;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::dsp;
+use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 
-#[repr(C, align(4))]
-pub struct SendState {
-    pub magic: u32,
+/// The owner of the send cells. All-zero bytes are its start state (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an effect
+/// row its cell), `tick` (the UI-loop pass over the Sound arrays) and `release`.
+pub struct Sends {
     /// Send cells in use, loader count last seen, passes left until it counts as still, restores done, turns found, DSP words sent, failed, puts.
-    pub used: u32,
-    pub nsound: u32,
-    pub settle: u32,
-    pub restores: u32,
-    pub turns: u32,
-    pub sent: u32,
-    pub errors: u32,
-    pub puts: u32,
+    pub(super) used: u32,
+    pub(super) nsound: u32,
+    pub(super) settle: u32,
+    pub(super) restores: u32,
+    pub(super) turns: u32,
+    pub(super) sent: u32,
+    pub(super) errors: u32,
+    pub(super) puts: u32,
     /// The tracks (bit mask) whose Sound array gets the stored amounts before it is read.
-    pub restore: u32,
+    pub(super) restore: u32,
     /// Per effect row: its cell + 1 (0: none, the effect runs on the master; `Effects` holds the route the effect runs on, the module id and the routes it allows).
-    pub cell: [u8; dsp::MAX_FX],
+    pub(super) cell: [u8; MAX_FX],
     /// Per cell: its effect row + 1.
-    pub row: [u8; SEND_MAX],
+    pub(super) row: [u8; SEND_MAX],
     /// The amounts, one byte for each track.
-    pub amt: [[u8; TRACKS]; dsp::MAX_FX],
+    pub(super) amt: [[u8; TRACKS]; MAX_FX],
     /// The amount words the DSP row has taken, and the ones handed to the link as live values.
-    pub dsp: [[u32; 4]; dsp::MAX_FX],
-    pub want: [[u32; 4]; dsp::MAX_FX],
+    pub(super) dsp: [[u32; 4]; MAX_FX],
+    pub(super) want: [[u32; 4]; MAX_FX],
     /// The live kit object last seen (the 16 Sound objects lie in it), and for each cell and track the raw value last written to or read from `Sound[idx]` (-1: none).
-    pub kit: u32,
-    pub shown: [[i32; TRACKS]; SEND_MAX],
-    pub zero_wait: [[u8; TRACKS]; SEND_MAX],
-    pub(crate) name: [[u8; 16]; SEND_MAX],
-    pub(crate) short: [[u8; 8]; SEND_MAX],
+    pub(super) kit: u32,
+    pub(super) shown: [[i32; TRACKS]; SEND_MAX],
+    pub(super) zero_wait: [[u8; TRACKS]; SEND_MAX],
+    pub(super) name: [[u8; 16]; SEND_MAX],
+    pub(super) short: [[u8; 8]; SEND_MAX],
+    /// The platform table of the send knobs' rows, opened in `start_in` (all-zero bytes: closed, every verb refuses). A row is leased to the module whose effect it is.
+    pub(super) rows: dkrt_svc_rows::RowTable,
 }
 
-#[no_mangle]
-pub static mut DKRT_FXS: SendState = unsafe { core::mem::zeroed() };
-
-pub(crate) fn ss() -> &'static mut SendState {
-    unsafe { &mut *addr_of_mut!(DKRT_FXS) }
-}
-
-/// Send effects loaded (CAPACITY `used`).
-#[inline]
-pub fn used() -> u32 {
-    ss().used
-}
-
-/// `inf` (a bound table of the effect pages, or null) when this device has send cells (at least one), else null.
-unsafe fn with_cells(inf: *const u32) -> *const u32 {
-    if inf.is_null() || iw(inf, w::CELLS) == 0 {
-        return core::ptr::null();
+impl Sends {
+    /// Hand over the table of the send knobs' rows, as `image::open_rows` opened it.
+    pub fn bind(&mut self, rows: dkrt_svc_rows::RowTable) {
+        self.rows = rows;
     }
-    inf
-}
 
-/// The info table when this image has send cells, else null.
-pub(crate) unsafe fn info<C: CoreApi>(core: &C) -> *const u32 {
-    with_cells(image::info(core))
-}
-
-/// The cells of the send page this image has (the CAPACITY limit of `SEND_SLOTS`): 0 without effect pages in this image or on a device with no send page.
-pub unsafe fn slots<C: CoreApi>(core: &C) -> u32 {
-    cells(info(core))
-}
-
-/// The same from the table that `Fx::start` bound, for a call that has no core (the resident query).
-pub fn bound_slots() -> u32 {
-    // SAFETY: the bound table is this crate's static, null before `bind`
-    unsafe { cells(with_cells(image::bound())) }
-}
-
-unsafe fn cells(inf: *const u32) -> u32 {
-    if inf.is_null() {
-        return 0;
+    /// Send cells in use (CAPACITY `used`).
+    #[inline]
+    pub fn used(&self) -> u32 {
+        self.used
     }
-    iw(inf, w::CELLS).min(SEND_MAX as u32)
-}
 
-/// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use, else 0 (the stock list).
-#[inline]
-pub(crate) unsafe fn publish_count<C: CoreApi>(core: &C, inf: *const u32) {
-    core.wr(iw(inf, w::COUNT), if ss().used != 0 { 2 } else { 0 });
-}
+    /// The four amount words effect row `k` publishes with its route.
+    pub fn amounts(&self, k: usize) -> [u32; 4] {
+        self.dsp.get(k).copied().unwrap_or([0; 4])
+    }
 
-/// The routes of a record's flags word: (allowed `ROUTE_*` bits, default `ROUTE_*`). The loader has checked the word.
-pub(crate) fn routes_of(flags: u32) -> (u8, u8) {
-    let mut allow = 0;
-    if flags & FXF_NOMASTER == 0 {
-        allow |= ROUTE_MASTER;
+    /// The count cell of the track FX key's list: 2 (the send page follows the stock page) while a cell is in use, else 0 (the stock list).
+    #[inline]
+    pub(super) unsafe fn publish_count<C: CoreApi>(&self, core: &C, inf: *const u32) {
+        core.wr(iw(inf, w::COUNT), if self.used != 0 { 2 } else { 0 });
     }
-    if flags & FXF_SEND != 0 {
-        allow |= ROUTE_SEND;
-    }
-    (
-        allow,
-        if flags & FXF_DEFAULT_SEND != 0 {
-            ROUTE_SEND
-        } else {
-            ROUTE_MASTER
-        },
-    )
-}
-
-/// The route `effect` has in the settings, as `ROUTE_*`: the stored one when the effect allows it, else its default. UI task.
-pub(crate) unsafe fn saved_route<C: CoreApi>(core: &C, effect: &Effect) -> u8 {
-    let routes = effect.routes();
-    let mut key = [0u8; KEY_MAX];
-    let kn = key_of(
-        &mut key,
-        b"fx/route/",
-        effect.id().padded(),
-        effect.id().as_bytes().len(),
-    );
-    let mut v = [0u8; 4];
-    if core.settings_get(&key[..kn], &mut v) == 1 {
-        let r = if v[0] == 1 {
-            ROUTE_SEND
-        } else if v[0] == 0 {
-            ROUTE_MASTER
-        } else {
-            0
-        };
-        if r != 0 && routes.allow & r != 0 {
-            return r;
-        }
-    }
-    routes.dflt
 }

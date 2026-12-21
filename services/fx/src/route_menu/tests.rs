@@ -90,7 +90,6 @@ impl Drop for Arena {
         unsafe {
             image::unbind();
             *core::ptr::addr_of_mut!(image::DKRT_FXP) = core::mem::zeroed();
-            *core::ptr::addr_of_mut!(crate::sends::DKRT_FXS) = core::mem::zeroed();
         }
     }
 }

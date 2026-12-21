@@ -16,7 +16,7 @@ fn the_owner_made_in_place_over_other_bytes_is_the_start_state() {
             .cast::<u8>()
             .write_bytes(0xa5, core::mem::size_of::<Fx>())
     };
-    Fx::make_in(&mut slot, 7);
+    Fx::make_in(&mut slot, 7, dkrt_svc_rows::RowTable::CLOSED);
     // SAFETY: `make_in` wrote every field
     let fx = unsafe { slot.assume_init_mut() };
     assert!(fx.effects().iter().all(|(_, row)| *row == Row::Free));

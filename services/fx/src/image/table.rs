@@ -189,25 +189,22 @@ pub unsafe fn bind<C: CoreApi>(core: &C, fw: [u32; 2]) -> i32 {
     if bound().is_null() && bind_with(core, fw).is_null() {
         return E_NO_REGISTRY;
     }
-    // the handles of the parameter tables are issued to each start
-    bind_rows(core)
+    OK
 }
 
-/// The platform tables of the effects' knob rows and of the send rows, opened for the service that is starting (`CoreApi::table` answers only inside `start_in`). The core's refusal
-/// (`E_MISSING`: the image has no such table) when it has no such table.
-pub unsafe fn bind_rows<C: CoreApi>(core: &C) -> i32 {
-    let s = super::fs();
-    match (
-        dkrt_svc_rows::RowTable::open(core, "fx_param_rows"),
-        dkrt_svc_rows::RowTable::open(core, "send_param_rows"),
-    ) {
-        (Ok(knobs), Ok(sends)) => {
-            s.knob_rows = knobs;
-            s.send_rows = sends;
-            OK
-        }
-        (Err(e), _) | (_, Err(e)) => e,
-    }
+/// The two platform tables the service writes its parameter rows through, as `open_rows` opened them.
+pub struct RowTables {
+    pub knobs: dkrt_svc_rows::RowTable,
+    pub sends: dkrt_svc_rows::RowTable,
+}
+
+/// The platform tables of the effects' knob rows and of the send rows, opened for the service that is starting (`CoreApi::table` answers only inside `start_in`; the handles are issued
+/// to each start). The core's refusal (`E_MISSING`: the image has no such table) when it has no such table.
+pub unsafe fn open_rows<C: CoreApi>(core: &C) -> Result<RowTables, i32> {
+    Ok(RowTables {
+        knobs: dkrt_svc_rows::RowTable::open(core, "fx_param_rows")?,
+        sends: dkrt_svc_rows::RowTable::open(core, "send_param_rows")?,
+    })
 }
 
 /// Bind `f` instead of the facts of the core's device (the seam of host tests: facts of a small device, another kit layout); the table is made again over a bound one.

@@ -7,13 +7,16 @@ use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
 use crate::route_menu::Routing;
+use crate::sends::Sends;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
+use dkrt_svc_rows::RowTable;
 
 /// The fx service: no row held, nothing collected, nothing logged. The file's cell holds the one instance (`Provider::start_in`).
 pub struct Fx {
     effects: Effects,
     dsp: DspRows,
+    sends: Sends,
     builder: Builder,
     guard: FxGuard,
     routing: Routing,
@@ -24,13 +27,14 @@ pub struct Fx {
 impl Fx {
     /// Make the owner in `slot`, in place: all-zero bytes are the state of `effects`, `dsp` and `guard` (no row held, no word published, nothing logged), and the fields that start
     /// otherwise are written after them. Nothing of the state goes over the stack.
-    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize) {
+    pub(crate) fn make_in(slot: &mut MaybeUninit<Fx>, ui: usize, send_rows: RowTable) {
         let at = slot.as_mut_ptr();
         // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
         unsafe {
             at.write_bytes(0, 1);
             Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).routing).write(Routing::new());
+            (*at).sends.bind(send_rows);
             addr_of_mut!((*at).ui).write(ui);
         }
     }
@@ -39,7 +43,7 @@ impl Fx {
     /// it in its cell.
     pub fn new() -> Fx {
         let mut slot = MaybeUninit::<Fx>::uninit();
-        Fx::make_in(&mut slot, 0);
+        Fx::make_in(&mut slot, 0, RowTable::CLOSED);
         // SAFETY: `make_in` wrote every field
         unsafe { slot.assume_init() }
     }
@@ -57,6 +61,11 @@ impl Fx {
     /// The owner of the effect rows.
     pub fn effects(&self) -> &Effects {
         &self.effects
+    }
+
+    /// The send cells.
+    pub fn sends(&self) -> &Sends {
+        &self.sends
     }
 
     /// The words published to the DSP.

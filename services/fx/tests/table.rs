@@ -42,6 +42,13 @@ fn bind_as_service(core: &FakeCore, fw: [u32; 2]) -> i32 {
     core.tables()
         .begin_start(dkrt_test_support::SERVICE_PACKAGE);
     let r = unsafe { image::bind(core, fw) };
+    let r = if r == dkrt_sdk::OK {
+        unsafe { image::open_rows(core) }
+            .err()
+            .unwrap_or(dkrt_sdk::OK)
+    } else {
+        r
+    };
     core.tables().end_start();
     r
 }
@@ -218,10 +225,7 @@ fn the_effect_rows_are_the_free_rows_of_the_image_and_the_chain_in_use() {
     core.set_dynfx(6, 4);
     let mut fx = Fx::new();
     let counts = |core: &FakeCore, fx: &Fx| unsafe {
-        (
-            dkrt_svc_fx::dsp_rows::fx_free_rows(core),
-            fx.effects().held(),
-        )
+        (dkrt_svc_fx::image::fx_free_rows(core), fx.effects().held())
     };
     // an image without core/dynfx has no effect rows; with it, the free rows of its table
     assert_eq!(counts(&FakeCore::new(), &fx), (0, 0));
@@ -248,7 +252,7 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
         assert_eq!(knobs::counts(&core, Fx::new().effects()), (3, 0));
         // the send cells the image reserves come from the table, none in use
         assert_eq!(
-            (dkrt_svc_fx::sends::slots(&core), dkrt_svc_fx::sends::used()),
+            (dkrt_svc_fx::image::slots(&core), Fx::new().sends().used()),
             (2, 0)
         );
     }
@@ -263,14 +267,14 @@ fn the_send_limit_is_the_cells_of_the_table_up_to_what_the_service_holds() {
             let core = core_with_blocks(1);
             assert_eq!(image::bind_facts(&core, &facts(cells), [0, 0]), OK);
             assert_eq!(
-                dkrt_svc_fx::sends::slots(&core),
+                dkrt_svc_fx::image::slots(&core),
                 limit,
                 "{cells} cells in the table"
             );
         }
         // an image without a send page: no limit and no effect on the send route
         image::unbind();
-        assert_eq!(dkrt_svc_fx::sends::slots(&FakeCore::new()), 0);
+        assert_eq!(dkrt_svc_fx::image::slots(&FakeCore::new()), 0);
     }
 }
 

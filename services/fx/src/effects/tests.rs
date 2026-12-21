@@ -89,3 +89,12 @@ fn releasing_a_loaded_row_is_refused() {
     e.release(owner(1));
     assert_eq!(*e.row(0), Row::Loaded(mine));
 }
+
+/// The settings keys are `fx/route/<module id>` and `fx/send/<module id>`; the id is copied up to its length.
+#[test]
+fn settings_keys_carry_the_module_id() {
+    let id = ModuleId::of_bytes(b"fx/gain-x");
+    let mut buf = [0u8; KEY_MAX];
+    let n = id.key(b"fx/send/", &mut buf);
+    assert_eq!(&buf[..n], b"fx/send/fx/gain-x");
+}

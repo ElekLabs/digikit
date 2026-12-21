@@ -1,13 +1,13 @@
 //! Apply and remove the pages of a module: rows, parameters and list entries.
 use super::*;
-use crate::dsp_rows::{self as fxdsp, DspRows};
+use crate::dsp_rows::DspRows;
 use crate::effects::{Effect, Effects, ModuleId, ModuleOwner, Routes};
 use crate::image::*;
 use crate::knobs::knob_glyphs;
 use crate::knobs::*;
-use crate::route::Route;
+use crate::route::{routes_of, Route};
 use crate::route_view;
-use crate::sends;
+use crate::sends::Sends;
 use core::ptr::addr_of_mut;
 
 use dkrt_abi::core_api::CoreApi;
@@ -21,6 +21,7 @@ pub unsafe fn apply<C: CoreApi>(
     core: &C,
     effects: &mut Effects,
     dsp: &mut DspRows,
+    sends: &mut Sends,
     module: ModuleOwner,
     b: *const u8,
     glyphs: &[u32],
@@ -99,13 +100,13 @@ pub unsafe fn apply<C: CoreApi>(
         j += 1;
     }
     // the send cell, before anything of the effect is published: a refusal gives the knob rows back and leaves nothing of the effect (the loader undoes the rest of the load)
-    let (allow, dflt) = sends::routes_of(dsp.flags(k));
+    let (allow, dflt) = routes_of(dsp.flags(k));
     let mut effect = Effect::new(
         module,
         ModuleId::of_name(core.module_name(owner)),
         Routes { allow, dflt },
     );
-    let sent = sends::apply(core, k, &mut effect, s.tab[k].as_ptr());
+    let sent = sends.lease(core, k, &mut effect, s.tab[k].as_ptr());
     if sent != OK {
         give_back_knob_rows(core, s, owner, first, WORDS);
         return sent;
@@ -114,7 +115,7 @@ pub unsafe fn apply<C: CoreApi>(
     dsp.set_route(
         k,
         u32::from(effect.route() == Route::Send),
-        sends::dsp_amounts(k),
+        sends.amounts(k),
     );
     let placed = effects.place(k, effect);
     debug_assert!(placed, "the row is claimed by the module and not loaded");
@@ -127,7 +128,7 @@ pub unsafe fn apply<C: CoreApi>(
     let back = live != 0
         && id != 0
         && s.parked_id[k] == id
-        && s.parked_mod[k] == sends::name_hash(core.module_name(owner))
+        && s.parked_mod[k] == crate::effects::name_hash(core.module_name(owner))
         && s.parked_kit[k] == live
         && s.parked_hooks[k] == hook_runs()
         && core.rd16(live + iw(inf, w::ARRAY_OFF) + 2 * iw(inf, w::MARK_INDEX))
@@ -156,7 +157,12 @@ pub unsafe fn apply<C: CoreApi>(
 }
 
 /// Give back the pages of module `module`: its effects leave their rows (which it still holds), out of the list first, then the rows back to the reserved state.
-pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: ModuleOwner) {
+pub unsafe fn remove<C: CoreApi>(
+    core: &C,
+    effects: &mut Effects,
+    sends: &mut Sends,
+    module: ModuleOwner,
+) {
     let inf = info(core);
     if inf.is_null() {
         return;
@@ -166,7 +172,7 @@ pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: Module
     for k in effects.of_module(module).iter() {
         if let Some(effect) = effects.effect(k) {
             s.parked_id[k] = s.id[k];
-            s.parked_mod[k] = sends::module_hash(effect.id());
+            s.parked_mod[k] = effect.id().hash();
             s.parked_kit[k] = kit(core, inf);
             s.parked_hooks[k] = hook_runs();
             effects.unload(k);
@@ -212,8 +218,9 @@ pub unsafe fn remove<C: CoreApi>(core: &C, effects: &mut Effects, module: Module
                 j += 1;
             }
             s.nknob[k] = 0;
-            fxdsp::fx_forget(core, k);
-            sends::remove(core, effects, k);
+            fx_forget(core, k);
+            sends.release(core, k);
+            route_view::publish(core, effects);
         }
         k += 1;
     }

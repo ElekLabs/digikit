@@ -1,7 +1,7 @@
 //! What another task may read of the routes: the describe words of the effect rows, published as one table.
 use crate::effects::Effects;
-use crate::route::Route;
-use crate::sends::*;
+use crate::image::send_layout::*;
+use crate::route::{saved_route, Route};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::provider::WordSink;
@@ -78,3 +78,6 @@ pub fn describe<C: CoreApi>(core: &C, owner: u8, out: &mut WordSink) {
         k += 1;
     }
 }
+
+#[cfg(test)]
+mod tests;

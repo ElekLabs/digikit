@@ -289,24 +289,24 @@ fn without_the_table_of_the_effect_chain_the_service_has_no_rows_and_no_slot() {
     reset_published();
     let core = FakeCore::new();
     unsafe {
-        assert_eq!(dkrt_svc_fx::dsp_rows::fx_free_rows(&core), 0);
-        assert!(dkrt_svc_fx::dsp_rows::fx_slot(&core, 0, 0).is_none());
-        assert!(dkrt_svc_fx::dsp_rows::dynfx(&core).is_null());
+        assert_eq!(dkrt_svc_fx::image::fx_free_rows(&core), 0);
+        assert!(dkrt_svc_fx::image::fx_slot(&core, 0, 0).is_none());
+        assert!(dkrt_svc_fx::image::dynfx(&core).is_null());
     }
     // a table of another device, or of another row size, is not the table of this runtime's effect chain
     let mut core = FakeCore::new();
     core.device = 1;
     core.set_dynfx(0, 4);
     core.device = 2;
-    unsafe { assert!(dkrt_svc_fx::dsp_rows::dynfx(&core).is_null()) };
+    unsafe { assert!(dkrt_svc_fx::image::dynfx(&core).is_null()) };
     core.device = 1;
-    unsafe { assert!(!dkrt_svc_fx::dsp_rows::dynfx(&core).is_null()) };
+    unsafe { assert!(!dkrt_svc_fx::image::dynfx(&core).is_null()) };
     let hash = dkheader::name_hash("dynfx_info");
     core.info_tables
         .iter_mut()
         .find(|(h, _)| *h == hash)
         .unwrap()
         .1[dkrt_abi::dsp::F_WORDS] = 20;
-    unsafe { assert!(dkrt_svc_fx::dsp_rows::dynfx(&core).is_null()) };
+    unsafe { assert!(dkrt_svc_fx::image::dynfx(&core).is_null()) };
     let _ = core.device_id();
 }

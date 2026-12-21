@@ -1,8 +1,9 @@
 //! What the FX ROUTING list asks of an effect row: its module, saved route and the routes it may be given now, and the write of a new route.
 use crate::effects::Effects;
-use crate::route::Route;
+use crate::image::send_layout::*;
+use crate::image::slots;
+use crate::route::{saved_route, Route};
 use crate::route_view::publish;
-use crate::sends::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 
@@ -73,12 +74,7 @@ pub unsafe fn save_route<C: CoreApi>(core: &C, effects: &Effects, k: usize, rout
         return 1;
     };
     let mut key = [0u8; KEY_MAX];
-    let kn = key_of(
-        &mut key,
-        b"fx/route/",
-        e.id().padded(),
-        e.id().as_bytes().len(),
-    );
+    let kn = e.id().key(b"fx/route/", &mut key);
     let status = core.settings_put(&key[..kn], &[route.byte()]);
     publish(core, effects);
     status

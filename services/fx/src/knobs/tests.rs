@@ -1,5 +1,4 @@
 use super::*;
-use crate::dsp_rows as fxdsp;
 use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rows::{RowTable, FX};
@@ -125,7 +124,7 @@ fn a_fast_turn_sends_the_last_value_and_the_dsp_value_follows_the_confirmation()
         for _ in 0..50 {
             core.link.borrow_mut().pump();
         }
-        let slot = fxdsp::fx_slot(&core, 2, 5).unwrap();
+        let slot = fx_slot(&core, 2, 5).unwrap();
         let wire = core.link.borrow().t.words();
         assert_eq!(wire.len(), 1);
         assert_eq!(
