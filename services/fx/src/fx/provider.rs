@@ -4,7 +4,7 @@ use crate::declared::CollectionSize;
 use crate::effects::ModuleOwner;
 use crate::records::validate;
 use crate::route_menu;
-use crate::{dsp_guard, dsp_rows, image, pages, route_view};
+use crate::{dsp_guard, dsp_rows, image, route_view};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::dsp::{DspSec, Job};
@@ -42,16 +42,8 @@ impl<C: CoreApi> Provider<C> for Fx {
         // the wait of a reload that tore this effect down some other way is over
         self.routing.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
-            // SAFETY: the pages and send cells are this crate's tables; `consumer` is a module record + 1
-            unsafe {
-                pages::remove(
-                    core,
-                    &mut self.effects,
-                    &mut self.sends,
-                    &mut self.knobs,
-                    module,
-                )
-            };
+            // SAFETY: the UI task runs `detach`; `consumer` is a module record + 1
+            unsafe { self.unload_module(core, module) };
         }
     }
 }
@@ -205,18 +197,7 @@ impl<C: CoreApi> Records<C> for Fx {
         let Some(module) = ModuleOwner::of_byte(consumer.id().get()) else {
             return Err(E_FORMAT);
         };
-        let r = unsafe {
-            pages::apply(
-                core,
-                &mut self.effects,
-                &mut self.dsp,
-                &mut self.sends,
-                &mut self.knobs,
-                module,
-                body.as_ptr(),
-                &glyphs,
-            )
-        };
+        let r = unsafe { self.load_effect(core, module, body.as_ptr(), &glyphs) };
         if r == OK {
             Ok(())
         } else {

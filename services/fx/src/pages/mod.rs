@@ -23,5 +23,4 @@
 //! Everything runs in the UI task. No float arithmetic runs in an interrupt; the arithmetic is the compiler's soft float.
 mod effect_list;
 mod pages;
-pub use effect_list::*;
-pub use pages::*;
+pub use pages::Pages;

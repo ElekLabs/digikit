@@ -89,7 +89,6 @@ impl Drop for Arena {
         // SAFETY: the lock is still held
         unsafe {
             image::unbind();
-            *core::ptr::addr_of_mut!(image::DKRT_FXP) = core::mem::zeroed();
         }
     }
 }

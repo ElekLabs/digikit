@@ -249,7 +249,7 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
         assert!(image::available(&core));
         // pages reserved by the image, none in use
         assert_eq!(
-            dkrt_svc_fx::pages::counts(&core, Fx::new().effects()),
+            dkrt_svc_fx::pages::Pages::counts(&core, Fx::new().effects()),
             (3, 0)
         );
         // the send cells the image reserves come from the table, none in use

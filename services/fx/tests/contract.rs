@@ -347,7 +347,7 @@ fn image(core: &mut FakeCore) {
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.
 fn state(core: &FakeCore) -> Vec<u32> {
     subject::<Fx, _>(|fx| {
-        let (reserved, used) = unsafe { dkrt_svc_fx::pages::counts(core, fx.effects()) };
+        let (reserved, used) = unsafe { dkrt_svc_fx::pages::Pages::counts(core, fx.effects()) };
         let mut v = vec![reserved, used, fx.sends().used()];
         for k in 0..4 {
             let (page, held) = match fx.effects().row(k) {
@@ -1043,7 +1043,6 @@ impl FreshTables {
     fn zero() {
         // SAFETY: the test holds the lock of the suite
         unsafe {
-            *core::ptr::addr_of_mut!(image::DKRT_FXP) = core::mem::zeroed();
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
             core::ptr::write_volatile(core::ptr::addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         }

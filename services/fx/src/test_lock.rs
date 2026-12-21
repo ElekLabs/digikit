@@ -1,4 +1,4 @@
-//! One lock for the unit tests that touch the service's statics (`DKRT_FXS`, `DKRT_FXP`): they run one at a time.
+//! One lock for the unit tests that touch the service's statics (the statics of `image/`, the glyph table, the published describe words): they run one at a time.
 use std::sync::{Mutex, MutexGuard};
 
 static LOCK: Mutex<()> = Mutex::new(());
