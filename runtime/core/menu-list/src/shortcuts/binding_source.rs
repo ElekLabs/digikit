@@ -3,9 +3,13 @@
 
 use dkrt_sdk::key_pair::KeyPair;
 
-/// The identity of an action across rebuilds of the list (the action's hash in the binding list).
+/// The identity of an action across rebuilds of the list: the module that declares it and the action's id hash (two modules may declare the same id).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ActionId(pub u32);
+pub struct ActionId(pub u64);
+
+/// A change the source did not make: nothing changed. The page says so on its bottom line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refused;
 
 /// One action as the source lists it: its keys now and the facts the page marks it with. The source lists actions grouped by module, in module load order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +39,9 @@ pub trait BindingSource {
     /// Action `index` (0 to `len() - 1`).
     fn action(&self, index: usize) -> ActionRow<'_>;
 
-    /// Starts capturing: the next chord the user completes is reported by [`take_captured`](Self::take_captured) and does not fire anything. Arming twice is arming once.
-    fn capture_next(&mut self);
+    /// Starts capturing keys for action `id`: the next chord the user completes is reported by [`take_captured`](Self::take_captured) and does not fire anything. Arming twice is arming once.
+    /// Refused for an action that no key can fire or that is gone; the source is then as it was.
+    fn capture_next(&mut self, id: ActionId) -> Result<(), Refused>;
 
     /// Ends capturing without a result.
     fn cancel_capture(&mut self);
@@ -44,11 +49,11 @@ pub trait BindingSource {
     /// The captured chord, once: it is handed out once and capturing has ended.
     fn take_captured(&mut self) -> Option<KeyPair>;
 
-    /// Gives action `id` the keys `keys`. An action that is gone is left alone.
-    fn rebind(&mut self, id: ActionId, keys: KeyPair);
+    /// Gives action `id` the keys `keys`. An action that is gone is left alone. Refused when the source cannot keep the change; it is then as it was.
+    fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused>;
 
-    /// Gives action `id` its module's default keys back.
-    fn reset(&mut self, id: ActionId);
+    /// Gives action `id` its module's default keys back. Refused when the source cannot keep the change.
+    fn reset(&mut self, id: ActionId) -> Result<(), Refused>;
 
     /// What the firmware does on `keys` when they are a stock combination.
     fn stock_action(&self, keys: &KeyPair) -> Option<&str>;

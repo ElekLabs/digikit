@@ -1,12 +1,15 @@
 //! The page's keys: the list's stock behaviour on each level, YES or RIGHT to open a module, YES to record an action, NO to cancel or to go back, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
 use super::{Level, Mode, ShortcutsPage};
-use crate::shortcuts::{BindingSource, PageAction};
+use crate::shortcuts::{BindingSource, PageAction, Refused};
 use dkcontrols::{Control, ControlEvent, ListAction};
 
 impl<S: BindingSource> ShortcutsPage<S> {
     /// One input event at the block clock reading `now`. Route a raw event through `dkcontrols::control_event` first (the one key map).
     pub fn input(&mut self, now: u32, event: &ControlEvent) -> PageAction {
+        if let Mode::Refused = self.mode {
+            self.mode = Mode::Browsing;
+        }
         let mode = self.mode;
         if let Mode::Capturing(_) = mode {
             // the source swallows the chords it captures; of the rest, NO cancels and the page takes every key
@@ -78,8 +81,10 @@ impl<S: BindingSource> ShortcutsPage<S> {
         let Some(id) = self.selected_action() else {
             return PageAction::Consumed;
         };
-        self.source.capture_next();
-        self.mode = Mode::Capturing(id);
+        self.mode = match self.source.capture_next(id) {
+            Ok(()) => Mode::Capturing(id),
+            Err(Refused) => Mode::Refused,
+        };
         PageAction::Changed
     }
 

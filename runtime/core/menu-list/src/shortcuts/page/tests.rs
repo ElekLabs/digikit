@@ -404,3 +404,29 @@ fn an_empty_list_has_no_rows_and_yes_does_nothing() {
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Unhandled);
     assert!(!page.source().armed());
 }
+
+#[test]
+fn a_refused_capture_leaves_the_page_browsing_and_the_bottom_line_says_so() {
+    let mut page = ShortcutsPage::new(FakeSource::sample().refusing_capture());
+    on(&mut page, "NEXT TRACK");
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert!(!page.source().armed());
+    assert_eq!(page.note(), Note::NothingChanged);
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    // the next key clears the line and acts as it always does
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::None);
+}
+
+#[test]
+fn a_refused_rebind_keeps_the_old_keys_and_says_nothing_changed() {
+    let mut page = ShortcutsPage::new(FakeSource::sample().refusing_changes());
+    on(&mut page, "NEXT TRACK");
+    tap(&mut page, Control::Yes);
+    page.source_mut()
+        .complete_chord(chord(keys::FUNC, keys::UP));
+    assert!(page.poll());
+    assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
+    assert_eq!(page.note(), Note::NothingChanged);
+    assert!(!page.source().armed());
+}

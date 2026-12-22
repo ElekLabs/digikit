@@ -3,7 +3,7 @@
 
 extern crate std;
 
-use super::{ActionId, ActionRow, BindingSource};
+use super::{ActionId, ActionRow, BindingSource, Refused};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::keys;
@@ -35,6 +35,8 @@ pub struct FakeSource {
     armed: bool,
     captured: Option<KeyPair>,
     calls: Vec<Call>,
+    refuse_capture: bool,
+    refuse_changes: bool,
 }
 
 /// `hold` + one `press` key.
@@ -51,6 +53,8 @@ impl FakeSource {
             armed: false,
             captured: None,
             calls: Vec::new(),
+            refuse_capture: false,
+            refuse_changes: false,
         }
     }
 
@@ -62,7 +66,7 @@ impl FakeSource {
         keys: KeyPair,
         page_only: bool,
     ) -> FakeSource {
-        let id = ActionId(self.actions.len() as u32 + 1);
+        let id = ActionId(self.actions.len() as u64 + 1);
         self.actions.push(Action {
             id,
             module,
@@ -71,6 +75,18 @@ impl FakeSource {
             keys,
             page_only,
         });
+        self
+    }
+
+    /// The source refuses to start a capture (an action no key can fire).
+    pub fn refusing_capture(mut self) -> FakeSource {
+        self.refuse_capture = true;
+        self
+    }
+
+    /// The source refuses to rebind and to reset, as the real one does until the binding list exists.
+    pub fn refusing_changes(mut self) -> FakeSource {
+        self.refuse_changes = true;
         self
     }
 
@@ -197,9 +213,13 @@ impl BindingSource for FakeSource {
         }
     }
 
-    fn capture_next(&mut self) {
+    fn capture_next(&mut self, _id: ActionId) -> Result<(), Refused> {
         self.calls.push(Call::CaptureNext);
+        if self.refuse_capture {
+            return Err(Refused);
+        }
         self.armed = true;
+        Ok(())
     }
 
     fn cancel_capture(&mut self) {
@@ -212,18 +232,26 @@ impl BindingSource for FakeSource {
         self.captured.take()
     }
 
-    fn rebind(&mut self, id: ActionId, keys: KeyPair) {
+    fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused> {
         self.calls.push(Call::Rebind(id, keys));
+        if self.refuse_changes {
+            return Err(Refused);
+        }
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
             a.keys = keys;
         }
+        Ok(())
     }
 
-    fn reset(&mut self, id: ActionId) {
+    fn reset(&mut self, id: ActionId) -> Result<(), Refused> {
         self.calls.push(Call::Reset(id));
+        if self.refuse_changes {
+            return Err(Refused);
+        }
         if let Some(a) = self.actions.iter_mut().find(|a| a.id == id) {
             a.keys = a.default;
         }
+        Ok(())
     }
 
     fn stock_action(&self, keys: &KeyPair) -> Option<&str> {

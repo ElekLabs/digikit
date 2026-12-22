@@ -76,6 +76,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             Mode::Capturing(id) => Note::Capturing {
                 label: self.action_by_id(id).map_or("", |a| a.label),
             },
+            Mode::Refused => Note::NothingChanged,
             Mode::Confirming { .. } | Mode::Browsing => Note::None,
         }
     }

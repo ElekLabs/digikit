@@ -139,6 +139,7 @@ pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
 pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     match page.note() {
         Note::None => put_parts(&mut out.text, &[]),
+        Note::NothingChanged => put_parts(&mut out.text, &["NOTHING CHANGED"]),
         Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }

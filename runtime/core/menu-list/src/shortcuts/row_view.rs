@@ -26,4 +26,6 @@ pub enum Note<'a> {
     None,
     /// Waiting for the new keys of the action called `label`.
     Capturing { label: &'a str },
+    /// The last change was refused: nothing changed. Until the next key.
+    NothingChanged,
 }

@@ -5,7 +5,9 @@
 mod input;
 mod query;
 
-use super::{module_count, module_of, module_span, ActionId, BindingSource, Level, PageAction};
+use super::{
+    module_count, module_of, module_span, ActionId, BindingSource, Level, PageAction, Refused,
+};
 use crate::browser::SENSITIVITY;
 use core::ops::Range;
 use dkcontrols::{ListCursor, TurnCurve};
@@ -21,6 +23,8 @@ pub const LIST_ROWS: usize = 6;
 #[derive(Clone, Copy, Debug)]
 enum Mode {
     Browsing,
+    /// A change was refused (the source kept nothing): browsing, with the bottom line saying so until the next key.
+    Refused,
     /// Waiting for the source to report the new keys of this action.
     Capturing(ActionId),
     /// The captured keys are a stock combination and the source was asked to confirm: [`answer`](ShortcutsPage::answer) decides.
@@ -153,14 +157,19 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// The action gets `keys`, and the page goes back to the list on it.
     fn save(&mut self, action: ActionId, keys: KeyPair) {
-        self.source.rebind(action, keys);
-        self.mode = Mode::Browsing;
+        self.mode = match self.source.rebind(action, keys) {
+            Ok(()) => Mode::Browsing,
+            Err(Refused) => Mode::Refused,
+        };
         self.refresh();
     }
 
     /// The action gets its default keys, and the page shows them.
     fn reset(&mut self, action: ActionId) {
-        self.source.reset(action);
+        self.mode = match self.source.reset(action) {
+            Ok(()) => Mode::Browsing,
+            Err(Refused) => Mode::Refused,
+        };
         self.refresh();
     }
 

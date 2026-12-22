@@ -14,7 +14,7 @@ pub mod capi;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 
-pub use binding_source::{ActionId, ActionRow, BindingSource};
+pub use binding_source::{ActionId, ActionRow, BindingSource, Refused};
 pub use key_text::KeyText;
 pub use level::Level;
 pub use marks::{Mark, Marks};
