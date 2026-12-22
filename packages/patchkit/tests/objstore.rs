@@ -334,3 +334,67 @@ fn without_a_store_a_file_is_used_as_it_is_and_nothing_is_invented() {
         None
     );
 }
+
+/// A fake builder that says the sources of every object hash to `0`.
+struct Computed(Option<String>);
+
+impl patchkit::keys::Keys for Computed {
+    fn computed(&self, _object: &Path) -> Option<String> {
+        self.0.clone()
+    }
+}
+
+/// The scratch repository with its fixture object moved to a core path (`runtime/.../build/`), where the store judges keys itself.
+fn core_scratch() -> (Scratch, PathBuf) {
+    let s = Scratch::new();
+    let dir = s.work.join("runtime/fixture/build");
+    std::fs::create_dir_all(&dir).unwrap();
+    let obj = dir.join("storage-fault.dko.json");
+    std::fs::copy(s.object(), &obj).unwrap();
+    for name in [
+        "storage-fault.dko.prov.json",
+        "storage-fault.dko.origin.json",
+    ] {
+        std::fs::copy(s.object().with_file_name(name), dir.join(name)).unwrap();
+    }
+    (s, obj)
+}
+
+#[test]
+fn a_stale_local_sidecar_is_refused_when_the_sources_hash_elsewhere() {
+    let (s, obj) = core_scratch();
+    let e = s
+        .store()
+        .object_text_with(&obj, &Computed(Some("f".repeat(64))))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("build this module with the toolchain") && e.contains(&"f".repeat(64)),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_local_sidecar_the_sources_vouch_for_stands() {
+    let (s, obj) = core_scratch();
+    let hash = patchkit::dko::Provenance::read(&obj).unwrap().source_sha256;
+    let text = s
+        .store()
+        .object_text_with(&obj, &Computed(Some(hash)))
+        .unwrap();
+    assert_eq!(text, std::fs::read_to_string(&obj).unwrap());
+}
+
+#[test]
+fn no_computable_hash_and_no_index_refuses_instead_of_trusting_the_sidecar() {
+    let (s, obj) = core_scratch();
+    let e = s
+        .store()
+        .object_text_with(&obj, &Computed(None))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("not in the repository") || e.contains("merge") || e.contains("index"),
+        "{e}"
+    );
+}

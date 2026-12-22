@@ -44,7 +44,7 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 
 - `commit-msg`: commitlint ([commits](COMMITS.md)).
 - `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
-- No `pre-push` hook: developers never publish objects. CI builds and publishes them when the sidecars merge to `main` ([objects store](LAYOUT.md#the-objects-store)).
+- No `pre-push` hook: developers never publish objects. CI builds and publishes the objects and the objects index of a commit when it merges to `main`; the sidecars are ignored build output, so a branch has none to commit or to conflict on ([objects store](LAYOUT.md#the-objects-store)). A branch that still tracks sidecars runs `tools/devtools/drop-sidecars.sh` after merging main.
 
 ## Review DSP reports in Workbench
 

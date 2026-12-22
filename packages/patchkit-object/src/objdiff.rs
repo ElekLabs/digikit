@@ -860,7 +860,7 @@ pub fn diff_owned(
 }
 
 /// `patchkit objdiff OLD NEW [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]`; returns the exit code.
-pub fn run(rest: &[String]) -> Result<i32> {
+pub fn run(rest: &[String], keys: &dyn crate::keys::Keys) -> Result<i32> {
     const U: &str = "usage: patchkit objdiff OLD.dko.json NEW.dko.json [--format text|json] [--strict] [--erase TYPE]... [--owners owners.toml]";
     let mut strict = false;
     let mut erase: Vec<String> = vec![];
@@ -887,7 +887,8 @@ pub fn run(rest: &[String]) -> Result<i32> {
         return Err(Error(U.into()));
     }
     let _ = ERASE.set(erase);
-    let read = |f: &str| -> Result<Dko> { crate::dko::read_named(std::path::Path::new(f)) };
+    let read =
+        |f: &str| -> Result<Dko> { crate::dko::read_named_with(std::path::Path::new(f), keys) };
     let owners = owners_file
         .map(|f| crate::owners::Owners::read(std::path::Path::new(&f)))
         .transpose()?;
