@@ -7,7 +7,7 @@ void info_rows_draw(const dk_canvas *area, const char *const *labels, const char
     const dk_scrollbar_style bar_style = dk_scrollbar_style_stock();
     const uint32_t fit = dk_layout_list_visible(area, DK_LIST_COMPACT_PITCH);
     const int scrolls = count > fit;
-    dk_sub_canvas list = {0}, bar = {0}, row[8];
+    dk_sub_canvas list = {0}, bar = {0};
     uint32_t shown;
     if (scrolls)
         dk_layout_list_area(area, &list, &bar);
@@ -20,13 +20,14 @@ void info_rows_draw(const dk_canvas *area, const char *const *labels, const char
                                         {DK_COLUMN_FLEX, 0, 0}};
         const uint32_t room = first < count ? count - first : 0;
         shown = fit < room ? fit : room;
-        shown = shown < 8 ? shown : 8;
-        dk_layout_list_rows(&list.canvas, DK_LIST_COMPACT_PITCH, shown, row);
         for (uint32_t i = 0; i < shown; i++) {
+            const dk_sub_canvas row =
+                dk_canvas_sub(&list.canvas, 0, (int32_t)i * DK_LIST_COMPACT_PITCH,
+                              (int32_t)list.canvas.width, DK_LIST_COMPACT_PITCH);
             const dk_column_cell cell[2] = {{labels[first + i], DK_ALIGN_LEFT},
                                             {values[first + i], DK_ALIGN_LEFT}};
             const dk_column_row_view view = {0, 2, spec, cell};
-            dk_column_row_draw(&row[i].canvas, &view, 0, 0, 0);
+            dk_column_row_draw(&row.canvas, &view, 0, 0, 0);
         }
     }
     if (scrolls)
