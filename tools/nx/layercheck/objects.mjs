@@ -31,7 +31,7 @@ function sdkSymbols(root) {
 
 /**
  * `patchkit build --paths` (the packed CLI dist/patchkit/patchkit, which Nx builds and caches as patchkit:cli; no release build here): the cache entry of each object for the
- * sources of this tree (nothing is built), by module directory. null only when `root` is not this checkout (the tests' trees). When patchkit
+ * sources of this tree (nothing is built), by module directory. null only when `root` is not this checkout (the tests' trees); a module patchkit cannot hash here is named and skipped. When patchkit
  * cannot answer this throws with its error: a failed read is never a report on whatever object an older build left in out/cache/dko.
  */
 function storedObjects(root) {
@@ -47,7 +47,15 @@ function storedObjects(root) {
     throw new Error(`layercheck: patchkit build --paths failed: ${lines[0] || `exit status ${done.status}`}`);
   }
   const data = JSON.parse(done.stdout);
-  return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files]));
+  // a module whose hash cannot be computed here (no toolchain: the test job of CI) is named, never read from another cache entry
+  const unknown = Object.entries(data)
+    .filter(([, files]) => files === null)
+    .map(([key]) => key);
+  if (unknown.length)
+    console.error(
+      `layercheck: the objects of ${unknown.join(', ')} are not checked: the hash of their sources cannot be computed here (is the toolchain installed?)`,
+    );
+  return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files ?? {}]));
 }
 
 /**
