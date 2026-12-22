@@ -7,8 +7,8 @@
 //!
 //! `FILE` is relative to one of the `--include` directories; `dk/options.proto` must be reachable (sdk/proto).
 
-use crate::build::wire::{CCodec, Schema};
-use crate::error::*;
+use patchkit::build::wire::{CCodec, Schema};
+use patchkit::error::*;
 use std::path::{Path, PathBuf};
 
 fn values(rest: &[String], name: &str) -> Vec<String> {

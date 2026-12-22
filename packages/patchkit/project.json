@@ -13,10 +13,10 @@
           "transitive": true
         }
       ],
-      "dependsOn": ["cli"],
+      "dependsOn": ["patchkit-tools:cli"],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . catalog-check",
+        "command": "dist/patchkit-tools/patchkit-tools --root . catalog-check",
         "cwd": "."
       }
     },
@@ -124,12 +124,12 @@
           "transitive": true
         }
       ],
-      "dependsOn": ["cli"],
+      "dependsOn": ["cli", "patchkit-tools:cli"],
       "outputs": [],
       "options": {
         "commands": [
           "dist/patchkit/patchkit --root . gen --check",
-          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
+          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit-tools/patchkit-tools --root . service-check $dirs",
           "node tools/nx/check-gallery.mjs",
           "node tools/nx/check-stories.mjs",
           "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
@@ -217,7 +217,7 @@
         { "externalDependencies": [] }
       ],
       "dependsOn": [
-        "cli",
+        "patchkit-tools:cli",
         {
           "target": "pack",
           "projects": ["tag:module"]
@@ -225,7 +225,7 @@
       ],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit/patchkit --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
+        "command": "dist/patchkit-tools/patchkit-tools --root . coverage --sdk sdk/decl --allow sdk/coverage-allow.toml dist/modules/*/*.dkm dist/modules/*/*.dks",
         "cwd": "."
       }
     },

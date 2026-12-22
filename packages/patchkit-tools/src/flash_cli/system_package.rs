@@ -19,7 +19,7 @@ const USAGE: &str = "usage: patchkit syspkg install [FILE.dksp] (--port NAME | -
   Recover module support on a core-only runtime from the same build.
   Omit FILE.dksp to use the package linked from this checkout.";
 
-pub(crate) fn recover(root: &Path, args: &[String]) -> Result<()> {
+pub fn recover(root: &Path, args: &[String]) -> Result<()> {
     if args == ["--help"] {
         println!("{USAGE}");
         return Ok(());

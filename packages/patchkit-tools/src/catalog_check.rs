@@ -4,10 +4,10 @@
 //! - [`core_generation`]: generating the files of the core modules from the explicit catalog of their manifests gives the files of a full scan.
 //! - [`abi_boundaries`]: the source hash of every service object and of the runtime object reads each Rust boundary file of `dkrt-abi`
 //!   (`SVC_ABI_FILES`), or an edit of one would leave the committed objects "current" while the loader refuses them (E_SVC_ABI).
-//! - [`record_owners`] (every target except wasm32): every record kind of `dkheader::KINDS` has an owner with a rule in `record_rules`.
-use crate::build::rust;
-use crate::error::*;
-use crate::module::{Build, CORE_MODULE_ROOTS, Library};
+//! - [`record_owners`]: every record kind of `dkheader::KINDS` has an owner with a rule in `record_rules`.
+use patchkit::build::rust;
+use patchkit::error::*;
+use patchkit::module::{Build, CORE_MODULE_ROOTS, Library};
 use std::path::{Path, PathBuf};
 
 /// The manifests of the crates whose objects share `dkrt-abi`: the service files and the runtime object.
@@ -47,12 +47,12 @@ pub fn core_generation(root: &Path) -> Result<usize> {
         true,
         &ids,
     )?;
-    let models = crate::typed::Models::from_dir(&root.join("devices"))?;
-    let facts = crate::devgen::Facts::from_dir(&root.join("devices"))?;
+    let models = patchkit::typed::Models::from_dir(&root.join("devices"))?;
+    let facts = patchkit::devgen::Facts::from_dir(&root.join("devices"))?;
     explicit.lower(&models)?;
     let generate = |lib: &Library, id: &str| -> Result<Vec<(String, String)>> {
-        let mut files = crate::modgen::generate(lib, &models, id)?;
-        files.extend(crate::devgen::generate(lib, &facts, id)?);
+        let mut files = patchkit::modgen::generate(lib, &models, id)?;
+        files.extend(patchkit::devgen::generate(lib, &facts, id)?);
         files.sort();
         Ok(files)
     };
@@ -77,7 +77,7 @@ pub fn abi_boundaries(root: &Path) -> Result<()> {
             .map(|p| p.canonicalize().map_err(|e| err!("{}: {e}", p.display())))
             .collect::<Result<_>>()?;
         // The .rs files: a contract include (the stub slot offsets) reaches the Rust objects through `gen_svc_abi.rs` (`FILES_HASH`), which is one of them.
-        for f in crate::sdkgen::SVC_ABI_FILES
+        for f in patchkit::sdkgen::SVC_ABI_FILES
             .iter()
             .filter(|f| f.ends_with(".rs"))
         {
@@ -96,7 +96,6 @@ pub fn abi_boundaries(root: &Path) -> Result<()> {
 }
 
 /// Record kinds that no service has a rule for, as `(kind number, owner)`: a service that owns a kind has a `records::validate` and `patchkit gen` writes its rule.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn record_owners() -> Result<()> {
     let missing = crate::record_rules::unruled_kinds();
     if missing.is_empty() {

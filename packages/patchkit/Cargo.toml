@@ -16,11 +16,6 @@ path = "src/lib.rs"
 name = "patchkit"
 path = "src/main.rs"
 
-[features]
-default = ["midi"]
-# `flash` and `syspkg install` talk MIDI (midir, ALSA on Linux). CI's hash check builds `--no-default-features`: it needs no audio library.
-midi = ["dep:midir"]
-
 # The command line and the facade of the concept crates (docs/plans/patchkit-split.md).
 [dependencies]
 patchkit-firmware = { path = "../patchkit-firmware" }
@@ -35,31 +30,19 @@ coldfire = { path = "../emulator/coldfire" }
 dkheader = { path = "../dkheader" }
 # The one loader of sdk/decl/ (re-exported as `sdkgen::decl`).
 dkdecl = { path = "../dkdecl" }
-dkupload = { path = "../dkupload" }
 serde_json = "1"
 sha2 = "0.10"
 toml = "0.9.12"
 # `patchkit build`: reads the ELF objects of the ColdFire toolchain. Read-only, no_std features: builds for wasm32.
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }
-regex-lite = "0.1"
-# Readable names of Rust symbols in the address map (no_std features: builds for wasm32).
-proc-macro2 = { version = "1", default-features = false } # tokenize Rust for service-check
-rustc-demangle = "0.1"
-# The settings record's decoder (the code the runtime uses); no_std, builds for every target.
-dkrt-sdk = { path = "../../runtime/core/sdk" }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-midir = { version = "0.11", optional = true }
+[dev-dependencies]
 tempfile = "3"
-plusdrive-format = { path = "../emulator/plusdrive" }
 emmc-card = { path = "../emulator/card" }
 # Native system package validation uses the resident ABI of this build.
 dkrt-abi = { path = "../../runtime/core/abi" }
-# `patchkit records --check` runs the inherent `validate` of the service that owns each record kind (src/record_rules.rs): no core, no host fake. The crate `service-rules` names
-# the service crates (generated from the manifests).
-dk-service-rules = { path = "../service-rules" }
-
-[dev-dependencies]
+# The settings record's decoder (the code the runtime uses); no_std, builds for every target.
+dkrt-sdk = { path = "../../runtime/core/sdk" }
 dkrt-svc-rows = { path = "../../services/rows" }
 # tests/lfo_graph.rs builds the LFO shape tiles the service draws.
 dkrt-svc-lfo = { path = "../../services/lfo" }

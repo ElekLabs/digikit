@@ -16,7 +16,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 mod system_package;
-pub(crate) use system_package::recover as recover_system_package;
+pub use system_package::recover as recover_system_package;
 
 /// The emulator's control socket is a Unix socket. On another platform `--emulator` stops at the connect with this error, and the
 /// `--port` route builds and runs as before.

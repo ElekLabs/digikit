@@ -1,6 +1,6 @@
 //! `patchkit records --json FILE|-`: the records of a module's committed record block, decoded.
 //!
-//! `patchkit records --check FILE|-` runs the rule of each record kind's owning service over the block (`record_rules`) and fails with the problems.
+//! The rule of each record kind's owning service over the block is `patchkit-tools records` (it takes the service crates; `patchkit` does not).
 //!
 //! The block is in the format of the register table (`register::Register::parse`). `module:check` and conformance read it from the
 //! emulated device (the runtime's `MODULE_COMMIT` event gives its address and size) and take the counts for `[uses]`, the parameter
@@ -12,74 +12,6 @@ use serde_json::{Value, json};
 
 fn f32_of(bits: u32) -> f64 {
     f32::from_bits(bits) as f64
-}
-
-/// One kind (service hash, local kind) with its record bodies.
-#[cfg(not(target_arch = "wasm32"))]
-type KindBodies<'a> = ((u32, u32), Vec<&'a [u8]>);
-
-/// The records of the block BYTES grouped by kind, each kind's bodies in file order. The block's layout is the register table's (header of 16 bytes, then for each record the service hash, the local kind and the length as two 16-bit halves, and the body).
-#[cfg(not(target_arch = "wasm32"))]
-fn bodies_by_kind(bytes: &[u8]) -> Result<Vec<KindBodies<'_>>> {
-    let word = |at: usize| -> Result<u32> {
-        bytes
-            .get(at..at + 4)
-            .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
-            .ok_or_else(|| Error("record block: read past the end".into()))
-    };
-    if word(0)? != crate::register::MAGIC || word(4)? != crate::register::VERSION {
-        return Err(Error("record block: magic or version".into()));
-    }
-    let mut groups: Vec<KindBodies<'_>> = vec![];
-    let mut at = crate::register::HEADER;
-    for _ in 0..word(12)? {
-        let (service, kind_len) = (word(at)?, word(at + 4)?);
-        let (kind, len) = (kind_len >> 16, (kind_len & 0xffff) as usize);
-        let body = bytes
-            .get(at + 8..at + len)
-            .filter(|_| len >= 8)
-            .ok_or_else(|| Error("record block: a record runs past the end".into()))?;
-        match groups.iter_mut().find(|g| g.0 == (service, kind)) {
-            Some(g) => g.1.push(body),
-            None => groups.push(((service, kind), vec![body])),
-        }
-        at += len;
-    }
-    Ok(groups)
-}
-
-/// The problems the owning services find in the block BYTES, one sentence each (empty when the block is good). Built for every target except wasm32.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn block_problems(bytes: &[u8]) -> Result<Vec<String>> {
-    let mut out = vec![];
-    for ((service, kind), bodies) in bodies_by_kind(bytes)? {
-        let name = dkheader::KIND_NAMES
-            .iter()
-            .find(|k| (k.1, k.2) == (service, kind))
-            .map_or("?", |k| k.0);
-        for p in crate::record_rules::validate(service, kind, &bodies) {
-            out.push(format!("{name}: {p}"));
-        }
-    }
-    Ok(out)
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn block_problems(_bytes: &[u8]) -> Result<Vec<String>> {
-    Err(Error(
-        "records --check is not available: record rules are not built for wasm32".into(),
-    ))
-}
-
-/// `problems` of `records --json`: the list, or `null` where the check is not available (no record rules built in), so that the decoded rows stay available there.
-#[cfg(not(target_arch = "wasm32"))]
-fn problems_json(bytes: &[u8]) -> Result<Value> {
-    Ok(json!(block_problems(bytes)?))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn problems_json(_bytes: &[u8]) -> Result<Value> {
-    Ok(Value::Null)
 }
 
 /// The decoded records of the block BYTES as JSON: `counts` (the three `[uses]` numbers) and the rows.
@@ -137,7 +69,6 @@ pub fn records_json(bytes: &[u8]) -> Result<Value> {
     Ok(json!({
         "counts": {"machine_rows": machines.len(), "param_rows": params.len(), "page_rows": pages.len()},
         "claims": claims,
-        "problems": problems_json(bytes)?,
         "device": r.device,
         "machines": machines, "params": params, "pages": pages, "effects": effects,
     }))
@@ -146,33 +77,26 @@ pub fn records_json(bytes: &[u8]) -> Result<Value> {
 /// The subcommand: arguments after `records`.
 pub fn run(rest: &[String]) -> Result<()> {
     let files: Vec<&String> = rest.iter().filter(|a| !a.starts_with("--")).collect();
-    let check = rest.iter().any(|a| a == "--check");
-    let [f] = files.as_slice() else {
-        return Err(Error(
-            "usage: patchkit records --json FILE|-  or  patchkit records --check FILE|-".into(),
-        ));
+    let json = rest.iter().any(|a| a == "--json");
+    let (true, [f]) = (json, files.as_slice()) else {
+        return Err(Error("usage: patchkit records --json FILE|-".into()));
     };
-    let raw = if f.as_str() == "-" {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&records_json(&read_block(f)?)?)?
+    );
+    Ok(())
+}
+
+/// The bytes of the block file F, or of stdin for `-`.
+pub fn read_block(f: &str) -> Result<Vec<u8>> {
+    if f == "-" {
         let mut b = vec![];
         std::io::Read::read_to_end(&mut std::io::stdin(), &mut b)
             .map_err(|e| Error(format!("stdin: {e}")))?;
-        b
-    } else {
-        std::fs::read(f).map_err(|e| Error(format!("{f}: {e}")))?
-    };
-    if check {
-        let problems = block_problems(&raw)?;
-        if !problems.is_empty() {
-            return Err(Error(format!(
-                "the records are refused:\n  {}",
-                problems.join("\n  ")
-            )));
-        }
-        println!("records ok");
-        return Ok(());
+        return Ok(b);
     }
-    println!("{}", serde_json::to_string_pretty(&records_json(&raw)?)?);
-    Ok(())
+    std::fs::read(f).map_err(|e| Error(format!("{f}: {e}")))
 }
 
 #[cfg(test)]
