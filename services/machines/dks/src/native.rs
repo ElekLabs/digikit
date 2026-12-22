@@ -7,6 +7,7 @@
 use crate::fw::DkFw;
 use core::mem::transmute;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::info::{w, DKRT_MF_TAB};
@@ -39,48 +40,48 @@ mod fwcall {
     use crate::guard::call_if_bound;
 
     pub unsafe fn machine_type_slotmap(view: *const u8) -> i32 {
-        call_if_bound(dkfw::machine::current_track_type as usize, -1, || {
+        call_if_bound(dkfw::machine::current_track_type as *const (), -1, || {
             dkfw::machine::current_track_type(view as *mut u8)
         })
     }
     pub unsafe fn sound_index(view: *const u8) -> u32 {
-        call_if_bound(dkfw::page::native_sound_index as usize, 0, || {
+        call_if_bound(dkfw::page::native_sound_index as *const (), 0, || {
             dkfw::page::native_sound_index(view as *mut u8)
         })
     }
     pub unsafe fn library_sound(sounds: *const u8, index: u32) -> *const u8 {
         call_if_bound(
-            dkfw::page::native_library_sound as usize,
+            dkfw::page::native_library_sound as *const (),
             core::ptr::null(),
             || dkfw::page::native_library_sound(sounds as *mut u8, index) as *const u8,
         )
     }
     pub unsafe fn track_sound(sounds: *const u8, track: u32) -> *const u8 {
         call_if_bound(
-            dkfw::page::native_track_sound as usize,
+            dkfw::page::native_track_sound as *const (),
             core::ptr::null(),
             || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
         )
     }
     pub unsafe fn invalidate(view: *const u8) {
-        call_if_bound(dkfw::view::invalidate as usize, (), || {
+        call_if_bound(dkfw::view::invalidate as *const (), (), || {
             dkfw::view::invalidate(view as *mut u8)
         })
     }
     pub unsafe fn fill_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
+        call_if_bound(dkfw::draw::fill_rect as *const (), (), || {
             dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, color)
         })
     }
     pub unsafe fn blit(dst: *mut u8, src: *mut u8, x: i32) {
-        call_if_bound(dkfw::draw::blit as usize, (), || {
+        call_if_bound(dkfw::draw::blit as *const (), (), || {
             dkfw::draw::blit(dst, src, x, 0, 0)
         })
     }
     pub const BLIT: super::BlitFn = dkfw::draw::blit;
     pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
         // the plain invert is the fill routine with colour -1; `cf.draw.fn.invert_rect` also skips the four corners (finding 203 section 4)
-        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
+        call_if_bound(dkfw::draw::fill_rect as *const (), (), || {
             dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
         })
     }
@@ -126,7 +127,7 @@ mod fwcall {
         if font.is_null() {
             return self::text(bitmap, x, y, text);
         }
-        call_if_bound(dkfw::text::draw as usize, (), || {
+        call_if_bound(dkfw::text::draw as *const (), (), || {
             dkfw::text::draw(bitmap, font, x, y, -1, text);
         })
     }
@@ -140,9 +141,9 @@ mod fwcall {
         if font.is_null() {
             return 0;
         }
-        call_if_bound(dkfw::string::std_string_ctor as usize, 0, || {
-            call_if_bound(dkfw::string::std_string_dtor as usize, 0, || {
-                call_if_bound(dkfw::text::width as usize, 0, || {
+        call_if_bound(dkfw::string::std_string_ctor as *const (), 0, || {
+            call_if_bound(dkfw::string::std_string_dtor as *const (), 0, || {
+                call_if_bound(dkfw::text::width as *const (), 0, || {
                     let (mut s, alloc) = (0u32, 0u8);
                     dkfw::string::std_string_ctor(&mut s, text, &alloc);
                     let w = dkfw::text::width(font, -1, &s);
@@ -157,7 +158,7 @@ mod fwcall {
         let font = core::ptr::read_volatile(
             core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
         ) as *mut u8;
-        call_if_bound(dkfw::text::draw_fmt as usize, (), || {
+        call_if_bound(dkfw::text::draw_fmt as *const (), (), || {
             dkfw::text::draw_fmt(bitmap, font, x, y, 0, b"%s\0".as_ptr(), text);
         })
     }
@@ -463,7 +464,7 @@ pub unsafe extern "C" fn dks_native_descriptor(ty: u32, page: u32) -> u32 {
         .with(|m| {
             m.pages()
                 .page(ty, page)
-                .map_or(0, |p| p.descriptor_ptr() as usize as u32)
+                .map_or(0, |p| DevAddr::of_ptr(p.descriptor_ptr()).get())
         })
         .unwrap_or(0)
 }

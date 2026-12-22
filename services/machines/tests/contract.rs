@@ -3,6 +3,7 @@
 //! the service's `build::*`. The image tables are those of the device profiles (`Profile` of `tests/build.rs`) as `core/rows` writes them, over the fake core's memory.
 use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::{FREE_TYPE, I_VFIRST, I_VFREE, ROW_WORDS, WIN_VOICES};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
@@ -38,7 +39,7 @@ fn reg() -> &'static RegState {
 
 /// A pointer into the owner as a snapshot holds it (`OWNER_PTR_TAG | offset in the owner`): the words of the firmware's rows that point at strings of the owner.
 fn tagged(address: usize) -> u32 {
-    let base = subject::<Machines, _>(|m| m as *mut Machines as usize);
+    let base = subject::<Machines, _>(|m| (m as *mut Machines).addr());
     dkrt_test_support::contract::OWNER_PTR_TAG | (address - base) as u32
 }
 
@@ -218,16 +219,16 @@ fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
         return match off {
             0 => value == EMPTY,
             0x4c => inside(
-                addr_of!(s.mach_short) as usize,
+                addr_of!(s.mach_short).addr(),
                 core::mem::size_of_val(&s.mach_short),
             ),
             0x48 => value == 1,
             4 => inside(
-                addr_of!(s.rep_long) as usize,
+                addr_of!(s.rep_long).addr(),
                 core::mem::size_of_val(&s.rep_long),
             ),
             8 => inside(
-                addr_of!(s.rep_short) as usize,
+                addr_of!(s.rep_short).addr(),
                 core::mem::size_of_val(&s.rep_short),
             ),
             0x30 => value == 10,
@@ -252,14 +253,14 @@ fn kept(_core: &FakeCore, addr: u32, value: u32) -> bool {
             0 => {
                 value == EMPTY
                     || inside(
-                        addr_of!(s.mach_name) as usize,
+                        addr_of!(s.mach_name).addr(),
                         core::mem::size_of_val(&s.mach_name),
                     )
             }
             4 => {
                 value == EMPTY
                     || inside(
-                        addr_of!(s.mach_short) as usize,
+                        addr_of!(s.mach_short).addr(),
                         core::mem::size_of_val(&s.mach_short),
                     )
             }
@@ -1598,7 +1599,7 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
             ] {
                 assert_eq!(
                     word,
-                    rep.as_ptr() as usize as u32 + 12,
+                    DevAddr::of_ptr(rep.as_ptr()).get() + 12,
                     "the characters of the representation"
                 );
                 let n = text.iter().position(|b| *b == 0).unwrap();

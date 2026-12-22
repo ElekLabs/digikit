@@ -28,15 +28,29 @@ mod stubs;
 
 /// The cell is one per process: the tests take turns.
 static TURN: Mutex<()> = Mutex::new(());
+use dkrt_test_support::address_map::AddressMap;
 
 /// The owner started in the cell, ended when the guard goes, also when the test fails.
 /// The firmware key id of encoder 0 (`ENC1`) in these tests.
 const ENC1_ID: u32 = 41;
 
-struct Started;
+/// The owner started in the cell, with the device addresses of the test (the cell is a static, so the map places it at the start).
+struct Started {
+    // dropped first (fields drop in order): the owner stops inside the map
+    _space: dkrt_abi::dev_addr::SpaceGuard<'static>,
+    _map: Box<AddressMap>,
+}
 
 impl Started {
     fn new() -> Started {
+        let map = Box::new(AddressMap::new());
+        // SAFETY: the box is a field of the value returned, which owns it for as long as the guard (a field before it) lives.
+        let space = unsafe {
+            core::mem::transmute::<
+                dkrt_abi::dev_addr::SpaceGuard<'_>,
+                dkrt_abi::dev_addr::SpaceGuard<'static>,
+            >(map.install())
+        };
         DK_SVC_OWNER
             .start(|slot| {
                 let mut m = Machines::new();
@@ -51,7 +65,10 @@ impl Started {
                 Ok(())
             })
             .expect("start");
-        Started
+        Started {
+            _space: space,
+            _map: map,
+        }
     }
 }
 
@@ -88,6 +105,8 @@ fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow(
 #[test]
 fn the_file_refuses_an_image_without_the_machines_table_and_keeps_no_owner() {
     let _t = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let map = AddressMap::new();
+    let _space = map.install();
     assert_eq!(dk_svc_start(), Err(E_NO_REGISTRY));
     assert!(DK_SVC_OWNER.with(|_| ()).is_none(), "the cell stays empty");
 }

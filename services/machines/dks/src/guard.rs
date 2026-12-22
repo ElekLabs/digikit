@@ -3,8 +3,8 @@
 
 /// `call()` when `addr` (the bound address of the firmware function) is not 0, else `neutral`. `black_box`: the address of a linked function is never 0 to the compiler, and
 /// the check must stay.
-pub fn call_if_bound<R>(addr: usize, neutral: R, call: impl FnOnce() -> R) -> R {
-    if core::hint::black_box(addr) == 0 {
+pub fn call_if_bound<R>(addr: *const (), neutral: R, call: impl FnOnce() -> R) -> R {
+    if core::hint::black_box(addr).is_null() {
         neutral
     } else {
         call()

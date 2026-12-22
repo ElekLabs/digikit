@@ -9,6 +9,7 @@ use super::canvas_bytes::{CANVAS_CALLS, OFF_CANVAS_CALLS, OFF_CANVAS_HEIGHT, OFF
 use super::surface::Surface;
 use core::ffi::c_void;
 use core::marker::PhantomData;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_bitmap::glyph::Shape;
 
 /// The `dk_canvas` of a draw callback, with the canvas behind it. Valid for the one callback; `Canvas` is borrowed for as long.
@@ -16,7 +17,7 @@ use dkrt_svc_bitmap::glyph::Shape;
 pub struct CCanvas<S> {
     width: u32,
     height: u32,
-    calls: [usize; CANVAS_CALLS],
+    calls: [*const (); CANVAS_CALLS],
     canvas: *mut c_void,
     /// [`MAGIC`] while this is the canvas `new` made: a call refuses a `self` that is not (a copy of the 48-byte `dk_canvas` header has no state after it).
     magic: u32,
@@ -40,16 +41,16 @@ impl<S: Surface> CCanvas<S> {
             width: canvas.width(),
             height: canvas.height(),
             calls: [
-                text::<S> as *const () as usize,
-                fill::<S> as *const () as usize,
-                invert::<S> as *const () as usize,
-                frame::<S> as *const () as usize,
-                text_width::<S> as *const () as usize,
-                text_in::<S> as *const () as usize,
-                text_width_in::<S> as *const () as usize,
-                blit::<S> as *const () as usize,
-                glyph::<S> as *const () as usize,
-                text_height_in::<S> as *const () as usize,
+                text::<S> as *const (),
+                fill::<S> as *const (),
+                invert::<S> as *const (),
+                frame::<S> as *const (),
+                text_width::<S> as *const (),
+                text_in::<S> as *const (),
+                text_width_in::<S> as *const (),
+                blit::<S> as *const (),
+                glyph::<S> as *const (),
+                text_height_in::<S> as *const (),
             ],
             canvas: canvas as *mut Canvas<'_, S> as *mut c_void,
             magic: MAGIC,
@@ -167,7 +168,7 @@ unsafe extern "C" fn glyph<S: Surface>(
     y: i32,
 ) {
     if let Some(canvas) = canvas_of(me) {
-        if let Some(shape) = Shape::read(glyph as usize as u32) {
+        if let Some(shape) = Shape::read(DevAddr::of_abi_ptr(glyph).get()) {
             canvas.glyph(&shape, frame as usize, x, y);
         }
     }

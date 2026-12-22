@@ -112,8 +112,8 @@ impl Applied {
             copy_text(s.s.param_name[k].as_mut_ptr(), b.add(24), 32);
             copy_text(s.s.param_short[k].as_mut_ptr(), b.add(56), 16);
             let (name, short) = (
-                s.s.param_name[k].as_ptr() as u32,
-                s.s.param_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.param_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.param_short[k].as_ptr()).get(),
             );
             let (tpl, slot, min, max, def) = (
                 rd32(b.add(4)),
@@ -267,8 +267,8 @@ impl Applied {
             // strings
             let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
             let (name, sname) = (
-                s.s.mach_name[k].as_ptr() as u32,
-                s.s.mach_short[k].as_ptr() as u32,
+                DevAddr::of_ptr(s.s.mach_name[k].as_ptr()).get(),
+                DevAddr::of_ptr(s.s.mach_short[k].as_ptr()).get(),
             );
             // the whole row of the machine-type table: the machine row (the name pointer in it marks the row as used) and the firmware's per-type tables (names, permission,
             // byte, page map, reverse maps): the clone's rows, our names and our knobs' parameters. The table writes the columns and publishes the machine row last.

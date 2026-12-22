@@ -23,26 +23,27 @@ impl DkFw {
 #[cfg(target_arch = "m68k")]
 mod native {
     use crate::guard::call_if_bound;
+    use dkrt_abi::dev_addr::DevAddr;
 
     /// A buffer of `bytes` from the firmware's operator new (0 when it is not bound).
     pub unsafe fn alloc(bytes: u32) -> u32 {
-        call_if_bound(dkfw::mem::new as usize, 0, || {
-            dkfw::mem::new(bytes) as usize as u32
+        call_if_bound(dkfw::mem::new as *const (), 0, || {
+            DevAddr::of_abi_ptr(dkfw::mem::new(bytes)).get()
         })
     }
 
     pub unsafe fn key_down(key: u32) -> u32 {
-        call_if_bound(dkfw::input::key_down as usize, 0, || {
+        call_if_bound(dkfw::input::key_down as *const (), 0, || {
             dkfw::input::key_down(key)
         })
     }
     pub unsafe fn set_value(obj: *const u8, code: u32, raw: i32, track: u32) {
-        call_if_bound(dkfw::param::set_value as usize, (), || {
+        call_if_bound(dkfw::param::set_value as *const (), (), || {
             dkfw::param::set_value(obj, code, raw, track, 1, 1, 1);
         })
     }
     pub unsafe fn view_track(track_ref: *const u8) -> u32 {
-        call_if_bound(dkfw::page::view_track as usize, 0, || {
+        call_if_bound(dkfw::page::view_track as *const (), 0, || {
             dkfw::page::view_track(track_ref)
         })
     }
