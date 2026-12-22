@@ -508,6 +508,8 @@ const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATUR
 
 // Crates that link the generated SHARC core (`sharc-gen`): their cargo commands run with `--gen` (tools/nx/rust-env.mjs).
 const EMBEDS_UI = new Set(['digiemu-desktop']);
+// The crates tools/nx/wasm.mjs builds for the browser (patchkit.wasm, dkupload.wasm, dksample.wasm, dkprof.wasm, emulator-core.wasm).
+export const WASM_CRATES = new Set(['patchkit-wasm', 'dkupload', 'dksample', 'dkprof', 'digi-wasm-core']);
 export const LINKS_GEN = new Set(['sharc-native', 'sharc-rig']);
 
 // The crates of the patchkit split (docs/plans/patchkit-split.md). Each reads the same files outside its folder, so they share one list.
@@ -786,6 +788,28 @@ export const createNodesV2 = [
         outputs: [],
         options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
       });
+      // `check-wasm`: the crate still compiles for wasm32 (a `cargo check`, no artifact). The crates are the ones tools/nx/wasm.mjs builds
+      // for the browser; `dkcontrols` is checked by tools/nx/check-focus-words.mjs (lint). The target dir is the one of that build, so a
+      // build and a check share the compiled dependencies. Nothing here links the generated core.
+      const checkWasm = (name) => ({
+        executor: 'nx:run-commands',
+        cache: true,
+        parallelism: true,
+        description: `cargo check of ${name} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
+        inputs: [
+          ...inputsOf(name),
+          '{workspaceRoot}/tools/nx/rust-env.mjs',
+          ...(COMPILE_SOURCE[name] ?? []),
+          lockSlice(rootOf.get(name)),
+          ...rustEnvInputs(rust),
+          { externalDependencies: ['smol-toml'] },
+        ],
+        outputs: [],
+        options: {
+          command: `node tools/nx/rust-env.mjs -- cargo check -p ${name}${name === 'digi-wasm-core' ? ' --lib' : ''} --target wasm32-unknown-unknown --locked --offline`,
+          cwd: '.',
+        },
+      });
       const projects = {};
       for (const root of workspaceMembers(ctx.workspaceRoot)) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
@@ -823,6 +847,7 @@ export const createNodesV2 = [
                 ],
               }),
             }),
+            ...(WASM_CRATES.has(name) && { 'check-wasm': checkWasm(name) }),
             ...CRATE_TARGETS[name],
             ...GATE[name],
           },
