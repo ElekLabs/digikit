@@ -41,17 +41,22 @@ impl<S: BindingSource> ShortcutsPage<S> {
     }
 
     fn browse_modules(&mut self, now: u32, event: &ControlEvent) -> PageAction {
-        match self.modules.handle(now, event) {
-            ListAction::Moved => PageAction::Moved,
-            ListAction::Back => PageAction::Close,
-            ListAction::Picked(module) => self.open_module(module),
+        // if-chains, not `match`: a match over the list's actions compiles to a jump table in the code section, which the ColdFire image check refuses
+        let action = self.modules.handle(now, event);
+        if action == ListAction::Moved {
+            PageAction::Moved
+        } else if action == ListAction::Back {
+            PageAction::Close
+        } else if let ListAction::Picked(module) = action {
+            self.open_module(module)
+        } else if matches!(action, ListAction::Adjusted(by) if by > 0 && !event.func()) {
             // RIGHT opens the module as YES does; FUNC + RIGHT is the list's bigger step, not ours
-            ListAction::Adjusted(by) if by > 0 && !event.func() => {
-                let module = self.modules.selected();
-                self.open_module(module)
-            }
-            ListAction::Adjusted(_) | ListAction::Consumed => PageAction::Consumed,
-            ListAction::Unhandled => PageAction::Unhandled,
+            let module = self.modules.selected();
+            self.open_module(module)
+        } else if action == ListAction::Unhandled {
+            PageAction::Unhandled
+        } else {
+            PageAction::Consumed
         }
     }
 
@@ -61,18 +66,20 @@ impl<S: BindingSource> ShortcutsPage<S> {
     }
 
     fn browse_actions(&mut self, now: u32, event: &ControlEvent) -> PageAction {
-        match self.actions.handle(now, event) {
-            ListAction::Moved => {
-                self.anchor = self.selected_action();
-                PageAction::Moved
-            }
-            ListAction::Back => {
-                self.close();
-                PageAction::Changed
-            }
-            ListAction::Picked(_) => self.record_selected(),
-            ListAction::Adjusted(_) | ListAction::Consumed => PageAction::Consumed,
-            ListAction::Unhandled => PageAction::Unhandled,
+        // if-chains, not `match`: see `browse_modules`
+        let action = self.actions.handle(now, event);
+        if action == ListAction::Moved {
+            self.anchor = self.selected_action();
+            PageAction::Moved
+        } else if action == ListAction::Back {
+            self.close();
+            PageAction::Changed
+        } else if matches!(action, ListAction::Picked(_)) {
+            self.record_selected()
+        } else if action == ListAction::Unhandled {
+            PageAction::Unhandled
+        } else {
+            PageAction::Consumed
         }
     }
 
