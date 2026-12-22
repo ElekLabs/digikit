@@ -403,6 +403,7 @@ pub fn locked<P: Platform, T>(p: &P, f: impl FnOnce() -> T) -> T {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dev_addr::DevAddr;
 
     /// A key group is a range of logical keys of the device's keys file; a number that names no group, and a group the device lacks, have none.
     #[test]
@@ -446,7 +447,7 @@ mod tests {
         let a = [7u32; 4];
         let b = [9u32; 2];
         // an address is 32 bits in the image; on the host compare the low word the table holds
-        let low = |p: &[u32]| p.as_ptr() as usize as u32;
+        let low = |p: &[u32]| p.as_ptr().addr() as u32;
         let table = [
             INFO_MAGIC,
             2,
@@ -458,12 +459,18 @@ mod tests {
             0,
         ];
         unsafe {
-            assert_eq!(info_find(table.as_ptr(), 0x1111) as usize as u32, low(&a));
-            assert_eq!(info_find(table.as_ptr(), 0x2222) as usize as u32, low(&b));
+            assert_eq!(
+                DevAddr::of_abi_ptr(info_find(table.as_ptr(), 0x1111)).get(),
+                low(&a)
+            );
+            assert_eq!(
+                DevAddr::of_abi_ptr(info_find(table.as_ptr(), 0x2222)).get(),
+                low(&b)
+            );
             assert!(info_find(table.as_ptr(), 0x3333).is_null());
             // only a slot entry is a slot
             assert_eq!(
-                info_find_slot(table.as_ptr(), 0x1111) as usize as u32,
+                DevAddr::of_abi_ptr(info_find_slot(table.as_ptr(), 0x1111)).get(),
                 low(&a)
             );
             assert!(

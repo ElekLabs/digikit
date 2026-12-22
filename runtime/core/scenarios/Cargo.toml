@@ -27,3 +27,7 @@ dkheader = { path = "../../../packages/dkheader" }
 
 # Like the runtime crate, it depends on a fixture that is a workspace of its own: it is built on its own.
 [workspace]
+
+# a function address is taken with `DevAddr::of_code` (tools/lint/rules/no-raw-device-address.yml)
+[lints.clippy]
+fn_to_numeric_cast_any = "deny"

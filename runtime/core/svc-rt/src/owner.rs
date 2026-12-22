@@ -6,7 +6,6 @@ use self::gate::{Admit, Gate};
 pub use self::step::Outside;
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_LOADED;
 
@@ -106,8 +105,6 @@ impl<T, A: Events<T>, const N: usize> Owner<T, A, N> {
         if !self.gate.begin_start() {
             return Err(E_LOADED);
         }
-        // the instance is built in this static cell: its fields have device addresses before `init` converts any (the host's map places the cell; on the device this is no code)
-        let _ = DevAddr::of_static(self.at());
         // SAFETY: the cell holds no live value and the transition keeps every call out, so no reference into it is alive here.
         let r = init(unsafe { &mut *self.cell.get() });
         self.gate.end_start(r.is_ok());

@@ -21,3 +21,7 @@ panic = "abort"
 lto = false
 codegen-units = 1
 debug = false
+
+# a function address is taken with `DevAddr::of_code` (tools/lint/rules/no-raw-device-address.yml)
+[lints.clippy]
+fn_to_numeric_cast_any = "deny"

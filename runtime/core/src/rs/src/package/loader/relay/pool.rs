@@ -16,6 +16,7 @@ use crate::package::loader::tail_build::TailBuild;
 use crate::package::provider_rows::SortKey;
 use core::num::NonZeroU32;
 use dkheader::RelayPolicy;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_sdk::{E_MISSING, E_PLAN_FIT, E_PLAN_OWNER, E_RANGE};
 
@@ -113,8 +114,8 @@ impl RelayPool {
     /// The pool of the image that `p` runs on: the runtime's memory cell and the stub, from the info table. `E_MISSING` when the image has no stub, the runtime has no cell or the pool
     /// was not claimed; `E_RANGE` for a pool that is not 16-aligned.
     pub(crate) unsafe fn locate<P: PackagePlatform>(p: &P) -> Result<RelayPool, i32> {
-        let cell = p.info(dkheader::name_hash("dkrt_mem")) as usize as u32;
-        let shared = p.info(dkheader::name_hash("relay_shared")) as usize as u32;
+        let cell = DevAddr::of_abi_ptr(p.info(dkheader::name_hash("dkrt_mem"))).get();
+        let shared = DevAddr::of_abi_ptr(p.info(dkheader::name_hash("relay_shared"))).get();
         if cell == 0 || shared == 0 {
             return Err(E_MISSING);
         }

@@ -2,6 +2,7 @@
 //! `cf.project.site.update_mirror.entry`, packed as the card holds them, installed through the boot with the relay pool located from the image's info table (`RelayPool::locate`)
 //! and the real port file. The unit tests of the pool use a pool made by hand and 8-byte sites; this is the seam of the real shape.
 use super::*;
+use dkrt_abi::dev_addr::DevAddr;
 
 const FIRST: Fixture = Fixture {
     leaf: "relay-chain-first",
@@ -33,7 +34,7 @@ const POOL: u32 = 0x4400_0000;
 
 /// The runtime's memory cell of the image gets the relay block the claim would have written, as the device's boot does before the package's first use.
 unsafe fn claim_pool(l: &Boot) {
-    let cell = l.p.info(dkheader::name_hash("dkrt_mem")) as usize as u32;
+    let cell = DevAddr::of_abi_ptr(l.p.info(dkheader::name_hash("dkrt_mem"))).get();
     let len = dkheader::RELAY_SITES * dkheader::RELAY_ENTRY_BYTES
         + dkheader::RELAY_ROWS * dkheader::RELAY_ROW_BYTES;
     l.p.put_code(cell + 20, &POOL.to_be_bytes());

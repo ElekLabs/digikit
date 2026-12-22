@@ -29,7 +29,7 @@ extern "C" fn entry_with_hooks(
     _: usize,
 ) -> usize {
     SEEN.with(|s| s.set(table));
-    &crate::package::hooks::HOOKS as *const PackageHooks as usize
+    (&crate::package::hooks::HOOKS as *const PackageHooks).addr()
 }
 
 extern "C" fn entry_without_hooks(

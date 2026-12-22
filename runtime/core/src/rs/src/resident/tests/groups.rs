@@ -5,8 +5,10 @@ use crate::package::resident as facade;
 use crate::test_lock::LOCK;
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::module::LOG_NAME;
-use dkrt_abi::resident::{ApiFns, BootFns, Group, IntroFns, ResidentTable, StoreWriterFns, TransportFns};
-use dkrt_sdk::{NEEDS_LEN, BOOT_ROWS};
+use dkrt_abi::resident::{
+    ApiFns, BootFns, Group, IntroFns, ResidentTable, StoreWriterFns, TransportFns,
+};
+use dkrt_sdk::{BOOT_ROWS, NEEDS_LEN};
 
 // ---- the facade reaches the entry of its group -------------------------------------------------------------------------------------------------------------
 
@@ -23,13 +25,25 @@ unsafe extern "C" fn f_card_busy() -> bool {
     true
 }
 unsafe extern "C" fn f_notify_unload(owner: u32, base: u32, size: u32) {
-    saw("notify_unload", [owner as u64, base as u64, size as u64, 0, 0])
+    saw(
+        "notify_unload",
+        [owner as u64, base as u64, size as u64, 0, 0],
+    )
 }
 unsafe extern "C" fn f_poll_drop_range(base: u32, size: u32) {
     saw("poll_drop_range", [base as u64, size as u64, 0, 0, 0])
 }
 unsafe extern "C" fn f_reply(cmd: u32, seq: u32, status: i32, extra: usize) -> i32 {
-    saw("reply", [cmd as u64, seq as u64, status as u32 as u64, extra as u64, 0]);
+    saw(
+        "reply",
+        [
+            cmd as u64,
+            seq as u64,
+            status as u32 as u64,
+            extra as u64,
+            0,
+        ],
+    );
     7
 }
 unsafe extern "C" fn f_reply_body() -> *mut u8 {
@@ -53,17 +67,50 @@ extern "C" fn f_is_locked() -> bool {
 extern "C" fn f_retire(owner: u32) {
     saw("retire", [owner as u64, 0, 0, 0, 0])
 }
-unsafe extern "C" fn f_report_module(k: u32, path: *const u8, result: i32, missing: *const u8, name: *const u8) {
-    saw("report_module", [k as u64, path as u64, result as u32 as u64, missing as u64, name as u64])
+unsafe extern "C" fn f_report_module(
+    k: u32,
+    path: *const u8,
+    result: i32,
+    missing: *const u8,
+    name: *const u8,
+) {
+    saw(
+        "report_module",
+        [
+            k as u64,
+            path as u64,
+            result as u32 as u64,
+            missing as u64,
+            name as u64,
+        ],
+    )
 }
-unsafe extern "C" fn f_report_provider(path: *const u8, len: u32, result: i32, hash: u32, base: u32) {
-    saw("report_provider", [path as u64, len as u64, result as u32 as u64, hash as u64, base as u64])
+unsafe extern "C" fn f_report_provider(
+    path: *const u8,
+    len: u32,
+    result: i32,
+    hash: u32,
+    base: u32,
+) {
+    saw(
+        "report_provider",
+        [
+            path as u64,
+            len as u64,
+            result as u32 as u64,
+            hash as u64,
+            base as u64,
+        ],
+    )
 }
 unsafe extern "C" fn f_report_dsp(idx: u32, result: i32) {
     saw("report_dsp", [idx as u64, result as u32 as u64, 0, 0, 0])
 }
 unsafe extern "C" fn f_report_taken_down(idx: u32, code: i32) {
-    saw("report_taken_down", [idx as u64, code as u32 as u64, 0, 0, 0])
+    saw(
+        "report_taken_down",
+        [idx as u64, code as u32 as u64, 0, 0, 0],
+    )
 }
 unsafe extern "C" fn f_begin_live(k: u32) {
     saw("begin_live", [k as u64, 0, 0, 0, 0])
@@ -73,8 +120,23 @@ unsafe extern "C" fn f_live_index(path: *const u8, live: *const bool, out: *mut 
     *out = 5;
     0
 }
-unsafe extern "C" fn f_account_load(k: u32, path: *const u8, result: i32, missing: *const u8, name: *const u8) {
-    saw("account_load", [k as u64, path as u64, result as u32 as u64, missing as u64, name as u64])
+unsafe extern "C" fn f_account_load(
+    k: u32,
+    path: *const u8,
+    result: i32,
+    missing: *const u8,
+    name: *const u8,
+) {
+    saw(
+        "account_load",
+        [
+            k as u64,
+            path as u64,
+            result as u32 as u64,
+            missing as u64,
+            name as u64,
+        ],
+    )
 }
 
 unsafe extern "C" fn f_loads(out: *mut u8) -> u32 {
@@ -86,10 +148,24 @@ unsafe extern "C" fn f_loads_page(start: u32, out: *mut u8, room: u32) -> u32 {
     11
 }
 
-static FAKE_API: Group<ApiFns> = Group::new(ApiFns { card_busy: f_card_busy, notify_unload: f_notify_unload, poll_drop_range: f_poll_drop_range });
-static FAKE_TRANSPORT: Group<TransportFns> = Group::new(TransportFns { reply: f_reply, reply_body: f_reply_body });
-static FAKE_INTRO: Group<IntroFns> = Group::new(IntroFns { commit: f_commit, discard: f_discard });
-static FAKE_STORE_WRITER: Group<StoreWriterFns> = Group::new(StoreWriterFns { is_open: f_is_open, is_locked: f_is_locked, retire: f_retire });
+static FAKE_API: Group<ApiFns> = Group::new(ApiFns {
+    card_busy: f_card_busy,
+    notify_unload: f_notify_unload,
+    poll_drop_range: f_poll_drop_range,
+});
+static FAKE_TRANSPORT: Group<TransportFns> = Group::new(TransportFns {
+    reply: f_reply,
+    reply_body: f_reply_body,
+});
+static FAKE_INTRO: Group<IntroFns> = Group::new(IntroFns {
+    commit: f_commit,
+    discard: f_discard,
+});
+static FAKE_STORE_WRITER: Group<StoreWriterFns> = Group::new(StoreWriterFns {
+    is_open: f_is_open,
+    is_locked: f_is_locked,
+    retire: f_retire,
+});
 static FAKE_BOOT: Group<BootFns> = Group::new(BootFns {
     report_module: f_report_module,
     report_provider: f_report_provider,
@@ -151,7 +227,7 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         assert_eq!(facade::boot::loads(&mut reply), 9);
         let mut page = [0u8; 100];
         assert_eq!(facade::boot::loads_page(20, &mut page), 11);
-        let p = path.as_ptr() as u64;
+        let p = path.as_ptr().addr() as u64;
         let seen = (*addr_of!(SEEN)).clone();
         let at = |i: usize| seen[i];
         assert_eq!(at(0), ("card_busy", [0; 5]));
@@ -165,18 +241,24 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
         assert_eq!(at(8), ("is_locked", [0; 5]));
         assert_eq!(at(9), ("retire", [9, 0, 0, 0, 0]));
         assert_eq!(at(10).1[..3], [2, p, (-9i32) as u32 as u64]);
-        assert_eq!(at(10).1[3], missing.as_ptr() as u64);
-        assert_eq!(at(10).1[4], name.as_ptr() as u64);
+        assert_eq!(at(10).1[3], missing.as_ptr().addr() as u64);
+        assert_eq!(at(10).1[4], name.as_ptr().addr() as u64);
         assert_eq!(at(11), ("report_provider", [p, 5, 4, 0xabcd, 0x5000]));
         assert_eq!(at(12), ("report_dsp", [6, (-2i32) as u32 as u64, 0, 0, 0]));
-        assert_eq!(at(13), ("report_taken_down", [7, (-3i32) as u32 as u64, 0, 0, 0]));
+        assert_eq!(
+            at(13),
+            ("report_taken_down", [7, (-3i32) as u32 as u64, 0, 0, 0])
+        );
         assert_eq!(at(14), ("begin_live", [8, 0, 0, 0, 0]));
         assert_eq!(at(15).0, "live_index");
-        assert_eq!(at(15).1[..2], [p, live.as_ptr() as u64]);
+        assert_eq!(at(15).1[..2], [p, live.as_ptr().addr() as u64]);
         assert_eq!(at(16).1[..3], [11, p, (-5i32) as u32 as u64]);
-        assert_eq!(at(16).1[4], name.as_ptr() as u64);
+        assert_eq!(at(16).1[4], name.as_ptr().addr() as u64);
         assert_eq!(at(17).0, "loads");
-        assert_eq!(at(18), ("loads_page", [20, page.as_ptr() as u64, 100, 0, 0]));
+        assert_eq!(
+            at(18),
+            ("loads_page", [20, page.as_ptr().addr() as u64, 100, 0, 0])
+        );
         assert_eq!(seen.len(), 19);
     }
 }
@@ -185,11 +267,23 @@ fn the_facade_calls_the_entry_of_the_api_transport_intro_writer_and_boot_groups(
 
 /// The bytes of the boot record: what the boot thunks write.
 fn boot_bytes() -> std::vec::Vec<u8> {
-    unsafe { core::slice::from_raw_parts(addr_of!(crate::boot::DKRT_BOOT) as *const u8, core::mem::size_of::<dkrt_abi::resident::BootSummary>()).to_vec() }
+    unsafe {
+        core::slice::from_raw_parts(
+            addr_of!(crate::boot::DKRT_BOOT) as *const u8,
+            core::mem::size_of::<dkrt_abi::resident::BootSummary>(),
+        )
+        .to_vec()
+    }
 }
 
 fn set_boot_bytes(v: &[u8]) {
-    unsafe { core::ptr::copy_nonoverlapping(v.as_ptr(), addr_of_mut!(crate::boot::DKRT_BOOT) as *mut u8, v.len()) }
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            v.as_ptr(),
+            addr_of_mut!(crate::boot::DKRT_BOOT) as *mut u8,
+            v.len(),
+        )
+    }
 }
 
 /// The last log event and the count.
@@ -197,7 +291,9 @@ fn log_tail() -> (u32, Option<(u16, [u32; 5])>) {
     unsafe {
         let n = core::ptr::read_volatile(addr_of!(crate::dlog::DKRT_LOG_COUNT));
         let ring = &*addr_of!(crate::dlog::DKRT_LOG);
-        let e = (n > 0).then(|| ring[((n - 1) as usize) % ring.len()]).map(|e| (e.kind, e.a));
+        let e = (n > 0)
+            .then(|| ring[((n - 1) as usize) % ring.len()])
+            .map(|e| (e.kind, e.a));
         (n, e)
     }
 }
@@ -270,7 +366,9 @@ fn the_boot_group_gives_what_the_boot_gives() {
     let via_owner = script!(owner);
     let log_owner = log_tail().0 - log1;
     assert_eq!(via_table.0[0], via_owner.0[0], "live_index");
-    let diff: std::vec::Vec<usize> = (0..via_table.0[1].len()).filter(|i| via_table.0[1][*i] != via_owner.0[1][*i]).collect();
+    let diff: std::vec::Vec<usize> = (0..via_table.0[1].len())
+        .filter(|i| via_table.0[1][*i] != via_owner.0[1][*i])
+        .collect();
     assert!(diff.is_empty(), "boot record bytes differ at {diff:?}");
     assert_eq!(via_table.1 .1, via_owner.1 .1);
     assert_eq!(log_table, log_owner);
@@ -290,7 +388,10 @@ fn the_api_group_gives_what_the_api_gives() {
     let r = real().api;
     unsafe {
         (*addr_of_mut!(TOLD)).clear();
-        assert_eq!(crate::api::dkrt_unload_observer_add(observer as usize), dkrt_sdk::OK);
+        assert_eq!(
+            crate::api::dkrt_unload_observer_add(observer as usize),
+            dkrt_sdk::OK
+        );
         (r.notify_unload)(4, 0x10, 0x10);
         crate::api::notify_unload(5, 0x10, 0x10);
         let told = (*addr_of!(TOLD)).clone();
@@ -316,10 +417,16 @@ fn the_transport_group_gives_what_the_transport_gives() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let r = real().transport;
     unsafe {
-        assert_eq!((r.reply_body)(), addr_of_mut!(crate::transport::RBODY) as *mut u8);
+        assert_eq!(
+            (r.reply_body)(),
+            addr_of_mut!(crate::transport::RBODY) as *mut u8
+        );
         let _ = (r.reply)(0x20, 3, -2, 0);
         assert_eq!(*(r.reply_body)(), (-2i32) as u8);
-        assert_eq!(core::ptr::read(addr_of!(crate::transport::DKRT_UPLOAD_LAST)), -2);
+        assert_eq!(
+            core::ptr::read(addr_of!(crate::transport::DKRT_UPLOAD_LAST)),
+            -2
+        );
     }
 }
 
@@ -355,17 +462,58 @@ fn the_import_rows_name_the_owners_functions() {
     let i = real().imports;
     assert_eq!(i.dk_log_event as usize, crate::dlog::dk_log_event as usize);
     assert_eq!(i.dk_sink_set as usize, crate::dlog::dk_sink_set as usize);
-    assert_eq!(i.dk_span_sink_set as usize, crate::dlog::dk_span_sink_set as usize);
-    assert_eq!(i.dk_debug_log_sink_set as usize, crate::dlog::dk_debug_log_sink_set as usize);
+    assert_eq!(
+        i.dk_span_sink_set as usize,
+        crate::dlog::dk_span_sink_set as usize
+    );
+    assert_eq!(
+        i.dk_debug_log_sink_set as usize,
+        crate::dlog::dk_debug_log_sink_set as usize
+    );
     let served = [
-        i.memcpy, i.memset, i.memcmp, i.muldi3, i.udivdi3, i.umoddi3, i.dk_alloc, i.dk_free, i.dk_log, i.dk_log_event, i.dk_sink_set, i.dk_span_sink_set, i.dk_time_blocks,
-        i.dk_io_post, i.dk_io_cancel, i.dk_io_wake, i.dk_helper_run, i.dk_helper_wait, i.dk_job_post, i.dk_job_cancel, i.dk_hash32_init, i.dk_hash32_update,
-        i.dk_hash32_finish, i.dk_intro_take, i.dk_debug_log_sink_set,
+        i.memcpy,
+        i.memset,
+        i.memcmp,
+        i.muldi3,
+        i.udivdi3,
+        i.umoddi3,
+        i.dk_alloc,
+        i.dk_free,
+        i.dk_log,
+        i.dk_log_event,
+        i.dk_sink_set,
+        i.dk_span_sink_set,
+        i.dk_time_blocks,
+        i.dk_io_post,
+        i.dk_io_cancel,
+        i.dk_io_wake,
+        i.dk_helper_run,
+        i.dk_helper_wait,
+        i.dk_job_post,
+        i.dk_job_cancel,
+        i.dk_hash32_init,
+        i.dk_hash32_update,
+        i.dk_hash32_finish,
+        i.dk_intro_take,
+        i.dk_debug_log_sink_set,
     ];
     assert!(served.iter().all(|p| !p.is_null()));
     let device_only = [
-        i.dk_fw_alloc, i.dk_fw_free, i.dk_fw_block_read, i.dk_debug_peek, i.dk_debug_span_clock, i.dk_debug_poll, i.dk_debug_track_type, i.dk_debug_selected_params,
-        i.dk_debug_setup, i.dk_device_track_count, i.dk_selected_track, i.dk_debug_speed_flags, i.dk_debug_top_view, i.dk_debug_read_parameter, i.dk_debug_heap,
+        i.dk_fw_alloc,
+        i.dk_fw_free,
+        i.dk_fw_block_read,
+        i.dk_debug_peek,
+        i.dk_debug_span_clock,
+        i.dk_debug_poll,
+        i.dk_debug_track_type,
+        i.dk_debug_selected_params,
+        i.dk_debug_setup,
+        i.dk_device_track_count,
+        i.dk_selected_track,
+        i.dk_debug_speed_flags,
+        i.dk_debug_top_view,
+        i.dk_debug_read_parameter,
+        i.dk_debug_heap,
     ];
     assert!(device_only.iter().all(|p| p.is_null()));
     let mut all = std::vec::Vec::from(served);
@@ -382,9 +530,15 @@ fn the_host_dir_group_fills_the_directory_the_tools_read() {
         crate::host_dir::clear();
         let r = real();
         assert!((r.host_dir.publish)(dkrt_sdk::HOST_TABLE_BAD, 0x4000_0040));
-        assert_eq!((*addr_of!(crate::host_dir::DKRT_HOST_DIR)).get(dkrt_sdk::HOST_TABLE_BAD), Some(0x4000_0040));
+        assert_eq!(
+            (*addr_of!(crate::host_dir::DKRT_HOST_DIR)).get(dkrt_sdk::HOST_TABLE_BAD),
+            Some(0x4000_0040)
+        );
         assert!(!(r.host_dir.publish)(dkrt_sdk::HOST_COUNT as u32, 4));
-        assert!(!(r.host_dir.publish)(dkrt_sdk::HOST_PACKAGE_LO, 4), "the core's ids are not the package's to write");
+        assert!(
+            !(r.host_dir.publish)(dkrt_sdk::HOST_PACKAGE_LO, 4),
+            "the core's ids are not the package's to write"
+        );
         crate::host_dir::clear();
     }
 }

@@ -53,6 +53,8 @@ impl Started {
         };
         DK_SVC_OWNER
             .start(|slot| {
+                // the cell is a static of the file: its fields have device addresses (the file's `dk_svc_start` does the same)
+                let _ = dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
                 let mut m = Machines::new();
                 // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
                 m.bind_params_for_test(

@@ -945,7 +945,7 @@ impl CoreApi for FakeCore {
         self.rec(ServiceCall::CallModule { owner, index });
         self.module_calls
             .borrow_mut()
-            .push((owner, f as usize, arg as usize, index));
+            .push((owner, (f as *const ()).addr(), arg.addr(), index));
         if self.module_code_is_fake.get() {
             return dkrt_sdk::OK;
         }

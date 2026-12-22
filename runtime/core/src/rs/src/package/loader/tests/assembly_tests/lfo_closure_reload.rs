@@ -92,7 +92,7 @@ fn the_closure_reload_of_the_lfo_service_brings_the_shape_module_up_again_throug
             let rec = boot_record(&[LFO_SHAPE.leaf]);
             let mut rt = Box::new(Rt::new(&mut l as *mut _));
             dlog::dk_debug_log_sink_set(
-                keep as *const () as usize as *mut u8,
+                (keep as *const ()).addr() as *mut u8,
                 core::ptr::null_mut(),
             );
             rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));

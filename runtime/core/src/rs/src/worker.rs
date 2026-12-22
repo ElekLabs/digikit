@@ -16,10 +16,11 @@
 use crate::module_call::ModuleCall;
 use crate::platform::PLATFORM;
 use core::ffi::c_void;
-#[cfg(not(test))]
-use dkrt_abi::platform::SamplePool;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
+use dkrt_abi::dev_addr::DevAddr;
+#[cfg(not(test))]
+use dkrt_abi::platform::SamplePool;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_sdk::*;
 
@@ -120,7 +121,8 @@ unsafe fn run_flight() {
             if result != JOB_MORE || read_volatile(addr_of!(FLIGHT_CANCEL)) != 0 {
                 break;
             }
-            let spent = dkrt_abi::platform::blocks_since(&PLATFORM, start).map_or(true, |d| d >= BUDGET_BLOCKS);
+            let spent = dkrt_abi::platform::blocks_since(&PLATFORM, start)
+                .map_or(true, |d| d >= BUDGET_BLOCKS);
             if spent {
                 break;
             }
@@ -142,8 +144,14 @@ unsafe fn submit() -> bool {
     // volatile stores: a plain loop would become a memset call
     write_volatile(addr_of_mut!(FN[0]), 0);
     write_volatile(addr_of_mut!(FN[1]), 0);
-    write_volatile(addr_of_mut!(FN[2]), manager as usize as u32);
-    write_volatile(addr_of_mut!(FN[3]), invoker as usize as u32);
+    write_volatile(
+        addr_of_mut!(FN[2]),
+        DevAddr::of_code(manager as *const ()).get(),
+    );
+    write_volatile(
+        addr_of_mut!(FN[3]),
+        DevAddr::of_code(invoker as *const ()).get(),
+    );
     let mut i = 0;
     while i < 8 {
         write_volatile(addr_of_mut!(DONE[i]), 0);
@@ -167,8 +175,14 @@ pub static mut TEST_WORKER: bool = true;
 pub static mut TEST_SUBMITS: u32 = 0;
 #[cfg(test)]
 unsafe fn submit() -> bool {
-    let _ = (manager as extern "C" fn(*mut u32, *const u32, i32) -> i32, invoker as extern "C" fn(*const u8));
-    let _ = (addr_of_mut!(FN) as *mut c_void, addr_of_mut!(DONE) as *mut c_void);
+    let _ = (
+        manager as extern "C" fn(*mut u32, *const u32, i32) -> i32,
+        invoker as extern "C" fn(*const u8),
+    );
+    let _ = (
+        addr_of_mut!(FN) as *mut c_void,
+        addr_of_mut!(DONE) as *mut c_void,
+    );
     if !TEST_WORKER {
         return false;
     }
@@ -180,7 +194,10 @@ unsafe fn submit() -> bool {
 /// The jobs of record `rec` that are still in the table, for a test.
 #[cfg(test)]
 pub unsafe fn jobs_of(rec: usize) -> usize {
-    (*addr_of_mut!(TABLE)).iter().filter(|j| j.state != FREE && j.owner == rec as u8 + 1).count()
+    (*addr_of_mut!(TABLE))
+        .iter()
+        .filter(|j| j.state != FREE && j.owner == rec as u8 + 1)
+        .count()
 }
 
 /// Call `done` of a freed entry in the UI task with the module's source set.
@@ -190,7 +207,9 @@ unsafe fn deliver(job: Job, status: i32) {
     }
     if let Some(done) = job.done {
         if job.owner != 0 {
-            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || done(job.ctx, status));
+            ModuleCall::run(job.owner as usize - 1, crate::dlog::PHASE_CALLBACK, || {
+                done(job.ctx, status)
+            });
         } else {
             done(job.ctx, status);
         }
@@ -205,7 +224,12 @@ fn next_seq() -> u32 {
 }
 
 /// Add a job. Returns its id (> 0), `E_CONTRACT` for a null step, `E_BUSY` when all entries are in use.
-pub unsafe fn post(owner: u8, step: Option<JobStepFn>, done: Option<JobDoneFn>, ctx: *mut u8) -> i32 {
+pub unsafe fn post(
+    owner: u8,
+    step: Option<JobStepFn>,
+    done: Option<JobDoneFn>,
+    ctx: *mut u8,
+) -> i32 {
     if step.is_none() {
         return E_CONTRACT;
     }

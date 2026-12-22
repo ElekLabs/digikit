@@ -32,7 +32,7 @@ fn run_events(s: &mut Script, op: u32) -> std::vec::Vec<Ev> {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         (*core::ptr::addr_of_mut!(SEEN)).clear();
-        dlog::dk_debug_log_sink_set(keep as *const () as usize as *mut u8, core::ptr::null_mut());
+        dlog::dk_debug_log_sink_set((keep as *const ()).addr() as *mut u8, core::ptr::null_mut());
         let mut j = Job::new();
         assert_eq!(j.queue(s, op, PATH.as_ptr()), OK);
         let mut n = 0;

@@ -11,6 +11,7 @@ use crate::dev;
 use crate::state::{State, DKRT_STATE};
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::platform::{DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
 use dkrt_sdk::proto::{E_AGAIN, E_STATE};
 use dkrt_sdk::*;
@@ -511,11 +512,15 @@ impl SamplePool for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(POOL_STATE)) == 0 {
-                let here = core::hint::black_box(dkpool_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_load as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_release as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_check as *const () as usize) != 0
-                    && core::hint::black_box(dkpool_free_frames as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpool_version as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_load as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_release as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_check as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpool_free_frames as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(POOL_STATE),
                     if here && dkpool_version() == DKPOOL_VERSION {
@@ -601,15 +606,19 @@ impl StagedWriter for RealPlatform {
     fn present(&self) -> bool {
         unsafe {
             if read_volatile(addr_of!(PD_STATE)) == 0 {
-                let here = core::hint::black_box(dkpw_begin as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_write as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_close as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_abort as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_delete as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_recover as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_commit as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_version as *const () as usize) != 0
-                    && core::hint::black_box(dkpw_staging as *const () as usize) != 0;
+                let here = !core::hint::black_box(DevAddr::of_code(dkpw_begin as *const ()))
+                    .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_write as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_close as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_abort as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_delete as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_recover as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_commit as *const ())).is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_version as *const ()))
+                        .is_null()
+                    && !core::hint::black_box(DevAddr::of_code(dkpw_staging as *const ()))
+                        .is_null();
                 write_volatile(
                     addr_of_mut!(PD_STATE),
                     if here && dkpw_version() == DKPW_VERSION {
@@ -666,7 +675,7 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     use core::mem::offset_of;
     use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode, BRAIN};
 
-    let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
+    let slot = core::hint::black_box(DevAddr::of_static(addr_of!(BRAIN)).get());
     if slot == 0 {
         return E_NOT_FOUND;
     }

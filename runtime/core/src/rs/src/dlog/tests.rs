@@ -16,7 +16,10 @@ fn the_small_ring_keeps_an_event_with_the_keep_flag() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     crate::boot::info().ui_reached = 1;
     assert!(keeps(logk::HEALTH, logk::F_KEEP));
-    assert!(keeps(logk::MOD_LOG, logk::F_KEEP | (logk::L_DEBUG << logk::LEVEL_SHIFT)));
+    assert!(keeps(
+        logk::MOD_LOG,
+        logk::F_KEEP | (logk::L_DEBUG << logk::LEVEL_SHIFT)
+    ));
     assert!(!keeps(logk::HEALTH, 0));
     crate::boot::info().ui_reached = 0;
 }
@@ -54,7 +57,11 @@ fn set_refuse_a_second_owner_and_clear() {
         let _g = fresh();
         assert_eq!(set_as(2, SINK_LOG, fake_log as *const () as usize), OK);
         assert_eq!(set_as(3, SINK_LOG, fake_span as *const () as usize), E_BUSY);
-        assert_eq!(set_as(3, SINK_LOG, 0), E_BUSY, "another module cannot clear it either");
+        assert_eq!(
+            set_as(3, SINK_LOG, 0),
+            E_BUSY,
+            "another module cannot clear it either"
+        );
         assert!(sink_on(SINK_LOG));
         // the other channel is free, and the owner may replace or clear its own
         assert_eq!(set_as(3, SINK_SPAN, fake_span as *const () as usize), OK);
@@ -65,7 +72,10 @@ fn set_refuse_a_second_owner_and_clear() {
         assert_eq!(set_as(0, 9, fake_log as *const () as usize), E_RANGE);
         // no module code is running: no owner
         release_sinks(3);
-        assert_eq!(dk_sink_set(SINK_LOG, fake_log as *const () as usize as *mut u8), E_CONTEXT);
+        assert_eq!(
+            dk_sink_set(SINK_LOG, fake_log as *const () as usize as *mut u8),
+            E_CONTEXT
+        );
     }
 }
 
@@ -73,7 +83,7 @@ fn set_refuse_a_second_owner_and_clear() {
 fn freeing_a_range_drops_the_channels_that_point_into_it() {
     unsafe {
         let _g = fresh();
-        let f = fake_log as *const () as usize;
+        let f = (fake_log as *const ()).addr();
         assert_eq!(set_as(2, SINK_LOG, f), OK);
         assert_eq!(set_as(3, SINK_SPAN, fake_span as *const () as usize), OK);
         // a range that holds only the log sink: the span sink stays
@@ -98,7 +108,7 @@ fn log_events_reach_the_log_sink_and_the_ring_is_unchanged() {
         assert_eq!(LOGGED, 2);
         assert_eq!(LAST_KIND, logk::CRASH_TAIL);
         // the old sink still works beside the channel
-        *addr_of_mut!(SINK) = fake_log as *const () as usize;
+        *addr_of_mut!(SINK) = (fake_log as *const ()).addr();
         ev(logk::SETTINGS_LOAD, INFO, [0; 5]);
         assert_eq!(LOGGED, 4);
         assert!(read_volatile(addr_of!(DKRT_LOG_COUNT)) >= before);
@@ -118,7 +128,9 @@ fn the_sink_is_cleared_after_fini_and_a_failed_init() {
         assert_eq!(LOGGED, 0);
         // another module may own it now
         assert_eq!(set_as(5, SINK_LOG, fake_log as *const () as usize), OK);
-        unsafe extern "C" fn bad_init(_: *const Ctx) -> i32 { -1 }
+        unsafe extern "C" fn bad_init(_: *const Ctx) -> i32 {
+            -1
+        }
         call_init(5, bad_init, core::ptr::null());
         assert!(!sink_on(SINK_LOG));
     }

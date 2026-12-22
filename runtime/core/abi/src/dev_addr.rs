@@ -53,6 +53,12 @@ impl DevAddr {
         DevAddr(p as u32)
     }
 
+    /// The device address of the slice `s` of the image, as `of_static` for the whole extent of `s`.
+    #[inline(always)]
+    pub fn of_static_slice<T>(s: *const [T]) -> DevAddr {
+        DevAddr(s as *const T as u32)
+    }
+
     /// The device address of the function whose code address is `f` (`f as usize`).
     #[inline(always)]
     pub fn of_fn(f: usize) -> DevAddr {
@@ -116,7 +122,8 @@ mod host {
 
     impl Drop for SpaceGuard<'_> {
         fn drop(&mut self) {
-            SPACES.with(|s| s.borrow_mut().retain(|(id, _)| *id != self.id));
+            // a guard held by a thread-local drops while the thread ends, when the list may be gone already
+            let _ = SPACES.try_with(|s| s.borrow_mut().retain(|(id, _)| *id != self.id));
         }
     }
 
@@ -179,6 +186,18 @@ mod host {
                 None => panic!(
                     "DevAddr::of_static({:#x}) on a host thread with no address space installed",
                     p as usize
+                ),
+            }
+        }
+
+        /// The device address of the slice `s`, as `of_static` for the whole extent of `s`.
+        #[inline(always)]
+        pub fn of_static_slice<T>(s: *const [T]) -> DevAddr {
+            match current(|sp| sp.of_host_static(s as *const u8, s.len() * core::mem::size_of::<T>())) {
+                Some(a) => DevAddr(a),
+                None => panic!(
+                    "DevAddr::of_static_slice({:#x}) on a host thread with no address space installed",
+                    s as *const u8 as usize
                 ),
             }
         }

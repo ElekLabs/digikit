@@ -966,7 +966,7 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
         crate::api::dkrt_unload_observer_remove(removed);
         pass();
         assert_eq!(crate::package::records::module(0).used, 0);
-        crate::api::dkrt_unload_observer_remove(test_observer as *const () as usize);
+        crate::api::dkrt_unload_observer_remove((test_observer as *const ()).addr());
         assert_eq!(
             *core::ptr::addr_of!(OBSERVED),
             [(0, 1)],

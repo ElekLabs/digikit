@@ -21,12 +21,14 @@ pub(crate) unsafe fn enroll_host_block(
     let layout = RecordBlock::new(image, ui);
     let words = (layout.bytes() as usize).div_ceil(8);
     let mem: &'static mut [u64] = Vec::leak(vec![0u64; words]);
+    let addr = DevAddr::of_static_slice(mem as *const [u64]);
+    // the block is leaked, so it lives as long as a static: it has one device address in every test's map
     let blk = Block {
         ptr: mem.as_mut_ptr() as *mut u8,
-        addr: DevAddr::NULL,
+        addr,
     };
     let laid = layout.lay(blk);
-    ModuleRecord::init_at(laid.record, rec, blk.ptr as usize as u32, layout, None);
+    ModuleRecord::init_at(laid.record, rec, blk.addr.get(), layout, None);
     index().enroll(rec, laid.record);
     blk
 }

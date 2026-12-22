@@ -61,7 +61,7 @@ impl ModuleCallback {
 
     /// The address of the callback (for a listing or a test; it cannot be called from here).
     pub fn address(&self) -> usize {
-        self.f as usize
+        (self.f as *const ()).addr()
     }
 
     /// The argument the module gave.
