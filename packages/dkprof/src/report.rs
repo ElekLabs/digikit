@@ -100,6 +100,34 @@ pub struct Report {
     /// The producer's annotation series, each as a table of its rows; empty when the profile has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<AnnotationSeries>,
+    /// A stage table was asked for and could not be made: why. The functions and loops are in the report all the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stages_unavailable: Option<String>,
+    /// A calibration was given and the stage rows have no estimate: why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calibration_note: Option<String>,
+}
+
+/// Why a calibration cannot give an estimate for a series of this profile; `None` when it can.
+fn calibration_gap(
+    c: &Calibration,
+    clock: &crate::profile::Clock,
+    blocks: Option<f64>,
+) -> Option<String> {
+    if !clock.counts_instructions() {
+        // a device capture is in cycles already: only emulator instructions are estimated
+        return Some(format!(
+            "the profile counts {:?}, and only emulator instructions are estimated",
+            clock.unit
+        ));
+    }
+    if blocks.is_none() {
+        return Some(format!("the profile has no {BLOCKS_METRIC} count"));
+    }
+    if c.dsp_estimate(1.0).is_none() {
+        return Some("the calibration has no dsp section".into());
+    }
+    None
 }
 
 /// One annotation series of the profile: its rows by address, as the producer gave them, with no knowledge of what they mean.
@@ -183,13 +211,14 @@ pub fn build(
 }
 
 /// [`build`] with the static analyses of module DSP code (`dksharc`, by module id): SHARC counters inside a loop body are added to the loop,
-/// and with a stage table the SHARC counters are also added per part of a stage.
+/// and with a stage table the SHARC counters are also added per part of a stage. A stage table that could not be made (`Err`: the reason) does
+/// not stop the report: it comes back without stage rows and with `stages_unavailable`.
 pub fn build_with(
     p: &Profile,
     maps: &[AddrMap],
     loads: &LoadTable,
     analyses: &BTreeMap<String, Analysis>,
-    stages: Option<&StageTable>,
+    stages: Option<Result<&StageTable, &str>>,
     calibration: Option<&Calibration>,
     top: usize,
 ) -> Result<Report, String> {
@@ -206,6 +235,11 @@ pub fn build_with(
     let mut table = p.run.loads.clone().unwrap_or_default();
     table.modules.extend(loads.modules.iter().cloned());
     let resolver = Resolver::new(maps, &table)?;
+    // one reason for every series: the unit and the block count are the profile's, not a series'
+    let calibration_note = match (calibration, stages) {
+        (Some(c), Some(Ok(_))) => calibration_gap(c, &p.clock, blocks),
+        _ => None,
+    };
     type Key = (String, Cpu);
     #[derive(Default)]
     struct Acc {
@@ -283,10 +317,9 @@ pub fn build_with(
                 vec![]
             },
             stages: match (stages, cpu) {
-                (Some(t), Cpu::Sharc) => {
-                    let mut st = t.sum(&a.addrs, blocks)?;
-                    // a device capture is in cycles already: only emulator instructions are estimated
-                    if let Some(c) = calibration.filter(|_| p.clock.unit == "insn") {
+                (Some(Ok(t)), Cpu::Sharc) => {
+                    let mut st = t.sum(&a.addrs, blocks);
+                    if let Some(c) = calibration.filter(|_| calibration_note.is_none()) {
                         st.calibrate(c);
                     }
                     Some(st)
@@ -313,6 +346,11 @@ pub fn build_with(
             .collect(),
         unloaded: resolver.unloaded.clone(),
         annotations: annotation_series(p, top),
+        stages_unavailable: match stages {
+            Some(Err(why)) => Some(why.to_string()),
+            _ => None,
+        },
+        calibration_note,
     })
 }
 
@@ -409,6 +447,12 @@ pub fn text(r: &Report, top: usize) -> String {
         for m in &r.metrics {
             let _ = writeln!(s, "  {:<34} {}", m.name, metric_text(m));
         }
+    }
+    if let Some(why) = &r.stages_unavailable {
+        let _ = writeln!(s, "stages: unavailable: {why}");
+    }
+    if let Some(why) = &r.calibration_note {
+        let _ = writeln!(s, "calibration: not applied: {why}");
     }
     for x in &r.series {
         let cpu = format!("{:?}", x.cpu).to_lowercase();
@@ -709,6 +753,109 @@ mod tests {
             ]
         );
         assert_eq!(r.series[2].functions[0].name, "_pk_render");
+    }
+
+    /// A SHARC profile that a stage table and a calibration can be applied to.
+    fn sharc_profile(unit: &str, blocks: Option<f64>) -> Profile {
+        let mut p = profile(vec![raw(Cpu::Sharc, 0x100, 40, "pc")]);
+        p.clock.unit = unit.into();
+        if let Some(b) = blocks {
+            p.metrics.push(Metric::value(BLOCKS_METRIC, b, "blocks"));
+        }
+        p
+    }
+
+    fn table() -> StageTable {
+        use crate::stage::{Anchor, PartRow, StageParts};
+        StageTable::new(&StageParts {
+            parts: vec![PartRow {
+                stage: "tracks".into(),
+                id: "voice".into(),
+                fns: vec!["f.voice".into()],
+            }],
+            anchors: vec![Anchor {
+                name: "f.voice".into(),
+                pm: 0x100,
+                len: 0x40,
+            }],
+        })
+        .unwrap()
+    }
+
+    fn calibration(with_dsp: bool) -> Calibration {
+        let dsp = serde_json::json!({"factor": {"fit": 1.5, "budget": 2.0},
+            "error": {"n": 0, "mean": 0.0, "worst_under": 0.0},
+            "steady": {"n": 0, "mean": 0.0, "worst_under": 0.0}, "spread": 0.0, "pairs": []});
+        serde_json::from_value(serde_json::json!({
+            "schema": "dk.calibration/1",
+            "key": {"device": "dn2", "block_cycles": 100, "device_unit": "cycles"},
+            "dsp": if with_dsp { dsp } else { serde_json::Value::Null },
+            "refused": [], "warnings": []
+        }))
+        .unwrap()
+    }
+
+    fn est(p: &Profile, c: &Calibration) -> (Option<f64>, Option<String>) {
+        let t = table();
+        let r = build_with(
+            p,
+            &[],
+            &LoadTable::default(),
+            &BTreeMap::new(),
+            Some(Ok(&t)),
+            Some(c),
+            10,
+        )
+        .unwrap();
+        let cycles = r.series[0].stages.as_ref().unwrap().rows[0]
+            .count
+            .est_cycles;
+        (cycles, r.calibration_note)
+    }
+
+    /// Both spellings of the instruction unit are estimated (the emulator says `insn`, the rig `instructions`).
+    #[test]
+    fn a_calibration_applies_to_either_spelling_of_the_instruction_unit() {
+        for unit in ["insn", "instructions"] {
+            let (cycles, note) = est(&sharc_profile(unit, Some(2.0)), &calibration(true));
+            assert_eq!((cycles, note), (Some(30.0), None), "{unit}");
+        }
+    }
+
+    /// A calibration that cannot apply says why in the report; the column is never dropped without a word.
+    #[test]
+    fn a_calibration_that_cannot_apply_says_why() {
+        let c = calibration(true);
+        let (cycles, note) = est(&sharc_profile("cycles", Some(2.0)), &c);
+        assert_eq!(cycles, None);
+        assert!(note.unwrap().contains("only emulator instructions"));
+        let (cycles, note) = est(&sharc_profile("insn", None), &c);
+        assert_eq!(cycles, None);
+        assert!(note.unwrap().contains(BLOCKS_METRIC));
+        let (_, note) = est(&sharc_profile("insn", Some(2.0)), &calibration(false));
+        assert!(note.unwrap().contains("no dsp section"));
+    }
+
+    /// A stage table that could not be made leaves the functions in the report and names the reason, in JSON and in text.
+    #[test]
+    fn an_unavailable_stage_table_keeps_the_functions_and_gives_the_reason() {
+        let p = sharc_profile("insn", Some(2.0));
+        let why = "anchor f.voice does not resolve on dn2-1.11";
+        let r = build_with(
+            &p,
+            &[],
+            &LoadTable::default(),
+            &BTreeMap::new(),
+            Some(Err(why)),
+            Some(&calibration(true)),
+            10,
+        )
+        .unwrap();
+        assert_eq!(r.stages_unavailable.as_deref(), Some(why));
+        assert_eq!(r.calibration_note, None);
+        assert_eq!(r.series[0].total, 40);
+        assert!(r.series[0].stages.is_none());
+        assert!(text(&r, 10).contains(&format!("stages: unavailable: {why}")));
     }
 
     fn analysis() -> Analysis {

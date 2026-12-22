@@ -16,8 +16,10 @@ crate-type = ["rlib", "cdylib"]
 # Plain data and lookups: builds for the host and wasm32.
 [dependencies]
 dkaddrmap = { path = "../dkaddrmap" }
-# The parts of a stage and the rule that makes them a partition (no_std, no dependencies).
-dkchain = { path = "../chain", default-features = false }
+# The chain file loader (`ChainData`): the parts of a stage and the rule that makes them a partition.
+dkchain = { path = "../chain" }
+# The anchors of a port text (`anchors_of`): the one reader of the port files.
+dkports = { path = "../dkports" }
 dksharc = { path = "../dksharc" }
 # The selection rule (`check_selection`): no_std integers, the code the runtime's boot planner and the DIGIKIT menu run; re-exported for the host.
 dkrt-fit = { path = "../../runtime/core/fit" }

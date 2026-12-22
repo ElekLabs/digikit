@@ -1,6 +1,6 @@
 import { For, Show, type JSX } from 'solid-js';
 import HotspotTable from './HotspotTable';
-import { stageTableRows, type SavedEvidence } from './hotspots';
+import { stageSection, type SavedEvidence } from './hotspots';
 import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
 
 export function ReferenceView(props: {
@@ -32,13 +32,26 @@ export function ReferenceView(props: {
                       label={(row) => row.name}
                       detail={(row) => row.module ?? row.layer}
                     />
-                    <SharcCostsTable
-                      title="DSP stages"
-                      unit={costs().unit}
-                      rows={stageTableRows(costs())}
-                      label={(row) => row.label}
-                      detail={(row) => row.detail}
-                    />
+                    <Show when={stageSection(costs())} keyed>
+                      {(view) =>
+                        'unavailable' in view ? (
+                          <p class="hint">DSP stages unavailable: {view.unavailable}</p>
+                        ) : (
+                          <>
+                            <SharcCostsTable
+                              title="DSP stages"
+                              unit={costs().unit}
+                              rows={view.rows}
+                              label={(row) => row.label}
+                              detail={(row) => row.detail}
+                            />
+                            <Show when={view.calibrationNote}>
+                              <p class="hint">Calibration not applied to the stages: {view.calibrationNote}</p>
+                            </Show>
+                          </>
+                        )
+                      }
+                    </Show>
                     <SharcCostsTable
                       title="DSP loops"
                       unit={costs().unit}

@@ -10,14 +10,14 @@
 //! | `dp_addr_prepare` | `{maps, loads}` | `null`; prepares the resolver local to this instance |
 //! | `dp_addr_lookup_prepared` | `{ret?, addrs: [{cpu, addr}]}` | `{unloaded, results}` from the prepared resolver |
 //! | `dp_load_table` | `{maps, snapshot?}` | the load table, or `{reads}` without a snapshot |
-//! | `dp_profile_report` | `{profile, maps?, loads?, analyses?, stages?, calibration?, top?}` (`analyses`: module id to the `dksharc::Analysis` of its DSP code; `stages`: `{parts: [{stage, id, fns}], anchors: [{name, pm, len}]}` of [`crate::stage`]) | [`crate::report::Report`] |
+//! | `dp_profile_report` | `{profile, maps?, loads?, analyses?, stages?, calibration?, top?}` (`analyses`: module id to the `dksharc::Analysis` of its DSP code; `stages`: `{device, chain?, port?, unavailable?}`, the texts of the chain file and the port's `dsp/stage` file, of [`crate::stage::StageInput`]) | [`crate::report::Report`] |
 //! | `dp_calibrate_fit` | `{device: [profile], model: [profile], block_cycles?, model_id?, sources?}` | `dk.calibration/1` ([`crate::calibrate`]), or `{text}` |
 //! | `dp_calibrate_report` | `{calibration, profile?}` | `{text}`: the calibration and, with a model `profile`, the estimated device cycles of its DSP rows (`estimate` in JSON form with `format: "json"`) |
 //! | `dp_module_analyse` | the `.dkm` bytes and the `.dko.json` bytes as two buffers, and a text flag | `dksharc::Analysis`, or the text view |
 
 use crate::lookup::{self, Addr, LoadTableReq, LookupReq};
 use crate::profile::Profile;
-use crate::stage::{StageInput, StageTable};
+use crate::stage::StageInput;
 use crate::{calibrate, module, report};
 use dkaddrmap::{AddrMap, LoadTable, Resolver};
 use serde::Deserialize;
@@ -113,7 +113,7 @@ struct ReportReq {
     /// Module id to the static analysis of its DSP code: SHARC counters are also added per loop.
     #[serde(default)]
     analyses: BTreeMap<String, dksharc::Analysis>,
-    /// The parts of the device's stages and the anchors the image resolves: SHARC series also get the counts per part.
+    /// The chain file and the port's `dsp/stage` file as text: SHARC series also get the counts per part, or `stages_unavailable` says why not.
     #[serde(default)]
     stages: Option<StageInput>,
     /// A `dk.calibration/1`: the stage rows also get estimated device cycles per block.
@@ -130,13 +130,14 @@ fn default_top() -> usize {
 pub fn profile_report(req: &[u8]) -> Result<String, String> {
     let (r, v): (ReportReq, Value) = parse(req, "profile_report")?;
     let p = Profile::parse(&r.profile.to_string())?;
-    let stages = r.stages.as_ref().map(StageTable::new).transpose()?;
+    // a stage table that cannot be made is the report's `stages_unavailable`, not the report's failure
+    let stages = r.stages.as_ref().map(StageInput::table);
     let rep = report::build_with(
         &p,
         &r.maps,
         &r.loads,
         &r.analyses,
-        stages.as_ref(),
+        stages.as_ref().map(|t| t.as_ref().map_err(String::as_str)),
         r.calibration.as_ref(),
         r.top,
     )?;
@@ -314,5 +315,45 @@ mod tests {
         let req = br#"{"maps":[],"addrs":[{"cpu":"cf","addr":16}],"format":"text"}"#;
         assert_eq!(unsafe { dp_addr_lookup(req.as_ptr(), req.len()) }, 0);
         assert_eq!(out()["text"], "0x10 ?\n");
+    }
+
+    /// The texts of the chain file and of a port that does not resolve its anchors reach the report as a reason, with the functions intact.
+    #[test]
+    fn an_unresolved_anchor_gives_the_functions_and_a_stages_reason() {
+        let profile = serde_json::json!({
+            "schema": "dk.profile/1",
+            "run": {"id": "t", "target": "dn2"},
+            "clock": {"source": "s", "unit": "insn", "sampling": "x"},
+            "raw": [{"cpu": "sharc", "addr": 256, "count": 7}],
+            "metrics": [], "markers": [], "loss": [], "overhead": []
+        });
+        let chain = include_str!("../../../devices/digitakt-ii-chain.toml");
+        let ask = |stages: Value| {
+            serde_json::from_str::<Value>(
+                &profile_report(
+                    serde_json::json!({"profile": profile, "stages": stages})
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap(),
+            )
+            .unwrap()
+        };
+        let r = ask(serde_json::json!({"device": "dn2-1.11", "chain": chain, "port": ""}));
+        assert_eq!(r["series"][0]["total"], 7);
+        let why = r["stages_unavailable"].as_str().unwrap();
+        assert!(
+            why.contains("does not resolve") && why.contains("dn2-1.11"),
+            "{why}"
+        );
+        let r = ask(serde_json::json!({"device": "syntakt", "port": ""}));
+        assert_eq!(r["stages_unavailable"], "no chain file for syntakt");
+        let r = ask(serde_json::json!({"device": "syntakt", "chain": chain}));
+        assert_eq!(
+            r["stages_unavailable"],
+            "no dsp/stage port file for syntakt"
+        );
+        let r = ask(serde_json::json!({"device": "x", "unavailable": "no device x"}));
+        assert_eq!(r["stages_unavailable"], "no device x");
     }
 }

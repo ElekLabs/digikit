@@ -16,8 +16,8 @@ fn anchor(name: &str, pm: u64, words: u64) -> Anchor {
     }
 }
 
-fn input() -> StageInput {
-    StageInput {
+fn input() -> StageParts {
+    StageParts {
         parts: vec![
             part("tracks", "voice", &["f.voice", "f.voice_tail"]),
             part("shared", "maths", &["f.powf"]),
@@ -34,19 +34,17 @@ fn input() -> StageInput {
 fn a_count_inside_a_function_belongs_to_its_part_and_the_rest_is_unassigned() {
     let t = StageTable::new(&input()).unwrap();
     // 0x13f is the last word of f.voice, 0x140 is past it; 0x305 is in f.powf; 0x10 is in no function
-    let r = t
-        .sum(
-            &[
-                (0x100, 5),
-                (0x13f, 3),
-                (0x140, 7),
-                (0x205, 2),
-                (0x305, 11),
-                (0x10, 1),
-            ],
-            None,
-        )
-        .unwrap();
+    let r = t.sum(
+        &[
+            (0x100, 5),
+            (0x13f, 3),
+            (0x140, 7),
+            (0x205, 2),
+            (0x305, 11),
+            (0x10, 1),
+        ],
+        None,
+    );
     assert_eq!(r.rows[0].count.self_count, 10);
     assert_eq!(r.rows[1].count.self_count, 11);
     assert_eq!(r.unassigned.self_count, 8);
@@ -56,12 +54,10 @@ fn a_count_inside_a_function_belongs_to_its_part_and_the_rest_is_unassigned() {
 #[test]
 fn the_parts_and_unassigned_add_up_to_the_total() {
     let t = StageTable::new(&input()).unwrap();
-    let r = t
-        .sum(
-            &[(0x100, 4), (0x300, 6), (0x9999, 5), (0x201, 1)],
-            Some(2.0),
-        )
-        .unwrap();
+    let r = t.sum(
+        &[(0x100, 4), (0x300, 6), (0x9999, 5), (0x201, 1)],
+        Some(2.0),
+    );
     let parts: u64 = r.rows.iter().map(|x| x.count.self_count).sum();
     assert_eq!(parts + r.unassigned.self_count, r.total.self_count);
     assert_eq!(r.total.per_block, Some(8.0));
@@ -71,7 +67,7 @@ fn the_parts_and_unassigned_add_up_to_the_total() {
 
 #[test]
 fn an_empty_series_has_zero_shares() {
-    let r = StageTable::new(&input()).unwrap().sum(&[], None).unwrap();
+    let r = StageTable::new(&input()).unwrap().sum(&[], None);
     assert_eq!(r.total.self_count, 0);
     assert_eq!(r.total.share, 0.0);
 }
@@ -114,8 +110,7 @@ fn calibration(block_cycles: Option<u64>) -> Calibration {
 fn a_calibration_adds_cycles_per_block_with_the_factor_of_the_dsp_rows() {
     let mut r = StageTable::new(&input())
         .unwrap()
-        .sum(&[(0x100, 40), (0x300, 10)], Some(2.0))
-        .unwrap();
+        .sum(&[(0x100, 40), (0x300, 10)], Some(2.0));
     r.calibrate(&calibration(Some(100)));
     let c = Calibration::dsp_estimate(&calibration(Some(100)), 20.0).unwrap();
     assert_eq!(r.rows[0].count.est_cycles, Some(c.cycles));
@@ -129,15 +124,11 @@ fn a_calibration_adds_cycles_per_block_with_the_factor_of_the_dsp_rows() {
 fn without_a_block_length_or_blocks_there_is_no_share_or_estimate() {
     let mut r = StageTable::new(&input())
         .unwrap()
-        .sum(&[(0x100, 4)], Some(2.0))
-        .unwrap();
+        .sum(&[(0x100, 4)], Some(2.0));
     r.calibrate(&calibration(None));
     assert!(r.rows[0].count.est_cycles.is_some());
     assert_eq!(r.rows[0].count.pct_of_block, None);
-    let mut r = StageTable::new(&input())
-        .unwrap()
-        .sum(&[(0x100, 4)], None)
-        .unwrap();
+    let mut r = StageTable::new(&input()).unwrap().sum(&[(0x100, 4)], None);
     r.calibrate(&calibration(Some(100)));
     assert_eq!(r.rows[0].count.est_cycles, None);
 }

@@ -27,7 +27,6 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseToml } from 'smol-toml';
 import { registry } from '../../packages/devices/src/node.ts';
 import { portText } from '../../packages/devices/src/ports-node.ts';
-import { stageInput } from '../../packages/workbench-core/src/profile/stage-table.ts';
 import { analyseSpec, hexPair, parseAddr } from './wb_specs.mjs';
 import { readAddrMap } from './addrmap-file.ts';
 import { spanRows } from './wb_spans.mjs';
@@ -158,15 +157,19 @@ export async function profCommand({ cmd, sub, rest, opts, root, fail }) {
   );
 }
 
-/** `--stages PORT`: the parts of the device's chain file and the anchors the port of the image resolves. */
-function stagesOf(port, fail) {
+/** `--stages PORT`: the texts of the device's chain file and of the port of the image; dkprof reads both and says in the report why it has no table. */
+function stagesOf(port) {
   const device = registry().devices.find((d) => port.startsWith(`${d.id}-`));
-  if (!device) fail(`--stages ${port}: no device for this port id`);
+  if (!device) return { device: port, unavailable: `no device for the port id ${port}` };
   const chain = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../devices', `${device.stem}-chain.toml`);
   try {
-    return stageInput(readFileSync(chain, 'utf8'), portText(port));
+    return {
+      device: port,
+      ...(existsSync(chain) ? { chain: readFileSync(chain, 'utf8') } : {}),
+      port: portText(port),
+    };
   } catch (e) {
-    fail(`--stages ${port}: ${e.message}`);
+    return { device: port, unavailable: `the port ${port} did not read: ${e.message}` };
   }
 }
 
@@ -183,7 +186,7 @@ function reportProfile(prof, opts, format, profile, fail) {
   const req = { profile, maps: reportMaps, format, analyses: evidence.rig?.analyses };
   if (top !== undefined) req.top = top;
   if (opts.loads) req.loads = readJson(opts.loads);
-  if (opts.stages) req.stages = stagesOf(opts.stages, fail);
+  if (opts.stages) req.stages = stagesOf(opts.stages);
   const cal = opts.calibration ? readJson(opts.calibration) : undefined;
   if (cal) req.calibration = cal;
   if (opts.analyse?.length) req.analyses = { ...req.analyses };

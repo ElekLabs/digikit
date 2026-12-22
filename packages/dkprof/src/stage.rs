@@ -2,15 +2,16 @@
 //!
 //! The parts come from `[[chain.stage.part]]` of the device's chain file (`dkchain`): each lists anchors (names of `ports/fw/dsp/stage.toml`).
 //! An anchor of that file covers a whole function, so a count at any address inside it belongs to its part. This is the one place that adds
-//! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`.
+//! counts up per stage: the CLI and the workbench get the rows from `dkprof.wasm`. The callers pass the text of the chain file and of the
+//! port's `dsp/stage` file; this module reads both (`dkchain`, `dkports`), so no caller parses either format.
 
 use crate::calibrate::Calibration;
-use dkchain::{Part, check_parts};
+use dkchain::{ChainData, Part, check_parts};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// One part as the caller read it from the chain file.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+/// One part of the chain file.
+#[derive(Clone, Debug, PartialEq)]
 pub struct PartRow {
     pub stage: String,
     pub id: String,
@@ -18,18 +19,84 @@ pub struct PartRow {
 }
 
 /// A resolved anchor of the image: the entry `pm` (SHARC short-word pc) and the length of the function in bytes.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Anchor {
     pub name: String,
     pub pm: u64,
     pub len: u64,
 }
 
-/// The input of one table: the parts of the device and the anchors its image resolves.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-pub struct StageInput {
+/// The parts of a device and the anchors its image resolves, read.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StageParts {
     pub parts: Vec<PartRow>,
     pub anchors: Vec<Anchor>,
+}
+
+/// What a caller gives for the stage table: the texts of two files, or the reason it has none. The caller reads no format.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct StageInput {
+    /// The device, named in a reason.
+    pub device: String,
+    /// A reason the caller already knows the texts cannot be had (no such device, no firmware with this hash).
+    #[serde(default)]
+    pub unavailable: Option<String>,
+    /// `devices/<stem>-chain.toml`; `None` when the device has no chain file.
+    #[serde(default)]
+    pub chain: Option<String>,
+    /// The `dsp/stage` file of the port of the image (or the whole port); `None` when the port has none.
+    #[serde(default)]
+    pub port: Option<String>,
+}
+
+impl StageInput {
+    /// Read both files. The error is the reason the report has no stage table.
+    pub fn read(&self) -> Result<StageParts, String> {
+        if let Some(why) = &self.unavailable {
+            return Err(why.clone());
+        }
+        let d = &self.device;
+        let chain = self
+            .chain
+            .as_deref()
+            .ok_or_else(|| format!("no chain file for {d}"))?;
+        let port = self
+            .port
+            .as_deref()
+            .ok_or_else(|| format!("no dsp/stage port file for {d}"))?;
+        let data =
+            ChainData::from_chain_toml(chain).map_err(|e| format!("chain file of {d}: {e}"))?;
+        let anchors = dkports::anchors_of(port)
+            .map_err(|e| format!("dsp/stage port file of {d}: {e}"))?
+            .into_iter()
+            .map(|a| match a.pm {
+                Some(pm) => Ok(Anchor {
+                    name: a.name,
+                    pm,
+                    len: a.len,
+                }),
+                None => Err(format!(
+                    "dsp/stage port file of {d}: anchor {} has no pm",
+                    a.name
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let parts = data
+            .parts()
+            .iter()
+            .map(|p| PartRow {
+                stage: p.stage().to_string(),
+                id: p.id().to_string(),
+                fns: p.fns().to_vec(),
+            })
+            .collect();
+        Ok(StageParts { parts, anchors })
+    }
+
+    /// The table of the input, or the reason there is none (an anchor the image does not resolve names the anchor and the device).
+    pub fn table(&self) -> Result<StageTable, String> {
+        StageTable::new(&self.read()?).map_err(|e| format!("{e} ({})", self.device))
+    }
 }
 
 /// The address ranges of every part of a device, ready to take counts.
@@ -43,7 +110,7 @@ pub struct StageTable {
 impl StageTable {
     /// Check the parts with the rule of the chain file and resolve each function name to its range. An anchor name the image does not
     /// resolve, or two ranges that overlap, is refused: a part must not name what the profile cannot place.
-    pub fn new(input: &StageInput) -> Result<StageTable, String> {
+    pub fn new(input: &StageParts) -> Result<StageTable, String> {
         let parts: Vec<Part<'_, String>> = input
             .parts
             .iter()
@@ -95,9 +162,9 @@ impl StageTable {
         (addr < end).then_some(part)
     }
 
-    /// Add `(addr, count)` rows of one series up per part. What no part holds is `unassigned`. The rows and `unassigned` add up to `total`,
-    /// which is checked here. `blocks` turns a count into a count per DSP block.
-    pub fn sum(&self, addrs: &[(u64, u64)], blocks: Option<f64>) -> Result<StageReport, String> {
+    /// Add `(addr, count)` rows of one series up per part. What no part holds is `unassigned`; the rows and `unassigned` add up to `total`.
+    /// `blocks` turns a count into a count per DSP block.
+    pub fn sum(&self, addrs: &[(u64, u64)], blocks: Option<f64>) -> StageReport {
         let mut counts = vec![0u64; self.parts.len()];
         let mut unassigned = 0u64;
         let mut total = 0u64;
@@ -108,9 +175,8 @@ impl StageTable {
                 None => unassigned += count,
             }
         }
-        if counts.iter().sum::<u64>() + unassigned != total {
-            return Err("stage report: the parts and unassigned do not add up to the total".into());
-        }
+        // true by construction (every count goes to one part or to `unassigned`): a check of this code, not of any input
+        debug_assert_eq!(counts.iter().sum::<u64>() + unassigned, total);
         let row = |self_count: u64| StageCount {
             self_count,
             share: if total == 0 {
@@ -122,7 +188,7 @@ impl StageTable {
             est_cycles: None,
             pct_of_block: None,
         };
-        Ok(StageReport {
+        StageReport {
             rows: self
                 .parts
                 .iter()
@@ -135,7 +201,7 @@ impl StageTable {
                 .collect(),
             unassigned: row(unassigned),
             total: row(total),
-        })
+        }
     }
 }
 

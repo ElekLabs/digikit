@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { DkProf } from '@digi/dk-session/dkprof';
-import { hotspotLabel, readSavedProfile, resolveSavedHotspots, stageTableRows } from '../../src/profile/hotspots';
-import { stageInputOf } from '@digi/workbench-core/profile/stage-table.ts';
+import { hotspotLabel, readSavedProfile, resolveSavedHotspots, stageSection } from '../../src/profile/hotspots';
 
 const hash = 'ab'.repeat(32);
 const otherHash = 'cd'.repeat(32);
@@ -175,23 +174,7 @@ test('a rig export names SHARC instructions without a firmware identity or symbo
 
 test('the stage rows of the report reach the saved evidence, with the calibration when there is one', async () => {
   const profile = readSavedProfile({ ...doc, run: { firmware_sha256: hash, target: 'dx' } });
-  const files = {
-    chain: async (stem: string) =>
-      stem === 'dx-file'
-        ? '[[chain.stage]]\nid = "tracks"\n[[chain.stage.part]]\nid = "voice"\nfns = ["f.voice"]\n'
-        : undefined,
-    stage: async (port: string) =>
-      port === 'dx-1.0'
-        ? '[[anchor]]\nname = "f.voice"\npm = 256\nlen = 128\nother = 1\n[[anchor]]\nname = "f.x"\npm = 1\nlen = 2\n'
-        : undefined,
-  };
-  const devices = [{ id: 'dx', stem: 'dx-file', firmware: [{ version: '1.0', sha256: hash }] }];
-  const stages = await stageInputOf(profile, devices, files);
-  assert.deepEqual(stages, {
-    parts: [{ stage: 'tracks', id: 'voice', fns: ['f.voice'] }],
-    anchors: [{ name: 'f.voice', pm: 256, len: 128 }],
-  });
-  assert.equal(await stageInputOf({ ...profile, target: 'other' }, devices, files), undefined);
+  const stages = { device: 'dx-1.0', chain: '[chain]', port: '[[anchor]]' };
   const calibration = { schema: 'dk.calibration/1' };
   let asked: { stages?: unknown; calibration?: unknown } = {};
   const reader = async () => ({
@@ -220,10 +203,28 @@ test('the stage rows of the report reach the saved evidence, with the calibratio
   const evidence = await resolveSavedHotspots(profile, { maps }, reader, undefined, { stages, calibration });
   assert.deepEqual(asked.stages, stages);
   assert.equal(asked.calibration, calibration);
-  const rows = stageTableRows(evidence.sharc!);
+  const view = stageSection(evidence.sharc!);
+  assert.ok(view && 'rows' in view);
   assert.deepEqual(
-    rows.map((r) => r.label),
+    view.rows.map((r) => r.label),
     ['tracks · voice', 'unassigned', 'total'],
   );
-  assert.equal(rows[0]!.detail, '100.0 % · 2 cyc/blk · 4.00 % of block');
+  assert.equal(view.rows[0]!.detail, '100.0 % · 2 cyc/blk · 4.00 % of block');
+});
+
+test('a stage table that could not be made leaves the functions and shows its reason', async () => {
+  const profile = readSavedProfile({ ...doc, run: { firmware_sha256: hash, target: 'dx' } });
+  const reader = async () => ({
+    addrLookup: () => ({ unloaded: [], results: [] }),
+    profileReport: () => ({
+      unit: 'insn',
+      stages_unavailable: 'anchor f.voice does not resolve on dx-1.0',
+      series: [{ cpu: 'sharc', series: 'pc', functions: [{ name: 'f', self_count: 3, share: 100 }] }],
+    }),
+  });
+  const evidence = await resolveSavedHotspots(profile, { maps: async () => [map] }, reader, undefined, {
+    stages: { device: 'dx-1.0', chain: '', port: '' },
+  });
+  assert.equal(evidence.sharc?.functions.length, 1);
+  assert.deepEqual(stageSection(evidence.sharc!), { unavailable: 'anchor f.voice does not resolve on dx-1.0' });
 });

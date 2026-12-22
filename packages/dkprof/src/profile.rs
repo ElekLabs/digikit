@@ -50,6 +50,14 @@ pub struct Clock {
     pub sampling: String,
 }
 
+impl Clock {
+    /// The counts are emulator instructions. Two spellings are in use: the emulator's own profile says `insn`, the SHARC rig's says
+    /// `instructions`; this is the one place that knows both.
+    pub fn counts_instructions(&self) -> bool {
+        matches!(self.unit.as_str(), "insn" | "instructions")
+    }
+}
+
 /// A counter: `count` units of the clock at `addr` (ColdFire byte address, SHARC software PC).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Raw {

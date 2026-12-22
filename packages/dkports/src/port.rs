@@ -120,6 +120,16 @@ pub struct Fixup {
     pub form: String,
 }
 
+/// The anchors of a port text that holds no `[port]` table, such as one concern file (`dsp/stage`) or a whole port, in file order. Other tables are ignored.
+pub fn anchors_of(text: &str) -> Result<Vec<Anchor>> {
+    #[derive(Deserialize)]
+    struct Only {
+        #[serde(default)]
+        anchor: Vec<Anchor>,
+    }
+    Ok(toml::from_str::<Only>(text)?.anchor)
+}
+
 impl Port {
     /// A whole port from its text: `port.toml` and the concern files of its folder joined (`ports/<device>-<version>/`, see `Port::from_dir`), or one document. The
     /// anchors and hooks are sorted by name, the order every file of a folder is written in as a whole.

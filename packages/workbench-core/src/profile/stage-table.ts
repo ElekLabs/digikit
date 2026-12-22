@@ -1,10 +1,8 @@
-// The stage profile's input and rows (packages/dkprof `stage`, docs/design/stage-profile.md). dkprof.wasm adds the counts up; this file only reads the
-// two tables that name the parts: the chain file (`[[chain.stage.part]]`) and the port folder of the image (the resolved anchors of `ports/fw/dsp/stage.toml`),
-// and lists the rows of the answer for a table.
+// The stage profile's input and rows (packages/dkprof `stage`, docs/design/stage-profile.md). dkprof.wasm reads the chain file and the port's
+// `dsp/stage` file and adds the counts up; this file only fetches the two texts and lists the rows (or the reason there are none) for a table.
 import type { ProfileReportRequest } from '@digi/dk-session/dkprof';
-import { parse as parseToml } from 'smol-toml';
 
-/** The `stages` request of `dp_profile_report`: the parts of the device and the anchors its image resolves. */
+/** The `stages` request of `dp_profile_report`: the texts of the chain file and of the port's `dsp/stage` file, or the reason there are none. */
 export type StageInput = NonNullable<ProfileReportRequest['stages']>;
 
 interface Counts {
@@ -22,26 +20,22 @@ export interface StageReport {
   total: Counts;
 }
 
-const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+/** What the stage section of a SHARC report shows: the rows, or why there are none. `undefined` when no stage table was asked for. */
+export type StageView =
+  { rows: (Counts & { label: string; detail: string })[]; calibrationNote?: string } | { unavailable: string };
 
-/**
- * The stage input of one image. `chainToml` is `devices/<stem>-chain.toml`, `portText` the whole port of the image (`portText(id)` of packages/devices).
- * Only the anchors that the parts name are passed on. A part that names an anchor the port does not hold is dkprof's error, not ours.
- */
-export function stageInput(chainToml: string, portText: string): StageInput {
-  const chain = (parseToml(chainToml) as { chain?: { stage?: unknown } }).chain;
-  const parts = list(chain?.stage).flatMap((stage) =>
-    list(stage.part).map((part) => ({
-      stage: String(stage.id),
-      id: String(part.id),
-      fns: (part.fns as string[]) ?? [],
-    })),
-  );
-  const named = new Set(parts.flatMap((p) => p.fns));
-  const anchors = list((parseToml(portText) as { anchor?: unknown }).anchor)
-    .filter((a) => named.has(String(a.name)))
-    .map((a) => ({ name: String(a.name), pm: Number(a.pm), len: Number(a.len) }));
-  return { parts, anchors };
+/** The stage section of a report: its table with the calibration note, or the reason of `stages_unavailable`. */
+export function stageView(report: {
+  stages?: StageReport;
+  stagesUnavailable?: string;
+  calibrationNote?: string;
+}): StageView | undefined {
+  if (report.stagesUnavailable !== undefined) return { unavailable: report.stagesUnavailable };
+  if (!report.stages) return undefined;
+  return {
+    rows: stageRows(report.stages),
+    ...(report.calibrationNote ? { calibrationNote: report.calibrationNote } : {}),
+  };
 }
 
 /** The rows of a stage report as table rows: the parts in table order, then what no part holds, then the total. */
@@ -77,16 +71,29 @@ export interface StageDevice {
 
 /**
  * The stage input of a saved profile, by the device it was recorded on (`target`) and the firmware hash. The port is `<device>-<version>` of the
- * firmware with that hash. `undefined` when the device, the firmware or either file is not known: the report then has no stage rows.
+ * firmware with that hash. The files are passed on as text; what cannot be had is a reason in the input (`unavailable`, or a file that is
+ * missing), which dkprof puts in the report.
  */
 export async function stageInputOf(
   profile: { target?: string; sha256?: string },
   devices: readonly StageDevice[],
   files: StageFiles,
-): Promise<StageInput | undefined> {
+): Promise<StageInput> {
   const device = devices.find((d) => d.id === profile.target);
-  const firmware = device?.firmware.find((f) => [f.sha256, f.boot?.mainSha256].includes(profile.sha256?.toLowerCase()));
-  if (!device || !firmware) return undefined;
-  const [chain, stage] = await Promise.all([files.chain(device.stem), files.stage(`${device.id}-${firmware.version}`)]);
-  return chain && stage ? stageInput(chain, stage) : undefined;
+  if (!device) {
+    const name = profile.target ?? 'this profile';
+    return { device: name, unavailable: `no device ${name} in the registry` };
+  }
+  const firmware = device.firmware.find((f) => [f.sha256, f.boot?.mainSha256].includes(profile.sha256?.toLowerCase()));
+  if (!firmware) return { device: device.id, unavailable: `no ${device.id} firmware with the hash of this profile` };
+  const name = `${device.id}-${firmware.version}`;
+  try {
+    const [chain, port] = await Promise.all([files.chain(device.stem), files.stage(name)]);
+    return { device: name, chain, port };
+  } catch (e) {
+    return {
+      device: name,
+      unavailable: `the stage files of ${name} did not read: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
 }
