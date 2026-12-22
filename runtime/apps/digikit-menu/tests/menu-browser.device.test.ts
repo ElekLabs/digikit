@@ -21,7 +21,7 @@ import type { HostName } from '@digi/dk-session';
  * - LEFT then YES and NO reach the panel, not the stock list under the view (the menu's own TICK byte stays): firmware key routing;
  * - YES reaches our callback ahead of the stock list (TICK flips): firmware key routing;
  * - INFO on a module of the card runs the menu's real fact gathering (module header, scan, fit rule: `info_gather`, `browser_info`), which needs the card and the loader: the page draws a frame of its
- *   own and NO gives the list back without a fault. The texts of the facts are host-proven over the same C (`runtime/platform/ui/host/tests/browser_view.rs`); reading them on the device needs a host-directory id (open).
+ *   own and NO gives the list back without a fault. The fact texts are not read here: the formatting and the facts over a fake card are host-tested through the same C (`runtime/platform/ui/host/tests/browser_view.rs`, INFO over the view; `menu.rs`, `info_page_shows_the_module`, the stock page on `info_gather`).
  *
  * Two code-only modules are on the card next to the debug module, one with a name wider than the tall block.
  */
