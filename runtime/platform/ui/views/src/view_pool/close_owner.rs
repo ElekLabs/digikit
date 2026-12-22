@@ -19,7 +19,7 @@ impl ViewPool {
                 continue;
             }
             view.drop_callbacks(); // nothing of the desc is called any more
-            // its keys are orphans: no code of the module runs for them
+                                   // its keys are orphans: no code of the module runs for them
             fw.key_unwind(SlotCookie::new(slot, view.count()).view_cookie(), false);
             match view.state() {
                 SlotState::Opening => {

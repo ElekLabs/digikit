@@ -11,6 +11,7 @@
 //! (`../src/rs`) owns the one pool of the image and the host tests own theirs, and both compile that one file. UI task only; no allocation, no `core::fmt`, no panic path (every slot is a typed [`SlotIndex`]).
 #![cfg_attr(not(test), no_std)]
 
+mod chord_list;
 mod input_event;
 mod key_default;
 mod key_defer;
@@ -18,6 +19,7 @@ mod logical_key;
 mod open_error;
 mod slot_cookie;
 mod slot_index;
+mod top_page;
 mod view_desc;
 mod view_firmware;
 mod view_handle;
@@ -26,9 +28,10 @@ mod view_slot;
 
 pub use input_event::InputEvent;
 pub use key_defer::{DeferFn, KeyDefer};
+pub use open_error::OpenError;
 pub use slot_cookie::SlotCookie;
 pub use slot_index::SlotIndex;
-pub use open_error::OpenError;
+pub use top_page::TopPage;
 pub use view_desc::{ClosedFn, DrawFn, InputFn, TickFn, ViewDesc};
 pub use view_firmware::ViewFirmware;
 pub use view_handle::ViewHandle;

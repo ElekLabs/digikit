@@ -75,6 +75,7 @@ impl ViewPool {
         let Some((fw, _)) = self.link() else {
             return 0;
         };
-        view.desc().call_input(fw, view.owner(), &InputEvent::key(key.raw(), flags))
+        view.desc()
+            .call_input(fw, view.owner(), &InputEvent::key(key.raw(), flags))
     }
 }
