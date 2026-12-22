@@ -12,8 +12,8 @@ Measured on main `6df942c6dc` (the later fast-forward to `a1e4911ac9` changed no
 
 How: a daemon with `sharc-profile`, stock firmware, no module, no card, DSP mode `sharc` (the audio cost is the subject), `wb profile record --cpu sharc`
 over 2,600 to 5,000 blocks, then the per-PC counts mapped to functions with sharcdb (`out/sharcdb/dt2-1.17.sqlite`, `dn2-1.12.sqlite`) and summed by stage with a
-scratch script (`out/runs/headroom/scratch/stage_sum.py` and the `*_rules.json`; not committed: the committed form is the design
-[stage-profile](../design/stage-profile.md)). The SHARC profile credits a dispatch whole to its entry PC (INSTRUMENTATION "DSP profile"), so a count is right
+scratch script (`out/runs/headroom/scratch/stage_sum.py` and the `*_rules.json`; not committed: the committed form is built,
+`wb profile report FILE --stages dt2-1.17`, see [stage-profile](../design/stage-profile.md)). The SHARC profile credits a dispatch whole to its entry PC (INSTRUMENTATION "DSP profile"), so a count is right
 to the function that holds the entry. `wb profile report` itself prints only unnamed functions for stock code; it agrees with the totals below
 (DT2 209,194.5 per block, DN2 333,525.0).
 
