@@ -44,6 +44,14 @@ typedef enum dk_column_mark {
     DK_COLUMN_MARK_CHANGED = '+' /**< the keys differ from the default; the last in the order */
 } dk_column_mark;
 
+/* The texts of the marks: the one table both the mark's text and the widest text read. A mark's value is its character, so a text is found by it. */
+#define DK_COLUMN_MARKS 4
+static inline const char *const *dk_column_mark_table(void)
+{
+    static const char *const marks[DK_COLUMN_MARKS] = {"!", "*", "P", "+"};
+    return marks;
+}
+
 /**
  * The text of a mark: a string of one character, or NULL for no mark. The text is static, so a row keeps no buffer for it.
  * @param mark the mark
@@ -51,14 +59,10 @@ typedef enum dk_column_mark {
  */
 static inline const char *dk_column_mark_text(dk_column_mark mark)
 {
-    if (mark == DK_COLUMN_MARK_CLASH)
-        return "!";
-    if (mark == DK_COLUMN_MARK_STOCK)
-        return "*";
-    if (mark == DK_COLUMN_MARK_PAGE)
-        return "P";
-    if (mark == DK_COLUMN_MARK_CHANGED)
-        return "+";
+    const char *const *marks = dk_column_mark_table();
+    for (uint32_t i = 0; i < DK_COLUMN_MARKS; i++)
+        if ((int)marks[i][0] == (int)mark)
+            return marks[i];
     return 0;
 }
 
@@ -70,10 +74,9 @@ static inline const char *dk_column_mark_text(dk_column_mark mark)
  */
 static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap_after)
 {
-    static const char *const marks[] = {"!", "*", "P", "+"};
     dk_column_spec spec;
     spec.rule = DK_COLUMN_FIXED;
-    spec.width = dk_layout_widest_text(c, marks, 4);
+    spec.width = dk_layout_widest_text(c, dk_column_mark_table(), DK_COLUMN_MARKS);
     spec.gap_after = gap_after;
     return spec;
 }

@@ -67,8 +67,9 @@ impl Component {
     ) -> Option<ComponentAction> {
         // if-let chains, as in `chords`
         if let Component::List(c) = self {
-            // the rows are the owner's, read now: the count and the rows that cannot be selected may have changed since the last event
-            let rows = sources.rows();
+            // the rows are the owner's, read now: the count and the rows that cannot be selected may have changed since the last event. No rows (the owner gave none for this
+            // call, as when the event is the release of a key the list took before the focus moved) is no event for the list: its count and selection stay as they were
+            let rows = sources.rows()?;
             c.set_count(rows.count());
             taken(
                 c.handle_over(now, event, |i| rows.selectable(i)),

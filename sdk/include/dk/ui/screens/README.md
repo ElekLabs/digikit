@@ -1,1 +1,1 @@
-Screen templates (machine page, FX page, list screen, settings page) come here with the demo fixtures. Empty for now; see docs/design/design-system.md.
+Screen templates (machine page, FX page, list screen, settings page) come here with the demo fixtures. Today: `browser_screen.h` and `info_screen.h`, the MODULES and INFO screens of the DIGIKIT menu as pure drawings of a state; their drawing is in the system package (`runtime/apps/ui-components`) and the menu calls it. See docs/design/design-system.md.

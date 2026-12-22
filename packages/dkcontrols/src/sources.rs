@@ -1,11 +1,11 @@
-use crate::{Cells, NoCells, NoRows, Rows};
+use crate::{Cells, NoCells, Rows};
 
 /// What the owner's own memory gives [`Focus::route`](crate::Focus::route) for the kind of component that has the focus: the cells of a parameter page, the rows of a list. Built for one
 /// call and never kept (immediate mode: the focus holds no reference to the owner's data). A new kind of source is a new method here, not a new argument of `route`.
 #[derive(Clone, Copy)]
 pub struct Sources<'a> {
     cells: &'a dyn Cells,
-    rows: &'a dyn Rows,
+    rows: Option<&'a dyn Rows>,
 }
 
 impl<'a> Sources<'a> {
@@ -13,7 +13,7 @@ impl<'a> Sources<'a> {
     pub fn none() -> Sources<'a> {
         Sources {
             cells: &NoCells,
-            rows: &NoRows,
+            rows: None,
         }
     }
 
@@ -24,14 +24,18 @@ impl<'a> Sources<'a> {
 
     /// These rows for a list.
     pub fn with_rows(self, rows: &'a dyn Rows) -> Sources<'a> {
-        Sources { rows, ..self }
+        Sources {
+            rows: Some(rows),
+            ..self
+        }
     }
 
     pub(crate) fn cells(&self) -> &'a dyn Cells {
         self.cells
     }
 
-    pub(crate) fn rows(&self) -> &'a dyn Rows {
+    /// The rows of a list, or `None` when the owner gave none: a list then takes no event and keeps its selection as it was (a list never changes its count without rows).
+    pub(crate) fn rows(&self) -> Option<&'a dyn Rows> {
         self.rows
     }
 }

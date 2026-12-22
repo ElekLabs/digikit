@@ -93,9 +93,10 @@ static void browser_list_item(const dk_browser_view *view, uint32_t i, dk_browse
     }
 }
 
-/* The view and the style of a call, resolved once: the first `size` bytes the caller gave over a stock one. 0 after the loud refusal. */
-static int browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,
-                                const dk_browser_list_style *style, dk_browser_list_style *s)
+/* The view and the style of a call, resolved once: the first `size` bytes the caller gave over a stock one. 0 after the loud refusal. Package-internal (ui_components.h): the focus's draw resolves the view once and
+   calls the `_resolved` draw, so a view is not copied twice. */
+int dk_browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,
+                            const dk_browser_list_style *style, dk_browser_list_style *s)
 {
     *v = dk_browser_view_make(0, 0);
     *s = dk_browser_list_style_stock();
@@ -117,7 +118,7 @@ void dk_browser_list_advance(const dk_canvas *c, const dk_browser_view *view, dk
     dk_browser_item at;
     dk_sub_canvas list, bar, block;
     uint32_t cursor;
-    if (!c || !view || !state || !browser_list_resolve(view, &v, style, &s))
+    if (!c || !view || !state || !dk_browser_list_resolve(view, &v, style, &s))
         return;
     if ((!v.items && !v.item) || v.count == 0)
         return;
@@ -152,66 +153,72 @@ static void browser_list_widths(const dk_canvas *list, const dk_browser_view *v,
     }
 }
 
-uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
-                              const dk_browser_list_style *style)
+uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view *v,
+                                       const dk_browser_list_style *s)
 {
-    dk_browser_list_style s;
-    dk_browser_view v;
     dk_sub_canvas list, bar, block;
     dk_browser_window win;
     dk_browser_item it;
     uint32_t above_fit, below_fit, k;
     int32_t text_h, left_w = 0, tag_w = 0, lw, tw;
-    if (!c || !view || !c->fill_rect || !c->text || c->width < 1)
-        return 0;
-    if (!browser_list_resolve(view, &v, style, &s))
+    if (!c || !c->fill_rect || !c->text || c->width < 1)
         return 0;
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    dk_layout_list_area_w(c, s.scrollbar.width, &list, &bar);
-    if (v.count == 0 || (!v.items && !v.item)) {
-        if (v.empty && c->text_width)
-            c->text(c, ((int32_t)list.canvas.width - c->text_width(c, v.empty)) / 2,
-                    ((int32_t)c->height - 6) / 2, v.empty);
+    dk_layout_list_area_w(c, s->scrollbar.width, &list, &bar);
+    if (v->count == 0 || (!v->items && !v->item)) {
+        if (v->empty && c->text_width)
+            c->text(c, ((int32_t)list.canvas.width - c->text_width(c, v->empty)) / 2,
+                    ((int32_t)c->height - 6) / 2, v->empty);
         return 0;
     }
     text_h = c->text_height_in ? c->text_height_in(c, DK_FONT_SMALL) : 6;
-    above_fit = dk_layout_browser_above_fit(s.above_y, s.row.pitch, text_h);
-    below_fit = dk_layout_browser_below_fit(s.below_y, s.row.pitch, (int32_t)c->height);
-    win = dk_layout_browser_window(v.count, v.cursor, above_fit, below_fit);
+    above_fit = dk_layout_browser_above_fit(s->above_y, s->row.pitch, text_h);
+    below_fit = dk_layout_browser_below_fit(s->below_y, s->row.pitch, (int32_t)c->height);
+    win = dk_layout_browser_window(v->count, v->cursor, above_fit, below_fit);
     /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
-    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, v.count, &s.scrollbar);
+    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, v->count, &s->scrollbar);
     /* the rows above and below the block that fit (at most DK_BROWSER_ROWS_MAX of them) are the module's rows to build */
     if (win.above > DK_BROWSER_ROWS_MAX)
         win.above = DK_BROWSER_ROWS_MAX;
     if (win.below > DK_BROWSER_ROWS_MAX)
         win.below = DK_BROWSER_ROWS_MAX;
     if (win.above) {
-        browser_list_widths(&list.canvas, &v, win.cursor - win.above, win.cursor - 1, &lw, &tw);
+        browser_list_widths(&list.canvas, v, win.cursor - win.above, win.cursor - 1, &lw, &tw);
         left_w = lw;
         tag_w = tw;
     }
     if (win.below) {
-        browser_list_widths(&list.canvas, &v, win.cursor + 1, win.cursor + win.below, &lw, &tw);
+        browser_list_widths(&list.canvas, v, win.cursor + 1, win.cursor + win.below, &lw, &tw);
         left_w = lw > left_w ? lw : left_w;
         tag_w = tw > tag_w ? tw : tag_w;
     }
     for (k = 1; k <= win.above; k++) {
         dk_sub_canvas row =
-            dk_canvas_sub(&list.canvas, 0, s.above_y - (int32_t)(k - 1) * s.row.pitch,
-                          (int32_t)list.canvas.width, s.row.height);
-        browser_list_item(&v, win.cursor - k, &it);
-        browser_list_row(&row.canvas, &it, left_w, tag_w, &s);
+            dk_canvas_sub(&list.canvas, 0, s->above_y - (int32_t)(k - 1) * s->row.pitch,
+                          (int32_t)list.canvas.width, s->row.height);
+        browser_list_item(v, win.cursor - k, &it);
+        browser_list_row(&row.canvas, &it, left_w, tag_w, s);
     }
     for (k = 1; k <= win.below; k++) {
         dk_sub_canvas row =
-            dk_canvas_sub(&list.canvas, 0, s.below_y + (int32_t)(k - 1) * s.row.pitch,
-                          (int32_t)list.canvas.width, s.row.height);
-        browser_list_item(&v, win.cursor + k, &it);
-        browser_list_row(&row.canvas, &it, left_w, tag_w, &s);
+            dk_canvas_sub(&list.canvas, 0, s->below_y + (int32_t)(k - 1) * s->row.pitch,
+                          (int32_t)list.canvas.width, s->row.height);
+        browser_list_item(v, win.cursor + k, &it);
+        browser_list_row(&row.canvas, &it, left_w, tag_w, s);
     }
-    block = dk_canvas_sub(&list.canvas, s.block_x, s.block_y,
-                          (int32_t)list.canvas.width - s.block_x, s.block_h);
-    browser_list_item(&v, win.cursor, &it);
-    dk_selection_block_draw(&block.canvas, it.left, it.right, it.name, v.scroll, &s.block);
+    block = dk_canvas_sub(&list.canvas, s->block_x, s->block_y,
+                          (int32_t)list.canvas.width - s->block_x, s->block_h);
+    browser_list_item(v, win.cursor, &it);
+    dk_selection_block_draw(&block.canvas, it.left, it.right, it.name, v->scroll, &s->block);
     return above_fit + 1 + below_fit;
+}
+
+uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
+                              const dk_browser_list_style *style)
+{
+    dk_browser_list_style s;
+    dk_browser_view v;
+    if (!c || !view || !dk_browser_list_resolve(view, &v, style, &s))
+        return 0;
+    return dk_browser_list_draw_resolved(c, &v, &s);
 }

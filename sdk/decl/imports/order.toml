@@ -185,5 +185,4 @@ order = [
     "dk_focus_list_selected",
     "dk_focus_list_select",
     "dk_focus_list_draw",
-    "dk_focus_list_advance",
 ]

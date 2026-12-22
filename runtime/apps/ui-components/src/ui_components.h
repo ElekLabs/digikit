@@ -8,6 +8,7 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/components/param_row.h>
 #include <dk/ui/controls/focus.h>
+#include <dk/ui/components/browser_list.h>
 #if __STDC_HOSTED__
 #include <stdlib.h>
 #else
@@ -17,6 +18,15 @@ void dk_ui_style_refused(const char *what, uint32_t value);
 
 /** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame (package-internal: it is not an import of a module). */
 void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
+
+/** The view and the style of a browser list call, resolved once (`view` and `style` over the stock ones, as `dk_ui_style_load` does). `style` NULL is the stock style.
+ *  @return 1 when `v` and `s` hold what to draw with; 0 after the loud refusal (draw nothing). */
+int dk_browser_list_resolve(const dk_browser_view *view, dk_browser_view *v,
+                            const dk_browser_list_style *style, dk_browser_list_style *s);
+
+/** The draw of `dk_browser_list_draw` over a view and a style that were resolved already (private: the focus's draw resolves once and sets the cursor). */
+uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view *v,
+                                       const dk_browser_list_style *s);
 
 /** Draws one cell with an already resolved style (private: the row and the page resolve once per call, the cell imports resolve their own). */
 void dk_param_cell_draw_resolved(const dk_canvas *c, const dk_param_cell *cell,

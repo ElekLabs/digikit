@@ -8,8 +8,9 @@
 #include <dk/ui/ui.h>
 #include "../stories.h"
 #include "menu_screen.h"
-#include "../../../runtime/apps/digikit-menu/src/info_screen.c" /* the INFO page: the view and these stories draw it with this one function */
-#include "../../../runtime/apps/digikit-menu/src/browser_screen.c" /* the screen of the MODULES browser: the view and these stories draw it with this one function */
+/* the INFO page and the MODULES browser screen: the view and these stories draw them with one function each (info_screen.c and browser_screen.c of ui-components) */
+#include <dk/ui/screens/info_screen.h>
+#include <dk/ui/screens/browser_screen.h>
 
 enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
 

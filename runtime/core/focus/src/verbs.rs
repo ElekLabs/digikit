@@ -6,7 +6,7 @@ use crate::state::FocusState;
 use crate::{CCells, Host};
 use dkcontrols::{
     CellAction, CellPage, Cells, Component, ComponentAction, ComponentId, FocusError, NoCells,
-    NoRows, RouteResult, Rows, Sources,
+    RouteResult, Rows, Sources,
 };
 
 /// What `dk_focus_add_cells`, `dk_focus_peeked_cell` and the like return for a refused call or nothing to report (`DK_FOCUS_NONE`).
@@ -131,11 +131,11 @@ pub unsafe fn route<H: Host>(
         Some(view) => view,
         None => &NoCells,
     };
-    let rows_src: &dyn Rows = match &rows {
-        Some(rows) => rows,
-        None => &NoRows,
+    let sources = Sources::none().with_cells(cells_src);
+    let sources = match &rows {
+        Some(rows) => sources.with_rows(rows as &dyn Rows),
+        None => sources,
     };
-    let sources = Sources::none().with_cells(cells_src).with_rows(rows_src);
     let RouteResult::HandledBy(id, action) = focus.route(host.now(), &event, 0, &sources) else {
         return;
     };

@@ -75,7 +75,7 @@ pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
 pub use route_result::RouteResult;
-pub use rows::{NoRows, Rows};
+pub use rows::Rows;
 pub use scroll_action::ScrollAction;
 pub use scroll_view::ScrollView;
 pub use side_panel::SidePanel;

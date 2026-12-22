@@ -1,6 +1,6 @@
 /* info_screen.h: the INFO page of a module as a pure drawing of a state: the title bar over rows of label and value (the `row_columns` layout and `column_row` component: the labels in a column as wide as the widest,
    the value in the rest, cut by whole characters) and a scroll bar when the rows do not all fit. The view (browser_view.h) fills an `info_screen` from the model and calls `info_screen_draw`; the menu stories
-   include info_screen.c and call the same functions with fixture state, so the page is composed once. Hand-written. */
+   call the same functions with fixture state, so the page is composed once. Hand-written. */
 #ifndef INFO_SCREEN_H
 #define INFO_SCREEN_H
 #include <stdint.h>

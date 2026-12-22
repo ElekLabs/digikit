@@ -7,7 +7,7 @@ role = "app"
 type = "framework"
 author = "digikit"
 status = "experimental"
-summary = "Part of the system package: the drawing of the UI components that modules call as imports (the parameter page, row and cell: dk_param_*; the browser list: dk_browser_list_*)"
+summary = "Part of the system package: the drawing of the UI components that modules call as imports (the parameter page, row and cell: dk_param_*; the browser list: dk_browser_list_*) and the MODULES and INFO screens of the DIGIKIT menu, which the menu part calls (browser_screen_draw, info_screen_draw)"
 requires = ["core/runtime"]
 conflicts = []
 
@@ -23,4 +23,4 @@ conflicts = []
 # `dk_ui_style_refused` (`package/ui_components.rs`).
 [package_part]
 path = "build/ui-components.dko.json"
-sources = ["src/param_row.c", "src/param_page.c", "src/browser_list.c", "src/focus_list.c"]
+sources = ["part.c"]

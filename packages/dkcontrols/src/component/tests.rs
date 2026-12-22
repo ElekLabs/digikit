@@ -1,7 +1,7 @@
 extern crate std;
 use super::*;
 use crate::chord_walk::ROLES;
-use crate::{CellPage, DialogResult, EventFlags, PanelSide, Rows, SidePanel, TurnCurve};
+use crate::{CellPage, Control, DialogResult, EventFlags, PanelSide, Rows, SidePanel, TurnCurve};
 use std::vec::Vec;
 
 /// One component of each kind and variant, as a view declares them.
@@ -67,4 +67,20 @@ fn every_behaviour_takes_the_repeats_and_the_release_of_a_key_it_took() {
             }
         }
     }
+}
+
+/// A list never changes its count without rows: an event for it with no rows source is not taken, and its count and selection stay as they were.
+#[test]
+fn a_list_without_rows_takes_no_event_and_keeps_its_state() {
+    let mut cursor = ListCursor::new(5, 3, 16, TurnCurve::placeholder());
+    cursor.select(3);
+    let mut component = Component::List(cursor);
+    let release = ControlEvent::key(Control::Down, EventFlags::from_bits(0));
+    let press = ControlEvent::key(Control::Down, EventFlags::from_bits(EventFlags::DOWN));
+    for event in [release, press] {
+        assert!(component
+            .route(0, &event, 0, &Sources::none(), &mut [])
+            .is_none());
+    }
+    assert_eq!(component, Component::List(cursor));
 }

@@ -1,5 +1,5 @@
 /* The INFO page's screen (info_screen.h). */
-#include "info_screen.h"
+#include <dk/ui/screens/info_screen.h>
 
 void info_rows_draw(const dk_canvas *area, const char *const *labels, const char *const *values,
                     uint32_t first, uint32_t count)

@@ -1,8 +1,8 @@
 /* Scenario: the INFO page (a scroll view) under key script (script.h). The behaviour is the real ScrollView of dkcontrols over the 9 rows of a module's INFO page with the rows the screen holds (info_screen_fit, the one the device asks) (the page of the digikit menu,
-   runtime/core/menu-list info_page.rs); the frames draw it with the view's own function (info_screen.c, defined by menu_proposed.c). Script: UP at the top is taken and nothing moves, the first DOWN moves the
+   runtime/core/menu-list info_page.rs); the frames draw it with the view's own function (info_screen.c of ui-components). Script: UP at the top is taken and nothing moves, the first DOWN moves the
    page a row (no dead zone), the second reaches the last position (9 rows, 7 on screen), a further DOWN is taken and the page stays, FUNC + UP moves a whole screen back to the top. */
 #include <dk/ui/ui.h>
-#include "../../../runtime/apps/digikit-menu/src/info_screen.h"
+#include <dk/ui/screens/info_screen.h>
 #include "../script.h"
 #include "../stories.h"
 

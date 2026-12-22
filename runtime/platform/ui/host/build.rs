@@ -51,6 +51,8 @@ fn main() {
         .file(sdk_src.join("settings/field.c"))
         .include(&components_dir)
         .file(components_dir.join("browser_list.c"))
+        .file(components_dir.join("browser_screen.c"))
+        .file(components_dir.join("info_screen.c"))
         // the canvas contract's driver: the calls of every case, with the boxes of dk_canvas_sub
         .file(root.join("../../../../sdk/tests/canvas/sub_driver.c"));
     // The pure logic of core/ui (no firmware): the SETTINGS rows, the canvas mapping and the text input checks. The view pool is the Rust crate dkrt-ui-views (src/views_pool.rs).

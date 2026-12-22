@@ -4037,7 +4037,7 @@ fn a_style_that_grows_raises_the_since_of_every_import_that_reads_it() {
 }
 
 /// The growth rule of the browser list's structs (`dk_browser_view` and `dk_browser_list_style`; the rule is on the structs in the SDK header): a view or a style that grows raises the `since` of every
-/// import that reads it, so a newer module on an older runtime is refused at load. The four draws read both structs and all were added together: they share the floor, and a module that calls one
+/// import that reads it, so a newer module on an older runtime is refused at load. The three draws read both structs and all were added together: they share the floor, and a module that calls one
 /// carries it. The item array's stride is the view's `item_size`, so an item that grows is the view's growth.
 #[test]
 fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
@@ -4046,7 +4046,6 @@ fn a_browser_list_that_grows_raises_the_since_of_every_import_that_reads_it() {
         "dk_browser_list_draw",
         "dk_browser_list_advance",
         "dk_focus_list_draw",
-        "dk_focus_list_advance",
     ];
     let floor = readers.iter().map(|n| since[*n]).max().unwrap();
     for n in readers {

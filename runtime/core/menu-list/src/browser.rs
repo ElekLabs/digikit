@@ -49,7 +49,7 @@ impl ChordSink for Detached {
 /// are applied here, to the one list. The right panel offers LOAD or UNLOAD and INFO for the module under the cursor; the INFO page takes the keys while it is open.
 pub struct Browser {
     list: ModuleList<'static>,
-    focus: Focus<4, 0>,
+    focus: Focus,
     panel: LeftPanel,
     actions: ActionsPanel,
     info: InfoPage,

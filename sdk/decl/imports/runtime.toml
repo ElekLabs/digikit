@@ -678,14 +678,3 @@ doc = "Draw the list of a focus in its box `c`. The cursor is the focus's. The d
 params = { c = "the list's box; NULL draws nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view); its cursor is ignored", style = "the measurements; NULL for the stock style" }
 returns = "the rows the box holds, or 0 when nothing was drawn"
 kind = "helper"
-
-[[import]]
-name = "dk_focus_list_advance"
-service = "runtime"
-since = "0.20.4"
-context = "ui"
-sig = "void (const void *c, void *focus, i32 component, const void *rows, void *state, const void *style)"
-doc = "Advance the scrolling of the name on the cursor row of the list of a focus. The cursor is the focus's. Prototype and types in <dk/ui/components/browser_list.h>."
-params = { c = "the list's box; NULL does nothing", focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows now (dk_browser_view)", state = "the scroll state the module owns; NULL does nothing", style = "the measurements; NULL for the stock style" }
-returns = "nothing"
-kind = "helper"

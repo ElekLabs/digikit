@@ -75,7 +75,14 @@ static inline dk_browser_item dk_browser_item_header(const char *name)
  *
  * The rows come from one of two sources. A short list gives an array: `items`, `count` rows. A long list, or a list whose rows are costly to build, gives a row function: `item` and `arg`, with `count` the
  * number of rows in all. The draw then calls `item` for the rows it shows and no others, so the module builds a few rows each frame and not all of them. `item` ignores `items`. Both are read on every call
- * and none is kept (immediate mode). */
+ * and none is kept (immediate mode).
+ *
+ * Rules for the row function:
+ * - It answers every index from 0 to `count` - 1. The list can ask for any of them in a call.
+ * - It answers for the row the cursor is about to move to. Before the cursor moves, the list asks for that row, to learn if it is a header (`header`). Only a row that is not a header can be selected.
+ * - It builds the row in the item it gets. That item has the size of the package's `dk_browser_item`. The module's header is never newer than the package, because the import is bound from its `since`
+ *   floor. So the item is at least as large as the module's own struct, and the module writes only the fields it knows. The other fields stay zero.
+ * - It keeps no state that the order of the calls changes: the list can ask for the same row twice, and in any order. */
 typedef struct dk_browser_view {
     uint32_t
         size; /**< bytes of this struct in the header the module was built with, written by `dk_browser_view_make` */
@@ -226,17 +233,4 @@ uint32_t dk_browser_list_draw(const dk_canvas *c, const dk_browser_view *view,
  */
 uint32_t dk_focus_list_draw(const dk_canvas *c, dk_focus *focus, dk_component list,
                             const dk_browser_view *rows, const dk_browser_list_style *style);
-
-/**
- * Advances the scrolling of the name on the cursor row of a list that a focus serves, as `dk_browser_list_advance` does for a view with a cursor. The cursor is the focus's. An import of the system package.
- * @param c the list's box; NULL does nothing
- * @param focus the view's focus
- * @param list the component `dk_focus_add_list` returned
- * @param rows the rows now, made by `dk_browser_view_make`
- * @param state the scroll state; NULL does nothing
- * @param style the measurements, made by `dk_browser_list_style_stock`; NULL for the stock style
- */
-void dk_focus_list_advance(const dk_canvas *c, dk_focus *focus, dk_component list,
-                           const dk_browser_view *rows, dk_scroll_text *state,
-                           const dk_browser_list_style *style);
 #endif

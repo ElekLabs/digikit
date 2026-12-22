@@ -192,7 +192,6 @@ import_table! {
     ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
     ("dk_focus_list_select", own super::focus::dk_focus_list_select),
     ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
-    ("dk_focus_list_advance", own super::ui_components::dk_focus_list_advance),
 }
 
 const _: () = assert!(

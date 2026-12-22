@@ -7,8 +7,8 @@
 #include <dk/ui/ui.h>
 #include "dkrt.h"
 #include "browser_view.h"
-#include "browser_screen.h"
-#include "info_screen.h"
+#include <dk/ui/screens/browser_screen.h>
+#include <dk/ui/screens/info_screen.h>
 
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
 #define NAME_BYTES 64     /* a module name: a store path holds 63 characters at most */
