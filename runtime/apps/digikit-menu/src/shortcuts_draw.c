@@ -12,35 +12,10 @@ static const char *text_or_null(const char *t)
     return t[0] ? t : 0;
 }
 
-/* The items of the rows: a header is a row whose first column says MODULE; an action shows its keys, its label and its first mark. */
-static uint32_t fill_items(shortcuts_screen *s, const dksp_page *page)
+/* "TAKEN BY <module>" in `out` (cut to its size): the top line of the cursor's block when another module holds the keys of its row. */
+static const char *taken_by(char *out, size_t size, const char *winner)
 {
-    uint32_t n = dksp_page_count(page);
-    if (n > SHORTCUTS_ROWS_MAX)
-        return 0;
-    for (uint32_t i = 0; i < n; i++) {
-        dksp_row *r = &s->rows[i];
-        dk_browser_item *it = &s->items[i];
-        dksp_page_row(page, i, r);
-        it->name = r->name;
-        it->mark = 0;
-        if (r->kind == DKSP_ROW_HEADER) {
-            it->left = "MODULE";
-            it->right = 0;
-            it->tag = 0;
-        } else {
-            it->left = r->keys;
-            it->right = text_or_null(r->marks_text);
-            it->tag = text_or_null(r->tag);
-        }
-    }
-    return n;
-}
-
-/* "KEYS HELD BY <module>" in `out` (cut to its size): the hint of a row whose keys another module holds. */
-static const char *clash_hint(char *out, size_t size, const char *winner)
-{
-    static const char head[] = "KEYS HELD BY ";
+    static const char head[] = "TAKEN BY ";
     size_t n = 0;
     for (size_t i = 0; head[i] && n + 1 < size; i++)
         out[n++] = head[i];
@@ -48,6 +23,29 @@ static const char *clash_hint(char *out, size_t size, const char *winner)
         out[n++] = winner[i];
     out[n] = 0;
     return out;
+}
+
+/* The items of the rows: a header per module; an action shows its label and its keys at the right (the fixed column); in the cursor's block the top line says its keys, or who holds them when it
+   clashes, and its marks. */
+static uint32_t fill_items(shortcuts_screen *s, const dksp_page *page)
+{
+    uint32_t n = dksp_page_count(page);
+    if (n > SHORTCUTS_ROWS_MAX)
+        return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        dksp_row *r = &s->rows[i];
+        dksp_page_row(page, i, r);
+        if (r->kind == DKSP_ROW_HEADER) {
+            s->items[i] = dk_browser_item_header(r->name);
+        } else {
+            const char *top = r->keys;
+            if ((r->marks & DKSP_MARK_CLASH) && r->winner[0])
+                top = taken_by(s->taken[i], sizeof s->taken[i], r->winner);
+            s->items[i] = dk_browser_item_make(top, r->name, text_or_null(r->marks_text), 0,
+                                               text_or_null(r->keys));
+        }
+    }
+    return n;
 }
 
 void shortcuts_screen_init(shortcuts_screen *s)
@@ -63,8 +61,7 @@ void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *pa
     uint32_t n = fill_items(s, page);
     dk_browser_view view = {s->items, n, dksp_page_cursor(page), "NO ACTIONS", &s->scroll};
     const char *hint_text = HINT_LIST;
-    char clash[48];
-    const dksp_row *at = n ? &s->rows[view.cursor < n ? view.cursor : n - 1] : 0;
+    style.row_left = 0; /* the keys are the right column; the block's top line has them too */
     style.block = dk_selection_block_style_scrolling();
     dk_layout_strips(c, &title, &body, &hint);
     dksp_page_prompt(page, &prompt);
@@ -74,7 +71,5 @@ void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *pa
     dk_browser_list_draw(&body.canvas, &view, &style);
     if (prompt.kind == DKSP_PROMPT_CAPTURING)
         hint_text = HINT_CAPTURING;
-    else if (at && (at->marks & DKSP_MARK_CLASH))
-        hint_text = clash_hint(clash, sizeof clash, at->winner);
     dk_hint_strip_draw(&hint.canvas, hint_text, 0);
 }

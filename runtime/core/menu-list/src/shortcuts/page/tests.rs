@@ -23,12 +23,6 @@ fn func_tap(page: &mut Page, control: Control) -> PageAction {
     page.input(0, &key(control, EventFlags::TAP | EventFlags::FUNC))
 }
 
-fn down(page: &mut Page, rows: usize) {
-    for _ in 0..rows {
-        assert_eq!(tap_down(page), PageAction::Moved);
-    }
-}
-
 fn tap_down(page: &mut Page) -> PageAction {
     page.input(0, &key(Control::Down, EventFlags::DOWN))
 }
@@ -64,22 +58,29 @@ fn keys_text(page: &Page, label: &str) -> std::string::String {
 }
 
 #[test]
-fn the_list_has_a_header_for_each_module_and_the_cursor_walks_over_them() {
+fn the_list_has_a_header_for_each_module_and_the_cursor_never_rests_on_one() {
     let mut page = sample();
     assert_eq!(page.count(), 9 + 3);
-    assert_eq!(page.cursor(), 0);
     assert!(matches!(
         page.row(0),
         Some(RowView::Header {
             module: "TRACK MANAGER"
         })
     ));
-    down(&mut page, 4);
-    assert!(matches!(
-        page.row(page.cursor()),
-        Some(RowView::Header { module: "MANTRA" })
-    ));
     assert!(page.row(12).is_none());
+    let on_action = |p: &Page| matches!(p.row(p.cursor()), Some(RowView::Action { .. }));
+    assert!(on_action(&page), "starts on the first action");
+    let mut seen = 1;
+    while tap_down(&mut page) == PageAction::Moved {
+        assert!(on_action(&page));
+        seen += 1;
+    }
+    assert_eq!(seen, 9);
+    while page.input(0, &key(Control::Up, EventFlags::DOWN)) == PageAction::Moved {
+        assert!(on_action(&page));
+        seen -= 1;
+    }
+    assert_eq!(seen, 1);
 }
 
 #[test]
@@ -102,14 +103,6 @@ fn rows_carry_keys_and_marks() {
     assert!(!marks("PREVIOUS TRACK").1.has(Mark::Clash));
     assert!(marks("RANDOM MANTRA").1.has(Mark::Stock));
     assert_eq!(marks("NEXT TRACK").1.first(), None);
-}
-
-#[test]
-fn yes_on_a_header_does_nothing() {
-    let mut page = sample();
-    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed);
-    assert!(!page.source().armed());
-    assert_eq!(page.prompt(), Prompt::None);
 }
 
 #[test]

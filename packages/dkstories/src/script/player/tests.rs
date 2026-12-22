@@ -52,6 +52,8 @@ fn cells_script(cells: &[CCell]) -> CScript {
         cell_count: cells.len() as u32,
         steps: std::ptr::null(),
         step_count: 0,
+        chords: std::ptr::null(),
+        chord_count: 0,
     }
 }
 

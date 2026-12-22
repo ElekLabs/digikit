@@ -1,7 +1,7 @@
 //! The page's keys: the list's stock behaviour, YES to record, NO to cancel, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
 use super::{Mode, ShortcutsPage};
-use crate::shortcuts::{BindingSource, PageAction};
+use crate::shortcuts::{row_at, BindingSource, PageAction, Row};
 use dkcontrols::{Control, ControlEvent, ListAction};
 
 impl<S: BindingSource> ShortcutsPage<S> {
@@ -31,7 +31,15 @@ impl<S: BindingSource> ShortcutsPage<S> {
             }
             return PageAction::Consumed;
         }
-        match self.cursor.handle(now, event) {
+        let len = self.source.len();
+        let source = &self.source;
+        let selectable = |r: usize| {
+            matches!(
+                row_at(len, |i| source.action(i).module, r),
+                Some(Row::Action(_))
+            )
+        };
+        match self.cursor.handle_over(now, event, selectable) {
             ListAction::Moved => {
                 self.anchor = self.selected_action();
                 PageAction::Moved
@@ -43,7 +51,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         }
     }
 
-    /// YES on an action: the source captures the next chord. A header has nothing to record.
+    /// YES on an action: the source captures the next chord. The cursor never rests on a header, so a pick is always an action.
     fn record_selected(&mut self) -> PageAction {
         let Some(id) = self.selected_action() else {
             return PageAction::Consumed;

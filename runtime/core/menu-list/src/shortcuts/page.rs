@@ -4,7 +4,7 @@
 mod input;
 mod query;
 
-use super::{ActionId, BindingSource, PageAction};
+use super::{row_at, ActionId, BindingSource, PageAction, Row};
 use crate::browser::{ROWS_ON_SCREEN, SENSITIVITY};
 use dkcontrols::{ListCursor, TurnCurve};
 use dkrt_sdk::key_pair::KeyPair;
@@ -65,10 +65,21 @@ impl<S: BindingSource> ShortcutsPage<S> {
                 .find(|&i| self.source.action(i).id == id)
                 .and_then(|i| self.row_of_action(i))
             {
-                self.cursor.select(row);
+                self.select_row(row);
             }
+        } else {
+            self.select_row(self.cursor.selected());
         }
         self.anchor = self.selected_action();
+    }
+
+    /// Moves the cursor to `row`, or to the nearest action when it is a header (headers are not selectable).
+    fn select_row(&mut self, row: usize) {
+        let len = self.source.len();
+        let module = |i: usize| self.source.action(i).module;
+        self.cursor.select_over(row, |r| {
+            matches!(row_at(len, module, r), Some(Row::Action(_)))
+        });
     }
 
     /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys. Returns whether the page changed.

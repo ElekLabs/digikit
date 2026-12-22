@@ -1,5 +1,5 @@
 /* shortcuts_draw.h: the SHORTCUTS page drawn from its model (dksp_page.h). One function draws the whole screen: the title, the list of actions grouped by module on the SDK's browser list (a header row
-   for each module, then its actions: keys, label and the first mark on a short row; keys, marks and label in the cursor's block), and the hint strip that says what the keys do now. The stock confirm of a
+   for each module, then its actions: label and keys on a short row; keys or who holds them, marks and label in the cursor's block), and the hint strip that says what the keys do now. The stock confirm of a
    stock combination is not drawn here (the firmware's dialog). The view and the stories call it; it holds no state beyond the scroll of the block's label, which the caller owns.
    Hand-written. */
 #ifndef SHORTCUTS_DRAW_H
@@ -13,7 +13,8 @@ enum { SHORTCUTS_ROWS_MAX = 64 /* the rows the screen holds: a page with more is
 typedef struct shortcuts_screen {
     dk_browser_item items[SHORTCUTS_ROWS_MAX];
     dksp_row rows[SHORTCUTS_ROWS_MAX];
-    dk_scroll_text scroll; /* the block's label, when it does not fit */
+    char taken[SHORTCUTS_ROWS_MAX][48]; /* "TAKEN BY <module>" of a clashing row */
+    dk_scroll_text scroll;              /* the block's label, when it does not fit */
 } shortcuts_screen;
 
 /* Starts a screen's scroll state. */

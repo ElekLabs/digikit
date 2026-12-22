@@ -27,6 +27,11 @@ pub trait BindingSource {
     /// The number of actions.
     fn len(&self) -> usize;
 
+    /// Whether there are no actions.
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Action `index` (0 to `len() - 1`).
     fn action(&self, index: usize) -> ActionRow<'_>;
 
