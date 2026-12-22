@@ -308,6 +308,28 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
   }
   const explain = args.includes('--explain');
+  // `--reprove-from <commit>` (only with --explain): the head the device gate ran on; test-subset.mjs reports what main's changes since add to it.
+  let reproveFrom;
+  const reproveAt = args.indexOf('--reprove-from');
+  if (reproveAt >= 0) {
+    reproveFrom = args[reproveAt + 1];
+    args.splice(reproveAt, 2);
+    const git = (...a) => spawnSync('git', a, { encoding: 'utf8' });
+    if (!explain || !reproveFrom) {
+      console.error('gate: --reprove-from <commit> goes with --explain');
+      process.exit(2);
+    }
+    if (git('rev-parse', '--verify', '--quiet', `${reproveFrom}^{commit}`).status !== 0) {
+      console.error(`gate: --reprove-from ${reproveFrom} does not resolve to a commit`);
+      process.exit(2);
+    }
+    if (git('merge-base', '--is-ancestor', reproveFrom, 'HEAD').status !== 0) {
+      console.error(
+        `gate: --reprove-from ${reproveFrom} is not an ancestor of HEAD (${git('rev-parse', 'HEAD').stdout.trim()})`,
+      );
+      process.exit(2);
+    }
+  }
   installShutdown();
   if (tier?.pgo) {
     try {
@@ -367,6 +389,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           process.env.DIGI_GATE_BASE,
           ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
+          ...(reproveFrom ? ['--reprove-from', reproveFrom] : []),
           '--level',
           tierName,
           ...(explain ? [] : ['--run']),
