@@ -50,8 +50,8 @@ fn a_host_pointer_maps_back_to_its_device_address() {
 fn a_function_has_one_device_address_and_is_called_through_it() {
     let map = AddressMap::new();
     map.with_addresses(|| {
-        let a = DevAddr::of_fn(twice as usize);
-        assert_eq!(a, DevAddr::of_fn(twice as usize));
+        let a = DevAddr::of_fn(twice as *const () as usize);
+        assert_eq!(a, DevAddr::of_fn(twice as *const () as usize));
         assert!(!a.is_null());
         assert_eq!(unsafe { call_at(a, &[21]) }, 42);
         assert_eq!(unsafe { call_at(DevAddr::NULL, &[21]) }, 0);
@@ -119,5 +119,43 @@ fn an_unwind_restores_the_previous_space() {
         let r = catch_unwind(AssertUnwindSafe(|| two.with_addresses(|| panic!("body"))));
         assert!(r.is_err());
         assert_eq!(DevAddr::of_ptr(a.as_ptr()).get(), 0x10);
+    });
+}
+
+#[test]
+fn guards_may_drop_in_any_order() {
+    let mut a = [0u8; 4];
+    let mut b = [0u8; 4];
+    let one = AddressMap::new();
+    one.map(0x10..0x14, a.as_mut_ptr());
+    let two = AddressMap::new();
+    two.map(0x20..0x24, b.as_mut_ptr());
+    let first = one.install();
+    let second = two.install();
+    // the older guard goes first: the newer space is still the one that answers
+    drop(first);
+    assert_eq!(DevAddr::of_ptr(b.as_ptr()).get(), 0x20);
+    drop(second);
+}
+
+#[test]
+fn a_released_placement_is_gone_and_the_next_one_is_new() {
+    let mut a = [0u8; 16];
+    let map = AddressMap::new();
+    let first = map.place(a.as_mut_ptr(), 16);
+    assert_eq!(map.range_of(a.as_ptr()), Some(first..first + 16));
+    map.release(a.as_mut_ptr());
+    assert_eq!(map.range_of(a.as_ptr()), None);
+}
+
+#[test]
+fn a_static_is_placed_on_first_use_and_keeps_its_address() {
+    static CELL: [u32; 4] = [0; 4];
+    let map = AddressMap::new();
+    map.with_addresses(|| {
+        let first = DevAddr::of_static(&CELL[2] as *const u32);
+        assert_eq!(first, DevAddr::of_static(&CELL[2] as *const u32));
+        assert_eq!(DevAddr::of_ptr(&CELL[2] as *const u32), first);
+        assert_eq!(first.ptr::<u32>() as *const u32, &CELL[2] as *const u32);
     });
 }

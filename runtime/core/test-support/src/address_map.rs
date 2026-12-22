@@ -1,4 +1,4 @@
-//! `AddressMap`: the host's map between device addresses and host memory and code, the `AddressSpace` that `FakePlatform` installs for `DevAddr`.
+//! `AddressMap`: the host's map between device addresses and host memory and code, the `AddressSpace` that `FakeCore` and `FakePlatform` install for `DevAddr`: the one implementation.
 //!
 //! `map(range, host_ptr)` says that the device addresses of `range` are the bytes at `host_ptr`; `intern_fn` gives a host function a device address in a code range that no memory
 //! mapping covers. An address that nothing covers is an error of the test, not of the code under test: every lookup answers `None` and `DevAddr` panics with the address.
@@ -65,6 +65,21 @@ impl AddressMap {
         start
     }
 
+    /// The memory placed at `host` goes: its device addresses are free again (the memory is freed). Nothing happens when none is placed there.
+    pub fn release(&self, host: *mut u8) {
+        self.maps.borrow_mut().retain(|m| m.host != host);
+    }
+
+    /// The device range that covers the host memory at `host`, as `place` or `map` gave it, or `None` when nothing maps it.
+    pub fn range_of(&self, host: *const u8) -> Option<Range<u32>> {
+        let a = self.of_host(host)?;
+        self.maps
+            .borrow()
+            .iter()
+            .find(|m| m.range.contains(&a))
+            .map(|m| m.range.clone())
+    }
+
     /// The device address of the host function at `f`: the same address for the same function.
     pub fn intern_fn(&self, f: usize) -> u32 {
         let mut fns = self.fns.borrow_mut();
@@ -100,6 +115,10 @@ impl AddressSpace for AddressMap {
             }
         }
         None
+    }
+
+    fn of_host_static(&self, p: *const u8, len: usize) -> u32 {
+        self.place(p as *mut u8, len)
     }
 
     fn of_host_fn(&self, f: usize) -> u32 {

@@ -1,10 +1,10 @@
 //! The module arena for host tests: the arena words of the runtime state are global, the address map of `DevAddr` is per thread, so a test that touches the arena holds
 //! one `TestArena` (the test lock with this thread's map of the arena), and the arena is down again when it drops.
 
-use super::address_map::AddressMap;
 use crate::test_lock::LOCK;
 use core::cell::Cell;
 use dkrt_abi::dev_addr::SpaceGuard;
+use dkrt_test_support::address_map::AddressMap;
 use std::boxed::Box;
 use std::sync::MutexGuard;
 

@@ -8,7 +8,7 @@ fn a_context_is_one_live_entry_of_the_table() {
     unsafe {
         let rec = REC_CEIL - 1;
         // the table of contexts at a device address
-        let map = crate::fake_platform::address_map::AddressMap::new();
+        let map = dkrt_test_support::address_map::AddressMap::new();
         map.map(
             0x3000_0000..0x3000_0000 + core::mem::size_of::<[Ctx; REC_MAX]>() as u32,
             addr_of_mut!(DKRT_CTXS) as *mut u8,

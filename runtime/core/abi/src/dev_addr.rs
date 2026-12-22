@@ -1,7 +1,7 @@
 //! `DevAddr`: an address in the device's 32-bit space (RAM, code, MMIO, firmware tables) as its own type, so that a host pointer cannot pass for one.
 //!
 //! On the device (`target_pointer_width = "32"`) a `DevAddr` is the pointer value and `ptr`, `of_ptr` and `of_fn` are plain casts: the type adds no code. On the host a pointer is 64
-//! bits wide, so the conversions go through the `AddressSpace` that a test installed (`with_space`): `of_ptr` and `of_fn` give the device address of a host object, `ptr` gives the host
+//! bits wide, so the conversions go through the `AddressSpace` that a test installed (`with_space`): `of_ptr`, `of_static` and `of_fn`/`of_code` give the device address of a host object or function, `ptr` gives the host
 //! pointer of a mapped device address. An address that no mapping covers panics with the address, and so does a conversion on a thread with no space installed. `ptr` gives a
 //! pointer, so the caller keeps its own access kind (plain or volatile); `mem::read32`, `write32` and `call_at` are the one access path.
 
@@ -46,6 +46,13 @@ impl DevAddr {
         DevAddr(p as u32)
     }
 
+    /// The device address of the static or other memory of the image that no object owns (`.bss` and `.data` of a service file, a linker symbol): on the device the pointer value, as
+    /// `of_ptr`.
+    #[inline(always)]
+    pub fn of_static<T>(p: *const T) -> DevAddr {
+        DevAddr(p as u32)
+    }
+
     /// The device address of the function whose code address is `f` (`f as usize`).
     #[inline(always)]
     pub fn of_fn(f: usize) -> DevAddr {
@@ -76,13 +83,16 @@ impl DevAddr {
 mod host {
     extern crate std;
     use super::DevAddr;
-    use core::cell::Cell;
+    use core::cell::{Cell, RefCell};
     use core::marker::PhantomData;
+    use std::vec::Vec;
 
     /// The host's map between device addresses and host memory and code.
     pub trait AddressSpace {
         /// The device address of the host object at `p`.
         fn of_host(&self, p: *const u8) -> Option<u32>;
+        /// The device address of the host static at `p`, `len` bytes: the one it has, or a new one (a static lives as long as the program, so it may be placed on first use).
+        fn of_host_static(&self, p: *const u8, len: usize) -> u32;
         /// The device address of the host function at `f`.
         fn of_host_fn(&self, f: usize) -> u32;
         /// The host pointer of the device address `a`, or `None` when no mapping covers it.
@@ -92,36 +102,42 @@ mod host {
     }
 
     std::thread_local! {
-        /// The space of this thread (each cargo test runs on its own thread, so tests do not see each other's space).
-        static SPACE: Cell<Option<*const dyn AddressSpace>> = const { Cell::new(None) };
+        /// The spaces of this thread, the newest last (each cargo test runs on its own thread, so tests do not see each other's spaces). A conversion asks the newest.
+        static SPACES: RefCell<Vec<(u64, *const dyn AddressSpace)>> = const { RefCell::new(Vec::new()) };
+        static NEXT_ID: Cell<u64> = const { Cell::new(0) };
     }
 
-    /// The installed space of this thread until dropped; then the previous space returns, also on unwind. It borrows the space, so it cannot outlive it and, as a local, drops in
-    /// the reverse order of its installs.
+    /// The installed space of this thread until dropped. It borrows the space, so it cannot outlive it. Each guard removes its own entry, so guards may drop in any order (a
+    /// fake core that lives as long as its test installs one; two cores of a test drop in the order the test says); the newest space still installed answers.
     pub struct SpaceGuard<'a> {
-        previous: Option<*const dyn AddressSpace>,
+        id: u64,
         _space: PhantomData<&'a dyn AddressSpace>,
     }
 
     impl Drop for SpaceGuard<'_> {
         fn drop(&mut self) {
-            SPACE.with(|c| c.set(self.previous));
+            SPACES.with(|s| s.borrow_mut().retain(|(id, _)| *id != self.id));
         }
     }
 
     /// Make `space` this thread's address space until the guard drops; installs nest.
     pub fn install(space: &dyn AddressSpace) -> SpaceGuard<'_> {
-        // SAFETY: the transmute only erases the borrow's lifetime. The guard carries the borrow (`'a`), so `space` outlives it, and the guard puts the previous pointer back when it
-        // drops, so the stored pointer never outlives `space`. Guards drop in the reverse order of their installs, so a restored pointer is the one of a still live space.
+        // SAFETY: the transmute only erases the borrow's lifetime. The guard carries the borrow (`'a`), so `space` outlives it, and the guard removes its entry when it drops, so the
+        // stored pointer never outlives `space`.
         let erased: *const dyn AddressSpace =
             unsafe { core::mem::transmute::<&dyn AddressSpace, &'static dyn AddressSpace>(space) };
+        let id = NEXT_ID.with(|n| {
+            n.set(n.get() + 1);
+            n.get()
+        });
+        SPACES.with(|s| s.borrow_mut().push((id, erased)));
         SpaceGuard {
-            previous: SPACE.with(|c| c.replace(Some(erased))),
+            id,
             _space: PhantomData,
         }
     }
 
-    /// Run `body` with `space` as this thread's address space, then restore the previous one (also when `body` unwinds); calls nest.
+    /// Run `body` with `space` as this thread's address space, then take it away again (also when `body` unwinds); calls nest.
     pub fn with_space<R>(space: &dyn AddressSpace, body: impl FnOnce() -> R) -> R {
         let _guard = install(space);
         body()
@@ -129,8 +145,9 @@ mod host {
 
     /// Run `f` on the installed space, or give `None` when this thread installed none.
     fn current<R>(f: impl FnOnce(&dyn AddressSpace) -> R) -> Option<R> {
-        // SAFETY: `with_space` stored the pointer and keeps its space alive until it restores the previous value.
-        SPACE.with(|c| c.get()).map(|p| f(unsafe { &*p }))
+        // SAFETY: `install` stored the pointer and its guard keeps the space alive until the entry is removed.
+        let newest = SPACES.with(|s| s.borrow().last().map(|(_, p)| *p));
+        newest.map(|p| f(unsafe { &*p }))
     }
 
     impl DevAddr {
@@ -145,6 +162,22 @@ mod host {
                 Some(None) => panic!("host pointer {:#x} is in no mapped range", p as usize),
                 None => panic!(
                     "DevAddr::of_ptr({:#x}) on a host thread with no address space installed",
+                    p as usize
+                ),
+            }
+        }
+
+        /// The device address of a static of the image (`.bss`, `.data`, a linker symbol), which no object owns: the address the space has for it, or a new one on its first use (a
+        /// static lives as long as the program, so placing it cannot leave a stale mapping). A pointer to anything else goes through `of_ptr`, which refuses what nobody placed.
+        #[inline(always)]
+        pub fn of_static<T>(p: *const T) -> DevAddr {
+            if p.is_null() {
+                return DevAddr::NULL;
+            }
+            match current(|s| s.of_host_static(p as *const u8, core::mem::size_of::<T>())) {
+                Some(a) => DevAddr(a),
+                None => panic!(
+                    "DevAddr::of_static({:#x}) on a host thread with no address space installed",
                     p as usize
                 ),
             }
@@ -221,8 +254,16 @@ mod host {
 #[cfg(not(target_pointer_width = "32"))]
 pub use host::{install, with_space, AddressSpace, SpaceGuard};
 
+impl DevAddr {
+    /// The device address of the function `f` points to (`dks_knob as *const ()`): the one way to take the address of a function without an integer cast.
+    #[inline(always)]
+    pub fn of_code(f: *const ()) -> DevAddr {
+        DevAddr::of_fn(f as usize)
+    }
+}
+
 /// The address of a function, kept as a runtime value (`black_box`): the compiler may not assume which function a stored pointer names.
 #[inline(always)]
 pub fn fn_addr(f: unsafe extern "C" fn()) -> usize {
-    core::hint::black_box(f as usize)
+    core::hint::black_box(f as *const () as usize)
 }

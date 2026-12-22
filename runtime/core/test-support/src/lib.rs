@@ -3,6 +3,7 @@
 //! `FakeCore` implements `CoreApi` (interface C) and records the calls a service makes. Its link is the real queue (`dkrt-link`) over a model of
 //! `core/dsp-link`. It lives in a crate of its own, below the services and the runtime, so a service crate tests against it without naming the runtime.
 extern crate std;
+pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
@@ -165,6 +166,11 @@ struct FakeJob {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    // the guard borrows `addresses` (a box that never moves); fields drop in order, so the guard goes first
+    _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
+    /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
+    /// the same placing order gives the same addresses.
+    addresses: Box<address_map::AddressMap>,
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
@@ -390,11 +396,32 @@ impl FakeCore {
         core
     }
 
+    /// The device addresses of this core's memory and code.
+    pub fn addresses(&self) -> &address_map::AddressMap {
+        &self.addresses
+    }
+
+    /// Run `body` with this core's addresses as the space of `DevAddr`: a test with several live cores calls into the service of one of them inside it. The newest core answers
+    /// outside any `within`.
+    pub fn within<R>(&self, body: impl FnOnce() -> R) -> R {
+        self.addresses.with_addresses(body)
+    }
+
     pub fn new() -> Self {
         // zero is every state's valid initial value (the real objects are zeroed statics)
         let dsp: &'static mut DspState = Box::leak(Box::new(unsafe { core::mem::zeroed() }));
         let mem: mem_rows::Memory = Default::default();
+        let addresses = Box::new(address_map::AddressMap::new());
+        // SAFETY: the box is owned by the core and never moves; the guard is the core's first field, so it drops before the box.
+        let space = unsafe {
+            core::mem::transmute::<
+                dkrt_abi::dev_addr::SpaceGuard<'_>,
+                dkrt_abi::dev_addr::SpaceGuard<'static>,
+            >(addresses.install())
+        };
         FakeCore {
+            _space: Some(space),
+            addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             source: Cell::new(0),

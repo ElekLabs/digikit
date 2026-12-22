@@ -5,7 +5,6 @@
 //!
 //! The contract table `tests/platform/contract.toml` names a host test for each check; `every_contract_row_names_a_host_test` keeps the names real.
 
-pub mod address_map;
 pub(crate) mod test_arena;
 
 use crate::card;
@@ -88,7 +87,7 @@ pub struct FakePlatform {
     /// The files of the two roots (`Storage`).
     pub storage: FakeStorage,
     /// The device addresses of host memory and code; `with_addresses` makes it the space of `DevAddr`.
-    pub addresses: address_map::AddressMap,
+    pub addresses: dkrt_test_support::address_map::AddressMap,
 }
 
 /// One logged platform call of the installer path: the mask, the code and slot writes, the flushes and the restore.
@@ -105,7 +104,7 @@ impl FakePlatform {
     pub fn new(profile: DeviceProfile) -> Self {
         let storage = FakeStorage::new();
         storage.samples_path_max.set(profile.sample_path_max);
-        let addresses = address_map::AddressMap::new();
+        let addresses = dkrt_test_support::address_map::AddressMap::new();
         FakePlatform {
             profile,
             card: RefCell::new(BTreeMap::new()),

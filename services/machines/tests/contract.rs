@@ -1630,11 +1630,8 @@ fn a_service_stop_leaves_no_row_pointing_into_the_service_with_a_missing_row_hel
         assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
         l.unload(0);
         assert_eq!(missing_row(&l.core), (true, true, true), "dev {dev}: held");
-        let (lo, hi) = l
-            .driver
-            .owner_range()
-            .map(|(lo, hi)| (lo as u32, hi as u32))
-            .expect("the owner");
+        let owner = l.driver.owner(&l.core).expect("the owner");
+        let (lo, hi) = (owner.start, owner.end);
         let points_in = |core: &FakeCore| -> Vec<u32> {
             core.mem
                 .borrow()
