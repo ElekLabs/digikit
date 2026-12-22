@@ -10,5 +10,9 @@
   "sequencer": {
     "looped": 2,
     "of": 30
+  },
+  "shortcuts": {
+    "looped": 2,
+    "of": 8
   }
 }
