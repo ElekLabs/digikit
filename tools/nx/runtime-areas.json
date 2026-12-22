@@ -130,7 +130,7 @@
     },
     "ui-menu": {
       "globs": [
-        "runtime/core/src/rs/src/package/{menu,menu_link,module_ui}.rs",
+        "runtime/core/src/rs/src/package/{menu,menu_link,module_ui,shortcuts_link}.rs",
         "runtime/core/src/rs/src/package/module_ui/**",
         "runtime/core/src/rs/src/menu_exports.rs",
         "runtime/core/build/package.dko.json"
