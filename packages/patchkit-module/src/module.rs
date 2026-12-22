@@ -662,14 +662,14 @@ pub struct ServiceHook {
     pub name: String,
     pub entry: String,
     /// The devices the hook is for (`dt2`, `dn2`); empty: every device that declares it. `service!` lists the hooks of each device the same way
-    /// (`hooks_dt2`, `hooks_dn2`, `hooks`), and `patchkit service-check` compares the two per device.
+    /// (`hooks_dt2`, `hooks_dn2`, `hooks`), and `patchkit-tools service-check` compares the two per device.
     #[serde(default)]
     pub devices: Vec<String>,
     /// A capability filter as for a fill. Not with `devices`.
     #[serde(default)]
     pub when: Option<BTreeMap<String, String>>,
     /// The hook is for a firmware that has it: it installs on a device exactly when that device's port declares the hook and its site. Without it a port that lacks
-    /// the site is an error (`patchkit service-check`). Not with `devices` or `when`.
+    /// the site is an error (`patchkit-tools service-check`). Not with `devices` or `when`.
     #[serde(default)]
     pub optional: bool,
 }
