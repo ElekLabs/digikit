@@ -655,7 +655,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Learned on the way:** the merge check does not run `core/runtime:test-assembly` (the other session fixes it; run it by hand before a merge); after a merge, build both trees once; a pure move can still re-key a test when the compiler emits other bytes.
 - Handover: [HANDOVER-2026-12-22-architecture](../handovers/HANDOVER-2026-12-22-architecture.md).
 
-**Follow-up (Em, 2026-12-22): the chain in a file of its own.** The `[chain]` tables move out of `devices/<stem>.toml` into `devices/<stem>-chain.toml`, as the keys and LEDs already have theirs (`-keys.toml`, `-leds.toml`). Readers: `ChainData::from_device_toml` in `packages/chain/src/load.rs` (then `from_chain_toml`), `packages/patchkit-gen/src/chaingen.rs` and the generated `ports/bindings/chain/*.rs`, and `modules/fx/digikit/freqshift/tests/freqshift_ref.py`. A pure move: the generated bindings stay byte-identical. It goes before the stage profile, which adds parts to these tables.
+**Follow-up (Em, 2026-12-22): the chain in a file of its own. Done (2026-12-23):** `ChainData::from_chain_toml` refuses a chain file without `[chain]`; the generated bindings kept their code. The `[chain]` tables move out of `devices/<stem>.toml` into `devices/<stem>-chain.toml`, as the keys and LEDs already have theirs (`-keys.toml`, `-leds.toml`). Readers: `ChainData::from_device_toml` in `packages/chain/src/load.rs` (then `from_chain_toml`), `packages/patchkit-gen/src/chaingen.rs` and the generated `ports/bindings/chain/*.rs`, and `modules/fx/digikit/freqshift/tests/freqshift_ref.py`. A pure move: the generated bindings stay byte-identical. It goes before the stage profile, which adds parts to these tables.
 
 ### Tests: fewer device runs, the same confidence (Em, 2026-12-21)
 
@@ -1054,7 +1054,6 @@ These can run at any time unless noted. No device runs except where noted.
 11. New UI code goes in the system package (2026-12-18).
 12. Phases 0 and 1 start in a lane, left uncommitted for review (2026-12-21).
 13. Device facts: keep `DeviceProfile`, use only the route planner, and grow a device model from `packages/chain` as something reads it: the workbench picture first, then filters (2026-12-21).
-    Follow-up "the chain in a file of its own": **done** (2026-12-23). The `[chain]` table of each device is `devices/<stem>-chain.toml`, like `-keys.toml` and `-leds.toml`; `ChainData::from_chain_toml` refuses a file without the table, and `patchkit gen` scans `devices/*-chain.toml` only.
 14. Bindings are kept as 4.4 says: one table in the module for every kind of source, a directory and one binding list in the system package, small input services, no module that needs `midi`, and a "use for all projects" option (2026-12-21). This replaces the part of [shortcuts](shortcuts.md) section 9 where `shortcuts` owns the user's changes.
 15. What a module declares, and who owns the values, as in 4.4: a table per kind, one parameter table, values as knob steps, IDs that are never removed, `machines` for the sound and `fx` for the kit (2026-12-21).
 16. One settings interface with the scope in every write, as in 4.9 (2026-12-21).
