@@ -2,6 +2,7 @@
 //! (`E_NOT_FOUND`, as a port without the fields does); the checks themselves, the masks and the tracks are tested over fakes in the crate (`sequencer/trigs/tests.rs`) and in the file (`builder/trigs/tests.rs`).
 use dkrt_sdk::{E_CLAIMED, E_CONTRACT, E_FORMAT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_sequencer::TracksFacet;
+use dkrt_test_support::contract::locked;
 use std::sync::atomic::Ordering;
 
 // the core imports (`dkc_*`) of the service file, as host functions (this test links no runtime)
@@ -20,6 +21,7 @@ type Device = device_tracks::DeviceTracks;
 
 #[test]
 fn a_module_reads_and_edits_through_its_handle_and_an_unowned_track_is_refused() {
+    let _g = locked();
     stubs::DEVICE.store(Device::device_id(), Ordering::SeqCst);
     file::dk_svc_start().expect("start");
     stubs::RUNNING.store(1, Ordering::SeqCst);

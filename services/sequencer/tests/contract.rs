@@ -38,8 +38,8 @@ type Owned<T> = dkrt_svc_sequencer::Sequencer<passes::FirmwarePasses, T>;
 type Device = device_tracks::DeviceTracks;
 type Look = device_tracks::DeviceTrigLook;
 
-/// The statics of the service are one set per process: the tests take turns, with the file's own tests (one lock for both).
-use file::builder::tests::TURN;
+/// The statics of the service are one set per process: the tests take turns (the file's own unit tests are not in this binary).
+static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The parts the file adopts: none. `T` is the device's tracks: the file builds for one, the contract runs the owner over each.
 struct SequencerRecipe<T = file::device_tracks::DeviceTracks>(std::marker::PhantomData<T>);
