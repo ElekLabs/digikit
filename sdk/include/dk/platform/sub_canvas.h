@@ -14,7 +14,7 @@
    What the box cuts, in its own coordinates and on top of what the parent cuts:
    - `fill_rect`, `invert_rect` and `frame_rect` (each of the four edges on its own, as the providers do): the rectangle is cut to 0..w-1 and 0..h-1.
    - `blit` and `glyph`: the columns and rows outside the box are not drawn (the lit pixels are what is written, so a cut row is a row left as it was).
-   - `text` and `text_in`: a text is cut by whole characters, and by whole lines except at the edge of the bitmap. A text whose glyph box (its top row y to y + the
+   - `text` and `text_in`: a text is cut by whole characters, and by whole lines except at the edge of the bitmap. A text whose glyph box (its top row y, plus the font's bearing for the first drawn row, to y + the
      font's height - 1, from the parent's `text_height_in`) does not lie wholly in the rows 0..h-1 is not drawn, unless the edge it crosses is an edge of the
      screen bitmap (the one rule, `dk_sub_text_rows_fit`): the firmware text call cuts rows only where the bitmap ends and has no rectangle clip, so a box whose
      bottom (or top) is the bitmap's bottom (or top), through every box on the way, lets a partial line through at that edge (at least one row of it inside the
@@ -33,6 +33,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <dk/platform/canvas.h>
+#include <dk/ui/metrics/font_metrics.h>
 
 typedef struct dk_sub_canvas dk_sub_canvas;
 /* What the boxes of a counted tree cut off (see above). */
@@ -206,16 +207,18 @@ static inline void dk_sub_bitmap_edges(const dk_sub_canvas *s, int *top, int *bo
     }
 }
 
-/* The one text rule of rows: a text at row y of the box with a glyph box of fh rows is drawn when it lies wholly in the rows 0..h-1, or when the rows it spills are
-   cut by the bitmap's own edge (the box reaches it) and at least one row of it is inside the box. */
-static inline int dk_sub_text_rows_fit(const dk_sub_canvas *s, int32_t y, int32_t fh)
+/* The one text rule of rows: a text at row y of the box with a glyph box of fh rows is drawn when the rows it draws lie wholly in the rows 0..h-1, or when the rows it spills
+   are cut by the bitmap's own edge (the box reaches it) and at least one row of it is inside the box. The firmware draws the glyphs `bearing` rows below the box top
+   (DK_FONT_*_BEARING, the one font-metrics source), so the box's first `bearing` rows are blank and may lie above the box. */
+static inline int dk_sub_text_rows_fit(const dk_sub_canvas *s, int32_t y, int32_t fh,
+                                       int32_t bearing)
 {
     int top, bottom;
     int32_t h = (int32_t)s->canvas.height;
     dk_sub_bitmap_edges(s, &top, &bottom);
     if (y > h - 1 || y + fh - 1 < 0)
         return 0;
-    return (y >= 0 || top) && (y + fh <= h || bottom);
+    return (y + bearing >= 0 || top) && (y + fh <= h || bottom);
 }
 
 static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font,
@@ -237,7 +240,9 @@ static inline void dk_sub_text_in(const dk_canvas *self, int32_t x, int32_t y, d
         rest++;
     x = dk_sub_coord(x);
     y = dk_sub_coord(y);
-    if (n && dk_sub_text_rows_fit(s, y, s->parent->text_height_in(s->parent, font))) {
+    if (n && dk_sub_text_rows_fit(s, y, s->parent->text_height_in(s->parent, font),
+                                  font == DK_FONT_LARGE ? DK_FONT_LARGE_BEARING
+                                                        : DK_FONT_SMALL_BEARING)) {
         for (i = 0; i < n; i++) {
             /* the cell of character i runs from the width of the characters before it to the width with it */
             char keep = buf[i + 1];

@@ -52,6 +52,8 @@ export function fontData(m: FontMetricsOf): Record<string, string> {
     ['DK_FONT_LAST_CHAR', m.last],
     ['DK_FONT_SMALL_HEIGHT', m.small.height],
     ['DK_FONT_LARGE_HEIGHT', m.large.height],
+    ['DK_FONT_SMALL_BEARING', m.small.bearing],
+    ['DK_FONT_LARGE_BEARING', m.large.bearing],
     ['DK_FONT_SMALL_SPACING', m.small.spacing],
     ['DK_FONT_LARGE_SPACING', m.large.spacing],
   ];
