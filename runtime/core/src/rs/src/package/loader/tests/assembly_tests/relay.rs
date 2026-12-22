@@ -34,7 +34,7 @@ const POOL: u32 = 0x4400_0000;
 
 /// The runtime's memory cell of the image gets the relay block the claim would have written, as the device's boot does before the package's first use.
 unsafe fn claim_pool(l: &Boot) {
-    let cell = DevAddr::of_abi_ptr(l.p.info(dkheader::name_hash("dkrt_mem"))).get();
+    let cell = DevAddr::of_abi_addr(l.p.info(dkheader::name_hash("dkrt_mem"))).get();
     let len = dkheader::RELAY_SITES * dkheader::RELAY_ENTRY_BYTES
         + dkheader::RELAY_ROWS * dkheader::RELAY_ROW_BYTES;
     l.p.put_code(cell + 20, &POOL.to_be_bytes());

@@ -64,7 +64,7 @@ pub unsafe extern "C" fn dk_machine_param_set_row(prm: *mut u8, row: u32) {
 pub unsafe extern "C" fn dk_machine_param_set_glyph(prm: *mut u8, glyph: *const u8) {
     crate::DK_SVC_OWNER.with(|m| {
         m.builder()
-            .param_glyph(&ImportCore, prm, DevAddr::of_abi_ptr(glyph).get())
+            .param_glyph(&ImportCore, prm, DevAddr::of_abi_addr(glyph).get())
     });
 }
 
@@ -89,7 +89,7 @@ pub unsafe extern "C" fn dk_machine_param_on_click(
             &ImportCore,
             prm,
             f.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
-            DevAddr::of_abi_ptr(arg).get(),
+            DevAddr::of_abi_addr(arg).get(),
         )
     });
 }
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn dk_machine_page_set_canvas(
             flags,
             draw.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
             input.map_or(0, |f| DevAddr::of_code(f as *const ()).get()),
-            DevAddr::of_abi_ptr(arg).get(),
+            DevAddr::of_abi_addr(arg).get(),
         )
     });
 }

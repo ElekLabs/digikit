@@ -59,7 +59,7 @@ pub unsafe extern "C" fn dk_fx_param_set_glyph(prm: *mut u8, glyph: *const u8) {
     crate::DK_SVC_OWNER.with(|owner| {
         owner
             .builder()
-            .param_glyph(&ImportCore, prm, DevAddr::of_abi_ptr(glyph).get())
+            .param_glyph(&ImportCore, prm, DevAddr::of_abi_addr(glyph).get())
     });
 }
 

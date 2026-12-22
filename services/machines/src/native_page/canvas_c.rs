@@ -41,15 +41,25 @@ impl<S: Surface> CCanvas<S> {
             width: canvas.width(),
             height: canvas.height(),
             calls: [
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 text::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 fill::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 invert::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 frame::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 text_width::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 text_in::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 text_width_in::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 blit::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 glyph::<S> as *const () as usize,
+                // ast-grep-ignore: no-raw-device-address -- a call word of the dk_canvas C struct: a function address as usize (the pointer width), no device address
                 text_height_in::<S> as *const () as usize,
             ],
             canvas: canvas as *mut Canvas<'_, S> as *mut c_void,
@@ -168,7 +178,7 @@ unsafe extern "C" fn glyph<S: Surface>(
     y: i32,
 ) {
     if let Some(canvas) = canvas_of(me) {
-        if let Some(shape) = Shape::read(DevAddr::of_abi_ptr(glyph).get()) {
+        if let Some(shape) = Shape::read(DevAddr::of_abi_addr(glyph).get()) {
             canvas.glyph(&shape, frame as usize, x, y);
         }
     }

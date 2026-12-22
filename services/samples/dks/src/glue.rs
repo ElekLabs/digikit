@@ -24,7 +24,7 @@ pub unsafe extern "C" fn peak_done(ctx: *mut u8, status: i32) {
 
 /// The client of a call: the handle the module passed, as the address it has in the device's space.
 fn client(h: *mut u8) -> u32 {
-    DevAddr::of_abi_ptr(h).get()
+    DevAddr::of_abi_addr(h).get()
 }
 
 /// The owner for the duration of `f`; `E_CONTEXT` when there is none (before `init` or after `fini`: the file answers as "no service").
