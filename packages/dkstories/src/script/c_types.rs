@@ -12,6 +12,8 @@ pub const SCRIPT_LIST: u32 = 1;
 pub const SCRIPT_CELLS: u32 = 2;
 /// `dk_story_script.component`: a side panel pair.
 pub const SCRIPT_PANEL: u32 = 3;
+/// `dk_story_script.component`: a track toggle screen (`pages`, `on_mask`).
+pub const SCRIPT_TOGGLE: u32 = 4;
 
 /// `DK_FOCUS_NO_PAGE_KEY` of <dk/ui/controls/focus.h>: the page handles no parameter page key.
 pub const NO_PAGE_KEY: u32 = 6;
@@ -67,6 +69,8 @@ pub struct CScript {
     pub own_page_key: u32,
     pub cells: *const CCell,
     pub cell_count: u32,
+    pub pages: u32,
+    pub on_mask: u32,
     pub steps: *const CStep,
     pub step_count: u32,
 }
