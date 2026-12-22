@@ -120,6 +120,8 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
     .flatMap((o) => [
       o.path,
       o.path.replace(/\.dko\.json$/, '.dko.prov.json'),
+      // the origin note: from which sources the file was built; it goes with the object when Nx restores it
+      o.path.replace(/\.dko\.json$/, '.dko.origin.json'),
       // the compiler's names of a Rust object (a canonical object, patchkit-build `canon`)
       ...(o.sources.some((f) => f.endsWith('Cargo.toml')) ? [o.path.replace(/\.dko\.json$/, '.dko.names.json')] : []),
     ])
@@ -143,7 +145,9 @@ export const fetchObjectsTarget = (root, objects) => {
     cache: false,
     description: 'Materialise the module core objects from the objects store (patchkit objects fetch); never builds.',
     dependsOn: ['patchkit:cli'],
-    outputs: files.map((f) => `{workspaceRoot}/${f}`),
+    outputs: files
+      .flatMap((f) => [f, f.replace(/\.dko\.json$/, '.dko.origin.json')])
+      .map((f) => `{workspaceRoot}/${f}`),
     options: { command: `${PK} objects fetch ${files.join(' ')}`, cwd: '.' },
   };
 };

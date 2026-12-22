@@ -168,6 +168,7 @@ order = [
     "dk_sequencer_trigs",
     "dk_sequencer_edit_trigs",
     "dk_sequencer_freeze_rests",
+    "dk_ui_view_set_chords",
     "dk_param_text",
     "dk_param_cell_draw_picture",
     "dk_param_cell_draw",

@@ -31,12 +31,28 @@ const checkedPath = (path) => {
   return path;
 };
 
-/** The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). */
+/**
+ * The hash of an object file and the hash of the sources in its provenance sidecar (`x.dko.prov.json`, next to the object). The file must be
+ * the object of those sources: its origin note (`x.dko.origin.json`, the rule of `Origin::holds` in packages/dksharc/src/dko_origin.rs) names
+ * them and the hash of these very bytes. A sidecar beside an old file is no description of the file.
+ */
 export const strictObjectHash = (bytes, file) => {
   const sidecar = file.replace(/\.dko\.json$/, '.dko.prov.json');
   const { source_sha256: source } = JSON.parse(readFileSync(sidecar, 'utf8'));
   if (!/^[a-f0-9]{64}$/.test(source)) throw new Error(`${sidecar}: invalid source_sha256 field`);
-  return { source, sha256: sha(bytes) };
+  const sha256 = sha(bytes);
+  const note = file.replace(/\.dko\.json$/, '.dko.origin.json');
+  let origin;
+  try {
+    origin = JSON.parse(readFileSync(note, 'utf8'));
+  } catch {
+    throw new Error(`${file}: no origin note, so it is not known to be the object of ${source} (patchkit build it)`);
+  }
+  if (origin.source_sha256 !== source || origin.object_sha256 !== sha256)
+    throw new Error(
+      `${file}: wanted the object of sources ${source}, its origin note names ${origin.source_sha256} (patchkit build it)`,
+    );
+  return { source, sha256 };
 };
 
 const exactKeys = (label, expected, actual) => {

@@ -18,8 +18,7 @@
      per draw (the view pool redraws every pass): a module that sees it fixes the state it passed; the log is not rate limited (the same as `dk_ui_style_refused` of the style structs).
    - Time: the glue reads the block clock `dk_time_blocks()` itself. The knob motions settle from the difference of two readings, so a module passes no time and calls no tick. The view pool redraws every open view
      once per UI pass, so a value peek that ended shows in the next frame with no event and no `tick` of the view (`dk_focus_peeked_cell` reads the clock like `dk_focus_route`).
-   - The chord push to the view pool is not built: the pool decides by its own table until the shortcuts session adds `dk_ui_view_set_chords` with the page scopes (design-system.md section 16, "The seam to
-     core/ui"). `dk_focus_init` keeps the view for it; nothing reads it yet, and a focus pushes its chords nowhere. What a component does not take goes on to the module's handler and the pool's defaults as before. */
+   - The chord push to the view pool (`dk_ui_view_set_chords`, <dk/platform/ui.h>) is not connected yet: `dk_focus_init` keeps the view for it and a focus pushes its chords nowhere until the next step connects the sink. What a component does not take goes on to the module's handler and the pool's defaults as before. */
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
 #include <dk/shared/keys.h>
@@ -112,17 +111,7 @@ typedef struct dk_route {
     int32_t arg1;           /**< the action's second value, else 0 */
 } dk_route;
 
-/** One chord a component acts on, as the Rust `Chord`: a key (`kind` DK_INPUT_KEY, `control` a `dk_key`) or a turn (`kind` DK_INPUT_ENCODER, `control` the encoder 0 to 7), and the
-    flag bits that must be set and clear. With `group` 1 `control` names a key group (the page keys 0 to 5 are the device's `page` key group; a group of TRIG keys, encoder clicks or
-    data encoders) and not one key. The flag bits are the Rust `EventFlags` (down 1, func 2, double 4, repeat 8, tap 16, hold 32, long hold 64): a release is a chord with `clear` = down.
-    The lists pushed with `dk_ui_view_set_chords` are arrays of these. Declared here until the shortcuts session moves it to core/ui's header with the push (part D); nothing builds or reads it yet. */
-typedef struct dk_chord {
-    uint32_t kind;  /**< a `dk_input_kind` */
-    dk_key control; /**< a `dk_key` for a key (or the group's first key); the encoder for a turn */
-    uint32_t group; /**< 0 the exact key, 1 the key group of `control` */
-    uint32_t set;   /**< flag bits that must be set */
-    uint32_t clear; /**< flag bits that must be clear */
-} dk_chord;
+/* `dk_chord`, the list of chords one component acts on, is declared in <dk/platform/ui.h> with `dk_ui_view_set_chords`, the call this header's focus makes to push them. */
 
 /** The import behind `dk_focus_init`: `size` is the bytes of the caller's `dk_focus` (what its header was built with). Refused, nothing written and logged, on a null `focus` or a `size` below what the runtime's
     state needs. Call `dk_focus_init`, which cannot pass a wrong size. */

@@ -7,7 +7,7 @@ import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { machineHash } from '@digi/regression/runtime/machine-hash.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';

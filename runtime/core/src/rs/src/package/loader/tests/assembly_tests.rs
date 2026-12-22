@@ -2878,16 +2878,19 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
             .needs()
             .map(|n| (n.service, n.hard))
             .collect();
-        // a hard need on the input service; the other need is the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs)
+        // a hard need on the shortcuts service; the others are the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs) and core/ui (its page: a soft need)
         assert!(
             needs.contains(&(name_hash("shortcuts"), true)),
             "{}: the module's needs {needs:?}",
             dev.name
         );
         assert!(
-            needs
-                .iter()
-                .all(|n| n.0 == name_hash("shortcuts") || n.0 == name_hash("runtime")),
+            needs.iter().all(|n| [
+                name_hash("shortcuts"),
+                name_hash("runtime"),
+                name_hash("ui")
+            ]
+            .contains(&n.0)),
             "{}: the module's needs {needs:?}",
             dev.name
         );

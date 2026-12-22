@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { validateStorageWatch, type StorageWatchEvent as Event } from './storage-fault-watch.ts';
 import { startEmulator, type Emulator } from '@digi/test-support/device/start-emulator';
-import { optInPatchkit } from './patchkit.ts';
+import { optInPatchkit } from './patchkit-opt-in.ts';
 
 const binary = process.env.DIGI_STORAGE_FAULT_EMUD;
 const patchkit = optInPatchkit();
