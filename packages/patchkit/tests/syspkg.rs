@@ -317,7 +317,8 @@ mod menu_part {
             .join("../..")
             .join(rel);
         Dko::parse(
-            &patchkit::dko::read_object(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())),
+            &patchkit::dko::read_object_with(&p, &patchkit::build::object_keys::BuildKeys::new())
+                .unwrap_or_else(|e| panic!("{}: {e}", p.display())),
         )
         .unwrap()
     }
