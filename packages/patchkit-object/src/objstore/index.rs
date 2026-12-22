@@ -195,9 +195,9 @@ impl Store {
         }
         // the commit itself has an index when it is main's own (a push build, Pages, a shallow checkout of a published commit): no history needed
         let head = self
-            .lines(&["rev-parse", "--verify", "HEAD"])?
-            .into_iter()
-            .next();
+            .lines(&["rev-parse", "--verify", "-q", "HEAD"])
+            .ok()
+            .and_then(|l| l.into_iter().next());
         if let Some(own) = head
             .as_deref()
             .map(|h| self.published_index(h))
