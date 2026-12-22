@@ -1,0 +1,56 @@
+# A host pointer or function cut to an integer is not a device address: on the 64-bit host the cast keeps the low half of a pointer. Code that needs the device address of an object or a
+# function asks `DevAddr` (runtime/core/abi/src/dev_addr.rs: `of_ptr`, `of_static`, `of_code`, `of_abi_ptr`), which is the pointer value on the device and the address of the test's map on
+# the host. The rule finds the casts that show in the syntax: a pointer-typed cast, `addr_of!` or `addr_of_mut!`, `.as_ptr()` or `.as_mut_ptr()` cast to an integer, and a cast to `usize`
+# cast again to a narrower integer. The typed half is clippy's `fn_to_numeric_cast_any` (denied in the crates of the rule's files), which sees a function item; a plain `x as u32` of a
+# variable that holds a pointer is seen by neither, so the APIs that carry addresses take and give `DevAddr`.
+#
+# Exempt, each with its reason: `runtime/core/abi/src/dev_addr.rs`, the one owner of the conversion (the casts of the 32-bit build and the host's panic messages). The survey of the
+# tree found no other cast that has to stay: a linker symbol or a static of the image is taken with `DevAddr::of_static` (the pointer value on the device), a function with `of_code`,
+# a pointer a module passes through the C ABI with `of_abi_ptr`, and a host comparison of two pointers with `.addr()`, which is no cast. The `extern "C"` thunks of the `service!`
+# macro take their pointers as pointers and give the owner `of_abi_ptr` where it needs the address. A new exemption is added here with its reason, never silently.
+id: no-raw-device-address
+language: Rust
+severity: error
+message: A pointer or function is cut to an integer; take its device address with DevAddr (of_ptr, of_static, of_code, of_abi_ptr), which is the pointer value on the device and the test map's address on the host.
+files:
+  - 'services/**/*.rs'
+  - 'runtime/core/**/*.rs'
+  - 'runtime/platform/**/*.rs'
+ignores:
+  - '**/node_modules/**'
+  - 'runtime/core/abi/src/dev_addr.rs'
+rule:
+  any:
+    - kind: type_cast_expression
+      all:
+        - has:
+            field: type
+            regex: '^(u8|u16|u32|u64|i8|i16|i32|i64|usize|isize)$'
+        - has:
+            field: value
+            any:
+              - kind: type_cast_expression
+                has:
+                  field: type
+                  any:
+                    - kind: pointer_type
+                    - regex: '^usize$'
+              - kind: macro_invocation
+                has:
+                  field: macro
+                  regex: '(^|::)addr_of(_mut)?$'
+              - kind: call_expression
+                has:
+                  field: function
+                  kind: field_expression
+                  has:
+                    field: field
+                    regex: '^(as_ptr|as_mut_ptr)$'
+    # the arguments of a macro (`assert_eq!`) are tokens, not expressions: the same shapes by their text, innermost token tree only
+    - kind: token_tree
+      regex: 'as usize as (u8|u16|u32|u64|i32)\b|as_(mut_)?ptr\(\) as (u8|u16|u32|u64|i32|usize)\b|addr_of(_mut)?!\([^()]*\) as (u8|u16|u32|u64|i32|usize)\b'
+      not:
+        has:
+          kind: token_tree
+          stopBy: end
+          regex: 'as usize as (u8|u16|u32|u64|i32)\b|as_(mut_)?ptr\(\) as (u8|u16|u32|u64|i32|usize)\b|addr_of(_mut)?!\([^()]*\) as (u8|u16|u32|u64|i32|usize)\b'

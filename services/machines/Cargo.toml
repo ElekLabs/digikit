@@ -27,3 +27,7 @@ dkrt-test-support = { path = "../../runtime/core/test-support", features = ["can
 # the service file's own source is compiled into two tests by path (tests/file.rs, tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
 dkrt-svc-machines = { path = ".", features = ["test-support"] }
+
+# a function address is taken with `DevAddr::of_code` (tools/lint/rules/no-raw-device-address.yml)
+[lints.clippy]
+fn_to_numeric_cast_any = "deny"

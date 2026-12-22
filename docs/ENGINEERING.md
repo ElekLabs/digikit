@@ -26,6 +26,8 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Keep one implementation of each format and rule.** Share it across tools where possible. For example, `dkrt-fit` decides whether modules fit on the device, and the runtime, patchkit and the web app all use it.
 
+**Take a device address through `DevAddr`, never a cast.** A pointer or function cut to `u32` keeps the low half of a 64-bit host pointer. `DevAddr` (`runtime/core/abi/src/dev_addr.rs`) is the one conversion: `of_ptr` for an object of an owner, `of_static` for a static or linker symbol, `of_code` for a function, `of_abi_ptr` for a pointer a module passes. On the device it is the pointer value and no code; on the host it answers from the test's address map (`FakeCore`, `FakePlatform`) and panics loudly for memory nobody placed. The ast-grep rule `tools/lint/rules/no-raw-device-address.yml` and clippy's `fn_to_numeric_cast_any` fail the casts; the rule file lists its exemptions with their reasons.
+
 **Generalise when the second real use arrives.** Build shared infrastructure for a need that exists, and let the second consumer show what is really common. Two pieces of code that look alike but change for different reasons should stay separate.
 
 **Replace, do not accumulate.** When a new path takes over, remove the old one in the same change, or name the step that will remove it.
