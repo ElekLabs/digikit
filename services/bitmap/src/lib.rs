@@ -16,6 +16,7 @@ extern crate std;
 pub mod glyph;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{compiler_fence, Ordering};
+use dkrt_abi::dev_addr::DevAddr;
 
 /// Columns of a tile, one period of the wave.
 pub const TILE_W: usize = 28;
@@ -79,12 +80,15 @@ pub unsafe fn publish(g: *mut Graph, mask: *mut u32, tiles: &[Tile; 4], unipolar
             write_volatile(e.add(1), TILE_W as u32);
             write_volatile(e.add(2), 15);
             write_volatile(e.add(3), 1);
-            write_volatile(e.add(4), addr_of_mut!((*g).tiles[k]) as usize as u32);
-            write_volatile(e.add(5), mask as usize as u32);
+            write_volatile(
+                e.add(4),
+                DevAddr::of_static(addr_of_mut!((*g).tiles[k])).get(),
+            );
+            write_volatile(e.add(5), DevAddr::of_static(mask).get());
             write_volatile(e.add(6), 0);
             k += 1;
         }
-        let begin = addr_of_mut!((*g).elems) as usize as u32;
+        let begin = DevAddr::of_static(addr_of_mut!((*g).elems)).get();
         write_volatile(addr_of_mut!((*g).vec[0]), begin);
         write_volatile(addr_of_mut!((*g).vec[1]), begin + 4 * 28);
         write_volatile(addr_of_mut!((*g).vec[2]), begin + 4 * 28);
