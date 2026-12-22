@@ -416,3 +416,66 @@ fn a_change_the_filter_hides_is_still_asked_about_when_the_view_closes() {
     press_no(); // leaves the stock list
     assert_eq!(dialog().unwrap().1, "APPLY 1 CHANGE?");
 }
+
+#[test]
+fn the_right_panel_offers_unload_or_load_and_info_and_load_is_the_change_yes_makes() {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    unsafe { fk_open_browser() };
+    assert_eq!(key(KEY_RIGHT), 1);
+    assert!(has("UNLOAD") && has("INFO"), "{:?}", frame());
+    assert_eq!(key(KEY_LEFT), 1);
+    assert!(!has("INFO"), "LEFT closes it");
+    // on SEQ (not loaded): LOAD, and YES on it checks the module as YES on the row would
+    key(KEY_DOWN);
+    key(KEY_RIGHT);
+    assert!(has("LOAD") && has("INFO"), "{:?}", frame());
+    tap(KEY_YES);
+    assert!(!has("INFO"), "a chosen action leaves the panel");
+    assert!(has("WILL LOAD"), "{:?}", frame());
+}
+
+#[test]
+fn info_opens_over_the_list_with_the_facts_of_the_module_and_no_closes_it_and_gives_every_block_back(
+) {
+    let _g = session_on_modules();
+    card();
+    open_modules();
+    let before = unsafe { bh_live() };
+    unsafe { fk_open_browser() };
+    let opened = unsafe { bh_live() };
+    key(KEY_RIGHT);
+    key(KEY_DOWN);
+    tap(KEY_YES); // INFO on GAIN-FX, the first module
+    let f = frame();
+    assert_eq!(f[0].0, "GAIN-FX", "the title is the module's name: {f:?}");
+    for label in ["KIND", "VERSION", "AUTHOR", "SIZE", "DSP"] {
+        assert!(has(label), "{label}: {f:?}");
+    }
+    assert!(!has("STATUS"), "five rows fit: the rest is a scroll away");
+    for _ in 0..7 {
+        key(KEY_DOWN);
+    }
+    assert!(
+        has("FITS") && has("STATUS") && has("LOADED"),
+        "{:?}",
+        frame()
+    );
+    assert_eq!(key(KEY_RIGHT), 1, "the page takes the keys it does not use");
+    assert_eq!(
+        unsafe { bh_live() },
+        opened,
+        "the page owns no block of its own"
+    );
+    tap(KEY_NO);
+    assert_eq!(
+        on_cursor(),
+        "GAIN-FX",
+        "NO leaves the page and the list is as it was"
+    );
+    assert_eq!(unsafe { bf_is_open() }, 1);
+    tap(KEY_NO);
+    assert_eq!(unsafe { bf_is_open() }, 0);
+    assert_eq!(unsafe { bh_live() }, before);
+}

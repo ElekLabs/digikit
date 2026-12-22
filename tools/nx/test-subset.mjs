@@ -17,7 +17,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
 import { testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { fileAtRef } from './file-at-ref.mjs';
-import { gateContext, selectableChanges } from './gate-context.mjs';
+import { gateContext } from './gate-context.mjs';
 import {
   closureInputs,
   fileFeeds,
@@ -39,6 +39,7 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
+import { provenLines, splitReprove } from './reprove.mjs';
 import {
   DEVICES,
   FAN_OUT_LIMIT,
@@ -534,15 +535,18 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const importInputs = testImportInputs(root);
   const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
   const reasons = reasonsOf(explainOf(base));
-  // A sidecar whose new source hash names the same object bytes in the store selects nothing (gate-context.mjs `provenanceOnly`).
-  const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
+  const selectable = changedAll;
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
-  const dropped = provenanceOnly.map((file) => ({ file, why: 'same object bytes' }));
-  for (const file of provenanceOnly) console.log(`${file}: same object bytes, selects none`);
+  const dropped = [];
+  // The core objects are not tracked: the ones whose built bytes differ from the objects index at the base join the changed files, so a source
+  // that feeds only objects selects tests when (and only when) an object it feeds changed (gate-context.mjs `changedObjects`).
+  // Lazy: only a source that feeds objects asks, and the answer costs a read of every built object.
+  let objectsDiffer;
+  const differs = { has: (file) => (objectsDiffer ??= new Set([...selectable, ...ctx.changedObjects()])).has(file) };
   // A source file that feeds only committed objects, none of which differs from the base, selects none (explain.mjs; sound because
   // `objects-check` runs before this selection and the gate fails when an object changes during the run).
   const candidates = objectGateCandidates(selectable, isDocumentationFile);
-  const gated = objectGated(candidates, fileFeeds(reasons, projects), new Set(selectable));
+  const gated = objectGated(candidates, fileFeeds(reasons, projects), differs);
   for (const { file, objects } of gated.unchanged)
     console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
   for (const { file, objects } of gated.unchanged)
@@ -642,9 +646,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   });
   // The tasks Nx reaches by a live reason: the cut of explain.mjs (what the base already proves unchanged ends the walk).
   const reached = reachedTasks(reasons, projects, {
-    differs: new Set(selectable),
+    differs,
     // addsOnly is sound here: the files that use an added crate or dependency stay changed and keep their builds reached.
-    ignored: new Set([...provenanceOnly, ...unchangedFeeds, ...addsOnly, ...hostProven]),
+    ignored: new Set([...unchangedFeeds, ...addsOnly, ...hostProven]),
     configChange: (file) => {
       const { before, after } = projectJsonOf(file);
       return projectJsonChange(before, after);
@@ -708,6 +712,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const levelAt = args.indexOf('--level');
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
+  // `--reprove-from SHA` (the explain only): the head the device gate ran on; tasks whose key moved but nothing since SHA selects are reproved.
+  const reproveAt = args.indexOf('--reprove-from');
+  const reproveFrom = reproveAt >= 0 ? args[reproveAt + 1] : undefined;
+  if (reproveAt >= 0) args.splice(reproveAt, 2);
   const checkTasks = args.includes('--check-tasks');
   const run = args.includes('--run') || checkTasks;
   const why = args.includes('--why');
@@ -952,6 +960,25 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         if (here === undefined) return undefined;
         return answers.has(h) || remoteDown ? false : undefined;
       });
+      if (reproveFrom) {
+        const since = baseSelection(root, projects, { base: reproveFrom, gate: true });
+        const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
+        const split = splitReprove({
+          tasks: ids,
+          moved: new Set(ids.filter((id) => status[id] === 'rerun')),
+          unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
+          selectedSince: new Set(
+            withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map((p) => `${p.project}:${p.target}`),
+          ),
+          unkeyed: new Set(ids.filter((id) => !hashes[id])),
+        });
+        for (const id of split.proven) delete status[id];
+        const sha = spawnSync('git', ['rev-parse', '--short', reproveFrom], {
+          cwd: root,
+          encoding: 'utf8',
+        }).stdout.trim();
+        for (const line of provenLines(split.proven, sha, why)) console.log(line);
+      }
       console.log(cacheLines(status).join('\n'));
       toRun = reruns(status);
     } else console.log('test:subset: cache status unknown (task keys failed or not JSON); estimating every task');

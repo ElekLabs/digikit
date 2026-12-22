@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { expect } from 'vitest';
-import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -14,13 +13,17 @@ import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 import type { HostName } from '@digi/dk-session';
 
 /**
- * The MODULES browser view on the real firmware (docs/plans: digikit menu build plan, step 4: the sort and filter panel and the filter bar over the step 3 view): SETTINGS > DIGIKIT > MODULES > RIGHT > BROWSER opens a full-screen view of our own (the debug
- * module is loaded: the row is the debug switch), the left panel opens over it and takes its keys, the cursor moves, a long name scrolls, YES checks the module and NO closes the view. What only the firmware shows is the view on the
- * stock screen: that the view stack takes it and gives it back (the log events VIEW_OPENED and VIEW_CLOSED), that the real components draw into the real canvas (the frame changes with the
- * cursor and with the scrolling name) and that the key reaches our callback ahead of the stock list under it (YES flips the menu's own TICK byte). The decisions (which module the cursor is on, the
- * status words, the refusals, the blocks given back on every close) are unit tests (`runtime/platform/ui/host/tests/browser_view.rs`).
+ * The MODULES browser view on the real firmware: SETTINGS > DIGIKIT > MODULES > RIGHT > BROWSER opens a full-screen view of our own (the debug module is loaded: the row is the debug switch).
+ * Only the seams are here; what the host draws and decides is proven on the host (key-script stories `browser-*`, `panel-*`, `info-page-scenario-*` with pixel goldens, `runtime/core/menu-list` unit tests,
+ * `browser_view.rs`): panel open and close, the INFO rows, the LOAD or UNLOAD word, scrolling, the scrolling name. Why each step needs the device:
+ * - the view opens over the stock list and is given back (log events VIEW_OPENED and VIEW_CLOSED): only the firmware's view stack shows it;
+ * - a cursor key changes the frame: the host component draws into the real canvas of the device (one frame change; the host goldens say what the pixels are);
+ * - LEFT then YES and NO reach the panel, not the stock list under the view (the menu's own TICK byte stays): firmware key routing;
+ * - YES reaches our callback ahead of the stock list (TICK flips): firmware key routing;
+ * - INFO on a module of the card runs the menu's real fact gathering (module header, scan, fit rule: `info_gather`, `browser_info`), which needs the card and the loader: the page draws a frame of its
+ *   own and NO gives the list back without a fault. The fact texts are not read here: the formatting and the facts over a fake card are host-tested through the same C (`runtime/platform/ui/host/tests/browser_view.rs`, INFO over the view; `menu.rs`, `info_page_shows_the_module`, the stock page on `info_gather`).
  *
- * Two code-only modules are on the card next to the debug module, one with a name wider than the tall block, which scrolls.
+ * Two code-only modules are on the card next to the debug module, one with a name wider than the tall block.
  */
 const LONG = 'a-module-with-a-long-name';
 const SHORT = 'b-short';
@@ -75,9 +78,18 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   const first = await frameKey();
   await tapFrame('DOWN', 'the cursor moved');
   expect(await frameKey(), 'a frame of its own for each cursor row').not.toBe(first);
-  const still = await frameKey();
-  // the long name scrolls by itself: the frame changes with no key
-  await pollUntil(rt.clock, frameKey, (now) => now !== still, { withinMs: 30_000, message: 'the long name scrolls' });
+
+  // INFO of the module under the cursor (RIGHT opens the actions, DOWN to INFO, YES): the real gathering runs and the page draws; NO gives the list back, and no check changed
+  const listFrame = await frameKey();
+  const beforeInfo = await peek('TICK');
+  await tapFrame('RIGHT', 'the actions opened');
+  await tapFrame('DOWN', 'the cursor moved to INFO');
+  await tapFrame('YES', 'the INFO page opened');
+  const infoFrame = await frameKey();
+  await tapFrame('NO', 'NO closed the INFO page');
+  expect(await frameKey(), 'the INFO page is a frame of its own').not.toBe(infoFrame);
+  expect(await peek('TICK'), 'INFO checked nothing').toBe(beforeInfo);
+  expect(infoFrame, 'INFO is not the list').not.toBe(listFrame);
 
   // YES checks the module under the cursor: the menu's own TICK byte flips, through our key callback, not the stock list's
   const ticks = await peek('TICK');
@@ -90,4 +102,4 @@ async function expectMenuBrowser(rt: TestRuntime): Promise<void> {
   await session.expectNoFault('menu browser');
 }
 
-runtimeTests('the MODULES browser view opens, moves, scrolls a long name, checks on YES and closes on NO', expectMenuBrowser, { dsp: 'zero' });
+runtimeTests('the MODULES browser view opens, moves, checks on YES and closes on NO (the seams)', expectMenuBrowser, { dsp: 'zero' });

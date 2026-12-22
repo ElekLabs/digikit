@@ -9,7 +9,7 @@ import { SEND3, SENDONLY, withRouteFxSession } from '@digi/regression/runtime/fx
 import { inspectFxBoot } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { patchkit } from '@digi/regression/runtime/patchkit.ts';
+import { patchkitTools } from '@digi/regression/runtime/patchkit-tools.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
@@ -22,7 +22,7 @@ async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string)
   if (!base) throw new Error('route persistence needs the loaded base card');
   const overlay = path.join(artifacts, `${tag}.overlay.bin`);
   await rpc(runtime.session, 'card.overlay', { path: overlay });
-  const dumped = await patchkit(
+  const dumped = await patchkitTools(
     ['store', 'dump', base, '--device', runtime.session.options.device, '--overlay', overlay, '--json'],
     { timeout: 30_000 },
   );

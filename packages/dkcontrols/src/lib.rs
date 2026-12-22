@@ -1,5 +1,5 @@
 //! How a knob turns: [`TurnCurve`] (the rule from encoder counts to a step of the value, a normal and a coarse [`TurnStep`]) and [`KnobMotion`] (the per-knob state that applies it).
-//! And the interaction layer on top of the stock key events: [`ControlEvent`] the behaviours [`ListCursor`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] [`TrackToggle`] and [`CellPage`], each with its [`Chord`] list, and the [`Focus`] chain that routes an event to the focused one.
+//! And the interaction layer on top of the stock key events: [`ControlEvent`] the behaviours [`ListCursor`], [`ScrollView`], [`DialogResult`], [`PagePeek`], [`TextField`], [`SidePanel`] [`TrackToggle`] and [`CellPage`], each with its [`Chord`] list, and the [`Focus`] chain that routes an event to the focused one.
 //! Pure `no_std`: no firmware types and no service state.
 #![no_std]
 
@@ -32,6 +32,8 @@ mod panel_action;
 mod panel_side;
 mod peek_action;
 mod route_result;
+mod scroll_action;
+mod scroll_view;
 mod side_panel;
 mod text_action;
 mod text_field;
@@ -71,6 +73,8 @@ pub use panel_action::PanelAction;
 pub use panel_side::PanelSide;
 pub use peek_action::PeekAction;
 pub use route_result::RouteResult;
+pub use scroll_action::ScrollAction;
+pub use scroll_view::ScrollView;
 pub use side_panel::SidePanel;
 pub use text_action::TextAction;
 pub use text_field::TextField;

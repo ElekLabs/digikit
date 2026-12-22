@@ -1,4 +1,4 @@
-// patchkit.wasm's flash entries (`pk_prepare`, the `pk_sender_*` handles) and the `patchkit flash` command line make the same image: byte for byte
+// patchkit.wasm's flash entries (`pk_prepare`, the `pk_sender_*` handles) and the `patchkit-tools flash` command line make the same image: byte for byte
 // the file `--save` writes, for a patch and for a restore, on both devices. The summary carries the checks and the message boundaries, and the
 // Rust sender paces from JS. Skips when the wasm, a stock image or the CLI is absent.
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
 import {
   haveWasmAndImages as need,
   images,
-  patchkit,
+  patchkitTools,
   readBytes,
   wasmPath,
   workDir,
@@ -17,7 +17,7 @@ import {
 } from './support/patchkit-env.ts';
 
 test.skipIf(!need)(
-  'pk_prepare and `patchkit flash --save` make the same image, for a patch and a restore',
+  'pk_prepare and `patchkit-tools flash --save` make the same image, for a patch and a restore',
   async () => {
     const work = workDir('pk-flash-');
     const bundlePath = writeBundle(work);
@@ -26,7 +26,7 @@ test.skipIf(!need)(
       const stock = readFileSync(path);
       for (const restore of [false, true]) {
         const out = join(work, `${name}${restore ? '-restore' : ''}.syx`);
-        patchkit('flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
+        patchkitTools('flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
         const cli = readFileSync(out);
         const p = kit.prepare(new Uint8Array(stock), restore);
         assert.equal(
