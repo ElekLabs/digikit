@@ -7,7 +7,8 @@ import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { pickSine, stableFrameHash, waitPagePopupClosed, type Rt } from '@digi/regression/runtime/panel-waits.ts';
-import { decodeTables, dynType } from '@digi/regression/runtime/project-kit.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
+import { decodeTables } from '@digi/regression/runtime/project-kit.ts';
 import {
   DN2_AUDIO_MIRROR_112,
   DN2_TX_TYPE_TRACK1_112,

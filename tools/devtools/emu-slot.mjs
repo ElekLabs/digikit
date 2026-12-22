@@ -9,8 +9,10 @@
 // N is the ceiling of tools/nx/resources.mjs (cores and RAM). A task has cores by DSP mode (DIGI_EMU_DSP, set by the Nx
 // target from the runtimeAcceptance record: zero 1 core, sharc 2 (MODE_CORES), device-tests.mjs taskMode) and is charged
 // those declared cores. The core budget alone decides: a slot is taken when the cores of the running tasks plus this one fit
-// the budget (the performance cores, DIGI_BUDGET). The load of the rest of the machine is not looked at; the OS scheduler
-// shares the CPU, and cargo builds run at a lower priority than emulators (tools/nx/resources.mjs). Waiters are served by priority:
+// the emulator core limit (the performance cores, at most EMULATOR_CORES_LIMIT, or DIGI_BUDGET). The slot count stays the
+// machine's emulator ceiling (budget().tasks), so every process looks at all slots and counts every holder's cores. The
+// load of the rest of the machine is not looked at; the OS scheduler shares the CPU, and cargo builds run at a lower
+// priority than emulators (tools/nx/resources.mjs). Waiters are served by priority:
 // the longest expected run first (its last duration, kept clone-wide beside the slots, else coupled before zero-DSP), so long
 // coupled tasks start first and do not end the gate alone.
 // One waiter at a time holds the `admit` lock and decides, in serving order (selectAdmission): the first waiter whose cores
@@ -34,11 +36,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { benchlockCommand } from '../nx/bench-lock.mjs';
 import { retryDecision } from '../nx/retry.mjs';
-import { MODE_CORES, budget, workCores } from '../nx/resources.mjs';
+import { MODE_CORES, budget, emulatorBudget, workCores } from '../nx/resources.mjs';
 
 // Version of the ticket and holder files and of the admission rules. Bump it with any change a second copy of this file
 // would misread, and with any change to the admission rules. Every ticket and holder file carries it.
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 const UNREADABLE_LOCK_MS = 10 * 60_000;
 const POLL_MS = 500; // the default; a task may set its own `pollMs`
@@ -197,8 +199,9 @@ export const taskCores = (env = process.env) => {
   return Math.min(MODE_CORES[mode] * runs, coreCapacity(env));
 };
 
-// Core budget of the machine for emulators: the budget B of tools/nx/resources.mjs (performance cores, or DIGI_BUDGET).
-export const coreCapacity = (env = process.env) => budget(workCores(), env.DIGI_BUDGET).budget;
+// Core budget of the machine for emulators: emulatorBudget of tools/nx/resources.mjs (performance cores, at most
+// EMULATOR_CORES_LIMIT, or DIGI_BUDGET).
+export const coreCapacity = (env = process.env) => emulatorBudget(workCores(), env.DIGI_BUDGET).budget;
 
 // Expected run seconds of a task when no earlier run is recorded: a coupled run is the long one.
 const GUESS_SECONDS = { zero: 120, sharc: 600 };

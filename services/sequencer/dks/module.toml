@@ -1,6 +1,6 @@
 [module]
 id = "core/services/sequencer"
-version = "0.16.4"
+version = "0.16.5"
 name = "sequencer service"
 category = "core"
 role = "service"

@@ -850,7 +850,7 @@ plan.json {}",
             }
             write(&out, &packed.bytes)?;
             if let Some(p) = flag(rest, "--addrmap") {
-                write(&p, packed.addrmap()?.to_json().as_bytes())?;
+                packed.write_addrmap(std::path::Path::new(&p))?;
             }
             let d = packed.dkm;
             println!(

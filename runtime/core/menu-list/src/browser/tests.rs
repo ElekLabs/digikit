@@ -1,9 +1,10 @@
 extern crate std;
 
-use crate::{Browser, Category, ModuleEntry};
+use crate::{Browser, BrowserAction, Category, ModuleEntry};
 use core::mem::MaybeUninit;
-use dkcontrols::{Control, ControlEvent, EventFlags, ListAction};
+use dkcontrols::{Control, ControlEvent, EventFlags};
 use dkheader::category;
+use std::string::String;
 use std::vec::Vec;
 
 fn entry(name: &'static str) -> ModuleEntry<'static> {
@@ -37,11 +38,11 @@ fn turn(counts: i32) -> ControlEvent {
 #[test]
 fn up_and_down_move_the_cursor_and_stop_at_the_ends() {
     let mut b = browser(&["a", "b", "c"]);
-    assert_eq!(b.input(0, &press(Control::Up)), ListAction::Consumed);
+    assert_eq!(b.input(0, &press(Control::Up)), BrowserAction::Consumed);
     assert_eq!(b.cursor(), 0);
-    assert_eq!(b.input(0, &press(Control::Down)), ListAction::Moved);
-    assert_eq!(b.input(0, &press(Control::Down)), ListAction::Moved);
-    assert_eq!(b.input(0, &press(Control::Down)), ListAction::Consumed);
+    assert_eq!(b.input(0, &press(Control::Down)), BrowserAction::Moved);
+    assert_eq!(b.input(0, &press(Control::Down)), BrowserAction::Moved);
+    assert_eq!(b.input(0, &press(Control::Down)), BrowserAction::Consumed);
     assert_eq!(b.cursor(), 2);
 }
 
@@ -53,10 +54,10 @@ fn a_repeat_of_a_held_key_moves_again() {
         EventFlags::from_bits(EventFlags::DOWN | EventFlags::REPEAT),
     );
     b.input(0, &press(Control::Down));
-    assert_eq!(b.input(0, &repeat), ListAction::Moved);
+    assert_eq!(b.input(0, &repeat), BrowserAction::Moved);
     assert_eq!(b.cursor(), 2);
     // the release of the press is the list's too, and moves nothing
-    assert_eq!(b.input(0, &release(Control::Down)), ListAction::Consumed);
+    assert_eq!(b.input(0, &release(Control::Down)), BrowserAction::Consumed);
     assert_eq!(b.cursor(), 2);
 }
 
@@ -64,33 +65,36 @@ fn a_repeat_of_a_held_key_moves_again() {
 fn yes_picks_the_row_on_its_release_and_no_goes_back() {
     let mut b = browser(&["a", "b"]);
     b.input(0, &press(Control::Down));
-    assert_eq!(b.input(0, &press(Control::Yes)), ListAction::Consumed);
-    assert_eq!(b.input(0, &release(Control::Yes)), ListAction::Picked(1));
-    assert_eq!(b.input(0, &release(Control::No)), ListAction::Back);
+    assert_eq!(b.input(0, &press(Control::Yes)), BrowserAction::Consumed);
+    assert_eq!(b.input(0, &release(Control::Yes)), BrowserAction::Picked(1));
+    assert_eq!(b.input(0, &release(Control::No)), BrowserAction::Back);
 }
 
 #[test]
 fn an_empty_list_picks_nothing() {
     let mut b = browser(&[]);
-    assert_eq!(b.input(0, &press(Control::Yes)), ListAction::Unhandled);
-    assert_eq!(b.input(0, &release(Control::Yes)), ListAction::Unhandled);
+    assert_eq!(b.input(0, &press(Control::Yes)), BrowserAction::Unhandled);
+    assert_eq!(b.input(0, &release(Control::Yes)), BrowserAction::Unhandled);
 }
 
 #[test]
 fn a_key_the_list_does_not_use_is_unhandled() {
     let mut b = browser(&["a"]);
-    assert_eq!(b.input(0, &press(Control::Trig(3))), ListAction::Unhandled);
-    assert_eq!(b.input(0, &press(Control::Other)), ListAction::Unhandled);
+    assert_eq!(
+        b.input(0, &press(Control::Trig(3))),
+        BrowserAction::Unhandled
+    );
+    assert_eq!(b.input(0, &press(Control::Other)), BrowserAction::Unhandled);
 }
 
 #[test]
 fn the_level_encoder_turns_with_the_stock_feel() {
     // a knob at rest swallows its first counts (the dead zone), then a row is 6 counts
     let mut b = browser(&["a", "b", "c", "d", "e"]);
-    assert_eq!(b.input(0, &turn(6)), ListAction::Consumed);
-    assert_eq!(b.input(0, &turn(6)), ListAction::Consumed);
+    assert_eq!(b.input(0, &turn(6)), BrowserAction::Consumed);
+    assert_eq!(b.input(0, &turn(6)), BrowserAction::Consumed);
     assert_eq!(b.cursor(), 0);
-    assert_eq!(b.input(0, &turn(6)), ListAction::Moved);
+    assert_eq!(b.input(0, &turn(6)), BrowserAction::Moved);
     assert_eq!(b.cursor(), 1);
 }
 
@@ -117,4 +121,196 @@ fn an_empty_browser_keeps_the_cursor_at_zero() {
     let mut b = browser(&[]);
     b.input(0, &press(Control::Down));
     assert_eq!((b.cursor(), b.count(), b.entry_index(0)), (0, 0, None));
+}
+
+fn mixed() -> Browser {
+    let mut slot = MaybeUninit::<Browser>::uninit();
+    // SAFETY: init writes the whole slot.
+    let mut b = unsafe {
+        Browser::init(slot.as_mut_ptr());
+        slot.assume_init()
+    };
+    let kinds = [
+        category::MACHINES,
+        category::FX,
+        category::TOOLS,
+        category::FX,
+    ];
+    let names = ["wave", "echo", "seq", "reverb"];
+    let entries: Vec<_> = names
+        .iter()
+        .zip(kinds)
+        .map(|(n, k)| ModuleEntry::new(n, n, Category::of(k).unwrap()))
+        .collect();
+    b.rebuild(&entries);
+    b
+}
+
+fn tap(b: &mut Browser, c: Control) -> BrowserAction {
+    b.input(0, &press(c));
+    b.input(0, &release(c))
+}
+
+fn panel_texts(b: &Browser) -> Vec<String> {
+    (0..b.panel_count())
+        .map(|i| {
+            let mut out = [0u8; 32];
+            let n = b.panel_item(i, &mut out);
+            String::from_utf8(out[..n].to_vec()).unwrap()
+        })
+        .collect()
+}
+
+fn on_row(b: &Browser) -> usize {
+    b.entry_index(b.cursor()).unwrap()
+}
+
+#[test]
+fn left_opens_the_panel_and_right_or_no_closes_it_without_closing_the_view() {
+    let mut b = mixed();
+    assert!(!b.panel_open());
+    assert_eq!(b.input(0, &press(Control::Left)), BrowserAction::Consumed);
+    assert!(b.panel_open());
+    assert_eq!(panel_texts(&b), ["SORT NAME", "FILTER"]);
+    assert!(!b.panel_checks());
+    assert_eq!(b.input(0, &press(Control::Right)), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+    b.input(0, &press(Control::Left));
+    assert_eq!(tap(&mut b, Control::No), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+    assert_eq!(
+        tap(&mut b, Control::No),
+        BrowserAction::Back,
+        "NO at the list closes the view"
+    );
+}
+
+#[test]
+fn a_key_the_panel_does_not_use_goes_on_and_the_list_does_not_move_under_it() {
+    let mut b = mixed();
+    b.input(0, &press(Control::Left));
+    assert_eq!(
+        b.input(0, &press(Control::Trig(3))),
+        BrowserAction::Unhandled
+    );
+    let at = b.cursor();
+    b.input(0, &press(Control::Down));
+    assert_eq!(b.cursor(), at, "DOWN moves the panel's rows");
+    assert_eq!(b.panel_selected(), 1);
+}
+
+#[test]
+fn sort_is_chosen_from_its_page_and_the_cursor_stays_on_its_module() {
+    let mut b = mixed();
+    assert_eq!(on_row(&b), 1, "echo is first by name");
+    b.input(0, &press(Control::Left));
+    assert_eq!(
+        tap(&mut b, Control::Yes),
+        BrowserAction::Consumed,
+        "SORT opens its page"
+    );
+    assert_eq!(panel_texts(&b), ["NAME", "KIND", "LOADED"]);
+    assert!(b.panel_checks() && b.panel_checked(0) && !b.panel_checked(1));
+    assert_eq!(b.panel_selected(), 0, "on the key in force");
+    b.input(0, &press(Control::Down));
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::Changed);
+    // by kind: machines, then fx, then tools; the cursor followed echo to its new row
+    assert_eq!(
+        (0..4)
+            .map(|r| b.entry_index(r).unwrap())
+            .collect::<Vec<_>>(),
+        [0, 1, 3, 2]
+    );
+    assert_eq!(on_row(&b), 1);
+    assert_eq!(
+        panel_texts(&b),
+        ["SORT KIND", "FILTER"],
+        "back on the first page"
+    );
+    // the page opens on the key in force
+    tap(&mut b, Control::Yes);
+    assert_eq!(b.panel_selected(), 1);
+}
+
+#[test]
+fn filter_ticks_kinds_one_by_one_and_clear_empties_it() {
+    let mut b = mixed();
+    b.input(0, &press(Control::Left));
+    b.input(0, &press(Control::Down));
+    tap(&mut b, Control::Yes); // FILTER page
+    let words = panel_texts(&b);
+    assert_eq!(words[0], "<CLEAR>");
+    assert_eq!(words.len(), 1 + 7);
+    let fx = words.iter().position(|w| w == "FX").unwrap() as u32;
+    for _ in 0..fx {
+        b.input(0, &press(Control::Down));
+    }
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::Changed);
+    assert_eq!(b.count(), 2);
+    assert!(b.panel_checked(fx as usize) && !b.panel_checked(0));
+    assert_eq!(
+        tap(&mut b, Control::Yes),
+        BrowserAction::Changed,
+        "the same row unticks it"
+    );
+    assert_eq!(b.count(), 4);
+    tap(&mut b, Control::Yes);
+    let mut out = [0u8; 32];
+    assert!(b.bar_text(&mut out) > 0);
+    for _ in 0..fx {
+        b.input(0, &press(Control::Up));
+    }
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::Changed, "<CLEAR>");
+    assert_eq!((b.count(), b.bar_text(&mut out)), (4, 0));
+}
+
+#[test]
+fn no_goes_back_one_page_then_leaves_the_panel() {
+    let mut b = mixed();
+    b.input(0, &press(Control::Left));
+    tap(&mut b, Control::Yes); // SORT page
+    assert_eq!(tap(&mut b, Control::No), BrowserAction::Consumed);
+    assert!(b.panel_open());
+    assert_eq!(panel_texts(&b)[1], "FILTER");
+    assert_eq!(tap(&mut b, Control::No), BrowserAction::Consumed);
+    assert!(!b.panel_open());
+}
+
+#[test]
+fn a_filter_that_leaves_nothing_says_so_and_a_hidden_change_still_counts() {
+    let mut b = mixed();
+    assert!(!b.is_empty_result());
+    b.input(0, &press(Control::Left));
+    b.input(0, &press(Control::Down));
+    tap(&mut b, Control::Yes);
+    // the last kind of the declaration has no module on this card
+    let last = b.panel_count() as u32 - 1;
+    for _ in 0..last {
+        b.input(0, &press(Control::Down));
+    }
+    tap(&mut b, Control::Yes);
+    assert_eq!(b.count(), 0);
+    assert!(b.is_empty_result());
+    // the keys of the list do nothing on no rows, and the panel still answers
+    tap(&mut b, Control::No);
+    tap(&mut b, Control::No);
+    assert_eq!(tap(&mut b, Control::Yes), BrowserAction::Unhandled);
+}
+
+#[test]
+fn an_unused_key_is_unhandled_and_the_level_push_and_encoder_clicks_are_consumed() {
+    let mut b = mixed();
+    assert_eq!(b.input(0, &press(Control::Other)), BrowserAction::Unhandled);
+    assert_eq!(
+        b.input(0, &press(Control::Trig(0))),
+        BrowserAction::Unhandled
+    );
+    assert_eq!(
+        b.input(0, &press(Control::LevelPush)),
+        BrowserAction::Consumed
+    );
+    assert_eq!(
+        b.input(0, &press(Control::EncoderClick(2))),
+        BrowserAction::Consumed
+    );
 }

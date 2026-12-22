@@ -154,12 +154,12 @@ static void a_missing_generator_says_so_and_on_and_the_generator_can_still_be_se
     assert(m.state == PAGE_GONE && same(m.title, "T3 NO GENERATOR"));
     assert(m.cells[0].toggle && m.cells[0].value == 1 && "ON still shows");
     assert(m.cells[1].used && same(m.cells[1].text, "?") && !m.cells[2].used && m.pages == 1);
-    assert(page_model_turn(&e, &in, 0, -1, 0) && e.on == 0 && e.generator == 0 &&
+    assert(page_model_turn(&e, &in, 0, -1, 0, 0) && e.on == 0 && e.generator == 0 &&
            "ON can be switched off");
-    assert(page_model_turn(&e, &in, 1, -1, 0) && e.generator == &table[0] && !e.has_value &&
+    assert(page_model_turn(&e, &in, 1, -1, 0, 0) && e.generator == &table[0] && !e.has_value &&
            e.on == 1);
-    assert(page_model_turn(&e, &in, 1, 3, 0) && e.generator == &table[0]);
-    assert(!page_model_turn(&e, &in, 2, 1, 0) && "no parameter cell");
+    assert(page_model_turn(&e, &in, 1, 3, 0, 0) && e.generator == &table[0]);
+    assert(!page_model_turn(&e, &in, 2, 1, 0, 0) && "no parameter cell");
 }
 
 static void no_project_or_track_has_no_cells(void)
@@ -170,7 +170,7 @@ static void no_project_or_track_has_no_cells(void)
     page_model_make(&m, &in);
     assert(m.state == PAGE_NO_TRACK && !m.cells[0].used && !m.cells[1].used && m.pages == 0);
     assert(same(m.title, "NO TRACK") && m.step_count == 0);
-    assert(!page_model_turn(&e, &in, 0, 1, 0) && !page_model_turn(&e, &in, 1, 1, 0));
+    assert(!page_model_turn(&e, &in, 0, 1, 0, 0) && !page_model_turn(&e, &in, 1, 1, 0, 0));
 }
 
 static void turning_on_right_switches_on_and_left_off_and_more_does_nothing(void)
@@ -178,16 +178,44 @@ static void turning_on_right_switches_on_and_left_off_and_more_does_nothing(void
     track_setting s = setting_of(0, 0, 4, 10, 0, 0);
     page_input in = input_for(&s, 16, 0);
     page_edit e;
-    assert(page_model_turn(&e, &in, 0, 1, 0) && e.on == 1 && e.generator == &table[0] &&
+    assert(page_model_turn(&e, &in, 0, 1, 0, 0) && e.on == 1 && e.generator == &table[0] &&
            !e.has_value);
-    assert(page_model_turn(&e, &in, 0, 5, 1) && e.on == 1 && "any amount to the right is on");
+    assert(page_model_turn(&e, &in, 0, 5, 1, 0) && e.on == 1 && "any amount to the right is on");
     s.on = 1;
-    assert(!page_model_turn(&e, &in, 0, 1, 0) && "already on: more turning does nothing");
-    assert(!page_model_turn(&e, &in, 0, 7, 1));
-    assert(page_model_turn(&e, &in, 0, -1, 0) && e.on == 0);
+    assert(!page_model_turn(&e, &in, 0, 1, 0, 0) && "already on: more turning does nothing");
+    assert(!page_model_turn(&e, &in, 0, 7, 1, 0));
+    assert(page_model_turn(&e, &in, 0, -1, 0, 0) && e.on == 0);
     s.on = 0;
-    assert(!page_model_turn(&e, &in, 0, -3, 0) && "already off");
-    assert(!page_model_turn(&e, &in, 0, 0, 0) && "no detent");
+    assert(!page_model_turn(&e, &in, 0, -3, 0, 0) && "already off");
+    assert(!page_model_turn(&e, &in, 0, 0, 0, 0) && "no detent");
+}
+
+static void func_with_on_turned_left_on_a_driven_track_is_a_freeze(void)
+{
+    track_setting s = setting_of(0, 1, 4, 10, 0, 0);
+    page_input in = input_for(&s, 16, 0);
+    page_edit e;
+    assert(page_model_turn(&e, &in, 0, -1, 0, 1) && e.freeze && e.on == 0 && !e.has_value &&
+           e.generator == &table[0]);
+    assert(page_model_turn(&e, &in, 0, -1, 0, 0) && !e.freeze && e.on == 0 &&
+           "without FUNC it only switches off");
+    assert(page_model_turn(&e, &in, 0, -4, 1, 1) && e.freeze && "any amount to the left");
+    assert(!page_model_turn(&e, &in, 0, 1, 0, 1) && "right with FUNC: already on, nothing");
+    assert(page_model_turn(&e, &in, 1, 1, 0, 1) && !e.freeze && e.on == 1 &&
+           "FUNC with another cell turns it as without");
+    assert(page_model_turn(&e, &in, 2, 1, 0, 1) && !e.freeze && e.has_value);
+    s.on = 0;
+    assert(!page_model_turn(&e, &in, 0, -1, 0, 1) && "off already: nothing to freeze");
+    assert(page_model_turn(&e, &in, 0, 1, 0, 1) && !e.freeze && e.on == 1 &&
+           "right with FUNC switches on as without");
+    s.on = 1;
+    in.taken = 1;
+    assert(page_model_turn(&e, &in, 0, -1, 0, 1) && !e.freeze && e.on == 0 &&
+           "another module owns the track: mantra drives nothing to freeze");
+    in.taken = 0;
+    s = (track_setting){.on = 1, .generator = 0, .gone = 1};
+    assert(page_model_turn(&e, &in, 0, -1, 0, 1) && !e.freeze && e.on == 0 &&
+           "a generator this build lacks: not driven");
 }
 
 static void a_turn_steps_one_detent_and_a_coarse_turn_more(void)
@@ -195,16 +223,16 @@ static void a_turn_steps_one_detent_and_a_coarse_turn_more(void)
     track_setting s = setting_of(0, 1, 4, 10, 0, 0);
     page_input in = input_for(&s, 16, 0);
     page_edit e;
-    assert(page_model_turn(&e, &in, 2, 1, 0) && e.generator == &table[0] && e.has_value &&
+    assert(page_model_turn(&e, &in, 2, 1, 0, 0) && e.generator == &table[0] && e.has_value &&
            e.param == 0 && e.value == 5 && e.on == 1 && "a turn keeps the track on");
-    assert(page_model_turn(&e, &in, 2, -3, 0) && e.param == 0 && e.value == 1);
-    assert(page_model_turn(&e, &in, 2, 1, 1) && e.param == 0 && e.value == 12);
-    assert(page_model_turn(&e, &in, 2, -1, 1) && e.param == 0 && e.value == 0 &&
+    assert(page_model_turn(&e, &in, 2, -3, 0, 0) && e.param == 0 && e.value == 1);
+    assert(page_model_turn(&e, &in, 2, 1, 1, 0) && e.param == 0 && e.value == 12);
+    assert(page_model_turn(&e, &in, 2, -1, 1, 0) && e.param == 0 && e.value == 0 &&
            "a coarse turn clamps at the range");
-    assert(page_model_turn(&e, &in, 3, 2, 0) && e.has_value && e.param == 1 && e.value == 12 &&
+    assert(page_model_turn(&e, &in, 3, 2, 0, 0) && e.has_value && e.param == 1 && e.value == 12 &&
            "only the turned value is given");
     s.on = 0;
-    assert(page_model_turn(&e, &in, 2, 1, 0) && e.on == 0 && "and off");
+    assert(page_model_turn(&e, &in, 2, 1, 0, 0) && e.on == 0 && "and off");
 }
 
 static void a_turn_is_held_to_the_range_and_a_blocked_turn_changes_nothing(void)
@@ -212,16 +240,16 @@ static void a_turn_is_held_to_the_range_and_a_blocked_turn_changes_nothing(void)
     track_setting s = setting_of(0, 1, 16, 127, 0, 0);
     page_input in = input_for(&s, 16, 0);
     page_edit e;
-    assert(!page_model_turn(&e, &in, 2, 1, 0) && "density is at the length");
-    assert(!page_model_turn(&e, &in, 2, 5, 1));
-    assert(!page_model_turn(&e, &in, 3, 1, 0) && "offset is at 127");
-    assert(page_model_turn(&e, &in, 3, -1000, 1) && e.param == 1 && e.value == 0);
-    assert(page_model_turn(&e, &in, 2, -1000000, 1) && e.param == 0 && e.value == 0);
-    assert(page_model_turn(&e, &in, 3, 2000000000, 1) == 0);
+    assert(!page_model_turn(&e, &in, 2, 1, 0, 0) && "density is at the length");
+    assert(!page_model_turn(&e, &in, 2, 5, 1, 0));
+    assert(!page_model_turn(&e, &in, 3, 1, 0, 0) && "offset is at 127");
+    assert(page_model_turn(&e, &in, 3, -1000, 1, 0) && e.param == 1 && e.value == 0);
+    assert(page_model_turn(&e, &in, 2, -1000000, 1, 0) && e.param == 0 && e.value == 0);
+    assert(page_model_turn(&e, &in, 3, 2000000000, 1, 0) == 0);
     s = setting_of(0, 1, 0, 0, 0, 0);
-    assert(!page_model_turn(&e, &in, 2, -1, 0) && "at the least");
-    assert(!page_model_turn(&e, &in, 2, 0, 0) && "no detent");
-    assert(!page_model_turn(&e, &in, 4, 1, 0) && !page_model_turn(&e, &in, 7, 1, 0) &&
+    assert(!page_model_turn(&e, &in, 2, -1, 0, 0) && "at the least");
+    assert(!page_model_turn(&e, &in, 2, 0, 0, 0) && "no detent");
+    assert(!page_model_turn(&e, &in, 4, 1, 0, 0) && !page_model_turn(&e, &in, 7, 1, 0, 0) &&
            "encoders E to H have no cell");
 }
 
@@ -230,8 +258,8 @@ static void a_value_past_the_length_turns_from_the_length(void)
     track_setting s = setting_of(0, 1, 100, 0, 0, 0);
     page_input in = input_for(&s, 12, 0);
     page_edit e;
-    assert(!page_model_turn(&e, &in, 2, 1, 0) && "density shows 12 and cannot rise");
-    assert(page_model_turn(&e, &in, 2, -1, 0) && e.param == 0 && e.value == 11);
+    assert(!page_model_turn(&e, &in, 2, 1, 0, 0) && "density shows 12 and cannot rise");
+    assert(page_model_turn(&e, &in, 2, -1, 0, 0) && e.param == 0 && e.value == 11);
 }
 
 static void a_choice_steps_by_one_even_when_coarse(void)
@@ -239,12 +267,12 @@ static void a_choice_steps_by_one_even_when_coarse(void)
     track_setting s = setting_of(1, 1, 4, 0, 0, 0);
     page_input in = input_for(&s, 16, 0);
     page_edit e;
-    assert(page_model_turn(&e, &in, 3, 1, 1) && e.param == 1 && e.value == 1 && e.has_value &&
+    assert(page_model_turn(&e, &in, 3, 1, 1, 0) && e.param == 1 && e.value == 1 && e.has_value &&
            e.param == 1);
-    assert(page_model_turn(&e, &in, 3, 5, 1) && e.param == 1 && e.value == 2 &&
+    assert(page_model_turn(&e, &in, 3, 5, 1, 0) && e.param == 1 && e.value == 2 &&
            "held to the last choice");
     s.values[1] = 2;
-    assert(!page_model_turn(&e, &in, 3, 1, 0));
+    assert(!page_model_turn(&e, &in, 3, 1, 0, 0));
 }
 
 static void knob_b_steps_through_the_generators_and_stops_at_the_ends(void)
@@ -252,15 +280,15 @@ static void knob_b_steps_through_the_generators_and_stops_at_the_ends(void)
     track_setting s = setting_of(0, 1, 4, 0, 0, 0);
     page_input in = input_for(&s, 16, 0);
     page_edit e;
-    assert(!page_model_turn(&e, &in, 1, -1, 0) && "spiral is the first");
-    assert(page_model_turn(&e, &in, 1, 1, 0) && e.generator == &table[1] && !e.has_value &&
+    assert(!page_model_turn(&e, &in, 1, -1, 0, 0) && "spiral is the first");
+    assert(page_model_turn(&e, &in, 1, 1, 0, 0) && e.generator == &table[1] && !e.has_value &&
            e.on == 1 && "no values: the ones stored for it stay");
-    assert(page_model_turn(&e, &in, 1, 5, 1) && e.generator == &table[2] && "held to the last");
+    assert(page_model_turn(&e, &in, 1, 5, 1, 0) && e.generator == &table[2] && "held to the last");
     s = setting_of(2, 1, 0, 0, 0, 0);
-    assert(!page_model_turn(&e, &in, 1, 1, 0));
-    assert(page_model_turn(&e, &in, 1, -1, 0) && e.generator == &table[1]);
+    assert(!page_model_turn(&e, &in, 1, 1, 0, 0));
+    assert(page_model_turn(&e, &in, 1, -1, 0, 0) && e.generator == &table[1]);
     in.generator_count = 0;
-    assert(!page_model_turn(&e, &in, 1, 1, 0) && "an empty table");
+    assert(!page_model_turn(&e, &in, 1, 1, 0, 0) && "an empty table");
 }
 
 static void a_turn_on_the_second_page_changes_the_third_and_fourth_parameter(void)
@@ -268,14 +296,14 @@ static void a_turn_on_the_second_page_changes_the_third_and_fourth_parameter(voi
     track_setting s = setting_of(2, 1, 3, -2, 1, 9);
     page_input in = input_for(&s, 16, 1);
     page_edit e;
-    assert(page_model_turn(&e, &in, 1, -4, 0) && e.generator == &table[2] && e.has_value &&
+    assert(page_model_turn(&e, &in, 1, -4, 0, 0) && e.generator == &table[2] && e.has_value &&
            e.param == 3 && e.value == 5 && "B is the fourth parameter, given alone");
-    assert(page_model_turn(&e, &in, 0, 1, 0) && e.has_value && e.param == 2 && e.value == 2 &&
+    assert(page_model_turn(&e, &in, 0, 1, 0, 0) && e.has_value && e.param == 2 && e.value == 2 &&
            "on the second page A is the third parameter");
-    assert(!page_model_turn(&e, &in, 2, 1, 0) && !page_model_turn(&e, &in, 3, 1, 0) &&
+    assert(!page_model_turn(&e, &in, 2, 1, 0, 0) && !page_model_turn(&e, &in, 3, 1, 0, 0) &&
            "C and D are empty on the second page");
     in.page = 0;
-    assert(page_model_turn(&e, &in, 2, 1, 0) && e.has_value && e.param == 0 && e.value == 4 &&
+    assert(page_model_turn(&e, &in, 2, 1, 0, 0) && e.has_value && e.param == 0 && e.value == 4 &&
            "on the first page C is the first parameter");
 }
 
@@ -359,6 +387,7 @@ int main(void)
     a_missing_generator_says_so_and_on_and_the_generator_can_still_be_set();
     no_project_or_track_has_no_cells();
     turning_on_right_switches_on_and_left_off_and_more_does_nothing();
+    func_with_on_turned_left_on_a_driven_track_is_a_freeze();
     a_turn_steps_one_detent_and_a_coarse_turn_more();
     a_turn_is_held_to_the_range_and_a_blocked_turn_changes_nothing();
     a_value_past_the_length_turns_from_the_length();

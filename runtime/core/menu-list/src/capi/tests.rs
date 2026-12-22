@@ -10,6 +10,7 @@ fn the_input_answers_are_the_ones_of_the_header() {
         ("DKM_INPUT_MOVED", input_result::MOVED),
         ("DKM_INPUT_PICKED", input_result::PICKED),
         ("DKM_INPUT_BACK", input_result::BACK),
+        ("DKM_INPUT_CHANGED", input_result::CHANGED),
     ] {
         let rest = header
             .split(name)
@@ -24,4 +25,20 @@ fn the_input_answers_are_the_ones_of_the_header() {
             .unwrap();
         assert_eq!(number, value, "{name}");
     }
+}
+
+/// The key and encoder mapping is dkcontrols': a level-encoder click is a key the list picks with, and an encoder A-H turn is not the level encoder's.
+#[test]
+fn the_input_mapping_is_the_shared_one() {
+    use dkrt_sdk::{input, keys};
+    assert!(dkcontrols::control_event(input::INPUT_KEY, keys::LEVEL_PUSH, 0, 0, false).is_some());
+    assert!(dkcontrols::control_event(
+        input::INPUT_ENCODER,
+        input::INPUT_ENCODER_LEVEL,
+        0,
+        1,
+        false
+    )
+    .is_some());
+    assert!(dkcontrols::control_event(99, 0, 0, 0, false).is_none());
 }
