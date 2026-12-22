@@ -134,6 +134,17 @@ struct InputDoc {
     /// `[input.click]`: the encoder push ids (the machines service reads them from its own generated table).
     #[serde(default)]
     click: Option<ClickDoc>,
+    /// `[input.swallowed_release]`: the FUNC chord whose release a stock view swallows (finding 220).
+    #[serde(default)]
+    swallowed_release: Option<SwallowedReleaseDoc>,
+}
+/// `[input.swallowed_release]`: `held` is the key held first (FUNC) and `key` the key pressed and released under it, whose release a stock view swallows (the button decoder
+/// then drops it, finding 220). Both are names of `[input.keys]`. Measured per device; read by the device test of the dropped releases.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SwallowedReleaseDoc {
+    held: String,
+    key: String,
 }
 /// `[input.click]`: `first_encoder` is the id of encoder A's push in the firmware's key events; B to H follow (the ids are consecutive).
 #[derive(Deserialize)]
@@ -1028,6 +1039,7 @@ impl Facts {
             )?;
             let keys = key_facts(&short, d.input.as_ref().map(|i| &i.keys))?;
             let click_first = click_facts(&short, d.input.as_ref())?;
+            swallowed_release_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
             let rows = rows_facts(&short, d.rows, &l)?;
@@ -1367,6 +1379,22 @@ fn click_facts(short: &str, input: Option<&InputDoc>) -> Result<u64> {
         ));
     }
     Ok(first)
+}
+
+/// `[input.swallowed_release]` names two keys of `[input.keys]`: a name the device lacks is refused.
+fn swallowed_release_facts(short: &str, input: Option<&InputDoc>) -> Result<()> {
+    let Some(input) = input else { return Ok(()) };
+    let Some(chord) = &input.swallowed_release else {
+        return Ok(());
+    };
+    for name in [&chord.held, &chord.key] {
+        if !input.keys.contains_key(name) {
+            return Err(err!(
+                "{short}: [input.swallowed_release] {name:?} is not a key of [input.keys]"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The entries of the key table: index 0 is `DK_KEY_NONE`, then one for each logical key name (`DEV_KEYS` of core/runtime/abi.toml: the one definition).
@@ -4045,6 +4073,23 @@ mod click_tests {
         assert_eq!(first_encoder("digitakt-ii.toml"), 41);
         assert_eq!(first_encoder("digitone-ii.toml"), 41);
         assert_eq!(first_encoder("syntakt.toml"), 40);
+    }
+}
+
+#[cfg(test)]
+mod swallowed_release_tests {
+    use super::*;
+
+    fn input(toml_text: &str) -> InputDoc {
+        toml::from_str(toml_text).unwrap()
+    }
+
+    #[test]
+    fn a_chord_naming_a_key_the_device_lacks_is_refused() {
+        let bad = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        assert!(swallowed_release_facts("x", Some(&bad)).is_err());
+        let good = input("backend = \"panel-uart\"\n[keys]\nFUNC = 1\nDOWN = 2\n[swallowed_release]\nheld = \"FUNC\"\nkey = \"DOWN\"\n");
+        assert!(swallowed_release_facts("x", Some(&good)).is_ok());
     }
 }
 

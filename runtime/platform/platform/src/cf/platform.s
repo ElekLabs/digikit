@@ -3,10 +3,15 @@
  *
  * dkrt_loop_hook replaces the target of the `jsr` at the top of the UI task's event loop (the call that pops the next event
  * from the UI queue; the queue pointer is on the stack, the stock function returns the event in d0). It runs the runtime's
- * tick, then continues in the stock pop as if it had been called directly: the stack is as the caller left it.
- * d0/d1/a0/a1 are the registers the C ABI lets dkrt_tick clobber; the loop has nothing live in them at this call (it
- * has just pushed the argument, and the result comes back in d0). d2-d7/a2-a6 are preserved by the C function.
- * fw_queue_pop is the stock function (anchor cf.rtos.fn.queue_pop).
+ * tick, then pops as the stock call would (the stack is as the caller left it, so the argument is pushed again for the pop it
+ * calls) and returns the event in d0. d0/d1/a0/a1 are the registers the C ABI lets dkrt_tick clobber; the loop has nothing live
+ * in them at this call (it has just pushed the argument, and the result comes back in d0). d2-d7/a2-a6 are preserved by the C
+ * function. fw_queue_pop is the stock function (anchor cf.rtos.fn.queue_pop).
+ *
+ * The consumer seam: an event whose type byte is UI_RECORD_OWN (0x80, a type that every dispatch of the firmware skips) is not
+ * returned to the loop. When the registry `ui_record_consumers` has its row, the hook calls that row's function with the record
+ * and pops again, so the runner, the listeners and the walker never see it; the owner of the row (core/input) frees the record.
+ * With no row the event is returned as it is and the firmware skips it, so a missing consumer loses only what the consumer did.
  */
     .include "dkdv-offsets.inc"
     .include "dk_fw_view.inc"
@@ -17,7 +22,27 @@
     .even
     .globl dkrt_loop_hook
 dkrt_loop_hook:
-    dk_fw_view_ui_loop_hook dkrt_tick, fw_queue_pop
+    lea     -16(%sp),%sp
+    movem.l %d0-%d1/%a0-%a1,(%sp)
+    jsr     dkrt_tick
+    movem.l (%sp),%d0-%d1/%a0-%a1
+    lea     16(%sp),%sp
+1:  move.l  4(%sp),-(%sp)           /* the queue, again as the argument of the pop */
+    jsr     fw_queue_pop
+    addq.l  #4,%sp
+    movea.l %d0,%a0
+    move.b  (%a0),%d1               /* the type byte */
+    cmpi.b  #0x80,%d1               /* UI_RECORD_OWN */
+    bne.b   9f                      /* a firmware event */
+    move.l  #ui_consumer_count,%d1
+    beq.b   9f                      /* no consumer: the firmware skips the type */
+    move.l  %d0,-(%sp)              /* the record */
+    lea     ui_consumer_rows,%a0
+    movea.l (%a0),%a0               /* row 0: the function */
+    jsr     (%a0)
+    addq.l  #4,%sp
+    bra.b   1b                      /* the next event */
+9:  rts
 
 
 /* dkrt_boot_hook: the hook at the entry of the main-OS task (a `hook` op: the displaced prologue, `link a6,#-0xa8; movem.l ...`,

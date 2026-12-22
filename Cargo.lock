@@ -1348,6 +1348,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
