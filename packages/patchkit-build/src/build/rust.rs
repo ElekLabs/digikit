@@ -305,14 +305,27 @@ fn replace_path(text: &str, p: &str, rel: &str) -> String {
     out
 }
 
-/// `text` without the bare `[workspace]` line of a manifest: a path dependency that is a workspace root of its own (a service file crate, which is also built alone)
-/// would be a second root in the staged tree.
-fn without_workspace_root(text: &str) -> String {
+/// What a staged manifest keeps of `text`: no dev-dependency tables, and no `[lints]` table (it inherits `workspace.lints` of the repository, which the
+/// staged tree does not have; lints only produce diagnostics, so no object changes). A path dependency also loses its bare `[workspace]` line: a service
+/// file crate, which is also built alone, would be a second root in the staged tree.
+fn staged_manifest(text: &str, is_dependency: bool) -> String {
     let mut out = String::new();
-    for line in text.split_inclusive('\n') {
-        if line.trim() != "[workspace]" {
-            out.push_str(line);
+    let mut in_lints = false;
+    for line in without_dev_dependencies(text).split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with('[') {
+            let name = t
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("")
+                .trim();
+            in_lints = name == "lints" || name.starts_with("lints.");
         }
+        if in_lints || (is_dependency && t == "[workspace]") {
+            continue;
+        }
+        out.push_str(line);
     }
     out
 }
@@ -345,17 +358,17 @@ fn staged_dir_name(manifest: &Path) -> Result<String> {
         .into_owned())
 }
 
-/// Copy a crate to `dest` and its path dependencies to `deps_dir/<n>-<name>`, rewriting the `path = ".."` of the copies. A dependency stages without its own
-/// `[workspace]` line.
+/// Copy a crate to `dest` and its path dependencies to `deps_dir/<n>-<name>`, rewriting the `path = ".."` of the copies. Each copy keeps what
+/// [`staged_manifest`] keeps.
 fn stage(
     manifest: &Path,
+    is_dependency: bool,
     dest: &Path,
     deps_dir: &Path,
     seen: &mut Vec<(PathBuf, PathBuf)>,
 ) -> Result<PathBuf> {
     copy_tree(manifest.parent().unwrap(), dest)?;
-    // Cargo resolves the dev-dependencies of a path crate too, and would need their manifests: the staged crate has none.
-    let mut text = without_dev_dependencies(&tc::read_text(&dest.join("Cargo.toml"))?);
+    let mut text = staged_manifest(&tc::read_text(&dest.join("Cargo.toml"))?, is_dependency);
     for dep in path_deps(&text.clone(), manifest)? {
         let sub = tc::canon(&manifest.parent().unwrap().join(&dep).join("Cargo.toml"));
         let sd = match seen.iter().find(|(k, _)| *k == sub) {
@@ -364,10 +377,7 @@ fn stage(
                 let name = staged_dir_name(&sub)?;
                 let sd = deps_dir.join(format!("{}-{name}", seen.len()));
                 seen.push((sub.clone(), sd.clone()));
-                stage(&sub, &sd, deps_dir, seen)?;
-                let dep_manifest = sd.join("Cargo.toml");
-                let t = without_workspace_root(&tc::read_text(&dep_manifest)?);
-                std::fs::write(&dep_manifest, t).map_err(|e| err!("{e}"))?;
+                stage(&sub, true, &sd, deps_dir, seen)?;
                 sd
             }
         };
@@ -502,7 +512,13 @@ fn build_staticlib(
     let src = TempDir::new("pk-rust-src-")?;
     let crate_dir = src.path().join("crate");
     let mut seen = vec![];
-    let staged = stage(manifest, &crate_dir, &crate_dir.join(".deps"), &mut seen)?;
+    let staged = stage(
+        manifest,
+        false,
+        &crate_dir,
+        &crate_dir.join(".deps"),
+        &mut seen,
+    )?;
     let mut cmd = std::process::Command::new("rustup");
     cmd.arg("run")
         .arg(&tc::pins().rust_nightly)
@@ -909,7 +925,7 @@ mod tests {
 
         let dest = work.path().join("staged");
         let deps_dir = dest.join(".deps");
-        let staged = stage(&manifest, &dest, &deps_dir, &mut vec![]).unwrap();
+        let staged = stage(&manifest, false, &dest, &deps_dir, &mut vec![]).unwrap();
         assert_eq!(
             path_deps(&tc::read_text(&staged).unwrap(), &staged).unwrap(),
             [".deps/0-original"]
@@ -941,7 +957,7 @@ mod tests {
         let work = TempDir::new("pk-dev-").unwrap();
         let manifest = crate_with_dev_dependency(work.path());
         let dest = work.path().join("staged");
-        let staged = stage(&manifest, &dest, &dest.join(".deps"), &mut vec![]).unwrap();
+        let staged = stage(&manifest, false, &dest, &dest.join(".deps"), &mut vec![]).unwrap();
         let text = tc::read_text(&staged).unwrap();
         assert!(!text.contains("dev-dependencies") && !text.contains("missing"));
         assert_eq!(path_deps(&text, &staged).unwrap(), [".deps/0-dep"]);
@@ -964,5 +980,13 @@ mod tests {
     fn a_manifest_without_dev_dependencies_is_hashed_as_it_is() {
         let text = "[package]\nname = \"c\"\n[dependencies]\nx = \"1\"\n[profile.release]\npanic = \"abort\"\n";
         assert_eq!(without_dev_dependencies(text), text);
+    }
+
+    #[test]
+    fn a_staged_manifest_drops_the_lints_table_and_keeps_the_rest() {
+        let text = "[package]\nname = \"c\"\n\n[lints]\nworkspace = true\n\n[dependencies]\nx = \"1\"\n\n[workspace]\n";
+        let kept = "[package]\nname = \"c\"\n\n[dependencies]\nx = \"1\"\n\n";
+        assert_eq!(staged_manifest(text, true), kept);
+        assert_eq!(staged_manifest(text, false), format!("{kept}[workspace]\n"));
     }
 }
