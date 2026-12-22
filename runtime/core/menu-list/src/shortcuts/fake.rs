@@ -3,7 +3,7 @@
 
 extern crate std;
 
-use super::{ActionId, ActionRow, BindingSource, Refused};
+use super::{ActionId, ActionRow, BindingSource, Captured, Refused};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::keys;
@@ -228,8 +228,10 @@ impl BindingSource for FakeSource {
         self.captured = None;
     }
 
-    fn take_captured(&mut self) -> Option<KeyPair> {
-        self.captured.take()
+    fn take_captured(&mut self) -> Captured {
+        self.captured
+            .take()
+            .map_or(Captured::Pending, Captured::Chord)
     }
 
     fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused> {

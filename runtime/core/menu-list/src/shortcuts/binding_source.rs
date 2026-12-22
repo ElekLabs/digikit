@@ -7,6 +7,17 @@ use dkrt_sdk::key_pair::KeyPair;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionId(pub u64);
 
+/// What [`BindingSource::take_captured`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Captured {
+    /// Still waiting for a chord.
+    Pending,
+    /// The chord the user completed.
+    Chord(KeyPair),
+    /// Capturing ended with no chord.
+    Ended,
+}
+
 /// A change the source did not make: nothing changed. The page says so on its bottom line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused;
@@ -46,8 +57,8 @@ pub trait BindingSource {
     /// Ends capturing without a result.
     fn cancel_capture(&mut self);
 
-    /// The captured chord, once: it is handed out once and capturing has ended.
-    fn take_captured(&mut self) -> Option<KeyPair>;
+    /// What the capture has now: nothing yet, the chord (handed out once; capturing has ended), or an end without a chord (the source's own NO, or a capture that is gone).
+    fn take_captured(&mut self) -> Captured;
 
     /// Gives action `id` the keys `keys`. An action that is gone is left alone. Refused when the source cannot keep the change; it is then as it was.
     fn rebind(&mut self, id: ActionId, keys: KeyPair) -> Result<(), Refused>;

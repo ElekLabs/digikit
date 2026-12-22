@@ -8,17 +8,21 @@ mod marks;
 mod modules;
 mod page;
 mod page_action;
+mod resident_link;
 mod row_view;
+mod service_bindings;
 
 pub mod capi;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 
-pub use binding_source::{ActionId, ActionRow, BindingSource, Refused};
+pub use binding_source::{ActionId, ActionRow, BindingSource, Captured, Refused};
 pub use key_text::KeyText;
 pub use level::Level;
 pub use marks::{Mark, Marks};
 pub use modules::{module_count, module_of, module_span};
 pub use page::{ShortcutsPage, LIST_ROWS};
 pub use page_action::PageAction;
+pub use resident_link::{LinkError, ResidentLink, MODULE_NAME_BYTES};
 pub use row_view::{Note, RowView};
+pub use service_bindings::ServiceBindings;

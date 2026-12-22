@@ -6,7 +6,8 @@ mod input;
 mod query;
 
 use super::{
-    module_count, module_of, module_span, ActionId, BindingSource, Level, PageAction, Refused,
+    module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, PageAction,
+    Refused,
 };
 use crate::browser::SENSITIVITY;
 use core::ops::Range;
@@ -129,8 +130,13 @@ impl<S: BindingSource> ShortcutsPage<S> {
         let Mode::Capturing(action) = self.mode else {
             return false;
         };
-        let Some(keys) = self.source.take_captured() else {
-            return false;
+        let keys = match self.source.take_captured() {
+            Captured::Pending => return false,
+            Captured::Ended => {
+                self.mode = Mode::Browsing;
+                return true;
+            }
+            Captured::Chord(keys) => keys,
         };
         if self.source.stock_action(&keys).is_some() {
             self.mode = Mode::Confirming { action, keys };
