@@ -68,6 +68,11 @@ export interface ProfileReportRequest {
   loads?: LoadTableJson;
   /** Module id to the `dksharc::Analysis` of its DSP code (`moduleAnalyse`): SHARC counters are also added per loop. */
   analyses?: Record<string, unknown>;
+  /** The parts of the device's stages and the anchors its image resolves (`stageInput`): SHARC series also get `stages`, the counts per part. */
+  stages?: {
+    parts: { stage: string; id: string; fns: string[] }[];
+    anchors: { name: string; pm: number; len: number }[];
+  };
   top?: number;
 }
 

@@ -5,6 +5,7 @@
 //! reported apart.
 
 use crate::profile::{Metric, Profile};
+use crate::stage::{self, StageReport, StageTable};
 use dkaddrmap::{AddrMap, Cpu, Layer, LoadTable, Resolver};
 use dksharc::{Analysis, LoopCount};
 use serde::Serialize;
@@ -76,6 +77,9 @@ pub struct SeriesReport {
     /// SHARC series with module analyses: the loops that hold counters, heaviest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub loops: Vec<LoopRow>,
+    /// SHARC series with a stage table: the counts per part of a stage ([`crate::stage`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stages: Option<StageReport>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -174,15 +178,17 @@ pub fn build(
     loads: &LoadTable,
     top: usize,
 ) -> Result<Report, String> {
-    build_with(p, maps, loads, &BTreeMap::new(), top)
+    build_with(p, maps, loads, &BTreeMap::new(), None, top)
 }
 
-/// [`build`] with the static analyses of module DSP code (`dksharc`, by module id): SHARC counters inside a loop body are added to the loop.
+/// [`build`] with the static analyses of module DSP code (`dksharc`, by module id): SHARC counters inside a loop body are added to the loop,
+/// and with a stage table the SHARC counters are also added per part of a stage.
 pub fn build_with(
     p: &Profile,
     maps: &[AddrMap],
     loads: &LoadTable,
     analyses: &BTreeMap<String, Analysis>,
+    stages: Option<&StageTable>,
     top: usize,
 ) -> Result<Report, String> {
     let blocks = p
@@ -273,6 +279,10 @@ pub fn build_with(
                 loop_rows(&a.addrs, &table, analyses, a.total, &per_block)
             } else {
                 vec![]
+            },
+            stages: match (stages, cpu) {
+                (Some(t), Cpu::Sharc) => Some(t.sum(&a.addrs, blocks)?),
+                _ => None,
             },
         });
     }
@@ -429,6 +439,14 @@ pub fn text(r: &Report, top: usize) -> String {
                     l.count
                 );
             }
+        }
+        if let Some(st) = &x.stages {
+            let _ = writeln!(
+                s,
+                "{} {cpu} by stage part (self counts of the functions of each part; unit {}):",
+                x.series, r.unit
+            );
+            s.push_str(&stage::text(st));
         }
         let _ = writeln!(s, "{} {cpu} by owner:", x.series);
         for o in &x.owners {
@@ -726,7 +744,7 @@ mod tests {
         ]);
         p.metrics = vec![Metric::value(BLOCKS_METRIC, 10.0, "blocks")];
         let analyses = BTreeMap::from([("vendor/demo".to_string(), analysis())]);
-        let r = build_with(&p, &maps(), &LoadTable::default(), &analyses, 10).unwrap();
+        let r = build_with(&p, &maps(), &LoadTable::default(), &analyses, None, 10).unwrap();
         let s = &r.series[0];
         assert_eq!(r.blocks, Some(10.0));
         let render = s.functions.iter().find(|f| f.name == "_pk_render").unwrap();

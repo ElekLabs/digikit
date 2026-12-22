@@ -1,6 +1,6 @@
 import { For, Show, type JSX } from 'solid-js';
 import HotspotTable from './HotspotTable';
-import type { SavedEvidence } from './hotspots';
+import { stageTableRows, type SavedEvidence } from './hotspots';
 import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
 
 export function ReferenceView(props: {
@@ -31,6 +31,13 @@ export function ReferenceView(props: {
                       rows={costs().functions}
                       label={(row) => row.name}
                       detail={(row) => row.module ?? row.layer}
+                    />
+                    <SharcCostsTable
+                      title="DSP stages"
+                      unit={costs().unit}
+                      rows={stageTableRows(costs())}
+                      label={(row) => row.label}
+                      detail={(row) => `${row.share.toFixed(1)} %`}
                     />
                     <SharcCostsTable
                       title="DSP loops"

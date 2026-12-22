@@ -1,4 +1,5 @@
 import type { DkProf } from '@digi/dk-session/dkprof';
+import { stageRows, type StageInput, type StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import {
   readProfileHotspots,
@@ -27,6 +28,7 @@ interface SharcCostRow {
 interface SharcCosts {
   functions: (SharcCostRow & { name: string; module?: string; layer?: string })[];
   loops?: (SharcCostRow & { function?: string; module: string; start: number; end: number; count: string })[];
+  stages?: StageReport;
 }
 
 export interface SavedEvidence {
@@ -41,6 +43,7 @@ export async function resolveSavedHotspots(
   symbols?: Pick<NonNullable<Host['symbols']>, 'maps'>,
   prof?: () => Promise<ProfileReader>,
   library?: Pick<Host['library'], 'readMaps'>,
+  stages?: StageInput,
 ): Promise<SavedEvidence> {
   const { sha256, pcs, target, moduleHashes, rig } = profile;
   const result: SavedEvidence = { pcs };
@@ -61,6 +64,7 @@ export async function resolveSavedHotspots(
         profile: profile.document,
         maps: verified,
         analyses: rig?.analyses,
+        stages,
         top: 8,
       }) as { unit: string; series: (SharcCosts & { cpu: string; series: string })[] };
       const sharc = report.series.find((row) => row.cpu === 'sharc' && row.series === 'pc');
@@ -71,6 +75,9 @@ export async function resolveSavedHotspots(
   }
   return result;
 }
+
+/** The rows of the stage table of a SHARC report: a part per row, then unassigned and the total. */
+export const stageTableRows = (costs: SharcCosts) => (costs.stages ? stageRows(costs.stages) : []);
 
 export function hotspotLabel({ addr, name }: Hotspot): string {
   const hex = `0x${addr.toString(16)}`;

@@ -10,13 +10,14 @@
 //! | `dp_addr_prepare` | `{maps, loads}` | `null`; prepares the resolver local to this instance |
 //! | `dp_addr_lookup_prepared` | `{ret?, addrs: [{cpu, addr}]}` | `{unloaded, results}` from the prepared resolver |
 //! | `dp_load_table` | `{maps, snapshot?}` | the load table, or `{reads}` without a snapshot |
-//! | `dp_profile_report` | `{profile, maps?, loads?, analyses?, top?}` (`analyses`: module id to the `dksharc::Analysis` of its DSP code) | [`crate::report::Report`] |
+//! | `dp_profile_report` | `{profile, maps?, loads?, analyses?, stages?, top?}` (`analyses`: module id to the `dksharc::Analysis` of its DSP code; `stages`: `{parts: [{stage, id, fns}], anchors: [{name, pm, len}]}` of [`crate::stage`]) | [`crate::report::Report`] |
 //! | `dp_calibrate_fit` | `{device: [profile], model: [profile], block_cycles?, model_id?, sources?}` | `dk.calibration/1` ([`crate::calibrate`]), or `{text}` |
 //! | `dp_calibrate_report` | `{calibration, profile?}` | `{text}`: the calibration and, with a model `profile`, the estimated device cycles of its DSP rows (`estimate` in JSON form with `format: "json"`) |
 //! | `dp_module_analyse` | the `.dkm` bytes and the `.dko.json` bytes as two buffers, and a text flag | `dksharc::Analysis`, or the text view |
 
 use crate::lookup::{self, Addr, LoadTableReq, LookupReq};
 use crate::profile::Profile;
+use crate::stage::{StageInput, StageTable};
 use crate::{calibrate, module, report};
 use dkaddrmap::{AddrMap, LoadTable, Resolver};
 use serde::Deserialize;
@@ -112,6 +113,9 @@ struct ReportReq {
     /// Module id to the static analysis of its DSP code: SHARC counters are also added per loop.
     #[serde(default)]
     analyses: BTreeMap<String, dksharc::Analysis>,
+    /// The parts of the device's stages and the anchors the image resolves: SHARC series also get the counts per part.
+    #[serde(default)]
+    stages: Option<StageInput>,
     #[serde(default = "default_top")]
     top: usize,
 }
@@ -123,7 +127,8 @@ fn default_top() -> usize {
 pub fn profile_report(req: &[u8]) -> Result<String, String> {
     let (r, v): (ReportReq, Value) = parse(req, "profile_report")?;
     let p = Profile::parse(&r.profile.to_string())?;
-    let rep = report::build_with(&p, &r.maps, &r.loads, &r.analyses, r.top)?;
+    let stages = r.stages.as_ref().map(StageTable::new).transpose()?;
+    let rep = report::build_with(&p, &r.maps, &r.loads, &r.analyses, stages.as_ref(), r.top)?;
     Ok(if wants_text(&v) {
         text_of(report::text(&rep, r.top))
     } else {
