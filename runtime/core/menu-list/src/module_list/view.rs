@@ -69,3 +69,41 @@ impl<'a> ModuleList<'a> {
         self.pending_where(true)
     }
 }
+
+impl<'a> ModuleList<'a> {
+    /// The text of the filter bar into `out` (cut to its length): the kinds in the filter, then `+n HIDDEN` when the filter hides pending changes. Returns the bytes written; 0 when no filter is on
+    /// (the bar is not shown).
+    pub fn filter_bar(&self, out: &mut [u8]) -> usize {
+        if self.filter.is_empty() {
+            return 0;
+        }
+        let mut n = 0;
+        let mut put = |s: &str| {
+            for b in s.bytes() {
+                if n < out.len() {
+                    out[n] = b;
+                    n += 1;
+                }
+            }
+        };
+        put(self.filter.label().as_str());
+        let hidden = self.hidden_pending_count();
+        if hidden > 0 {
+            put(" +");
+            let mut digits = [0u8; 3];
+            let mut k = 0;
+            let mut v = hidden.min(999);
+            while v > 0 {
+                digits[k] = b'0' + (v % 10) as u8;
+                v /= 10;
+                k += 1;
+            }
+            while k > 0 {
+                k -= 1;
+                put(core::str::from_utf8(&digits[k..k + 1]).unwrap_or(""));
+            }
+            put(" HIDDEN");
+        }
+        n
+    }
+}

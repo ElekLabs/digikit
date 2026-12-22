@@ -165,7 +165,13 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
           presets,
           requireAudible: false,
         })
-      : withRouteFxSession('dt2', 'host route', { image, initial: 'dry', presets, requireAudible: false });
+      : withRouteFxSession('dt2', 'host route', {
+          image,
+          modules: ids.map((id) => `test/${id}`),
+          initial: 'dry',
+          presets,
+          requireAudible: false,
+        });
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();

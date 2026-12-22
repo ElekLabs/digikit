@@ -9,7 +9,8 @@ import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine, stableFrameHash, waitPagePopupClosed, type Rt } from '@digi/regression/runtime/panel-waits.ts';
-import { decodeTables, dynType, selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
+import { decodeTables, selectDt2, trackType } from '@digi/regression/runtime/project-kit.ts';
 import { ENCODERS, expectLoaded, namedKnobs, tableSymbols, turnChangesOneWord } from './machines-kit.ts';
 
 /**

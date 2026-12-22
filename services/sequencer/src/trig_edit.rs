@@ -55,7 +55,6 @@ impl TrigEdit {
         )
     }
 
-    /// Kept for mantra's Freeze, its caller in the next PR (no caller in this one).
     /// Mute every step of the first `length` that `mask` rests, indexed as the step masks are (`step % list`, [`mask_bits::plays`]). A step with no trig, or muted already, drops out in [`TrigEdit::changing`].
     pub fn mute_rested(mask: &[u8; MASK_BYTES], list: u8, length: u32) -> TrigEdit {
         let mute = (0..length.min(STEPS))

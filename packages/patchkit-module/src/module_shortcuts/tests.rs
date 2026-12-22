@@ -113,6 +113,21 @@ impl Fx {
             self.word(0);
         }
     }
+    /// A trigger of an entry of 44 bytes whose `scope` is the string `scope`.
+    fn scoped(&mut self, id: &str, label: &str, scope: &str) {
+        let (id, label, scope) = (self.string(id), self.string(label), self.string(scope));
+        self.word(44);
+        self.str_pointer(id);
+        self.str_pointer(label);
+        self.word(1);
+        self.word(0);
+        self.word(0);
+        self.pointer(ON_FN);
+        self.word(0);
+        self.word(0);
+        self.word(0); // arg
+        self.str_pointer(scope);
+    }
     fn trigger(&mut self, id: &str, label: &str) {
         self.action(id, label, 1, (0, 0), (ON_FN, u32::MAX, u32::MAX));
     }
@@ -565,4 +580,63 @@ fn the_limits_are_the_declared_ones() {
             .refused()
             .contains("8 at most")
     );
+}
+
+#[test]
+fn an_action_names_the_page_it_is_for_and_an_entry_of_version_1_is_global() {
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.scoped("again", "Again", "other");
+    f.count("dk_module_actions_count", 2);
+    let t = f.extract().unwrap();
+    assert_eq!(t.actions()[0].scope(), Some("mantra-page"));
+    assert_eq!(t.actions()[1].scope(), Some("other"));
+    // an entry of version 1 has no scope field, and a null scope is global too
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.trigger("open", "Open page");
+    f.count("dk_module_actions_count", 1);
+    assert_eq!(f.extract().unwrap().actions()[0].scope(), None);
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.action_sized(
+        44,
+        "open",
+        "Open page",
+        1,
+        (0, 0),
+        (ON_FN, u32::MAX, u32::MAX),
+    );
+    f.count("dk_module_actions_count", 1);
+    assert_eq!(f.extract().unwrap().actions()[0].scope(), None);
+}
+
+#[test]
+fn a_scope_that_is_not_a_string_inside_the_image_is_refused() {
+    // a scope pointer past the end of the image
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.count("dk_module_actions_count", 1);
+    let at = f.symbols[0].1 as usize + 40;
+    f.fixups.retain(|(w, _)| *w as usize != at);
+    f.bytes[at..at + 4].copy_from_slice(&0x0010_0000u32.to_be_bytes());
+    assert!(f.refused().contains("scope"), "{}", f.refused());
+    // a number with no relocation is not a pointer of the module
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "mantra-page");
+    f.count("dk_module_actions_count", 1);
+    let at = f.symbols[0].1 + 40;
+    f.relocs.retain(|(w, _)| *w != at);
+    f.fixups.retain(|(w, _)| *w != at);
+    f.bytes[at as usize..at as usize + 4].copy_from_slice(&0x40u32.to_be_bytes());
+    assert!(f.refused().contains("scope"), "{}", f.refused());
+    // an empty page id names nothing
+    let mut f = Fx::new();
+    f.table("dk_module_actions");
+    f.scoped("clear", "Clear page", "");
+    f.count("dk_module_actions_count", 1);
+    assert!(f.refused().contains("scope is empty"), "{}", f.refused());
 }

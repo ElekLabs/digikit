@@ -7,7 +7,7 @@ use dkrt_sdk::keys::{NO, TRK, YES};
 use dkrt_svc_shortcuts::bindings::{Binding, LABEL_BYTES};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
-use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
+use dkrt_svc_shortcuts::query::{FLAG_PAGE, FLAG_SHADOWS, LIST_KIND_BINDING};
 use dkrt_test_support::start_boxed;
 use support::{core_with_table, Owner};
 
@@ -108,4 +108,26 @@ fn an_operation_of_another_number_is_refused() {
         Query::query(&*s, &core, 0x100, &[0; 4], &mut reply),
         Err(dkrt_sdk::E_NOT_FOUND)
     );
+}
+
+#[test]
+fn a_binding_for_a_page_is_marked_and_so_is_one_that_takes_the_keys_of_a_global_binding() {
+    let core = core_with_table();
+    let mut s = start_boxed::<Owner>(&core).unwrap();
+    s.bindings_mut()
+        .bind(binding(3, [TRK, YES], 0x11, b"GLOBAL"));
+    // a page of another module on the same keys: both are enabled, the page's wins while its page is on top
+    let mut page = binding(5, [TRK, YES], 0x12, b"PAGE");
+    page.scope = 0x77;
+    s.bindings_mut().bind(page);
+    // a page binding on keys no global binding has
+    let mut alone = binding(5, [TRK, NO], 0x13, b"ALONE");
+    alone.scope = 0x77;
+    s.bindings_mut().bind(alone);
+    let reply = list(&s, ANY_KIND, 0, 512).unwrap();
+    let flags: Vec<u8> = ListItems::parse(&reply)
+        .unwrap()
+        .map(|i| i.body[4 + LABEL_BYTES + 3])
+        .collect();
+    assert_eq!(flags, [0, FLAG_PAGE | FLAG_SHADOWS, FLAG_PAGE]);
 }

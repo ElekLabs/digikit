@@ -1,7 +1,7 @@
 // What the ownership gate reads from the checkout besides the Nx graph (tools/nx/device-owners.mjs):
 // the `users` of a firmware declaration file and the device a device file names.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { fileAtRef as gitShow } from './file-at-ref.mjs';
@@ -25,16 +25,31 @@ const git = (root, args) =>
 /** The blob id of the object a sidecar names in the objects store (docs/LAYOUT.md "The objects store"), or undefined when the store does not hold it
  * (an unpublished object counts as different from any other). The branch is fetched once per process when the remote-tracking ref is missing. */
 let fetched = false;
-const storeBlob = (root, sidecarText, file) => {
-  const hash = JSON.parse(sidecarText).source_sha256;
+const storeBlob = (root, hash, name) => {
   const ref = `refs/remotes/${process.env.DIGI_OBJECT_REMOTE ?? 'origin'}/objects`;
-  const spec = `${ref}:objects/${hash}/${basename(file).replace(/\.dko\.prov\.json$/, '.dko.json')}`;
+  const spec = `${ref}:objects/${hash}/${name}`;
   if (!fetched && git(root, ['rev-parse', '--verify', '-q', ref]).status !== 0) {
     fetched = true;
     git(root, ['fetch', '--quiet', process.env.DIGI_OBJECT_REMOTE ?? 'origin', `+objects:${ref}`]);
   }
   const done = git(root, ['rev-parse', '--verify', '-q', spec]);
   return done.status === 0 ? done.stdout.trim() : undefined;
+};
+
+/** The blob id of the object a local build recorded under the hash of its sources (`out/cache/built-objects/<hash>/<name>`, written by
+ * patchkit-build's BuiltObjects), or undefined when this machine has not compiled it. Never the loose file in the tree: nothing says which sources built it. */
+const builtBlob = (root, hash, name) => {
+  const path = join(root, 'out/cache/built-objects', hash, name);
+  if (!existsSync(path)) return undefined;
+  const done = git(root, ['hash-object', '--no-filters', '--', path]);
+  return done.status === 0 ? done.stdout.trim() : undefined;
+};
+
+/** The id of the object a sidecar names: the published one, else the recorded one; undefined when neither is known. */
+const objectId = (root, sidecarText, file, io) => {
+  const hash = JSON.parse(sidecarText).source_sha256;
+  const name = basename(file).replace(/\.dko\.prov\.json$/, '.dko.json');
+  return (io.publishedObject ?? storeBlob)(root, hash, name) ?? (io.builtObject ?? builtBlob)(root, hash, name);
 };
 
 const entriesOf = (text) =>
@@ -124,15 +139,15 @@ export const gateContext = (root, base, io = {}) => {
       }
     },
     // A committed object is its sidecar (`*.dko.prov.json`: the source hash that keys the object in the store); the object file is not tracked.
-    // A sidecar whose old and new source hash name the same object bytes in the store selects nothing; a different or unpublished object selects.
+    // A sidecar whose old and new source hash name the same object bytes (published, else recorded by a local build under that hash) selects
+    // nothing; a different or unknown object selects. The loose object file in the tree is never read.
     provenanceOnly: (file) => {
       if (!file.endsWith('.dko.prov.json')) return false;
       const [head, old] = [read(file), show(file)];
       if (head === undefined || old === undefined) return false;
       try {
-        const blob = (text) => (io.objectBlob ?? storeBlob)(root, text, file);
-        const mine = blob(head);
-        return mine !== undefined && mine === blob(old);
+        const mine = objectId(root, head, file, io);
+        return mine !== undefined && mine === objectId(root, old, file, io);
       } catch {
         return false;
       }

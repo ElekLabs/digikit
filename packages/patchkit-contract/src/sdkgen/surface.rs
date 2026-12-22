@@ -42,7 +42,11 @@ pub(super) fn of_contract(name: &str) -> &str {
 /// `dk/shared`, each `dk/<surface>/gen`, the folder `gen_sdk` and each folder below it.
 pub(super) fn owned_dirs(root: &Path) -> Vec<String> {
     // `dk/gen` is the folder before the move: a branch that was rewritten keeps its old generated headers there, and `patchkit gen` removes them
-    let mut v = vec![c_dir(SHARED), "sdk/include/dk/gen".to_string(), "sdk/include/dk/gen/imports".to_string()];
+    let mut v = vec![
+        c_dir(SHARED),
+        "sdk/include/dk/gen".to_string(),
+        "sdk/include/dk/gen/imports".to_string(),
+    ];
     let subdirs = |dir: &str| -> Vec<String> {
         let Ok(rd) = std::fs::read_dir(root.join(dir)) else {
             return vec![];
