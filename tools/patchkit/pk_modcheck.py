@@ -3,8 +3,8 @@
 
     uv run python -m tools.patchkit.pk_modcheck NAME [--device dt2|dn2] [--trace]      (mise run module:check NAME)
 
-NAME is a module id (`<author/name>`) or its last part (`<name>`), or `service/<name>` for a service crate of the runtime (`services/<name>`: the structure check, `patchkit service-check`, then the crate's `rust-tests`). A machine or effect module runs the conformance suite on the SHARC-only rig
-(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device` targets (uncached, `DIGIKIT_TIER=full`) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
+NAME is a module id (`<author/name>`) or its last part (`<name>`), or `service/<name>` for a service crate of the runtime (`services/<name>`: the structure check, `patchkit-tools service-check`, then the crate's `rust-tests`). A machine or effect module runs the conformance suite on the SHARC-only rig
+(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit-tools uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device` targets (uncached, `DIGIKIT_TIER=full`) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
 Own tests may build or launch an emulator. A service/raw module with no Python tests has its objects checked against their sources, then runs its owned device target if present. Size and fit follow only after both stages pass. This command does not prove every module loads in patched firmware.
 """
 
@@ -114,7 +114,7 @@ def commit_stage(mid: str, devices: list[str]) -> bool:
     """For a module with `[[machine]]`, `[[fx]]` or a `[[record]]` (an LFO shape): load it on the emulated device, read the records it committed
     (tools/devtools/commit_records.ts, decoded and judged by `patchkit records`), write `[uses.<device>]` into its module.toml and `build/gen/gallery.json` from
     them (docs/plans/sdk.md 6.1 and 6.4). The conformance suite that runs next reads that gallery.json. The records must pass the rule of the service that owns
-    their kind (`patchkit records --check`, `Records::validate`): a problem stops the check. A tool or a service has no rows to commit and is left alone:
+    their kind (`patchkit-tools records --check`, `Records::validate`): a problem stops the check. A tool or a service has no rows to commit and is left alone:
     returns False."""
     moddir = modroots.module_dir(mid)
     manifest_path = moddir / "module.toml"
@@ -252,18 +252,18 @@ def rig_conformance(mid: str, env: dict[str, str]) -> int:
 def write_costs_rust(
     mid: str, devices: list[str], since: float
 ) -> dict[str, dict[str, int]]:
-    """`write_costs` through `patchkit uses set` (packages/patchkit/src/uses.rs): the same lines change as with `write_uses`."""
+    """`write_costs` through `patchkit-tools uses set` (packages/patchkit-tools/src/uses.rs): the same lines change as with `write_uses`."""
     from tools.patchkit import patchkit
 
     costs = measured_costs(mid, devices, since)
     for dev, c in sorted(costs.items()):
         flags = [x for k, v in c.items() for x in (pk_uses_keys.COST_FLAGS[k], str(v))]
-        r = patchkit.run(
+        r = patchkit.run_tools(
             ["uses", "set", "--id", mid, "--device", dev, *flags], capture=True
         )
         if r.returncode:
             raise RuntimeError(
-                f"patchkit uses set {mid} {dev} failed: {(r.stderr or '').strip()}"
+                f"patchkit-tools uses set {mid} {dev} failed: {(r.stderr or '').strip()}"
             )
         print(
             f"{mid}: {dev} DSP cost {', '.join(f'{k} {v}' for k, v in c.items())} instructions per block",
@@ -312,6 +312,7 @@ def _measure(mid: str, devices: list[str]) -> dict[str, dict]:
                 dev,
                 out,
                 str(patchkit.binary()),
+                str(patchkit.tools_binary()),
                 _daemon(dev),
                 debug_dkm=dbg,
                 services=_card_services(dev, Path(tmp), [out, dbg]),
@@ -629,7 +630,7 @@ def service_check(name: str) -> int:
             file=sys.stderr,
         )
         return 1
-    r = patchkit.run(["service-check", str(crate)])
+    r = patchkit.run_tools(["service-check", str(crate)])
     if r.returncode:
         return r.returncode
     return subprocess.run(

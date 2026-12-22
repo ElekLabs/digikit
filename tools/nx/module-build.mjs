@@ -17,6 +17,8 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 
 // Commands run with cwd '.' (the workspace root); Nx accepts {workspaceRoot} only at the start of an option.
 export const PK = 'dist/patchkit/patchkit --root .';
+// The host commands that shape no device byte (packages/patchkit-tools).
+export const PKT = 'dist/patchkit-tools/patchkit-tools --root .';
 // Shared compiler/contract surfaces. Optional implementation sources are named by their consumers.
 export const SHARED_SDK_INPUTS = [
   '{workspaceRoot}/sdk/decl/**/*.toml',
@@ -193,8 +195,8 @@ export const packTarget = (workspaceRoot, byId, m, devices, hasObjects = false, 
 
 // A module with a `workbench.toml` keeps a generated `workbench/gen/settings.ts` and `workbench_descriptor.h`; one with `generators/*/generator.toml` keeps
 // `generators.ts` and the generated C of its generators there; one with a `workbench/*.proto` keeps the protobuf-es files and the methods list. The check fails
-// when one is missing or differs from what `patchkit workbench-ts` writes. It reads the declaration files (the generators' too), everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
-// packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit binary (the output of `patchkit:cli`).
+// when one is missing or differs from what `patchkit-tools workbench-ts` writes. It reads the declaration files (the generators' too), everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
+// packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit-tools binary (the output of `patchkit-tools:cli`).
 export const workbenchTsCheckTarget = (root) => ({
   executor: 'nx:run-commands',
   cache: true,
@@ -210,9 +212,9 @@ export const workbenchTsCheckTarget = (root) => ({
     'jsToolchain',
     BUILD_DEP_OUTPUTS,
   ],
-  dependsOn: ['patchkit:cli'],
+  dependsOn: ['patchkit-tools:cli'],
   outputs: [],
-  options: { command: `${PK} workbench-ts ${root} --check`, cwd: '.' },
+  options: { command: `${PKT} workbench-ts ${root} --check`, cwd: '.' },
 });
 
 // The page bundle of a module with `workbench/index.tsx`: one deterministic ES module (packages/module-ui/scripts/build-page.mjs) in dist/module-pages/<id>/,
