@@ -19,9 +19,9 @@ use dkrt_test_support::{Provided, Recipe};
 /// The consumer the rows that fill a table are leased to: no module record of a fixture reaches it.
 const STRANGER: u8 = 60;
 
-/// The answers that say a pool of this kind is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free. Each code is the
-/// answer of its own kind of pool only: the registry's row codes for the tables of its rows (`E_TABLE_FULL` for any table, `E_PARAM_FULL` and `E_PAGE_FULL` for the parameter and
-/// page rows), and for a counted pool only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
+/// The answers that say a pool is full: a refusal under any other name (`E_FORMAT`, `E_BUSY`, `E_TYPE_USED`) does not tell the user what to free. A table pool answers with one of the
+/// registry's row codes, the set `runtime/core/sdk/src/capacity.rs` gives (`registry_rows`: `E_PAGE_FULL`, `E_PARAM_FULL`; a table of any other rows: `E_TABLE_FULL`); the suite
+/// does not guess which of them by the name of the table. A counted pool answers only `E_PLAN_FIT`, which is what `pool_claim` answers when the pool's limit is spent:
 /// - the runtime: `claim` in `runtime/core/src/rs/src/package/lifecycle/service_claims.rs` (`E_MISSING` when the service is not up, else `E_PLAN_FIT`);
 /// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
 /// - the service that claims at run time and passes the answer to the loader: `services/fx/src/sends/send_cell.rs` (`Sends::lease` answers `E_PLAN_FIT`, "the `send_slots` pool").
@@ -29,16 +29,7 @@ const STRANGER: u8 = 60;
 /// `E_POOL` is not one of them: `services/samples` answers it for the slots of its own track table, which is no `[[service.resource]]` of its manifest.
 fn full_codes(pool: &Pool) -> Vec<i32> {
     match &pool.limit {
-        Limit::Table(t) => {
-            let mut codes = vec![E_TABLE_FULL];
-            if t.ends_with("param_rows") {
-                codes.push(E_PARAM_FULL);
-            }
-            if t.ends_with("page_rows") {
-                codes.push(E_PAGE_FULL);
-            }
-            codes
-        }
+        Limit::Table(_) => vec![E_TABLE_FULL, E_PARAM_FULL, E_PAGE_FULL],
         _ => vec![E_PLAN_FIT],
     }
 }
