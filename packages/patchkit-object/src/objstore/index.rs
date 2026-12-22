@@ -303,14 +303,18 @@ impl Store {
             }
             return Ok(h);
         }
-        self.fallback_key(object)
+        let (key, sidecar) = self.fallback_key(object)?;
+        if let Some((side, text)) = sidecar {
+            super::write_atomic(&side, &text)?;
+        }
+        Ok(key)
     }
 
     /// The key of a core object whose sources cannot be hashed here (no toolchain): the one CI attested for this very commit, else the
-    /// index of the merge base, only while no file that can change an object differs from it; its sidecar is written from the store.
-    fn fallback_key(&self, object: &Path) -> Result<String> {
+    /// index of the merge base, only while no file that can change an object differs from it. The store's sidecar comes back with the key, for `key_of` to write.
+    fn fallback_key(&self, object: &Path) -> Result<(String, Option<(PathBuf, String)>)> {
         if let Some(h) = self.attested_key(object) {
-            return Ok(h);
+            return Ok((h, None));
         }
         let side = crate::dko::provenance_path(object)
             .ok_or_else(|| err!("{}: not an object file", object.display()))?;
@@ -341,21 +345,21 @@ impl Store {
                 ));
             }
         }
-        if std::fs::read_to_string(&side).ok().as_deref() != Some(text.as_str()) {
-            super::write_atomic(&side, &text)?;
-        }
-        Ok(entry.source_sha256)
+        let write = (std::fs::read_to_string(&side).ok().as_deref() != Some(text.as_str()))
+            .then_some((side, text));
+        Ok((entry.source_sha256, write))
     }
 
-    /// The key of `object` for a reader that only needs to name it (it adopts nothing): the same order as [`Store::key_of`], so the
-    /// hash computed from the sources now, else the attested key, else the merge base's index, else a loud error.
+    /// The key of `object` for a reader that only needs to name it (it writes and adopts nothing): the same order as
+    /// [`Store::key_of`] but the hash computed from the sources now is not checked against the store, so a source edit with no build yet
+    /// names a key the store may not hold: the reader looks it up and treats a miss as a local build. Else the attested key, else the merge base's index, else a loud error.
     pub fn peek_key(&self, object: &Path, keys: &dyn Keys) -> Result<String> {
         if !self.is_core_object(object) {
             return self.key_of(object, keys);
         }
         match keys.computed(object) {
             Some(h) => Ok(h),
-            None => self.fallback_key(object),
+            None => self.fallback_key(object).map(|(key, _)| key),
         }
     }
 

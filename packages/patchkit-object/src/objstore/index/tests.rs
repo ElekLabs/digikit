@@ -71,7 +71,11 @@ impl Keys for Fixed {
 }
 
 fn repo() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("pk-peek-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let dir = std::env::temp_dir().join(format!(
+        "pk-peek-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
     std::fs::create_dir_all(dir.join("runtime/core/build")).unwrap();
     let ok = std::process::Command::new("git")
         .args(["init", "-q"])
