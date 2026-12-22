@@ -26,7 +26,6 @@ const PAGE: &str = "colours";
 const TRK: u8 = keys::TRK as u8;
 const YES: u8 = keys::YES as u8;
 const NO: u8 = keys::NO as u8;
-const FUNC: u8 = keys::FUNC as u8;
 const TRIG1: u8 = keys::TRIG1 as u8;
 const RELEASE: u32 = KeyFlags::RELEASE;
 
