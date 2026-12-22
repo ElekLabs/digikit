@@ -16,7 +16,10 @@
 #include <dk/ui/metrics/side_panel.h>
 
 /** The side of the box a panel is on. */
-typedef enum dk_panel_side { DK_PANEL_SIDE_LEFT = 0, DK_PANEL_SIDE_RIGHT = 1 } dk_panel_side;
+typedef enum dk_panel_side {
+    DK_PANEL_SIDE_LEFT = 0, /**< the left edge of the box */
+    DK_PANEL_SIDE_RIGHT = 1 /**< the right edge of the box */
+} dk_panel_side;
 
 /** What a panel shows. */
 typedef struct dk_side_panel_view {

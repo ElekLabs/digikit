@@ -28,6 +28,30 @@ export interface DocCheck {
   skipped: Skipped;
 }
 
+/**
+ * The headers whose missing docs fail the check: a path ending in `/` covers the folder, any other path is one header.
+ * Every other header reports only. Add a folder here when its headers are fully documented.
+ */
+export const ENFORCED_DOC_PATHS: readonly string[] = ['dk/ui/', 'dk/platform/canvas.h', 'dk/platform/sub_canvas.h'];
+
+/** Covered headers that are not yet documented. Remove each one when its docs land; the list ends empty. */
+export const EXEMPT_DOC_PATHS: readonly string[] = ['dk/ui/controls/focus.h', 'dk/ui/components/browser_list.h'];
+
+/** Whether a header (a path under `sdk/include`) must have no missing doc. */
+export function isDocEnforced(
+  header: string,
+  covered: readonly string[] = ENFORCED_DOC_PATHS,
+  exempt: readonly string[] = EXEMPT_DOC_PATHS,
+): boolean {
+  if (exempt.includes(header)) return false;
+  return covered.some((c) => (c.endsWith('/') ? header.startsWith(c) : header === c));
+}
+
+/** The missing docs that fail the check. */
+export function enforcedMissing(check: DocCheck, covered: readonly string[] = ENFORCED_DOC_PATHS): MissingDoc[] {
+  return check.missing.filter((m) => isDocEnforced(m.header, covered));
+}
+
 /** Counts the public symbols, lists those without a doc comment, and the `@param` names that match no parameter. */
 export function checkDocs(headers: readonly HeaderDoc[]): DocCheck {
   const out: DocCheck = {

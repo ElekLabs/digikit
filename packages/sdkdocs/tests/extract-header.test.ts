@@ -1,6 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Parser } from 'web-tree-sitter';
-import { checkDocs, createCParser, extractHeader, renderLlmsTxt } from '../src/index.ts';
+import {
+  checkDocs,
+  enforcedMissing,
+  isDocEnforced,
+  createCParser,
+  extractHeader,
+  renderLlmsTxt,
+} from '../src/index.ts';
 import { fixtureHeader } from './fixture.ts';
 
 let parser: Parser;
@@ -179,5 +186,23 @@ describe('checkDocs on special cases', () => {
     const c = check('#define N 4\nint f(void);\nint ((( broken;\n');
     expect(c.parseErrors).toBeGreaterThan(0);
     expect(c.skipped.macros).toBe(1);
+  });
+});
+
+describe('enforced docs', () => {
+  it('covers a folder by its trailing slash and a header by its exact path', () => {
+    const covered = ['dk/ui/', 'dk/platform/canvas.h'];
+    expect(isDocEnforced('dk/ui/layout/align.h', covered)).toBe(true);
+    expect(isDocEnforced('dk/platform/canvas.h', covered)).toBe(true);
+    expect(isDocEnforced('dk/platform/canvas.hh', covered)).toBe(false);
+    expect(isDocEnforced('dk/uix/a.h', covered)).toBe(false);
+    expect(isDocEnforced('dk/ui/a.h', covered, ['dk/ui/a.h'])).toBe(false);
+  });
+
+  it('fails only the missing docs of covered headers', () => {
+    const check = checkDocs([header()]);
+    expect(check.missing.length).toBeGreaterThan(0);
+    expect(enforcedMissing(check, ['dk/demo/']).length).toBe(check.missing.length);
+    expect(enforcedMissing(check, ['dk/other/'])).toEqual([]);
   });
 });

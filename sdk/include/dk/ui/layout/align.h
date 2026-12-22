@@ -1,30 +1,38 @@
-/* <dk/ui/layout/align.h>: place a child of a given size at an anchor of a box. Stateless plain C over <dk/platform/sub_canvas.h>; no allocation, no static state, no macro. */
+/* <dk/ui/layout/align.h>: places a child of a given size at an anchor of a box. The code is plain C over <dk/platform/sub_canvas.h>. It has no state, does not allocate and has no macro. */
 #ifndef DK_UI_LAYOUT_ALIGN_H
 #define DK_UI_LAYOUT_ALIGN_H
 #include <stdint.h>
 #include <dk/platform/sub_canvas.h>
 
 /** Where a child sits across the box. */
-typedef enum dk_align_h { DK_ALIGN_LEFT, DK_ALIGN_CENTER, DK_ALIGN_RIGHT } dk_align_h;
+typedef enum dk_align_h {
+    DK_ALIGN_LEFT,   /**< at the left edge */
+    DK_ALIGN_CENTER, /**< in the middle across the box */
+    DK_ALIGN_RIGHT   /**< at the right edge */
+} dk_align_h;
 /** Where a child sits down the box. */
-typedef enum dk_align_v { DK_ALIGN_TOP, DK_ALIGN_MIDDLE, DK_ALIGN_BOTTOM } dk_align_v;
+typedef enum dk_align_v {
+    DK_ALIGN_TOP,    /**< at the top edge */
+    DK_ALIGN_MIDDLE, /**< in the middle down the box */
+    DK_ALIGN_BOTTOM  /**< at the bottom edge */
+} dk_align_v;
 
 /** Where a child sits in a box, as one value: the centre (0, the default of the widgets), an edge or a corner. */
 typedef enum dk_place {
-    DK_PLACE_CENTER = 0,
-    DK_PLACE_TOP,
-    DK_PLACE_BOTTOM,
-    DK_PLACE_LEFT,
-    DK_PLACE_RIGHT,
-    DK_PLACE_TOP_LEFT,
-    DK_PLACE_TOP_RIGHT,
-    DK_PLACE_BOTTOM_LEFT,
-    DK_PLACE_BOTTOM_RIGHT
+    DK_PLACE_CENTER = 0,  /**< in the middle, across and down */
+    DK_PLACE_TOP,         /**< centred across, at the top edge */
+    DK_PLACE_BOTTOM,      /**< centred across, at the bottom edge */
+    DK_PLACE_LEFT,        /**< at the left edge, centred down */
+    DK_PLACE_RIGHT,       /**< at the right edge, centred down */
+    DK_PLACE_TOP_LEFT,    /**< in the top-left corner */
+    DK_PLACE_TOP_RIGHT,   /**< in the top-right corner */
+    DK_PLACE_BOTTOM_LEFT, /**< in the bottom-left corner */
+    DK_PLACE_BOTTOM_RIGHT /**< in the bottom-right corner */
 } dk_place;
 
 /**
- * Half of `space`, rounded down (towards the left or top edge), also for a negative `space` (a child larger than the box hangs out on both sides, the extra pixel on the
- * left or top).
+ * Returns half of `space`, rounded towards the left or top edge. This holds for a negative `space` too:
+ * a child that is larger than the box hangs out on both sides, with the extra pixel on the left or top.
  * @param space the free pixels around the child; may be negative
  * @return the offset of a centred child
  */
@@ -34,8 +42,9 @@ static inline int32_t dk_align_half(int32_t space)
 }
 
 /**
- * A box of `w` x `h` pixels placed at an anchor of `box`. The size is kept as given (it is not cut to `box`: a child larger than `box` hangs out and is cut by `box` when
- * drawn); a size below 0 counts as 0. Centring rounds as `dk_align_half`.
+ * Returns a box of `w` x `h` pixels at an anchor of `box`. The size is not cut to `box`.
+ * A child that is larger than `box` hangs out, and `box` cuts it when it is drawn. A size below 0 counts as 0.
+ * Centring rounds as `dk_align_half` does.
  * @param box the box to place in; NULL gives an empty box and must not be drawn on
  * @param w the child's width
  * @param h the child's height
@@ -56,7 +65,7 @@ static inline dk_sub_canvas dk_layout_place(const dk_canvas *box, int32_t w, int
 }
 
 /**
- * `dk_layout_place` with the anchor as one `dk_place`: the box of a `w` x `h` child at the centre, an edge or a corner of `box`.
+ * Does what `dk_layout_place` does, with the anchor as one `dk_place`: the box of a `w` x `h` child at the centre, an edge or a corner of `box`.
  * @param box the box to place in; NULL gives an empty box and must not be drawn on
  * @param w the child's width
  * @param h the child's height
