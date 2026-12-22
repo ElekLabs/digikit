@@ -78,8 +78,8 @@ pub(super) unsafe fn drop_registrations(rec: usize, base: u32, size: u32) {
 unsafe fn drop_tick_cb(base: u32, size: u32) {
     // `core/dsp-link`: clears the per-block callback when it points into [lo, hi); 0 when the module is not in the image.
     let a = crate::package::resident::links::dl_tick_cb_drop();
-    if a != 0 {
-        let f: unsafe extern "C" fn(u32, u32) = core::mem::transmute(a);
+    if !a.is_null() {
+        let f: unsafe extern "C" fn(u32, u32) = a.to_fn();
         f(base, base.wrapping_add(size));
     }
 }

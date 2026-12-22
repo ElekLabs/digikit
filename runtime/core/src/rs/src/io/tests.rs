@@ -381,13 +381,22 @@ unsafe extern "C" fn helper_step(ctx: *mut u8) -> i32 {
     if s.runtime_run {
         s.out[0] = crate::aux::run(add_job, job); // the runtime's own run (the close hash): not the module's to collect or to start over
         s.out[1] = crate::aux::module_wait();
-        s.out[2] = crate::aux::module_run(add_job as usize, job);
+        s.out[2] = crate::aux::module_run(
+            dkrt_abi::dev_addr::DevAddr::of_code(add_job as *const ()).get() as usize,
+            job,
+        );
         crate::aux::wait();
         return 0;
     }
     s.out[0] = crate::aux::module_wait(); // no run yet
-    s.out[1] = crate::aux::module_run(add_job as usize, job);
-    s.out[2] = crate::aux::module_run(add_job as usize, job); // one at a time
+    s.out[1] = crate::aux::module_run(
+        dkrt_abi::dev_addr::DevAddr::of_code(add_job as *const ()).get() as usize,
+        job,
+    );
+    s.out[2] = crate::aux::module_run(
+        dkrt_abi::dev_addr::DevAddr::of_code(add_job as *const ()).get() as usize,
+        job,
+    ); // one at a time
     s.out[5] = crate::aux::module_run(0, job);
     if !s.leave {
         s.out[3] = crate::aux::module_wait();
@@ -470,7 +479,10 @@ fn a_module_cannot_collect_or_start_over_the_runtimes_run() {
         assert_eq!((h.out[0], h.out[1], h.out[2]), (OK, E_STATE, E_BUSY));
         let mut n = 0u32;
         assert_eq!(
-            crate::aux::module_run(add_job as usize, &mut n as *mut u32 as *mut u8),
+            crate::aux::module_run(
+                dkrt_abi::dev_addr::DevAddr::of_code(add_job as *const ()).get() as usize,
+                &mut n as *mut u32 as *mut u8
+            ),
             dkrt_sdk::E_CONTEXT
         );
     }

@@ -171,11 +171,11 @@ impl CoreApi for ImportCore {
         &self,
         owner: u8,
         generation: u16,
-        f: dkrt_abi::core_api::ModuleFn,
+        f: dkrt_abi::dev_addr::DevAddr,
         arg: *mut u8,
         index: u32,
     ) -> i32 {
-        dkc_call_module(owner, generation, f, arg, index)
+        dkc_call_module(owner, generation, f.to_fn(), arg, index)
     }
     unsafe fn job_post(
         &self,

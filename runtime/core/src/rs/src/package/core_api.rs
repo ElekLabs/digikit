@@ -13,6 +13,7 @@ use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
 
 pub use dkrt_abi::core_api::{CoreApi, ModuleFn, JOB_E_CANCELLED, LOG_INFO};
+use dkrt_abi::dev_addr::DevAddr;
 
 // The platform facts a service may read (the device profile, the interrupt mask, the sample-pool provider): the only platform names a service has.
 pub(crate) use crate::package::resident::platform::PLATFORM;
@@ -229,7 +230,7 @@ impl CoreApi for RealCore {
         &self,
         owner: u8,
         generation: u16,
-        f: ModuleFn,
+        f: DevAddr,
         arg: *mut u8,
         index: u32,
     ) -> i32 {
@@ -238,7 +239,7 @@ impl CoreApi for RealCore {
         {
             return dkrt_sdk::E_NOT_FOUND;
         }
-        dlog::call_module(usize::from(owner) - 1, f, arg, index);
+        dlog::call_module(usize::from(owner) - 1, f.to_fn(), arg, index);
         dkrt_sdk::OK
     }
     unsafe fn job_post(

@@ -3,6 +3,7 @@
 //! resolves), and the entries that use it: the page's key and turn (called by the hooks), and the exports `dk_machine_param_get` and `dk_machine_param_set`. A host build has no firmware, and a firmware function that is not bound (address 0, `guard.rs`):
 //! the calls are no-ops with the neutral answer.
 use core::ptr::read_volatile;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_machines::held_keys::HeldKeys;
 use dkrt_svc_machines::paramapi;
@@ -28,7 +29,7 @@ mod native {
     /// A buffer of `bytes` from the firmware's operator new (0 when it is not bound).
     pub unsafe fn alloc(bytes: u32) -> u32 {
         call_if_bound(dkfw::mem::new as usize, 0, || {
-            DevAddr::of_abi_ptr(dkfw::mem::new(bytes)).get()
+            DevAddr::of_abi_addr(dkfw::mem::new(bytes)).get()
         })
     }
 
@@ -92,21 +93,21 @@ impl Fw for DkFw {
     fn page_value(&self, view: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, i32) -> i32 =
-                core::mem::transmute(vcall(view, VT_PAGE_VALUE));
+                DevAddr::new(vcall(view, VT_PAGE_VALUE) as u32).to_fn();
             f(view, code, -1)
         }
     }
     fn object(&self, view: usize, code: u32, track: u32) -> usize {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32, u32) -> usize =
-                core::mem::transmute(vcall(view, VT_PAGE_OBJECT));
+                DevAddr::new(vcall(view, VT_PAGE_OBJECT) as u32).to_fn();
             f(view, code, track)
         }
     }
     fn object_value(&self, obj: usize, code: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                core::mem::transmute(vcall(obj, VT_OBJECT_VALUE));
+                DevAddr::new(vcall(obj, VT_OBJECT_VALUE) as u32).to_fn();
             f(obj, code)
         }
     }
@@ -119,7 +120,7 @@ impl Fw for DkFw {
     fn param_code(&self, view: usize, enc: u32) -> i32 {
         unsafe {
             let f: unsafe extern "C" fn(usize, u32) -> i32 =
-                core::mem::transmute(vcall(view, VT_PARAM_CODE));
+                DevAddr::new(vcall(view, VT_PARAM_CODE) as u32).to_fn();
             f(view, enc)
         }
     }

@@ -266,8 +266,8 @@ pub unsafe fn post(
 pub unsafe extern "C" fn dkrt_job_post(step: usize, done: usize, ctx: *mut u8) -> i32 {
     post(
         0,
-        core::mem::transmute::<usize, Option<JobStepFn>>(step),
-        core::mem::transmute::<usize, Option<JobDoneFn>>(done),
+        DevAddr::of_abi_addr(step as *const u8).to_fn_or_none(),
+        DevAddr::of_abi_addr(done as *const u8).to_fn_or_none(),
         ctx,
     )
 }

@@ -140,6 +140,7 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
     }
     #[cfg(target_pointer_width = "32")]
     {
+        use dkrt_abi::dev_addr::DevAddr;
         let t = core.info(dkheader::name_hash_bytes(INFO_NAME));
         if t.is_null() {
             return None;
@@ -148,19 +149,19 @@ unsafe fn from_info<C: CoreApi>(core: &C) -> Option<PoolFns> {
         if w(0) != INFO_MAGIC || w(1) != VERSION {
             return None;
         }
-        let opt = |v: u32| if v == 0 { None } else { Some(v as usize) };
+        let opt = |v: u32| if v == 0 { None } else { Some(DevAddr::new(v)) };
         if w(3) == 0 || w(4) == 0 || w(5) == 0 || w(6) == 0 || w(7) == 0 {
             return None;
         }
         Some(PoolFns {
-            load: core::mem::transmute::<usize, LoadFn>(w(3) as usize),
-            release: core::mem::transmute::<usize, ReleaseFn>(w(4) as usize),
-            check: core::mem::transmute::<usize, CheckFn>(w(5) as usize),
-            free_frames: core::mem::transmute::<usize, FreeFramesFn>(w(6) as usize),
-            tick: core::mem::transmute::<usize, TickFn>(w(7) as usize),
-            cancel: opt(w(8)).map(|a| core::mem::transmute::<usize, CancelFn>(a)),
-            peaks: opt(w(9)).map(|a| core::mem::transmute::<usize, PeaksFn>(a)),
-            window_step: opt(w(10)).map(|a| core::mem::transmute::<usize, WindowStepFn>(a)),
+            load: DevAddr::new(w(3)).to_fn::<LoadFn>(),
+            release: DevAddr::new(w(4)).to_fn::<ReleaseFn>(),
+            check: DevAddr::new(w(5)).to_fn::<CheckFn>(),
+            free_frames: DevAddr::new(w(6)).to_fn::<FreeFramesFn>(),
+            tick: DevAddr::new(w(7)).to_fn::<TickFn>(),
+            cancel: opt(w(8)).map(|a| a.to_fn::<CancelFn>()),
+            peaks: opt(w(9)).map(|a| a.to_fn::<PeaksFn>()),
+            window_step: opt(w(10)).map(|a| a.to_fn::<WindowStepFn>()),
         })
     }
 }

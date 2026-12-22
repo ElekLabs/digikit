@@ -85,7 +85,7 @@ macro_rules! ui_import {
         #[no_mangle]
         pub unsafe extern "C" fn $name($($a: $t),*) $(-> $r)? {
             let addr = imports::import_addr(concat!(stringify!($name), "\0").as_ptr());
-            let f: unsafe extern "C" fn($($t),*) $(-> $r)? = core::mem::transmute(DevAddr::new(addr).ptr::<()>());
+            let f: unsafe extern "C" fn($($t),*) $(-> $r)? = DevAddr::new(addr).to_fn();
             f($($a),*)
         }
     )*};

@@ -195,7 +195,13 @@ pub mod shims {
         arg: *mut u8,
         index: u32,
     ) -> i32 {
-        REAL_CORE.call_module(owner, generation, f, arg, index)
+        REAL_CORE.call_module(
+            owner,
+            generation,
+            dkrt_abi::dev_addr::DevAddr::of_code(f as *const ()),
+            arg,
+            index,
+        )
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_job_post(

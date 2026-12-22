@@ -117,8 +117,8 @@ fn attach_registers_the_actions_and_binds_the_default_keys_and_detach_drops_them
         );
         assert_eq!(b.action, id("mantra"));
         assert_eq!(&b.label[..6], b"MANTRA");
-        assert_eq!(b.on.unwrap().address(), 0x7000);
-        assert_eq!(b.off.unwrap().address(), 0x7010);
+        assert_eq!(b.on.unwrap().address().get(), 0x7000);
+        assert_eq!(b.off.unwrap().address().get(), 0x7010);
         assert_eq!(b.on.unwrap().arg() as usize, 0x55);
         detach(&mut s, &core, 1);
         assert_eq!((s.actions().len(), s.bindings().count()), (0, 0));
@@ -141,7 +141,10 @@ fn a_reload_leaves_nothing_of_the_old_file() {
     assert!(s.actions().find(1, id("new")).is_some());
     assert_eq!(s.bindings().count(), 1);
     assert_eq!(s.bindings().get(0).unwrap().action, id("new"));
-    assert_eq!(s.bindings().get(0).unwrap().on.unwrap().address(), 0x7800);
+    assert_eq!(
+        s.bindings().get(0).unwrap().on.unwrap().address().get(),
+        0x7800
+    );
 }
 
 #[test]

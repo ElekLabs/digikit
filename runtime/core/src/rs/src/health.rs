@@ -1,11 +1,11 @@
 //! The health report: the measurements of `core/health` with the arena and DSP area (`dkrt_health`), and the block clock.
 
-use dkrt_abi::platform::Platform;
+use crate::hooks;
 use crate::platform::has_dsp;
 use crate::platform::st;
 use crate::state::init_once;
 use crate::{arena, store};
-use crate::hooks;
+use dkrt_abi::platform::Platform;
 use dkrt_sdk::*;
 
 mod heap_sample;
@@ -46,8 +46,6 @@ const RAW_HEAP: u32 = 2;
 const RAW_CUT: u32 = 4;
 const RAW_BAD: u32 = 8;
 
-
-
 /// The last result of the mailbox command `CMD_HEALTH` (the proof reads it).
 #[no_mangle]
 pub static mut DKRT_HEALTH: DkrtHealth = unsafe { core::mem::zeroed() };
@@ -72,7 +70,8 @@ pub unsafe extern "C" fn dkrt_blocks() -> u32 {
         return 0;
     }
     let mut r: HealthRaw = core::mem::zeroed();
-    let read: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_read));
+    let read: unsafe extern "C" fn(*mut HealthRaw) =
+        dkrt_abi::dev_addr::DevAddr::of_code(health_read as *const ()).to_fn();
     read(&mut r);
     if r.magic == RAW_MAGIC {
         r.blocks
@@ -81,10 +80,8 @@ pub unsafe extern "C" fn dkrt_blocks() -> u32 {
     }
 }
 
-
-
 fn health_fn(f: unsafe extern "C" fn()) -> usize {
-    core::hint::black_box(f as usize)
+    core::hint::black_box(f as *const ()).addr()
 }
 
 /// The block counter that times the walks: the firmware's (1500 per second), a settable clock in host tests, `None` where there is none.
@@ -103,7 +100,13 @@ unsafe fn sample_heap() -> bool {
     if !read_raw(&mut r) || !walk_raw(&mut r) || r.flags & RAW_HEAP == 0 {
         return false;
     }
-    heap_sample().record(r.heap_total, r.heap_free, r.heap_largest, r.flags & RAW_BAD != 0, clock());
+    heap_sample().record(
+        r.heap_total,
+        r.heap_free,
+        r.heap_largest,
+        r.flags & RAW_BAD != 0,
+        clock(),
+    );
     true
 }
 
@@ -132,7 +135,8 @@ unsafe fn read_raw(r: &mut HealthRaw) -> bool {
     if health_fn(health_read) == 0 {
         return false;
     }
-    let read: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_read));
+    let read: unsafe extern "C" fn(*mut HealthRaw) =
+        dkrt_abi::dev_addr::DevAddr::of_code(health_read as *const ()).to_fn();
     read(r);
     r.magic == RAW_MAGIC
 }
@@ -146,7 +150,8 @@ unsafe fn walk_raw(r: &mut HealthRaw) -> bool {
     if health_fn(health_heap) == 0 {
         return false;
     }
-    let heap: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_heap));
+    let heap: unsafe extern "C" fn(*mut HealthRaw) =
+        dkrt_abi::dev_addr::DevAddr::of_code(health_heap as *const ()).to_fn();
     heap(r);
     true
 }
@@ -171,8 +176,6 @@ pub unsafe extern "C" fn dkrt_health(out: *mut DkrtHealth) {
     (*out).guard_refused_erases = g.refused_erases;
 }
 
-
-
 /// `dkrt_health` without the store figures (which can read the card) and, when `walk_heap` is false, without the heap walk: what the log's
 /// snapshot uses. The store figures are left 0 and `HEALTH_STORE` clear.
 pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
@@ -196,7 +199,11 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
     o.dsp_area_largest = area.largest;
     let p = crate::platform::profile();
     o.dsp_period = p.dsp_block_cycles;
-    o.store_total = if p.has_store { store::layout().limit() / 2 } else { 0 };
+    o.store_total = if p.has_store {
+        store::layout().limit() / 2
+    } else {
+        0
+    };
     let mut r: HealthRaw = core::mem::zeroed();
     if !read_raw(&mut r) {
         return;
@@ -231,7 +238,13 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
         if r.flags & RAW_CUT != 0 {
             fl |= HEALTH_HEAP_CUT;
         }
-        heap_sample().record(r.heap_total, r.heap_free, r.heap_largest, r.flags & RAW_BAD != 0, clock());
+        heap_sample().record(
+            r.heap_total,
+            r.heap_free,
+            r.heap_largest,
+            r.flags & RAW_BAD != 0,
+            clock(),
+        );
     }
     // a heap found bad stays bad for the boot: a light report (no walk) carries the flag too
     if heap_sample().bad() {
@@ -250,8 +263,16 @@ fn heap_words(h: &DkrtHealth) -> Option<[u32; 3]> {
     if h.flags & HEALTH_HEAP == 0 {
         return None;
     }
-    let cut = if h.flags & HEALTH_HEAP_CUT != 0 { HEAP_CUT } else { 0 };
-    let bad = if h.flags & HEALTH_HEAP_BAD != 0 { HEAP_BAD } else { 0 };
+    let cut = if h.flags & HEALTH_HEAP_CUT != 0 {
+        HEAP_CUT
+    } else {
+        0
+    };
+    let bad = if h.flags & HEALTH_HEAP_BAD != 0 {
+        HEAP_BAD
+    } else {
+        0
+    };
     Some([cut | bad, h.heap_free, h.heap_largest])
 }
 
@@ -261,7 +282,9 @@ pub(crate) unsafe extern "C" fn debug_heap(out: *mut u32) -> i32 {
     init_once();
     let mut h: DkrtHealth = core::mem::zeroed();
     dkrt_health_light(&mut h, true);
-    let Some(w) = heap_words(&h) else { return E_NOT_FOUND };
+    let Some(w) = heap_words(&h) else {
+        return E_NOT_FOUND;
+    };
     let mut i = 0;
     while i < 3 {
         core::ptr::write_volatile(out.add(i), w[i]);

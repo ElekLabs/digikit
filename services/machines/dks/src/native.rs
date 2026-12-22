@@ -5,7 +5,6 @@
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
-use core::mem::transmute;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
@@ -210,7 +209,7 @@ unsafe fn machine_type(view: *const u8) -> i32 {
         let track = crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
         fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track)
     };
-    let read: unsafe extern "C" fn(*const u8) -> u32 = transmute(reader as usize);
+    let read: unsafe extern "C" fn(*const u8) -> u32 = DevAddr::new(reader).to_fn();
     read(sound) as i32
 }
 
@@ -328,12 +327,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        transmute(page.draw() as usize);
+                        DevAddr::new(page.draw()).to_fn();
                     f(arg, c.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        transmute(page.draw() as usize);
+                        DevAddr::new(page.draw()).to_fn();
                     f(c.as_ptr(), state.0.as_ptr());
                 }
             }
@@ -346,12 +345,12 @@ impl Content<FwSurface> for FwContent {
             match page.arg() {
                 Some(arg) => {
                     let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        transmute(page.input() as usize);
+                        DevAddr::new(page.input()).to_fn();
                     f(arg, ev.0.as_ptr(), state.0.as_ptr());
                 }
                 None => {
                     let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        transmute(page.input() as usize);
+                        DevAddr::new(page.input()).to_fn();
                     f(ev.0.as_ptr(), state.0.as_ptr());
                 }
             }

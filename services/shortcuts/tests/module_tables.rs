@@ -40,7 +40,7 @@ fn both_tables_of_the_module_are_read_with_the_callbacks_of_each_trigger() {
     assert!(mantra.is_trigger());
     assert_eq!(&mantra.label()[..6], b"MANTRA");
     let (on, off) = (mantra.on().unwrap(), mantra.off().unwrap());
-    assert_eq!((on.address(), off.address()), (0x7000, 0x7010));
+    assert_eq!((on.address().get(), off.address().get()), (0x7000, 0x7010));
     assert_eq!((on.arg() as usize, on.owner()), (0x55, 2));
     assert!(!density.is_trigger());
     assert_eq!(density.range(), (0, 32));
@@ -75,7 +75,7 @@ fn an_entry_larger_than_this_reader_knows_is_read_by_the_fields_it_knows() {
         .actions(|a| got.push(a))
         .unwrap();
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].on().unwrap().address(), 0x7100);
+    assert_eq!(got[0].on().unwrap().address().get(), 0x7100);
     assert_eq!(got[0].off().unwrap().arg() as usize, 0x66);
 }
 
@@ -156,7 +156,7 @@ fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
     assert_eq!(actions.len(), 2);
     assert_eq!(actions[0].id(), id("a"));
     assert_eq!(actions[1].id(), id("b"));
-    assert_eq!(actions[1].on().unwrap().address(), 0x7100);
+    assert_eq!(actions[1].on().unwrap().address().get(), 0x7100);
     assert_eq!(actions[1].on().unwrap().arg() as usize, 0x22);
     let mut bindings = vec![];
     t.key_bindings(|b| bindings.push((b.action(), b.hold(), b.press())))

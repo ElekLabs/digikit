@@ -389,13 +389,15 @@ fn the_api_group_gives_what_the_api_gives() {
     unsafe {
         (*addr_of_mut!(TOLD)).clear();
         assert_eq!(
-            crate::api::dkrt_unload_observer_add(observer as usize),
+            crate::api::dkrt_unload_observer_add(crate::test_lock::code_word(
+                observer as *const ()
+            )),
             dkrt_sdk::OK
         );
         (r.notify_unload)(4, 0x10, 0x10);
         crate::api::notify_unload(5, 0x10, 0x10);
         let told = (*addr_of!(TOLD)).clone();
-        crate::api::dkrt_unload_observer_remove(observer as usize);
+        crate::api::dkrt_unload_observer_remove(crate::test_lock::code_word(observer as *const ()));
         assert_eq!(told, [4, 5]);
 
         // the poll thunk drops the poll inside its range and keeps one outside it

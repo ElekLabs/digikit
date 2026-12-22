@@ -174,9 +174,9 @@ fn table(_core: &FakeCore) -> Vec<u32> {
                     u32::from(b.disabled),
                     b.action,
                     u32::from_be_bytes([b.label[0], b.label[1], b.label[2], b.label[3]]),
-                    b.on.map_or(0, |c| DevAddr::of_abi_ptr(c.arg()).get()),
-                    b.on.map_or(0, |c| DevAddr::of_fn(c.address()).get()),
-                    b.off.map_or(0, |c| DevAddr::of_fn(c.address()).get()),
+                    b.on.map_or(0, |c| DevAddr::of_abi_addr(c.arg()).get()),
+                    b.on.map_or(0, |c| c.address().get()),
+                    b.off.map_or(0, |c| c.address().get()),
                 ]);
             }
         }

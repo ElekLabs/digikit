@@ -7,7 +7,8 @@ use super::module_memory::ModuleMemory;
 use super::ModuleKeyBinding;
 use crate::actions::Action;
 use dkheader::{name_hash, name_hash_bytes};
-use dkrt_abi::core_api::{CoreApi, ModuleFn};
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::provider::{Consumer, Status};
 use dkrt_sdk::shortcuts::{
@@ -212,14 +213,7 @@ impl<'a, C: CoreApi> ModuleTables<'a, C> {
             }
             self.memory.inside(f, 1)?;
             // SAFETY: the word is an even address inside the module's loaded image, relocated when it loaded; the module is loaded now and owns it.
-            Ok(unsafe {
-                ModuleCallback::of(
-                    self.core,
-                    self.owner,
-                    core::mem::transmute::<usize, ModuleFn>(f as usize),
-                    arg,
-                )
-            })
+            Ok(unsafe { ModuleCallback::at(self.core, self.owner, DevAddr::new(f), arg) })
         };
         Ok((callback(ACTION_DEF_ON)?, callback(ACTION_DEF_OFF)?))
     }

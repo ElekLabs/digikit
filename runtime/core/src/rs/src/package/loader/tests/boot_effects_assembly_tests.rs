@@ -382,7 +382,10 @@ fn device_run(dev: Dev) -> Golden {
             "local-ping-user",
             "entry-demo",
         ]);
-        crate::dlog::dk_debug_log_sink_set(sink as usize as *mut u8, core::ptr::null_mut());
+        crate::dlog::dk_debug_log_sink_set(
+            crate::test_lock::code_word(sink as *const ()) as *mut u8,
+            core::ptr::null_mut(),
+        );
         EVENTS.lock().unwrap_or_else(|x| x.into_inner()).clear();
         // the card holds the selection record the boot reads (the SELECT command's write)
         card_reset();
@@ -472,7 +475,10 @@ fn device_errors_run(dev: Dev) -> Golden {
         };
         damage(&mut l, b"modules/lfo-shape.dkm");
         damage(&mut l, b"services/local-ping");
-        crate::dlog::dk_debug_log_sink_set(sink as usize as *mut u8, core::ptr::null_mut());
+        crate::dlog::dk_debug_log_sink_set(
+            crate::test_lock::code_word(sink as *const ()) as *mut u8,
+            core::ptr::null_mut(),
+        );
         EVENTS.lock().unwrap_or_else(|x| x.into_inner()).clear();
         card_reset();
         let mut rt = Box::new(Rt::new(&mut l as *mut _));

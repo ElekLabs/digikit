@@ -3,6 +3,7 @@
 //! Every call runs in task context.
 
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::storage::{DirEntry, EntryKind, ListStep, Stat, HASH_ELEKTRON32, HASH_NONE};
 use dkrt_sdk::{E_BAD_STORE, E_NOT_FOUND, E_READ, E_SEL_PATH, E_TOO_BIG};
 
@@ -20,9 +21,14 @@ type FsMeta = unsafe extern "C" fn(u32, *mut u32) -> i32;
 type DirOpen = unsafe extern "C" fn(*const u8, *mut u32) -> i32;
 type DirNext = unsafe extern "C" fn(*mut u32, *mut u8) -> i32;
 
-
 fn dir_stat() -> Stat {
-    Stat { kind: EntryKind::Dir, size: 0, hash_kind: HASH_NONE, hash_valid: false, hash: [0; 32] }
+    Stat {
+        kind: EntryKind::Dir,
+        size: 0,
+        hash_kind: HASH_NONE,
+        hash_valid: false,
+        hash: [0; 32],
+    }
 }
 
 // ---- DT2 firmware file system ------------------------------------------------------------------------------------------------
@@ -66,8 +72,22 @@ thread_local! {
 
 /// Host tests: serve `ROOT_SAMPLES` of a device with the firmware file system from these functions instead of the device table.
 #[cfg(test)]
-pub(crate) fn test_install_fs(open: FsOpen, read: FsRead, close: FsClose, size: FsSize, meta: Option<FsMeta>) {
-    TEST_FS.with(|c| c.set(Some(Fs { open, read, close, size, meta })));
+pub(crate) fn test_install_fs(
+    open: FsOpen,
+    read: FsRead,
+    close: FsClose,
+    size: FsSize,
+    meta: Option<FsMeta>,
+) {
+    TEST_FS.with(|c| {
+        c.set(Some(Fs {
+            open,
+            read,
+            close,
+            size,
+            meta,
+        }))
+    });
 }
 
 /// Host tests: back to the device table (zeros in the host fixture: `E_NOT_FOUND`).
@@ -82,23 +102,35 @@ unsafe fn fs_table() -> Result<Fs, i32> {
         return Ok(fs);
     }
     let table = addr_of!(dkrt_sample_fs) as *const u32;
-    let (open_addr, read_addr, close_addr, size_addr) =
-        (read_volatile(table), read_volatile(table.add(1)), read_volatile(table.add(2)), read_volatile(table.add(3)));
+    let (open_addr, read_addr, close_addr, size_addr) = (
+        read_volatile(table),
+        read_volatile(table.add(1)),
+        read_volatile(table.add(2)),
+        read_volatile(table.add(3)),
+    );
     let meta_addr = read_volatile((addr_of!(dkrt_files_fs) as *const u32).add(2));
     if open_addr == 0 || read_addr == 0 || close_addr == 0 || size_addr == 0 {
         return Err(E_NOT_FOUND);
     }
     Ok(Fs {
-        open: core::mem::transmute(open_addr as usize),
-        read: core::mem::transmute(read_addr as usize),
-        close: core::mem::transmute(close_addr as usize),
-        size: core::mem::transmute(size_addr as usize),
-        meta: if meta_addr != 0 { Some(core::mem::transmute(meta_addr as usize)) } else { None },
+        open: DevAddr::new(open_addr).to_fn(),
+        read: DevAddr::new(read_addr).to_fn(),
+        close: DevAddr::new(close_addr).to_fn(),
+        size: DevAddr::new(size_addr).to_fn(),
+        meta: if meta_addr != 0 {
+            Some(DevAddr::new(meta_addr).to_fn())
+        } else {
+            None
+        },
     })
 }
 
 /// Open the file `z` (NUL-terminated), run `f` on the handle, close it. `E_NOT_FOUND` when it does not open; a failed close is `E_READ` (as before).
-unsafe fn fs_with<T>(fs: &Fs, z: &[u8], f: impl FnOnce(&Fs, &mut [u32; 4]) -> Result<T, i32>) -> Result<T, i32> {
+unsafe fn fs_with<T>(
+    fs: &Fs,
+    z: &[u8],
+    f: impl FnOnce(&Fs, &mut [u32; 4]) -> Result<T, i32>,
+) -> Result<T, i32> {
     let mut handle = [0u32; 4];
     if (fs.open)(z.as_ptr(), b"r\0".as_ptr(), handle.as_mut_ptr()) != 0 {
         return Err(E_NOT_FOUND);
@@ -133,7 +165,6 @@ unsafe fn fs_read_exact(fs: &Fs, handle: &mut [u32; 4], dst: *mut u8, n: usize) 
     Ok(())
 }
 
-
 /// The firmware file system's half of `storage_adapter::stat`.
 pub(crate) unsafe fn stat(path: &[u8]) -> Result<Stat, i32> {
     let mut z = [0u8; 258];
@@ -141,7 +172,13 @@ pub(crate) unsafe fn stat(path: &[u8]) -> Result<Stat, i32> {
     let fs = fs_table()?;
     fs_with(&fs, &z, |fs, handle| {
         let size = fs_size(fs, handle)?;
-        let mut st = Stat { kind: EntryKind::File, size, hash_kind: HASH_NONE, hash_valid: false, hash: [0; 32] };
+        let mut st = Stat {
+            kind: EntryKind::File,
+            size,
+            hash_kind: HASH_NONE,
+            hash_valid: false,
+            hash: [0; 32],
+        };
         if let Some(meta) = fs.meta {
             let mut values = [0u32; 4];
             if meta(handle[0], values.as_mut_ptr()) == 0 && values[2] == size {
@@ -161,7 +198,13 @@ pub(crate) unsafe fn stat_head(path: &[u8], out: &mut [u8; 64]) -> Result<(Stat,
     let fs = fs_table()?;
     fs_with(&fs, &z, |fs, handle| {
         let size = fs_size(fs, handle)?;
-        let mut st = Stat { kind: EntryKind::File, size, hash_kind: HASH_NONE, hash_valid: false, hash: [0; 32] };
+        let mut st = Stat {
+            kind: EntryKind::File,
+            size,
+            hash_kind: HASH_NONE,
+            hash_valid: false,
+            hash: [0; 32],
+        };
         if let Some(meta) = fs.meta {
             let mut values = [0u32; 4];
             if meta(handle[0], values.as_mut_ptr()) == 0 && values[2] == size {
@@ -209,7 +252,6 @@ pub(crate) struct Dt2List {
     pub(crate) path: [u8; 258],
 }
 
-
 /// Start listing `dir` (root-relative, checked by the caller for length) into `state`.
 pub(crate) unsafe fn list_open(dir: &[u8], state: *mut u8) -> Result<(), i32> {
     if dir.contains(&0) {
@@ -219,7 +261,11 @@ pub(crate) unsafe fn list_open(dir: &[u8], state: *mut u8) -> Result<(), i32> {
         return Err(E_TOO_BIG);
     }
     let table = addr_of!(dkrt_files_fs) as *const u32;
-    let (open, next, meta) = (read_volatile(table), read_volatile(table.add(1)), read_volatile(table.add(2)));
+    let (open, next, meta) = (
+        read_volatile(table),
+        read_volatile(table.add(1)),
+        read_volatile(table.add(2)),
+    );
     if open == 0 || next == 0 || meta == 0 {
         return Err(E_NOT_FOUND);
     }
@@ -232,7 +278,7 @@ pub(crate) unsafe fn list_open(dir: &[u8], state: *mut u8) -> Result<(), i32> {
     let path = &mut (*l).path;
     path[0] = b'/';
     path[1..1 + dir.len()].copy_from_slice(dir);
-    let open: DirOpen = core::mem::transmute(open as usize);
+    let open: DirOpen = DevAddr::new(open).to_fn();
     if open(path.as_ptr(), (*l).dir_state.as_mut_ptr()) != 0 {
         return Err(E_NOT_FOUND);
     }
@@ -251,8 +297,8 @@ pub(crate) unsafe fn list_next(state: *mut u8, out: &mut DirEntry) -> Result<Lis
     if next == 0 || meta == 0 {
         return Err(E_NOT_FOUND);
     }
-    let next: DirNext = core::mem::transmute(next as usize);
-    let meta: FsMeta = core::mem::transmute(meta as usize);
+    let next: DirNext = DevAddr::new(next).to_fn();
+    let meta: FsMeta = DevAddr::new(meta).to_fn();
     let buf = &mut l.out;
     {
         buf.fill(0);
@@ -283,7 +329,13 @@ pub(crate) unsafe fn list_next(state: *mut u8, out: &mut DirEntry) -> Result<Lis
             out.stat = dir_stat();
             return Ok(ListStep::Entry);
         }
-        out.stat = Stat { kind: EntryKind::File, size: 0, hash_kind: HASH_NONE, hash_valid: false, hash: [0; 32] };
+        out.stat = Stat {
+            kind: EntryKind::File,
+            size: 0,
+            hash_kind: HASH_NONE,
+            hash_valid: false,
+            hash: [0; 32],
+        };
         let id = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]);
         let mut values = [0u32; 4];
         if meta(id, values.as_mut_ptr()) == 0 {

@@ -7,7 +7,8 @@ use crate::mailbox::mailbox_select;
 use crate::platform::st;
 use crate::state::{init_once, DKRT_MAILBOX, DKRT_POLLS, POLLS};
 use crate::{
-    admin_cmds, card, dlog, fault, intro, io, peer_events, safe_mode, settings, store_writer, watch, worker,
+    admin_cmds, card, dlog, fault, intro, io, peer_events, safe_mode, settings, store_writer,
+    watch, worker,
 };
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::hooks::tick_phase;
@@ -48,7 +49,7 @@ pub(crate) unsafe fn poll_all() {
     while i < POLLS {
         let f = read_volatile(addr_of!(DKRT_POLLS[i]));
         if f != 0 {
-            let call: unsafe extern "C" fn() = core::mem::transmute(f);
+            let call: unsafe extern "C" fn() = dkrt_abi::dev_addr::DevAddr::new(f as u32).to_fn();
             dlog::spanned(dlog::SPAN_POLL | i as u32, || call());
         }
         i += 1;

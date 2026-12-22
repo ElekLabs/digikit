@@ -7,13 +7,15 @@
 //! took the slot of the one that gave it never runs the earlier module's code. The generation is a `u16` that wraps: the refusal fails only if the record took 65536 more files
 //! while the callback was kept.
 use crate::core_api::{CoreApi, ModuleFn};
+use crate::dev_addr::DevAddr;
 
 /// One callback of a module: its owner (the record index + 1), the load generation of the owner's record when it was made, the function and the argument the module gave.
 #[derive(Clone, Copy)]
 pub struct ModuleCallback {
     owner: u8,
     generation: u16,
-    f: ModuleFn,
+    /// The device address of the function: it becomes a function pointer only when the callback runs, so a table that names an address is read with no function behind it.
+    f: DevAddr,
     arg: *mut u8,
 }
 
@@ -42,6 +44,19 @@ impl ModuleCallback {
         f: ModuleFn,
         arg: *mut u8,
     ) -> Option<ModuleCallback> {
+        ModuleCallback::at(core, owner, DevAddr::of_code(f as *const ()), arg)
+    }
+
+    /// The callback of module `owner` at the device address `f`, as a table of the module names it (a record applied when the module loads).
+    ///
+    /// # Safety
+    /// `f` is the address of code of the module `owner` that is loaded now, with the signature of `ModuleFn`.
+    pub unsafe fn at<C: CoreApi>(
+        core: &C,
+        owner: u8,
+        f: DevAddr,
+        arg: *mut u8,
+    ) -> Option<ModuleCallback> {
         if owner == 0 {
             None
         } else {
@@ -60,8 +75,8 @@ impl ModuleCallback {
     }
 
     /// The address of the callback (for a listing or a test; it cannot be called from here).
-    pub fn address(&self) -> usize {
-        (self.f as *const ()).addr()
+    pub fn address(&self) -> DevAddr {
+        self.f
     }
 
     /// The argument the module gave.

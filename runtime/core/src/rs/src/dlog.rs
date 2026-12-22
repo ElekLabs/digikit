@@ -13,9 +13,10 @@
 //!
 //! Appends mask interrupts for a few instructions: the UI task, the MIDI task and the crash handler all append.
 use crate::module_call::ModuleCall;
-use dkrt_abi::module::Ctx;
 use crate::{platform::fw_blocks, platform::irq_mask, platform::irq_restore};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Ctx;
 use dkrt_sdk::*;
 
 /// Events of the small ring.
@@ -30,7 +31,13 @@ pub struct Ev {
     pub flags: u16,
     pub a: [u32; 5],
 }
-const EMPTY: Ev = Ev { seq: 0, time: 0, kind: 0, flags: 0, a: [0; 5] };
+const EMPTY: Ev = Ev {
+    seq: 0,
+    time: 0,
+    kind: 0,
+    flags: 0,
+    a: [0; 5],
+};
 
 #[no_mangle]
 pub static mut DKRT_LOG: [Ev; RING] = [EMPTY; RING];
@@ -85,7 +92,8 @@ pub use dkrt_abi::log::{PHASE_CALLBACK, PHASE_FINI, PHASE_INIT, PHASE_NONE, PHAS
 /// Module code is about to run in `phase`: events it logs carry its source. Returns the previous source and phase for `leave_module`.
 pub fn enter_module(idx: usize, phase: u8) -> u16 {
     unsafe {
-        let prev = u16::from(read_volatile(addr_of!(CURRENT_SRC))) | u16::from(read_volatile(addr_of!(CURRENT_PHASE))) << 8;
+        let prev = u16::from(read_volatile(addr_of!(CURRENT_SRC)))
+            | u16::from(read_volatile(addr_of!(CURRENT_PHASE))) << 8;
         write_volatile(addr_of_mut!(CURRENT_SRC), idx as u8 + 1);
         write_volatile(addr_of_mut!(CURRENT_PHASE), phase);
         prev
@@ -116,7 +124,11 @@ pub fn current_phase() -> u8 {
 }
 
 /// Call a module's `init` (record `idx`, context `ctx`) with its source set.
-pub unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, ctx: *const Ctx) -> i32 {
+pub unsafe fn call_init(
+    idx: usize,
+    f: unsafe extern "C" fn(*const Ctx) -> i32,
+    ctx: *const Ctx,
+) -> i32 {
     let r = ModuleCall::run(idx, PHASE_INIT, || f(ctx));
     if r != OK {
         release_sinks(idx);
@@ -158,7 +170,10 @@ fn keeps(kind: u16, flags: u16) -> bool {
         return true; // the producer marked it notable: any kind, any level
     }
     if flags & logk::F_ERROR != 0 {
-        return kind != logk::CRASH_REG && kind != logk::CRASH_STACK && kind != logk::CRASH_TAIL && kind != logk::DSP_DIAG;
+        return kind != logk::CRASH_REG
+            && kind != logk::CRASH_STACK
+            && kind != logk::CRASH_TAIL
+            && kind != logk::DSP_DIAG;
     }
     if kind == logk::LIFECYCLE {
         return false; // a stream for a sink; it would push the boot's events out of the ring
@@ -166,19 +181,24 @@ fn keeps(kind: u16, flags: u16) -> bool {
     if crate::boot::info().ui_reached == 0 {
         return true;
     }
-    kind == logk::SETTINGS_LOAD || kind == logk::FW_READY || (kind < 32 && (BOOT_KINDS >> kind) & 1 != 0)
+    kind == logk::SETTINGS_LOAD
+        || kind == logk::FW_READY
+        || (kind < 32 && (BOOT_KINDS >> kind) & 1 != 0)
 }
 
 /// Set (or, with 0, clear) the sink and its tick. The events of the small ring, oldest first, are handed to a new sink at once, so it starts with the boot.
 /// `dk_debug_log_sink_set(sink, tick)`, an import of the modules (sdk/sdk.toml).
 #[no_mangle]
 pub unsafe extern "C" fn dk_debug_log_sink_set(f: *mut u8, tick: *mut u8) {
-    let f = f as usize;
+    let f = DevAddr::of_abi_addr(f).get() as usize;
     write_volatile(addr_of_mut!(TICK_SRC), read_volatile(addr_of!(CURRENT_SRC)));
-    write_volatile(addr_of_mut!(TICK), tick as usize);
+    write_volatile(
+        addr_of_mut!(TICK),
+        DevAddr::of_abi_addr(tick).get() as usize,
+    );
     let sr = irq_mask();
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(f);
+        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(f as u32).to_fn();
         let (oldest, newest) = range();
         let mut s = oldest;
         while s != 0 && s <= newest {
@@ -199,7 +219,11 @@ pub unsafe extern "C" fn dk_debug_log_sink_set(f: *mut u8, tick: *mut u8) {
 /// `dk_log_event(kind, flags, a)`: the import of a module that logs a kind of its own, and the call of the adapters that link to the runtime. `a` points to five words.
 #[no_mangle]
 pub unsafe extern "C" fn dk_log_event(kind: u32, flags: u32, a: *const u32) {
-    ev(kind as u16, flags as u16, [*a, *a.add(1), *a.add(2), *a.add(3), *a.add(4)]);
+    ev(
+        kind as u16,
+        flags as u16,
+        [*a, *a.add(1), *a.add(2), *a.add(3), *a.add(4)],
+    );
 }
 
 /// `dk_sink_set(channel, sink)`, an import of the modules (sdk/sdk.toml): set (or, with 0, clear) the sink of `channel` for the module that is running.
@@ -218,8 +242,11 @@ pub unsafe extern "C" fn dk_sink_set(channel: u32, sink: *mut u8) -> i32 {
     let r = if c.owner != 0 && c.owner != owner {
         E_BUSY
     } else {
-        write_volatile(addr_of_mut!(c.owner), if sink.is_null() { 0 } else { owner });
-        write_volatile(addr_of_mut!(c.f), sink as usize);
+        write_volatile(
+            addr_of_mut!(c.owner),
+            if sink.is_null() { 0 } else { owner },
+        );
+        write_volatile(addr_of_mut!(c.f), DevAddr::of_abi_addr(sink).get() as usize);
         if channel == SINK_SPAN {
             // The old API leaves no clock behind: a span sink set this way measures nothing.
             write_volatile(addr_of_mut!(SPAN_CLOCK), 0);
@@ -243,9 +270,19 @@ pub unsafe extern "C" fn dk_span_sink_set(emit: *mut u8, clock: *mut u8) -> i32 
     let r = if c.owner != 0 && c.owner != owner {
         E_BUSY
     } else {
-        write_volatile(addr_of_mut!(c.owner), if emit.is_null() { 0 } else { owner });
-        write_volatile(addr_of_mut!(c.f), emit as usize);
-        write_volatile(addr_of_mut!(SPAN_CLOCK), if emit.is_null() { 0 } else { clock as usize });
+        write_volatile(
+            addr_of_mut!(c.owner),
+            if emit.is_null() { 0 } else { owner },
+        );
+        write_volatile(addr_of_mut!(c.f), DevAddr::of_abi_addr(emit).get() as usize);
+        write_volatile(
+            addr_of_mut!(SPAN_CLOCK),
+            if emit.is_null() {
+                0
+            } else {
+                DevAddr::of_abi_addr(clock).get() as usize
+            },
+        );
         OK
     };
     irq_restore(sr);
@@ -312,8 +349,12 @@ unsafe fn span_emit(owner: u32, cycles: u32, start_tick: u32) {
     let sr = irq_mask();
     let f = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_SPAN as usize].f));
     if f != 0 {
-        let call: unsafe extern "C" fn(*const Span) = core::mem::transmute(f);
-        call(&Span { owner, cycles, start_tick });
+        let call: unsafe extern "C" fn(*const Span) = DevAddr::new(f as u32).to_fn();
+        call(&Span {
+            owner,
+            cycles,
+            start_tick,
+        });
     }
     irq_restore(sr);
 }
@@ -337,7 +378,7 @@ fn clock_slow() -> Option<u32> {
         if k == 0 {
             return None;
         }
-        let clock: unsafe extern "C" fn() -> u32 = core::mem::transmute(k);
+        let clock: unsafe extern "C" fn() -> u32 = DevAddr::new(k as u32).to_fn();
         Some(clock())
     }
 }
@@ -350,7 +391,7 @@ pub unsafe extern "C" fn span_end(owner: u32, t0: u32) {
     if k == 0 {
         return;
     }
-    let clock: unsafe extern "C" fn() -> u32 = core::mem::transmute(k);
+    let clock: unsafe extern "C" fn() -> u32 = DevAddr::new(k as u32).to_fn();
     span_emit(owner, clock().wrapping_sub(t0), t0);
 }
 
@@ -400,7 +441,7 @@ pub unsafe fn run_tick() {
     let t = read_volatile(addr_of!(TICK));
     let src = read_volatile(addr_of!(TICK_SRC));
     if t != 0 && src != 0 {
-        let call: unsafe extern "C" fn() = core::mem::transmute(t);
+        let call: unsafe extern "C" fn() = DevAddr::new(t as u32).to_fn();
         ModuleCall::run(src as usize - 1, PHASE_CALLBACK, || call());
     }
 }
@@ -421,13 +462,25 @@ pub unsafe fn ev(kind: u16, flags: u16, a: [u32; 5]) {
     let sr = irq_mask();
     let sink = read_volatile(addr_of!(SINK));
     if sink != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(sink);
-        call(&Ev { seq: 0, time, kind, flags, a });
+        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(sink as u32).to_fn();
+        call(&Ev {
+            seq: 0,
+            time,
+            kind,
+            flags,
+            a,
+        });
     }
     let chan = read_volatile(addr_of!((*addr_of!(CHAN))[SINK_LOG as usize].f));
     if chan != 0 {
-        let call: unsafe extern "C" fn(*const Ev) = core::mem::transmute(chan);
-        call(&Ev { seq: 0, time, kind, flags, a });
+        let call: unsafe extern "C" fn(*const Ev) = DevAddr::new(chan as u32).to_fn();
+        call(&Ev {
+            seq: 0,
+            time,
+            kind,
+            flags,
+            a,
+        });
     }
     if keep {
         let n = read_volatile(addr_of!(DKRT_LOG_COUNT)).wrapping_add(1);
@@ -461,7 +514,11 @@ pub fn range() -> (u32, u32) {
     if n == 0 {
         return (0, 0);
     }
-    let oldest = if n as usize > RING { n - RING as u32 + 1 } else { 1 };
+    let oldest = if n as usize > RING {
+        n - RING as u32 + 1
+    } else {
+        1
+    };
     (oldest, n)
 }
 
