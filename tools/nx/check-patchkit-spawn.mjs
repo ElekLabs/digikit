@@ -16,6 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SPAWN_POINT = new Set([
   'packages/test-support/src/rig/patchkit-exec.ts',
   'tests/regression/runtime/patchkit.ts',
+  'tests/regression/runtime/patchkit-tools.ts',
   'tests/regression/runtime/patchkit-opt-in.ts',
 ]);
 const DIRS = [

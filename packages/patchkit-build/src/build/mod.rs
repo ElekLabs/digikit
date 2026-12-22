@@ -26,6 +26,7 @@ pub mod hashcheck;
 pub mod lines;
 pub mod module_files;
 pub mod module_lines;
+pub mod object_keys;
 pub mod rust;
 pub mod rustc_wrapper;
 pub mod sharc;
@@ -488,16 +489,16 @@ fn stored_current(path: &Path, want: &str) -> bool {
     }
 }
 
-/// Is the file the object of `hash`: it is, or the objects store holds the build of `hash` that its committed sidecar names (docs/LAYOUT.md
-/// "The objects store"), which is then written to the file with its note. The file stands as a local build only when the sidecar is not the
-/// hash (a source change not built yet); a store without the object leaves the caller to build. Lookup order: the note, the store, the build.
+/// Is the file the object of `hash` (computed from the sources): it is, or the objects store holds that build (docs/LAYOUT.md "The objects
+/// store"), which is then written to the file with its note and sidecar. A store without the object leaves the caller to build. Lookup order: the note, the store, the build.
 fn settled(file: &Path, hash: &str, content: bool) -> bool {
     if stored_current(file, hash) {
         return true;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if !content && Provenance::read(file).is_some_and(|p| p.source_sha256 == hash) {
-        // no store: the file cannot be adopted, and a build is what the sources make
+    if !content {
+        // `hash` was computed from the sources here, so it is the key whatever sidecar the tree holds: the store's build of it is written
+        // to the file with its note and its sidecar. No store: the file cannot be adopted, and a build is what the sources make
         if let Some(store) = file.parent().and_then(crate::objstore::Store::for_dir) {
             let _ = crate::objstore::current_text(file, hash, Some(&store));
         }
@@ -765,12 +766,18 @@ fn cached_object_file(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Re
 /// uses cached declarations to bootstrap headers that the next build may need. The file is judged against its own sidecar like every
 /// reader ([`crate::dko::read_object`]): the object of the sources the sidecar names, or an error; never an old file in silence.
 pub fn read_cached_object(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<String> {
-    crate::dko::read_object(&cached_object_file(env, moddir, m, rel)?)
+    crate::dko::read_object_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
 }
 
 /// An existing object with the compiler's names (see [`read_cached_object`]): what a reader that shows names takes.
 pub fn read_cached_named(env: &Env, moddir: &Path, m: &ModuleToml, rel: &str) -> Result<Dko> {
-    crate::dko::read_named(&cached_object_file(env, moddir, m, rel)?)
+    crate::dko::read_named_with(
+        &cached_object_file(env, moddir, m, rel)?,
+        &object_keys::BuildKeys::new(),
+    )
 }
 
 /// The text of the object `rel` of the content module in `moddir`, for the module library: the stored object when its `source_sha256`

@@ -86,10 +86,7 @@
       },
       "inputs": [
         "jsToolchain",
-        {
-          "input": "production",
-          "projects": ["patchkit"]
-        },
+        { "dependentTasksOutputFiles": "!dist/bytes/patchkit-test-*.key", "transitive": true },
         "{workspaceRoot}/sdk/project.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",
         "{workspaceRoot}/sdk/proto/**/*.proto",

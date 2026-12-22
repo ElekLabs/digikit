@@ -10,7 +10,7 @@ import { inspectFxBoot, withPausedFxProtocol, selectSine, shot } from '@digi/reg
 import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { patchkit } from '@digi/regression/runtime/patchkit.ts';
+import { patchkitTools } from '@digi/regression/runtime/patchkit-tools.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import type { Device } from '@digi/test-support';
@@ -75,7 +75,7 @@ function makeTrackRoute(
       const settings = async (runtime: TestRuntime, tag: string) => {
         const overlay = path.join(context.artifacts, `${tag}.overlay.bin`);
         await rpc(runtime.session, 'card.overlay', { path: overlay });
-        const result = await patchkit(
+        const result = await patchkitTools(
           ['store', 'dump', context.baseline('send').cardImage, '--device', device, '--overlay', overlay, '--json'],
           { timeout: 30_000 },
         );

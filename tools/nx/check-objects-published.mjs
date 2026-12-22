@@ -1,49 +1,57 @@
-// Every committed provenance sidecar (`**/build/*.dko.prov.json`) names an object (`source_sha256`) that must be in the objects store,
-// the `objects` branch of the remote (docs/LAYOUT.md "The objects store"). The objects are not committed, so a sidecar whose object was
-// never published leaves a checkout with nothing to read. CI is the only publisher: on a pull request the objects cannot be there yet, so
-// CI lists them; after the publish on main, and in the Pages build, they must all be there. No toolchain needed.
+// Main publishes, for every commit, one index of the core objects of that commit (`objects/index/<commit>.json` on the `objects` branch of the
+// remote, docs/LAYOUT.md "The objects store"): the sidecars are not committed, so the index is what names each object. It is built after the
+// merge by the `objects-publish` job, or copied from the nearest index that still stands by the `objects-index` job. This check says that the
+// index of HEAD is there and that every object it names is in the store. No toolchain needed.
 //
-//   node tools/nx/check-objects-published.mjs                 fail when an object is missing
-//   node tools/nx/check-objects-published.mjs --report        list the missing ones, exit 0, and write `missing=N` to $GITHUB_OUTPUT
-//   node tools/nx/check-objects-published.mjs --wait SECONDS  fail only when they are still missing after SECONDS (a publish on main
+//   node tools/nx/check-objects-published.mjs                 fail when the index of HEAD, or an object it names, is missing
+//   node tools/nx/check-objects-published.mjs --wait SECONDS  fail only when they are still missing after SECONDS (the publish on main
 //                                                             is in flight), polling the branch every minute
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
 
 const root = process.cwd();
 const remote = process.env.DIGI_OBJECT_REMOTE ?? 'origin';
 const args = process.argv.slice(2);
-const report = args.includes('--report');
 const waitSeconds = args.includes('--wait') ? Number(args[args.indexOf('--wait') + 1]) : 0;
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+const head = git('rev-parse', 'HEAD').trim();
 
-const sidecars = git('ls-files', '-z', '--', ':(glob)**/build/*.dko.prov.json').split('\0').filter(Boolean);
-const wanted = sidecars.map((file) => {
-  const hash = JSON.parse(readFileSync(join(root, file), 'utf8')).source_sha256;
-  return { file, hash, object: `objects/${hash}/${basename(file).replace('.dko.prov.json', '.dko.json')}` };
-});
-
+/** What is missing now: `{ index: true }` when the index of HEAD is not published, else the objects the index names that the store lacks. */
 function missingNow() {
   git('fetch', '--quiet', remote, `+objects:refs/remotes/${remote}/objects`);
-  const held = new Set(git('ls-tree', '-r', '--name-only', `refs/remotes/${remote}/objects`).split('\n'));
-  return wanted.filter(({ object }) => !held.has(object));
+  const ref = `refs/remotes/${remote}/objects`;
+  const held = new Set(git('ls-tree', '-r', '--name-only', ref).split('\n'));
+  const path = `objects/index/${head}.json`;
+  if (!held.has(path)) return { index: true, objects: [] };
+  const index = JSON.parse(git('show', `${ref}:${path}`));
+  const objects = Object.entries(index.objects)
+    .map(([file, { source_sha256: hash }]) => ({ file, hash, object: `objects/${hash}/${file.split('/').pop()}` }))
+    .filter(({ object }) => !held.has(object));
+  return { index: false, objects, total: Object.keys(index.objects).length };
 }
 
 let missing = missingNow();
 const deadline = Date.now() + waitSeconds * 1000;
-while (missing.length && Date.now() < deadline) {
-  console.error(`${missing.length} object(s) not published yet, waiting for the publish on main`);
+const isMissing = () => missing.index || missing.objects.length > 0;
+while (isMissing() && Date.now() < deadline) {
+  console.error(
+    missing.index
+      ? `the objects index of ${head} is not published yet, waiting for the publish on main`
+      : `${missing.objects.length} object(s) not published yet, waiting for the publish on main`,
+  );
   await new Promise((r) => setTimeout(r, 60_000));
   missing = missingNow();
 }
 
-if (report && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `missing=${missing.length}\n`);
-if (missing.length) {
+if (missing.index) {
+  console.error(`the objects index of ${head} is not on the objects store (branch ${remote}/objects/objects/index).`);
+  console.error('CI publishes it when the commit is on main (docs/LAYOUT.md "The objects store").');
+  process.exit(1);
+}
+if (missing.objects.length) {
   console.error(
-    `${missing.length} of ${sidecars.length} committed object(s) are not in the objects store (branch ${remote}/objects):`,
+    `${missing.objects.length} of ${missing.total} object(s) of the index of ${head} are not in the objects store:`,
   );
-  for (const { file, hash } of missing) console.error(`  ${file}: source ${hash}`);
-  console.error('CI publishes them when the sources merge to main (docs/LAYOUT.md "The objects store").');
-  if (!report) process.exit(1);
-} else console.log(`objects store: all ${sidecars.length} committed objects are published`);
+  for (const { file, hash } of missing.objects) console.error(`  ${file}: source ${hash}`);
+  process.exit(1);
+}
+console.log(`objects store: the index of ${head} and all ${missing.total} objects it names are published`);

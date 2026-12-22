@@ -1,21 +1,16 @@
 use super::*;
 
 #[test]
-fn the_verdict_compares_the_hash_with_the_sidecar() {
-    let side = |h: &str| format!("{{\"source_sha256\": \"{h}\"}}");
-    assert_eq!(verdict("a", Some(&side("a"))), Verdict::Current);
+fn the_verdict_compares_the_hash_with_the_index() {
+    assert_eq!(verdict("a", Some("a")), Verdict::Current);
     assert_eq!(
-        verdict("a", Some(&side("b"))),
+        verdict("a", Some("b")),
         Verdict::Stale {
             want: "a".into(),
             have: "b".into()
         }
     );
     assert_eq!(verdict("a", None), Verdict::NoSidecar { want: "a".into() });
-    assert_eq!(
-        verdict("a", Some("{}")),
-        Verdict::NoSidecar { want: "a".into() }
-    );
 }
 
 /// A fixture core module with one Rust object, in a scratch root.
@@ -40,20 +35,22 @@ fn fixture(name: &str) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-fn a_sidecar_is_current_until_a_source_changes() {
+fn an_object_is_current_until_a_source_changes() {
     let (root, dir) = fixture("rust");
     let want = |dir: &Path| {
         let m = manifest(dir).unwrap();
         let o = m.built().next().unwrap();
         source_hash(&Env::new(&root), dir, o, &m, None).unwrap()
     };
-    let side = dir.join("build/fixture.dko.prov.json");
-    std::fs::write(&side, format!("{{\"source_sha256\": \"{}\"}}", want(&dir))).unwrap();
-    let got = check_module(&root, &dir).unwrap();
+    let base = std::collections::BTreeMap::from([(
+        "runtime/fixture/build/fixture.dko.json".to_string(),
+        want(&dir),
+    )]);
+    let got = check_module(&root, &dir, &base).unwrap();
     assert_eq!(got[0].verdict, Some(Verdict::Current));
-    // a comment edit in a source makes the committed sidecar stale
+    // a comment edit in a source makes the index of the base stale for the tree
     std::fs::write(dir.join("src/lib.rs"), "// two\n").unwrap();
-    let got = check_module(&root, &dir).unwrap();
+    let got = check_module(&root, &dir, &base).unwrap();
     assert!(matches!(got[0].verdict, Some(Verdict::Stale { .. })));
     let _ = std::fs::remove_dir_all(&root);
 }

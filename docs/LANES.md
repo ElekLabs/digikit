@@ -160,6 +160,15 @@ would remove 0, kept 40
 would free: stray target/ 16.0 GB, sweep 40.2 GB, trim-idle 120.3 GB
 ```
 
+## Core object sidecars in a lane
+
+The `build/*.dko.prov.json` sidecars of the core objects are ignored build output, not committed, so a lane has none to commit and merging
+main never conflicts on them ([objects store](LAYOUT.md#the-objects-store)). The objects and sidecars in a lane's tree come from its own
+`patchkit build` or from the store, by the objects index of the lane's merge base with `origin/main`: after `git fetch origin main`,
+`patchkit objects fetch` fills the tree without toolchains, and fails loudly when the lane changed a source that can change an object
+(build it, or take the CI artifact of the pull request). A lane created before this change that still tracks sidecars merges main, then runs
+`tools/devtools/drop-sidecars.sh` (`--dry-run` lists them; repeating it does nothing), and commits.
+
 ## Run directories and stores in `out/`
 
 `out/` is shared by all lanes (a lane's `out/` is a symlink to the main tree's).
