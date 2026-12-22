@@ -251,6 +251,39 @@ Phase 3, per step (lowest level first; a device test asserts only what the scree
 - Step 4 (milestone C part 1): stories with goldens per widget; device: shot's page on screen (SMP and ZOOM icon + text).
 - Step 5 (milestone C part 2): stories with goldens per drawn component and for the sub-canvas clip; ui-demo gains popup and progress rows; an assembly destructor test per wrapped firmware component (open, close, unload, destructor ran, heap back to its start); track-manager's existing device tests keep their assertions.
 
+### Contract coverage (audit 2026-12-21)
+
+The UI-surface selection rule (sdk-surface-selection.md section 8: a component change whose re-rendered story goldens are unchanged selects no device run) is only as safe as the stories are complete. The audit lists each public header against its stories (counts from the tree, `sdk/stories`, after the stories added with it; a story is a table row counted with `grep -cE '^\s*\{"[a-z0-9-]+",'` over the tier's `.c` files).
+
+| Tier | Headers | Showcase and edge stories | Contract story file (device viewer) | Notes |
+| --- | --- | --- | --- | --- |
+| `dk/ui/widgets` | 11 | 11 / 11 files, 42 stories | 11 / 11, in `test/design-stories-widgets` | every widget has a clamp, NULL-glyph, size or style story besides its showcase |
+| `dk/ui/components` | 18 | 18 / 18 files, 117 stories | 18 / 18, in `test/design-stories-components` | states read per component against its captions: selected, empty, long text (cut), scroll ends, paging, unavailable, style |
+| `dk/ui/layout` | 11 | 11 / 11 files, 24 stories | none by design (geometry, no pixels of its own) | edge cases: oversized, short and narrow boxes, overflowing columns |
+| `dk/ui/controls` (`focus.h`) | 1 | none: a draft, not built, no pixels | none | behaviour only, see below |
+| scenarios (`sdk/stories/scenarios`) | | 8 files, 86 stories | not on the viewer | `menu_*` (2 files, 26) and `demo_*` (2 files, 29) drawn scenarios; key-script scenarios `browser`, `cells` and `panel` (23, merged with #1349) and `track_toggle` (8, this PR) |
+
+`stories:check` (`tools/nx/check-stories.mjs`) keeps the first three columns true: a header without showcase or contract story, or a contract list that differs from the viewer sources, fails it. What it cannot see is a state a component has and no story draws, so the audit compared each header's states with the story captions. Gaps found and filled with this audit (8 stories, 24 goldens):
+
+| Gap | Story added |
+| --- | --- |
+| `dk_level_draw` value above 127 clamps (the other value widgets had a clamp story) | `level-clamp` |
+| `dk_zoom_text` shapes past x10: x10, x100, x1000, MAX (only x3.6 was drawn) | `zoom-range` |
+| `dk_value_bar_draw` with a maximum of 0 and in a box too small for the frame | `value-bar-degenerate` |
+| `dk_search_bar_draw_scrolling` / `dk_search_bar_advance` (only in a menu scenario, which the selection rule does not look at) | `search-bar-scrolling` |
+| `dk_layout_strips` in a box shorter than the strips | `strips-short` |
+| `dk_layout_list_area_w` with a wider strip, and a box narrower than the strip | `list-area-narrow` |
+| `dk_layout_list_rows` with fewer rows than fit and with more than fit | `list-rows-counts` |
+| `dk_layout_row_columns` with columns wider than the row, and with no flex column | `row-columns-overflow` |
+
+Behaviours (`packages/dkcontrols`). Seventeen modules have unit tests beside them (counted as `find packages/dkcontrols/src -name tests.rs`): `cell_page`, `component`, `dialog_result`, `feel`, `focus`, `input_event`, `knob_motion`, `list_cursor`, `page_peek`, `side_panel`, `text_field`, `track_toggle`, `turn_curve` and, added with this audit, `chord`, `control`, `control_event`, `cells` (the chord match rule, the key slots, the first-press and tap rules, and the cell range rule `span`/`fits`). The files not listed are plain data (`*_action`, `*_id`, `*_result`, `focus_error`, `turn_step`, `value_unit`, `key_timing`, `event_flags`, `char_set`) or traits (`chord_sink`; `chord_walk` is the test walker).
+
+Gaps left:
+
+- Scenarios of behaviours: `track_toggle` has a key-script scenario (`sdk/stories/scenarios/track_toggle.c`, 8 goldens per device) on the script harness of PR #1349. `text_field` and `dialog_result` have unit tests but no scenario: their frames are drawn by the firmware today and need our own components first.
+- Scenarios are not contract stories and do not run in the device viewers; the device viewer compares what the firmware's `dk_canvas` draws for the contract stories only.
+- The state audit is by reading headers against captions; it is not a mutation or line-coverage measurement of the component headers.
+
 ## 9. Phases
 
 **Status (2026-12-16, merged since: see 2026-12-19 below).** Merged: step 1 (#1157), milestone A (#1202), the SDK docs (#1211), the docs site (#1225, #1244, #1248), the behaviours (#1232) and the tags plan (#1221). This batch (lane ds-layout, one PR, reviewed as a whole) holds: B (the digikit font, stories, goldens, the on-device viewer), C part 1 (widgets rebuilt on `glyph`, components), the layout layer, the tiers, the catalogue, the contexts, the popup and progress wrappers, the P1 components (`side_panel`, `check_list`, `search_bar`), findings 203, 206 and 207, encoder feel (findings 201 stock encoder filter and 202 stock interaction conventions; the stock filter in dkcontrols, `ListCursor` on the class-E filter, feel by parameter role as device data, `DK_ROW_SLOT`, machines 0.13.1) and the canvas contract pilot (Nx project `canvas-contract`, the seam rule in `test-contract.mjs`). Also: [204](../findings/204-stock-side-panels-browsers-tags.md) (stock side panels, browsers and tags).
