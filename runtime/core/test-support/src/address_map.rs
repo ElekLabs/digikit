@@ -51,6 +51,9 @@ impl Mappings {
 pub struct AddressMap {
     maps: RefCell<Mappings>,
     fns: RefCell<Vec<usize>>,
+    /// Device addresses of code that is no code of this process (a test's image holds the addresses of a 32-bit machine): `to_host_fn` gives such an address as the function
+    /// pointer, which the test may compare but never calls.
+    fake_code: RefCell<Vec<Range<u32>>>,
     /// The bytes `place` has handed out so far.
     placed: Cell<u32>,
     /// The bytes of statics handed out so far (`of_host_static`), from `STATIC_BASE` on. The statics are this map's, numbered in the order this map met them, so the address of a
@@ -135,6 +138,13 @@ impl AddressMap {
         maps.containing_host(host as usize).map(|m| m.range.clone())
     }
 
+    /// The device addresses of `range` are code of a machine that is not this process: a conversion of one of them to a function gives a pointer with that address as its value, which
+    /// must not be called. The test that has such an image says so here, so that every other unknown address stays an error.
+    pub fn fake_code(&self, range: Range<u32>) {
+        assert!(range.start < range.end, "an empty device range");
+        self.fake_code.borrow_mut().push(range);
+    }
+
     /// The device address of the host function at `f`: the same address for the same function.
     pub fn intern_fn(&self, f: usize) -> u32 {
         let mut fns = self.fns.borrow_mut();
@@ -203,6 +213,9 @@ impl AddressSpace for AddressMap {
     }
 
     fn to_host_fn(&self, a: u32) -> Option<usize> {
+        if self.fake_code.borrow().iter().any(|r| r.contains(&a)) {
+            return Some(a as usize);
+        }
         let i = a.checked_sub(FN_BASE)?;
         if i % FN_STEP != 0 {
             return None;

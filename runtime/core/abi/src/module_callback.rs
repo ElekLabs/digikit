@@ -87,6 +87,6 @@ impl ModuleCallback {
     /// Run the callback with `index` as the module that owns it (`CoreApi::call_module`): `OK`, or `E_NOT_FOUND` when that module is not loaded or another file was loaded into its record since the callback was made (nothing ran). On a task only.
     pub fn call<C: CoreApi>(&self, core: &C, index: u32) -> i32 {
         // SAFETY: the core runs `f` only while its owner is loaded at the generation the callback was made in.
-        unsafe { core.call_module(self.owner, self.generation, self.f, self.arg, index) }
+        unsafe { core.call_module(self.owner, self.generation, self.f.to_fn(), self.arg, index) }
     }
 }

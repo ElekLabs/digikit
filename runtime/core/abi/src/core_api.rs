@@ -10,7 +10,6 @@
 //! `link_submit` (types in `crate::link`). It never asks whether the link is busy.
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
-use crate::dev_addr::DevAddr;
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use crate::storage::Stat;
@@ -121,13 +120,12 @@ pub trait CoreApi: crate::mem::FwMem {
     /// file of another `generation` than the callback's (nothing runs; the module that gave the callback is gone). Task context only, never from an interrupt hook.
     ///
     /// # Safety
-    /// `f` is the address of code of the module `owner` that was loaded at `generation`, with the signature of `ModuleFn`. A host test that runs the callback has the address
-    /// interned (`DevAddr::of_code`); one whose image holds addresses of a 32-bit machine records the call and runs nothing.
+    /// `f` is code of the module `owner` that was loaded at `generation`.
     unsafe fn call_module(
         &self,
         owner: u8,
         generation: u16,
-        f: DevAddr,
+        f: ModuleFn,
         arg: *mut u8,
         index: u32,
     ) -> i32;

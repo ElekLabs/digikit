@@ -21,13 +21,7 @@ fn a_loaded_module_runs_its_callback_as_the_source_and_the_source_comes_back() {
         SEEN.store(0, SeqCst);
         assert_eq!(REAL_CORE.current_source(), 0);
         assert_eq!(
-            REAL_CORE.call_module(
-                2,
-                REAL_CORE.load_generation(2),
-                DevAddr::of_code(callback as *const ()),
-                7 as *mut u8,
-                5
-            ),
+            REAL_CORE.call_module(2, REAL_CORE.load_generation(2), callback, 7 as *mut u8, 5),
             dkrt_sdk::OK
         );
         assert_eq!(
@@ -56,20 +50,14 @@ fn an_owner_that_is_not_loaded_is_refused_and_nothing_runs() {
             REAL_CORE.call_module(
                 2,
                 REAL_CORE.load_generation(2),
-                DevAddr::of_code(callback as *const ()),
+                callback,
                 core::ptr::null_mut(),
                 1
             ),
             dkrt_sdk::E_NOT_FOUND
         );
         assert_eq!(
-            REAL_CORE.call_module(
-                0,
-                0,
-                DevAddr::of_code(callback as *const ()),
-                core::ptr::null_mut(),
-                1
-            ),
+            REAL_CORE.call_module(0, 0, callback, core::ptr::null_mut(), 1),
             dkrt_sdk::E_NOT_FOUND
         );
         assert_eq!(SEEN.load(SeqCst), 0);
@@ -88,13 +76,7 @@ fn a_callback_of_an_earlier_file_in_a_reloaded_record_is_refused_and_nothing_run
         crate::package::records::bump_load_generation(1);
         SEEN.store(0, SeqCst);
         assert_eq!(
-            REAL_CORE.call_module(
-                2,
-                made_at,
-                DevAddr::of_code(callback as *const ()),
-                core::ptr::null_mut(),
-                1
-            ),
+            REAL_CORE.call_module(2, made_at, callback, core::ptr::null_mut(), 1),
             dkrt_sdk::E_NOT_FOUND
         );
         assert_eq!(SEEN.load(SeqCst), 0);

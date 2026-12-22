@@ -1,7 +1,6 @@
 //! `ModuleCallback` (`dkrt-abi`) over `FakeCore`: the owner comes from the running module, and a call runs as that owner.
 use core::cell::Cell;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_sdk::{E_NOT_FOUND, OK};
 use dkrt_test_support::FakeCore;
@@ -71,7 +70,7 @@ fn no_callback_has_owner_zero() {
     seen();
     // SAFETY: as above.
     assert_eq!(
-        unsafe { core.call_module(0, 0, DevAddr::of_code(record as *const ()), arg(&core), 1) },
+        unsafe { core.call_module(0, 0, record, arg(&core), 1) },
         E_NOT_FOUND
     );
     assert!(seen().is_empty(), "a refused call runs nothing");

@@ -233,7 +233,7 @@ pub struct FakeCore {
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
-    pub module_code_is_fake: Cell<bool>,
+    module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
@@ -395,6 +395,13 @@ impl FakeCore {
         let mut core = FakeCore::new();
         core.device = device;
         core
+    }
+
+    /// The module code of this core's test is at `range`, addresses of a 32-bit machine: `CoreApi::call_module` records the call in `module_calls` and runs nothing, and a
+    /// callback at such an address can be made and listed.
+    pub fn fake_module_code(&self, range: core::ops::Range<u32>) {
+        self.addresses.fake_code(range);
+        self.module_code_is_fake.set(true);
     }
 
     /// The device addresses of this core's memory and code.
@@ -923,7 +930,7 @@ impl CoreApi for FakeCore {
         &self,
         owner: u8,
         generation: u16,
-        f: DevAddr,
+        f: ModuleFn,
         arg: *mut u8,
         index: u32,
     ) -> i32 {
@@ -939,13 +946,12 @@ impl CoreApi for FakeCore {
         self.rec(ServiceCall::CallModule { owner, index });
         self.module_calls
             .borrow_mut()
-            .push((owner, f.get() as usize, arg.addr(), index));
+            .push((owner, (f as *const ()).addr(), arg.addr(), index));
         if self.module_code_is_fake.get() {
             return dkrt_sdk::OK;
         }
         let prev = self.source.replace(owner);
-        let call: ModuleFn = f.to_fn();
-        call(arg, index);
+        f(arg, index);
         self.source.set(prev);
         dkrt_sdk::OK
     }
