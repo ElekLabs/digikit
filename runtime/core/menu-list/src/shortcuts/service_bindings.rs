@@ -107,10 +107,9 @@ impl<L: ResidentLink> ServiceBindings<L> {
     /// Reads the list again (a module came or went). A failure leaves the list as it was.
     pub fn reload(&mut self) -> Result<(), LinkError> {
         let mut rows = [Row::EMPTY; MAX_ROWS];
-        self.len = Self::read_list(&mut self.link, &mut rows).map(|len| {
-            self.rows = rows;
-            len
-        })?;
+        let len = Self::read_list(&mut self.link, &mut rows)?;
+        self.rows = rows;
+        self.len = len;
         Ok(())
     }
 
