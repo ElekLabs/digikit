@@ -1,19 +1,19 @@
-//! `patchkit imports` and `patchkit coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/decl no module links.
+//! `patchkit-tools imports` and `patchkit-tools coverage`: which SDK imports the packed modules link, and which `[[import]]` entries of sdk/decl no module links.
 //!
 //! A `.dkm` records one thing about the SDK surface it uses: its import table (`Dkm::imports`, the undefined symbols of its ColdFire object, resolved by
 //! the runtime at load). The builder calls of `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_fx_set_routes`, ...) are
 //! ordinary `[[import]]` entries, so the same table covers them. Not observable from a pack: the values a call passes (glyphs, routes, parameter
 //! kinds, the constants of `[machine]`, `[fx]` and `[page]`), whether a call runs, and the handle and callback types.
 
-use crate::dkm::Dkm;
-use crate::error::*;
+use patchkit::dkm::Dkm;
+use patchkit::error::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The import names a `.dkm` links, sorted (the file is parsed and checked as the runtime does).
 pub fn linked_imports(file: &[u8]) -> Result<(String, Vec<String>)> {
     let d = Dkm::parse(file)?;
-    if d.role == crate::dkm::ROLE_PORT {
+    if d.role == patchkit::dkm::ROLE_PORT {
         return Err(err!("{}: a port file is not a module or a service", d.name));
     }
     let mut v = d.imports;
@@ -78,6 +78,9 @@ pub fn allow_list(text: &str) -> Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
+/// One group of imports: total, covered, allowed, and the uncovered ones as JSON.
+type Group = (u32, u32, u32, Vec<Value>);
+
 /// The coverage of the sdk imports by `linked` (name -> the files that link it), as JSON:
 /// `{groups: {G: {total, covered, allowed, uncovered: [..]}}, total, covered, allowed, uncovered, unknown: [..], stale_allow: [..]}`.
 pub fn coverage(
@@ -86,7 +89,7 @@ pub fn coverage(
     allow: &BTreeMap<String, String>,
 ) -> Value {
     let known: BTreeSet<&str> = sdk.iter().map(|i| i.name.as_str()).collect();
-    let mut groups: BTreeMap<&str, (u32, u32, u32, Vec<Value>)> = BTreeMap::new();
+    let mut groups: BTreeMap<&str, Group> = BTreeMap::new();
     for i in sdk {
         let g = groups.entry(i.group.as_str()).or_default();
         g.0 += 1;
@@ -99,7 +102,7 @@ pub fn coverage(
             g.3.push(json!({"name": i.name}));
         }
     }
-    let sum = |f: fn(&(u32, u32, u32, Vec<Value>)) -> u32| groups.values().map(f).sum::<u32>();
+    let sum = |f: fn(&Group) -> u32| groups.values().map(f).sum::<u32>();
     let (total, covered, allowed) = (sum(|g| g.0), sum(|g| g.1), sum(|g| g.2));
     let unknown: Vec<&String> = linked
         .keys()
@@ -204,11 +207,11 @@ fn load(paths: &[&String]) -> Result<Vec<(String, String, Vec<String>)>> {
         .collect()
 }
 
-/// `patchkit imports [--json] FILE.dkm...`
+/// `patchkit-tools imports [--json] FILE.dkm...`
 pub fn run_imports(rest: &[String]) -> Result<()> {
     let paths = files(rest);
     if paths.is_empty() {
-        return Err(err!("usage: patchkit imports [--json] FILE.dkm..."));
+        return Err(err!("usage: patchkit-tools imports [--json] FILE.dkm..."));
     }
     let mods = load(&paths)?;
     if rest.iter().any(|a| a == "--json") {
@@ -244,13 +247,13 @@ fn is_service_link_name(n: &str) -> bool {
     SERVICE_LINK_PREFIXES.iter().any(|p| n.starts_with(p)) || SERVICE_LINK_NAMES.contains(&n)
 }
 
-/// `patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
+/// `patchkit-tools coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...`; exit 1 (an error) when an import is uncovered.
 pub fn run_coverage(rest: &[String]) -> Result<()> {
     let sdk_path = flag(rest, "--sdk").ok_or_else(|| {
-        err!("usage: patchkit coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
+        err!("usage: patchkit-tools coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...")
     })?;
     let sdk = sdk_imports(
-        &crate::sdkgen::decl::Decl::read_tables(std::path::Path::new(&sdk_path))?.text()?,
+        &patchkit::sdkgen::decl::Decl::read_tables(std::path::Path::new(&sdk_path))?.text()?,
     )?;
     let allow = match flag(rest, "--allow") {
         Some(p) => allow_list(&std::fs::read_to_string(&p).map_err(|e| err!("{p}: {e}"))?)?,

@@ -41,7 +41,7 @@ import { byte, DELAY_MS, MODULE, ROUTE, settingsCase } from '../settings/setting
  * refusals, blank claim, foreign, too small, torn claim, cut claim), `store_tests.rs` (foreign refuses store writes, ours without headers, blank header
  * pair rule, a flipped byte: E_SHA and VERIFY, a version 3 store is empty and the first upload makes version 4, cut sweeps), `settings_tests.rs` (a store
  * that overlaps the settings area), the loader's tests (E_SHA ends a module's load), `dktransfer.test.ts` and `default-modules.test.ts`;
- * `patchkit store dump` decoding is the unit tests of `storedump.rs`. These cases keep what the booted image shows: the core-only boot cause, the boot
+ * `patchkit-tools store dump` decoding is the unit tests of `storedump.rs`. These cases keep what the booted image shows: the core-only boot cause, the boot
  * counter record, the USB replies, the log events, the card writes seen from the emulated card, the refusal to load a module whose card bytes changed, a
  * version 3 card taking its first upload, and an older header B repaired on an upload.
  * Was card-safety (Python `run_card`, `run_card_small`, `run_card_torn`: 6a5bb1ed:tests/digikit/scenarios/card-safety.toml, card-small.toml,

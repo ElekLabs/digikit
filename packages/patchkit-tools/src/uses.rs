@@ -1,4 +1,4 @@
-//! `patchkit uses set`: write a measured DSP cost into the `[uses.<device>]` table of a module.toml.
+//! `patchkit-tools uses set`: write a measured DSP cost into the `[uses.<device>]` table of a module.toml.
 //!
 //! The cost is the worst steady block of one voice (`machines.voice_cost`, a machine) or of one process call (`fx.cost`, an effect)
 //! that the conformance run measured (docs/plans/sdk.md section 9). The file is edited like a lock file: it changes only when a count
@@ -99,22 +99,16 @@ pub fn set_table(text: &str, dev: &str, values: &[(&str, u64)]) -> String {
     all.join("\n")
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 mod cli {
     use super::{KEYS, set_table};
-    use crate::build;
-    use crate::error::{Error, Result};
+    use patchkit::build;
+    use patchkit::cli_args::flag;
+    use patchkit::error::{Error, Result};
     use std::path::Path;
 
-    const USAGE: &str = "usage: patchkit uses set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]";
+    const USAGE: &str = "usage: patchkit-tools uses set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]";
 
-    fn flag(rest: &[String], name: &str) -> Option<String> {
-        rest.iter()
-            .position(|a| a == name)
-            .and_then(|i| rest.get(i + 1).cloned())
-    }
-
-    /// `patchkit uses set ...`: writes the module's `module.toml` and prints `wrote PATH` or `unchanged PATH`.
+    /// `patchkit-tools uses set ...`: writes the module's `module.toml` and prints `wrote PATH` or `unchanged PATH`.
     pub fn run(root: &Path, rest: &[String]) -> Result<()> {
         if rest.first().map(String::as_str) != Some("set") {
             return Err(Error(USAGE.into()));
@@ -149,7 +143,6 @@ mod cli {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub use cli::run;
 
 #[cfg(test)]
