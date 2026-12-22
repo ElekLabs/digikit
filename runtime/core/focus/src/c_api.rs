@@ -23,10 +23,10 @@ macro_rules! c_api {
         pub unsafe extern "C" fn dk_focus_route(
             focus: *mut $crate::FocusState,
             event: *const $crate::CEvent,
-            cells: *const $crate::CCells,
+            sources: *const $crate::Sources,
             out: *mut $crate::CRoute,
         ) {
-            $crate::route(&$host, focus, event, cells, out)
+            $crate::route(&$host, focus, event, sources, out)
         }
         $(#[$attr])*
         pub unsafe extern "C" fn dk_focus_peeked_cell(

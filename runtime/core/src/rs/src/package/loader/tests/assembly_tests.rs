@@ -4068,6 +4068,20 @@ fn a_focus_that_grows_raises_the_since_of_every_dk_focus_import() {
     }
 }
 
+/// The chord push of `dk_focus` calls `dk_ui_view_set_chords` through the package's table of imports of other modules, by name. The row must be there, provided by core/ui, and have the stub that answers
+/// -1 (which the glue logs) when core/ui is not in the image: a renamed or dropped import would otherwise make every push a silent miss.
+#[test]
+fn the_focus_chord_push_binds_to_the_import_core_ui_provides() {
+    let none = [core::ptr::null(); dkrt_sdk::OPTIONAL_COUNT];
+    let rows = crate::package::imports::optional::table(&none);
+    let row = rows
+        .iter()
+        .find(|r| r.0 == "dk_ui_view_set_chords")
+        .expect("the table has no dk_ui_view_set_chords");
+    assert_eq!(row.3, "core/ui", "the module that provides it");
+    assert_ne!(row.2, 0, "the stub of an absent core/ui");
+}
+
 /// The patched copy of `leaf`, with its DSP section dropped (the host does not load one, so the load reaches `init` and the commit).
 pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
     let mut f = packed(dev, m.leaf, "dkm", m.nx);

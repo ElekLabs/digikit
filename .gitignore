@@ -96,8 +96,8 @@ apps/web/public/modules/
 *.img.gz
 .pi/
 
-# cargo build output of the runtime crate (built in place by module:build)
-runtime/core/src/rs/target/
-runtime/platform/ui/src/rs/target/
+# cargo build output of every runtime or service crate (built in place by module:build)
+runtime/**/src/rs/target/
+services/**/src/rs/target/
 runtime/core/scenarios/target/
 runtime/platform/dsp-link/host/target/

@@ -5,7 +5,8 @@
    The origin is the top-left pixel for every call: x grows to the right and y grows down, whatever the device's own text and
    rectangle conventions are. Coordinates outside the screen are clipped. Rectangle corners may come in any order and are inclusive.
    Text draws the visible part, on every provider: a text whose box misses the canvas draws nothing, otherwise the firmware text call cuts it: the rows above
-   and below the canvas are cut, and a character is drawn only when its box lies wholly between the left and the right edge.
+   and below the canvas are cut, and a character is drawn only when its box lies wholly between the left and the right edge. A box (<dk/platform/sub_canvas.h>) has no row clip of the firmware's kind: it
+   cuts a text by whole lines, except at the edge of the bitmap, where it lets a partial line through for the bitmap to cut.
    `color`: 1 sets the pixels, 0 clears them. `text` draws with the stock UI font, with y the top row of the text and x its left edge;
    the glyphs are ORed into what is there (clear the area first with `fill_rect` for a clean background).
    `text_in` and `text_width_in` take the font: DK_FONT_SMALL is the stock UI font that `text` uses; DK_FONT_LARGE is the large ROM font (a taller box, 15 rows, with A to Z, 0 to 9,
