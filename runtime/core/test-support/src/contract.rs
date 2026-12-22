@@ -1202,6 +1202,11 @@ pub fn locked() -> MutexGuard<'static, ()> {
 /// The cases of the contract (docs/plans/extension-model.md 3.5) for the subject `S` on the profile of `f`.
 pub fn run<S: Subject>(f: &Fixture) {
     let _g = locked();
+    run_locked::<S>(f);
+}
+
+/// `run` for a caller that already holds `locked()` (the lock is not reentrant).
+pub(crate) fn run_locked<S: Subject>(f: &Fixture) {
     declares_its_kinds::<S>(f);
     validates_its_fixtures_records::<S>(f);
     check_writes_nothing::<S>(f);

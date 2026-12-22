@@ -9,6 +9,9 @@ use std::sync::atomic::Ordering;
 #[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
 mod stubs;
 
+#[cfg(not(feature = "as-service-file"))]
+compile_error!("the service file is compiled into this test with the `as-service-file` feature on: without it the file's own unit tests join this binary and share its statics (they run once, in the file's own workspace)");
+
 // the service file's source: its `service!` call is the one place that lists the exports
 #[allow(clippy::missing_safety_doc)]
 #[path = "../dks/src/lib.rs"]
