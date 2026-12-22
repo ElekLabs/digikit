@@ -251,6 +251,27 @@ pub unsafe fn import_addr(name: *const u8) -> u32 {
     0
 }
 
+/// `dk_ui_view_set_chords` of core/ui (<dk/platform/ui.h>), for the focus glue: its function, or the stub of the import when core/ui is not in the image (the stub returns -1, which the glue logs).
+pub(crate) unsafe fn ui_view_set_chords(
+    view: *mut u8,
+    chords: *const u8,
+    count: u32,
+    modal: u32,
+) -> i32 {
+    let t = optional::table(crate::package::resident::links::optional());
+    let mut i = 0;
+    while i < t.len() {
+        if t[i].0 == "dk_ui_view_set_chords" {
+            let at = if t[i].1 != 0 { t[i].1 } else { t[i].2 };
+            let call: unsafe extern "C" fn(*mut u8, *const u8, u32, u32) -> i32 =
+                core::mem::transmute(at);
+            return call(view, chords, count, modal);
+        }
+        i += 1;
+    }
+    -1
+}
+
 /// The module whose absence leaves the import `name` (NUL-terminated) without an address, without the `core/` prefix ("usb-bulk" for an import of core/usb-bulk
 /// that has no stub); None when the table has no such import, or it has an address or a stub. Every import of another module has a stub today.
 pub unsafe fn import_needs(name: *const u8) -> Option<&'static str> {

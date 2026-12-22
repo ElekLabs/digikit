@@ -35,3 +35,9 @@ fn a_chord_with_no_bits_matches_every_flag_word_of_its_key() {
         assert!(any.matches(&key(Control::No, bits)));
     }
 }
+
+#[test]
+#[should_panic(expected = "range of its role")]
+fn a_chord_refuses_a_key_index_past_its_role() {
+    let _ = Chord::new(Control::Trig(16), 0, 0);
+}
