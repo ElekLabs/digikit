@@ -10,7 +10,7 @@ import { installModules } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { packageSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { packSynth } from '@digi/regression/runtime/synth.ts';
+import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 import type { HostName } from '@digi/dk-session';
 
 /**

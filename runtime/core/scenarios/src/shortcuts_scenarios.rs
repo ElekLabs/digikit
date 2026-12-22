@@ -1,11 +1,13 @@
 //! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the bindings with the module that
 //! registered each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_svc_shortcuts::bindings::Binding;
+use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
@@ -20,6 +22,10 @@ struct Routine;
 impl KeyRoutine for Routine {
     fn address() -> u32 {
         ROUTINE
+    }
+
+    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+        None
     }
 }
 
