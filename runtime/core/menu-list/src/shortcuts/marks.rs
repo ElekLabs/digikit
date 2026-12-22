@@ -16,16 +16,16 @@ pub enum Mark {
 }
 
 impl Mark {
-    /// The marks in the order the user must see them first: the one a short row shows is the first that is set.
-    pub const ORDER: [Mark; 4] = [Mark::Clash, Mark::Stock, Mark::Changed, Mark::PageOnly];
+    /// The marks in the order the user must see them first: the one a row shows, and the one the bottom line explains, is the first that is set.
+    pub const ORDER: [Mark; 4] = [Mark::Clash, Mark::Stock, Mark::PageOnly, Mark::Changed];
 
-    /// The short word the page shows.
-    pub const fn word(self) -> &'static str {
+    /// The one character a row shows before its keys (the small font has no bullet: `+` stands for a change).
+    pub const fn symbol(self) -> char {
         match self {
-            Mark::Clash => "CLASH",
-            Mark::Stock => "STOCK",
-            Mark::Changed => "EDIT",
-            Mark::PageOnly => "PAGE",
+            Mark::Clash => '!',
+            Mark::Stock => '*',
+            Mark::PageOnly => 'P',
+            Mark::Changed => '+',
         }
     }
 
@@ -66,7 +66,7 @@ impl Marks {
         self.bits & mark.bit() != 0
     }
 
-    /// The mark a short row shows, or `None` for a row with none.
+    /// The mark a row shows, or `None` for a row with none.
     pub fn first(&self) -> Option<Mark> {
         Mark::ORDER.into_iter().find(|m| self.has(*m))
     }

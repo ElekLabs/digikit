@@ -1,20 +1,14 @@
-/* shortcuts_draw.h: the SHORTCUTS page drawn from its model (dksp_page.h). One function draws the whole screen: the title, the list of actions grouped by module on the SDK's browser list (a header row
-   for each module, then its actions: label and keys on a short row; keys or who holds them, marks and label in the cursor's block), and the hint strip that says what the keys do now. The stock confirm of a
-   stock combination is not drawn here (the firmware's dialog). The view and the stories call it; it holds no state beyond the scroll of the block's label, which the caller owns.
-   Hand-written. */
+/* shortcuts_draw.h: the SHORTCUTS page drawn from its model (dksp_page.h). One function draws the whole screen: the title bar (SHORTCUTS, or SHORTCUTS > MODULE), the rows of the level as column rows
+   (a module: its name, a mark, its number of actions; an action: its label, a mark, its keys) in the compact list's selection rows with the scroll bar at the right, and the bottom line in the hint
+   strip's place (what the page says about the selected row). The stock confirm of a stock combination is not drawn here (the firmware's dialog). The view and the stories call it; it holds no state
+   beyond the scroll of the selected row's label, which the caller owns. Hand-written. */
 #ifndef SHORTCUTS_DRAW_H
 #define SHORTCUTS_DRAW_H
 #include <dk/ui/ui.h>
 #include "dksp_page.h"
 
-enum { SHORTCUTS_ROWS_MAX = 64 /* the rows the screen holds: a page with more is not drawn */ };
-
-/* The rows as the list component takes them: text for the browser items, copied from the model at each draw. */
 typedef struct shortcuts_screen {
-    dk_browser_item items[SHORTCUTS_ROWS_MAX];
-    dksp_row rows[SHORTCUTS_ROWS_MAX];
-    char taken[SHORTCUTS_ROWS_MAX][48]; /* "TAKEN BY <module>" of a clashing row */
-    dk_scroll_text scroll;              /* the block's label, when it does not fit */
+    dk_scroll_text scroll; /* the selected row's label, when it does not fit */
 } shortcuts_screen;
 
 /* Starts a screen's scroll state. */

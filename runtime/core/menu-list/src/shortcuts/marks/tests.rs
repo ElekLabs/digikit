@@ -39,6 +39,22 @@ fn each_fact_sets_its_own_mark() {
 }
 
 #[test]
+fn a_page_only_row_that_was_changed_shows_page_only_first() {
+    let mut r = row();
+    r.page_only = true;
+    r.changed = true;
+    assert_eq!(Marks::of(&r, false).first(), Some(Mark::PageOnly));
+    r.page_only = false;
+    assert_eq!(Marks::of(&r, false).first(), Some(Mark::Changed));
+}
+
+#[test]
+fn the_symbols_are_one_character_each() {
+    let symbols: Vec<char> = Mark::ORDER.iter().map(|m| m.symbol()).collect();
+    assert_eq!(symbols, ['!', '*', 'P', '+']);
+}
+
+#[test]
 fn the_first_mark_is_the_one_the_user_must_see_first() {
     let mut r = row();
     r.page_only = true;
@@ -50,6 +66,6 @@ fn the_first_mark_is_the_one_the_user_must_see_first() {
     assert_eq!(marks.first(), Some(Mark::Clash));
     assert_eq!(
         marks.iter().collect::<Vec<_>>(),
-        [Mark::Clash, Mark::Stock, Mark::Changed, Mark::PageOnly]
+        [Mark::Clash, Mark::Stock, Mark::PageOnly, Mark::Changed]
     );
 }

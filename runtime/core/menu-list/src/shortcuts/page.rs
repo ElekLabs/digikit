@@ -1,16 +1,21 @@
-//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the cursor on the list and what the page is doing (browsing, capturing keys, waiting for the answer to a confirm of a stock combination). The actions, their
-//! keys and marks, the capture, the confirm and the changes belong to the [`BindingSource`] passed in; the page keeps none of them, so it reads the source again whenever it draws.
+//! [`ShortcutsPage`]: the one owner of the state of DIGIKIT > SHORTCUTS: the level the user is on (the modules, or the actions of one module), the cursor of each level and what the page is doing (browsing,
+//! capturing keys, waiting for the answer to a confirm of a stock combination). The actions, their keys and marks, the capture, the confirm and the changes belong to the [`BindingSource`] passed in;
+//! the page keeps none of them, so it reads the source again whenever it draws.
 
 mod input;
 mod query;
 
-use super::{row_at, ActionId, BindingSource, PageAction, Row};
-use crate::browser::{ROWS_ON_SCREEN, SENSITIVITY};
+use super::{module_count, module_of, module_span, ActionId, BindingSource, Level, PageAction};
+use crate::browser::SENSITIVITY;
+use core::ops::Range;
 use dkcontrols::{ListCursor, TurnCurve};
 use dkrt_sdk::key_pair::KeyPair;
 
 #[cfg(test)]
 mod tests;
+
+/// The rows the list shows at a time: the body between the title and the bottom line, at the compact row pitch (the draw shows the same number).
+pub const LIST_ROWS: usize = 6;
 
 /// What the page is doing.
 #[derive(Clone, Copy, Debug)]
@@ -25,22 +30,32 @@ enum Mode {
     },
 }
 
+fn cursor_over(count: usize) -> ListCursor {
+    ListCursor::new(count, LIST_ROWS, SENSITIVITY, TurnCurve::stock_list())
+}
+
 /// The page over a source of bindings. Verbs: [`input`](Self::input) for a key or the encoder, [`poll`](Self::poll) for the captured chord, [`refresh`](Self::refresh) after the source
-/// changed on its own; the queries (`count`, `cursor`, `row`, `prompt`) are what the screen draws.
+/// changed on its own; the queries (`level`, `count`, `cursor`, `row`, `note`) are what the screen draws.
 pub struct ShortcutsPage<S: BindingSource> {
     source: S,
-    cursor: ListCursor,
-    /// The action under the cursor as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
+    level: Level,
+    /// The cursor on the list of modules; on the second level it rests on the open module, so going back finds it there.
+    modules: ListCursor,
+    /// The cursor on the actions of the open module (made again each time a module opens).
+    actions: ListCursor,
+    /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
     anchor: Option<ActionId>,
     mode: Mode,
 }
 
 impl<S: BindingSource> ShortcutsPage<S> {
-    /// A page on the first row of `source`'s actions.
+    /// A page on the first module of `source`'s actions.
     pub fn new(source: S) -> ShortcutsPage<S> {
         let mut page = ShortcutsPage {
             source,
-            cursor: ListCursor::new(0, ROWS_ON_SCREEN, SENSITIVITY, TurnCurve::stock_list()),
+            level: Level::Modules,
+            modules: cursor_over(0),
+            actions: cursor_over(0),
             anchor: None,
             mode: Mode::Browsing,
         };
@@ -57,29 +72,52 @@ impl<S: BindingSource> ShortcutsPage<S> {
         &self.source
     }
 
-    /// The source changed on its own (a module came or went, keys changed elsewhere): the cursor stays on the same action, or on the nearest row when it is gone.
+    fn module_name<'a>(&'a self) -> impl Fn(usize) -> &'a str + 'a {
+        move |i| self.source.action(i).module
+    }
+
+    /// The actions of module `k`.
+    fn span(&self, k: usize) -> Option<Range<usize>> {
+        module_span(self.source.len(), self.module_name(), k)
+    }
+
+    /// The source changed on its own (a module came or went, keys changed elsewhere): on the second level the cursor stays on the same action, and when that action is gone the page goes back to the modules.
     pub fn refresh(&mut self) {
-        self.cursor.set_count(self.count());
-        if let Some(id) = self.anchor {
-            if let Some(row) = (0..self.source.len())
-                .find(|&i| self.source.action(i).id == id)
-                .and_then(|i| self.row_of_action(i))
-            {
-                self.select_row(row);
+        self.modules
+            .set_count(module_count(self.source.len(), self.module_name()));
+        if self.level == Level::Actions {
+            let len = self.source.len();
+            let found = self
+                .anchor
+                .and_then(|id| (0..len).find(|&i| self.source.action(i).id == id));
+            match found.and_then(|i| Some((i, module_of(len, self.module_name(), i)?))) {
+                Some((i, k)) => {
+                    let span = self.span(k).unwrap_or(i..i + 1);
+                    self.modules.select(k);
+                    self.actions.set_count(span.len());
+                    self.actions.select(i - span.start);
+                }
+                None => self.level = Level::Modules,
             }
-        } else {
-            self.select_row(self.cursor.selected());
         }
         self.anchor = self.selected_action();
     }
 
-    /// Moves the cursor to `row`, or to the nearest action when it is a header (headers are not selectable).
-    fn select_row(&mut self, row: usize) {
-        let len = self.source.len();
-        let module = |i: usize| self.source.action(i).module;
-        self.cursor.select_over(row, |r| {
-            matches!(row_at(len, module, r), Some(Row::Action(_)))
-        });
+    /// YES on a module: its actions, from the first.
+    fn open(&mut self, module: usize) {
+        let Some(span) = self.span(module) else {
+            return;
+        };
+        self.modules.select(module);
+        self.actions = cursor_over(span.len());
+        self.level = Level::Actions;
+        self.anchor = self.selected_action();
+    }
+
+    /// NO on the actions: the modules, on the one that was open.
+    fn close(&mut self) {
+        self.level = Level::Modules;
+        self.anchor = None;
     }
 
     /// The captured chord, when the source has one: a stock combination asks the source to confirm (the answer comes through [`answer`](Self::answer)), any other becomes the action's keys. Returns whether the page changed.

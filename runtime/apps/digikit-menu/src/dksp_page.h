@@ -1,40 +1,43 @@
 /* dksp_page.h: the model behind the SHORTCUTS page, as the one place that links it defines it (the stories now, the system package later). The model is Rust (`dkrt-menu-list`, `ShortcutsPage` of
-   `shortcuts/`): it owns the cursor and what the page is doing (browsing, capturing keys, waiting for the answer to the confirm of a stock combination), groups the actions by module and decides the marks, and draws nothing.
-   Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are package-internal; no module links them. Hand-written. */
+   `shortcuts/`): it owns the level (the list of modules, or the actions of one module), the cursor of each level and what the page is doing (browsing, capturing keys, waiting for the answer to the confirm
+   of a stock combination), decides the marks and the bottom line, and draws nothing. Where its actions come from is its source (`BindingSource`), given when the page is made. These functions are
+   package-internal; no module links them. Hand-written. */
 #ifndef DKSP_PAGE_H
 #define DKSP_PAGE_H
 #include <stdint.h>
 
 typedef struct dksp_page dksp_page; /* opaque: one page and its source */
 
-/* One row as the screen draws it (`CRow` of the Rust crate): upper case, NUL-ended text. */
+/* One row of the level as the screen draws it (`CRow` of the Rust crate): upper case, NUL-ended text. */
 typedef struct dksp_row {
-    uint8_t kind;        /* DKSP_ROW_* */
-    uint8_t marks;       /* DKSP_MARK_* bits */
-    char name[40];       /* a header's module, or an action's label */
-    char keys[24];       /* an action's keys: FUNC+LEFT, TRK+TRIG1-16 */
-    char tag[8];         /* the first mark's word: what a short row shows; empty for none */
-    char marks_text[40]; /* every mark's word */
-    char winner[24];     /* the module that holds the keys when the row clashes; empty otherwise */
+    uint8_t kind;  /* DKSP_ROW_* */
+    uint8_t marks; /* DKSP_MARK_* bits */
+    char
+        mark; /* the one character shown before the keys (the first mark: ! clash, * stock, P page only, + changed); 0 for none */
+    char name[40]; /* a module's name, or an action's label */
+    char keys[24]; /* an action's keys (FUNC+LEFT, TRK+TRIG1-16); a module's number of actions */
 } dksp_row;
 
-enum { DKSP_ROW_HEADER = 0, DKSP_ROW_ACTION = 1 };
+enum { DKSP_ROW_MODULE = 0, DKSP_ROW_ACTION = 1 };
 enum { DKSP_MARK_CLASH = 1, DKSP_MARK_STOCK = 2, DKSP_MARK_CHANGED = 4, DKSP_MARK_PAGE_ONLY = 8 };
 
-/* What the page asks besides the list (`CPrompt`). */
-typedef struct dksp_prompt {
-    uint8_t kind;  /* DKSP_PROMPT_* */
-    char text[40]; /* capturing: the action's label */
-} dksp_prompt;
+/* A line of text (`CLine`): the title, or the bottom line. */
+typedef struct dksp_line {
+    char text[64];
+} dksp_line;
 
-enum { DKSP_PROMPT_NONE = 0, DKSP_PROMPT_CAPTURING = 1 };
-
-/* The rows shown (a header for each module, then its actions) and the row the cursor is on. */
+/* The level (0 the list of modules, 1 the actions of one module); the rows of the level, the row the cursor is on and the first row of the window the list shows (the model scrolls by the stock rule over
+   DKSP_LIST_ROWS rows). */
+enum { DKSP_LEVEL_MODULES = 0, DKSP_LEVEL_ACTIONS = 1, DKSP_LIST_ROWS = 6 };
+uint32_t dksp_page_level(const dksp_page *p);
 uint32_t dksp_page_count(const dksp_page *p);
 uint32_t dksp_page_cursor(const dksp_page *p);
-/* Fills `out` with row `row`; 0 past the last row. */
+uint32_t dksp_page_top(const dksp_page *p);
+/* Fills `out` with row `row` of the level; 0 past the last row. */
 uint32_t dksp_page_row(const dksp_page *p, uint32_t row, dksp_row *out);
-void dksp_page_prompt(const dksp_page *p, dksp_prompt *out);
+/* The title (SHORTCUTS, or SHORTCUTS > MODULE) and the bottom line (about the selected row, or what the page waits for; empty for nothing). */
+void dksp_page_title(const dksp_page *p, dksp_line *out);
+void dksp_page_note(const dksp_page *p, dksp_line *out);
 
 /* One input event of the view (the fields of dk_input_event) at the block clock reading `now`. The answer (the values are the ones of `input_result` in core/menu-list shortcuts/capi.rs): */
 enum {
@@ -42,7 +45,7 @@ enum {
     DKSP_INPUT_CONSUMED = 1,
     DKSP_INPUT_MOVED = 2,
     DKSP_INPUT_CHANGED = 3, /* the page or a binding changed: draw again */
-    DKSP_INPUT_CLOSE = 4    /* NO on the list */
+    DKSP_INPUT_CLOSE = 4    /* NO on the list of modules */
 };
 uint32_t dksp_page_input(dksp_page *p, uint32_t now, uint32_t kind, uint32_t control,
                          uint32_t flags, int32_t delta, uint32_t coarse);

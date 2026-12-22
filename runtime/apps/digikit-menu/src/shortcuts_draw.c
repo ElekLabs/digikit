@@ -3,73 +3,96 @@
 #include <dk/ui/ui.h>
 #include "shortcuts_draw.h"
 
-/* what the hint strip says in each state of the page */
-#define HINT_LIST "YES RECORD  FUNC+NO RESET"
-#define HINT_CAPTURING "PRESS THE NEW KEYS  NO CANCELS"
+enum {
+    SHORTCUTS_WINDOW_MAX =
+        8, /* the rows of the window the draw holds (the body shows DKSP_LIST_ROWS) */
+    SHORTCUTS_COLUMN_GAP = 2, /* pixels between the label and the mark */
+    SHORTCUTS_MARK_GAP = 4,   /* pixels between the mark and the keys */
+    SHORTCUTS_MARK_TEXT = 2   /* one character and its end */
+};
 
-static const char *text_or_null(const char *t)
-{
-    return t[0] ? t : 0;
-}
-
-/* "TAKEN BY <module>" in `out` (cut to its size): the top line of the cursor's block when another module holds the keys of its row. */
-static const char *taken_by(char *out, size_t size, const char *winner)
-{
-    static const char head[] = "TAKEN BY ";
-    size_t n = 0;
-    for (size_t i = 0; head[i] && n + 1 < size; i++)
-        out[n++] = head[i];
-    for (size_t i = 0; winner[i] && n + 1 < size; i++)
-        out[n++] = winner[i];
-    out[n] = 0;
-    return out;
-}
-
-/* The items of the rows: a header per module; an action shows its label and its keys at the right (the fixed column); in the cursor's block the top line says its keys, or who holds them when it
-   clashes, and its marks. */
-static uint32_t fill_items(shortcuts_screen *s, const dksp_page *page)
-{
-    uint32_t n = dksp_page_count(page);
-    if (n > SHORTCUTS_ROWS_MAX)
-        return 0;
-    for (uint32_t i = 0; i < n; i++) {
-        dksp_row *r = &s->rows[i];
-        dksp_page_row(page, i, r);
-        if (r->kind == DKSP_ROW_HEADER) {
-            s->items[i] = dk_browser_item_header(r->name);
-        } else {
-            const char *top = r->keys;
-            if ((r->marks & DKSP_MARK_CLASH) && r->winner[0])
-                top = taken_by(s->taken[i], sizeof s->taken[i], r->winner);
-            s->items[i] = dk_browser_item_make(top, r->name, text_or_null(r->marks_text), 0,
-                                               text_or_null(r->keys));
-        }
-    }
-    return n;
-}
+/* the characters a row can show before its keys, measured once so the column is as wide in every row */
+static const char *const shortcuts_mark_samples[] = {"!", "*", "P", "+"};
 
 void shortcuts_screen_init(shortcuts_screen *s)
 {
     s->scroll = dk_scroll_text_make();
 }
 
+/* The rows of the window in `list`: label, mark and keys as columns, the cursor's row inverted and its label scrolling when it does not fit. */
+static void shortcuts_draw_rows(const dk_canvas *list, shortcuts_screen *s, const dksp_page *page,
+                                const dk_selection_row_style *style)
+{
+    dk_sub_canvas boxes[SHORTCUTS_WINDOW_MAX];
+    dksp_row rows[SHORTCUTS_WINDOW_MAX];
+    char marks[SHORTCUTS_WINDOW_MAX][SHORTCUTS_MARK_TEXT];
+    const char *keys[SHORTCUTS_WINDOW_MAX];
+    dk_column_spec spec[3];
+    dk_column_cell cell[3];
+    dk_column_row_view view;
+    uint32_t count = dksp_page_count(page), top = dksp_page_top(page),
+             cursor = dksp_page_cursor(page);
+    uint32_t visible = dk_layout_list_visible(list, style->pitch), n = 0;
+    if (visible > SHORTCUTS_WINDOW_MAX)
+        visible = SHORTCUTS_WINDOW_MAX;
+    while (n < visible && top + n < count) {
+        dksp_page_row(page, top + n, &rows[n]);
+        marks[n][0] = rows[n].mark;
+        marks[n][1] = 0;
+        keys[n] = rows[n].keys;
+        n++;
+    }
+    dk_layout_list_rows(list, style->pitch, n, boxes);
+    spec[0].rule = DK_COLUMN_FLEX;
+    spec[0].width = 0;
+    spec[0].gap_after = SHORTCUTS_COLUMN_GAP;
+    spec[1].rule = DK_COLUMN_FIXED;
+    spec[1].width =
+        dk_layout_widest_text(list, shortcuts_mark_samples,
+                              sizeof shortcuts_mark_samples / sizeof shortcuts_mark_samples[0]);
+    spec[1].gap_after = SHORTCUTS_MARK_GAP;
+    spec[2].rule = DK_COLUMN_FIXED;
+    spec[2].width = dk_layout_widest_text(list, keys, n);
+    spec[2].gap_after = 0;
+    view.glyph = 0;
+    view.count = 3;
+    view.spec = spec;
+    view.cell = cell;
+    cell[0].align = DK_ALIGN_LEFT;
+    cell[1].align = DK_ALIGN_LEFT;
+    cell[2].align = DK_ALIGN_RIGHT;
+    for (uint32_t k = 0; k < n; k++) {
+        int selected = top + k == cursor;
+        cell[0].text = rows[k].name;
+        cell[1].text = marks[k][0] ? marks[k] : 0;
+        cell[2].text = rows[k].keys;
+        if (selected)
+            dk_column_row_advance(&boxes[k].canvas, &view, &s->scroll, style);
+        dk_column_row_draw(&boxes[k].canvas, &view, selected ? &s->scroll : 0, selected, style);
+    }
+}
+
 void shortcuts_draw(const dk_canvas *c, shortcuts_screen *s, const dksp_page *page)
 {
-    dk_browser_list_style style = dk_browser_list_style_stock();
-    dk_sub_canvas title, body, hint;
-    dksp_prompt prompt;
-    uint32_t n = fill_items(s, page);
-    dk_browser_view view = {s->items, n, dksp_page_cursor(page), "NO ACTIONS", &s->scroll};
-    const char *hint_text = HINT_LIST;
-    style.row_left = 0; /* the keys are the right column; the block's top line has them too */
-    style.block = dk_selection_block_style_scrolling();
+    const dk_selection_row_style style = dk_selection_row_style_stock_compact();
+    dk_sub_canvas title, body, hint, list, bar;
+    dksp_line line;
+    uint32_t count = dksp_page_count(page);
     dk_layout_strips(c, &title, &body, &hint);
-    dksp_page_prompt(page, &prompt);
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
-    dk_title_bar_draw(&title.canvas, "SHORTCUTS", 0);
-    dk_browser_list_advance(&body.canvas, &view, &s->scroll, &style);
-    dk_browser_list_draw(&body.canvas, &view, &style);
-    if (prompt.kind == DKSP_PROMPT_CAPTURING)
-        hint_text = HINT_CAPTURING;
-    dk_hint_strip_draw(&hint.canvas, hint_text, 0);
+    dksp_page_title(page, &line);
+    dk_title_bar_draw(&title.canvas, line.text, 0);
+    dk_layout_list_area(&body.canvas, &list, &bar);
+    if (count == 0) {
+        const dk_canvas *b = &body.canvas;
+        const char *empty = "NO ACTIONS";
+        b->text(b, ((int32_t)b->width - b->text_width(b, empty)) / 2, ((int32_t)b->height - 6) / 2,
+                empty);
+    } else {
+        shortcuts_draw_rows(&list.canvas, s, page, &style);
+        dk_scrollbar_draw(&bar.canvas, dksp_page_top(page),
+                          dk_layout_list_visible(&list.canvas, style.pitch), count, 0);
+    }
+    dksp_page_note(page, &line);
+    dk_hint_strip_draw(&hint.canvas, line.text, 0);
 }

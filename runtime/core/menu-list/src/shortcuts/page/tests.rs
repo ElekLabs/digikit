@@ -1,7 +1,9 @@
 extern crate std;
 
 use crate::shortcuts::fake::{chord, Call, FakeSource};
-use crate::shortcuts::{ActionId, Mark, PageAction, Prompt, RowView, ShortcutsPage};
+use crate::shortcuts::{
+    ActionId, ActionRow, Level, Mark, Marks, Note, PageAction, RowView, ShortcutsPage,
+};
 use dkcontrols::{Control, ControlEvent, EventFlags};
 use dkrt_sdk::keys;
 
@@ -31,8 +33,34 @@ fn sample() -> Page {
     ShortcutsPage::new(FakeSource::sample())
 }
 
-/// The page with the cursor on the action `label`.
+/// The page with the cursor on the module `name` of the first level and that module open.
+fn open(page: &mut Page, name: &str) {
+    assert_eq!(page.level(), Level::Modules);
+    for row in 0..page.count() {
+        if let Some(RowView::Module { name: n, .. }) = page.row(row) {
+            if n == name {
+                while page.cursor() < row {
+                    tap_down(page);
+                }
+                assert_eq!(tap(page, Control::Yes), PageAction::Changed);
+                assert_eq!(page.level(), Level::Actions);
+                return;
+            }
+        }
+    }
+    panic!("no module {name}");
+}
+
+/// The page with the module of action `label` open and the cursor on it.
 fn on(page: &mut Page, label: &str) {
+    let module = match label {
+        "NEXT TRACK" | "PREVIOUS TRACK" | "SOLO TRACK" => "TRACK MANAGER",
+        "NEXT MANTRA" | "PREVIOUS MANTRA" | "RANDOM MANTRA" => "MANTRA",
+        _ => "LFO",
+    };
+    if page.level() == Level::Modules {
+        open(page, module);
+    }
     for row in 0..page.count() {
         if let Some(RowView::Action { row: a, .. }) = page.row(row) {
             if a.label == label {
@@ -57,52 +85,158 @@ fn keys_text(page: &Page, label: &str) -> std::string::String {
         .unwrap()
 }
 
+fn module(p: &Page, r: usize) -> (&str, usize, bool) {
+    match p.row(r) {
+        Some(RowView::Module {
+            name,
+            actions,
+            clash,
+        }) => (name, actions, clash),
+        other => panic!("not a module row: {other:?}"),
+    }
+}
+
 #[test]
-fn the_list_has_a_header_for_each_module_and_the_cursor_never_rests_on_one() {
+fn the_first_level_lists_the_modules_with_their_action_counts_and_clashes() {
     let mut page = sample();
-    assert_eq!(page.count(), 9 + 3);
-    assert!(matches!(
-        page.row(0),
-        Some(RowView::Header {
-            module: "TRACK MANAGER"
+    assert_eq!(page.level(), Level::Modules);
+    assert_eq!(page.count(), 3);
+    assert!(page.row(3).is_none());
+
+    assert_eq!(module(&page, 0), ("TRACK MANAGER", 3, false));
+    assert_eq!(module(&page, 1), ("MANTRA", 3, true));
+    assert_eq!(module(&page, 2), ("LFO", 3, false));
+    // the cursor walks the three rows and stops at the ends
+    assert_eq!(page.cursor(), 0);
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
+    assert_eq!(tap_down(&mut page), PageAction::Consumed);
+    assert_eq!(page.cursor(), 2);
+    assert_eq!(
+        page.input(0, &key(Control::Up, EventFlags::DOWN)),
+        PageAction::Moved
+    );
+    assert_eq!(page.cursor(), 1);
+}
+
+#[test]
+fn no_on_the_modules_closes_the_page() {
+    let mut page = sample();
+    assert_eq!(tap(&mut page, Control::No), PageAction::Close);
+}
+
+#[test]
+fn yes_or_right_opens_the_module_under_the_cursor_on_its_first_action() {
+    let mut page = sample();
+    tap_down(&mut page);
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert_eq!(page.level(), Level::Actions);
+    assert_eq!(page.open_module_name(), Some("MANTRA"));
+    assert_eq!(page.count(), 3);
+    assert_eq!(page.cursor(), 0);
+    let Some(RowView::Action { row, .. }) = page.row(0) else {
+        panic!("an action")
+    };
+    assert_eq!(row.label, "NEXT MANTRA");
+    assert!(page.row(3).is_none());
+    // RIGHT does the same from the first level
+    let mut page = sample();
+    assert_eq!(
+        page.input(0, &key(Control::Right, EventFlags::DOWN)),
+        PageAction::Changed
+    );
+    assert_eq!(page.open_module_name(), Some("TRACK MANAGER"));
+    // FUNC + RIGHT is the list's bigger step: it does not open
+    let mut page = sample();
+    func_tap(&mut page, Control::Right);
+    assert_eq!(page.level(), Level::Modules);
+}
+
+#[test]
+fn no_on_the_actions_goes_back_to_the_modules_on_the_module_that_was_open() {
+    let mut page = sample();
+    open(&mut page, "LFO");
+    tap_down(&mut page);
+    assert_eq!(page.cursor(), 1);
+    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
+    assert_eq!(page.level(), Level::Modules);
+    assert_eq!(page.cursor(), 2);
+    assert_eq!(page.open_module_name(), None);
+    // the module opens again on its first action
+    tap(&mut page, Control::Yes);
+    assert_eq!(page.cursor(), 0);
+}
+
+#[test]
+fn the_actions_scroll_in_a_window_and_stop_at_the_ends() {
+    let mut page = sample();
+    open(&mut page, "TRACK MANAGER");
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
+    assert_eq!(tap_down(&mut page), PageAction::Moved);
+    assert_eq!(tap_down(&mut page), PageAction::Consumed);
+    assert_eq!(page.cursor(), 2);
+    assert_eq!(page.top(), 0);
+}
+
+fn marks<'a>(page: &'a Page, label: &str) -> (ActionRow<'a>, Marks) {
+    (0..page.count())
+        .find_map(|r| match page.row(r) {
+            Some(RowView::Action { row, marks, .. }) if row.label == label => Some((row, marks)),
+            _ => None,
         })
-    ));
-    assert!(page.row(12).is_none());
-    let on_action = |p: &Page| matches!(p.row(p.cursor()), Some(RowView::Action { .. }));
-    assert!(on_action(&page), "starts on the first action");
-    let mut seen = 1;
-    while tap_down(&mut page) == PageAction::Moved {
-        assert!(on_action(&page));
-        seen += 1;
-    }
-    assert_eq!(seen, 9);
-    while page.input(0, &key(Control::Up, EventFlags::DOWN)) == PageAction::Moved {
-        assert!(on_action(&page));
-        seen -= 1;
-    }
-    assert_eq!(seen, 1);
+        .unwrap()
 }
 
 #[test]
 fn rows_carry_keys_and_marks() {
-    let page = sample();
-    let marks = |label: &str| {
-        (0..page.count())
-            .find_map(|r| match page.row(r) {
-                Some(RowView::Action { row, marks, .. }) if row.label == label => {
-                    Some((row, marks))
-                }
-                _ => None,
-            })
-            .unwrap()
-    };
-    assert_eq!(keys_text(&page, "SOLO TRACK"), "TRK+TRIG1-16");
-    let (row, m) = marks("PREVIOUS MANTRA");
+    let mut page = sample();
+    open(&mut page, "MANTRA");
+
+    let (row, m) = marks(&page, "PREVIOUS MANTRA");
     assert!(m.has(Mark::Clash) && m.has(Mark::PageOnly));
+    assert_eq!(m.first(), Some(Mark::Clash));
     assert_eq!(row.clashed_by, Some("TRACK MANAGER"));
-    assert!(!marks("PREVIOUS TRACK").1.has(Mark::Clash));
-    assert!(marks("RANDOM MANTRA").1.has(Mark::Stock));
-    assert_eq!(marks("NEXT TRACK").1.first(), None);
+    assert_eq!(marks(&page, "NEXT MANTRA").1.first(), Some(Mark::PageOnly));
+    assert!(marks(&page, "RANDOM MANTRA").1.has(Mark::Stock));
+    let mut page = sample();
+    open(&mut page, "TRACK MANAGER");
+    assert_eq!(keys_text(&page, "SOLO TRACK"), "TRK+TRIG1-16");
+    assert_eq!(marks(&page, "NEXT TRACK").1.first(), None);
+}
+
+#[test]
+fn the_bottom_line_is_about_the_selected_row() {
+    let mut page = sample();
+    // the first level: a module with a clash says so
+    assert_eq!(page.note(), Note::None);
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::SomeClash);
+    tap(&mut page, Control::Yes);
+    // MANTRA: page only, then clash, then stock
+    assert_eq!(page.note(), Note::PageOnly);
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::TakenBy("TRACK MANAGER"));
+    tap_down(&mut page);
+    assert_eq!(page.note(), Note::Stock("OPEN THE SOURCE MENU"));
+    // a changed action, then its default again
+    tap(&mut page, Control::No);
+    let mut page2 = sample();
+    on(&mut page2, "NEXT TRACK");
+    assert_eq!(page2.note(), Note::None);
+    tap(&mut page2, Control::Yes);
+    assert_eq!(
+        page2.note(),
+        Note::Capturing {
+            label: "NEXT TRACK"
+        }
+    );
+    page2
+        .source_mut()
+        .complete_chord(chord(keys::FUNC, keys::UP));
+    page2.poll();
+    assert_eq!(page2.note(), Note::Changed);
+    func_tap(&mut page2, Control::No);
+    assert_eq!(page2.note(), Note::None);
 }
 
 #[test]
@@ -112,8 +246,8 @@ fn yes_on_an_action_asks_the_source_to_capture() {
     assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
     assert!(page.source().armed());
     assert_eq!(
-        page.prompt(),
-        Prompt::Capturing {
+        page.note(),
+        Note::Capturing {
             label: "NEXT TRACK"
         }
     );
@@ -133,13 +267,14 @@ fn no_cancels_the_capture_and_keeps_the_keys() {
     tap(&mut page, Control::Yes);
     assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
     assert!(!page.source().armed());
-    assert_eq!(page.prompt(), Prompt::None);
+    assert_eq!(page.note(), Note::None);
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
     // a chord completed after the cancel is nobody's
     page.source_mut()
         .complete_chord(chord(keys::FUNC, keys::UP));
     assert!(!page.poll());
-    // NO on the list closes it again
+    // NO on the actions goes back to the modules, NO there closes the page
+    assert_eq!(tap(&mut page, Control::No), PageAction::Changed);
     assert_eq!(tap(&mut page, Control::No), PageAction::Close);
 }
 
@@ -152,7 +287,7 @@ fn a_captured_chord_becomes_the_keys_and_the_row_shows_the_change() {
     page.source_mut()
         .complete_chord(chord(keys::FUNC, keys::UP));
     assert!(page.poll());
-    assert_eq!(page.prompt(), Prompt::None);
+    assert_eq!(page.note(), Note::Changed);
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+UP");
     let Some(RowView::Action { marks, .. }) = page.row(page.cursor()) else {
         panic!("the cursor stays on the action")
@@ -190,7 +325,7 @@ fn a_stock_combination_asks_once_through_the_confirm() {
     );
     assert_eq!(confirms(&page), 1);
     // the page shows the list as it was and swallows keys while the confirm is open
-    assert_eq!(page.prompt(), Prompt::None);
+    assert_eq!(page.note(), Note::None);
     assert_eq!(keys_text(&page, "NEXT TRACK"), "FUNC+RIGHT");
     assert_eq!(
         page.input(0, &key(Control::Up, EventFlags::DOWN)),
@@ -261,9 +396,10 @@ fn func_no_resets_a_changed_action_to_the_default() {
 }
 
 #[test]
-fn func_no_on_a_header_does_nothing() {
+fn func_no_on_a_module_does_nothing() {
     let mut page = sample();
     assert_eq!(func_tap(&mut page, Control::No), PageAction::Consumed);
+    assert_eq!(page.level(), Level::Modules);
     assert!(page.source().calls().is_empty());
 }
 
@@ -271,14 +407,30 @@ fn func_no_on_a_header_does_nothing() {
 fn the_cursor_stays_on_its_action_when_a_module_goes() {
     let mut page = sample();
     on(&mut page, "RETRIGGER LFO");
-    let row = page.cursor();
+    assert_eq!(page.cursor(), 0);
     page.source_mut().remove_module("MANTRA");
     page.refresh();
-    assert_eq!(page.cursor(), row - 4);
+    assert_eq!(page.level(), Level::Actions);
+    assert_eq!(page.open_module_name(), Some("LFO"));
     let Some(RowView::Action { row, .. }) = page.row(page.cursor()) else {
         panic!("on an action")
     };
     assert_eq!(row.id, ActionId(7));
+    // back on the list, LFO is the second of the two modules left
+    tap(&mut page, Control::No);
+    assert_eq!(page.cursor(), 1);
+    assert_eq!(page.count(), 2);
+}
+
+#[test]
+fn the_page_goes_back_to_the_modules_when_the_open_action_is_gone() {
+    let mut page = sample();
+    on(&mut page, "NEXT MANTRA");
+    page.source_mut().remove_module("MANTRA");
+    page.refresh();
+    assert_eq!(page.level(), Level::Modules);
+    assert_eq!(page.count(), 2);
+    assert!(page.cursor() < 2);
 }
 
 #[test]

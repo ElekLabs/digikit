@@ -1,35 +1,33 @@
 //! The C boundary of the SHORTCUTS page (`runtime/apps/digikit-menu/src/dksp_page.h` declares it): plain functions over a [`ShortcutsPage`] that C holds as an opaque pointer, and [`export_c_api!`], which
 //! defines the `dksp_*` symbols for the one source type of the one place that links the page (the stories now, the system package later).
 
-use super::{BindingSource, Mark, PageAction, Prompt, RowView, ShortcutsPage};
+use super::{BindingSource, Level, Mark, Note, PageAction, RowView, ShortcutsPage};
 use dkcontrols::control_event;
 
 /// The text of a row as C draws it: fixed arrays of NUL-ended upper case text, cut to fit (`dksp_row` of the header).
 #[repr(C)]
 pub struct CRow {
-    /// 0 a module header, 1 an action.
+    /// 0 a module, 1 an action.
     pub kind: u8,
     /// The marks as bits of [`mark_bit`].
     pub marks: u8,
-    /// A header's module or an action's label.
+    /// The one character shown before the keys (the first mark's symbol); 0 for none.
+    pub mark: u8,
+    /// A module's name or an action's label.
     pub name: [u8; 40],
-    /// An action's keys.
+    /// An action's keys; a module's number of actions.
     pub keys: [u8; 24],
-    /// The first mark's word (what a short row shows).
-    pub tag: [u8; 8],
-    /// Every mark's word, separated by spaces (what the cursor's block shows).
-    pub marks_text: [u8; 40],
-    /// The module that holds the keys when the row clashes; empty otherwise.
-    pub winner: [u8; 24],
 }
 
-/// What the prompt over the list says (`dksp_prompt` of the header).
+/// A line of text: the title or the bottom line (`dksp_line` of the header).
 #[repr(C)]
-pub struct CPrompt {
-    /// 0 none, 1 capturing.
-    pub kind: u8,
-    /// Capturing: the action's label.
-    pub text: [u8; 40],
+pub struct CLine {
+    pub text: [u8; 64],
+}
+
+/// The level for C: 0 the modules, 1 the actions of one.
+pub fn level<S: BindingSource>(page: &ShortcutsPage<S>) -> u32 {
+    u32::from(page.level() == Level::Actions)
 }
 
 /// What the page answers to `dksp_page_input` (`DKSP_INPUT_*` of the header).
@@ -60,62 +58,93 @@ fn put(out: &mut [u8], text: &str) {
     }
 }
 
-fn put_marks(out: &mut [u8], marks: &super::Marks) {
+/// `parts` in upper case one after the other in `out`, NUL-ended and cut to fit.
+fn put_parts(out: &mut [u8], parts: &[&str]) {
     out.fill(0);
     let room = out.len() - 1;
     let mut at = 0;
-    for mark in marks.iter() {
-        for text in [if at > 0 { " " } else { "" }, mark.word()] {
-            for b in text.bytes() {
-                if at < room {
-                    out[at] = b;
-                    at += 1;
-                }
-            }
+    for b in parts.iter().flat_map(|p| p.bytes()) {
+        if at < room {
+            out[at] = b.to_ascii_uppercase();
+            at += 1;
         }
     }
 }
 
-/// Row `row` of the page for C; false past the last row.
+/// The decimal text of `n`, for a count of actions.
+fn put_number(out: &mut [u8], n: usize) {
+    let mut digits = [0u8; 20];
+    let mut len = 0;
+    let mut rest = n;
+    loop {
+        digits[len] = b'0' + (rest % 10) as u8;
+        len += 1;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    out.fill(0);
+    let room = out.len() - 1;
+    for (slot, d) in out[..room].iter_mut().zip(digits[..len].iter().rev()) {
+        *slot = *d;
+    }
+}
+
+/// Row `row` of the level for C; false past the last row.
 pub fn row<S: BindingSource>(page: &ShortcutsPage<S>, row: u32, out: &mut CRow) -> bool {
     let Some(view) = page.row(row as usize) else {
         return false;
     };
     out.name.fill(0);
     out.keys.fill(0);
-    out.tag.fill(0);
-    out.marks_text.fill(0);
-    out.winner.fill(0);
+    out.mark = 0;
     out.marks = 0;
     match view {
-        RowView::Header { module } => {
+        RowView::Module {
+            name,
+            actions,
+            clash,
+        } => {
             out.kind = 0;
-            put(&mut out.name, module);
+            put(&mut out.name, name);
+            put_number(&mut out.keys, actions);
+            if clash {
+                out.marks = mark_bit(Mark::Clash);
+                out.mark = Mark::Clash.symbol() as u8;
+            }
         }
         RowView::Action { row, keys, marks } => {
             out.kind = 1;
             put(&mut out.name, row.label);
             put(&mut out.keys, keys.as_str());
             if let Some(first) = marks.first() {
-                put(&mut out.tag, first.word());
+                out.mark = first.symbol() as u8;
             }
-            put_marks(&mut out.marks_text, &marks);
-            put(&mut out.winner, row.clashed_by.unwrap_or(""));
             out.marks = marks.iter().fold(0, |bits, m| bits | mark_bit(m));
         }
     }
     true
 }
 
-/// The prompt for C.
-pub fn prompt<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CPrompt) {
-    out.text.fill(0);
-    match page.prompt() {
-        Prompt::None => out.kind = 0,
-        Prompt::Capturing { label } => {
-            out.kind = 1;
-            put(&mut out.text, label);
-        }
+/// The title for C: SHORTCUTS, and on the second level the open module after it.
+pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
+    match page.open_module_name() {
+        Some(module) => put_parts(&mut out.text, &["SHORTCUTS > ", module]),
+        None => put_parts(&mut out.text, &["SHORTCUTS"]),
+    }
+}
+
+/// The bottom line for C: what the page says about the selected row, or what it waits for; empty for nothing.
+pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
+    match page.note() {
+        Note::None => put_parts(&mut out.text, &[]),
+        Note::SomeClash => put_parts(&mut out.text, &["SOME KEYS ARE TAKEN"]),
+        Note::TakenBy(module) => put_parts(&mut out.text, &["TAKEN BY ", module]),
+        Note::Stock(what) => put_parts(&mut out.text, &["STOCK: ", what]),
+        Note::PageOnly => put_parts(&mut out.text, &["ONLY ON ONE PAGE"]),
+        Note::Changed => put_parts(&mut out.text, &["CHANGED, FUNC+NO RESETS"]),
+        Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }
 
@@ -172,12 +201,34 @@ macro_rules! export_shortcuts_c_api {
         ) -> u32 {
             u32::from($crate::shortcuts::capi::row(&*p, row, &mut *out))
         }
+        /// The title and the bottom line.
         #[no_mangle]
-        pub unsafe extern "C" fn dksp_page_prompt(
+        pub unsafe extern "C" fn dksp_page_title(
             p: *const $crate::shortcuts::ShortcutsPage<$source>,
-            out: *mut $crate::shortcuts::capi::CPrompt,
+            out: *mut $crate::shortcuts::capi::CLine,
         ) {
-            $crate::shortcuts::capi::prompt(&*p, &mut *out)
+            $crate::shortcuts::capi::title(&*p, &mut *out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dksp_page_note(
+            p: *const $crate::shortcuts::ShortcutsPage<$source>,
+            out: *mut $crate::shortcuts::capi::CLine,
+        ) {
+            $crate::shortcuts::capi::note(&*p, &mut *out)
+        }
+        /// 0 the list of modules, 1 the actions of one module.
+        #[no_mangle]
+        pub unsafe extern "C" fn dksp_page_level(
+            p: *const $crate::shortcuts::ShortcutsPage<$source>,
+        ) -> u32 {
+            $crate::shortcuts::capi::level(&*p)
+        }
+        /// The first row of the window the list shows.
+        #[no_mangle]
+        pub unsafe extern "C" fn dksp_page_top(
+            p: *const $crate::shortcuts::ShortcutsPage<$source>,
+        ) -> u32 {
+            (*p).top() as u32
         }
         #[no_mangle]
         pub unsafe extern "C" fn dksp_page_input(

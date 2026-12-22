@@ -1,7 +1,7 @@
-//! The page's keys: the list's stock behaviour, YES to record, NO to cancel, FUNC + NO to reset. While a confirm is pending the page takes every key.
+//! The page's keys: the list's stock behaviour on each level, YES or RIGHT to open a module, YES to record an action, NO to cancel or to go back, FUNC + NO to reset. While a confirm is pending the page takes every key.
 
-use super::{Mode, ShortcutsPage};
-use crate::shortcuts::{row_at, BindingSource, PageAction, Row};
+use super::{Level, Mode, ShortcutsPage};
+use crate::shortcuts::{BindingSource, PageAction};
 use dkcontrols::{Control, ControlEvent, ListAction};
 
 impl<S: BindingSource> ShortcutsPage<S> {
@@ -31,27 +31,49 @@ impl<S: BindingSource> ShortcutsPage<S> {
             }
             return PageAction::Consumed;
         }
-        let len = self.source.len();
-        let source = &self.source;
-        let selectable = |r: usize| {
-            matches!(
-                row_at(len, |i| source.action(i).module, r),
-                Some(Row::Action(_))
-            )
-        };
-        match self.cursor.handle_over(now, event, selectable) {
+        match self.level {
+            Level::Modules => self.browse_modules(now, event),
+            Level::Actions => self.browse_actions(now, event),
+        }
+    }
+
+    fn browse_modules(&mut self, now: u32, event: &ControlEvent) -> PageAction {
+        match self.modules.handle(now, event) {
+            ListAction::Moved => PageAction::Moved,
+            ListAction::Back => PageAction::Close,
+            ListAction::Picked(module) => self.open_module(module),
+            // RIGHT opens the module as YES does; FUNC + RIGHT is the list's bigger step, not ours
+            ListAction::Adjusted(by) if by > 0 && !event.func() => {
+                let module = self.modules.selected();
+                self.open_module(module)
+            }
+            ListAction::Adjusted(_) | ListAction::Consumed => PageAction::Consumed,
+            ListAction::Unhandled => PageAction::Unhandled,
+        }
+    }
+
+    fn open_module(&mut self, module: usize) -> PageAction {
+        self.open(module);
+        PageAction::Changed
+    }
+
+    fn browse_actions(&mut self, now: u32, event: &ControlEvent) -> PageAction {
+        match self.actions.handle(now, event) {
             ListAction::Moved => {
                 self.anchor = self.selected_action();
                 PageAction::Moved
             }
-            ListAction::Back => PageAction::Close,
+            ListAction::Back => {
+                self.close();
+                PageAction::Changed
+            }
             ListAction::Picked(_) => self.record_selected(),
             ListAction::Adjusted(_) | ListAction::Consumed => PageAction::Consumed,
             ListAction::Unhandled => PageAction::Unhandled,
         }
     }
 
-    /// YES on an action: the source captures the next chord. The cursor never rests on a header, so a pick is always an action.
+    /// YES on an action: the source captures the next chord.
     fn record_selected(&mut self) -> PageAction {
         let Some(id) = self.selected_action() else {
             return PageAction::Consumed;
@@ -61,7 +83,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         PageAction::Changed
     }
 
-    /// FUNC + NO on an action with keys of the user's: the module's default again. A row with its default keys is left alone.
+    /// FUNC + NO on an action with keys of the user's: the module's default again. A row with its default keys, and a module, are left alone.
     fn reset_selected(&mut self) -> PageAction {
         match self.selected_action() {
             Some(id) if self.selected_is_changed() => {
