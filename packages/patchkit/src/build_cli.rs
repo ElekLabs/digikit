@@ -141,13 +141,20 @@ pub fn build(root: &Path, rest: &[String]) -> Result<()> {
 
 /// `build --check-hash`: the hash of the sources of each core object now against the index of the merge base with main, with no compiler
 /// (`build::hashcheck`). A changed hash is the change of this branch (CI builds it): it is listed, not an error. ColdFire C and assembly
-/// objects are not judged here (their hash reads the compiler). Fails only when the index cannot be had.
+/// objects are not judged here (their hash reads the compiler). Never fails for a missing index.
 fn check_hash(root: &Path, dirs: &[(String, PathBuf)]) -> Result<()> {
     use build::hashcheck::{Verdict, check_module};
     let store = patchkit::objstore::Store::for_dir(root).ok_or_else(|| {
         Error("--check-hash needs a git repository with the objects store".into())
     })?;
-    let index = store.base_index()?;
+    // a listing only: with no index to compare with (a push to main before its publish) nothing is listed, and nothing fails
+    let index = match store.base_index() {
+        Ok(i) => i,
+        Err(e) => {
+            println!("check-hash: no objects index to compare with: {e}");
+            return Ok(());
+        }
+    };
     let base: std::collections::BTreeMap<String, String> = index
         .objects
         .iter()

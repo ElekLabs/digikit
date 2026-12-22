@@ -104,11 +104,11 @@ jobs:
           plan=$(cargo run --release -p patchkit --no-default-features -- --root . objects plan | tail -n 1)
           echo "plan=${plan%% *}" >> "$GITHUB_OUTPUT"
           echo "objects plan: $plan"
-      # which objects this ref changes, listed (it fails only when the index of the base cannot be read)
+      # which objects this ref changes, listed for a pull request or merge group (a listing: it never fails for a missing index)
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree runtime
-        if: steps.plan.outputs.plan == 'build'
+        if: steps.plan.outputs.plan == 'build' && github.event_name != 'push'
       - run: cargo run --release -p patchkit --no-default-features -- --root . build --check-hash --tree services
-        if: steps.plan.outputs.plan == 'build'
+        if: steps.plan.outputs.plan == 'build' && github.event_name != 'push'
 
   # A pull request (or merge group) that changes what an object is built from: build every core object from source in the toolchain image and
   # hand the objects and their sidecars to the test job (artifact `ci-objects`), whose readers then find them as a local build. Nothing is published; the merge to main does that. The image of the pull request's pins and recipe is pulled; when it is
