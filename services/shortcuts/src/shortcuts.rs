@@ -7,7 +7,8 @@
 use crate::actions::ActionRegistry;
 use crate::bindings::{lacks_key, Added, Binding, KeyBindings};
 pub use crate::chords::Verdict;
-use crate::chords::{ChordMatcher, Fire, KeyFlags};
+use crate::chords::{ChordMatcher, Fire, KeyFlags, Precedence};
+use crate::page::TopPage;
 use crate::subscription::{subscribe, KeyRoutine};
 use crate::tables::ModuleTables;
 use core::marker::PhantomData;
@@ -130,16 +131,34 @@ impl<R: KeyRoutine> Shortcuts<R> {
 
     /// One key event of the panel for the dispatch hook: `code` is the key's id in the event, `flags` the event's flags word (read with `[input.key_flags]`) of the device
     /// `core` runs as; a device the table does not know passes everything. It decides and queues the module's calls; it runs no module code (the UI pass does, `Ticker::tick`).
+    ///
+    /// A press that begins a chord asks core/ui which page is on top, once (`KeyRoutine::top_page`); the chord keeps the answer until its keys are up (`ChordScope`), and `Precedence` decides over it what may
+    /// fire at the press that completes a binding. A release, a repeat and a key no binding waits for never ask.
     pub fn dispatch<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> Verdict {
-        match DeviceProfile::by_id(core.device_id()) {
-            Some(p) => self.on_key(&p, code, KeyFlags::classify(&p, flags)),
-            None => Verdict::Pass,
-        }
+        let Some(p) = DeviceProfile::by_id(core.device_id()) else {
+            return Verdict::Pass;
+        };
+        let key = p.logical_key(code);
+        self.on_key(
+            &p,
+            code,
+            KeyFlags::classify(&p, flags),
+            || R::top_page(core),
+            |page| Precedence::at_press(core, &p, page, key, flags),
+        )
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
-    /// It only decides: the `on` and `off` of a binding are queued (`run_pending` makes them in the UI pass), so no module code runs inside the firmware's key walker.
-    pub fn on_key(&mut self, profile: &DeviceProfile, code: u32, flags: u32) -> Verdict {
+    /// It only decides: the `on` and `off` of a binding are queued (`run_pending` makes them in the UI pass), so no module code runs inside the firmware's key walker. `rule` says what may fire at a press
+    /// that completes a binding (`ChordMatcher::press`), over the page `ask` found when the chord began.
+    pub fn on_key(
+        &mut self,
+        profile: &DeviceProfile,
+        code: u32,
+        flags: u32,
+        ask: impl FnOnce() -> Option<TopPage>,
+        rule: impl FnOnce(Option<TopPage>) -> Precedence,
+    ) -> Verdict {
         let key = profile.logical_key(code);
         if key == 0 {
             return Verdict::Pass;
@@ -155,7 +174,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if flags & KeyFlags::REPEAT != 0 {
             return Verdict::Pass;
         }
-        let (verdict, fires) = self.chords.press(key, &self.bindings);
+        let (verdict, fires) = self.chords.press(key, &self.bindings, ask, rule);
         for fire in fires.iter() {
             self.defer(fire);
         }
@@ -186,6 +205,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
             inactive: lacks_key(profile, keys),
             on: found.on(),
             off: found.off(),
+            scope: found.scope(),
             action,
             label: found.label(),
         };

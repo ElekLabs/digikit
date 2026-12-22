@@ -26,7 +26,7 @@ fn has_lines(o: &ObjectToml) -> bool {
     match kind_of(&o.sources) {
         super::Kind::Rust => true,
         super::Kind::Cf => o.sources.iter().any(|s| s.ends_with(".c")),
-        super::Kind::Sharc => false,
+        super::Kind::Sharc | super::Kind::Shared => false,
     }
 }
 
@@ -85,6 +85,7 @@ fn side_build(
             &super::cf_module_include_dirs(env, moddir, header),
             m.is_content(),
             m.generated_glyphs(o, header),
+            &m.role(o),
         )?;
         (proto, table, vec![])
     };

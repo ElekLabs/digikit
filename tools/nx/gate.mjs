@@ -25,6 +25,7 @@ const MERGE_TARGETS = [
   'rust-tests',
   'port-verify',
   'pack',
+  'device-images',
   'python-checks',
   ...gateTestTargets(),
 ];

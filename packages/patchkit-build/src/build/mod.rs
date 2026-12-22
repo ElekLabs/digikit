@@ -17,6 +17,7 @@
 //! Library entry points for the command line and the desktop app: [`build_module`], [`module_status`], [`link_sources`], and
 //! [`load_object`], which the module library uses to build a stale object on demand.
 
+mod built_objects;
 pub mod canon;
 pub mod cf;
 pub mod elf;
@@ -30,6 +31,7 @@ pub mod rustc_wrapper;
 pub mod sharc;
 pub mod sharc_legal;
 pub mod sharc_obj;
+pub mod shared;
 pub mod show;
 pub mod test_source;
 pub mod toolchain;
@@ -39,6 +41,7 @@ pub use workbench::{GenFile, Generated, generate as workbench_generate};
 
 use crate::dko::{Dko, Names, Origin, Provenance, names_path, provenance_path};
 use crate::error::*;
+use built_objects::BuiltObjects;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -124,6 +127,9 @@ pub struct ModuleToml {
     /// others and is not linked into the image.
     #[serde(default)]
     package_part: Option<ObjectToml>,
+    /// The system package's shared object (`[package_shared]`, `shared.rs`): its sources are the part objects, and it is the compiler helpers they leave undefined.
+    #[serde(default)]
+    package_shared: Option<ObjectToml>,
 }
 
 #[derive(Deserialize)]
@@ -231,6 +237,22 @@ impl ModuleToml {
             .iter()
             .chain(self.system_package.iter())
             .chain(self.package_part.iter())
+            .chain(self.package_shared.iter())
+    }
+
+    /// The role of the object `o` in what links it: the `[package_part]` is a part of the system package, every other object stands alone.
+    fn role(&self, o: &ObjectToml) -> cf::Role {
+        match &self.package_part {
+            Some(p) if std::ptr::eq(p, o) => cf::Role::PackagePart {
+                name: Path::new(&o.path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.split('.').next())
+                    .unwrap_or_default()
+                    .to_string(),
+            },
+            _ => cf::Role::Alone,
+        }
     }
 
     /// A content module: its objects are build output (the cache), not committed.
@@ -289,6 +311,10 @@ const KEEP_ENTRIES: usize = 3;
 /// it and be about to read it.
 const EVICT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
 
+/// Entries of one object kept in `out/cache/built-objects` (the newest), and the age under which an entry is never evicted.
+const KEEP_BUILT: usize = 20;
+const EVICT_BUILT_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(86400);
+
 /// The directory of a content module's objects in the cache. A build with defines has its own directory, so objects of different
 /// define sets never share a file.
 fn module_cache_dir(env: &Env, m: &ModuleToml) -> PathBuf {
@@ -311,6 +337,13 @@ fn object_file_at(env: &Env, moddir: &Path, m: &ModuleToml, o: &ObjectToml, hash
     }
 }
 
+/// The file name of the object `o` (the name in `out/cache/built-objects/<hash>/`).
+fn built_name(o: &ObjectToml) -> String {
+    Path::new(&o.path)
+        .file_name()
+        .map_or_else(|| o.path.clone(), |n| n.to_string_lossy().into_owned())
+}
+
 /// Mark a cache entry as used now.
 fn touch(file: &Path) {
     if let Ok(f) = std::fs::File::options().append(true).open(file) {
@@ -318,8 +351,8 @@ fn touch(file: &Path) {
     }
 }
 
-/// Remove all but the newest [`KEEP_ENTRIES`] entries of the object `rel` under the module cache directory `dir`.
-fn evict(dir: &Path, rel: &str) {
+/// Remove all but the newest `keep` entries of the object `rel` under the directory `dir`, except those used within `min_age`.
+fn evict(dir: &Path, rel: &str, keep: usize, min_age: std::time::Duration) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -330,11 +363,8 @@ fn evict(dir: &Path, rel: &str) {
         .collect();
     entries.sort_by(|a, b| b.0.cmp(&a.0));
     let now = std::time::SystemTime::now();
-    for (used, f) in entries.into_iter().skip(KEEP_ENTRIES) {
-        if now
-            .duration_since(used)
-            .is_ok_and(|age| age < EVICT_MIN_AGE)
-        {
+    for (used, f) in entries.into_iter().skip(keep) {
+        if now.duration_since(used).is_ok_and(|age| age < min_age) {
             continue;
         }
         let _ = std::fs::remove_file(&f);
@@ -354,11 +384,15 @@ enum Kind {
     Sharc,
     Rust,
     Cf,
+    /// The package's shared object: its sources are part objects (`shared.rs`).
+    Shared,
 }
 
 fn kind_of(sources: &[String]) -> Kind {
     let paths: Vec<&Path> = sources.iter().map(Path::new).collect();
-    if paths
+    if !sources.is_empty() && sources.iter().all(|s| s.ends_with(".dko.json")) {
+        Kind::Shared
+    } else if paths
         .iter()
         .all(|p| p.extension().is_some_and(|e| e == "s"))
         && paths
@@ -420,12 +454,14 @@ fn source_hash(
             Ok(sharc::source_hash(&text))
         }
         Kind::Rust => rust::source_sha256(&paths[0], &o.cargo_flags()),
+        Kind::Shared => shared::source_hash(env, &paths),
         Kind::Cf => cf::source_digest_with_workbench(
             env,
             &paths,
             &cf_module_include_dirs(env, moddir, header),
             sdk,
             header,
+            &m.role(o),
         ),
     }
 }
@@ -478,10 +514,12 @@ fn object_unchanged(out: &Path, hash: &str, content: bool) -> bool {
     same
 }
 
-/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ needs none).
+/// The install command of the toolchain the object's sources need when it is missing here; None when it is there (SHARC+ and the shared object, which only links part objects, need none).
+/// Not in the wasm build, which installs no toolchain and has no objects store.
+#[cfg(not(target_arch = "wasm32"))]
 fn missing_toolchain(env: &Env, o: &ObjectToml) -> Option<&'static str> {
     match kind_of(&o.sources) {
-        Kind::Sharc => None,
+        Kind::Sharc | Kind::Shared => None,
         Kind::Rust => (!env.codegen_gcc_ready())
             .then_some("uv run python -m tools.patchkit.pk_toolchains codegen-gcc"),
         Kind::Cf => env
@@ -502,9 +540,12 @@ fn build_or_explain(
     header: Option<&workbench::Header>,
     (file, want): (&Path, &str),
 ) -> Result<Built> {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Some(install) = missing_toolchain(env, o) {
         return Err(crate::objstore::not_supplied(file, want, install));
     }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (file, want);
     build_object(env, moddir, o, defines, m, header)
 }
 
@@ -601,6 +642,18 @@ fn build_object(
                 names: None,
             })
         }
+        Kind::Shared => {
+            let sha = shared::source_hash(env, &paths)?;
+            let dko = shared::build(env, &paths)?;
+            Ok(Built {
+                dko,
+                provenance: Provenance {
+                    source_sha256: sha,
+                    cflags: None,
+                },
+                names: None,
+            })
+        }
         k => {
             if !defines.is_empty() {
                 return Err(err!("--define applies to DSP sources only"));
@@ -633,6 +686,7 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
+                    &m.role(o),
                 )?;
                 Ok(Built {
                     dko,
@@ -756,8 +810,20 @@ pub fn load_object(
     let built = build_or_explain(env, moddir, o, &defines, m, header.as_ref(), (&file, &want))?;
     let text = to_text(&built.dko)?;
     write_built(&file, &built)?;
+    BuiltObjects::new(&env.root).record(
+        m.is_content(),
+        &env.defines,
+        &built_name(o),
+        &want,
+        &built,
+    );
     if m.is_content() {
-        evict(&module_cache_dir(env, m), &o.path);
+        evict(
+            &module_cache_dir(env, m),
+            &o.path,
+            KEEP_ENTRIES,
+            EVICT_MIN_AGE,
+        );
     }
     Ok((text, built.provenance, built.names))
 }
@@ -833,6 +899,15 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
                     moddir.display()
                 ));
             }
+            if current && opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             report.objects.push(ObjectReport {
                 path: out,
                 status: Status::Current,
@@ -840,8 +915,22 @@ pub fn build_module(moddir: &Path, opts: &BuildOptions) -> Result<BuildReport> {
             });
         } else {
             write_built(&out, &built)?;
+            if opts.out.is_none() {
+                BuiltObjects::new(&env.root).record(
+                    m.is_content(),
+                    &opts.defines,
+                    &built_name(o),
+                    &hash,
+                    &built,
+                );
+            }
             if opts.out.is_none() && m.is_content() {
-                evict(&module_cache_dir(&env, &m), &o.path);
+                evict(
+                    &module_cache_dir(&env, &m),
+                    &o.path,
+                    KEEP_ENTRIES,
+                    EVICT_MIN_AGE,
+                );
             }
             report.objects.push(ObjectReport {
                 path: out,
@@ -898,7 +987,7 @@ fn find_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every module directory under the given roots (default: [`module_roots`]), sorted.
+/// Every module directory under the given roots (default: [`module_roots`]), sorted, the module with the package's shared object last.
 pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     let roots = match only {
         Some(r) => vec![r.to_path_buf()],
@@ -910,7 +999,14 @@ pub fn all_modules(root: &Path, only: Option<&Path>) -> Vec<PathBuf> {
     }
     v.sort();
     v.dedup();
-    v
+    // The package's shared object is made from the part objects of other modules, so it is built after them whatever the path order.
+    let (shared, rest): (Vec<_>, Vec<_>) = v.into_iter().partition(|d| {
+        std::fs::read_to_string(d.join("module.toml"))
+            .ok()
+            .and_then(|t| ModuleToml::parse(&t).ok())
+            .is_some_and(|m| m.package_shared.is_some())
+    });
+    rest.into_iter().chain(shared).collect()
 }
 
 /// A module directory from a path (relative to the working directory or the repository) or from a module id.

@@ -670,10 +670,11 @@ pub unsafe fn selected_sound() -> Option<(u32, u32)> {
 }
 
 /// The active view's object and class pointers, read on the UI task. A null
-/// output only probes whether this port describes the view stack.
+/// output only probes whether this port describes the view stack. The walk is
+/// `dkrt_view_stack::top_view`, shared with core/ui; this adds the DDR check on each word.
 pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
-    use core::mem::offset_of;
-    use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode, BRAIN};
+    use dkfw::view::BRAIN;
+    use dkrt_view_stack::Words;
 
     // ast-grep-ignore: no-raw-device-address -- the address of the firmware view-stack symbol BRAIN (device only): through DevAddr the function frame is 4 bytes larger
     let slot = core::hint::black_box(addr_of!(BRAIN) as u32);
@@ -683,51 +684,19 @@ pub(crate) unsafe extern "C" fn debug_top_view(out: *mut u32) -> i32 {
     if out.is_null() {
         return OK;
     }
-
-    let Some(mut view) = firmware_view_word(slot) else {
+    use dkrt_view_stack::Words as _;
+    let ddr = dkrt_view_stack::DdrWords::new(dev::ddr_base(), dev::ddr_bytes());
+    let Some(brain) = ddr.word(slot) else {
         return E_AGAIN;
     };
-    let mut class = 0;
-    if view != 0 {
-        let mgr = view.wrapping_add(offset_of!(ViewStackBrain, controller) as u32);
-        let list = mgr.wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
-        let Some(top) =
-            firmware_view_word(list.wrapping_add(offset_of!(ViewStackNode, prev) as u32))
-        else {
-            return E_AGAIN;
-        };
-        if top == list {
-            view = 0;
-        } else {
-            let Some(object) =
-                firmware_view_word(top.wrapping_add(offset_of!(ViewStackNode, view) as u32))
-            else {
-                return E_AGAIN;
-            };
-            let Some(vptr) = firmware_view_word(object.wrapping_add(offset_of!(View, vptr) as u32))
-            else {
-                return E_AGAIN;
-            };
-            if vptr == 0 {
-                return E_AGAIN;
-            }
-            view = object;
-            class = vptr;
+    match dkrt_view_stack::top_view(brain, &ddr) {
+        Ok(top) => {
+            out.write(top.map_or(0, |t| t.view()));
+            out.add(1).write(top.map_or(0, |t| t.class()));
+            OK
         }
+        Err(_) => E_AGAIN,
     }
-    out.write(view);
-    out.add(1).write(class);
-    OK
-}
-
-/// The known slots and heap objects are in cached DDR. Reject an invalid
-/// link without turning a temporarily incomplete view into a device fault.
-unsafe fn firmware_view_word(address: u32) -> Option<u32> {
-    let offset = address.checked_sub(dev::ddr_base())?;
-    if address & 3 != 0 || offset.checked_add(4)? > dev::ddr_bytes() {
-        return None;
-    }
-    Some(read_volatile(address as *const u32))
 }
 
 /// The firmware's heap and block read as the `dk_fw_alloc`, `dk_fw_free` and `dk_fw_block_read` imports.

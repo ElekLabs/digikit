@@ -8,6 +8,7 @@ import { checkApps } from '../layercheck/apps.mjs';
 import { checkArrows } from '../layercheck/arrows.mjs';
 import { checkDeNaming } from '../layercheck/de-naming.mjs';
 import { boundaryReport } from '../layercheck/boundary-report.mjs';
+import { checkFlashedComponents } from '../layercheck/flashed-components.mjs';
 import { checkImports } from '../layercheck/imports.mjs';
 import { checkKindFree } from '../layercheck/kind-free.mjs';
 import { loadModules } from '../layercheck/modules.mjs';
@@ -552,6 +553,20 @@ describe('sources', () => {
         "Instead: call the adapter's API (<dk/...> or an export of core/runtime); the firmware bindings belong to adapters.",
       'runtime/apps/ui/Cargo.toml:2: sources: an app (apps/ui) depends on the core crate abi. ' +
         'Instead: depend only on dkrt-sdk (the Rust view of the SDK); firmware bindings belong to adapters.',
+    ]);
+  });
+});
+
+describe('flashed-components', () => {
+  it('flags a component include in flashed code and lets the package part include it', () => {
+    const root = tree({
+      'runtime/platform/x/module.toml': manifest('core/x', 'category = "core"\nrole = "adapter"\n'),
+      'runtime/platform/x/src/a.c': '#include <dk/ui/components/param_row.h>\n#include <dk/platform/canvas.h>\n',
+      'runtime/apps/y/module.toml': manifest('core/y', 'category = "core"\nrole = "app"\n'),
+      'runtime/apps/y/src/b.c': '#include <dk/ui/components/param_row.h>\n',
+    });
+    expect(checkFlashedComponents(root, loadModules(root)).map((v) => v.where)).toEqual([
+      'runtime/platform/x/src/a.c:1',
     ]);
   });
 });

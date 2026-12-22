@@ -74,6 +74,7 @@ pub const PEER_STAGE: u16 = 73;
 pub const PEER_EVENT: u16 = 74;
 pub const KEY_CAPTURE_ABSENT: u16 = 75;
 pub const UI_OPEN_REFUSED: u16 = 76;
+pub const DROPPED_RELEASE_LOST: u16 = 77;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

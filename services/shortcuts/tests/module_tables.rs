@@ -6,7 +6,7 @@ use dkrt_test_support::FakeCore;
 
 mod support;
 use support::declared::{
-    binding, entry, header, header_in, id, put32, trigger, value, Image, BASE, SIZE,
+    binding, entry, header, header_in, id, put32, scoped, trigger, value, Image, BASE, SIZE,
 };
 
 /// A consumer whose image is at `BASE` and `SIZE` bytes long, the module at selection index `sel` loading (`boot_index`).
@@ -68,9 +68,9 @@ fn an_entry_larger_than_this_reader_knows_is_read_by_the_fields_it_knows() {
     let core = FakeCore::new();
     core.fake_module_code(0x7000..0x8000);
     header(&core, 0, &[trigger("go", 0x80)], &[]);
-    // a later SDK appended a field: `size` 48
+    // a later SDK appended a field after `scope`: `size` 48
     entry(&core, 0x80, 48, 0x7100, 0x7110, 0x66);
-    core.mem.borrow_mut().insert(BASE + 0x80 + 40, 0xdead);
+    core.mem.borrow_mut().insert(BASE + 0x80 + 44, 0xdead);
     let c = attaching(&core, 0, 1);
     let mut got = vec![];
     ModuleTables::of(&core, &c)
@@ -153,7 +153,7 @@ fn an_entry_larger_than_version_1_is_stepped_over_by_its_own_size() {
     );
     entry(&core, 0x100, 48, 0x7000, 0x7010, 0x11);
     entry(&core, 0x100 + 48, 48, 0x7100, 0x7110, 0x22);
-    put32(&core, BASE + 0x100 + 40, 0xdead);
+    put32(&core, BASE + 0x100 + 44, 0xdead);
     let c = attaching(&core, 0, 1);
     let t = ModuleTables::of(&core, &c);
     let mut actions = vec![];
@@ -205,5 +205,74 @@ fn a_table_over_the_module_limit_is_refused_not_read_as_empty() {
     assert_eq!(
         ModuleTables::of(&core, &c).actions(|_| unreachable!()),
         Err(dkrt_sdk::E_TABLE_FULL)
+    );
+}
+
+/// The scope of each action of the module at selection index 0, whose entries are `stride` bytes.
+fn scopes(core: &FakeCore, stride: u32, acts: &[support::declared::Act]) -> Result<Vec<u32>, i32> {
+    let image = Image {
+        action_stride: stride,
+        ..Image::at(BASE)
+    };
+    header_in(core, &image, 0, acts, &[]);
+    let c = attaching(core, 0, 1);
+    let mut got = vec![];
+    ModuleTables::of(core, &c).actions(|a| got.push(a.scope()))?;
+    Ok(got)
+}
+
+#[test]
+fn an_action_for_a_page_has_the_hash_of_the_page_id_as_its_scope_and_an_entry_of_version_1_is_global(
+) {
+    let page = scoped(trigger("clear", 0x100), "the-page");
+    let global = trigger("open", 0x100 + 44);
+    assert_eq!(
+        scopes(&FakeCore::new(), 44, &[page.clone(), global.clone()]),
+        Ok(vec![id("the-page"), 0])
+    );
+    // an entry of 40 bytes has no field for it: global, whatever the word after the entry holds
+    let core = FakeCore::new();
+    put32(&core, BASE + 0x100 + 40, 0xdead);
+    assert_eq!(scopes(&core, 40, &[trigger("clear", 0x100)]), Ok(vec![0]));
+}
+
+#[test]
+fn a_scope_that_is_not_a_string_of_the_module_damages_it() {
+    let core = FakeCore::new();
+    let acts = [scoped(trigger("clear", 0x100), "the-page")];
+    header_in(
+        &core,
+        &Image {
+            action_stride: 44,
+            ..Image::at(BASE)
+        },
+        0,
+        &acts,
+        &[],
+    );
+    // the scope pointer leaves the image
+    put32(&core, BASE + 0x100 + 40, BASE + SIZE + 0x10);
+    let c = attaching(&core, 0, 1);
+    assert_eq!(
+        ModuleTables::of(&core, &c).actions(|_| {}),
+        Err(dkrt_sdk::E_FORMAT)
+    );
+    // an empty page id names nothing
+    let core = FakeCore::new();
+    let acts = [scoped(trigger("clear", 0x100), "")];
+    header_in(
+        &core,
+        &Image {
+            action_stride: 44,
+            ..Image::at(BASE)
+        },
+        0,
+        &acts,
+        &[],
+    );
+    let c = attaching(&core, 0, 1);
+    assert_eq!(
+        ModuleTables::of(&core, &c).actions(|_| {}),
+        Err(dkrt_sdk::E_FORMAT)
     );
 }
