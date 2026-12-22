@@ -6,7 +6,7 @@ the name and a picture of it. It follows the layout of `services/shortcuts` (rea
 
 ```text
 src/lfo.rs      the owner `Lfo`: the settled keys and their wave numbers; `Provider` (`start_in`, `settle`, `detach`) in one block
-src/records.rs  the `Records` part of the owner (check, apply) and the free `validate` that `patchkit records --check` calls; the record constants (`SAMPLES`, `RANGE`, ...)
+src/records.rs  the `Records` part of the owner (check, apply) and the free `validate` that `patchkit-tools records --check` calls; the record constants (`SAMPLES`, `RANGE`, ...)
 src/shapes.rs   the shape table (`SHAPES`), its lookups and the interpolation the graph uses; `waves.rs` is the service's rows of the platform table `lfo_waves`
 src/wave.rs     the maximum of the three WAVE rows of the parameter table (`WAVE`, `sync_range`)
 src/graph.rs    the tiles the MOD page draws for a shape

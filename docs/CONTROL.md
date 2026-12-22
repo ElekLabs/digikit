@@ -87,7 +87,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `midi.in`, `midi.out` | `midi_in`, `midi_out` | `call` |
 | `midi.usb.in`, `midi.usb.out` | `usb_in`, `usb_out` | `call` |
 | `usb.bulk.in {bytes \| file, period?, connect?, zlp?}`, `usb.bulk.out {file?}`, `usb.ctrl {setup, setup_addr, call, send}`, `usb.phy {vbus?, run?}` | | `call` |
-| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit flash --emulator` |
+| `flash.status`, `flash.read {offset, length}` | | `call`; `patchkit-tools flash --emulator` |
 | `watchdog.config` | `watchdog` | `call` |
 | `cpu.exceptions` | `cpu_exceptions` | `call` |
 | `diagnostics` | | `call` |
@@ -283,7 +283,7 @@ The DIN input (`midi.in`) still keeps the one-instruction loop while bytes are q
 for the container area `0x80000..0x380000` (any other flash write runs the firmware's own code, as before) and keeps the result in a 16 MiB flash model that
 `hle_flash_read` also serves. `flash.status` is `{erases, programs, bytes}` since the boot; `flash.read` returns bytes of the model as hex (at most 4 MiB). At the
 soft reset after such a write the controller boots the container the guest wrote (`flash.booted` event, or `flash.invalid` when it does not read back as a
-firmware) instead of the image it had loaded. `patchkit flash STOCK.syx --emulator SOCKET` drives it (finding 75).
+firmware) instead of the image it had loaded. `patchkit-tools flash STOCK.syx --emulator SOCKET` drives it (finding 75).
 
 `status.flash_boot` records the guest flash that installed the current image. It contains `from_epoch` (the epoch
 before the flash reboot), `container_sha256` (the sealed flash container) and `syx_sha256` (the reconstructed

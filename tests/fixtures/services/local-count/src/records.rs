@@ -1,4 +1,4 @@
-//! The rule for the `local_count_item` records of one module: a body of one key word, not 0, and no key twice. The free [`validate`] is what `patchkit records --check` calls and what the
+//! The rule for the `local_count_item` records of one module: a body of one key word, not 0, and no key twice. The free [`validate`] is what `patchkit-tools records --check` calls and what the
 //! `Records` part of the owner runs.
 use dkrt_abi::service::Problem;
 use dkrt_sdk::records::{KIND_LOCAL_COUNT_ITEM, LEN_LOCAL_COUNT_ITEM};

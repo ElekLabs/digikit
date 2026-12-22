@@ -1,4 +1,4 @@
-//! `fx` service, the `Records` part (interface B) of the owner `Fx`: the effect records of the `register` section, and the free [`validate`] that `patchkit records --check` calls.
+//! `fx` service, the `Records` part (interface B) of the owner `Fx`: the effect records of the `register` section, and the free [`validate`] that `patchkit-tools records --check` calls.
 //! `begin` and `commit` are the builder calls' side (`builder::Builder`), `check` the validation over the block the services wrote, `apply` one effect record of a consumer that came
 //! up (its page, parameter rows and list entry; the effect's row in the chain is claimed). A consumer that goes down is `Provider::detach` (`fx.rs`).
 use crate::builder::CollectionSize;
@@ -17,7 +17,7 @@ use dkrt_abi::service::{check_step, CheckCtx, ModuleCommitCtx, Problem};
 use dkrt_sdk::*;
 
 /// The rule for the effect records of one module (`rule::effects`); a kind other than the effect record is accepted. `Records::validate` is this function, and a host tool
-/// that has no core (`patchkit records --check`) calls it directly.
+/// that has no core (`patchkit-tools records --check`) calls it directly.
 pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
     crate::rule::effects(kind, bodies, report)
 }
