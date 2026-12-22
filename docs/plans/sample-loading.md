@@ -230,14 +230,16 @@ The row text is the chooser's (`sdk/src/chooser/logic.c`); the tail is the row's
 
 `picker.c` reads `dk_sample_pool_status` in three places: `watch_tick` (about line 189: QUEUED and LOADING keep the watch running; a negative code is reported by `watch_report` and ends it), `pool_row` (about line 207: `info` is read only at READY) and `pool_busy` (about line 220: QUEUED or LOADING counts as busy). The new states map onto the existing codes, so those three places keep their meaning, plus the new negative code.
 
-| Entry (wanted, or held if nothing is wanted) | `status` | Row tail | Waveform / info |
+| Entry | `status` | Row tail | Waveform / info |
 | --- | --- | --- | --- |
 | nothing | UNUSED | `-` | none |
 | Queued, HeaderKnown, Lost | QUEUED | `QUEUED` before the header, `WAITING` and the length (`S 1.2s`) from it | none before the header, then yes |
 | Loading | LOADING | `LOADING` | yes |
 | held Ready, nothing wanted | READY | `S 1.2s` / `M 0.4s` | yes |
-| DoesNotFit | the new negative code (Q3) | `!DOES NOT FIT` | yes; info text `NEED 3.2M FREE 1.1M` or `NO FREE SLOT`; the old sample, if any, plays and keeps its row; loads when room appears |
-| Failed | the error as now | `!MISSING`, `!READ ERROR`, `!BAD FORMAT`, `!TOO BIG` | none if the header is unknown |
+| DoesNotFit | the new negative code (Q3) | `!NO MEMORY` (message INSUFFICIENT MEMORY) | yes; info text `NEED 3.2M FREE 1.1M` or `NO FREE SLOT`; the old sample, if any, plays and keeps its row; loads when room appears |
+| Failed | the error as now | `!MISSING`, `!READ ERROR`, `!BAD FORMAT`, `!TOO LARGE` (E_TOO_BIG, message SAMPLE TOO LARGE) | none if the header is unknown |
+
+The row's name is the held sample's when one is held, with the tail of `wanted` while something is wanted (a replacement that is QUEUED, LOADING or refused shows the old name, which still plays, and the new state); with nothing held, the name and tail are `wanted`'s. CURRENT (`>`) is a separate flag of the row, so it shows together with any state. The design system's chooser screen reads these through one pure function in `logic.c` (agreed with the design-system session, 2026-12-23).
 
 `info` is returned from HeaderKnown on (a header exists), not only at READY; `pool_row` reads it whenever the status is QUEUED with a header, LOADING or READY. The `info` call also carries the stamp, which is the token of a window read and of the save below.
 
