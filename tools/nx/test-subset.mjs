@@ -11,7 +11,7 @@
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceParallel, emulatorBudget, startAtOnce, workCores } from './resources.mjs';
@@ -32,6 +32,7 @@ import { lazyAbi } from './abi-class.mjs';
 import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
+import { registryMoved } from './lock-registry.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -556,13 +557,32 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   };
   const jsUnchanged = new Set(selectable.filter((f) => !unchangedFeeds.has(f) && sameJs(f)));
   for (const file of jsUnchanged) dropped.push({ file, why: 'type-stripped output unchanged' });
+  // A Cargo.lock that moved no registry package (only path crates added, removed, renamed or re-wired) selects no area by itself: those crates'
+  // own manifests and sources do. Nx-reached tasks that list the lock as an input still run, so it is not in `ignored` below.
+  const lockPathOnly = new Set(
+    selectable.filter((f) => {
+      if (basename(f) !== 'Cargo.lock') return false;
+      const before = gitShow(root, base, f);
+      const after = head ? gitShow(root, head, f) : readIfExists(resolve(root, f));
+      return !registryMoved(before, after);
+    }),
+  );
+  for (const file of lockPathOnly) {
+    console.log(`${file}: path crates only, no registry package or edge moved: selects no runtime area`);
+    dropped.push({ file, why: 'Cargo.lock: path crates only' });
+  }
   const changed = selectable.filter((f) => !unchangedFeeds.has(f) && !jsUnchanged.has(f));
   for (const file of changed.filter(isDocumentationFile)) dropped.push({ file, why: 'documentation' });
   // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
   // The runtime-abi class of the change (abi-class.mjs): read once, and only when an area or a service rule asks.
   const [abiBase] = defaultGit(root, 'merge-base', base, head ?? 'HEAD');
   const abi = lazyAbi(root, abiBase ?? base, head);
-  const area = areaSelection(projects, changed, undefined, abi);
+  const area = areaSelection(
+    projects,
+    changed.filter((f) => !lockPathOnly.has(f)),
+    undefined,
+    abi,
+  );
   if (area.unclassified.length) {
     console.error(
       `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
