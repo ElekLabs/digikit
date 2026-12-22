@@ -208,6 +208,6 @@ describe('enforced docs', () => {
 
   it('does not report the missing docs of an exempt header', () => {
     const check = checkDocs([header()]);
-    expect(enforcedMissing(check, ['dk/demo/'], [check.missing[0].header])).toEqual([]);
+    expect(enforcedMissing(check, ['dk/demo/'], [check.missing[0]?.header ?? ''])).toEqual([]);
   });
 });
