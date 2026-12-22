@@ -5,6 +5,7 @@
 #include <dk/core/status.h>
 #include <dk/platform/ui.h>
 #include "dk_ui_core.h"
+#include "dk_fw_mem.h"
 #include "dk_fw_menu.h"
 #include "dk_fw_string.h"
 #include "dk_fw_view.h"
