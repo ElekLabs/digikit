@@ -24,6 +24,25 @@ flash map, expansion region), [20](findings/20-patch-toolchains.md) (toolchains)
 
 Run every command from the repository root.
 
+### Two programs: `patchkit` and `patchkit-tools`
+
+`patchkit` holds what shapes a device byte or what a device test runs: `apply`, `pack`, `pack-all`, `build`, `objects`, `owners`,
+`gen`, `port`, `needs`, `decode`, `fit`, `records --json` and the rest of this document unless a section says otherwise.
+`patchkit-tools` (`packages/patchkit-tools`) holds the host commands that only read and report: `size`, `uses set`,
+`service-check`, `catalog-check`, `imports`, `coverage`, `records --problems`, `store dump`, `workbench-ts`,
+`wire`, `flash` and `syspkg install`. The split exists so that an edit of a report does not move the cache key of a device
+test (docs/plans/narrow-device-deps.md): the key of a live device test follows what cargo compiled into `patchkit`.
+
+```sh
+pnpm nx:pilot run patchkit-tools:cli        # builds dist/patchkit-tools/patchkit-tools (cached; takes seconds after patchkit)
+dist/patchkit-tools/patchkit-tools --root . catalog-check      # catalog ok: N module manifests, ...
+dist/patchkit-tools/patchkit-tools size --device st --no-drop-one
+```
+
+Run a command that moved with the old program and it fails: `patchkit size` prints "`patchkit size` moved to patchkit-tools"
+and exits 1. No package may depend on `patchkit-tools` (`mise run check:layers`, rule `host-tools`). A device test that must run
+one imports `tests/regression/runtime/patchkit-tools.ts`; its key then holds the tools binary.
+
 ### Prerequisites
 
 ```sh
@@ -182,15 +201,15 @@ c-symbol  dkrt_poll_set
 
 ### Size gate
 
-`patchkit size` reports the numbers that the runtime work is held to ([plan](plans/runtime-contract-and-lifecycle.md) section 11). It reads the stock firmware in `firmware/` (the newest one of each device that has a port; `--device dt2,dn2,st` selects, `--firmware FILE` names one) and the runtime object `runtime/core/build/runtime.dko.json` (`--runtime-object FILE`). It builds nothing. From a clean checkout, build the CLI with `pnpm nx:pilot run patchkit:cli` (it writes `dist/patchkit/patchkit`; run it again after patchkit sources change). The runtime object `runtime/core/build/runtime.dko.json` is committed, so a clean checkout has it (it is only as current as the last commit of that file). The package object section also prints and records `placed` (`package/placed` in a baseline): the bytes stage 1 asks the heap for, `BodyHeader::placed_bytes` of the linked package including the DIGIKIT menu part (`runtime/apps/digikit-menu/build/digikit-menu.dko.json`), about 36 KB more than the text, data and bss of the package object alone (finding 219). About 1 minute with all three devices, no emulator. `--device` takes the device short names `dt2`, `dn2`, `st` (it also filters `--firmware` files); an unknown flag or device is an error, and `--help` prints the usage.
+`patchkit-tools size` reports the numbers that the runtime work is held to ([plan](plans/runtime-contract-and-lifecycle.md) section 11). It reads the stock firmware in `firmware/` (the newest one of each device that has a port; `--device dt2,dn2,st` selects, `--firmware FILE` names one) and the runtime object `runtime/core/build/runtime.dko.json` (`--runtime-object FILE`). It builds nothing. From a clean checkout, build the CLI with `pnpm nx:pilot run patchkit:cli` (it writes `dist/patchkit/patchkit`; run it again after patchkit sources change). The runtime object `runtime/core/build/runtime.dko.json` is committed, so a clean checkout has it (it is only as current as the last commit of that file). The package object section also prints and records `placed` (`package/placed` in a baseline): the bytes stage 1 asks the heap for, `BodyHeader::placed_bytes` of the linked package including the DIGIKIT menu part (`runtime/apps/digikit-menu/build/digikit-menu.dko.json`), about 36 KB more than the text, data and bss of the package object alone (finding 219). About 1 minute with all three devices, no emulator. `--device` takes the device short names `dt2`, `dn2`, `st` (it also filters `--firmware` files); an unknown flag or device is an error, and `--help` prints the usage.
 
 ```sh
-dist/patchkit/patchkit size                              # tables for every device and the runtime object
-dist/patchkit/patchkit size --device st --no-drop-one    # one device, only the two stored sizes
-dist/patchkit/patchkit size --write-baseline out/size-base.json
-dist/patchkit/patchkit size --baseline out/size-base.json   # the same tables, then every number that changed, is new or is gone
-dist/patchkit/patchkit size --device st --baseline out/size-base.json   # only the keys of the measured devices are compared
-dist/patchkit/patchkit size --json                       # JSON only
+dist/patchkit-tools/patchkit-tools size                              # tables for every device and the runtime object
+dist/patchkit-tools/patchkit-tools size --device st --no-drop-one    # one device, only the two stored sizes
+dist/patchkit-tools/patchkit-tools size --write-baseline out/size-base.json
+dist/patchkit-tools/patchkit-tools size --baseline out/size-base.json   # the same tables, then every number that changed, is new or is gone
+dist/patchkit-tools/patchkit-tools size --device st --baseline out/size-base.json   # only the keys of the measured devices are compared
+dist/patchkit-tools/patchkit-tools size --json                       # JSON only
 ```
 
 Per device the output has the stored container of the patch set (`--set NAME`, default `device`) against the port's `container_max`, the stored container of `core/runtime` with its `requires` (and the modules a device rule such as `needed_when` adds), and the saving of dropping each module of the set. The sizes are measured without the flash cap, so an image over the limit still gets a number (`OVER by N`); `apply` keeps the limit check. A saving of 0 marked "re-added by requires or a device rule" means that another module of the set pulls the module back in. Savings are not additive, because the pack compresses the whole image.
@@ -457,9 +476,9 @@ emulator's control socket.
 
 ```sh
 mise exec -- pnpm nx:pilot run patchkit:cli
-dist/patchkit/patchkit syspkg install --port Digitakt
-dist/patchkit/patchkit syspkg install out/patch/digikit-dt2.dksp --port Digitakt
-dist/patchkit/patchkit syspkg install --emulator /path/to/control.sock
+dist/patchkit-tools/patchkit-tools syspkg install --port Digitakt
+dist/patchkit-tools/patchkit-tools syspkg install out/patch/digikit-dt2.dksp --port Digitakt
+dist/patchkit-tools/patchkit-tools syspkg install --emulator /path/to/control.sock
 ```
 
 With no file, Patchkit builds the package from this checkout. A supplied file must match that package byte for byte.
@@ -573,7 +592,7 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   service ABI hash. The info table entry has kind 2 and the slot's index as its value. A service fills it with `[[fill]] slot = "voice_render", entry = "_dv_run", space = "dsp"`: the entry is a global
   text symbol of the service's DSP object (one `[[object]]` with `place = "dsp.l2"` per device, sources in `dks/dsp/*-<device>.s`). `pack` writes the DSP section of the file (code, relocations and imports,
   no voices or effects) and a `SLOTS` item with the flag `SLOT_DSP` and the byte offset of the entry in the DSP image. Every `.EXTERN` of the dispatch code is a `DSP_IMPORT` of core/dyndsp
-  for the device (`patchkit service-check`).
+  for the device (`patchkit-tools service-check`).
 - **The image's info table.** The image has one export table, `dkrt_info_table`: big endian `{magic 0x444b4954 "DKIT", count}`,
   then per entry `{FNV-1a name hash, address, kind}` (kind 1: a `[[slot]]` word, 0: an `[[info]]` data table; 12 bytes per entry). patchkit writes it from the `[[slot]]` entries (the address of the word) and the
   `[[info]]` entries (`name`, `symbol`: an expression that gives the address, by default the symbol `name`; `devices`) of every
@@ -626,17 +645,17 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   a `HOOKS` item whose entry word is `HOOK_ENTRY_PATCH` (the 23 offset bits set; the device mask works as for a hook). The installer takes hooks and patches of a file together: the layout (overlaps, at most
   `install_patches` over all providers), the stock copy of each site and its check value are checked outside the interrupt mask, nothing is written when one differs (`E_HOOK_STOCK`, or `E_FORMAT` for a declared
   length that is not the site's, `E_RANGE` for a patch on a hook site, a hook on a patch site, or a value wider than its length), and one mask holds only the compare of the live bytes with the saved copy, the writes and the flush. The restore
-  writes the saved bytes back, the patches in the reverse of the order they went in, then the hooks, before the service's `fini`. `patchkit service-check` compares `[[patch]]` and `patches` per device.
+  writes the saved bytes back, the patches in the reverse of the order they went in, then the hooks, before the service's `fini`. `patchkit-tools service-check` compares `[[patch]]` and `patches` per device.
 - **Hooks per device.** One `.dks` serves every device. `[[hook]]` in the module's `module.toml` has `devices` (a device set), `when = { sample_pool = "ddr" }` (a capability
   filter: the devices whose `[capabilities]` key has the word; an unknown key or word, or one no runtime device has, is refused at pack time; not with `devices`) or `optional = true`
   (a hook only some firmwares have: it installs on a device exactly when that device's port declares the hook's own site; no mask; not with `devices` or `when`); `[[fill]]` and
   `[[patch]]` take `devices` and `when`. The `service!` call lists `(name, entry)` for every device, `(name, entry, sample_pool = "ddr")` for a capability and `(name, entry, optional)` for an
   optional hook, and declares all of them at `init`: the filter is resolved by the packer into the device mask, and the commit drops the declarations of hooks, patches and fills that the table lists for another
-  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit service-check` reports the same lines (one function, `port::hooks_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
+  device only and of `optional` hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (the module's `[targets]` devices when it names none): `patchkit pack` refuses the file otherwise, and `patchkit-tools service-check` reports the same lines (one function, `port::hooks_missing_on_ports`; a missing `ports/` folder is a refusal too). The loader refuses a required hook whose site the port lists as absent (`E_IMPORT`, before `init`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
   and the top byte of the word is a device mask (bit `id - 1` of the runtime id of the device, `[digikit] id`; 0: every device), bit 23 is `HOOK_OPTIONAL` (the hook is `optional`; the entry word changed in runtime 0.14.0, so every file carries need 0.14.0 and a 0.13 runtime refuses it by version) and the low
   23 bits are the entry's image offset. A hook name may appear once per disjoint device set; the loader takes the entry for its own device (`HOOK_ENTRY_MASK`) and refuses a duplicate. The port file's `absent` flag says which hooks the firmware has, and a hook that the port
   file does not list at all refuses the service file (`E_IMPORT`).
-  A reader of the file masks the word with `0x007fffff`. `patchkit service-check` compares the manifest and the call per device.
+  A reader of the file masks the word with `0x007fffff`. `patchkit-tools service-check` compares the manifest and the call per device.
   A `[[fill]]` of a ColdFire slot with `devices` works the same way: the `SLOTS` item keeps the device set in bits 16 to 23 of its flags (bit `id - 1` for the device with `[digikit] id` `id`;
   0: every device), and the loader skips an item whose mask lacks its own device before it looks the slot up, and leaves it out of the table copy that it compares with the declarations of `init`.
   An unmasked slot that the image lacks still refuses the file (`E_FORMAT`). A DSP fill is built from the DSP object of its device, so the packer leaves the DSP fills of other devices out.
@@ -762,7 +781,7 @@ decoder runs away before MAIN starts and the unit stays at its logo. The **in-pl
 - An image for flashing has a container of at most `container_max` (`0x1FFE00` bytes, a port limit): the OS-upgrade
   receiver copies the image into a 2 MiB RAM stage without a size check ([finding 146](findings/146-syntakt-os-upgrade-receiver.md)).
   The limit applies to images built for flashing: the Firmware page, `patchkit apply` without `--no-flash-cap`, and the
-  flash checks (`patchkit flash`, `patchkit preflight`; `patchkit verify` alone does not check it). An image that only the emulator boots (the runtime patch of the
+  flash checks (`patchkit-tools flash`, `patchkit preflight`; `patchkit verify` alone does not check it). An image that only the emulator boots (the runtime patch of the
   workbench, `patchkit apply --no-flash-cap`) has no container limit. The OS container is written to flash at `0x80000`;
   the record sectors (tagged fields, serial number) start at `0x380000`. Stock images are about 1.5 MB.
 - patchkit re-decodes and verifies every output before it reports success: checksums, HMAC, size limits (the container limit only for an image built to flash), the patch
@@ -810,10 +829,10 @@ the stock file over 5-pin MIDI DIN.
 
 ```sh
 # the full set: the workbench Firmware page, or from the command line
-patchkit flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device
+patchkit-tools flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device
 # optional first flash, the peer image alone
-patchkit flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device-peer
-patchkit flash STOCK.syx --port NAME --set device --dry-run --save OUT.syx   # patch and check only; then `patchkit preflight OUT.syx`
+patchkit-tools flash firmware/Syntakt_OS1.42.syx --port "Syntakt" --set device-peer
+patchkit-tools flash STOCK.syx --port NAME --set device --dry-run --save OUT.syx   # patch and check only; then `patchkit preflight OUT.syx`
 ```
 
 The public site offers the Syntakt after its hardware proof (patched image and module gallery): which devices it offers is a publication decision kept in one place, `SITE_DEVICES` in
@@ -821,7 +840,7 @@ The public site offers the Syntakt after its hardware proof (patched image and m
 device and says so; restoring stock stays available for every device. To offer a device after its hardware proof, add its `[device] short` to that list in a change of its own.
 The desktop workbench has no such list.
 
-After a flash of an image without the runtime (`device-peer`) the workbench and `patchkit flash` do not look for a runtime: a patch without the runtime has no image id, so INFO is not asked.
+After a flash of an image without the runtime (`device-peer`) the workbench and `patchkit-tools flash` do not look for a runtime: a patch without the runtime has no image id, so INFO is not asked.
 The restart is confirmed by the stock identity instead (MidiRpc Ping names the model, [finding 144](findings/144-stock-device-identity.md)), the page reports the flash as done
 ("patched without a runtime"), and it skips binding services and installing the default modules (`leavesRuntime` in `firmware-core.ts`, `Prepared::leaves_runtime`).
 A device that still runs a runtime after such a flash is an error. After a `device` flash they follow as on the other devices.
@@ -891,7 +910,7 @@ device.
 - Rung C: the module list of rung B, built again (the DSP wrapper and the debug log changed since rung B, finding 48), plus the test module
   uploaded over USB at run time. The whole procedure is the section "Rung C" below.
 
-**Flashing with `patchkit flash`** (built 2026-10-28, RPC route 2026-10-29; proof in the emulator only, [finding 75](findings/75-os-upgrade-receive.md)). One command
+**Flashing with `patchkit-tools flash`** (built 2026-10-28, RPC route 2026-10-29; proof in the emulator only, [finding 75](findings/75-os-upgrade-receive.md)). One command
 patches the stock file with the device's patch set, checks the image and the exact messages it will send the way the device's receiver does
 (checksums, HMAC, the DT2 build floor, the product byte, the container limits, an image id), sends it to the device, waits for the restart and reads
 INFO: the runtime version and the image id must match. The default route is **MidiRpc** (`--route rpc`): the device needs no menu step, takes the image in
@@ -926,7 +945,7 @@ after that the button is gone. Flash is on only when every check
 passed and the device is the image's model. A small link, "Use the OS UPGRADE menu instead", brings back the old flow (the box "The device shows WAITING FOR
 SYSEX", paced sending, six steps). The page code is `apps/web/src/firmware/` (rules in `firmware-core.ts`, the runs in `firmware-flow.ts`); the checks, the
 2 ms sender and the RPC state machine (`patchkit::flash_rpc::RpcFlash`) are the Rust ones (`patchkit.wasm` in the browser and in the workbench).
-Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit flash --save`), the
+Proof: `apps/web/tests/firmware-core.test.ts`, `firmware-flow.wasm.test.ts`, `firmware-rpc-flow.wasm.test.ts`, `firmware-kit.wasm.test.ts` (the wasm image equals `patchkit-tools flash --save`), the
 state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emulator.wasm.test.ts`, which runs the page's flash against an emulated device
 (`tools/emulator/os_upgrade_rig.py ... --rpc --exec`, finding 75). Screenshots of both apps: `node tools/devtools/firmware_shots.mjs --app web|desktop`.
 
@@ -1163,7 +1182,7 @@ All three `PREFLIGHT OK` (sections 3 and 7 differ from stock, nothing else); 1,8
 Emulator (scenarios `rung-c3d1`, `rung-c3d2`, `rung-c3d3`, full tier): see "Emulator proof" below. The emulator accepts the excluded stores, so d1 does not halt there; a pass in the emulator says the
 variants keep the path working, not that the cause is found.
 
-**Build** (a module build with a store the ISA does not allow fails, and `patchkit preflight` and every `patchkit flash` check scan section 7 for them: `packages/patchkit/src/dspscan.rs`; d1 can no longer be built, the old image shows 17):
+**Build** (a module build with a store the ISA does not allow fails, and `patchkit preflight` and every `patchkit-tools flash` check scan section 7 for them: `packages/patchkit/src/dspscan.rs`; d1 can no longer be built, the old image shows 17):
 
 ```sh
 for v in d2:DV_C3_FINE d3:DV_C3_FINE,DV_C3_DEEP; do

@@ -1,15 +1,14 @@
-//! `patchkit service-check`: the layout, the one exported entry and the declarations against the manifest of a service crate.
+//! `patchkit-tools service-check`: the layout, the one exported entry and the declarations against the manifest of a service crate.
 //! The good case is the real template (`sdk/templates/service`), the bad ones are that template broken one way each.
 
-use patchkit::svccheck::check;
+use patchkit_tools::svccheck::check;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The two devices of the checker's per-device lists, in its order.
 const DEV_A: &str = "dt2";
 const DEV_B: &str = "dn2";
-/// The capability filters that name those devices (`devices/*.toml` `[capabilities]`): DEV_A backs its samples with the stock slots, DEV_B with a DDR range.
-const CAP_A: &str = "sample_pool = \"stock\"";
+/// The capability filter that names DEV_B (`devices/*.toml` `[capabilities]`): it backs its samples with a DDR range.
 const CAP_B: &str = "sample_pool = \"ddr\"";
 
 fn repo() -> PathBuf {
@@ -305,8 +304,9 @@ fn service_fills_equal_the_manifest_entries() {
         )
     };
     let (dir, sdk, adapters) = adapters_with("fills", "devices = [\"dn2\"]");
-    let problems =
-        |dir: &Path, sdk: &Path| patchkit::svccheck::check_with_root(dir, sdk, &adapters).unwrap();
+    let problems = |dir: &Path, sdk: &Path| {
+        patchkit_tools::svccheck::check_with_root(dir, sdk, &adapters).unwrap()
+    };
     fs::write(dir.join("dks/src/hooks.rs"), "").unwrap();
     fs::write(
         dir.join("dks/src/lib.rs"),
@@ -483,7 +483,7 @@ fn with_dsp_fill(test: &str, asm_name: &str, asm: &str) -> (PathBuf, PathBuf, Pa
 fn a_dsp_fill_needs_dispatch_code_and_imports_that_the_dyndsp_table_has() {
     // a DSP fill is not a Rust function: the service! call does not list it, and the check wants the dispatch code and a DSP object
     let found_in =
-        |d: &Path, s: &Path, a: &Path| patchkit::svccheck::check_with_root(d, s, a).unwrap();
+        |d: &Path, s: &Path, a: &Path| patchkit_tools::svccheck::check_with_root(d, s, a).unwrap();
     let asm = ".EXTERN _dv_diag;\n.EXTERN _fw_frame;\n";
     let (dir, sdk, ad) = with_dsp_fill("dsp-ok", "dispatch-dt2.s", asm);
     assert_eq!(found_in(&dir, &sdk, &ad), Vec::<String>::new());
@@ -525,7 +525,7 @@ fn a_dsp_fill_needs_dispatch_code_and_imports_that_the_dyndsp_table_has() {
 
 #[test]
 fn a_fill_names_the_devices_of_the_adapter_slot_it_fills() {
-    use patchkit::svccheck::check_with_root;
+    use patchkit_tools::svccheck::check_with_root;
     let fill =
         |devices: &str| format!("\n[[fill]]\nslot = \"frametype\"\nentry = \"e\"\n{devices}");
     // a slot on dn2 only: a fill for dn2 agrees
@@ -603,7 +603,7 @@ fn two_adapters(test: &str, first: &str, second: &str) -> (PathBuf, PathBuf, Pat
 
 #[test]
 fn a_slot_declared_twice_for_a_common_device_fails_and_on_disjoint_devices_passes() {
-    use patchkit::svccheck::check_with_root;
+    use patchkit_tools::svccheck::check_with_root;
     let twice = "the slot `frametype` is declared twice";
     let (dir, sdk, adapters) = two_adapters(
         "slot-twice",

@@ -63,7 +63,7 @@ export const SITES = [
     why: 'finds the repository root by the presence of the folder; reads nothing',
   },
   {
-    file: /^packages\/patchkit\/src\/main\.rs$/,
+    file: /^packages\/patchkit\/src\/cli_args\.rs$/,
     line: /d\.join\("ports"\)\.is_dir\(\)/,
     why: 'finds the repository root by the presence of the folder; reads nothing',
   },

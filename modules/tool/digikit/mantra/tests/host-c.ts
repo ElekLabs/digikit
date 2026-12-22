@@ -6,7 +6,7 @@ const here = import.meta.dirname;
 const moduleDir = path.join(here, '..');
 const root = path.join(moduleDir, '../../../..');
 
-/** The C files patchkit generates for the module's generators (`patchkit workbench-ts --write`): the wrappers and the table, which the host tests link like the build does. */
+/** The C files patchkit generates for the module's generators (`patchkit-tools workbench-ts --write`): the wrappers and the table, which the host tests link like the build does. */
 function generatedSources(): string[] {
   const gen = path.join(moduleDir, 'workbench/gen');
   return fs.readdirSync(gen).filter((name) => name.endsWith('.c')).map((name) => path.join(gen, name));

@@ -114,7 +114,7 @@
       }
     },
     "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit and dist/patchkit-tools/patchkit-tools, built by patchkit:cli and patchkit-tools:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -122,7 +122,7 @@
           "target": "dkmod-export"
         },
         {
-          "projects": ["patchkit"],
+          "projects": ["patchkit", "patchkit-tools"],
           "target": "cli"
         },
         {
@@ -157,6 +157,9 @@
         },
         {
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit-tools/patchkit-tools"
         },
         {
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"

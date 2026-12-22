@@ -1044,7 +1044,7 @@ runtime-and-services.md.
 | 7 | E5d MISSING and silent for an absent machine module | E5b, E5c-2, lane P contract case | DT2 rig silence case, one unload test per device, subset | machines built on branch e5d/missing (host tests done, device test written, not run); E5d-fx follows |
 | 7 | E5c-2 MODULES applies live (menu) | E5c-1 | menu device test, subset | active: branch e5c/menu-live (host tests and checks done; the device test is written, not run) |
 | 8 | E6 LFO shapes | E0b, E3, E4 | lfo test plus subset | done: PR #612 (test image fix for the refusal test: PR #613) |
-| 8 | Service record validators | E3 | none | done: PR #614. `validate_records` is a required method of the `Service` trait (ABI word changed); every service implements it; `patchkit records --check` runs the owning service's validator (patchkit feature `record-rules`, CLI only) |
+| 8 | Service record validators | E3 | none | done: PR #614. `validate_records` is a required method of the `Service` trait (ABI word changed); every service implements it; `patchkit-tools records --problems` runs the owning service's validator (patchkit feature `record-rules`, CLI only) |
 | 8 | LFO shape template and first module | E6 | lfo test | done: PR #618: module kind `lfo-shape` (`mise run module:new -- lfo-shape AUTHOR/NAME`, `sdk/templates/lfo-shape`; `module:check` runs the service validator), module `digikit/lfo_shapes_1` with 7 shapes (STP4 PULS HSIN ABSN SOFT DUCK WOBL), Transfer group "LFO shapes"; `mise run lfo:report -- <author/name>` measures each shape's output on the emulator (DN2 report: all seven shapes OK) |
 | 8 | Boot window | none | none | done: PR #611, #613 |
 | 8 | Taxonomy and card layout | - | none | done: docs/design/taxonomy.md |

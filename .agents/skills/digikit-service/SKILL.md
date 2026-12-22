@@ -62,7 +62,7 @@ Rules from `services/shortcuts/README.md`:
 - A failed `start_in` leaves nothing to drop.
 - A nested call into the owner is refused (busy state). Use `Reentry` for callbacks.
 
-**The service `module.toml`** (read `services/shortcuts/dks/module.toml` and `services/lfo/dks/module.toml`; checked by `patchkit service-check`):
+**The service `module.toml`** (read `services/shortcuts/dks/module.toml` and `services/lfo/dks/module.toml`; checked by `patchkit-tools service-check`):
 
 - `[module]` has `role = "service"`, `service = "NAME"`, `callback_order` and `requires`.
 - `[[hook]] name, entry, devices` names a site of `ports/fw`. Each `[[hook]]` is also an entry of `hooks = [...]` in `service!` with the same filter: `devices` or `when = { key = "word" }` (a `[capabilities]` key of `devices/*.toml`) is `key = "word"` in the call, `optional = true` (a hook only some firmwares have, installed where the port declares its site) is `optional`; a hook that is not `optional` needs a site on every port of its devices. A `[[fill]]` fills a pointer slot of an adapter. `[[patch]]` entries pair with `patches = [...]`.
@@ -132,7 +132,7 @@ The contrast is the rule above: lfo's UI sites are hooks; the tick and walker si
 - [ ] Finding written and indexed; `ports/fw` declaration with `users`.
 - [ ] No branch on a device name in hand-written code: `node tools/lint/test-contract.mjs` (rule `no-device-branch`).
 - [ ] Generated objects rebuilt (`build-objects`, `build --tree runtime`, `--tree services`), `patchkit:objects-check` passes. `patchkit gen --check` is clean.
-- [ ] Size before and after: `dist/patchkit/patchkit --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
+- [ ] Size before and after: `dist/patchkit-tools/patchkit-tools --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
 - [ ] `core/runtime:test-assembly` passes.
 - [ ] Merge gate run once: `DIGI_GATE_BASE=origin/main mise run test:all`, plus lint, fmt-check, typecheck.
 - [ ] PR text lists tests per layer (unit / assembly / device) and quotes the gate's selected and skipped lines.
