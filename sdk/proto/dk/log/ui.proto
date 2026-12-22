@@ -68,3 +68,10 @@ message UiOpenRefused {
   uint32 what = 2;
   uint32 reason = 3;
 }
+
+// core/input's store of dropped key releases was full when the button decoder dropped one more (every slot waited for the UI task), so that release is lost and its key stays stale (counted at its next
+// press). Logged once, when the UI task first sees it; `lost` is the count of lost releases then (the full count is `input_keys_info`).
+message DroppedReleaseLost {
+  option (dk.log_id) = 77;
+  uint32 lost = 1;
+}

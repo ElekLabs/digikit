@@ -57,7 +57,7 @@ pub fn check_module(root: &Path, moddir: &Path) -> Result<Vec<Checked>> {
     m.built()
         .filter(|o| !o.sources.is_empty())
         .map(|o| {
-            let verdict = if kind_of(&o.sources) == Kind::Cf {
+            let verdict = if matches!(kind_of(&o.sources), Kind::Cf | Kind::Shared) {
                 None
             } else {
                 let want = source_hash(&env, moddir, o, &m, header.as_ref())?;

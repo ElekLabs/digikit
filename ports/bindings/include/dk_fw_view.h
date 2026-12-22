@@ -72,7 +72,7 @@ uint32_t dk_fw_view_view_controller_push(uint8_t *mgr, const shared_ptr *sp, uin
 void dk_fw_view_view_ctor(uint8_t *this, const char *name) __asm__("cf.view.fn.view_ctor");
 /* `View::push(view, shared_ptr<View> *, exclusive)`: pushes a view on the view stack through the ViewController of `view` (the manager pointer at View+0x2c; returns 0 when it is null). The call copies the shared_ptr (use count +1), so the caller releases its own. The stock PRESET MANAGER code calls it with exclusive 0 on the view that handled the key. */
 uint8_t dk_fw_view_view_push(uint8_t *view, const shared_ptr *sp, uint8_t exclusive) __asm__("cf.view.fn.view_push");
-/* The literal queue address of the UI loop's `pea <queue>` (the boot hook peeks the queue for a held safe-mode key). */
+/* The literal queue address of the UI loop's `pea <queue>` (the boot hook reads only the queue's count and mask, never its records; finding 220). */
 extern const uint8_t dk_fw_view_ui_loop_queue_lit __asm__("cf.view.site.ui_loop.queue_lit");
 /* The Brain singleton pointer variable (u32 in RAM, 0 until the Brain is made): the operand of the `tst.l` at the start of the Brain getter (cf.view.fn.brain.instance). The address of each firmware is in its port file. The device tests read the view stack through it (the [ui] brain_ptr fact of the device files). */
 extern const uint8_t dk_fw_view_brain __asm__("cf.view.value.brain");

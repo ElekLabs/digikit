@@ -28,6 +28,15 @@ impl KeyEvent {
         Self::new(PanelCode::new(word(CODE_AT)), KeyFlags::new(word(FLAGS_AT)))
     }
 
+    /// The event as a firmware-shaped `KeyEvent` that a subscriber can read: its code at `CODE_AT` and its flags at `FLAGS_AT`, the rest zero. The one layout is those two offsets, the
+    /// ones [`read`](Self::read) reads.
+    pub const fn image(self) -> EventImage {
+        let mut words = [0u32; IMAGE_WORDS];
+        words[CODE_AT / 4] = self.code.raw();
+        words[FLAGS_AT / 4] = self.flags.raw();
+        EventImage(words)
+    }
+
     pub const fn code(self) -> PanelCode {
         self.code
     }
@@ -36,3 +45,9 @@ impl KeyEvent {
         self.flags
     }
 }
+
+const IMAGE_WORDS: usize = FLAGS_AT / 4 + 1;
+
+/// The words of a `KeyEvent` up to its flags, as [`KeyEvent::image`] builds them. Not the firmware's object: the rest of it is zero.
+#[repr(transparent)]
+pub struct EventImage([u32; IMAGE_WORDS]);

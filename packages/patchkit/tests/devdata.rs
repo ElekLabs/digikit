@@ -765,6 +765,14 @@ fn a_module_that_needs_device_tables_gets_a_device_that_has_them() {
         .expect("the device file has the table");
     let end = dt2[start..].find("\n\n").map_or(dt2.len(), |n| start + n);
     let without = format!("{}{}", &dt2[..start], &dt2[end..]);
+    // `[input.swallowed_release]` names keys of `[input.keys]`, so it goes with the table
+    let chord = without
+        .find("[input.swallowed_release]")
+        .expect("the device file names the swallowed chord");
+    let chord_end = without[chord..]
+        .find("\n\n")
+        .map_or(without.len(), |n| chord + n);
+    let without = format!("{}{}", &without[..chord], &without[chord_end..]);
     let facts = Facts::from_texts([without.as_str()]).unwrap();
     let e = patchkit::devgen::check_device_tables(&lib, &facts)
         .unwrap_err()

@@ -54,6 +54,23 @@ static void search_bar_empty(const dk_canvas *c)
     dk_search_bar_draw(&bar.canvas, "", 0);
 }
 
+/* a value that does not fit scrolls in the filter bar (a quoted stock value does not): at its start, and 18 steps on (the scroll is advanced in the value's room, then drawn) */
+static void search_bar_scrolling(const dk_canvas *c)
+{
+    static const int32_t at[2] = {0, 18};
+    const dk_search_bar_style filter = dk_search_bar_style_filter();
+    dk_sub_canvas bar[2];
+    dk_layout_rows(c, 2, 4, bar);
+    for (unsigned i = 0; i < 2; i++) {
+        dk_sub_canvas box = dk_layout_place(&bar[i].canvas, (int32_t)c->width, DK_SEARCH_BAR_H,
+                                            DK_ALIGN_LEFT, DK_ALIGN_TOP);
+        dk_scroll_text s = dk_scroll_text_make();
+        dk_scroll_text_wind(&s, at[i] * DK_SCROLL_TEXT_STEP_MS);
+        dk_search_bar_advance(&box.canvas, "KICK DRUM LONG SAMPLE NAME 01", &s, &filter);
+        dk_search_bar_draw_scrolling(&box.canvas, "KICK DRUM LONG SAMPLE NAME 01", &s, &filter);
+    }
+}
+
 static const dk_story search_bar_stories[] = {
     {"search-bar-showcase", search_bar_showcase, 0,
      "the stock search bar over the last row of a list: the rule on its second row, SEARCH at the left, FN+NO: CLEAR at the right (finding 207 section 3)",
@@ -64,6 +81,9 @@ static const dk_story search_bar_stories[] = {
     {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12",
      DK_STORY_SCREEN},
     {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
+    {"search-bar-scrolling", search_bar_scrolling, 0,
+     "a value too long for its room scrolls in the filter bar (the stock quoted value does not): at its start, and 18 steps on",
+     DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_components_search_bar(unsigned *count)
