@@ -25,7 +25,13 @@
     "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,key_pair,key_range,result_text,sel,sel_tail,sticky,time}.rs",
     "runtime/core/sdk/src/time/**",
-    "runtime/platform/ui/host/**"
+    "runtime/platform/ui/host/**",
+    "packages/dkcontrols/src/**",
+    "sdk/include/dk/ui/components/**",
+    "sdk/include/dk/ui/metrics/**",
+    "sdk/stories/**",
+    "runtime/apps/ui-components/src/**",
+    "runtime/apps/digikit-menu/src/*_screen.c"
   ],
   "areas": {
     "live-reload": {
