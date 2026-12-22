@@ -80,9 +80,42 @@ impl<L: ResidentLink> ServiceBindings<L> {
         Ok(source)
     }
 
+    /// [`open`](Self::open) straight into `slot`, so no value of this size is built on the stack (the rows are read into the slot itself). On an error `slot` holds nothing and `link` is dropped.
+    ///
+    /// # Safety
+    /// `slot` is valid for writes and aligned; on `Ok` it holds a source the caller drops in place.
+    pub unsafe fn init(slot: *mut ServiceBindings<L>, link: L) -> Result<(), LinkError> {
+        core::ptr::addr_of_mut!((*slot).link).write(link);
+        core::ptr::addr_of_mut!((*slot).len).write(0);
+        let rows = core::ptr::addr_of_mut!((*slot).rows).cast::<Row>();
+        for i in 0..MAX_ROWS {
+            rows.add(i).write(Row::EMPTY);
+        }
+        let source = &mut *slot;
+        match Self::read_list(&mut source.link, &mut source.rows) {
+            Ok(len) => {
+                source.len = len;
+                Ok(())
+            }
+            Err(e) => {
+                core::ptr::drop_in_place(core::ptr::addr_of_mut!((*slot).link));
+                Err(e)
+            }
+        }
+    }
+
     /// Reads the list again (a module came or went). A failure leaves the list as it was.
     pub fn reload(&mut self) -> Result<(), LinkError> {
         let mut rows = [Row::EMPTY; MAX_ROWS];
+        self.len = Self::read_list(&mut self.link, &mut rows).map(|len| {
+            self.rows = rows;
+            len
+        })?;
+        Ok(())
+    }
+
+    /// Reads the whole list from the service into `rows`; the number of rows.
+    fn read_list(link: &mut L, rows: &mut [Row; MAX_ROWS]) -> Result<usize, LinkError> {
         let mut len = 0;
         let mut cursor = 0;
         let mut reply = [0u8; PAGE_BYTES];
@@ -92,14 +125,14 @@ impl<L: ResidentLink> ServiceBindings<L> {
                 cursor,
             }
             .to_bytes();
-            let n = self.link.query(Q_LIST, &request, &mut reply)?;
+            let n = link.query(Q_LIST, &request, &mut reply)?;
             let items = ListItems::parse(reply.get(..n).ok_or(E_TOO_BIG)?)?;
             let next = items.next_cursor();
             for item in items {
                 let Some(action) = ListedAction::read(&item) else {
                     continue;
                 };
-                *rows.get_mut(len).ok_or(E_TOO_BIG)? = self.row_of(&action);
+                *rows.get_mut(len).ok_or(E_TOO_BIG)? = Self::row_of(link, &action);
                 len += 1;
             }
             if next == CURSOR_END {
@@ -107,20 +140,15 @@ impl<L: ResidentLink> ServiceBindings<L> {
             }
             cursor = next;
         }
-        self.rows = rows;
-        self.len = len;
-        Ok(())
+        Ok(len)
     }
 
-    fn row_of(&self, action: &ListedAction<'_>) -> Row {
+    fn row_of(link: &L, action: &ListedAction<'_>) -> Row {
         let mut row = Row::EMPTY;
         row.id = ActionId(u64::from(action.consumer) << 32 | u64::from(action.id));
         row.owner = action.consumer;
         // the service names a module by its record + 1
-        if !self
-            .link
-            .module_name(action.consumer.wrapping_sub(1), &mut row.module)
-        {
+        if !link.module_name(action.consumer.wrapping_sub(1), &mut row.module) {
             row.module = [0; MODULE_NAME_BYTES];
         }
         let label = &action.label[..action.label.len().min(ACTION_LABEL_BYTES)];

@@ -68,6 +68,25 @@ impl<S: BindingSource> ShortcutsPage<S> {
         page
     }
 
+    /// A page on the first module of a source that `init_source` writes into the page's own storage: the page is built in `slot`, so no page-sized value is ever on the stack. On an error
+    /// `init_source` left nothing in its slot and so does the page.
+    ///
+    /// # Safety
+    /// `slot` is valid for writes and aligned; on `Ok` it holds a page the caller drops in place. `init_source` writes a whole source into the pointer it is given, or returns an error and writes nothing it keeps.
+    pub unsafe fn init<E>(
+        slot: *mut ShortcutsPage<S>,
+        init_source: impl FnOnce(*mut S) -> Result<(), E>,
+    ) -> Result<(), E> {
+        init_source(core::ptr::addr_of_mut!((*slot).source))?;
+        core::ptr::addr_of_mut!((*slot).level).write(Level::Modules);
+        core::ptr::addr_of_mut!((*slot).modules).write(cursor_over(0));
+        core::ptr::addr_of_mut!((*slot).actions).write(cursor_over(0));
+        core::ptr::addr_of_mut!((*slot).anchor).write(None);
+        core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
+        (*slot).refresh();
+        Ok(())
+    }
+
     /// The source, for a host that plays the other side of it (the chord the user pressed, in a test or a story).
     pub fn source_mut(&mut self) -> &mut S {
         &mut self.source

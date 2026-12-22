@@ -81,9 +81,6 @@ dkrt_menu_list::export_shortcuts_c_api!(ServiceBindings<PackageLink>);
 /// A new page over the service, in the module arena; NULL when the service is not up (or does not list) or the arena is full.
 #[no_mangle]
 pub unsafe extern "C" fn dksp_page_open() -> *mut Page {
-    let Ok(source) = ServiceBindings::open(PackageLink) else {
-        return core::ptr::null_mut();
-    };
     let page = arena::alloc(core::mem::size_of::<Page>() as u32).ptr::<Page>();
     if page.is_null() {
         return page;
@@ -92,7 +89,11 @@ pub unsafe extern "C" fn dksp_page_open() -> *mut Page {
         arena::free(DevAddr::of_ptr(page as *mut u8));
         return core::ptr::null_mut();
     }
-    page.write(ShortcutsPage::new(source));
+    // Built in the slot: the page holds the whole list of actions, too big to pass through the UI task's stack.
+    if Page::init(page, |source| ServiceBindings::init(source, PackageLink)).is_err() {
+        arena::free(DevAddr::of_ptr(page as *mut u8));
+        return core::ptr::null_mut();
+    }
     page
 }
 
