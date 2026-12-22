@@ -142,7 +142,18 @@ function main() {
     run('tar', ['-cf', resolve(ROOT, pack), '-T', list]);
     log(`${objects.length} objects packed into ${pack}`);
   }
-  writeFileSync(out, `${JSON.stringify({ objects: files }, null, 2)}\n`);
+  // The attestation: the key (`source_sha256`) each core object was built under, in this image, from this very commit. A later job that
+  // cannot compute a ColdFire key (no toolchain) takes it when it checks out the same commit (patchkit-object `Store::key_of`).
+  const keys = Object.fromEntries(
+    Object.keys(files)
+      .filter((p) => p.endsWith('.dko.prov.json'))
+      .map((p) => [
+        p.replace(/\.dko\.prov\.json$/, '.dko.json'),
+        JSON.parse(readFileSync(join(ROOT, p), 'utf8')).source_sha256,
+      ]),
+  );
+  const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  writeFileSync(out, `${JSON.stringify({ commit, keys, objects: files }, null, 2)}\n`);
   const n = Object.keys(files).filter((p) => p.endsWith('.dko.json')).length;
   log(`${n} objects, manifest ${out} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 }

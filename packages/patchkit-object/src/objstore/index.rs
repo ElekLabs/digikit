@@ -261,10 +261,22 @@ impl Store {
         })
     }
 
+    /// The key CI's object build attested for `object` (`out/ci-objects/manifest.json`, written by `ci-objects.mjs` in the toolchain image),
+    /// only when it was built from the commit this checkout is at: the job that has no toolchain (the test job) takes what the image built
+    /// from the same commit. None for any other checkout, so nothing outside CI ever reaches it.
+    fn attested_key(&self, object: &Path) -> Option<String> {
+        let rel = self.rel_path(object)?;
+        let text = std::fs::read_to_string(self.top.join("out/ci-objects/manifest.json")).ok()?;
+        let m: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let head = self.lines(&["rev-parse", "--verify", "-q", "HEAD"]).ok()?;
+        (m.get("commit")?.as_str()? == head.first()?).then_some(())?;
+        m.get("keys")?.get(&rel)?.as_str().map(str::to_string)
+    }
+
     /// The key (`source_sha256`) of `object`, never from a sidecar its sources have not vouched for. In this order:
     /// 1. the hash a builder computed from the sources now (`keys`): a local sidecar that names another is stale and refused, and the store's
     ///    build of the computed key replaces it, else the module must be built;
-    /// 2. when no hash can be computed (no toolchain), the index of the merge base, only while no file that can change an object differs
+    /// 2. when no hash can be computed (no toolchain): the key CI's image build attested for this very commit, else the index of the merge base, only while no file that can change an object differs
     ///    from the merge base; its sidecar is written from the store;
     /// 3. otherwise it fails and says to build the module with the toolchain.
     ///
@@ -293,6 +305,9 @@ impl Store {
                     ));
                 }
             }
+            return Ok(h);
+        }
+        if let Some(h) = self.attested_key(object) {
             return Ok(h);
         }
         let side = crate::dko::provenance_path(object)
