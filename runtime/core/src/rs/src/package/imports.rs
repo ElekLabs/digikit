@@ -176,6 +176,16 @@ import_table! {
     ("dk_selected_track", row dk_selected_track),
     ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
+    ("dk_param_text", own super::ui_components::dk_param_text),
+    ("dk_param_cell_draw_picture", own super::ui_components::dk_param_cell_draw_picture),
+    ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
+    ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
+    ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
+    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
+    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
+    ("dk_focus_route", own super::focus::dk_focus_route),
+    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
+    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
 }
 
 const _: () = assert!(

@@ -502,3 +502,113 @@ context = "any"
 sig = "u32 (u32 clear, u32 set)"
 doc = "The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>."
 
+
+[[import]]
+name = "dk_param_text"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, i32 y, const char *text)"
+doc = "Draw `text` centred across the box `c` at row `y`, cut to the whole characters that fit (`DK_PARAM_TEXT_MAX` = 31 characters are looked at); NULL draws nothing. Prototype in <dk/ui/components/param_row.h>; the drawing is the system package's (runtime/apps/ui-components/src/param_row.c)."
+params = { c = "the box", y = "the text's top row", text = "the text, NUL-terminated; NULL draws nothing" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw_picture"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *picture, const void *picture_arg, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c` with a knob picture of the caller's own (`picture`, called with the knob box and `picture_arg`) in place of the cell's glyph and the default knob. A `style` that was not made by `dk_param_row_style_stock` (its `size` is below the first version's) is refused; a smaller older `size` draws with the stock value of the fields it lacks. A style that grows raises the `since` of every import that reads it: logged and nothing drawn. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", picture = "draws the knob box; NULL for the glyph or the default knob", picture_arg = "passed to picture", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_cell_draw"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cell, const void *knob, const void *style)"
+doc = "Draw one parameter cell in its box `c`: the knob picture, the label (the value text while selected) and the highlight. Refuses a `style` that was not made by `dk_param_row_style_stock` like `dk_param_cell_draw_picture`. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the cell's box, at least DK_PARAM_ROW_H rows high", cell = "what to show; NULL draws nothing", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_row_draw"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *style)"
+doc = "Draw `n` parameter cells in a row across `c`, in the boxes of the knob grid. Prototype and types in <dk/ui/components/param_row.h>."
+params = { c = "the row's box; cell k starts at k * DK_PARAM_CELL_PITCH", cells = "n cells", n = "the number of cells", knob = "the default knob of a cell with no glyph; NULL for none", style = "the measurements; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_param_page_draw"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (const void *c, const void *cells, u32 n, const void *knob, const void *page, const void *style)"
+doc = "Draw a parameter page in its box `c`: `cols * rows` cells row by row (the stock 4 x 2), the first `n` from `cells` and the rest as the empty placeholder. A `page` or `style` that was not made by its `_stock` constructor is refused: logged and nothing drawn. Prototype and types in <dk/ui/components/param_page.h>."
+params = { c = "the page's box", cells = "the cells of the page", n = "the number of cells; cells past cols * rows are not drawn", knob = "the default knob of a cell with no glyph; NULL for none", page = "the grid; NULL for the stock one", style = "the measurements of a cell; NULL for the stock style" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_init_sized"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (void *focus, void *view, u32 size)"
+doc = "Make `focus` an empty focus for `view` (the focus chain of one view, the dkcontrols behaviour in the system package): writes its size and version and the empty state. Safe to repeat. A null `focus`, or a `size` below what the runtime's state needs (a module built with an older, smaller `dk_focus`), is refused: logged, nothing written. Modules call the header's `dk_focus_init`, which passes `sizeof (dk_focus)`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", view = "the view the chords go to (kept for the chord push, not read yet)", size = "sizeof (dk_focus) of the module's header" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_add_cells"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "i32 (void *focus, u32 own_page_key, const void *cells)"
+doc = "Declare a parameter page of cells in `focus` (the first component added has the focus). The cells there are now are checked: one that cannot be read or whose range cannot fit its feel is refused with its index in the log. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", own_page_key = "a parameter page key 0 to 5 the page handles itself, or 6 for none", cells = "the cells (dk_cells), read again on every event" }
+returns = "the component, or -1 when refused (the focus is then as it was)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_route"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "void (void *focus, const void *event, const void *cells, void *out)"
+doc = "Offer an input event to the focused component and fill `out` (dk_route): handled with its action, or not handled (the module's handler is next). The block clock is read here. A refused call (a state that was not initialised, a cell that cannot be read) logs and reports not handled. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", event = "the dk_input_event of the view's input callback", cells = "the cells of a cells component (dk_cells), NULL for another", out = "the dk_route to fill" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_peeked_cell"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "i32 (void *focus, i32 component, u32 count)"
+doc = "The cell of a cells component whose value shows instead of its label, for the `count` cells there are now; reads the block clock, so call it in `draw`. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the cell, or -1 for none (or a refused call)"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_cells_page"
+service = "runtime"
+since = "0.20.2"
+context = "ui"
+sig = "u32 (void *focus, i32 component, u32 count)"
+doc = "The page of cells a cells component shows (0 for the first) for the `count` cells there are now. Prototype in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_cells returned", count = "the cells there are now" }
+returns = "the page (0 for a refused call)"
+kind = "helper"
