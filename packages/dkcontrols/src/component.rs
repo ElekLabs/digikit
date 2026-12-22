@@ -27,13 +27,21 @@ pub enum Component {
 impl Component {
     /// The chords of this component (what a shortcut scope for it must leave to it).
     pub fn chords(&self) -> &'static [Chord] {
-        match self {
-            Component::List(_) => ListCursor::CHORDS,
-            Component::Dialog(d) => d.chords(),
-            Component::Text(_) => TextField::<FOCUS_TEXT>::CHORDS,
-            Component::Panel(_) => SidePanel::CHORDS,
-            Component::Toggle(_) => TrackToggle::CHORDS,
-            Component::Cells(c) => c.chords(),
+        // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
+        if let Component::List(_) = self {
+            ListCursor::CHORDS
+        } else if let Component::Dialog(d) = self {
+            d.chords()
+        } else if let Component::Text(_) = self {
+            TextField::<FOCUS_TEXT>::CHORDS
+        } else if let Component::Panel(_) = self {
+            SidePanel::CHORDS
+        } else if let Component::Toggle(_) = self {
+            TrackToggle::CHORDS
+        } else if let Component::Cells(c) = self {
+            c.chords()
+        } else {
+            &[]
         }
     }
 
@@ -51,40 +59,46 @@ impl Component {
         cells: &dyn Cells,
         texts: &mut [Option<TextField<FOCUS_TEXT>>],
     ) -> Option<ComponentAction> {
-        match self {
-            Component::List(c) => taken(
+        // if-let chains, as in `chords`
+        if let Component::List(c) = self {
+            taken(
                 c.handle(now, event),
                 ListAction::Unhandled,
                 ComponentAction::List,
-            ),
-            Component::Dialog(c) => taken(
+            )
+        } else if let Component::Dialog(c) = self {
+            taken(
                 c.handle(event),
                 DialogAction::Unhandled,
                 ComponentAction::Dialog,
-            ),
-            Component::Text(slot) => {
-                let field = texts.get_mut(usize::from(slot.0))?.as_mut()?;
-                taken(
-                    field.handle(event, seed),
-                    TextAction::Unhandled,
-                    ComponentAction::Text,
-                )
-            }
-            Component::Panel(c) => taken(
+            )
+        } else if let Component::Text(slot) = self {
+            let field = texts.get_mut(usize::from(slot.0))?.as_mut()?;
+            taken(
+                field.handle(event, seed),
+                TextAction::Unhandled,
+                ComponentAction::Text,
+            )
+        } else if let Component::Panel(c) = self {
+            taken(
                 c.handle(event),
                 PanelAction::Unhandled,
                 ComponentAction::Panel,
-            ),
-            Component::Toggle(c) => taken(
+            )
+        } else if let Component::Toggle(c) = self {
+            taken(
                 c.handle(event),
                 ToggleAction::Unhandled,
                 ComponentAction::Toggle,
-            ),
-            Component::Cells(c) => taken(
+            )
+        } else if let Component::Cells(c) = self {
+            taken(
                 c.handle(now, event, cells),
                 CellAction::Unhandled,
                 ComponentAction::Cells,
-            ),
+            )
+        } else {
+            None
         }
     }
 }

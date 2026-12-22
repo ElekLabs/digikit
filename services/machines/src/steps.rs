@@ -55,7 +55,7 @@ impl Steps {
         device: u32,
         row: u32,
     ) -> Result<(), FeelMissing> {
-        let curve = crate::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
+        let curve = dkcontrols::feel::curve(device, row).ok_or(FeelMissing { device, row })?;
         if let Some(r) = self.ranges.get_mut(k) {
             *r = (min, max);
             self.curves[k] = Some(curve);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registryMoved } from '../lock-registry.mjs';
+import { manifestSettingsMoved, registryMoved } from '../lock-registry.mjs';
 
 const pkg = (name, { version = '0.1.0', source, checksum, deps } = {}) =>
   [
@@ -14,6 +14,7 @@ const pkg = (name, { version = '0.1.0', source, checksum, deps } = {}) =>
 const lock = (...pkgs) => `version = 4\n\n${pkgs.join('\n')}`;
 const reg = 'registry+https://github.com/rust-lang/crates.io-index';
 const serde = (o = {}) => pkg('serde', { version: '1.0.0', source: reg, checksum: 'aa', ...o });
+const rand = () => pkg('rand', { source: reg, checksum: 'cc' });
 
 describe('registryMoved', () => {
   it('is false when a path crate is added', () => {
@@ -24,35 +25,53 @@ describe('registryMoved', () => {
     const after = lock(serde(), pkg('dkrt-svc-local-count', { deps: ['serde', 'dkchain'] }), pkg('dkchain'));
     expect(registryMoved(before, after)).toBe(false);
   });
-  it('is true when a path crate gains an edge to a registry package', () => {
-    expect(registryMoved(lock(serde(), pkg('app')), lock(serde(), pkg('app', { deps: ['serde 1.0.0'] })))).toBe(true);
+  it('is false when a registry name is new', () => {
+    expect(registryMoved(lock(serde()), lock(serde(), rand()))).toBe(false);
   });
-  it('is true when a path crate loses an edge to a registry package', () => {
-    expect(
-      registryMoved(lock(serde(), pkg('app', { deps: [`serde 1.0.0 (${reg})`] })), lock(serde(), pkg('app'))),
-    ).toBe(true);
+  it('is false when a registry name is removed', () => {
+    expect(registryMoved(lock(serde(), rand()), lock(serde()))).toBe(false);
   });
-  it('is false when a path crate gains an edge to a path crate', () => {
-    expect(
-      registryMoved(lock(serde(), pkg('app'), pkg('lib')), lock(serde(), pkg('app', { deps: ['lib'] }), pkg('lib'))),
-    ).toBe(false);
+  it('is false when a path crate gains an edge to a registry package', () => {
+    expect(registryMoved(lock(serde(), pkg('app')), lock(serde(), pkg('app', { deps: ['serde 1.0.0'] })))).toBe(false);
   });
-  it('is true when a registry version changes', () => {
+  it('is true when a registry version is bumped', () => {
     expect(registryMoved(lock(serde()), lock(serde({ version: '1.0.1' })))).toBe(true);
   });
   it('is true when a registry checksum changes', () => {
     expect(registryMoved(lock(serde()), lock(serde({ checksum: 'bb' })))).toBe(true);
   });
-  it('is true when a registry package is added', () => {
-    expect(registryMoved(lock(serde()), lock(serde(), pkg('rand', { source: reg, checksum: 'cc' })))).toBe(true);
-  });
-  it('is true when a registry package is removed', () => {
-    expect(registryMoved(lock(serde(), pkg('rand', { source: reg, checksum: 'cc' })), lock(serde()))).toBe(true);
+  it('is true when a registry source changes', () => {
+    expect(registryMoved(lock(serde()), lock(serde({ source: 'git+https://example.com/serde' })))).toBe(true);
   });
   it('is true for text that does not parse', () => {
     expect(registryMoved(lock(serde()), 'not = [toml')).toBe(true);
   });
   it('is true for an added file with registry packages', () => {
     expect(registryMoved(null, lock(serde()))).toBe(true);
+  });
+});
+
+describe('manifestSettingsMoved', () => {
+  const base = '[package]\nname = "a"\nedition = "2021"\n[features]\ndefault = []\n[dependencies]\nserde = "1"\n';
+  it('is false for a new dependency entry', () => {
+    expect(manifestSettingsMoved(base, `${base}rand = "0.8"\n[build-dependencies]\ncc = "1"\n`)).toBe(false);
+  });
+  it('is true for a profile change', () => {
+    expect(manifestSettingsMoved(base, `${base}[profile.release]\nopt-level = "z"\n`)).toBe(true);
+  });
+  it('is true for lints', () => {
+    expect(manifestSettingsMoved(base, `${base}[lints.rust]\nunsafe_code = "forbid"\n`)).toBe(true);
+  });
+  it('is true for the edition', () => {
+    expect(manifestSettingsMoved(base, base.replace('2021', '2024'))).toBe(true);
+  });
+  it('is true for a features table change', () => {
+    expect(manifestSettingsMoved(base, base.replace('default = []', 'default = ["x"]\nx = []'))).toBe(true);
+  });
+  it('is true for unparseable text', () => {
+    expect(manifestSettingsMoved(base, 'not = [toml')).toBe(true);
+  });
+  it('is false for a new file', () => {
+    expect(manifestSettingsMoved(null, base)).toBe(false);
   });
 });

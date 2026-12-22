@@ -1,5 +1,6 @@
 use crate::{
-    CellAction, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion, PagePeek, PeekAction,
+    checked_chords, CellAction, Cells, Chord, Control, ControlEvent, EventFlags, KnobMotion,
+    PagePeek, PeekAction,
 };
 
 /// Cells per page: the encoders A to D.
@@ -30,13 +31,13 @@ pub struct CellPage {
 
 impl CellPage {
     /// The chords this behaviour acts on (a test walks the key space against it). LEFT and RIGHT act only with more than one page of cells, a press and its release both (they travel together).
-    pub const CHORDS: &'static [Chord] = &[
+    pub const CHORDS: &'static [Chord] = checked_chords(&[
         Chord::group(Control::Data(0), 0, 0),
         Chord::new(Control::Left, EventFlags::DOWN, 0),
         Chord::new(Control::Right, EventFlags::DOWN, 0),
         Chord::new(Control::Left, 0, EventFlags::DOWN),
         Chord::new(Control::Right, 0, EventFlags::DOWN),
-    ];
+    ]);
 
     /// A page of cells on page 0 that leaves the parameter page keys unhandled.
     pub const fn new() -> CellPage {
@@ -112,12 +113,18 @@ impl CellPage {
         let count = cells.count();
         let pages = Self::pages(count);
         self.fit(count);
-        match event.control() {
-            Control::Data(encoder) => self.turn(now, usize::from(encoder), event, cells),
-            Control::Left if pages > 1 => self.step(event, self.page.checked_sub(1), pages),
-            Control::Right if pages > 1 => self.step(event, Some(self.page + 1), pages),
-            Control::Page(key) => self.page_key(key, event),
-            _ => CellAction::Unhandled,
+        // if-let chains, not a `match`: a match on a control becomes a PC-relative jump table, which is not ColdFire code
+        let control = event.control();
+        if let Control::Data(encoder) = control {
+            self.turn(now, usize::from(encoder), event, cells)
+        } else if let (Control::Left, true) = (control, pages > 1) {
+            self.step(event, self.page.checked_sub(1), pages)
+        } else if let (Control::Right, true) = (control, pages > 1) {
+            self.step(event, Some(self.page + 1), pages)
+        } else if let Control::Page(key) = control {
+            self.page_key(key, event)
+        } else {
+            CellAction::Unhandled
         }
     }
 
@@ -225,6 +232,9 @@ const fn page_key_table() -> [[Chord; 6]; PAGE_KEYS as usize] {
     }
     table
 }
+
+// the lists of a page that handles its own page key are as long as `page_key_chords` makes them
+const _: () = assert!(6 <= dkrt_sdk::MAX_CHORDS);
 
 /// The chords of a page that handles its own page key, one list per key.
 static WITH_PAGE_KEY: [[Chord; 6]; PAGE_KEYS as usize] = page_key_table();

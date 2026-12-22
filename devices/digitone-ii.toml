@@ -197,7 +197,7 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 8
-arena_bytes = 524288
+arena_bytes = 524256
 stage_bytes = 131072
 fx_slots = 3   # effects in the chain; core/dynfx reserves this many free effect rows for run-time effects (at most DK_FX_MAX = 4)
 send_slots = 1 # effects that run on a send bus (core/fx send route, the send page of the FX key: one knob each; at most the entries of [fx] send_indices)
@@ -429,6 +429,12 @@ ENC6 = 46
 ENC7 = 47
 ENC8 = 48
 LEVEL_PUSH = 49
+
+# The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
+# core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.
+[input.swallowed_release]
+held = "FUNC"
+key = "FLTR"
 
 # The bits of the flags word (+0x10) of a key event, by meaning: set on a press (clear on a release), set while FUNC is held, set on the repeat of a held key, set on a
 # release. Read from the compact menu view's key handler (finding 71: bit 0 moves, bit 4 acts) and the key walker (finding 155) **[D]**.

@@ -1339,6 +1339,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-fixture-local-count"
+version = "0.1.0"
+dependencies = [
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
+]
+
+[[package]]
+name = "dkrt-focus"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkcontrols",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [

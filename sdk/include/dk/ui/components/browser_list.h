@@ -260,7 +260,8 @@ static inline void dk_browser_list_draw(const dk_canvas *c, const dk_browser_vie
     above_fit = dk_layout_browser_above_fit(style->above_y, style->row.pitch, text_h);
     below_fit = dk_layout_browser_below_fit(style->below_y, style->row.pitch, (int32_t)c->height);
     win = dk_layout_browser_window(view->count, view->cursor, above_fit, below_fit);
-    dk_scrollbar_draw(&bar.canvas, win.cursor, win.above + 1 + win.below, view->count,
+    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
+    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, view->count,
                       &style->scrollbar);
     /* the bank and slot column and the tag column are as wide as the widest of the rows shown, so the names line up */
     for (k = 1; k <= win.above && n < DK_BROWSER_ROWS_MAX; k++) {
