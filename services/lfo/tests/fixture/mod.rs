@@ -120,6 +120,15 @@ impl ServiceFixture for LfoFixture {
         ]
     }
 
+    /// A wave number's row held by another user of `lfo_waves` is a type in use: the key's number is the module's own, so a row someone else holds is a clash of types.
+    fn full_pool_answers() -> &'static [(&'static str, i32, &'static str)] {
+        &[(
+            "shapes",
+            dkrt_sdk::E_TYPE_USED,
+            "the wave number of a key is the module's own: a row of it held by another user is a type in use",
+        )]
+    }
+
     /// `check` refuses a table that is too full or an id kept already, and `Records::apply` has no other limit: no late refusal.
     fn rules() -> bool {
         true

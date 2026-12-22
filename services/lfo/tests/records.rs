@@ -1090,7 +1090,7 @@ fn a_shape_without_a_negative_sample_is_unipolar() {
     assert!(!unipolar_of(8));
 }
 
-/// A fixed pseudo-random sequence (xorshift32), so a failure repeats.
+/// A second settle over the live set keeps every number and numbers an added shape.
 #[test]
 fn a_second_settle_over_the_live_set_keeps_every_number_and_numbers_an_added_shape() {
     const KEY_C: u32 = 0x00c1_0100;
@@ -1188,9 +1188,9 @@ fn the_numbers_follow_the_capacity_of_the_table_not_the_size_of_the_store() {
     assert!(wide.iter().all(|&n| n >= 7 && n <= RANGE.hi));
 }
 
-/// A row of the table that another user of it holds is a full pool: the answer says the table has no row (`E_TABLE_FULL`), not that the type is used, and nothing changes.
+/// A row of the table that another user of it holds is refused as a type in use (`E_TYPE_USED`), and nothing changes.
 #[test]
-fn a_row_held_by_a_stranger_is_a_full_table() {
+fn a_row_held_by_a_stranger_is_a_type_in_use() {
     let (_g, core, mut lfo) = fresh();
     settle(&mut lfo, &core, &[&[KEY_A]]);
     core.boot_index.set(0);
@@ -1214,7 +1214,7 @@ fn a_row_held_by_a_stranger_is_a_full_table() {
     );
     assert_eq!(
         apply(&mut lfo, &core, 1, KIND_LFO_SHAPE, &body(KEY_A, b"A   ", 0)),
-        E_TABLE_FULL
+        E_TYPE_USED
     );
     assert_eq!(used(), 0, "a refusal keeps no shape");
 }

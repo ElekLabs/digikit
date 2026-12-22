@@ -94,16 +94,11 @@ impl Lfo {
         // decide
         let number = self.numbers.number_of(core.boot_index(), record.key());
         shape_index(number).ok_or(E_TABLE_FULL)?;
-        // `settle` gives each key its own number, so a shape of another module never holds it (defence in depth: `E_TYPE_USED`); a row held with no shape of ours is another
-        // user's of the table, so the table has no row for this key (`E_TABLE_FULL`)
+        // `settle` gives each key its own number, so a row held by another module is never this key's (defence in depth: `E_TYPE_USED`)
         let held = self.waves.consumer(core, number);
         // the module being replaced (`live_op`) still holds its own until its teardown: the row goes to the new file, and the teardown finds it taken
         if held != 0 && held != owner && u32::from(held) != core.live_op() {
-            return Err(if shapes::shape(number).is_some() {
-                E_TYPE_USED
-            } else {
-                E_TABLE_FULL
-            });
+            return Err(E_TYPE_USED);
         }
         self.range.check(core)?;
         // take
@@ -125,8 +120,8 @@ impl Lfo {
                     .is_err()
                 {
                     // the old shape has no wave and no owner: it goes, so that the state matches the log
-                    self.shapes.free(number);
                     self.pictures.retract(number);
+                    self.shapes.free(number);
                     self.range.follow(core, shapes::highest());
                     log_wave_lost(core, was, number);
                 }
@@ -169,6 +164,9 @@ impl<C: CoreApi> Provider<C> for Lfo {
             slot.as_mut_ptr().write_bytes(0, 1);
             &mut *slot.as_mut_ptr()
         };
+        // the tables the hooks read are statics: a new owner starts them empty
+        lfo.shapes = ShapeTable::new();
+        lfo.pictures = ShapePictures::new();
         #[cfg(target_arch = "m68k")]
         // SAFETY: the four words are the file's own data, resolved by the loader before `init`
         unsafe {

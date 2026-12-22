@@ -1,6 +1,6 @@
 //! `lfo` service, the published pictures: one vector of four tiles for each wave number that a module keeps, in a named static (`GRAPHS`) that the graph hook of the MOD page finds
 //! by symbol. [`ShapePictures`] is the owner and the only writer; [`lookup`] is what the hook calls, and it never enters the owner.
-use crate::shape::{shape_index, MAX_SHAPES};
+use crate::shape::{shape_index, MAX_SHAPES, RANGE};
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use dkrt_svc_bitmap as bitmap;
 use dkrt_svc_bitmap::{Graph, Tile, NONE, TILE_W};
@@ -18,6 +18,14 @@ unsafe fn at(i: usize) -> *mut Graph {
 pub struct ShapePictures(());
 
 impl ShapePictures {
+    /// The owner of no published picture: a new owner starts with every cell on the stock vector, whatever an owner before it left in the static.
+    pub(crate) fn new() -> ShapePictures {
+        for number in RANGE.lo..RANGE.lo + MAX_SHAPES as u32 {
+            ShapePictures(()).retract(number);
+        }
+        ShapePictures(())
+    }
+
     /// Publishes the four `tiles` of the shape at wave number `number` (the tile store and handshake are `dkrt_svc_bitmap::publish`). Safe to repeat. Does nothing for a
     /// number outside the range.
     pub fn publish(&mut self, number: u32, tiles: &[Tile; 4], unipolar: bool) {

@@ -97,6 +97,14 @@ pub fn used() -> usize {
 pub struct ShapeTable(());
 
 impl ShapeTable {
+    /// The owner of an empty table: a new owner starts with no shape kept, whatever an owner before it left in the static.
+    pub(crate) fn new() -> ShapeTable {
+        for number in RANGE.lo..RANGE.lo + MAX_SHAPES as u32 {
+            ShapeTable(()).free(number);
+        }
+        ShapeTable(())
+    }
+
     /// Keeps `record` at wave number `number`. `kept` is written last: every reader tests it first. Does nothing for a number outside the range.
     #[inline(always)]
     pub(crate) fn keep(&mut self, number: u32, record: &ShapeRecord) {
