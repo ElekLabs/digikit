@@ -316,6 +316,6 @@ fn dev_fn_names_only_an_interned_function() {
         };
         assert!(make(0x7000).is_err());
         assert!(make(0).is_err());
-        assert!(make(twice as usize).is_err());
+        assert!(make((twice as *const ()).addr()).is_err());
     });
 }
