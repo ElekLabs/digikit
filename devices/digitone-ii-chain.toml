@@ -27,17 +27,111 @@ id = "tracks"
 cpu = "sharc"
 writes = "tracks"
 
+[[chain.stage.part]] # the frame copy, the per-track unpack and the block head; fns are anchors of ports/fw/dsp/stage.toml
+id = "frame"
+fns = [
+  "dsp.stage.fn.frame_driver",
+  "dsp.stage.fn.block_head",
+  "dsp.stage.fn.block_head_link",
+]
+
+[[chain.stage.part]] # the voice drivers and the machine engines; fns are anchors of ports/fw/dsp/stage.toml
+id = "voice"
+fns = [
+  "dsp.stage.fn.voice_driver",
+  "dsp.stage.fn.fm_osc_a",
+  "dsp.stage.fn.fm_osc_b",
+  "dsp.stage.fn.fm_osc_c",
+  "dsp.stage.fn.fm_tone_engine",
+  "dsp.stage.fn.fm_tone_body",
+  "dsp.stage.fn.fm_engine_helper",
+  "dsp.stage.fn.fm_decimator",
+]
+
+[[chain.stage.part]] # the filter coefficients and process; fns are anchors of ports/fw/dsp/stage.toml
+id = "filter"
+fns = [
+  "dsp.stage.fn.filter_process",
+  "dsp.stage.fn.filter_coef",
+]
+
+[[chain.stage.part]] # the voice chain: saturator, gain, sample-rate reducer, level; fns are anchors of ports/fw/dsp/stage.toml
+id = "chain"
+fns = [
+  "dsp.stage.fn.saturator",
+  "dsp.stage.fn.gain_stage",
+  "dsp.stage.fn.gain_stage_tail",
+  "dsp.stage.fn.held_sample",
+  "dsp.stage.fn.level",
+]
+
 [[chain.stage]]
 id = "sends"
 cpu = "sharc"
 reads = "tracks"
 writes = "return"
 
+[[chain.stage.part]] # the sends driver and the effect trees; fns are anchors of ports/fw/dsp/stage.toml
+id = "sends"
+fns = [
+  "dsp.stage.fn.sends_driver",
+  "dsp.stage.fn.fx_a_entry",
+  "dsp.stage.fn.fx_a_body",
+  "dsp.stage.fn.fx_a_part",
+  "dsp.stage.fn.fx_a_part2",
+  "dsp.stage.fn.fx_b_part_1",
+  "dsp.stage.fn.fx_b_part_2",
+  "dsp.stage.fn.fx_b_part_3",
+  "dsp.stage.fn.fx_b_part_4",
+  "dsp.stage.fn.fx_b_lead",
+  "dsp.stage.fn.fx_c_part_1",
+  "dsp.stage.fn.fx_c_entry",
+  "dsp.stage.fn.fx_c_part_2",
+  "dsp.stage.fn.fx_c_part_3",
+]
+
 [[chain.stage]]
 id = "master"
 cpu = "sharc"
 reads = "return"
 writes = "master"
+
+[[chain.stage.part]] # the master mix and the master dynamics; fns are anchors of ports/fw/dsp/stage.toml
+id = "master"
+fns = [
+  "dsp.stage.fn.master_mix",
+  "dsp.stage.fn.master_mix_tail",
+  "dsp.stage.fn.dynamics_entry",
+  "dsp.stage.fn.dynamics_part",
+  "dsp.stage.fn.dynamics_lead",
+  "dsp.stage.fn.master_part_a",
+  "dsp.stage.fn.master_part_b",
+  "dsp.stage.fn.master_part_c",
+  "dsp.stage.fn.master_part_e",
+]
+
+[[chain.stage.part]] # the post-master functions and the block tail; fns are anchors of ports/fw/dsp/stage.toml
+id = "output"
+fns = [
+  "dsp.stage.fn.post_out",
+  "dsp.stage.fn.block_tail",
+]
+
+[[chain.stage]]
+id = "shared" # cost only: helpers that several stages call, so every row of the stage profile has an owner; the planner does not see it
+cpu = "sharc"
+cost_only = true
+
+[[chain.stage.part]] # helpers that several stages call (powf, log, divide, recurrences); never split by a guess; fns are anchors of ports/fw/dsp/stage.toml
+id = "maths"
+fns = [
+  "dsp.stage.fn.powf",
+  "dsp.stage.fn.divide",
+  "dsp.stage.fn.divide64_tail",
+  "dsp.stage.fn.first_order_process",
+  "dsp.stage.fn.first_order_step",
+  "dsp.stage.fn.biquad",
+]
 
 [[chain.site]]
 id = "send"
