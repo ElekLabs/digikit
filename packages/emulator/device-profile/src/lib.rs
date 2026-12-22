@@ -218,8 +218,9 @@ impl PanelProfile {
     /// The panel code of NO, which closes a dialog. An error when the device's key table has no NO key: a press must never fall back to
     /// another device's code.
     pub fn no_button(&self) -> Result<u8, String> {
-        self.no_code
-            .ok_or_else(|| "the device's key table has no NO key".into())
+        self.no_code.ok_or_else(|| {
+            "the device's *-leds.toml has no [[key]] with label \"NO\"; auto-NO needs it".into()
+        })
     }
 
     pub fn button(&self, code: u8) -> Option<(u8, u8)> {
@@ -872,7 +873,18 @@ fn key_code(source: &str, label: &str) -> Result<Option<u8>, RegistryError> {
         source: table.clone(),
         detail: error.to_string(),
     })?;
-    Ok(keys.key.iter().find(|k| k.label == label).map(|k| k.code))
+    let mut found = keys.key.iter().filter(|k| k.label == label);
+    let first = found.next();
+    if let (Some(first), Some(second)) = (first, found.next()) {
+        return invalid(
+            &table,
+            format!(
+                "duplicate [[key]] label \"{label}\": codes {} and {}",
+                first.code, second.code
+            ),
+        );
+    }
+    Ok(first.map(|k| k.code))
 }
 
 fn invalid<T>(source: &str, detail: impl Into<String>) -> Result<T, RegistryError> {
