@@ -83,7 +83,7 @@ fails (the cross-file rules: one contract file and one contract story per compon
 ### Guards
 
 - **Clip guard.** Every story is drawn in a counted box over the page (`sdk/stories/run.c`, `dk_canvas_sub_counted` of `sdk/include/dk/platform/sub_canvas.h`). Each box counts what it cuts, where it cuts: the lit pixels of a fill, inversion, frame, blit
-  or glyph outside it, and the visible characters of a text it leaves out (a text is cut by whole characters, or dropped by whole lines); a box made inside a counted box counts into the same record, and the page edge is the outermost box. A
+  or glyph outside it, and the visible characters of a text it leaves out (a text is cut by whole characters, or dropped by whole lines; a line cut by the screen bitmap's own edge is let through and not counted, as the firmware cuts it); a box made inside a counted box counts into the same record, and the page edge is the outermost box. A
   showcase story with any pixel or character counted fails `stories:check` (`clipped` in the output; `clipped` and `showcase` are in `out/stories/manifest.json`); edge-case stories may clip. The stories are built as one C translation unit
   (`build.rs`), because a box finds its parent's count by the address of the box functions.
 - **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal, also nested in an expression (`x + 3`), and a local capitals constant in the arguments of `dk_canvas_sub`, `dk_layout_place`,
