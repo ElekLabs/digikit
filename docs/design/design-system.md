@@ -665,3 +665,53 @@ Not done in this step: the move itself. The `dk_focus` draft in `sdk/include/dk/
 **Out of scope now.** Nested focus (a component inside a component), mouse and touch, a focus ring drawn by the system (the module draws focus state itself), and several components handling events at once: only the focused one is offered an event, so a page that wants a cells component and, say, a list live together moves the focus between them.
 
 **Open questions.** For the shortcuts session: the pool's treatment of PAGE (item 6) and the `flags` word. For mantra: whether a page with cells and a list wants focus moved by a key (which?) or a fixed pair; the role names for the two new feels.
+
+## 17. Component catalogue (Em, 2026-12-22; audited the same day)
+
+Screens are built from a catalogue of components, one per role, following the convention every toolkit uses (Android, iOS, GTK). Each component's behaviour is defined once, in `packages/dkcontrols`, and its key-script stories are its contract (section 15). **A screen is built only from catalogue components and never from another component's internals** (a scroll view is not a list cursor with the count turned around; a panel is not a list with a flag). Reviewers check this rule. Only the MODULES browser (`runtime/core/menu-list`) uses `dkcontrols` in production today; the other screens are firmware menus and dialogs through `runtime/platform/ui`, or hand-drawn views.
+
+### Behaviour components (`packages/dkcontrols`)
+
+| Component | Use it when | Keys and knob | Ends | Owner | Used by |
+| --- | --- | --- | --- | --- | --- |
+| **List** (`ListCursor`) | the user picks one of many rows | UP and DOWN move the cursor a row, FUNC a screen; level encoder by the stock list feel; YES or level push picks; NO closes; LEFT and RIGHT adjust the row. The window follows the cursor and moves only when the cursor leaves it | stops at both ends | `list_cursor/` | menu-list: panel rows, shot/module lists in the model |
+| **Cursor-pinned list** | the MODULES browser's list, as the stock browser draws it: the cursor stays at one row of the screen and the rows move under it | as the list | stops at both ends | menu-list `Browser` (to be folded into the list component by the list PR) | MODULES browser only |
+| **Scroll view** (`ScrollView`) | the user reads content taller than the screen; nothing to pick | UP and DOWN move the page a row from the first press, FUNC a screen; level encoder by the list feel; NO closes. No cursor, no dead zone | stops at both ends; content that fits never moves | `scroll_view/`; the fit comes from the view's layout on every draw | INFO page (menu-list) |
+| **Action panel** (`SidePanel`) | a short set of actions sits beside a list (LOAD, INFO; SORT, FILTER) | LEFT and RIGHT open and close; its list takes the arrows; NO steps back | stops at both ends | `side_panel/` | MODULES browser |
+| **Dialog** (`DialogResult`) | a decision or notice blocks the screen | confirm: YES and NO; choice: arrows and YES | a choice stops at its ends | `dialog_result/` | none yet (unit tests only) |
+| **Text entry** (`TextField`) | the user types a name | level encoder picks the character, arrows move the caret | stops | `text_field/` (`char_set.rs`) | none yet (stories and tests only) |
+| **Parameter page** (`CellPage`, `Cells`) | a grid of values the knobs turn | each encoder turns its cell by its feel; the page key cycles and peeks (`PagePeek`) | values clamp; the page cycle wraps | `cell_page/`, `cells/`, `page_peek/` | none yet (mantra hand-rolls its cells) |
+| **Toggle grid** (`TrackToggle`) | on/off cells over tracks | TRIG keys switch cells; UP and DOWN change page | stops | `track_toggle/` | none yet |
+
+### Drawing components (`sdk/include/dk/ui/components`)
+
+| Component | Role | Owner | Used by |
+| --- | --- | --- | --- |
+| title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | digikit-menu screens |
+| selection row, selection block, column row | one list row; the tall block; label and value columns | `selection_row.h`, `selection_block.h`, `column_row.h` | MODULES browser, INFO rows |
+| scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | browser lists, INFO |
+| page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view, browser tabs |
+| filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
+| scroll text | a name that scrolls inside its row | `scroll_text.h` | MODULES browser |
+| browser list | the stock browser list | `browser_list.h` | MODULES browser |
+| toggle grid track | the track grid | `track_grid.h` | stories (grid views hand-draw it) |
+| settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | settings screens, machine pages |
+
+### Firmware wrappers (`runtime/platform/ui`)
+
+| Wrapper | Role | Owner |
+| --- | --- | --- |
+| confirm, message, toast, progress | the firmware's dialogs and progress window | `dialog_windows.c`, `progress_window.c`, `message_text.h` |
+| chooser, sample picker | pick one of a set; pick a sample | `chooser.c`, `picker.c` |
+| text page (`DK_UI_TEXT_PAGE`) | a read-only page on the firmware list | `menu_list.c` |
+
+### Known deviations
+
+| Deviation | Where | Fix |
+| --- | --- | --- |
+| The text page is a firmware list with the cursor hidden: UP and DOWN spend presses on a hidden cursor (dead zone) | ABOUT, HEALTH, MEMORY, stock INFO, chooser, picker | text-page fix, next |
+| Mantra turns its cells by hand: no feel, the page clamps where `CellPage` wraps | `modules/tool/digikit/mantra` | move to `CellPage` |
+| The track-manager grid wraps on the four arrows, `TrackToggle` stops | track manager | decide with the stock check |
+| Rows-on-screen guesses (list 5, panel 8) differ from what C draws | menu-list | the list component PR |
+
+How to add one: define the behaviour in `packages/dkcontrols` as one owner with private state and verb methods, list its `CHORDS` (the chord walk test checks them against what it acts on), unit-test it, add a key-script component to `sdk/stories/script.h` and a scenario that proves the keys and both ends, and add a row here. `dk_focus` serves a component to modules as a kind (the list first; the scroll view follows).
