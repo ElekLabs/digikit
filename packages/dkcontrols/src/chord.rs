@@ -48,6 +48,10 @@ impl Chord {
     }
 
     const fn make(control: Control, group: u32, set: u8, clear: u8) -> Chord {
+        assert!(
+            control.is_valid(),
+            "a chord names a key index in the range of its role"
+        );
         let (kind, code) = control.input_code();
         Chord {
             kind,

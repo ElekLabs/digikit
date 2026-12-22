@@ -104,3 +104,12 @@ fn a_turn_and_an_index_past_the_role_have_no_slot() {
     assert_eq!(Control::Page(6).key_slot(), None);
     assert_eq!(Control::EncoderClick(8).key_slot(), None);
 }
+
+#[test]
+fn an_index_past_the_range_of_its_role_is_not_valid() {
+    assert!(Control::Trig(15).is_valid() && !Control::Trig(16).is_valid());
+    assert!(Control::Page(5).is_valid() && !Control::Page(6).is_valid());
+    assert!(Control::EncoderClick(7).is_valid() && !Control::EncoderClick(8).is_valid());
+    assert!(Control::Data(7).is_valid() && !Control::Data(8).is_valid());
+    assert!(Control::Level.is_valid() && Control::Other.is_valid());
+}

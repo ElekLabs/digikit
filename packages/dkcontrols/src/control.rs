@@ -79,6 +79,22 @@ impl Control {
         }
     }
 
+    /// Whether the index of a `Trig`, `Page`, `EncoderClick` or `Data` is in the range of its role (every other role is valid). A `Chord` refuses an invalid control, so an
+    /// out-of-range index cannot encode as a neighbouring key.
+    pub const fn is_valid(&self) -> bool {
+        if let Control::Trig(n) = *self {
+            n < 16
+        } else if let Control::Page(n) = *self {
+            n < 6
+        } else if let Control::EncoderClick(n) = *self {
+            n < 8
+        } else if let Control::Data(n) = *self {
+            n < 8
+        } else {
+            true
+        }
+    }
+
     /// The input kind and the number that name this control in a `dk_chord` (<dk/platform/ui.h>): `INPUT_KEY` and the `dk_key` of a key, `INPUT_ENCODER` and the encoder of a turn.
     /// `Other` is `dk_key` `NONE`. The inverse is [`from_input_code`](Control::from_input_code); a test walks every role through both.
     pub const fn input_code(&self) -> (u32, u32) {
