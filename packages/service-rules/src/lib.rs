@@ -1,4 +1,4 @@
-//! The record rules of the services: `rule(owner)` is the free `records::validate` of the service crate that owns record kinds, which `patchkit-tools records --check` runs without a core.
+//! The record rules of the services: `rule(owner)` is the free `records::validate` of the service crate that owns record kinds, which `patchkit-tools records --problems` runs without a core.
 //!
 //! `Cargo.toml` and `gen_registry.rs` are written by `patchkit gen` from the service manifests (`patchkit::service_registry`): a new service is a folder, and this crate names it without
 //! a line of its own. The code here names no service.

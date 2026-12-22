@@ -1,5 +1,5 @@
 //! `machines` service, the `Records` part (interface B) of the owner `Machines`: the machine, parameter, page, click-action and native-page records of the `register` section,
-//! and the free [`validate`] that `patchkit-tools records --check` calls. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the
+//! and the free [`validate`] that `patchkit-tools records --problems` calls. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the
 //! services wrote, `apply` one native page record of a consumer that came up (the rows came up in `Provider::attach`, `machines.rs`). A consumer that goes down is
 //! `Provider::detach`.
 use crate::build::CollectionSize;
@@ -19,7 +19,7 @@ pub use crate::modules::{module_info, publish, types_of};
 pub use crate::registry::{mach_owner, param_first};
 
 /// The rule for the parameter, machine, page and action records of one module (`validate::Acc`); a native page kind and a kind of another service are accepted.
-/// `Records::validate` is this function, and a host tool that has no core (`patchkit-tools records --check`) calls it directly.
+/// `Records::validate` is this function, and a host tool that has no core (`patchkit-tools records --problems`) calls it directly.
 pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
     crate::validate::records(kind, bodies, report)
 }

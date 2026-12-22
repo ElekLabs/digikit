@@ -118,7 +118,7 @@ Steps for a new service:
 
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
-3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --check`. A service that reads tables a module declares
+3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --problems`. A service that reads tables a module declares
    (as this one does) needs none: it reads them in `Provider::attach` through `CoreApi::header_items`.
 4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.

@@ -6,7 +6,7 @@ Layout and rules follow `services/shortcuts/README.md` (the template); this file
 
 ```text
 src/machines.rs   the owner `Machines`: private state (`Builder`, `Slots`, `Parking`, `Applied`), `Provider` (start_in, attach, detach, settle, reload_done), `Ticker`, `Describe`
-src/records.rs    the `Records` part (begin, commit, check, apply) and the free `validate` that `patchkit-tools records --check` calls
+src/records.rs    the `Records` part (begin, commit, check, apply) and the free `validate` that `patchkit-tools records --problems` calls
 src/dsp/part.rs   the `DspPart` over the voice-row steps of `dsp/*`; the guard's diagnostics and the voice site's attribution
 src/apply.rs      `attach` (the rows of a module) and the native page record: `Applied`, the walk's state
 src/build/        the builder calls (`Builder`: the collection and its gate) and the commit

@@ -90,7 +90,7 @@ def binary(build: bool = True) -> Path:
 
 
 def tools_binary(build: bool = True) -> Path:
-    """The patchkit-tools binary (the host commands that shape no device byte: size, service-check, uses, records --check, flash ...), as
+    """The patchkit-tools binary (the host commands that shape no device byte: size, service-check, uses, records --problems, flash ...), as
     `binary`: `build=False` is dist/patchkit-tools/patchkit-tools of `patchkit-tools:cli` (or the one PATCHKIT_TOOLS_BIN names)."""
     global _BUILT_TOOLS
     if not build:

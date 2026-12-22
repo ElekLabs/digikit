@@ -40,7 +40,7 @@ pub const SETTING: &[u8] = b"lfo.shapes";
 pub const NAME_LEN: usize = 4;
 
 /// The rule for the shape records of one module (`validate::check_set`); a kind other than the shape record is accepted. `Records::validate` is this function, and a host tool
-/// that has no core (`patchkit-tools records --check`) calls it directly.
+/// that has no core (`patchkit-tools records --problems`) calls it directly.
 pub fn validate(kind: u32, bodies: &[&[u8]], report: &mut dyn FnMut(Problem)) {
     if kind == KIND_LFO_SHAPE {
         crate::validate::check_set(bodies, report);

@@ -878,7 +878,7 @@ Limits:
 - A name has 4 characters, space to tilde, and is used once in the module. No two names of a module share their first 3 characters (the Digitone II shows 3).
 - A shape is not flat (all samples equal) and not all zero.
 
-`module:check` runs `init` in the emulator, reads the records the module committed and checks them with `validate_records` of the `lfo` service, the rule the service runs at load (`patchkit-tools records --check`). It prints each problem and fails. The same command is `patchkit-tools records --check FILE|-` for a block of records. The check needs the emulator, like the check of a machine or an effect.
+`module:check` runs `init` in the emulator, reads the records the module committed and checks them with `validate_records` of the `lfo` service, the rule the service runs at load (`patchkit-tools records --problems`). It prints each problem and fails. The same rule runs on a block of records with `patchkit-tools records --problems FILE|-`, which prints the problems as a JSON array (`[]` when good) and exits 0 either way. The check needs the emulator, like the check of a machine or an effect.
 
 ## 6. Generated files
 

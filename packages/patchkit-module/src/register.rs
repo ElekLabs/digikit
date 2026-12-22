@@ -979,7 +979,7 @@ impl Register {
                         knobs,
                     })
                 }
-                // a record of a generic kind (an LFO shape): another service owns it and `patchkit-tools records --check` judges it; no field of the register is read from it
+                // a record of a generic kind (an LFO shape): another service owns it and `patchkit-tools records --problems` judges it; no field of the register is read from it
                 _ if dkheader::KINDS.iter().any(|k| {
                     dkheader::name_hash(k.2) == service && k.0 == kind && k.1 as usize == len
                 }) => {}

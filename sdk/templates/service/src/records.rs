@@ -10,7 +10,7 @@ pub struct __CAMEL__;
 
 impl __CAMEL__ {
     /// The rule for the records of kind `kind` of one module (`bodies`: the bodies after the 8-byte header, in file order), as far as the bodies alone decide it: report each
-    /// problem, do not stop at the first. `Records::validate` runs it, so the load (`check`) and `patchkit-tools records --check` on a built module (`module:check`, through the rule map
+    /// problem, do not stop at the first. `Records::validate` runs it, so the load (`check`) and `patchkit-tools records --problems` on a built module (`module:check`, through the rule map
     /// that `patchkit gen` writes into packages/service-rules from the service manifests) cannot differ on these rules. A rule for a kind `KIND_X` looks like this:
     ///
     /// ```ignore

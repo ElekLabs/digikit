@@ -41,7 +41,7 @@ fn kinds(kind: u32, n: usize) -> Vec<Rec> {
         .collect()
 }
 
-/// Whether `Machines::validate` reports a problem for `recs` of `kind` (as `patchkit-tools records --check` does) and whether the load check `ck_counts` refuses them: the same rule.
+/// Whether `Machines::validate` reports a problem for `recs` of `kind` (as `patchkit-tools records --problems` does) and whether the load check `ck_counts` refuses them: the same rule.
 fn refused_by_both(recs: &[Rec]) -> (bool, bool) {
     let mut problems = 0;
     for kind in [KIND_PARAM, KIND_MACHINE, KIND_PAGE, KIND_ACTION] {

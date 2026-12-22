@@ -16,8 +16,8 @@ const USAGE: &str = "usage: patchkit-tools [--root DIR] COMMAND ...
                                          drop-one saving per module, the runtime object by crate and module (docs/PATCHING.md \"Size gate\")
   uses    set --id MODULE --device SHORT [--dsp-cost-voice N] [--dsp-cost-fx N]   write the measured DSP cost (instructions per block) into
                                          [uses.<device>] of the module's module.toml (only those lines change; comments stay); prints wrote/unchanged PATH
-  records (--check | --problems) FILE|-  the block's records against the rule of the service that owns each kind (Records::validate): --check exits 1
-                                         with the problems, --problems prints them as a JSON array (the decoded rows are `patchkit records --json`)
+  records --problems FILE|-              the block's records against the rule of the service that owns each kind (Records::validate): prints the problems as a
+                                         JSON array (`[]` when good; exit 0 either way, 1 only on an error; the decoded rows are `patchkit records --json`)
   imports [--json] FILE.dkm...           the SDK imports (service calls and builder calls of init) each file links, from its import table
   coverage --sdk sdk/decl [--allow FILE] [--json] FILE.dkm...   the [[import]] entries of sdk/decl that the files link, by service;
                                          exit 1 when one is neither linked nor in the allow-list (docs/TESTING.md, SDK-surface coverage)

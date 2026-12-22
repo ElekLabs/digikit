@@ -23,7 +23,7 @@ with `dkc_info` (`CoreApi::info`). The image half is the adapter's; the runtime 
 A service is an owner object (`__CAMEL__`) that implements `Provider` (the lifecycle: `start`, `attach`, `detach`, `can_stop`, `stop`, `settle`, `reload_done`) and the parts it needs, which the
 `service!` call names in `parts = [...]`: `Records` (the record kinds it owns: `validate`, `begin`, `commit`, `check`, `apply`), `DspPart`, `Ticker`, `Query` and `Describe`. A part method has a
 default that does nothing, so the service overrides only what it owns. `Records::validate` is the rule for the records of a kind, as far as the record bodies alone decide it: `check` runs it
-at load and `patchkit-tools records --check` runs it on a built module, so the load and `module:check` cannot differ on these rules. What needs the device, the module's image or another kind stays in `check`.
+at load and `patchkit-tools records --problems` runs it on a built module, so the load and `module:check` cannot differ on these rules. What needs the device, the module's image or another kind stays in `check`.
 
 Make it a real service:
 

@@ -29,7 +29,7 @@ Run every command from the repository root.
 `patchkit` holds what shapes a device byte or what a device test runs: `apply`, `pack`, `pack-all`, `build`, `objects`, `owners`,
 `gen`, `port`, `needs`, `decode`, `fit`, `records --json` and the rest of this document unless a section says otherwise.
 `patchkit-tools` (`packages/patchkit-tools`) holds the host commands that only read and report: `size`, `uses set`,
-`service-check`, `catalog-check`, `imports`, `coverage`, `records --check`, `records --problems`, `store dump`, `workbench-ts`,
+`service-check`, `catalog-check`, `imports`, `coverage`, `records --problems`, `store dump`, `workbench-ts`,
 `wire`, `flash` and `syspkg install`. The split exists so that an edit of a report does not move the cache key of a device
 test (docs/plans/narrow-device-deps.md): the key of a live device test follows what cargo compiled into `patchkit`.
 

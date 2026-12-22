@@ -1253,7 +1253,7 @@ fn bodies_of(sec: &[u8], kind: u32) -> Vec<&[u8]> {
 }
 
 /// Case 1b: `validate_records` accepts the records the fixture's modules produce. The section a module commits is split by record kind, and each kind the service
-/// owns goes through the validator as a set, as `patchkit-tools records --check` does for a built module. A service that owns kinds must see records of at least one of them in
+/// owns goes through the validator as a set, as `patchkit-tools records --problems` does for a built module. A service that owns kinds must see records of at least one of them in
 /// each module (else the case proves nothing). A service with rules (`Fixture::rules`) refuses at least one kind when its first record's body is one byte short.
 fn validates_its_fixtures_records<S: Subject>(f: &Fixture) {
     let l = Lifecycle::<S>::new(f);
