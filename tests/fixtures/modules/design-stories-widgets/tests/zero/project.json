@@ -15,9 +15,6 @@
           "test/design-stories-widgets"
         ],
         "sources": [
-          "sdk/stories/*.{c,h}",
-          "sdk/stories/widgets/*.c",
-          "sdk/stories/golden/**/*",
           "sdk/decl/imports/ui.toml",
           "tests/fixtures/modules/design-stories/**/*"
         ]

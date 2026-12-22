@@ -717,7 +717,6 @@
   "tools/nx/check-artifact-readers.mjs: typescript/prefer-nullish-coalescing": 1,
   "tools/nx/check-keys.mjs: typescript/prefer-nullish-coalescing": 1,
   "tools/nx/clippy.mjs: typescript/no-unnecessary-condition": 2,
-  "tools/nx/core-key.mjs: typescript/prefer-nullish-coalescing": 1,
   "tools/nx/coupled-inputs.mjs: typescript/prefer-nullish-coalescing": 8,
   "tools/nx/device-files.mjs: typescript/no-unnecessary-condition": 3,
   "tools/nx/device-images.mjs: eslint/no-shadow": 1,

@@ -167,11 +167,9 @@ def build_plan(
 
 @dataclass(frozen=True)
 class Keyed:
-    """What `tools/nx/core-key.mjs key` answers for a plan: the store KEY, the key LEGACY of an entry from before the Cargo.lock
-    projection (None when the plan is keyed by Cargo.lock already), the FLAGS the key covers, and the SPEC the key was asked with."""
+    """What `tools/nx/core-key.mjs key` answers for a plan: the store KEY, the FLAGS the key covers, and the SPEC the key was asked with."""
 
     key: str
-    legacy: str | None
     flags: dict[str, str]
     spec: dict[str, object]
     guest: str = ""  # the key of what the library computes, without profile, rustc and flags (core-key.mjs `coreGuestKey`)
@@ -193,17 +191,7 @@ def key_inputs(plan: Plan, triple: str, rustc: str, root: Path = ROOT) -> Keyed:
         answer = json.loads(emud_key.ask("core-key", ["key"], spec))
     except OSError as error:
         raise CoreStoreError(str(error)) from error
-    return Keyed(
-        answer["key"], answer["legacy"], answer["flags"], spec, answer["guest"]
-    )
-
-
-def legacy_library(group: Path, keyed: Keyed) -> Path | None:
-    """Adopt a pre-projection entry only for an exact match of the old inputs."""
-    if keyed.legacy is None:
-        return None
-    entry = group / keyed.legacy
-    return entry / lib_name() if whole(entry) else None
+    return Keyed(answer["key"], answer["flags"], spec, answer["guest"])
 
 
 def current(
@@ -337,10 +325,7 @@ def ensure_core(
         return final / lib_name()
     if final.exists():  # a partial entry: not a hit
         store.remove(final)
-    legacy = legacy_library(group, inputs)
-    if legacy is not None and not store.mark_used(legacy.parent):
-        legacy = None
-    built = legacy or build(plan, inputs)
+    built = build(plan, inputs)
     if resolve()[1].key != key:
         raise CoreStoreError(f"the inputs of {device} changed during the build")
 
@@ -360,7 +345,7 @@ def ensure_core(
         (tmp / "header.json").write_text(json.dumps(record, indent=1) + "\n")
 
     if store.insert(group, key, "header.json", fill):
-        status = "restored" if legacy else "built"
+        status = "built"
         print(f"{device} core: {status} {key[:12]}{kind}", flush=True)
     else:
         print(
@@ -424,7 +409,7 @@ def restored_library(
         _, inputs = current(device, profdata=profdata)
         group = (store_root() if root is None else root) / device
         entry = group / inputs.key
-        return entry / lib_name() if whole(entry) else legacy_library(group, inputs)
+        return entry / lib_name() if whole(entry) else None
     except (CoreStoreError, OSError, SystemExit):
         return None
 
